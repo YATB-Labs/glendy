@@ -1,7 +1,7 @@
 // The calendar's views of posts: a month grid, a week of stacks, a phone's week strip with the day's agenda, and a list.
 // Each shows one item per post (not per account) and opens the post's sheet when picked.
 import { useState, type ReactNode } from 'react'
-import { addDays, dateOf, dayOf, type Day } from '#/lib/calendar'
+import { addDays, dateOf, dayOf, postTime, type Day } from '#/lib/calendar'
 import { plural } from '#/lib/format'
 import type { PostStatus } from '#/lib/publish'
 import { siteConfig } from '#/lib/site'
@@ -19,6 +19,7 @@ const longDay = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'short',
 const shortDay = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' })
 
 export const POST_STATUS: Record<PostStatus, { label: string; dot: string; text: string }> = {
+  scheduled: { label: 'Scheduled', dot: 'border-2 border-brand-600 bg-white', text: 'text-brand-700' },
   posting: { label: 'Posting', dot: 'bg-brand-500', text: 'text-brand-700' },
   published: { label: 'Posted', dot: 'bg-emerald-500', text: 'text-emerald-700' },
   partial: { label: "Didn't all post", dot: 'bg-red-600', text: 'text-red-700' },
@@ -94,7 +95,7 @@ function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
         <span className="truncate font-medium text-zinc-900">{titleOf(post)}</span>
         <span className="flex items-center gap-1.5 text-zinc-500">
           <PlatformDots post={post} />
-          {time.format(post.createdAt)}
+          {time.format(postTime(post))}
         </span>
       </span>
       <StatusDot post={post} />
@@ -122,7 +123,7 @@ export function PostRow({ post, onOpen, detail }: { post: PostView; onOpen: Open
           )}
         </span>
         <span className="mt-0.5 block truncate text-xs text-zinc-500">
-          {detail ? kindOf(post) : `${time.format(post.createdAt)} · ${kindOf(post)}`}
+          {detail ? kindOf(post) : `${time.format(postTime(post))} · ${kindOf(post)}`}
         </span>
         {detail && failed.length > 0 && <span className="mt-0.5 block truncate text-xs text-red-700">Didn't post to {failed.map(accountName).join(', ')}</span>}
       </span>
@@ -141,7 +142,7 @@ export function PostRow({ post, onOpen, detail }: { post: PostView; onOpen: Open
           <span className={`size-1.5 rounded-full bg-current ${post.status === 'posting' ? 'motion-safe:animate-pulse' : ''}`} />
           {statusLabel(post)}
         </span>
-        {detail && <span className="text-zinc-500">{time.format(post.createdAt)}</span>}
+        {detail && <span className="text-zinc-500">{time.format(postTime(post))}</span>}
       </span>
     </button>
   )
@@ -149,7 +150,7 @@ export function PostRow({ post, onOpen, detail }: { post: PostView; onOpen: Open
 
 /** The month grid. A day shows two posts and "+N more", which lists the rest; `empty` fills today's cell when there
  *  are no posts at all. */
-/** A day's + : a new post, on today only, since a post goes out when it's made. */
+/** A day's + : a new post, on today or any future day. */
 function NewOnDay({ onNew }: { onNew: () => void }) {
   return (
     <button
@@ -163,7 +164,7 @@ function NewOnDay({ onNew }: { onNew: () => void }) {
   )
 }
 
-export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: (() => void) | null }) {
+export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null }) {
   return (
     <div className="mt-3 flex flex-1 flex-col">
       <div className="grid grid-cols-7 text-xs font-medium text-zinc-500">
@@ -178,6 +179,7 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
           const items = posts.get(day) ?? []
           const date = dateOf(day)
           const outside = date.getMonth() !== month
+          const canAdd = today !== null && day >= today && !(day === today && empty) && onNew !== null
           return (
             <section key={day} aria-label={longDay.format(date)} className={`flex min-w-0 flex-col gap-0.5 border-r border-b border-zinc-100 p-1.5 ${outside ? 'bg-zinc-50' : ''}`}>
               <span className="flex items-center justify-between">
@@ -186,7 +188,7 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
                 >
                   {date.getDate()}
                 </span>
-                {day === today && !empty && onNew && <NewOnDay onNew={onNew} />}
+                {canAdd && <NewOnDay onNew={() => onNew(day)} />}
               </span>
               {day === today && empty}
               {items.slice(0, 2).map((post) => (
@@ -226,19 +228,20 @@ function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen
 }
 
 /** A week: one column per day, every post stacked. */
-export function WeekGrid({ days, posts, today, empty, onOpen, onNew }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: (() => void) | null }) {
+export function WeekGrid({ days, posts, today, empty, onOpen, onNew }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null }) {
   return (
     <div className="mt-6 grid flex-1 grid-cols-7 gap-2">
       {days.map((day) => {
         const items = posts.get(day) ?? []
         const date = dateOf(day)
+        const canAdd = today !== null && day >= today && !(day === today && empty) && onNew !== null
         return (
           <section key={day} aria-label={longDay.format(date)} className={`flex min-w-0 flex-col gap-2 rounded-3xl p-2 ${day === today ? 'bg-brand-50' : 'bg-zinc-50'}`}>
             <header className="flex items-baseline gap-1.5 px-1 pt-1">
               <span className="text-xs font-medium text-zinc-500">{weekday.format(date)}</span>
               <span className={`text-xl font-semibold ${day === today ? 'text-brand-700' : ''}`}>{date.getDate()}</span>
               {items.length > 0 && <span className="ml-auto text-xs text-zinc-500">{items.length}</span>}
-              {day === today && !empty && onNew && <NewOnDay onNew={onNew} />}
+              {canAdd && <NewOnDay onNew={() => onNew(day)} />}
             </header>
             {day === today && empty}
             {items.map((post) => (
@@ -250,7 +253,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew }: { days: D
               >
                 <Thumb post={post} className="h-16 w-full rounded-xl" />
                 <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-0.5 text-xs">
-                  <span className="font-semibold">{time.format(post.createdAt)}</span>
+                  <span className="font-semibold">{time.format(postTime(post))}</span>
                   <span className="truncate text-zinc-600">{titleOf(post)}</span>
                   <span className="flex items-center gap-1">
                     <PlatformDots post={post} />
@@ -317,13 +320,14 @@ export function PhoneWeek({ days, posts, today, empty, onOpen }: { days: Day[]; 
 export function ListView({ posts, today, onOpen, more }: { posts: PostView[]; today: Day | null; onOpen: OpenPost; more: (() => void) | null }) {
   const groups: [Day, PostView[]][] = []
   for (const post of posts) {
-    const day = dayOf(post.createdAt)
+    const day = dayOf(postTime(post))
     if (groups.at(-1)?.[0] === day) groups.at(-1)![1].push(post)
     else groups.push([day, [post]])
   }
   const label = (day: Day) => {
     const date = shortDay.format(dateOf(day))
     if (day === today) return `Today · ${date}`
+    if (today && day === addDays(today, 1)) return `Tomorrow · ${date}`
     if (today && day === addDays(today, -1)) return `Yesterday · ${date}`
     return date
   }

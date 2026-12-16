@@ -4,6 +4,7 @@ import handler from '@tanstack/react-start/server-entry'
 import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
 import { pruneOldMcpUsage } from '#/server/mcp/quota'
 import { captureServerException } from '#/server/posthog'
+import { dispatchDuePosts } from '#/server/publish/schedule'
 import { recoverReplies } from '#/server/replies/recover'
 
 // The containers package routes a container's outbound requests (MediaProcessor's r2.internal) through this export.
@@ -38,5 +39,5 @@ export default {
   },
   // Every five minutes (triggers.crons in wrangler.jsonc).
   scheduled: (_controller, _env, ctx) =>
-    ctx.waitUntil(Promise.all([recoverReplies(), pruneExpiredOAuthRows(), pruneOldMcpUsage()]).then(() => undefined)),
+    ctx.waitUntil(Promise.all([dispatchDuePosts(), recoverReplies(), pruneExpiredOAuthRows(), pruneOldMcpUsage()]).then(() => undefined)),
 } satisfies ExportedHandler<Env>

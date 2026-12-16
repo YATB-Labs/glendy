@@ -19,10 +19,12 @@ describe('calendar days', () => {
     expect([from, to]).toEqual([new Date(2026, 11, 5), new Date(2026, 11, 14)])
     const late = { id: 'b', createdAt: new Date(2026, 11, 8, 23, 59) }
     const early = { id: 'a', createdAt: new Date(2026, 11, 8, 0, 1) }
-    const days = byDay([late, early, { id: 'c', createdAt: new Date(2026, 11, 9) }])
+    const planned = { id: 'd', createdAt: new Date(2026, 11, 8, 12, 0), scheduledAt: new Date(2026, 11, 10, 9, 0) }
+    const days = byDay([late, early, planned, { id: 'c', createdAt: new Date(2026, 11, 9) }])
     expect([...days].map(([day, posts]) => [day, posts.map((p) => p.id)])).toEqual([
       ['2026-12-08', ['a', 'b']],
       ['2026-12-09', ['c']],
+      ['2026-12-10', ['d']],
     ])
   })
 

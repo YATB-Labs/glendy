@@ -15,6 +15,7 @@ import type { Actor } from '#/server/social/connect'
 import { mediaFromExport, mediaFromExportInput } from './from-export'
 import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import type { MediaView } from './media'
+import { validScheduleTime } from './schedule'
 
 const distinct = (values: string[]) => new Set(values).size === values.length
 
@@ -28,6 +29,8 @@ export const postCarouselInput = z.object({
   ordinals: mediaFromExportInput.shape.ordinals,
   /** The shared caption; each account checks it, or its own, against its platform's limit. */
   caption: z.string().max(LONGEST_CAPTION),
+  /** Optional UTC time to publish later; omit to post immediately. */
+  scheduledAt: z.coerce.date().optional(),
   targets: z
     .array(
       z.object({
@@ -54,18 +57,25 @@ export type PostCarouselResult =
       /** The export is the brand's first: the milestone the done state celebrates. */
       first: boolean
     }
-  | { ok: false; error: 'not_found' | 'not_draft' | 'bad_slides' }
+  | { ok: false; error: 'not_found' | 'not_draft' | 'bad_slides' | 'invalid_schedule' }
 
 /**
  * Checks each account against the slides as the export will draw them, starts (or reuses) the export of the revision,
- * and saves the post with one `preparing` job per account that passed. Returns at once: the jobs post when the export is ready.
+ * and saves the post with one `preparing` job per account that passed. Returns at once: the jobs post when the export
+ * is ready, or wait in `scheduled` until `scheduledAt`.
  */
 export async function postCarousel(actor: Actor, input: z.infer<typeof postCarouselInput>): Promise<PostCarouselResult> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
+  if (input.scheduledAt && !validScheduleTime(input.scheduledAt)) return { ok: false, error: 'invalid_schedule' }
   const { brandId, doc } = draft.row
-  const saved = await db.select({ brandId: publishPost.brandId }).from(publishPost).where(eq(publishPost.id, input.postId)).get()
+  const saved = await db
+    .select({ brandId: publishPost.brandId, scheduledAt: publishPost.scheduledAt })
+    .from(publishPost)
+    .where(eq(publishPost.id, input.postId))
+    .get()
   if (saved && saved.brandId !== brandId) return { ok: false, error: 'not_found' }
+  const scheduledAt = saved ? saved.scheduledAt : (input.scheduledAt ?? null)
   if (input.ordinals.some((ordinal) => ordinal >= doc.slides.length)) return { ok: false, error: 'bad_slides' }
   const [width, height] = EXPORT_SIZE[doc.aspect]
   // What the export will draw. startPreparedJobs checks again with the real files, for what only they show (their size).
@@ -112,7 +122,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
     if (first) {
       const post = db
         .insert(publishPost)
-        .values({ id: input.postId, brandId, source: 'carousel', carouselExportId: exported.export.id, caption: input.caption, createdByUserId: actor.userId })
+        .values({ id: input.postId, brandId, source: 'carousel', carouselExportId: exported.export.id, caption: input.caption, scheduledAt, createdByUserId: actor.userId })
         .onConflictDoNothing()
       await db.batch([post, first, ...rest])
     }
@@ -146,6 +156,7 @@ export async function startPreparedJobs(exportId: string) {
   const jobs = await db
     .select({
       id: publishJob.id,
+      postId: publishJob.postId,
       brandId: publishJob.brandId,
       accountId: publishJob.socialAccountId,
       userId: publishJob.createdByUserId,
@@ -163,10 +174,18 @@ export async function startPreparedJobs(exportId: string) {
         if (!files.ok) return endPreparing(eq(publishJob.id, job.id), files.error)
         const checked = await checkAccount({ ...job, files: files.media })
         if (!checked.ok) return endPreparing(eq(publishJob.id, job.id), checked.error)
+        const post = job.postId
+          ? await db.select({ scheduledAt: publishPost.scheduledAt }).from(publishPost).where(eq(publishPost.id, job.postId)).get()
+          : null
+        // Post was cancelled while the export rendered.
+        if (job.postId && !post) return
+        const waitForSchedule = post?.scheduledAt != null && post.scheduledAt.getTime() > Date.now()
+        const nextStatus = waitForSchedule ? 'scheduled' : 'queued'
         await db.batch([
           insertJobMedia({ jobId: job.id, userId: job.userId, brandId: job.brandId }, files.media),
-          db.update(publishJob).set({ status: 'queued' }).where(and(eq(publishJob.id, job.id), eq(publishJob.status, 'preparing'))),
+          db.update(publishJob).set({ status: nextStatus }).where(and(eq(publishJob.id, job.id), eq(publishJob.status, 'preparing'))),
         ])
+        if (waitForSchedule) return
       }
       await startWorkflow(job.id)
     }),

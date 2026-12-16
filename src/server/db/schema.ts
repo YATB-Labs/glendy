@@ -150,10 +150,11 @@ export const mediaKind = lookupTable('media_kind', MEDIA_KINDS)
 export const MEDIA_STATUSES = ['uploading', 'ready'] as const
 export const mediaStatus = lookupTable('media_status', MEDIA_STATUSES)
 
-// (preparing →) queued → uploading → processing → published. A carousel's job is `preparing` while its export renders.
-// `failed` means the platform definitely has no post; `unconfirmed` means it may have one (an error after it took the
-// media, or polling gave up), so never retry blindly.
-export const PUBLISH_STATUSES = ['preparing', 'queued', 'uploading', 'processing', 'published', 'failed', 'unconfirmed'] as const
+// (preparing →) (scheduled →) queued → uploading → processing → published. A carousel's job is `preparing` while its
+// export renders; a scheduled post waits in `scheduled` until its scheduled_at arrives. `failed` means the platform
+// definitely has no post; `unconfirmed` means it may have one (an error after it took the media, or polling gave up),
+// so never retry blindly.
+export const PUBLISH_STATUSES = ['preparing', 'scheduled', 'queued', 'uploading', 'processing', 'published', 'failed', 'unconfirmed'] as const
 export const publishStatus = lookupTable('publish_status', PUBLISH_STATUSES)
 
 // Where a post's media came from: a carousel made in glendy, or files the creator uploaded.
@@ -588,12 +589,17 @@ export const publishPost = sqliteTable(
     carouselExportId: text('carousel_export_id').references(() => carouselExport.id, { onDelete: 'set null' }),
     // The shared caption. Each job keeps the caption it posted (an account's own, or this one).
     caption: text('caption').notNull(),
+    // UTC ms when a scheduled post should go out; null means post immediately.
+    scheduledAt: ms('scheduled_at'),
     createdByUserId: text('created_by_user_id')
       .notNull()
       .references(() => user.id),
     ...timestamps,
   },
-  (t) => [index('publish_post_brand_time_idx').on(t.brandId, t.createdAt, t.id)],
+  (t) => [
+    index('publish_post_brand_time_idx').on(t.brandId, t.createdAt, t.id),
+    index('publish_post_scheduled_idx').on(t.scheduledAt),
+  ],
 )
 
 // One attempt to publish an ordered list of media files (publish_job_media) to one account: one file is a post, more
@@ -642,6 +648,7 @@ export const publishJob = sqliteTable(
     index('publish_job_brand_idx').on(t.brandId, t.createdAt),
     index('publish_job_carousel_export_idx').on(t.carouselExportId),
     index('publish_job_post_idx').on(t.postId, t.createdAt),
+    index('publish_job_status_idx').on(t.status, t.postId),
   ],
 )
 

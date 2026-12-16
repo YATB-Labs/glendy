@@ -44,6 +44,8 @@ export type ComposerState = {
   caption: string
   /** The shared cover of a single video; null for its first frame. */
   cover: Cover | null
+  /** Local datetime-local value ("YYYY-MM-DDTHH:MM") when scheduling, or null to post immediately. */
+  scheduledAt: string | null
   accounts: Partial<Record<string, AccountDraft>>
 }
 
@@ -69,8 +71,25 @@ export type ComposerAction =
   | { type: 'accountCover'; accountId: string; cover: Cover | undefined }
   /** undefined: off. */
   | { type: 'trial'; accountId: string; trial: Trial | undefined }
+  | { type: 'schedule'; scheduledAt: string | null }
 
-export const emptyComposer = (): ComposerState => ({ items: [], shape: '4:5', off: [], tab: 'all', caption: '', cover: null, accounts: {} })
+export const emptyComposer = (scheduledAt: string | null = null): ComposerState => ({
+  items: [],
+  shape: '4:5',
+  off: [],
+  tab: 'all',
+  caption: '',
+  cover: null,
+  scheduledAt,
+  accounts: {},
+})
+
+/** Parses the composer's local schedule string into a valid future Date, or null when posting now / invalid. */
+export function parseSchedule(scheduledAt: string | null, now = Date.now()): Date | null {
+  if (!scheduledAt) return null
+  const date = new Date(scheduledAt)
+  return Number.isFinite(date.getTime()) && date.getTime() > now ? date : null
+}
 
 /** A Post again: the post's files, its shared caption, and each account's own caption where it had one. Which accounts
  *  are picked waits for the brand's accounts (pickOnly). TikTok's settings are asked for again, as its guidelines want. */
@@ -154,6 +173,8 @@ export function composerReducer(state: ComposerState, action: ComposerAction): C
       return patchAccount(state, action.accountId, { cover: action.cover })
     case 'trial':
       return patchAccount(state, action.accountId, { trial: action.trial })
+    case 'schedule':
+      return { ...state, scheduledAt: action.scheduledAt }
   }
 }
 
