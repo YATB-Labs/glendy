@@ -11,5 +11,5 @@ export async function streamObject(file: Located, headers: Record<string, string
   if (!file?.ok) return new Response('Not found', { status: 404 })
   const body = 'body' in file ? file.body : (await env.MEDIA.get(file.key))?.body
   if (!body) return new Response('Not found', { status: 404 })
-  return new Response(body, { headers: { 'content-type': file.contentType, ...headers } })
+  return new Response(body, { headers: { 'content-type': file.contentType, 'x-content-type-options': 'nosniff', ...headers } })
 }

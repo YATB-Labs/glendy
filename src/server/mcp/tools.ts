@@ -35,6 +35,7 @@ import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/l
 import { getCarouselPhotoImage, getCarouselPhotoInput } from '#/server/carousel/photos'
 import { TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
 import { getUploadImage, getUploadImageInput } from '#/server/library/assets'
+import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
 import { getStyle, getStyleImage, getStyleImageInput, getStyleImages, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
@@ -275,6 +276,13 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
     cutFrameInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
     (actor, input) => cutFrame(actor, input),
+  ),
+  makeTool(
+    'upload_media',
+    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads.",
+    uploadMediaInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+    (actor, input) => uploadMedia(actor, input),
   ),
   makeTool(
     'export_carousel',
