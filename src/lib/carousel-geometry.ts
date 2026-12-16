@@ -127,3 +127,38 @@ export function cropFrame(frame: Frame, photo: Frame, hx: number, hy: number, de
   const next = side(hx ? side(frame, hx, 0) : frame, 0, hy)
   return { frame: next, photo: holdPhoto(photo, frame, next) }
 }
+
+/** A box's axis-aligned edges and center in slide pixels: left, center, right on x; top, middle, bottom on y. */
+export function frameLines(f: Frame): { x: [number, number, number]; y: [number, number, number] } {
+  const { width, height } = turnedSpan(f.rotation, f.w, f.h)
+  return {
+    x: [f.cx - width / 2, f.cx, f.cx + width / 2],
+    y: [f.cy - height / 2, f.cy, f.cy + height / 2],
+  }
+}
+
+/**
+ * The shift in pixels that brings the nearest line in `own` onto a line in `targets` within `within` px,
+ * along with every distinct target line that lines up after the shift.
+ */
+export function snapAxis(own: readonly number[], targets: readonly number[], within: number): { shift: number; guides: number[] } {
+  let shift = 0
+  let best = within
+  for (const edge of own) {
+    for (const target of targets) {
+      const dist = Math.abs(target - edge)
+      if (dist < best) {
+        best = dist
+        shift = target - edge
+      }
+    }
+  }
+  if (best === within) return { shift: 0, guides: [] }
+  const guides: number[] = []
+  for (const target of targets) {
+    if (own.some((edge) => Math.abs(edge + shift - target) < 0.5) && !guides.some((g) => Math.abs(g - target) < 0.5)) {
+      guides.push(target)
+    }
+  }
+  return { shift, guides }
+}

@@ -4,7 +4,7 @@ import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUr
 import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
 import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
-import { cropFor, cropFrame, placePhoto, resizeFrame, rotate, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
+import { cropFor, cropFrame, frameLines, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
 import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
@@ -454,8 +454,8 @@ function EditableText({ layer, width, onDone }: { layer: TextLayer; width: numbe
 }
 
 
-// Snapping (docs/design/carousel-editor.md): a moving layer's left edge, center and right edge snap to the slide's
-// center line and its 6% safe margin, within 1.5% of the slide.
+// Snapping (docs/design/carousel-editor.md): a moving layer's edges and center snap to the slide's
+// center line, its 6% safe margin, and other layers' edges and centers, within 1.5% of the slide.
 const SNAP = 0.015
 const SAFE = 0.06
 /** The smallest a box gets from its handles, as a fraction of the slide's width. */
@@ -478,8 +478,10 @@ const CORNERS = [
 ] as const
 const HANDLE = 'pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 touch-none border-2 border-brand-500 bg-white shadow-sm'
 
+type SnapTargets = { x: number[]; y: number[] }
+
 type Drag =
-  | { kind: 'move'; id: string; start: Vec; from: Layer; heightFrac: number; wasSelected: boolean }
+  | { kind: 'move'; id: string; start: Vec; from: Layer; box: Frame; targets: SnapTargets; wasSelected: boolean }
   | { kind: 'resize'; id: string; start: Vec; from: Layer; frame: Frame; hx: number; hy: number }
   | { kind: 'turn'; id: string; start: Vec; center: Vec; from: number }
 
@@ -536,9 +538,26 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
     if (e.button !== 0 || editing === layer.id) return
     finishTyping()
     onSelect(layerSelection(layer.id))
-    const el = (e.currentTarget as HTMLElement).closest('[data-layer]') as HTMLElement
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    setDrag({ kind: 'move', id: layer.id, start: { x: e.clientX, y: e.clientY }, from: layer, heightFrac: el.offsetHeight / height, wasSelected: selected === layer.id })
+    // Drawn heights of every layer: a text layer's follows its words.
+    const heights = new Map<string, number>()
+    for (const node of root.current?.querySelectorAll<HTMLElement>('[data-layer]') ?? []) {
+      if (node.dataset.layer) heights.set(node.dataset.layer, node.offsetHeight)
+    }
+    const targets: SnapTargets = {
+      x: [SAFE * width, width / 2, (1 - SAFE) * width],
+      y: [SAFE * height, height / 2, (1 - SAFE) * height],
+    }
+    for (const other of slide.layers) {
+      if (other.id === layer.id) continue
+      const measuredOther = heights.get(other.id)
+      if (other.type === 'text' && measuredOther === undefined) continue
+      const otherLines = frameLines(frameOf(other, width, height, measuredOther ?? 0))
+      for (const tx of otherLines.x) if (tx >= 0 && tx <= width) targets.x.push(tx)
+      for (const ty of otherLines.y) if (ty >= 0 && ty <= height) targets.y.push(ty)
+    }
+    const box = frameOf(layer, width, height, heights.get(layer.id) ?? 0)
+    setDrag({ kind: 'move', id: layer.id, start: { x: e.clientX, y: e.clientY }, from: layer, box, targets, wasSelected: selected === layer.id })
   }
 
   function grab(e: ReactPointerEvent, next: Drag) {
@@ -577,32 +596,18 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
       if (from.type !== 'text') return setMoved({ id: drag.id, patch: { x, y, w, h } })
       return setMoved({ id: drag.id, patch: { x, y, w, ...(hx && hy && { size: round(from.size * (f.w / frame.w)) }) } })
     }
-    const { from } = drag
-    let x = from.x + delta.x / width
-    let y = from.y + delta.y / height
+    const { from, box, targets } = drag
     const detached = Boolean(!loose && onMoveLayer && outsideSlide(e))
     if (loose || detached) {
       setGuides({ x: [], y: [] })
-      return setMoved({ id: drag.id, patch: { x: round(x), y: round(y) }, detached })
+      return setMoved({ id: drag.id, patch: { x: round(from.x + delta.x / width), y: round(from.y + delta.y / height) }, detached })
     }
-    const gx: number[] = []
-    const gy: number[] = []
-    for (const target of [SAFE, 0.5, 1 - SAFE]) {
-      for (const [edge, offset] of [[x, 0], [x + from.w / 2, from.w / 2], [x + from.w, from.w]] as const) {
-        if (Math.abs(edge - target) < SNAP && !gx.length) {
-          x = target - offset
-          gx.push(target)
-        }
-      }
-      const h = drag.heightFrac
-      for (const [edge, offset] of [[y, 0], [y + h / 2, h / 2], [y + h, h]] as const) {
-        if (Math.abs(edge - target) < SNAP && !gy.length) {
-          y = target - offset
-          gy.push(target)
-        }
-      }
-    }
-    setGuides({ x: gx, y: gy })
+    const own = frameLines({ ...box, cx: box.cx + delta.x, cy: box.cy + delta.y })
+    const sx = snapAxis(own.x, targets.x, SNAP * width)
+    const sy = snapAxis(own.y, targets.y, SNAP * height)
+    const x = from.x + (delta.x + sx.shift) / width
+    const y = from.y + (delta.y + sy.shift) / height
+    setGuides({ x: sx.guides, y: sy.guides })
     setMoved({ id: drag.id, patch: { x: round(x), y: round(y) } })
   }
 
@@ -665,7 +670,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
             <div
               key={l.id}
               ref={isSelected ? setSelectedEl : undefined}
-              data-layer
+              data-layer={l.id}
               role="button"
               tabIndex={0}
               aria-label={layerLabel(l, photos)}
@@ -698,10 +703,10 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
           )
         })}
         {guides.x.map((g) => (
-          <span key={`x${g}`} aria-hidden className="pointer-events-none absolute top-0 bottom-0 w-px bg-brand-500" style={{ left: g * width }} />
+          <span key={`x${g}`} aria-hidden className="pointer-events-none absolute top-0 bottom-0 w-px bg-brand-500" style={{ left: g }} />
         ))}
         {guides.y.map((g) => (
-          <span key={`y${g}`} aria-hidden className="pointer-events-none absolute right-0 left-0 h-px bg-brand-500" style={{ top: g * height }} />
+          <span key={`y${g}`} aria-hidden className="pointer-events-none absolute right-0 left-0 h-px bg-brand-500" style={{ top: g }} />
         ))}
       </div>
       {ghost && (

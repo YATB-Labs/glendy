@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CROP } from './carousel-doc'
-import { covers, cropFor, cropFrame, furthest, placePhoto, resizeFrame, rotate, turn, type Frame } from './carousel-geometry'
+import { covers, cropFor, cropFrame, frameLines, furthest, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame } from './carousel-geometry'
 
 const near = (a: number, b: number, eps = 0.01) => expect(Math.abs(a - b)).toBeLessThan(eps)
 const corner = (f: Frame, sx: number, sy: number) => {
@@ -97,5 +97,55 @@ describe('cropFrame', () => {
     const shrunk = cropFrame(frame, photo, -1, 1, { x: 30, y: -20 }, 8).frame
     near(shrunk.w, 70)
     near(shrunk.h, 80)
+  })
+})
+
+describe('frameLines', () => {
+  it('returns edges and center for an unturned box', () => {
+    const l = frameLines({ cx: 100, cy: 200, w: 60, h: 40, rotation: 0 })
+    expect(l.x).toEqual([70, 100, 130])
+    expect(l.y).toEqual([180, 200, 220])
+  })
+
+  it('swaps width and height extent at 90 degrees and expands at 45 degrees', () => {
+    const quarter = frameLines({ cx: 100, cy: 200, w: 80, h: 40, rotation: 90 })
+    near(quarter.x[0], 80)
+    near(quarter.x[1], 100)
+    near(quarter.x[2], 120)
+    near(quarter.y[0], 160)
+    near(quarter.y[1], 200)
+    near(quarter.y[2], 240)
+
+    const diag = frameLines({ cx: 100, cy: 100, w: 100, h: 100, rotation: 45 })
+    const half = (100 * Math.SQRT2) / 2
+    near(diag.x[0], 100 - half)
+    near(diag.x[2], 100 + half)
+    near(diag.y[0], 100 - half)
+    near(diag.y[2], 100 + half)
+  })
+})
+
+describe('snapAxis', () => {
+  it('snaps to the nearest target strictly within the threshold', () => {
+    const res = snapAxis([50, 100, 150], [54, 152, 200], 6)
+    expect(res.shift).toBe(2)
+    expect(res.guides).toEqual([152])
+  })
+
+  it('does not snap at or beyond the threshold or with no targets', () => {
+    expect(snapAxis([50, 100, 150], [56, 200], 6)).toEqual({ shift: 0, guides: [] })
+    expect(snapAxis([50, 100, 150], [], 6)).toEqual({ shift: 0, guides: [] })
+  })
+
+  it('returns every aligned guide after snapping and deduplicates near-identical targets', () => {
+    const res = snapAxis([48, 98, 148], [50, 50.1, 100, 150, 220], 6)
+    expect(res.shift).toBe(2)
+    expect(res.guides).toEqual([50, 100, 150])
+  })
+
+  it('breaks exact distance ties in target order', () => {
+    const res = snapAxis([50, 100, 150], [47, 153], 6)
+    expect(res.shift).toBe(-3)
+    expect(res.guides).toEqual([47])
   })
 })

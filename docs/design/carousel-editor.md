@@ -207,7 +207,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
   - **The turn handle** below the box turns the layer around its center, snapping to every 45° within 4°.
 - **Crop mode** opens on a photo with a double-click, Enter, or **Crop** in the photo panel (the only way in on a phone). The whole picture shows faded past its frame. Drag the picture to move it, its round corners to zoom it, and the handle below it to turn it inside the frame; the frame's L corners and side bars crop. The picture always covers its frame: a move, zoom or turn that would show past it settles at the nearest that doesn't. **Done**, Esc, Enter, a double-click, a click off the picture, or picking anything else ends it, and the crop is saved then as one `layer.update` of the box and `crop`.
 - A click or tap on text that is already selected, a double-click, or Enter edits the text in place. Esc or a click outside commits it as one `layer.update`.
-- **Snapping guides:** while a layer moves, its left edge, center and right edge snap to the slide's center line and to a 6% safe margin, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Layer-to-layer snapping and equal spacing come later.
+- **Snapping guides:** while a layer moves, its edges and center snap to the slide's center line, its 6% safe margin, and other layers' edges and centers, within 1.5% of the slide. A 1px `brand-500` line shows each active guide. Resize snapping and equal spacing come later.
 - Drags, resizes and slider moves stay local until release and send one op. Typing sends one op on blur or after 1 second idle. One gesture is one undo step.
 
 ### Keyboard shortcuts
