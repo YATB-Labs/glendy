@@ -29,7 +29,7 @@ export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitl
  */
 export class AiFailure extends Error {
   constructor(
-    readonly code: 'script_failed' | 'edit_failed' | 'describe_failed' | 'takes_failed',
+    readonly code: 'script_failed' | 'edit_failed' | 'describe_failed' | 'takes_failed' | 'caption_failed',
     readonly detail: string | null,
   ) {
     super(code)

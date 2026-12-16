@@ -25,6 +25,7 @@ const { createScratchCarousel, deleteCarousel, generateCarousel } = await import
 const { askToolWithUsage } = await import('#/server/carousel/ai')
 const { editPhoto, photoEditForRun, removeCaptions } = await import('#/server/carousel/photo-edits')
 const { askForTakes, askGlendy, retryTake } = await import('#/server/carousel/takes')
+const { draftCaption } = await import('#/server/carousel/caption')
 
 const dana = { userId: 'u1' }
 
@@ -194,6 +195,7 @@ describe('Auditable AI call credit deduction (+20% margin)', () => {
     expect(await askForTakes(dana, { carouselId: 'c1', slideId: 'sl_slide0001', requestKey: crypto.randomUUID(), text: 'Shorter' })).toEqual({ ok: false, error: 'insufficient_funds' })
     expect(await retryTake(dana, { takeId: 'tk_fail1' })).toEqual({ ok: false, error: 'insufficient_funds' })
     expect(await removeCaptions(dana, { carouselId: 'c1', slideId: 'sl_slide0001', layerId: 'ly_photo001' })).toEqual({ ok: false, error: 'insufficient_funds' })
+    expect(await draftCaption(dana, { carouselId: 'c1', requestId: crypto.randomUUID(), maxLength: 2200 })).toEqual({ ok: false, error: 'insufficient_funds' })
 
     // Top up $1.00 -> removeCaptions starts and editPhoto bills IMAGE_MODEL once (48,000 micros).
     await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:refill' })

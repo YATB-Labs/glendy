@@ -3,6 +3,7 @@
 // connected. Posts go to the fake Meta server, which fetches each slide from its signed URL, and to the fake TikTok,
 // which pulls them as a photo post.
 import type { Page } from 'playwright-core'
+import { FAKE_AI_PORT } from './fake-ai.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES } from './fake-meta.ts'
 import { FAKE_TIKTOK_POSTS, fakeTiktokPostId } from './fake-tiktok.ts'
 import { type Doc, d1Rows, expectEqual, ok, pickOption, r2Object, shots, until } from './verify-harness.ts'
@@ -94,11 +95,28 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     if (on !== picks.includes(i)) await slideButtons.nth(i).click()
   }
   await chip(/dana\.makes/).waitFor()
+  // Draft with Glendy fills the shared caption (and an account's own caption) through fake-ai without leaving the Post tab.
+  const aiRequestsBefore = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as { kind?: string }[]).filter((r) => r.kind === 'caption').length
+  await sheet.getByRole('button', { name: /Draft with glendy/i }).click()
+  await until('Glendy to draft the shared caption', async () => ((await caption.inputValue()).trim().length > 0 ? true : null))
+  const draftedShared = await caption.inputValue()
+  expectEqual(
+    'Draft with Glendy fills the shared caption within the 2200 limit, switches the button to Redraft, and calls fake-ai',
+    `${draftedShared.length > 0 && draftedShared.length <= 2200} ${await sheet.getByRole('button', { name: 'Redraft' }).count()} ${((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as { kind?: string }[]).filter((r) => r.kind === 'caption').length - aiRequestsBefore}`,
+    'true 1 1',
+  )
   await caption.fill('Carousel from the Share sheet')
   // TikTok's guidelines: the creator's nickname, a privacy level with no default, Comment off until ticked (no Duet or
   // Stitch on photos), the disclosure switch and the consent line. Post waits for the privacy level.
   // Each picked account has its tab: the Page gets its own caption, and @dana.kim's tab holds its TikTok settings.
   await tab("Dana's Bakery").click()
+  await sheet.getByRole('button', { name: /Draft with glendy/i }).click()
+  await until("Glendy to draft Dana's Bakery caption", async () => ((await sheet.getByLabel("Caption for Dana's Bakery").inputValue()).includes('Facebook') ? true : null))
+  expectEqual(
+    "an account tab's Draft with Glendy writes a platform-specific override",
+    `${(await sheet.getByLabel("Caption for Dana's Bakery").inputValue()).includes('Facebook')} ${await sheet.getByRole('button', { name: 'Use shared' }).count()}`,
+    'true 1',
+  )
   await sheet.getByLabel("Caption for Dana's Bakery").fill('Carousel from the Share sheet, for the Page')
   await tab('@dana.kim').click()
   const tiktokForm = sheet.getByRole('region', { name: 'TikTok settings' })
