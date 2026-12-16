@@ -6,7 +6,8 @@ import { ownedBrand } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { brand, carouselExportImage, carouselStyle, carouselStyleCarousel, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
-import { inspirationCarousels, type InspirationCarouselView } from './inspiration'
+import { readImageForModel, type ImageReadError, type ModelImage } from '#/server/images'
+import { inspirationCarousels, inspirationSlideKey, type InspirationCarouselView } from './inspiration'
 import { madeCarousels, shownExportId, type MadeCarouselView } from './made-carousel-view'
 import { addStarterStyles, isStarterAssetKey, STARTER_SLUGS, starterObjectKey, starterOffers, type StarterOffer } from './starters'
 
@@ -431,4 +432,113 @@ export async function styleSnapshot(brandId: string, styleId: string): Promise<S
   const made = madeSlides.flatMap((s) => madeRows.find((r) => r.exportId === s.exportId && r.ordinal === s.ordinal) ?? []).map(({ key }) => ({ key, contentType: 'image/jpeg' }))
   const uploaded = images.map((i) => (isStarterAssetKey(i.key) ? { ...i, key: starterObjectKey(i.key) } : i))
   return { ...style, references: [...uploaded, ...made, ...slides].slice(0, MAX_REFERENCES) }
+}
+
+/** Inline image budget for `get_style` so external MCP clients see reference images without blowing response limits. */
+export const STYLE_MCP_MAX_IMAGES = 8
+export const STYLE_MCP_MAX_TOTAL_BYTES = 2 * 1024 * 1024
+
+/**
+ * Reads up to `STYLE_MCP_MAX_IMAGES` resized JPEG reference images for an owned style, within `STYLE_MCP_MAX_TOTAL_BYTES`.
+ * References that are missing, unreadable, or past the budget are counted in `omitted`.
+ */
+export async function getStyleImages(
+  actor: Actor,
+  input: z.infer<typeof getStyleInput>,
+): Promise<{ ok: true; images: ModelImage[]; omitted: number } | { ok: false; error: 'not_found' }> {
+  const owned = await ownedStyle(actor.userId, input.styleId)
+  if (!owned) return { ok: false, error: 'not_found' }
+  const snapshot = await styleSnapshot(owned.brandId, owned.id)
+  if (!snapshot) return { ok: false, error: 'not_found' }
+
+  const images: ModelImage[] = []
+  let totalBytes = 0
+  let omitted = 0
+
+  for (const reference of snapshot.references) {
+    if (images.length >= STYLE_MCP_MAX_IMAGES) {
+      omitted += 1
+      continue
+    }
+    const read = await readImageForModel({ key: reference.key, contentType: reference.contentType })
+    if (!read.ok || totalBytes + read.image.bytes.byteLength > STYLE_MCP_MAX_TOTAL_BYTES) {
+      omitted += 1
+      continue
+    }
+    totalBytes += read.image.bytes.byteLength
+    images.push(read.image)
+  }
+
+  return { ok: true, images, omitted }
+}
+
+const styleRefId = z.string().min(1)
+
+export const styleImageReferenceInput = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('image'),
+    imageId: styleRefId.describe('Uploaded or starter style image id from get_style().style.images[].id.'),
+  }),
+  z.object({
+    kind: z.literal('inspiration'),
+    assetId: styleRefId.describe('Inspiration slide assetId from get_style().style.inspirationCarousels[].slides[].assetId.'),
+  }),
+  z.object({
+    kind: z.literal('made'),
+    exportId: styleRefId.describe('Made carousel exportId from get_style().style.madeCarousels[].exportId.'),
+    ordinal: z.number().int().min(0).describe('0-based slide ordinal from get_style().style.madeCarousels[].slides[].ordinal.'),
+  }),
+])
+
+export const getStyleImageInput = z.object({
+  styleId: styleRefId.describe('Style id from list_styles or get_style.'),
+  reference: styleImageReferenceInput.describe('Which reference image of the style to fetch.'),
+})
+
+export type StyleImageReference = z.infer<typeof styleImageReferenceInput>
+
+/**
+ * Reads one specific reference image of an owned style (uploaded/starter image, inspiration carousel slide,
+ * or selected slide of a Glendy-made carousel) and returns a resized JPEG preview.
+ */
+export async function getStyleImage(
+  actor: Actor,
+  raw: z.input<typeof getStyleImageInput>,
+): Promise<{ ok: true; styleId: string; reference: StyleImageReference; image: ModelImage } | { ok: false; error: ImageReadError }> {
+  const { styleId, reference } = getStyleImageInput.parse(raw)
+
+  let key: string
+  let contentType: string | undefined
+
+  if (reference.kind === 'image') {
+    const found = await styleImageKey(actor, { styleId, imageId: reference.imageId })
+    if (!found.ok) return { ok: false, error: 'not_found' }
+    key = isStarterAssetKey(found.key) ? starterObjectKey(found.key) : found.key
+    contentType = found.contentType
+  } else if (reference.kind === 'inspiration') {
+    const found = await inspirationSlideKey(actor, { styleId, assetId: reference.assetId })
+    if (!found.ok) return { ok: false, error: 'not_found' }
+    key = found.key
+    contentType = found.contentType
+  } else {
+    const owned = await ownedStyle(actor.userId, styleId)
+    if (!owned) return { ok: false, error: 'not_found' }
+    const linked = (await madeCarousels(owned.id)).find(
+      (c) => c.state === 'ready' && c.exportId === reference.exportId && c.slides.some((s) => s.ordinal === reference.ordinal),
+    )
+    if (!linked) return { ok: false, error: 'not_found' }
+    const found = await db
+      .select({ key: carouselExportImage.r2Key })
+      .from(carouselExportImage)
+      .where(and(eq(carouselExportImage.exportId, reference.exportId), eq(carouselExportImage.ordinal, reference.ordinal)))
+      .get()
+    if (!found) return { ok: false, error: 'not_found' }
+    key = found.key
+    contentType = 'image/jpeg'
+  }
+
+  const read = await readImageForModel({ key, contentType })
+  if (!read.ok) return read
+
+  return { ok: true, styleId, reference, image: read.image }
 }
