@@ -209,4 +209,22 @@ describe('the tool registry', () => {
       Object.assign(env.MEDIA, { get: prevGet })
     }
   })
+
+  it('updates text font, lineHeight, and letterSpacing through update_frame and returns them in get_carousel', async () => {
+    const created = (await runTool(dana, 'create_frame', {
+      carouselId: 'c1',
+      layers: [defaultTextLayer({ id: 'ly_type0001', text: 'Serif headline', font: 'Playfair Display', lineHeight: 1.15, letterSpacing: 0.04 })],
+    })) as { ok: true; frameId: string; revision: number }
+    expect(created).toMatchObject({ ok: true, revision: 2 })
+
+    const updated = await runTool(dana, 'update_frame', {
+      carouselId: 'c1',
+      frameId: created.frameId,
+      ops: [{ op: 'layer.update', slideId: created.frameId, layerId: 'ly_type0001', patch: { font: 'Bebas Neue', lineHeight: 1.6, letterSpacing: 0.1 } }],
+    })
+    expect(updated).toMatchObject({ ok: true, revision: 3 })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      frames: [{ id: created.frameId, layers: [{ id: 'ly_type0001', font: 'Bebas Neue', lineHeight: 1.6, letterSpacing: 0.1 }] }],
+    })
+  })
 })

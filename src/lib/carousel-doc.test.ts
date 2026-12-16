@@ -10,9 +10,12 @@ import {
   frameSequenceOps,
   reparentOps,
   CarouselDoc,
+  DEFAULT_TEXT_LETTER_SPACING,
+  DEFAULT_TEXT_LINE_HEIGHT,
   defaultTextLayer,
   EXPORT_SIZE,
   Layer,
+  LayerPatch,
   MAX_DOC_BYTES,
   MAX_LAYERS,
   MAX_SLIDES,
@@ -351,5 +354,29 @@ describe('schemas', () => {
 
   it('exports 1080 pixels wide at every aspect', () => {
     expect(EXPORT_SIZE).toEqual({ '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] })
+  })
+
+  it('accepts every slide font and spacing field, keeps patches partial, and undoes spacing edits on legacy text layers after JSON round-trip', () => {
+    expect(LayerPatch.parse({ color: '#ffffff' })).toEqual({ color: '#ffffff' })
+    expect(Layer.safeParse({ ...text, font: 'Playfair Display', lineHeight: 1.8, letterSpacing: 0.12 }).success).toBe(true)
+    expect(Layer.safeParse({ ...text, font: 'Comic Sans' }).success).toBe(false)
+    expect(Layer.safeParse({ ...text, lineHeight: 0.5 }).success).toBe(false)
+    expect(Layer.safeParse({ ...text, letterSpacing: 0.8 }).success).toBe(false)
+
+    // Legacy text layer omits lineHeight and letterSpacing; undoing after JSON serialization restores the defaults.
+    const edited = applied(doc, {
+      op: 'layer.update',
+      slideId: 'sl_slide0001',
+      layerId: 'ly_text0001',
+      patch: { font: 'Instrument Serif', lineHeight: 1.8, letterSpacing: 0.08 },
+    })
+    expect(edited.doc.slides[0].layers[0]).toMatchObject({ font: 'Instrument Serif', lineHeight: 1.8, letterSpacing: 0.08 })
+    const serializedInverse = JSON.parse(JSON.stringify(edited.inverse)) as Op
+    const reverted = applied(edited.doc, serializedInverse)
+    expect(reverted.doc.slides[0].layers[0]).toMatchObject({
+      font: 'TikTok Sans',
+      lineHeight: DEFAULT_TEXT_LINE_HEIGHT,
+      letterSpacing: DEFAULT_TEXT_LETTER_SPACING,
+    })
   })
 })

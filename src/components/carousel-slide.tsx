@@ -3,7 +3,7 @@
 // width: geometry is stored as fractions of the slide, so a 48px cover and a 1080px export are the same picture.
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ASPECT_RATIO, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { coverBox, turnedSpan } from '#/lib/carousel-geometry'
 
 // Photos never change after they are saved, so a slide that mounts again draws at once instead of waiting for onLoad.
@@ -111,7 +111,8 @@ export function textStyles(layer: TextLayer, width: number): { block: CSSPropert
       fontFamily: `'${layer.font}', ui-sans-serif, system-ui`,
       fontSize: px,
       fontWeight: layer.weight,
-      lineHeight: 1.35,
+      lineHeight: layer.lineHeight ?? DEFAULT_TEXT_LINE_HEIGHT,
+      letterSpacing: layer.letterSpacing ? `${layer.letterSpacing}em` : undefined,
       color: layer.color,
       overflowWrap: 'break-word',
       whiteSpace: 'pre-wrap',

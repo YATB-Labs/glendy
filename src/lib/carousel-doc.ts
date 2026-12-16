@@ -1,6 +1,7 @@
 // The carousel document and the ops that edit it (docs/design/carousel-editor.md, "Agents and MCP"). Pure, with no
 // server imports: the editor runs `apply` for optimistic updates and the server runs it as the authority.
 import { z } from 'zod'
+import { FONTS } from './fonts'
 
 export const ASPECTS = ['4:5', '1:1', '9:16'] as const
 export type Aspect = (typeof ASPECTS)[number]
@@ -29,8 +30,10 @@ export const round = (n: number) => Math.abs(n) > Number.MAX_SAFE_INTEGER / 1e4 
 export const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/)
 export const Color = z.string().regex(/^#[0-9a-f]{6}$/)
 // More fonts later are new enum values, so documents never migrate.
-export const Font = z.enum(['TikTok Sans'])
+export const Font = z.enum(FONTS)
 export const Aspect = z.enum(ASPECTS)
+export const DEFAULT_TEXT_LINE_HEIGHT = 1.35
+export const DEFAULT_TEXT_LETTER_SPACING = 0
 
 // x and w are fractions of the slide's width, y of its height. Every size, an h included, is a fraction of the width.
 const base = {
@@ -50,6 +53,9 @@ const textFields = {
   align: z.enum(['left', 'center', 'right']),
   outline: Color.nullable(),
   background: Color.nullable(),
+  // Optional without defaults: old docs omit them, and LayerPatch stays partial.
+  lineHeight: z.number().min(0.7).max(3).optional(),
+  letterSpacing: z.number().min(-0.1).max(0.5).optional(),
 }
 const shapeFields = { h: z.number().positive(), shape: z.enum(['rect', 'ellipse']), fill: Color }
 
@@ -414,7 +420,14 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
     case 'layer.update': {
       const next = Layer.safeParse({ ...layer, ...op.patch })
       if (!next.success) return { error: 'invalid_value' }
-      const before = Object.fromEntries(Object.keys(op.patch).map((k) => [k, layer[k as keyof Layer]])) as LayerPatch
+      const beforeValue = (k: string) => {
+        const value = layer[k as keyof Layer]
+        if (value !== undefined || layer.type !== 'text') return value
+        if (k === 'lineHeight') return DEFAULT_TEXT_LINE_HEIGHT
+        if (k === 'letterSpacing') return DEFAULT_TEXT_LETTER_SPACING
+        return value
+      }
+      const before = Object.fromEntries(Object.keys(op.patch).map((k) => [k, beforeValue(k)])) as LayerPatch
       return withSlide({ ...slide, layers: spliced(slide.layers, at, 1, next.data) }, { op: 'layer.update', slideId: slide.id, layerId: layer.id, patch: before })
     }
     case 'layer.remove':
