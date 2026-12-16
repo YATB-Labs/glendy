@@ -604,52 +604,40 @@ function PhotoSection({
 
 function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate: (patch: LayerPatch) => void; onLive: (patch: LayerPatch | null) => void }) {
   const style = resolvedShapeStyle(layer)
-  const strokePx = Math.max(2, Math.round(style.strokeWidth * DESIGN_WIDTH))
-  if (isLineShape(layer.shape)) {
-    return (
-      <Section title={layerRowLabel(layer)}>
-        <Swatches key={`${layer.id}-stroke`} label="Color" value={style.stroke} onChange={(stroke) => stroke && onUpdate({ stroke })} />
-        <CommitRange
-          key={`${layer.id}-sw`}
-          label="Thickness"
-          min={2}
-          max={36}
-          step={1}
-          value={strokePx}
-          onCommit={(px) => onUpdate({ strokeWidth: round(px / DESIGN_WIDTH) })}
-          onMove={(px) => onLive(px === null ? null : { strokeWidth: round(px / DESIGN_WIDTH) })}
-        />
-      </Section>
-    )
-  }
+  const line = isLineShape(layer.shape)
   const maxRadiusPx = Math.max(0, Math.round((Math.min(layer.w, layer.h) / 2) * DESIGN_WIDTH))
-  const radiusPx = Math.min(maxRadiusPx, Math.round(style.radius * DESIGN_WIDTH))
   return (
-    <Section title="Style">
-      <Swatches
-        key={`${layer.id}-fill`}
-        label="Fill"
-        value={style.fill}
-        allowNone
-        onChange={(fill) =>
-          onUpdate(fill ? { fill } : style.stroke ? { fill: null } : { fill: null, stroke: style.fill ?? '#548cff', strokeWidth: style.strokeWidth || DEFAULT_STROKE_WIDTH })
-        }
-      />
-      <Swatches
-        key={`${layer.id}-stroke`}
-        label="Border"
-        value={style.stroke}
-        allowNone
-        onChange={(stroke) =>
-          onUpdate(
-            stroke
-              ? { stroke, ...(style.strokeWidth === 0 && { strokeWidth: DEFAULT_STROKE_WIDTH }) }
-              : style.fill
-                ? { stroke: null }
-                : { stroke: null, fill: style.stroke ?? '#548cff' },
-          )
-        }
-      />
+    <Section title={line ? layerRowLabel(layer) : 'Style'}>
+      {line ? (
+        <Swatches key={`${layer.id}-stroke`} label="Color" value={style.stroke} onChange={(stroke) => stroke && onUpdate({ stroke })} />
+      ) : (
+        <>
+          <Swatches
+            key={`${layer.id}-fill`}
+            label="Fill"
+            value={style.fill}
+            allowNone
+            onChange={(fill) =>
+              onUpdate(fill ? { fill } : style.stroke ? { fill: null } : { fill: null, stroke: style.fill ?? '#548cff', strokeWidth: style.strokeWidth || DEFAULT_STROKE_WIDTH })
+            }
+          />
+          <Swatches
+            key={`${layer.id}-stroke`}
+            label="Border"
+            value={style.stroke}
+            allowNone
+            onChange={(stroke) =>
+              onUpdate(
+                stroke
+                  ? { stroke, ...(style.strokeWidth === 0 && { strokeWidth: DEFAULT_STROKE_WIDTH }) }
+                  : style.fill
+                    ? { stroke: null }
+                    : { stroke: null, fill: style.stroke ?? '#548cff' },
+              )
+            }
+          />
+        </>
+      )}
       {style.stroke && (
         <CommitRange
           key={`${layer.id}-sw`}
@@ -657,7 +645,7 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
           min={2}
           max={36}
           step={1}
-          value={strokePx}
+          value={Math.max(2, Math.round(style.strokeWidth * DESIGN_WIDTH))}
           onCommit={(px) => onUpdate({ strokeWidth: round(px / DESIGN_WIDTH) })}
           onMove={(px) => onLive(px === null ? null : { strokeWidth: round(px / DESIGN_WIDTH) })}
         />
@@ -669,7 +657,7 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
           min={0}
           max={maxRadiusPx}
           step={1}
-          value={radiusPx}
+          value={Math.min(maxRadiusPx, Math.round(style.radius * DESIGN_WIDTH))}
           onCommit={(px) => onUpdate({ radius: round(px / DESIGN_WIDTH) })}
           onMove={(px) => onLive(px === null ? null : { radius: round(px / DESIGN_WIDTH) })}
         />
