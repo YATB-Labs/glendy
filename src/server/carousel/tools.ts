@@ -1,24 +1,20 @@
-// Glendy's tools (docs/design/carousel-editor.md, "Glendy's tools, ready for MCP"): what a creator can do to a
-// carousel, as named tools with zod inputs over the same operations the editor calls. Glendy's chat runs them in its
-// answers, and the MCP server will list TOOLS as they are. An agent never changes what an existing slide shows in
-// place: every edit to a slide saves a new version of it (./versions.ts), and use_version puts a version in the
-// carousel. Adding, deleting and reordering slides, the title, the shape, undo and redo change the carousel directly.
-// Every tool takes the actor and checks ownership through the operation it calls. Boxes are px on the design canvas,
-// the units Glendy writes slides in (./agent-edits.ts).
+// Glendy's board tools: what a creator or agent can do to a carousel, as named tools with zod inputs over the same
+// operations the editor calls. Both Glendy's board chat (./ask-agent.ts) and the MCP server (../mcp/tools.ts) derive
+// their carousel editing tools directly from TOOLS. Every tool takes the actor and checks ownership through the
+// operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
-import { canvasHeight, EDIT_DESCRIPTIONS, EDIT_INPUTS, EDIT_TOOLS, editOps, parseSource, pxBox, sourceKey, type EditCall, type EditTool, type PhotoSource } from './agent-edits'
+import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { applyCarouselOps, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { sourceVideo } from './photos'
 import { textOf } from './take-agent'
-import { listVersions, saveVersion, takesCarousel, useTake, type VersionOf } from './versions'
 
 type Carousel = { id: string; conversionId: string; brandId: string }
 
@@ -115,40 +111,8 @@ const tool = <I extends z.ZodObject>(name: string, description: string, input: I
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
 const batchId = z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.')
-/** Every change is a new version of its slide: where it starts, and what it is called. */
-const version = {
-  fromTakeId: z.string().nullable().default(null).describe('The version of the slide to change, by takeId, such as one an earlier call returned, to stack changes. Null changes the slide as it is in the carousel.'),
-  name: z.string().nullable().default(null).describe('Two or three words that name the new version, such as "Dashboard frame". Null names it after the change.'),
-}
-const VERSION_NOTE = ' It never changes the slide in the carousel: it saves a new version of the slide and returns its takeId, which use_version puts in the carousel.'
 /** The ops that change carousel structure, title, aspect, slots, frame backgrounds, or frame positions. */
 const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.setBackground', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
-
-const NAMES: Record<EditTool, string> = { add_photo: 'Photo added', replace_photo: 'Photo swapped', update_layer: 'Layer adjusted', remove_layer: 'Layer removed', move_layer: 'Layers restacked' }
-
-const versionOf = (input: { carouselId: string; slideId: string; fromTakeId: string | null; name: string | null; batchId?: string }, fallback: string, ctx: ToolContext): VersionOf => ({
-  carouselId: input.carouselId,
-  slideId: input.slideId,
-  fromTakeId: input.fromTakeId,
-  name: input.name ?? fallback,
-  text: ctx.text ?? input.name ?? fallback,
-  askId: ctx.askId ?? null,
-  key: input.batchId ?? crypto.randomUUID(),
-})
-
-/** An edit tool: the ops one call makes, saved as a new version of its slide. add_photo also returns the new layer's id. */
-const editTool = (name: EditTool) =>
-  tool(name, EDIT_DESCRIPTIONS[name] + VERSION_NOTE, EDIT_INPUTS[name].extend({ carouselId, batchId, ...version }), async (actor, input, ctx) => {
-    const { carouselId: _c, batchId: _b, fromTakeId: _f, name: _n, ...rest } = input as Record<string, unknown>
-    const call = { tool: name, input: rest } as EditCall
-    const layerId = newId('ly')
-    const saved = await saveVersion(actor, versionOf(input as Parameters<typeof versionOf>[0], NAMES[name], ctx), async (doc, row) => {
-      const source = call.tool === 'add_photo' || call.tool === 'replace_photo' ? call.input.source : null
-      const ops = editOps(doc, call, await resolvePhotos(actor, row, source ? [source] : []), layerId)
-      return 'error' in ops ? ops : { ops }
-    })
-    return saved.ok && name === 'add_photo' ? { ...saved, layerId } : saved
-  })
 
 const optionalId = Id.optional().describe('Optional layer id ("ly_..."). Auto-generated when omitted.')
 const BoardTextLayer = TextLayer.extend({ id: optionalId })
@@ -235,13 +199,6 @@ export const TOOLS: CarouselTool[] = [
       const found = query?.trim() ? await searchBrandAssets(actor, { brandId: row.brandId, query, limit: 20 }) : await listBrandAssets(actor, { brandId: row.brandId, kind: 'photo', limit: 20 })
       return found.ok ? { ok: true, uploads: found.assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name })) } : found
     },
-  ),
-  ...EDIT_TOOLS.map(editTool),
-  tool(
-    'edit_slide',
-    "Applies raw layer ops to one slide, for any change the other tools don't cover, such as a layer's words or color. Only layer.add, layer.update, layer.remove and layer.move on this slide. Boxes here are fractions: x and w of the slide's width, y of its height, h of its width." + VERSION_NOTE,
-    z.object({ carouselId, batchId, slideId: z.string().min(1).describe('The slide, by id.'), ...version, ops: z.array(Op).min(1).max(200) }),
-    (actor, input, ctx) => saveVersion(actor, versionOf(input, 'Edited', ctx), async () => ({ ops: input.ops })),
   ),
   tool(
     'create_frame',
@@ -355,22 +312,6 @@ export const TOOLS: CarouselTool[] = [
       ops.every((op) => CAROUSEL_OPS.has(op.op)) ? applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops }) : Promise.resolve({ ok: false, error: 'slide_edit_needs_version' }),
   ),
   tool(
-    'list_versions',
-    "Lists a slide's versions, oldest first: each one's takeId, name, status, the version it was made from, what was asked, and which one the carousel uses now.",
-    z.object({ carouselId, slideId: z.string().min(1).describe('The slide, by id.') }),
-    (actor, input) => listVersions(actor, input),
-  ),
-  tool(
-    'use_version',
-    'Puts ready versions in the carousel, each in place of its slide, all as one change the creator can undo. take_not_ready names the versions that are not ready and changes nothing.',
-    z.object({ carouselId, batchId, takeIds: z.array(z.string().min(1)).min(1).max(50).describe('The versions, by takeId, at most one per slide.') }),
-    async (actor, { carouselId: id, batchId: batch, takeIds }) => {
-      if ((await takesCarousel(actor, takeIds)) !== id) return { ok: false, error: 'take_not_found' }
-      const used = await useTake(actor, { takeIds, batchId: batch ?? crypto.randomUUID() })
-      return used.ok ? { ok: true, revision: used.revision } : used
-    },
-  ),
-  tool(
     'undo_carousel',
     "Undoes a change to the carousel: a revision by its number, or your newest change.",
     z.object({ carouselId, revision: z.number().int().min(1).optional() }),
@@ -379,7 +320,7 @@ export const TOOLS: CarouselTool[] = [
   tool('redo_carousel', 'Redoes your newest undo.', z.object({ carouselId }), (actor, input) => redoCarousel(actor, input)),
   tool(
     'remove_captions',
-    "Makes a copy of a photo layer's photo with the burned-in captions taken out, without changing the slide. It runs in the background: read it with get_photo_edit until it is ready, then put the new photo on the slide with replace_photo and source \"photo:<its photo id>\".",
+    "Makes a copy of a photo layer's photo with the burned-in captions taken out. It runs in the background: poll get_photo_edit until it is ready (it automatically updates the layer if it still shows the original photo, or you can apply its resultPhotoId with update_frame).",
     z.object({ carouselId, slideId: z.string().min(1), layerId: z.string().min(1) }),
     (actor, input) => removeCaptions(actor, input),
   ),
