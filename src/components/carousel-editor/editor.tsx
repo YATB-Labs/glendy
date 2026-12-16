@@ -107,7 +107,7 @@ export function CarouselEditor(props: CarouselEditorProps) {
   )
 }
 
-type Sheet = 'frame' | 'layers' | 'edit'
+type Sheet = 'chat' | 'uploads' | 'frame' | 'layers' | 'edit'
 
 const DESKTOP = '(min-width: 1024px)'
 /** Desktop docks the timeline and the inspector beside the canvas. Phones put them in bottom sheets. */
@@ -383,11 +383,13 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   }
 
   async function addMoment(targetId: string) {
+    if (!desktop) setSheet(null)
     const p = await slideFrame(targetId)
     if (p) await addPhoto(targetId, p, targetId === BOARD_ID ? boardCenter() : undefined)
   }
 
   function pickTile(asset: BrandAssetView) {
+    if (!desktop) setSheet(null)
     if (swapTarget) {
       setSwapTarget(null)
       return void putUpload(asset, { slideId: swapTarget.slideId, swap: swapTarget.layerId })
@@ -409,6 +411,12 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     void putUpload(asset, hit ? { slideId, swap: hit.id } : { slideId, at })
   }
 
+  function openUploads() {
+    if (!desktop) return setSheet('uploads')
+    hideNav()
+    setRail('Uploads')
+  }
+
   const replace = photo && {
     fromVideo: linked && hasVideo ? async () => {
       if (framePhoto) return
@@ -417,13 +425,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       if (p) await swapPhoto(target, p)
     } : undefined,
     fromUploads: () => {
-      hideNav()
-      setRail('Uploads')
+      openUploads()
       setSwapTarget({ slideId: slide.id, layerId: photo.id })
     },
     uploadNew: (file: File) => {
-      hideNav()
-      setRail('Uploads')
+      openUploads()
       setIncoming({ files: [file], slideId: slide.id, layerId: photo.id })
     },
   }
@@ -453,7 +459,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       if (showKeys) return setShowKeys(false)
       if (placing) return (setPlacing(false), setOutlined(null))
       if (previewMs !== null && !capturing) return setPreviewMs(null)
-      if (sheet) return setSheet(null)
+      if (sheet) return (setSheet(null), setSwapTarget(null))
       if (selection.kind === 'layer' && selection.editing) return setSelection(layerSelection(selection.id))
       return selection.kind === 'none' ? selectSlide(null) : setSelection(NONE)
     }
@@ -571,35 +577,43 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const withLive = (shown: Slide): Slide =>
     live ? { ...shown, layers: shown.layers.map((l) => l.id === live.id ? { ...l, ...live.patch } as Layer : l) } : shown
 
+  const chatPanel = (
+    <EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} whenSaved={sync.whenSaved} />
+  )
+  const uploadsPanel = (
+    <UploadsPanel
+      brandId={carousel.brandId}
+      onPick={pickTile}
+      onMoment={hasVideo ? () => void addMoment(container?.id ?? BOARD_ID) : undefined}
+      swapping={swapTarget !== null}
+      incoming={incoming}
+      onIncomingAccepted={() => setIncoming(null)}
+      onUploaded={(asset) => {
+        if (incoming) {
+          if (!desktop) setSheet(null)
+          void putUpload(asset, { slideId: incoming.slideId, swap: incoming.layerId })
+        }
+      }}
+    />
+  )
+
   return (
     <Photos value={photoInfos}>
     <EditorPage
-      open={rail}
+      open={desktop ? rail : null}
       onOpen={(tool) => {
         setRail(tool)
         if (tool !== 'Uploads') setSwapTarget(null)
       }}
       mood="happy"
-      panel={<EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} whenSaved={sync.whenSaved} />}
+      panel={chatPanel}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel onAdd={(patch) => onToolAdd(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel onAdd={(shape) => onToolAdd(defaultShapeLayer(shape, doc.aspect))} /> },
         {
           label: 'Uploads',
           icon: <UploadsIcon />,
-          panel: (
-            <UploadsPanel
-              brandId={carousel.brandId}
-              onPick={pickTile}
-              onMoment={hasVideo ? () => void addMoment(container?.id ?? BOARD_ID) : undefined}
-              swapping={swapTarget !== null}
-              incoming={incoming}
-              onIncomingAccepted={() => setIncoming(null)}
-              onUploaded={(asset) => {
-                if (incoming) void putUpload(asset, { slideId: incoming.slideId, swap: incoming.layerId })
-              }}
-            />
-          ),
+          panel: uploadsPanel,
         },
       ]}
     >
@@ -741,11 +755,21 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           sheet={sheet}
           disabled={!focused}
           frame={fromVideo}
-          onSheet={(next) => setSheet((v) => (v === next ? null : next))}
+          busy={glendy.chat.busy}
+          onSheet={(next) => {
+            const target = sheet === next ? null : next
+            if (target !== 'uploads') setSwapTarget(null)
+            setSheet(target)
+          }}
+          onClose={() => (setSheet(null), setSwapTarget(null))}
           onText={() => { if (onToolAdd(defaultTextLayer())) setSheet('edit') }}
           onShape={(shape) => { if (onToolAdd(defaultShapeLayer(shape, doc.aspect))) setSheet('edit') }}
         >
-          {sheet === 'frame' && fromVideo ? (
+          {sheet === 'chat' ? (
+            chatPanel
+          ) : sheet === 'uploads' ? (
+            uploadsPanel
+          ) : sheet === 'frame' && fromVideo ? (
             timeline
           ) : sheet === 'layers' ? (
             <div role="region" aria-label="Inspector">
@@ -861,28 +885,65 @@ function ScratchEmpty() {
 type DockProps = {
   sheet: Sheet | null
   onSheet: (s: Sheet) => void
-  /** No slide is focused, so no tool has a slide to act on. */
+  onClose: () => void
+  /** No slide is focused, so slide-only tools have no slide to act on. */
   disabled: boolean
   frame: boolean
+  busy: boolean
   onText: () => void
   onShape: (s: 'rect' | 'ellipse') => void
   children: ReactNode
 }
 
-const SHEET_LABEL: Record<Sheet, string> = { frame: 'Frame', layers: 'Layers', edit: 'Edit' }
+const SHEET_LABEL: Record<Sheet, string> = { chat: siteConfig.name, uploads: 'Uploads', frame: 'Frame', layers: 'Layers', edit: 'Edit' }
 
-/** Phones get every tool: a bar along the bottom, and a sheet above it for the frame timeline, the layer stack or a layer's properties. */
-function PhoneDock({ sheet, onSheet, disabled, frame, onText, onShape, children }: DockProps) {
-  const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-xs font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
+/** Phones get every tool: a bar along the bottom, and a sheet above it for Glendy's chat, uploads, the frame timeline, the layer stack or a layer's properties. */
+function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, onShape, children }: DockProps) {
+  const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-[11px] font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500'
+  const tall = sheet === 'chat' || sheet === 'uploads'
   return (
-    <div className="border-t border-zinc-100 bg-white">
+    // Above the Final Carousel strip (z-10), which overflows the squeezed workspace when a tall sheet is open.
+    <div className="relative z-10 border-t border-zinc-100 bg-white">
       {children && (
-        <section aria-label={sheet ? SHEET_LABEL[sheet] : undefined} className="max-h-[38dvh] overflow-y-auto rounded-t-3xl px-4 pt-2 pb-4 shadow-[0_-8px_24px_-12px_rgb(49_87_208/0.3)]">
-          <span aria-hidden className="mx-auto mb-3 block h-1 w-10 rounded-full bg-zinc-200" />
-          {children}
+        <section
+          aria-label={sheet ? SHEET_LABEL[sheet] : undefined}
+          className={
+            tall
+              ? 'flex h-[58dvh] flex-col rounded-t-3xl pt-2 shadow-[0_-8px_24px_-12px_rgb(49_87_208/0.3)]'
+              : 'max-h-[38dvh] overflow-y-auto rounded-t-3xl px-4 pt-2 pb-4 shadow-[0_-8px_24px_-12px_rgb(49_87_208/0.3)]'
+          }
+        >
+          <span aria-hidden className="mx-auto mb-2 block h-1 w-10 shrink-0 rounded-full bg-zinc-200" />
+          {tall ? (
+            <>
+              <div className="mb-2 flex shrink-0 items-center justify-between px-4">
+                <h2 className="text-sm font-semibold text-zinc-900">{SHEET_LABEL[sheet]}</h2>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close"
+                  className="flex size-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
+                >
+                  ×
+                </button>
+              </div>
+              <div className={`min-h-0 flex-1 px-4 pb-3 ${sheet === 'uploads' ? 'overflow-y-auto' : ''}`}>{children}</div>
+            </>
+          ) : (
+            children
+          )}
         </section>
       )}
-      <fieldset role="toolbar" aria-label="Tools" className="flex min-w-0 gap-1 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+      <fieldset role="toolbar" aria-label="Tools" className="flex min-w-0 gap-0.5 px-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+        <button
+          type="button"
+          aria-label={siteConfig.name}
+          aria-pressed={sheet === 'chat'}
+          onClick={() => onSheet('chat')}
+          className={`${tool} w-11 flex-none`}
+        >
+          <GlendyMark size={26} mood={busy ? 'thinking' : 'happy'} />
+        </button>
         <button type="button" onClick={onText} className={tool}>
           Text
         </button>
@@ -891,6 +952,9 @@ function PhoneDock({ sheet, onSheet, disabled, frame, onText, onShape, children 
         </button>
         <button type="button" onClick={() => onShape('ellipse')} className={tool}>
           Circle
+        </button>
+        <button type="button" aria-pressed={sheet === 'uploads'} onClick={() => onSheet('uploads')} className={tool}>
+          Uploads
         </button>
         {frame && (
           <button type="button" aria-pressed={sheet === 'frame'} onClick={() => onSheet('frame')} className={tool}>
