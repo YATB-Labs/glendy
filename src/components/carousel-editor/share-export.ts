@@ -6,7 +6,7 @@ import { siteConfig } from '#/lib/site'
 import type { ExportView } from '#/server/carousel/exports'
 import { fetchExport, startExport } from '#/server/carousel/functions'
 
-export type Failure = ExportError | 'not_found' | 'not_draft' | 'bad_slides' | 'unreachable'
+export type Failure = ExportError | 'not_found' | 'not_draft' | 'bad_slides' | 'invalid_schedule' | 'unreachable'
 
 export const FAILURE_COPY: Record<Failure, string> = {
   render_failed: "A slide didn't finish drawing.",
@@ -14,6 +14,7 @@ export const FAILURE_COPY: Record<Failure, string> = {
   not_found: 'This carousel is gone. It may have been deleted.',
   not_draft: "This carousel can't be exported right now.",
   bad_slides: 'A slide you picked is gone. Pick the slides again.',
+  invalid_schedule: 'Pick a date and time in the future.',
   unreachable: `${siteConfig.name} couldn't reach the server.`,
 }
 

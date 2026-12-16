@@ -6,6 +6,7 @@ import { getPublishJob, getPublishJobInput, listPublishJobs, listPublishJobsInpu
 import { postCarousel, postCarouselInput } from './carousel-post'
 import { createPost, createPostInput, getPost, getPostInput, listPosts, listPostsInput, retryPostAccount, retryPostAccountInput } from './posts'
 import { completeUpload, completeUploadInput, startUpload, startUploadInput } from './media'
+import { cancelScheduledPost, cancelScheduledPostInput, postScheduledNow, postScheduledNowInput, reschedulePost, reschedulePostInput } from './schedule'
 import { getTiktokCreator, getTiktokCreatorInput } from './tiktok'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
@@ -57,3 +58,15 @@ export const getPublishedPost = createServerFn({ method: 'GET' })
 export const getTiktokCreatorInfo = createServerFn({ method: 'GET' })
   .validator(getTiktokCreatorInput)
   .handler(async ({ data }) => getTiktokCreator(await actor(), data))
+
+export const rescheduleScheduledPost = createServerFn({ method: 'POST' })
+  .validator(reschedulePostInput)
+  .handler(async ({ data }) => reschedulePost(await actor(), data))
+
+export const publishScheduledNow = createServerFn({ method: 'POST' })
+  .validator(postScheduledNowInput)
+  .handler(async ({ data }) => postScheduledNow(await actor(), data))
+
+export const cancelScheduledPostFn = createServerFn({ method: 'POST' })
+  .validator(cancelScheduledPostInput)
+  .handler(async ({ data }) => cancelScheduledPost(await actor(), data))

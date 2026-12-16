@@ -1,6 +1,6 @@
 // Posts: one Post click, made of one publish job per account it went to (a Try again adds a job). The operations every
 // client creates, reads and retries posts by.
-import { and, asc, desc, eq, exists, gte, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { POST_SOURCES, POST_STATUSES, type MediaKind, type PostSource, type PostStatus, type PublishError, type PublishStatus } from '#/lib/publish'
 import { formatOf, LONGEST_CAPTION, type PostFormat } from '#/lib/publish-rules'
@@ -13,6 +13,7 @@ import type { Platform, SocialAccountId } from '#/server/social/types'
 import { startPreparedJobs } from './carousel-post'
 import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import { MEDIA_VIEW, type MediaView } from './media'
+import { validScheduleTime } from './schedule'
 
 /** One account of a post: its newest job. */
 export type PostAccount = {
@@ -38,6 +39,8 @@ export type PostView = {
   conversionId: string | null
   /** The shared caption. An account may have posted its own (PostDetail). */
   caption: string
+  /** UTC time when a scheduled post should go out; null for immediate posts. */
+  scheduledAt: Date | null
   createdAt: Date
   updatedAt: Date
   status: PostStatus
@@ -62,13 +65,17 @@ const distinct = (values: string[]) => new Set(values).size === values.length
 
 /** PostStatus, over the newest job of each account. rowid is the order jobs were saved in, finer than created_at. */
 const postStatus = sql<PostStatus>`(SELECT CASE
-  WHEN sum(j.status IN ('preparing', 'queued', 'uploading', 'processing')) > 0 THEN 'posting'
+  WHEN sum(j.status IN ('queued', 'uploading', 'processing')) > 0 THEN 'posting'
+  WHEN sum(j.status = 'scheduled') > 0 THEN 'scheduled'
+  WHEN sum(j.status = 'preparing') > 0 THEN CASE WHEN ${publishPost.scheduledAt} IS NOT NULL THEN 'scheduled' ELSE 'posting' END
   WHEN sum(j.status = 'published') = count(*) THEN 'published'
   WHEN sum(j.status = 'published') > 0 THEN 'partial'
   WHEN sum(j.status = 'unconfirmed') > 0 THEN 'unconfirmed'
   ELSE 'failed' END
   FROM ${publishJob} j WHERE j.post_id = ${publishPost.id} AND NOT EXISTS (
     SELECT 1 FROM ${publishJob} k WHERE k.post_id = j.post_id AND k.social_account_id = j.social_account_id AND k.rowid > j.rowid))`
+
+const effectiveAt = sql<number>`coalesce(${publishPost.scheduledAt}, ${publishPost.createdAt})`
 
 const postRows = () =>
   db
@@ -80,6 +87,7 @@ const postRows = () =>
       carouselId: carouselExport.carouselId,
       conversionId: carousel.conversionId,
       caption: publishPost.caption,
+      scheduledAt: publishPost.scheduledAt,
       createdAt: publishPost.createdAt,
       updatedAt: publishPost.updatedAt,
       status: postStatus,
@@ -182,13 +190,13 @@ export type ListPostsResult = { ok: true; posts: PostView[]; nextCursor: string 
 export async function listPosts(actor: Actor, input: z.input<typeof listPostsInput>): Promise<ListPostsResult> {
   const { brandId, from, to, accounts, statuses, sources, cursor, limit } = listPostsInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
-  const at = cursor ? { createdAt: new Date(Number(cursor.slice(0, cursor.indexOf('.')))), id: cursor.slice(cursor.indexOf('.') + 1) } : null
+  const at = cursor ? { time: Number(cursor.slice(0, cursor.indexOf('.'))), id: cursor.slice(cursor.indexOf('.') + 1) } : null
   const rows = await postRows()
     .where(
       and(
         eq(publishPost.brandId, brandId),
-        from && gte(publishPost.createdAt, from),
-        to && lt(publishPost.createdAt, to),
+        from && sql`${effectiveAt} >= ${from.getTime()}`,
+        to && sql`${effectiveAt} < ${to.getTime()}`,
         sources?.length ? inArray(publishPost.source, sources) : undefined,
         statuses?.length ? inArray(postStatus, statuses) : undefined,
         accounts?.length
@@ -199,10 +207,10 @@ export async function listPosts(actor: Actor, input: z.input<typeof listPostsInp
                 .where(and(eq(publishJob.postId, publishPost.id), inArray(publishJob.socialAccountId, accounts))),
             )
           : undefined,
-        at ? or(lt(publishPost.createdAt, at.createdAt), and(eq(publishPost.createdAt, at.createdAt), lt(publishPost.id, at.id))) : undefined,
+        at ? or(sql`${effectiveAt} < ${at.time}`, and(sql`${effectiveAt} = ${at.time}`, lt(publishPost.id, at.id))) : undefined,
       ),
     )
-    .orderBy(desc(publishPost.createdAt), desc(publishPost.id))
+    .orderBy(desc(effectiveAt), desc(publishPost.id))
     .limit(limit + 1)
   const page = rows.slice(0, limit)
   const jobs = byPost(page.length ? await jobsOf(page.map((row) => row.id)) : [])
@@ -211,7 +219,8 @@ export async function listPosts(actor: Actor, input: z.input<typeof listPostsInp
     return { ...post, accounts: post.accounts.map(({ caption: _, settings: __, ...account }) => account) }
   })
   const last = page.at(-1)
-  return { ok: true, posts, nextCursor: rows.length > limit && last ? `${last.createdAt.getTime()}.${last.id}` : null }
+  const lastTime = last ? (last.scheduledAt ?? last.createdAt).getTime() : null
+  return { ok: true, posts, nextCursor: rows.length > limit && last && lastTime !== null ? `${lastTime}.${last.id}` : null }
 }
 
 export const getPostInput = z.object({ postId: z.string().min(1) })
@@ -247,6 +256,8 @@ export const createPostInput = z.object({
     .refine(distinct, { message: 'duplicate' }),
   /** The shared caption; each account checks it, or its own, against its platform's limit. */
   caption: z.string().max(LONGEST_CAPTION),
+  /** Optional UTC time to publish later; omit to post immediately. */
+  scheduledAt: z.coerce.date().optional(),
   targets: z
     .array(
       z.object({
@@ -273,17 +284,24 @@ export type CreatePostResult =
       /** The brand's first post ever: the milestone the done state celebrates. */
       first: boolean
     }
-  | { ok: false; error: 'not_found' | 'media_not_ready' }
+  | { ok: false; error: 'not_found' | 'media_not_ready' | 'invalid_schedule' }
 
 /**
- * Checks each account against the files and its caption, saves the post with one queued job per account that passed,
- * and starts their Workflows. Saves nothing when no account passed. Repeated, it returns the jobs already saved and
- * starts any still unstarted; a target with a new jobId is checked and added to the same post.
+ * Checks each account against the files and its caption, saves the post with one queued (or scheduled) job per account
+ * that passed, and starts Workflows for immediate posts. Saves nothing when no account passed. Repeated, it returns
+ * the jobs already saved and starts any still unstarted; a target with a new jobId is checked and added to the same post.
  */
 export async function createPost(actor: Actor, input: z.infer<typeof createPostInput>): Promise<CreatePostResult> {
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
-  const saved = await db.select({ brandId: publishPost.brandId }).from(publishPost).where(eq(publishPost.id, input.postId)).get()
+  if (input.scheduledAt && !validScheduleTime(input.scheduledAt)) return { ok: false, error: 'invalid_schedule' }
+  const saved = await db
+    .select({ brandId: publishPost.brandId, scheduledAt: publishPost.scheduledAt })
+    .from(publishPost)
+    .where(eq(publishPost.id, input.postId))
+    .get()
   if (saved && saved.brandId !== input.brandId) return { ok: false, error: 'not_found' }
+  const scheduledAt = saved ? saved.scheduledAt : (input.scheduledAt ?? null)
+  const initialStatus = scheduledAt ? 'scheduled' : 'queued'
 
   const rows = await db
     .select(MEDIA_VIEW)
@@ -319,7 +337,7 @@ export async function createPost(actor: Actor, input: z.infer<typeof createPostI
         createdByUserId: actor.userId,
         caption: target.caption ?? input.caption,
         settings: check.settings,
-        status: 'queued',
+        status: initialStatus,
       })
       .onConflictDoNothing(),
     insertJobMedia({ jobId: target.jobId, userId: actor.userId, brandId: input.brandId }, files),
@@ -327,7 +345,7 @@ export async function createPost(actor: Actor, input: z.infer<typeof createPostI
   if (first) {
     const post = db
       .insert(publishPost)
-      .values({ id: input.postId, brandId: input.brandId, source: 'upload', caption: input.caption, createdByUserId: actor.userId })
+      .values({ id: input.postId, brandId: input.brandId, source: 'upload', caption: input.caption, scheduledAt, createdByUserId: actor.userId })
       .onConflictDoNothing()
     await db.batch([post, first, ...rest])
   }

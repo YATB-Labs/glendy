@@ -16,9 +16,11 @@ import { FORMAT_LABEL } from './composer-state'
 
 type Errors = Partial<Record<string, PublishError>>
 
+const scheduledFormat = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+
 /** Where a Post is once sent: sending, then following its jobs. */
 export type PostStep =
-  | { at: 'sending'; accounts: PublishTarget[] }
+  | { at: 'sending'; accounts: PublishTarget[]; scheduledAt?: Date | null }
   | {
       at: 'posting'
       accounts: PublishTarget[]
@@ -27,6 +29,7 @@ export type PostStep =
       errors: Errors
       /** The brand's first: the milestone the done state celebrates. */
       first: boolean
+      scheduledAt?: Date | null
     }
 
 export function Avatar({ target, dim = false }: { target: PublishTarget; dim?: boolean }) {
@@ -94,7 +97,7 @@ export function PostProgress({ step, ...rest }: Props) {
     return (
       <Progress
         mood="thinking"
-        title="Posting…"
+        title={step.scheduledAt ? 'Scheduling…' : 'Posting…'}
         rows={step.accounts.map((target) => (
           <Row key={target.accountId} target={target} text={rest.noun === 'carousel' ? STATUS_LABEL.preparing : 'Getting ready'} tone={STATUS_TONE.preparing} action={<Spinner />} />
         ))}
@@ -104,7 +107,7 @@ export function PostProgress({ step, ...rest }: Props) {
   return <Posting step={step} {...rest} />
 }
 
-type Outcome = 'live' | 'published' | 'failed' | 'unconfirmed'
+type Outcome = 'live' | 'scheduled' | 'published' | 'failed' | 'unconfirmed'
 type RowData = { target: PublishTarget; job: JobView | null; code: PublishError | null; outcome: Outcome; retrying: boolean; format: PostFormat | null }
 
 /** TikTok's guidelines require saying this once a post is sent. */
@@ -115,6 +118,8 @@ function statusOf({ target, job, code, outcome, retrying, format }: RowData) {
   if (retrying) return { text: 'Posting…', tone: STATUS_TONE.queued }
   const delayed = (text: string) => (target.platform === 'tiktok' ? `${text}. ${TIKTOK_DELAY}` : text)
   switch (outcome) {
+    case 'scheduled':
+      return { text: STATUS_LABEL.scheduled, tone: STATUS_TONE.scheduled }
     case 'published':
       return { text: delayed(format ? `${STATUS_LABEL.published} · ${FORMAT_LABEL[format]}` : STATUS_LABEL.published), tone: STATUS_TONE.published }
     case 'live': {
@@ -140,7 +145,15 @@ function Posting({ step, brandId, noun, retryMissing, onCompose, footer }: Omit<
     const error = errors[target.accountId] ?? null
     const retry = retrying.includes(target.accountId)
     const live = retry || (!error && job !== null && isLive(job.status))
-    const outcome: Outcome = live ? 'live' : error || job?.status === 'failed' ? 'failed' : job?.status === 'unconfirmed' ? 'unconfirmed' : 'published'
+    const outcome: Outcome = live
+      ? 'live'
+      : error || job?.status === 'failed'
+        ? 'failed'
+        : job?.status === 'unconfirmed'
+          ? 'unconfirmed'
+          : job?.status === 'scheduled'
+            ? 'scheduled'
+            : 'published'
     return { target, job, code: error ?? job?.errorCode ?? null, outcome, retrying: retry, format: job && formatOf(target.platform, Array.from({ length: job.mediaCount }, () => job.mediaKind)) }
   })
   const count = (outcome: Outcome) => rows.filter((r) => r.outcome === outcome).length
@@ -190,18 +203,24 @@ function Posting({ step, brandId, noun, retryMissing, onCompose, footer }: Omit<
 
   const live = count('live') > 0
   const stopped = !live && count('failed') + count('unconfirmed') > 0
+  const allScheduled = !live && !stopped && count('scheduled') > 0
+  const scheduledAt = step.scheduledAt ?? jobs.find((j) => j.scheduledAt)?.scheduledAt ?? null
   const title = live
-    ? 'Posting…'
+    ? scheduledAt
+      ? 'Scheduling…'
+      : 'Posting…'
     : count('failed')
       ? `${plural(count('failed'), 'post')} didn't go out`
       : stopped
         ? 'Check before you post again'
-        : `Your ${step.first ? 'first ' : ''}${noun} is live`
+        : allScheduled && scheduledAt
+          ? `Scheduled for ${scheduledFormat.format(scheduledAt)}`
+          : `Your ${step.first ? 'first ' : ''}${noun} is live`
   return (
     <Progress
       mood={live ? 'thinking' : stopped ? 'error' : 'happy'}
       title={title}
-      confetti={!live && !stopped && step.first}
+      confetti={!live && !stopped && !allScheduled && step.first}
       rows={rows.map((row) => (
         <Row key={row.target.accountId} target={row.target} {...statusOf(row)} action={actionOf(row)} />
       ))}

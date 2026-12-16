@@ -9,7 +9,8 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
 import { tiktokSettings } from '#/lib/tiktok-publish'
 import { TiktokConsent, TiktokSettingsForm } from '#/components/publish-tiktok'
-import { buttonClass, SWITCH, TEXTAREA } from '#/components/ui'
+import { buttonClass, Field, SWITCH, TEXTAREA } from '#/components/ui'
+import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
 import type { Cover } from '#/lib/meta-publish'
 import { PLATFORM_RULES, type MediaFacts } from '#/lib/publish-rules'
@@ -17,7 +18,7 @@ import { siteConfig } from '#/lib/site'
 import { getShareTargets } from '#/server/publish/functions'
 import type { PublishTarget } from '#/server/publish/jobs'
 import type { Platform } from '#/server/social/types'
-import { FORMAT_LABEL, shownTab, type Choice, type ComposerAction, type ComposerState, type PostBlock } from './composer-state'
+import { FORMAT_LABEL, parseSchedule, shownTab, type Choice, type ComposerAction, type ComposerState, type PostBlock } from './composer-state'
 import { Avatar, LINK } from './post-progress'
 
 export type Targets = { at: 'loading' } | { at: 'ready'; targets: PublishTarget[] } | { at: 'failed' }
@@ -42,9 +43,12 @@ export function useShareTargets(brandId: string) {
   return [targets, reload] as const
 }
 
-/** "Post to Instagram", "Post to 3 accounts". */
-export const postLabel = (active: Choice[]) =>
-  active.length === 0 ? 'Post' : active.length === 1 ? `Post to ${PLATFORM_LABEL[active[0].target.platform]}` : `Post to ${active.length} accounts`
+/** "Post to Instagram", "Post to 3 accounts", or "Schedule for Instagram", "Schedule for 3 accounts". */
+export const postLabel = (active: Choice[], scheduled = false) => {
+  const verb = scheduled ? 'Schedule' : 'Post'
+  const prep = scheduled ? 'for' : 'to'
+  return active.length === 0 ? verb : active.length === 1 ? `${verb} ${prep} ${PLATFORM_LABEL[active[0].target.platform]}` : `${verb} ${prep} ${active.length} accounts`
+}
 
 /** A greyed chip's word for why. */
 function shortReason(platform: Platform, block: PostBlock) {
@@ -262,9 +266,58 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
           </div>
         ))}
       </div>
+      {active.length > 0 && <ScheduleRow scheduledAt={state.scheduledAt} dispatch={dispatch} />}
       {children}
       {active.some((c) => c.target.platform === 'tiktok') && (
         <TiktokConsent branded={active.some((c) => tiktokSettings.safeParse(c.settings).data?.brandedContent)} />
+      )}
+    </div>
+  )
+}
+
+/** Post now | Schedule, plus a local date/time input when scheduling. */
+function ScheduleRow({ scheduledAt, dispatch }: { scheduledAt: string | null; dispatch: Dispatch<ComposerAction> }) {
+  const scheduling = scheduledAt !== null
+  const invalid = scheduling && parseSchedule(scheduledAt) === null
+  const tz = scheduling ? localTimeZoneShort(new Date(scheduledAt)) : ''
+  return (
+    <div className="mt-5 border-t border-zinc-100 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium text-zinc-700">When</span>
+        <div role="group" aria-label="When to post" className="inline-flex gap-1 rounded-full bg-zinc-100 p-1">
+          <button
+            type="button"
+            aria-pressed={!scheduling}
+            onClick={() => dispatch({ type: 'schedule', scheduledAt: null })}
+            className="h-8 cursor-pointer rounded-full px-3 text-xs font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-sm"
+          >
+            Post now
+          </button>
+          <button
+            type="button"
+            aria-pressed={scheduling}
+            onClick={() => dispatch({ type: 'schedule', scheduledAt: scheduledAt ?? defaultScheduleAt() })}
+            className="h-8 cursor-pointer rounded-full px-3 text-xs font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-sm"
+          >
+            Schedule
+          </button>
+        </div>
+      </div>
+      {scheduling && (
+        <div className="mt-3">
+          <Field
+            id="post-schedule-at"
+            label={tz ? `Date and time (${tz})` : 'Date and time'}
+            type="datetime-local"
+            value={scheduledAt}
+            onChange={(e) => dispatch({ type: 'schedule', scheduledAt: e.target.value })}
+          />
+          {invalid && (
+            <p role="alert" className="mt-1.5 text-xs text-red-700">
+              Pick a time in the future.
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

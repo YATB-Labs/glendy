@@ -55,9 +55,10 @@ export type PublishError = (typeof PUBLISH_ERRORS)[number]
 export const POST_SOURCES = ['carousel', 'upload'] as const
 export type PostSource = (typeof POST_SOURCES)[number]
 
-/** A post's status, from the newest job of each account: any still going is `posting`; all published is `published`;
- *  some published and some not is `partial`; none published is `unconfirmed` if any may have posted, else `failed`. */
-export const POST_STATUSES = ['posting', 'published', 'partial', 'unconfirmed', 'failed'] as const
+/** A post's status, from the newest job of each account: any actively going is `posting`; any waiting for its
+ *  scheduled time is `scheduled`; all published is `published`; some published and some not is `partial`; none
+ *  published is `unconfirmed` if any may have posted, else `failed`. */
+export const POST_STATUSES = ['scheduled', 'posting', 'published', 'partial', 'unconfirmed', 'failed'] as const
 export type PostStatus = (typeof POST_STATUSES)[number]
 
 /** Statuses after which the job never changes again. */

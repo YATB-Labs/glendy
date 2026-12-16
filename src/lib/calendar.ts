@@ -53,11 +53,34 @@ export function step(range: Range, anchor: Day, by: 1 | -1): Day {
   return dayOf(new Date(date.getFullYear(), date.getMonth() + by, 1))
 }
 
-/** Posts by the local day they were made, oldest first within a day. */
-export function byDay<T extends { createdAt: Date }>(posts: T[]) {
+/** The time a post sits on the calendar: its scheduled time when planned, else when it was created. */
+export const postTime = (post: { scheduledAt?: Date | null; createdAt: Date }) => post.scheduledAt ?? post.createdAt
+
+/** Format a Date for `<input type="datetime-local">` in the browser's local timezone ("YYYY-MM-DDTHH:MM"). */
+export const toLocalDateTimeInput = (date: Date) =>
+  `${dayOf(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+
+/** Default local schedule input: 9:00 AM on a picked future day, or the next 15-minute mark at least 15 minutes ahead. */
+export function defaultScheduleAt(day?: Day, now = new Date()): string {
+  if (day && day > dayOf(now)) return `${day}T09:00`
+  const next = new Date(now.getTime() + 15 * 60_000)
+  next.setSeconds(0, 0)
+  const rem = next.getMinutes() % 15
+  if (rem !== 0) next.setMinutes(next.getMinutes() + (15 - rem))
+  return toLocalDateTimeInput(next)
+}
+
+/** Short label for the browser's local timezone, e.g. "EST" or "PDT". */
+export function localTimeZoneShort(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en', { timeZoneName: 'short' }).formatToParts(date)
+  return parts.find((p) => p.type === 'timeZoneName')?.value ?? ''
+}
+
+/** Posts by the local day they belong to, oldest first within a day. */
+export function byDay<T extends { createdAt: Date; scheduledAt?: Date | null }>(posts: T[]) {
   const days = new Map<Day, T[]>()
-  for (const post of [...posts].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
-    const day = dayOf(post.createdAt)
+  for (const post of [...posts].sort((a, b) => postTime(a).getTime() - postTime(b).getTime())) {
+    const day = dayOf(postTime(post))
     days.set(day, [...(days.get(day) ?? []), post])
   }
   return days

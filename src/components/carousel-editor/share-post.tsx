@@ -17,7 +17,7 @@ export type ShareStep = { at: 'compose' } | PostStep | { at: 'failed'; error: Fa
 
 /** What one Post sent, which a Try again sends again for an account that got no job. */
 export type SentPost = {
-  request: { postId: string; carouselId: string; revision: number; ordinals: number[]; caption: string }
+  request: { postId: string; carouselId: string; revision: number; ordinals: number[]; caption: string; scheduledAt?: Date }
   targets: ReturnType<typeof postTargets>
 }
 
@@ -56,12 +56,20 @@ export async function sendPost(p: {
   sync: CarouselSync
   picked: number[]
   caption: string
+  scheduledAt?: Date | null
   active: Choice[]
   jobIds: Record<string, string>
 }): Promise<{ step: ShareStep; sent: SentPost | null }> {
   try {
     await p.sync.whenSaved()
-    const request = { postId: p.postId, carouselId: p.carouselId, revision: p.sync.getState().revision, ordinals: p.picked, caption: p.caption }
+    const request = {
+      postId: p.postId,
+      carouselId: p.carouselId,
+      revision: p.sync.getState().revision,
+      ordinals: p.picked,
+      caption: p.caption,
+      ...(p.scheduledAt ? { scheduledAt: p.scheduledAt } : {}),
+    }
     const targets = postTargets(p.active, p.jobIds)
     const result = await publishCarousel({ data: { ...request, targets } })
     if (!result.ok) return { step: { at: 'failed', error: result.error }, sent: null }
@@ -72,6 +80,7 @@ export async function sendPost(p: {
         jobs: result.posts.flatMap((post) => (post.ok ? [post.job] : [])),
         errors: Object.fromEntries(result.posts.flatMap((post) => (post.ok ? [] : [[post.accountId, post.error]]))),
         first: result.first,
+        scheduledAt: p.scheduledAt ?? null,
       },
       sent: { request, targets },
     }

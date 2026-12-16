@@ -2,15 +2,16 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
+import { localTimeZoneShort, postTime, toLocalDateTimeInput } from '#/lib/calendar'
 import { plural } from '#/lib/format'
 import type { PublishError } from '#/lib/publish'
 import type { PostDetail, PostView } from '#/server/publish/posts'
-import { getPublishPost, retryPost } from '#/server/publish/functions'
+import { cancelScheduledPostFn, getPublishPost, publishScheduledNow, rescheduleScheduledPost, retryPost } from '#/server/publish/functions'
 import { GlendyMark } from '../glendy-mark'
 import { PlatformBadge } from '../platform-badge'
 import { ERROR_MESSAGE, PLATFORM_LABEL, STATUS_LABEL, STATUS_TONE, UNCONFIRMED_NOTE, isLive } from '../publish'
 import { Sheet, SheetHeader } from '../sheet'
-import { buttonClass } from '../ui'
+import { buttonClass, Field } from '../ui'
 import { SOURCE_LABEL, Thumb, accountName, titleOf } from './views'
 
 const when = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -32,9 +33,14 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
   const router = useRouter()
   const fetchPost = useServerFn(getPublishPost)
   const retry = useServerFn(retryPost)
+  const reschedule = useServerFn(rescheduleScheduledPost)
+  const postNow = useServerFn(publishScheduledNow)
+  const cancelScheduled = useServerFn(cancelScheduledPostFn)
   const [detail, setDetail] = useState<PostDetail | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Partial<Record<string, PublishError>>>({})
+  const [scheduleInput, setScheduleInput] = useState(() => (post.scheduledAt ? toLocalDateTimeInput(post.scheduledAt) : ''))
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const shown = detail ?? post
   const live = shown.accounts.some((a) => isLive(a.status))
@@ -64,9 +70,73 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
     }
   }
 
+  async function saveSchedule() {
+    const next = new Date(scheduleInput)
+    if (!Number.isFinite(next.getTime()) || next.getTime() <= Date.now()) {
+      setScheduleError('Pick a time in the future.')
+      return
+    }
+    setBusy('reschedule')
+    setScheduleError(null)
+    try {
+      const result = await reschedule({ data: { postId: post.id, scheduledAt: next } }).catch(() => null)
+      if (!result) return setScheduleError("Couldn't update the time. Try again.")
+      if (!result.ok) {
+        if (result.error === 'invalid_schedule') return setScheduleError('Pick a time in the future.')
+        if (result.error === 'already_started') setScheduleError("It's already going out.")
+        else setScheduleError('This post is no longer available.')
+        const fresh = await fetchPost({ data: { postId: post.id } }).catch(() => null)
+        if (fresh?.ok) setDetail(fresh.post)
+        return
+      }
+      setDetail(result.post)
+      if (result.post.scheduledAt) setScheduleInput(toLocalDateTimeInput(result.post.scheduledAt))
+      void router.invalidate()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function releaseNow() {
+    setBusy('post_now')
+    setScheduleError(null)
+    try {
+      const result = await postNow({ data: { postId: post.id } }).catch(() => null)
+      if (!result) return setScheduleError("Couldn't start the post. Try again.")
+      if (!result.ok) {
+        setScheduleError(result.error === 'already_started' ? "It's already going out." : 'This post is no longer available.')
+      } else {
+        setDetail(result.post)
+      }
+      void router.invalidate()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function cancelPost() {
+    setBusy('cancel')
+    setScheduleError(null)
+    try {
+      const result = await cancelScheduled({ data: { postId: post.id } }).catch(() => null)
+      if (!result) return setScheduleError("Couldn't cancel the post. Try again.")
+      if (!result.ok) {
+        setScheduleError(result.error === 'already_started' ? "It's already going out." : 'This post is no longer available.')
+        const fresh = await fetchPost({ data: { postId: post.id } }).catch(() => null)
+        if (fresh?.ok) setDetail(fresh.post)
+        return
+      }
+      void router.invalidate()
+      onClose()
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const total = shown.accounts.length
   const missed = shown.accounts.filter((a) => a.status !== 'published').length
   const summary = {
+    scheduled: { mood: 'idle', text: shown.scheduledAt ? `Scheduled for ${when.format(shown.scheduledAt)}` : 'Scheduled' },
     posting: { mood: 'thinking', text: 'Posting…' },
     published: { mood: 'happy', text: `Posted to ${plural(total, 'account')}` },
     partial: { mood: 'error', text: `${missed} of ${total} didn't go out` },
@@ -76,10 +146,13 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
   const single = detail?.media.length === 1 ? detail.media[0] : null
   const download =
     shown.source === 'carousel' && shown.carouselExportId ? `/api/exports/${shown.carouselExportId}/zip` : single ? `/api/media/${single.id}/file?download=1` : null
+  const currentSchedule = shown.scheduledAt ? toLocalDateTimeInput(shown.scheduledAt) : ''
+  const scheduleDirty = scheduleInput !== '' && scheduleInput !== currentSchedule
+  const tz = shown.scheduledAt ? localTimeZoneShort(shown.scheduledAt) : ''
 
   return (
     <>
-      <SheetHeader id="post-title" eyebrow={`${when.format(post.createdAt)} · ${SOURCE_LABEL[post.source]}`} title={titleOf(post)} onClose={onClose} />
+      <SheetHeader id="post-title" eyebrow={`${when.format(postTime(shown))} · ${SOURCE_LABEL[shown.source]}`} title={titleOf(shown)} onClose={onClose} />
       <div className="flex-1 px-6 pb-6">
         <ol aria-label="Files in order" className="-mx-6 mt-4 flex gap-3 overflow-x-auto px-6 pb-2">
           {detail?.media.length ? (
@@ -113,6 +186,40 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
               </button>
             </div>
             <p className="mt-1.5 text-sm/relaxed whitespace-pre-line text-zinc-700">{shown.caption}</p>
+          </div>
+        )}
+
+        {shown.status === 'scheduled' && (
+          <div className="mt-5 rounded-3xl border border-zinc-100 bg-zinc-50 px-5 py-4">
+            <Field
+              id="sheet-schedule-at"
+              label={tz ? `Scheduled for (${tz})` : 'Scheduled for'}
+              type="datetime-local"
+              value={scheduleInput}
+              disabled={busy !== null}
+              onChange={(e) => {
+                setScheduleInput(e.target.value)
+                setScheduleError(null)
+              }}
+            />
+            {scheduleError && (
+              <p role="alert" className="mt-1.5 text-xs text-red-700">
+                {scheduleError}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {scheduleDirty && (
+                <button type="button" disabled={busy !== null} onClick={() => void saveSchedule()} className={buttonClass('primary', 'sm')}>
+                  {busy === 'reschedule' ? 'Saving…' : 'Save time'}
+                </button>
+              )}
+              <button type="button" disabled={busy !== null} onClick={() => void releaseNow()} className={buttonClass('secondary', 'sm')}>
+                {busy === 'post_now' ? 'Posting…' : 'Post now'}
+              </button>
+              <button type="button" disabled={busy !== null} onClick={() => void cancelPost()} className={buttonClass('dangerSoft', 'sm')}>
+                {busy === 'cancel' ? 'Cancelling…' : 'Cancel post'}
+              </button>
+            </div>
           </div>
         )}
 
