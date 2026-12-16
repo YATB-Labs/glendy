@@ -6,6 +6,7 @@ import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import type { TranscriptSegment } from '#/server/db/schema'
+import { normalizeAnthropicUsage, normalizeTanstackUsage, type AiUsage, type RawAnthropicUsage } from '#/server/billing/pricing'
 import type { StoredModelMessage } from './conversations'
 
 // The model that writes the draft, one turn of its tool loop at a time. One constant, to compare against claude-sonnet-5-5.
@@ -104,7 +105,7 @@ export type DraftRequest = { threadId: string; systemPrompts: string[]; tools: T
  * The model's answer to one turn: its messages, ready to store, and why it stopped. `length` is an answer cut off at
  * the limit, which comes with no messages: a tool call in it may have half its input.
  */
-export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string | null; usage?: TokenUsage }
+export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string | null; usage?: TokenUsage; aiUsage?: AiUsage | null }
 
 /** How a loop calls the model: strict tool schemas, and the code a final failure ends with. */
 export type LoopOptions = { strict: boolean; failure: AiFailure['code'] }
@@ -126,6 +127,7 @@ export const CHAT_LOOP: LoopOptions = { strict: false, failure: 'takes_failed' }
  */
 export async function askDraftModel(request: DraftRequest, watch?: (chunk: StreamChunk) => void, loop: LoopOptions = DRAFT_LOOP): Promise<DraftAnswer> {
   let answer: DraftAnswer | undefined
+  let seenUsage: TokenUsage | undefined
   try {
     await chat({
       ...(await draftModel(loop.strict)),
@@ -134,11 +136,16 @@ export async function askDraftModel(request: DraftRequest, watch?: (chunk: Strea
       agentLoopStrategy: maxIterations(1),
       middleware: [
         {
-          onChunk: (_, chunk) => watch?.(chunk),
+          onChunk: (_, chunk) => {
+            const chunkUsage = (chunk as { usage?: TokenUsage }).usage
+            if (chunkUsage) seenUsage = chunkUsage
+            watch?.(chunk)
+          },
           onFinish: (ctx, info) => {
             // An answer's content is its text, never parts.
             const messages = ctx.messages.slice(ctx.messageCount).map((m) => ({ ...m, content: typeof m.content === 'string' ? m.content : null }))
-            answer = { messages, finishReason: info.finishReason, usage: info.usage }
+            const usage = info.usage ?? seenUsage
+            answer = { messages, finishReason: info.finishReason, usage, aiUsage: normalizeTanstackUsage(usage) }
           },
         },
       ],
@@ -148,7 +155,10 @@ export async function askDraftModel(request: DraftRequest, watch?: (chunk: Strea
     return answer
   } catch (error) {
     // The Anthropic adapter ends a cut-off answer with an error, and the answer goes with it.
-    if ((error as { code?: unknown } | null)?.code === 'max_tokens') return { messages: [], finishReason: 'length' }
+    if ((error as { code?: unknown } | null)?.code === 'max_tokens') {
+      const errUsage = (error as { usage?: TokenUsage } | null)?.usage ?? seenUsage
+      return { messages: [], finishReason: 'length', ...(errUsage ? { usage: errUsage, aiUsage: normalizeTanstackUsage(errUsage) } : {}) }
+    }
     final(loop.failure, error)
   }
 }
@@ -230,11 +240,12 @@ export type ToolContent = { type: 'text'; text: string } | { type: 'image'; sour
 // How the API names a stream's error events, as the HTTP status the same error has before a stream starts.
 const STREAM_ERROR_STATUS: Record<string, number> = { rate_limit_error: 429, api_error: 500, overloaded_error: 529 }
 
-async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: string) => void) {
+async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: string) => void): Promise<{ json: string; usage: AiUsage | null }> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   let args = ''
+  let rawUsage: RawAnthropicUsage | undefined
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
@@ -244,24 +255,29 @@ async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: str
     for (const raw of events) {
       const data = raw.split('\n').find((line) => line.startsWith('data:'))
       if (!data) continue
-      const event = JSON.parse(data.slice(5)) as { type: string; delta?: { type: string; partial_json?: string }; error?: { type: string; message: string } }
-      if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
+      const event = JSON.parse(data.slice(5)) as {
+        type: string
+        message?: { usage?: RawAnthropicUsage }
+        usage?: RawAnthropicUsage
+        delta?: { type: string; partial_json?: string }
+        error?: { type: string; message: string }
+      }
+      if (event.type === 'message_start' && event.message?.usage) {
+        rawUsage = { ...event.message.usage }
+      } else if (event.type === 'message_delta' && event.usage) {
+        rawUsage = { ...rawUsage, ...event.usage }
+      } else if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
         args += event.delta.partial_json ?? ''
         onArgs(args)
       } else if (event.type === 'error') {
         throw Object.assign(new Error(`${event.error?.type}: ${event.error?.message}`), { status: STREAM_ERROR_STATUS[event.error?.type ?? ''] ?? 400 })
-      } else if (event.type === 'message_stop') return args || '{}'
+      } else if (event.type === 'message_stop') return { json: args || '{}', usage: normalizeAnthropicUsage(rawUsage) }
     }
   }
   throw Object.assign(new Error('the answer stream ended before message_stop'), { status: 502 })
 }
 
-/**
- * One call to `model` that must answer with `tool`, and that tool's input parsed by `schema`. With `onArgs` the answer
- * streams, and `onArgs` gets the input JSON so far after each piece. Any failure, an input that breaks the schema
- * included, is final or transient as `final` decides, final ones as `failure`.
- */
-export async function askTool<T>(req: {
+export type AskToolRequest<T> = {
   model: string
   tool: { name: string; description: string; input_schema: object }
   schema: z.ZodType<T>
@@ -270,7 +286,12 @@ export async function askTool<T>(req: {
   maxTokens: number
   failure: AiFailure['code']
   onArgs?: (json: string) => void
-}): Promise<T> {
+}
+
+/**
+ * Same as `askTool`, returning both the parsed tool input and normalized provider usage for billing.
+ */
+export async function askToolWithUsage<T>(req: AskToolRequest<T>): Promise<{ value: T; usage: AiUsage | null }> {
   try {
     const { baseURL, defaultHeaders } = await gateway('anthropic')
     // No x-api-key: the gateway forwards any key it is sent instead of using its own credentials.
@@ -288,13 +309,25 @@ export async function askTool<T>(req: {
       }),
     })
     if (!response.ok) throw Object.assign(new Error(`${response.status} ${(await response.text()).slice(0, 400)}`), { status: response.status })
-    if (req.onArgs && response.body) return req.schema.parse(JSON.parse(await streamedArgs(response.body, req.onArgs)))
-    const answer = (await response.json()) as { content?: { type: string; input?: unknown }[] }
+    if (req.onArgs && response.body) {
+      const streamed = await streamedArgs(response.body, req.onArgs)
+      return { value: req.schema.parse(JSON.parse(streamed.json)), usage: streamed.usage }
+    }
+    const answer = (await response.json()) as { content?: { type: string; input?: unknown }[]; usage?: RawAnthropicUsage }
     const call = answer.content?.find((block) => block.type === 'tool_use')
-    return req.schema.parse(call?.input)
+    return { value: req.schema.parse(call?.input), usage: normalizeAnthropicUsage(answer.usage) }
   } catch (error) {
     final(req.failure, error)
   }
+}
+
+/**
+ * One call to `model` that must answer with `tool`, and that tool's input parsed by `schema`. With `onArgs` the answer
+ * streams, and `onArgs` gets the input JSON so far after each piece. Any failure, an input that breaks the schema
+ * included, is final or transient as `final` decides, final ones as `failure`.
+ */
+export async function askTool<T>(req: AskToolRequest<T>): Promise<T> {
+  return (await askToolWithUsage(req)).value
 }
 
 /** Names and describes a picture, given a small copy of it and its file name. Any failure is final or transient as `final` decides. */

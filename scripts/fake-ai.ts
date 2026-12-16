@@ -426,22 +426,32 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
           const id = `msg_fake_${requests.length}`
           const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
+          const inputTokens = Math.max(120, Math.ceil(said.length / 4))
+          const outputTokens = Math.max(40, Math.ceil(JSON.stringify(input).length / 4))
           if (!body.stream) {
             if (kind === 'take') await new Promise((resolve) => setTimeout(resolve, takeDelayMs))
-            return json(200, { id, type: 'message', role: 'assistant', model: body.model, content: [{ ...toolUse, input }], stop_reason: 'tool_use' })
+            return json(200, {
+              id,
+              type: 'message',
+              role: 'assistant',
+              model: body.model,
+              content: [{ ...toolUse, input }],
+              stop_reason: 'tool_use',
+              usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+            })
           }
           const event = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
           const pieces = JSON.stringify(input).match(/[\s\S]{1,48}/g) ?? []
           const wait = kind === 'take' ? takeDelayMs / pieces.length : 0
           res.writeHead(200, { 'content-type': 'text/event-stream' })
-          res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } }))
+          res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage: { input_tokens: inputTokens, output_tokens: 1 } } }))
           res.write(event('content_block_start', { index: 0, content_block: { ...toolUse, input: {} } }))
           for (const partial_json of pieces) {
             if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
             res.write(event('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json } }))
           }
           res.write(event('content_block_stop', { index: 0 }))
-          return void res.end(event('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 1 } }) + event('message_stop', {}))
+          return void res.end(event('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: outputTokens } }) + event('message_stop', {}))
         }
         const first = body.messages[0]?.content
         const context: Block[] = typeof first === 'string' ? [{ type: 'text', text: first }] : (first ?? [])
@@ -522,6 +532,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
             ]
           }),
         ]
+        const outChars = (say?.length ?? 0) + calls.reduce((n, c) => n + JSON.stringify(c.input).length, 0)
+        const outTokens = Math.max(25, Math.ceil(outChars / 4))
         const usage = { input_tokens: sizes.at(-1)! - cacheRead, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 1 }
         res.writeHead(200, { 'content-type': 'text/event-stream' })
         res.write(event('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, usage } }))
@@ -529,7 +541,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           if (ms) await new Promise((resolve) => setTimeout(resolve, ms))
           res.write(text)
         }
-        return void res.end(event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } }) + event('message_stop', {}))
+        return void res.end(event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: outTokens } }) + event('message_stop', {}))
       }
       if (req.method === 'POST' && url.pathname === '/ai/run') {
         const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[] } }

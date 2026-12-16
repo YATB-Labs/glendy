@@ -12,11 +12,13 @@ import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
+import { chargeAiCall } from '#/server/billing/ai-charges'
+import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselAsk, carouselConversation, carouselMessage, slideTake, takeRequest } from '#/server/db/schema'
 import { listBrandAssets } from '#/server/library/assets'
 import { instanceId, startOnce } from '#/server/workflows'
-import { AiFailure, askDraftModel, askTool, CHAT_LOOP, DRAFT_MODEL } from './ai'
+import { AiFailure, askDraftModel, askToolWithUsage, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
 import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS, VERSION_WAIT_MS } from './ask-agent'
@@ -81,7 +83,7 @@ export const askForTakesInput = z.object({
 export async function askForTakes(
   actor: Actor,
   input: z.input<typeof askForTakesInput>,
-): Promise<{ ok: true; requestId: string; parentTakeIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' | 'take_not_ready' }> {
+): Promise<{ ok: true; requestId: string; parentTakeIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' | 'take_not_ready' | 'insufficient_funds' }> {
   const { carouselId, slideId, requestKey, text, parentTakeIds } = askForTakesInput.parse(input)
   const draft = await ownedDraft(actor, carouselId)
   if (!draft.ok) return draft
@@ -90,6 +92,7 @@ export async function askForTakes(
   const byKey = () => db.select().from(takeRequest).where(and(eq(takeRequest.carouselId, carouselId), eq(takeRequest.requestKey, requestKey))).get()
   let request = await byKey()
   if (!request) {
+    if (!(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
     const unique = [...new Set(parentTakeIds)]
     if (unique.length) {
       const parents = await db
@@ -126,13 +129,14 @@ export const askGlendyInput = z.object({
 export async function askGlendy(
   actor: Actor,
   input: z.input<typeof askGlendyInput>,
-): Promise<{ ok: true; askId: string; status: TakeRequestStatus; slideIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' }> {
+): Promise<{ ok: true; askId: string; status: TakeRequestStatus; slideIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' | 'insufficient_funds' }> {
   const { carouselId, requestKey, text } = askGlendyInput.parse(input)
   const draft = await ownedDraft(actor, carouselId)
   if (!draft.ok) return draft
   const byKey = () => db.select().from(carouselAsk).where(and(eq(carouselAsk.carouselId, carouselId), eq(carouselAsk.requestKey, requestKey))).get()
   let ask = await byKey()
   if (!ask) {
+    if (!(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
     await db
       .insert(carouselAsk)
       .values({ id: newId('ca'), carouselId, requestKey, text, status: 'planning', model: DRAFT_MODEL, createdByUserId: actor.userId })
@@ -252,12 +256,13 @@ export const retryTakeInput = z.object({ takeId: z.string().min(1) })
 export async function retryTake(
   actor: Actor,
   input: z.infer<typeof retryTakeInput>,
-): Promise<{ ok: true; take: TakeView } | { ok: false; error: 'not_found' | 'not_draft' | 'not_failed' }> {
+): Promise<{ ok: true; take: TakeView } | { ok: false; error: 'not_found' | 'not_draft' | 'not_failed' | 'insufficient_funds' }> {
   const take = await ownedTake(actor, input.takeId)
   if (!take) return { ok: false, error: 'not_found' }
   if (take.carouselStatus !== 'draft') return { ok: false, error: 'not_draft' }
   if (take.status === 'ready') return { ok: false, error: 'not_failed' }
   if (take.status === 'failed') {
+    if (!(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
     await db
       .update(slideTake)
       .set({ status: 'writing', attempt: take.attempt + 1, slide: null, preview: null, contentHash: null, errorCode: null })
@@ -425,6 +430,15 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
     const [context, shown] = await Promise.all([contextOf(run), readImages(history)])
     const reply = await askDraftModel(askRequest(run.id, context, history, (key) => shown.get(key)), undefined, CHAT_LOOP)
     console.log('Ask turn', { askId: run.id, turn, finish: reply.finishReason, usage: reply.usage })
+    await chargeAiCall({
+      userId: run.userId,
+      carouselId: run.carouselId,
+      idempotencyKey: `ai:ask:${run.id}:${last.seq + 1}`,
+      referenceId: run.id,
+      operation: 'ask_turn',
+      model: DRAFT_MODEL,
+      usage: reply.aiUsage,
+    })
     if (reply.finishReason === 'content_filter') throw new AiFailure('takes_failed', 'the model declined to answer')
     if (reply.finishReason === 'length') {
       await saveMessage(conversationId, { seq: last.seq + 1, role: 'user', content: [note('Your answer was cut off at the length limit, so none of it was kept. Answer again, shorter.')] })
@@ -512,7 +526,7 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
     const parent = parents.find((p) => p.id === id)
     return parent?.slide ? [{ ...parent, slide: parent.slide }] : []
   })
-  const raw = await askTool({
+  const { value: raw, usage } = await askToolWithUsage({
     model: DRAFT_MODEL,
     ...PLAN_TOOL,
     system: PLAN_SYSTEM,
@@ -526,6 +540,15 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
       ask: run.text,
       photos,
     }),
+  })
+  await chargeAiCall({
+    userId: run.userId,
+    carouselId: run.carouselId,
+    idempotencyKey: `ai:plan:${run.id}`,
+    referenceId: run.id,
+    operation: 'take_plan',
+    model: DRAFT_MODEL,
+    usage,
   })
   const plan = clampPlan(raw, ordered.map((p) => p.id))
   if (!plan) throw new AiFailure('takes_failed', `the plan named no take to start from: ${JSON.stringify(raw).slice(0, 300)}`)
@@ -643,7 +666,10 @@ export async function writeTakeSlide(run: TakeRun) {
       ),
     0,
   )
-  const { layers } = await askTool({
+  const {
+    value: { layers },
+    usage,
+  } = await askToolWithUsage({
     model: DRAFT_MODEL,
     ...WRITE_TOOL,
     system: WRITE_SYSTEM,
@@ -656,6 +682,15 @@ export async function writeTakeSlide(run: TakeRun) {
         return { value, key: String(value.layers.length) }
       }),
   }).finally(previews.done)
+  await chargeAiCall({
+    userId: run.userId,
+    carouselId: run.carouselId,
+    idempotencyKey: `ai:take-write:${run.takeId}:${run.attempt}`,
+    referenceId: run.takeId,
+    operation: 'take_write',
+    model: DRAFT_MODEL,
+    usage,
+  })
   const slide = sanitizeSlide(buildTake(run.parent, layers, run.aspect, `${run.takeId}${run.attempt}w`, await takePhotos(run, layers)))
   if (slide.layers.length === 0) throw new AiFailure('takes_failed', 'the take has no layers')
   await db.update(slideTake).set({ slide, preview: null }).where(unsaved)
@@ -672,7 +707,19 @@ export async function renderTake(run: TakeRun) {
 export async function checkTake(run: TakeRun): Promise<boolean> {
   const [written, render] = await Promise.all([savedSlide(run), storedImage(takeImageKey(run.brandId, run.carouselId, run.takeId))])
   if (!written || !render) return false
-  const { layers } = await askTool({ model: DRAFT_MODEL, ...CHECK_TOOL, maxTokens: 16_000, failure: 'takes_failed', content: checkContent(run.aspect, written, render) })
+  const {
+    value: { layers },
+    usage,
+  } = await askToolWithUsage({ model: DRAFT_MODEL, ...CHECK_TOOL, maxTokens: 16_000, failure: 'takes_failed', content: checkContent(run.aspect, written, render) })
+  await chargeAiCall({
+    userId: run.userId,
+    carouselId: run.carouselId,
+    idempotencyKey: `ai:take-check:${run.takeId}:${run.attempt}`,
+    referenceId: run.takeId,
+    operation: 'take_check',
+    model: DRAFT_MODEL,
+    usage,
+  })
   const fixed = layers?.length ? sanitizeSlide(buildTake(written, layers, run.aspect, `${run.takeId}${run.attempt}c`, await takePhotos(run, layers))) : null
   if (!fixed?.layers.length) return false
   await db.update(slideTake).set({ slide: fixed }).where(writing(run.takeId, run.attempt))
