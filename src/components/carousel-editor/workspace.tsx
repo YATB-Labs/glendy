@@ -6,6 +6,7 @@ import { ASSET_DRAG } from './uploads'
 import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
+import { hasHtmlText } from '#/lib/html-layer'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
 import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
@@ -569,8 +570,10 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
 
   // Typing ends through EditableText's blur, which commits the words, before anything else changes the selection.
   const finishTyping = () => editing && (document.activeElement as HTMLElement | null)?.blur()
-  // A double-click types in text and crops a photo.
-  const enter = (layer: Layer) => (layer.type === 'text' || layer.type === 'photo') && onSelect({ kind: 'layer', id: layer.id, editing: true })
+  // A double-click types in text, focuses an html layer's words, or crops a photo.
+  const enter = (layer: Layer) =>
+    (layer.type === 'text' || layer.type === 'photo' || (layer.type === 'html' && hasHtmlText(layer.html))) &&
+    onSelect({ kind: 'layer', id: layer.id, editing: true })
 
   const outsideSlide = ({ clientX, clientY }: ReactPointerEvent) => {
     const rect = root.current?.getBoundingClientRect()
@@ -679,7 +682,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
               onFocus={() => selected !== l.id && onSelect(layerSelection(l.id))}
               onPointerDown={(e) => start(e, l)}
               onDoubleClick={() => enter(l)}
-              onKeyDown={(e) => e.key === 'Enter' && l.type === 'text' && editing !== l.id && (e.preventDefault(), e.stopPropagation(), enter(l))}
+              onKeyDown={(e) => e.key === 'Enter' && (l.type === 'text' || (l.type === 'html' && hasHtmlText(l.html))) && editing !== l.id && (e.preventDefault(), e.stopPropagation(), enter(l))}
               className={`pointer-events-auto touch-none cursor-move outline-none ${isSelected ? '' : 'hover:ring-1 hover:ring-brand-500/60 focus-visible:ring-2 focus-visible:ring-brand-500'}`}
               // Crop mode draws the photo being cropped itself, so its old frame doesn't show through.
               style={{ ...layerBox(shown, width, height), borderRadius: 6, ...(cropping?.id === l.id && { visibility: 'hidden' }), ...(ghost?.id === l.id && { opacity: 0 }) }}

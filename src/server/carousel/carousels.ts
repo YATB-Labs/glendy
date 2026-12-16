@@ -209,7 +209,7 @@ const photosOf = (op: Op): string[] => {
     case 'layer.add':
       return op.layer.type === 'html' ? photoRefs(op.layer.html) : op.layer.type === 'photo' ? [op.layer.photoId] : []
     case 'layer.update':
-      return op.patch.photoId === undefined ? [] : [op.patch.photoId]
+      return [...(op.patch.photoId === undefined ? [] : [op.patch.photoId]), ...(op.patch.html === undefined ? [] : photoRefs(op.patch.html))]
     default:
       return []
   }
@@ -262,9 +262,15 @@ const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...lay
 /** The slide with its html layers cut down to what an html layer may hold (./html.ts). */
 export const sanitizeSlide = (slide: Slide): Slide => ({ ...slide, layers: slide.layers.map(sanitizeLayer) })
 
-/** The op with any html layer it adds sanitized. */
+/** The op with any html layer it adds or updates sanitized. */
 export const sanitizeOp = (op: Op): Op =>
-  op.op === 'layer.add' ? { ...op, layer: sanitizeLayer(op.layer) } : op.op === 'slide.add' || op.op === 'slide.replace' || op.op === 'pool.add' ? { ...op, slide: sanitizeSlide(op.slide) } : op
+  op.op === 'layer.add'
+    ? { ...op, layer: sanitizeLayer(op.layer) }
+    : op.op === 'layer.update' && op.patch.html !== undefined
+      ? { ...op, patch: { ...op.patch, html: sanitizeHtml(op.patch.html) } }
+      : op.op === 'slide.add' || op.op === 'slide.replace' || op.op === 'pool.add'
+        ? { ...op, slide: sanitizeSlide(op.slide) }
+        : op
 
 type History = { revision: number; actorUserId: string; via: ActorVia; undoes: number | null; opCount: number }[]
 

@@ -1,14 +1,15 @@
 // The properties panel (docs/design/carousel-editor.md, "Layout", "The layer panel", "Remove captions"):
 // the slide's panel, or a layer's, in sections under a header. The layer
 // stack sits above it. Every control keeps its value local while it moves and sends one op when it settles.
-import { Fragment, use, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, use, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
 import { mergeSwatches, orderFonts, type FontName } from '#/lib/brand-kit'
-import { DEFAULT_FRAME_BACKGROUND, DEFAULT_STROKE_WIDTH, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { DEFAULT_FRAME_BACKGROUND, DEFAULT_STROKE_WIDTH, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, MAX_TEXT, round, type HtmlLayer, type Layer, type LayerPatch, type PhotoLayer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { flipPatch } from '#/lib/carousel-geometry'
 import { isLineShape, resolvedShapeStyle } from '#/lib/carousel-shape'
+import { extractHtmlColors, extractHtmlTextSlots, replaceHtmlColor, setHtmlTextSlot } from '#/lib/html-layer'
 import { LayerIcon } from './layer-stack'
 import { BrandKitContext, Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
 
@@ -32,7 +33,21 @@ function fontOptions(brandFonts: readonly FontName[]) {
  * A text field that sends its words once typing settles: on blur, or after 1 second idle. It keeps what the creator is
  * typing while the document catches up, and takes the document's words whenever it isn't focused.
  */
-export function DraftText({ value, onCommit, label, rows = 3 }: { value: string; onCommit: (text: string) => void; label: string; rows?: number }) {
+export function DraftText({
+  value,
+  onCommit,
+  label,
+  rows = 3,
+  inputRef,
+  onBlurDone,
+}: {
+  value: string
+  onCommit: (text: string) => void
+  label: string
+  rows?: number
+  inputRef?: RefObject<HTMLTextAreaElement | null>
+  onBlurDone?: () => void
+}) {
   const [draft, setDraft] = useState(value)
   const [synced, setSynced] = useState(value)
   const [focused, setFocused] = useState(false)
@@ -48,6 +63,7 @@ export function DraftText({ value, onCommit, label, rows = 3 }: { value: string;
   useEffect(() => () => clearTimeout(timer.current), [])
   return (
     <textarea
+      ref={inputRef}
       aria-label={label}
       value={draft}
       rows={rows}
@@ -62,6 +78,7 @@ export function DraftText({ value, onCommit, label, rows = 3 }: { value: string;
       onBlur={() => {
         setFocused(false)
         commit(draft)
+        onBlurDone?.()
       }}
       className={TEXTAREA}
     />
@@ -298,6 +315,10 @@ type PanelProps = {
   replace?: ReplaceActions
   /** Crop mode on the canvas for the selected photo layer, as a double-click does. */
   onCrop?: () => void
+  /** Whether the selected layer is actively in edit mode (e.g. from double-click or Enter). */
+  editing?: boolean
+  /** Exits edit mode when an inspector field finishes editing. */
+  onStopEditing?: () => void
   /** A layer change shown on the canvas while a slider moves, not saved yet; null when it settles. */
   onLive?: (layer: Layer, patch: LayerPatch | null) => void
 }
@@ -751,7 +772,79 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
   )
 }
 
-function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, onRepeatLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
+/** Words and solid colors of an html layer, edited in place (src/lib/html-layer.ts) so typing never becomes markup. */
+function HtmlSection({
+  layer,
+  editing,
+  onStopEditing,
+  onUpdate,
+}: {
+  layer: HtmlLayer
+  editing?: boolean
+  onStopEditing?: () => void
+  onUpdate: (patch: LayerPatch) => void
+}) {
+  const slots = extractHtmlTextSlots(layer.html)
+  const colors = extractHtmlColors(layer.html)
+  const firstField = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!editing || slots.length === 0) return
+    const el = firstField.current
+    if (!el) return
+    el.focus()
+    el.select()
+  }, [editing, layer.id, slots.length])
+
+  if (slots.length === 0 && colors.length === 0) return null
+
+  return (
+    <>
+      {slots.length > 0 && (
+        <Section title="Text">
+          {slots.map((slot, i) => {
+            const label = slots.length === 1 ? 'Text' : `Text ${i + 1}`
+            const rows = slots.length === 1 ? 3 : slot.text.includes('\n') || slot.text.length > 40 ? 2 : 1
+            return (
+              <div key={`${layer.id}-text-${i}`}>
+                {slots.length > 1 && <span className="mb-1 block text-xs font-medium text-zinc-600">{label}</span>}
+                <DraftText
+                  inputRef={i === 0 ? firstField : undefined}
+                  label={label}
+                  value={slot.text}
+                  rows={rows}
+                  onBlurDone={editing ? onStopEditing : undefined}
+                  onCommit={(text) => {
+                    const html = setHtmlTextSlot(layer.html, i, text)
+                    if (html !== null && html !== layer.html) onUpdate({ html })
+                  }}
+                />
+              </div>
+            )
+          })}
+        </Section>
+      )}
+      {colors.length > 0 && (
+        <Section title="Colors">
+          {colors.map((c, i) => (
+            <Swatches
+              key={`${layer.id}-color-${i}-${c.hex}`}
+              label={c.label}
+              value={c.hex}
+              onChange={(next) => {
+                if (!next) return
+                const html = replaceHtmlColor(layer.html, c.hex, next)
+                if (html !== null && html !== layer.html) onUpdate({ html })
+              }}
+            />
+          ))}
+        </Section>
+      )}
+    </>
+  )
+}
+
+function LayerPanel({ slide, layer, editing, onStopEditing, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, onRepeatLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
   const { fonts: brandFonts } = use(BrandKitContext)
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
@@ -817,6 +910,9 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
       )}
       {layer.type === 'shape' && (
         <ShapeSection layer={layer} onUpdate={update} onLive={(patch) => onLive?.(layer, patch)} />
+      )}
+      {layer.type === 'html' && (
+        <HtmlSection layer={layer} editing={editing} onStopEditing={onStopEditing} onUpdate={update} />
       )}
       <ArrangeSection slide={slide} layer={layer} onUpdate={onUpdate} onOrder={onOrder} onRepeatLayer={onRepeatLayer} onLive={onLive} />
     </div>
