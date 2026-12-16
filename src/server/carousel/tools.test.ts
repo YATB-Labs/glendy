@@ -220,4 +220,27 @@ describe('the tool registry', () => {
     const retry = await runTool(dana, 'duplicate_carousel', { carouselId: 'c1', aspect: '1:1', batchId })
     expect(retry).toMatchObject({ ok: true, carousel: { id: batchId, title: 'Tall copy' } })
   })
+
+  it('creates and reads styled shapes, lines, and arrows through board tools and agentView', async () => {
+    const created = (await runTool(dana, 'create_frame', {
+      carouselId: 'c1',
+      layers: [
+        { type: 'shape', id: 'ly_card0001', shape: 'rect', x: 0.1, y: 0.2, w: 0.8, h: 0.3, rotation: 0, opacity: 1, fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.04 },
+        { type: 'shape', id: 'ly_arrow001', shape: 'arrow', x: 0.3, y: 0.7, w: 0.4, h: 0.06, rotation: 0, opacity: 1, fill: null, stroke: '#facc15', strokeWidth: 0.008 },
+      ],
+    })) as { ok: true; frameId: string; revision: number }
+    expect(created).toMatchObject({ ok: true, revision: 2 })
+
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      frames: [
+        {
+          id: created.frameId,
+          layers: [
+            { id: 'ly_card0001', shape: 'rect', fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.04 },
+            { id: 'ly_arrow001', shape: 'arrow', fill: null, stroke: '#facc15', strokeWidth: 0.008 },
+          ],
+        },
+      ],
+    })
+  })
 })

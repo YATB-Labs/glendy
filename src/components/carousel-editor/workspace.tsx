@@ -5,6 +5,7 @@ import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
 import { ASPECT_RATIO, BOARD_ID, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, frameLines, placePhoto, resizeFrame, rotate, snapAxis, turn, type Frame, type Vec } from '#/lib/carousel-geometry'
+import { isLineShape } from '#/lib/carousel-shape'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
 import { MiniButton, Photos, clamp, layerLabel, layerSelection, useSize, useSource, type Selection } from './shared'
@@ -719,6 +720,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
         <TransformBox
           frame={box}
           heightSides={selectedLayer.type !== 'text'}
+          line={selectedLayer.type === 'shape' && isLineShape(selectedLayer.shape)}
           onResize={(e, hx, hy) => grab(e, { kind: 'resize', id: selectedLayer.id, start: { x: e.clientX, y: e.clientY }, from: selectedLayer, frame: box, hx, hy })}
           onTurn={(e) => {
             const r = root.current!.getBoundingClientRect()
@@ -755,19 +757,25 @@ const TurnIcon = (
 function TransformBox({
   frame: f,
   heightSides,
+  line = false,
   onResize,
   onTurn,
 }: {
   frame: Frame
   /** Text has no height of its own to stretch, so it gets only the left and right sides. */
   heightSides: boolean
+  /** Lines and arrows show only their left and right endpoint handles, regardless of height. */
+  line?: boolean
   onResize: (e: ReactPointerEvent, hx: number, hy: number) => void
   onTurn: (e: ReactPointerEvent) => void
 }) {
-  const sides = [
-    ...(f.h > 40 ? [[-1, 0] as const, [1, 0] as const] : []),
-    ...(heightSides && f.w > 40 ? [[0, -1] as const, [0, 1] as const] : []),
-  ]
+  const sides = line
+    ? [[-1, 0] as const, [1, 0] as const]
+    : [
+        ...(f.h > 40 ? [[-1, 0] as const, [1, 0] as const] : []),
+        ...(heightSides && f.w > 40 ? [[0, -1] as const, [0, 1] as const] : []),
+      ]
+  const corners = line ? [] : CORNERS
   return (
     <div aria-hidden data-transform className="pointer-events-none absolute" style={{ left: f.cx, top: f.cy, transform: `rotate(${f.rotation}deg)` }}>
       <div className="absolute rounded-md outline-2 outline-brand-500" style={{ left: -f.w / 2, top: -f.h / 2, width: f.w, height: f.h }} />
@@ -780,7 +788,7 @@ function TransformBox({
           style={{ left: (hx * f.w) / 2, top: (hy * f.h) / 2 }}
         />
       ))}
-      {CORNERS.map(([hx, hy]) => (
+      {corners.map(([hx, hy]) => (
         <span
           key={`${hx},${hy}`}
           data-handle={`${hy < 0 ? 'top' : 'bottom'}-${hx < 0 ? 'left' : 'right'}`}

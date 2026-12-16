@@ -28,6 +28,7 @@ import {
   type Layer,
   type LayerPatch,
   type Op,
+  type ShapeLayer,
   type Slide,
   type TextLayer,
 } from '#/lib/carousel-doc'
@@ -108,7 +109,7 @@ export function CarouselEditor(props: CarouselEditorProps) {
   )
 }
 
-type Sheet = 'chat' | 'uploads' | 'frame' | 'layers' | 'edit'
+type Sheet = 'chat' | 'elements' | 'uploads' | 'frame' | 'layers' | 'edit'
 
 const DESKTOP = '(min-width: 1024px)'
 /** Desktop docks the timeline and the inspector beside the canvas. Phones put them in bottom sheets. */
@@ -803,10 +804,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           }}
           onClose={() => (setSheet(null), setSwapTarget(null))}
           onText={() => { if (onToolAdd(defaultTextLayer())) setSheet('edit') }}
-          onShape={(shape) => { if (onToolAdd(defaultShapeLayer(shape, doc.aspect))) setSheet('edit') }}
         >
           {sheet === 'chat' ? (
             chatPanel
+          ) : sheet === 'elements' ? (
+            <ElementsPanel onAdd={(shape) => { if (onToolAdd(defaultShapeLayer(shape, doc.aspect))) setSheet('edit') }} />
           ) : sheet === 'uploads' ? (
             uploadsPanel
           ) : sheet === 'frame' && fromVideo ? (
@@ -931,14 +933,13 @@ type DockProps = {
   frame: boolean
   busy: boolean
   onText: () => void
-  onShape: (s: 'rect' | 'ellipse') => void
   children: ReactNode
 }
 
-const SHEET_LABEL: Record<Sheet, string> = { chat: siteConfig.name, uploads: 'Uploads', frame: 'Frame', layers: 'Layers', edit: 'Edit' }
+const SHEET_LABEL: Record<Sheet, string> = { chat: siteConfig.name, elements: 'Elements', uploads: 'Uploads', frame: 'Frame', layers: 'Layers', edit: 'Edit' }
 
-/** Phones get every tool: a bar along the bottom, and a sheet above it for Glendy's chat, uploads, the frame timeline, the layer stack or a layer's properties. */
-function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, onShape, children }: DockProps) {
+/** Phones get every tool: a bar along the bottom, and a sheet above it for Glendy's chat, elements, uploads, the frame timeline, the layer stack or a layer's properties. */
+function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, children }: DockProps) {
   const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-[11px] font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500'
   const tall = sheet === 'chat' || sheet === 'uploads'
   return (
@@ -987,11 +988,8 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, onS
         <button type="button" onClick={onText} className={tool}>
           Text
         </button>
-        <button type="button" onClick={() => onShape('rect')} className={tool}>
-          Box
-        </button>
-        <button type="button" onClick={() => onShape('ellipse')} className={tool}>
-          Circle
+        <button type="button" aria-pressed={sheet === 'elements'} onClick={() => onSheet('elements')} className={tool}>
+          Elements
         </button>
         <button type="button" aria-pressed={sheet === 'uploads'} onClick={() => onSheet('uploads')} className={tool}>
           Uploads
@@ -1036,27 +1034,37 @@ function TextPanel({ onAdd }: { onAdd: (patch: Partial<TextLayer>) => void }) {
   )
 }
 
-const SHAPES = [
-  { shape: 'rect', label: 'Box', hint: 'A rectangle to frame or sit behind text' },
-  { shape: 'ellipse', label: 'Circle', hint: 'A round shape for badges and accents' },
-] as const
+const SHAPES: { shape: ShapeLayer['shape']; label: string; icon: ReactNode }[] = [
+  { shape: 'rect', label: 'Box', icon: <rect x="4" y="4" width="16" height="16" rx="4" /> },
+  { shape: 'ellipse', label: 'Circle', icon: <circle cx="12" cy="12" r="8" /> },
+  { shape: 'line', label: 'Line', icon: <path d="M4 12h16" /> },
+  {
+    shape: 'arrow',
+    label: 'Arrow',
+    icon: (
+      <>
+        <path d="M4 12h16" />
+        <path d="m14 6 6 6-6 6" />
+      </>
+    ),
+  },
+]
 
-function ElementsPanel({ onAdd }: { onAdd: (shape: 'rect' | 'ellipse') => void }) {
+function ElementsPanel({ onAdd }: { onAdd: (shape: ShapeLayer['shape']) => void }) {
   return (
-    <div className="space-y-2">
-      {SHAPES.map(({ shape, label, hint }) => (
+    <div className="grid grid-cols-2 gap-2">
+      {SHAPES.map(({ shape, label, icon }) => (
         <button
           key={shape}
           type="button"
           onClick={() => onAdd(shape)}
           aria-label={`Add a ${label.toLowerCase()}`}
-          className="flex w-full items-center gap-4 rounded-2xl border border-zinc-200 px-4 py-3 text-left text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
+          className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-zinc-200 px-3 py-4 text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
-          <span aria-hidden className={`size-10 shrink-0 border-2 border-current ${shape === 'rect' ? 'rounded-lg' : 'rounded-full'}`} />
-          <span>
-            <span className="block text-sm font-semibold">{label}</span>
-            <span className="block text-xs text-zinc-600">{hint}</span>
-          </span>
+          <svg aria-hidden viewBox="0 0 24 24" className="size-8 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+            {icon}
+          </svg>
+          <span className="text-sm font-semibold">{label}</span>
         </button>
       ))}
     </div>

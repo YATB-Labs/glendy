@@ -21,6 +21,10 @@ export const MAX_ZOOM = 10
 export const MAX_DOC_BYTES = 256 * 1024
 /** An html layer's markup is authored in CSS px for a box `w * DESIGN_WIDTH` wide and `h * DESIGN_WIDTH` tall. */
 export const DESIGN_WIDTH = 1080
+export const DEFAULT_SHAPE_RADIUS = 0.03
+export const DEFAULT_STROKE_WIDTH = 0.008
+export const MAX_STROKE_WIDTH = 0.05
+export const MAX_SHAPE_RADIUS = 0.5
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 /** Rounds a stored fraction to 4 decimals: about 0.1 px at 1080 wide. */
@@ -57,7 +61,14 @@ const textFields = {
   lineHeight: z.number().min(0.7).max(3).optional(),
   letterSpacing: z.number().min(-0.1).max(0.5).optional(),
 }
-const shapeFields = { h: z.number().positive(), shape: z.enum(['rect', 'ellipse']), fill: Color }
+const shapeFields = {
+  h: z.number().positive(),
+  shape: z.enum(['rect', 'ellipse', 'line', 'arrow']),
+  fill: Color.nullable().describe('Fill hex color, or null for no fill (outline only).'),
+  stroke: Color.nullable().optional().describe('Border or line hex color, or null for no border.'),
+  strokeWidth: z.number().min(0).max(MAX_STROKE_WIDTH).optional().describe("Border or line thickness as a fraction of the slide's width."),
+  radius: z.number().min(0).max(MAX_SHAPE_RADIUS).optional().describe("Corner radius as a fraction of the slide's width; rect only."),
+}
 
 // Strict, so a layer.update can't give a text layer a shape's field.
 export const TextLayer = z.strictObject({ type: z.literal('text'), ...base, ...textFields }) // height follows the text
@@ -422,9 +433,16 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       if (!next.success) return { error: 'invalid_value' }
       const beforeValue = (k: string) => {
         const value = layer[k as keyof Layer]
-        if (value !== undefined || layer.type !== 'text') return value
-        if (k === 'lineHeight') return DEFAULT_TEXT_LINE_HEIGHT
-        if (k === 'letterSpacing') return DEFAULT_TEXT_LETTER_SPACING
+        if (value !== undefined) return value
+        if (layer.type === 'text') {
+          if (k === 'lineHeight') return DEFAULT_TEXT_LINE_HEIGHT
+          if (k === 'letterSpacing') return DEFAULT_TEXT_LETTER_SPACING
+        }
+        if (layer.type === 'shape') {
+          if (k === 'stroke') return null
+          if (k === 'strokeWidth') return 0
+          if (k === 'radius') return layer.shape === 'rect' ? DEFAULT_SHAPE_RADIUS : 0
+        }
         return value
       }
       const before = Object.fromEntries(Object.keys(op.patch).map((k) => [k, beforeValue(k)])) as LayerPatch
@@ -514,18 +532,40 @@ export const defaultTextLayer = (patch: Partial<Omit<TextLayer, 'type'>> = {}): 
   ...patch,
 })
 
-export const defaultShapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => ({
-  id: newId('ly'),
-  type: 'shape',
-  shape,
-  x: 0.35,
-  y: round(0.5 - 0.15 * ASPECT_RATIO[aspect]),
-  w: 0.3,
-  h: 0.3,
-  rotation: 0,
-  opacity: 1,
-  fill: '#548cff',
-})
+export const defaultShapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): ShapeLayer => {
+  if (shape === 'line' || shape === 'arrow') {
+    const h = shape === 'line' ? 0.04 : 0.06
+    return {
+      id: newId('ly'),
+      type: 'shape',
+      shape,
+      x: 0.3,
+      y: round(0.5 - (h / 2) * ASPECT_RATIO[aspect]),
+      w: 0.4,
+      h,
+      rotation: 0,
+      opacity: 1,
+      fill: null,
+      stroke: '#ffffff',
+      strokeWidth: DEFAULT_STROKE_WIDTH,
+    }
+  }
+  return {
+    id: newId('ly'),
+    type: 'shape',
+    shape,
+    x: 0.35,
+    y: round(0.5 - 0.15 * ASPECT_RATIO[aspect]),
+    w: 0.3,
+    h: 0.3,
+    rotation: 0,
+    opacity: 1,
+    fill: '#548cff',
+    stroke: null,
+    strokeWidth: 0,
+    ...(shape === 'rect' && { radius: DEFAULT_SHAPE_RADIUS }),
+  }
+}
 
 /**
  * A photo layer for a photo `mediaAspect` wide over tall, 60% of the slide's width (less if that is too tall), centered

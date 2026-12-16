@@ -4,7 +4,7 @@ import { use, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent
 import type { Layer, Slide } from '#/lib/carousel-doc'
 import { NONE, Photos, layerRowLabel, layerSelection, type Selection } from './shared'
 
-type Kind = 'text' | 'rect' | 'ellipse' | 'sparkle' | 'photo' | 'slide'
+type Kind = 'text' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'sparkle' | 'photo' | 'slide'
 
 const ICONS: Record<Kind, ReactNode> = {
   text: (
@@ -16,6 +16,13 @@ const ICONS: Record<Kind, ReactNode> = {
   ),
   rect: <rect x="4" y="4" width="16" height="16" rx="4" />,
   ellipse: <circle cx="12" cy="12" r="8" />,
+  line: <path d="M4 12h16" />,
+  arrow: (
+    <>
+      <path d="M4 12h16" />
+      <path d="m14 6 6 6-6 6" />
+    </>
+  ),
   photo: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="3" />

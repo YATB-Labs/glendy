@@ -5,6 +5,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { Aspect, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { db } from '#/server/db/client'
 import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -64,7 +65,8 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
         lineHeight: l.lineHeight ?? DEFAULT_TEXT_LINE_HEIGHT,
         letterSpacing: l.letterSpacing ?? DEFAULT_TEXT_LETTER_SPACING,
       }
-    return { ...common, shape: l.shape, fill: l.fill }
+    const { fill, stroke, strokeWidth, radius } = resolvedShapeStyle(l)
+    return { ...common, shape: l.shape, fill, stroke, strokeWidth, ...(l.shape === 'rect' && { radius }) }
   }
   const slots = finalSlots(doc)
   return {
