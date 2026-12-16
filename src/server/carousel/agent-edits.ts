@@ -103,10 +103,10 @@ export function boxOf(b: Box, aspect: Aspect) {
   }
 }
 
-/** A layer's box in px on the canvas. A text layer's height is an estimate from its size. */
+/** A layer's box in px on the canvas. A text layer's height is an estimate from its line height. */
 export function pxBox(l: Layer, aspect: Aspect): Box {
   const px = (n: number) => Math.round(n)
-  const h = l.type === 'text' ? l.size * 1.25 * Math.max(1, l.text.split('\n').length) : l.h
+  const h = l.type === 'text' ? l.size * (l.lineHeight ?? 1.35) * Math.max(1, l.text.split('\n').length) : l.h
   return { left: px(l.x * DESIGN_WIDTH), top: px(l.y * canvasHeight(aspect)), width: px(l.w * DESIGN_WIDTH), height: px(h * DESIGN_WIDTH) }
 }
 

@@ -4,14 +4,26 @@
 import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
-import { CARD, INPUT, TEXTAREA, buttonClass } from '#/components/ui'
+import { CARD, INPUT, TEXTAREA, Picker, buttonClass, type PickerOption } from '#/components/ui'
 import { DEFAULT_FRAME_BACKGROUND, MAX_TEXT, round, type Layer, type LayerPatch, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { FONTS } from '#/lib/fonts'
 import { LayerIcon } from './layer-stack'
 import { Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
 const HEX = /^#[0-9a-f]{6}$/
+
+/** The families a text layer may take, each row shown in its own type. */
+const FONT_OPTIONS: PickerOption[] = FONTS.map((font) => ({
+  value: font,
+  label: font,
+  icon: (
+    <span aria-hidden className="text-lg" style={{ fontFamily: `'${font}', ui-sans-serif, system-ui` }}>
+      Aa
+    </span>
+  ),
+}))
 
 /**
  * A text field that sends its words once typing settles: on blur, or after 1 second idle. It keeps what the creator is
@@ -601,6 +613,7 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
         <>
           <Section title="Text">
             <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
+            <Picker label="Font" value={layer.font} options={FONT_OPTIONS} onChange={(font) => update({ font: font as TextLayer['font'] })} />
             <StylePresets layer={layer} onUpdate={update} />
             <Segmented label="Weight" value={String(layer.weight)} options={[['400', 'Regular'], ['700', 'Bold'], ['800', 'Heavy']]} onChange={(v) => update({ weight: Number(v) as TextLayer['weight'] })} />
             <div className="flex items-end gap-3">
@@ -609,6 +622,24 @@ function LayerPanel({ slide, layer, onUpdate, onOrder, onRemoveLayer, onDuplicat
                 <Segmented label="Align" value={layer.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(v) => update({ align: v as TextLayer['align'] })} />
               </div>
             </div>
+            <CommitRange
+              label="Line height"
+              min={0.8}
+              max={2}
+              step={0.05}
+              value={layer.lineHeight ?? 1.35}
+              onCommit={(lineHeight) => update({ lineHeight })}
+              onMove={(lineHeight) => onLive?.(layer, lineHeight === null ? null : { lineHeight })}
+            />
+            <CommitRange
+              label="Letter spacing"
+              min={-0.05}
+              max={0.5}
+              step={0.01}
+              value={layer.letterSpacing ?? 0}
+              onCommit={(letterSpacing) => update({ letterSpacing })}
+              onMove={(letterSpacing) => onLive?.(layer, letterSpacing === null ? null : { letterSpacing })}
+            />
           </Section>
           <Section title="Color">
             <Swatches key={`${layer.id}-color`} label="Text color" value={layer.color} onChange={(color) => color && update({ color })} />

@@ -1,6 +1,7 @@
 // The carousel document and the ops that edit it (docs/design/carousel-editor.md, "Agents and MCP"). Pure, with no
 // server imports: the editor runs `apply` for optimistic updates and the server runs it as the authority.
 import { z } from 'zod'
+import { FONTS } from './fonts'
 
 export const ASPECTS = ['4:5', '1:1', '9:16'] as const
 export type Aspect = (typeof ASPECTS)[number]
@@ -29,7 +30,7 @@ export const round = (n: number) => Math.abs(n) > Number.MAX_SAFE_INTEGER / 1e4 
 export const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/)
 export const Color = z.string().regex(/^#[0-9a-f]{6}$/)
 // More fonts later are new enum values, so documents never migrate.
-export const Font = z.enum(['TikTok Sans'])
+export const Font = z.enum(FONTS)
 export const Aspect = z.enum(ASPECTS)
 
 // x and w are fractions of the slide's width, y of its height. Every size, an h included, is a fraction of the width.
@@ -46,6 +47,9 @@ const textFields = {
   font: Font,
   size: z.number().positive(),
   weight: z.union([z.literal(400), z.literal(700), z.literal(800)]),
+  // Optional, so a layer from before these controls still reads: the renderer keeps its look (1.35 and no extra room).
+  lineHeight: z.number().min(0.5).max(3).optional(),
+  letterSpacing: z.number().min(-0.1).max(1).optional(),
   color: Color,
   align: z.enum(['left', 'center', 'right']),
   outline: Color.nullable(),
@@ -494,6 +498,8 @@ export const defaultTextLayer = (patch: Partial<Omit<TextLayer, 'type'>> = {}): 
   font: 'TikTok Sans',
   size: 0.064,
   weight: 800,
+  lineHeight: 1.35,
+  letterSpacing: 0,
   color: '#ffffff',
   align: 'center',
   outline: '#000000',
