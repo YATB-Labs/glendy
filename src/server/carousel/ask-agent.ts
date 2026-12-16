@@ -64,6 +64,8 @@ export type AskContext = {
   /** The carousel as get_carousel reads it (./tools.ts). */
   view: { canvas: { width: number; height: number }; slides: unknown[]; slots?: (string | null)[]; frames?: unknown[]; looseLayers?: unknown[] }
   photos: PhotoChoices
+  /** When the creator asked, so a time like "Friday at 9" has a date to count from. */
+  askedAt: Date
 }
 
 /** What the loop reads before the creator's words: the chat so far, the carousel, the board frames, the transcript and the uploads. */
@@ -71,6 +73,7 @@ export function askContext(c: AskContext): string {
   const slides = c.slides.map((s, i) => `${i + 1}. ${slideWords(s)}`)
   const parts = [
     ...conversationSoFar(c.turns),
+    `The creator asked at ${c.askedAt.toISOString()} (UTC).`,
     `The Final Carousel's ${c.slides.length} slides, in order:\n${slides.join('\n')}`,
     `Final Carousel slides, back to front, with boxes in px on a ${c.view.canvas.width} × ${c.view.canvas.height} canvas:\n${JSON.stringify(c.view.slides)}`,
   ]

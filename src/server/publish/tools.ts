@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { EXPORT_SIZE, finalSlots } from '#/lib/carousel-doc'
 import { POST_STATUSES } from '#/lib/publish'
 import { whatAccountGets } from '#/lib/publish-rules'
-import { sha256 } from '#/lib/takes'
+import { uuidFrom } from '#/lib/takes'
 import { ownedDraft } from '#/server/carousel/carousels'
 import type { CarouselTool, ToolContext } from '#/server/carousel/tools'
 import type { Actor } from '#/server/social/connect'
@@ -16,12 +16,6 @@ import { PUBLISHERS } from './publishers'
 import { cancelScheduledPost, reschedulePost } from './schedule'
 
 const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
-
-/** A uuid made from `seed`, the same every time: a retried call finds the post and jobs it made. */
-const uuidFrom = async (seed: string) => {
-  const h = await sha256(seed)
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
-}
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
 const postId = z.string().min(1).describe('The post, by id (from schedule_post or list_posts).')
