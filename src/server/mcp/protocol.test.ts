@@ -52,13 +52,36 @@ async function issueGrant(userId: string) {
   return { actor, accessToken: exchanged.tokens.access_token }
 }
 
+const bucket = new Map<string, { bytes: Uint8Array; contentType?: string }>()
+const startedAnalysis: { id: string; params: unknown }[] = []
+
 beforeEach(() => {
+  bucket.clear()
+  startedAnalysis.length = 0
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
   testEnv.BILLING_ENABLED = 'false'
   testEnv.MCP_LIMITER = undefined
   testEnv.AUTH_LIMITER = undefined
+  testEnv.ASSET_ANALYZE = {
+    create: async (instance: { id: string; params: unknown }) => void startedAnalysis.push(instance),
+  }
+  testEnv.MEDIA = {
+    put: async (key: string, bytes: Uint8Array | ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }) =>
+      void bucket.set(key, {
+        bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
+        contentType: options?.httpMetadata?.contentType,
+      }),
+    get: async (key: string) => {
+      const found = bucket.get(key)
+      if (!found) return null
+      return {
+        arrayBuffer: async () => found.bytes.slice().buffer,
+      }
+    },
+    delete: async (keys: string | string[]) => [keys].flat().forEach((key) => bucket.delete(key)),
+  }
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES
       ('u1', 'Ada', 'ada@example.com', 1),
@@ -84,6 +107,66 @@ describe('MCP tools & JSON Schema generation', () => {
     const frameRequired = (createFrame?.inputSchema.required as string[] | undefined) ?? []
     expect(frameRequired).toContain('carouselId')
     expect(frameRequired).not.toContain('layers')
+
+    const uploadMedia = tools.find((t) => t.name === 'upload_media')
+    expect(uploadMedia).toBeDefined()
+    expect(uploadMedia?.inputSchema.type).toBe('object')
+  })
+})
+
+describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
+  it('uploads an image via MCP, finds it with find_uploads, uses it in create_frame, and enforces brand isolation', async () => {
+    const { actor } = await issueGrant('u1')
+    const { actor: otherActor } = await issueGrant('u2')
+    const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+    const call = async (name: string, args: Record<string, unknown>, who = actor) => {
+      const res = await handleMcpMessage(who, { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name, arguments: args } })
+      expect(res && 'result' in res).toBe(true)
+      return (res as { result: { structuredContent: Record<string, unknown>; isError: boolean } }).result
+    }
+
+    const uploaded = await call('upload_media', { dataBase64: pngBase64, fileName: 'hero.png', name: 'Hero shot' })
+    expect(uploaded.isError).toBe(false)
+    expect(uploaded.structuredContent).toMatchObject({
+      ok: true,
+      brandId: 'b1',
+      name: 'Hero shot',
+      kind: 'photo',
+      contentType: 'image/png',
+      width: 1,
+      height: 1,
+      analysis: 'queued',
+    })
+    const uploadId = uploaded.structuredContent.uploadId as string
+    expect(uploadId).toMatch(/^as_/)
+    expect(startedAnalysis).toEqual([{ id: `${uploadId}-1`, params: { assetId: uploadId, attempt: 1 } }])
+
+    // Another user cannot upload into b1.
+    const forbiddenUpload = await call('upload_media', { brandId: 'b1', dataBase64: pngBase64 }, otherActor)
+    expect(forbiddenUpload.isError).toBe(true)
+    expect(forbiddenUpload.structuredContent).toEqual({ ok: false, error: 'not_found' })
+
+    // Create a scratch carousel, find the upload via find_uploads, and attach it with create_frame.
+    const created = await call('create_carousel', { title: 'Upload Deck', aspect: '4:5' })
+    expect(created.isError).toBe(false)
+    const carouselId = (created.structuredContent.carousel as { id: string }).id
+
+    const found = await call('find_uploads', { carouselId, query: null })
+    expect(found.isError).toBe(false)
+    expect(found.structuredContent.uploads).toContainEqual({ uploadId, name: 'Hero shot' })
+
+    const frame = await call('create_frame', {
+      carouselId,
+      layers: [{ type: 'photo', x: 0, y: 0, w: 1, h: 1, opacity: 1, photoId: uploadId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }],
+    })
+    expect(frame.isError).toBe(false)
+
+    const board = await call('get_carousel', { carouselId })
+    expect(board.isError).toBe(false)
+    const frames = board.structuredContent.frames as { id: string; layers: { type: string; photoId?: string }[] }[]
+    expect(frames[0]?.layers[0]?.type).toBe('photo')
+    expect(frames[0]?.layers[0]?.photoId).toMatch(/^ph_/)
   })
 })
 

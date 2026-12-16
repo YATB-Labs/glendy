@@ -4,6 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, lt, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { newId } from '#/lib/carousel-doc'
+import { imageSize, MAX_IMAGE_BYTES } from '#/lib/styles'
 import { requireBrand } from '#/server/brands'
 import { cursor, cursorOf, decode } from '#/server/carousel/cursor'
 import { db } from '#/server/db/client'
@@ -81,27 +82,34 @@ export async function listBrandAssets(
   return { ok: true, assets: page.map(view), next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
 }
 
+export const MAX_BRAND_ASSET_BYTES = MAX_IMAGE_BYTES
+
 export const uploadBrandAssetInput = z.object({
   brandId: z.string().min(1),
   fileName: z.string().trim().min(1).max(255),
   contentType: z.string().min(1),
   bytes: z.instanceof(Uint8Array),
+  name: z.string().trim().min(1).max(120).optional(),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
 })
 
 /**
  * Adds a picture to the brand's library, ready at once, and starts Glendy's analysis of it, which names it when its file
- * name says nothing and makes it searchable. Any image type is accepted; there is no size cap yet.
+ * name says nothing and makes it searchable. Any raster image type (excluding SVG) up to 10 MiB is accepted.
  */
 export async function uploadBrandAsset(
   actor: Actor,
   input: z.infer<typeof uploadBrandAssetInput>,
-): Promise<{ ok: true; asset: BrandAssetView } | { ok: false; error: 'not_found' | 'unsupported_type' | 'empty_file' }> {
+): Promise<{ ok: true; asset: BrandAssetView } | { ok: false; error: 'not_found' | 'unsupported_type' | 'empty_file' | 'too_large' }> {
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
   const contentType = input.contentType.split(';')[0].trim().toLowerCase()
-  if (!/^image\/[a-z0-9.+-]+$/.test(contentType)) return { ok: false, error: 'unsupported_type' }
+  if (contentType === 'image/svg+xml' || !/^image\/[a-z0-9.+-]+$/.test(contentType)) return { ok: false, error: 'unsupported_type' }
   if (input.bytes.byteLength === 0) return { ok: false, error: 'empty_file' }
+  if (input.bytes.byteLength > MAX_BRAND_ASSET_BYTES) return { ok: false, error: 'too_large' }
+  const detected = input.width === undefined && input.height === undefined ? imageSize(input.bytes, contentType) : null
+  const width = input.width ?? detected?.width
+  const height = input.height ?? detected?.height
   const id = newId('as')
   const r2Key = libraryKey(input.brandId, id)
   await env.MEDIA.put(r2Key, input.bytes, { httpMetadata: { contentType } })
@@ -115,12 +123,14 @@ export async function uploadBrandAsset(
         kind: 'photo',
         origin: 'upload',
         status: 'ready',
+        name: input.name,
+        nameSource: input.name ? 'user' : undefined,
         fileName: input.fileName,
         contentType,
         sizeBytes: input.bytes.byteLength,
         r2Key,
-        width: input.width,
-        height: input.height,
+        width,
+        height,
       })
   } catch (error) {
     await env.MEDIA.delete(r2Key).catch(() => {})
