@@ -10,9 +10,12 @@ import {
   frameSequenceOps,
   reparentOps,
   CarouselDoc,
+  DEFAULT_TEXT_LETTER_SPACING,
+  DEFAULT_TEXT_LINE_HEIGHT,
   defaultTextLayer,
   EXPORT_SIZE,
   Layer,
+  LayerPatch,
   MAX_DOC_BYTES,
   MAX_LAYERS,
   MAX_SLIDES,
@@ -170,6 +173,33 @@ describe('freeform board', () => {
     expect(applyAll(result.doc, result.inverse)).toMatchObject({ doc: framed })
   })
 
+  it('duplicates a carousel slide as the next slide while keeping existing frames stationary', () => {
+    const copy = slide(7)
+    const placed = { x: 0, y: 1.28 }
+    const add: Op = { op: 'slide.add', after: slide(1).id, slide: copy, frame: placed }
+    const fromPlain = applyAll(doc, frameSequenceOps(doc, add))
+    if ('error' in fromPlain) throw new Error(fromPlain.error)
+    expect(fromPlain.doc.slides.map((s) => s.id)).toEqual([slide(1).id, copy.id, slide(2).id, slide(3).id, 'sl_noPhoto01'])
+    expect(framePos(fromPlain.doc, copy.id)).toEqual(placed)
+    for (const frame of doc.slides) {
+      expect(framePos(fromPlain.doc, frame.id)).toEqual(framePos(doc, frame.id))
+    }
+    const undonePlain = applyAll(fromPlain.doc, fromPlain.inverse)
+    if ('error' in undonePlain) throw new Error(undonePlain.error)
+    expect(undonePlain.doc).toEqual(doc)
+    expect(undonePlain.doc.board).toBeUndefined()
+
+    const withGap: CarouselDoc = {
+      ...framed,
+      board: { ...framed.board!, slots: [slide(1).id, null, slide(2).id, slide(3).id, 'sl_noPhoto01'] },
+    }
+    const fromGap = applyAll(withGap, frameSequenceOps(withGap, add))
+    if ('error' in fromGap) throw new Error(fromGap.error)
+    expect(fromGap.doc.board?.slots).toEqual([slide(1).id, copy.id, null, slide(2).id, slide(3).id, 'sl_noPhoto01'])
+    expect(fromGap.doc.board?.pool).toEqual(withGap.board?.pool)
+    expect(applyAll(fromGap.doc, fromGap.inverse)).toMatchObject({ doc: withGap })
+  })
+
   it('runs all layer ops on loose layers and pool frames', () => {
     const added = { ...text, id: 'ly_board001', x: -1.5, y: 2.1 }
     const loose = roundTrip(doc, { op: 'layer.add', slideId: BOARD_ID, layer: added })
@@ -212,7 +242,17 @@ describe('freeform board', () => {
     expect(apply(framed, { op: 'slide.add', after: null, slide: slide(5) })).toEqual({ error: 'id_taken' })
     expect(apply(framed, { op: 'layer.add', slideId: BOARD_ID, layer: box })).toEqual({ error: 'id_taken' })
     expect(apply(full, addPool(slide(7)))).toEqual({ error: 'too_many_slides' })
+    expect(apply(full, { op: 'slide.add', after: slide(1).id, slide: slide(7) })).not.toHaveProperty('error')
     expect(apply(full, { op: 'slide.unlink', slideId: slide(1).id })).toEqual({ error: 'too_many_slides' })
+    const slotsFullWithGap: CarouselDoc = {
+      ...framed,
+      slides: Array.from({ length: MAX_SLIDES - 1 }, (_, i) => slide(i + 10)),
+      board: {
+        ...framed.board!,
+        slots: [...Array.from({ length: MAX_SLIDES - 1 }, (_, i) => slide(i + 10).id), null],
+      },
+    }
+    expect(apply(slotsFullWithGap, { op: 'slide.add', after: slide(10).id, slide: slide(99) })).toEqual({ error: 'too_many_slides' })
     const unlinkedOnly = roundTrip({ ...doc, slides: [slide(1)] }, { op: 'slide.unlink', slideId: slide(1).id })
     expect(unlinkedOnly.slides).toEqual([])
     expect(unlinkedOnly.board?.slots).toEqual([null])
@@ -351,5 +391,29 @@ describe('schemas', () => {
 
   it('exports 1080 pixels wide at every aspect', () => {
     expect(EXPORT_SIZE).toEqual({ '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] })
+  })
+
+  it('accepts every slide font and spacing field, keeps patches partial, and undoes spacing edits on legacy text layers after JSON round-trip', () => {
+    expect(LayerPatch.parse({ color: '#ffffff' })).toEqual({ color: '#ffffff' })
+    expect(Layer.safeParse({ ...text, font: 'Playfair Display', lineHeight: 1.8, letterSpacing: 0.12 }).success).toBe(true)
+    expect(Layer.safeParse({ ...text, font: 'Comic Sans' }).success).toBe(false)
+    expect(Layer.safeParse({ ...text, lineHeight: 0.5 }).success).toBe(false)
+    expect(Layer.safeParse({ ...text, letterSpacing: 0.8 }).success).toBe(false)
+
+    // Legacy text layer omits lineHeight and letterSpacing; undoing after JSON serialization restores the defaults.
+    const edited = applied(doc, {
+      op: 'layer.update',
+      slideId: 'sl_slide0001',
+      layerId: 'ly_text0001',
+      patch: { font: 'Instrument Serif', lineHeight: 1.8, letterSpacing: 0.08 },
+    })
+    expect(edited.doc.slides[0].layers[0]).toMatchObject({ font: 'Instrument Serif', lineHeight: 1.8, letterSpacing: 0.08 })
+    const serializedInverse = JSON.parse(JSON.stringify(edited.inverse)) as Op
+    const reverted = applied(edited.doc, serializedInverse)
+    expect(reverted.doc.slides[0].layers[0]).toMatchObject({
+      font: 'TikTok Sans',
+      lineHeight: DEFAULT_TEXT_LINE_HEIGHT,
+      letterSpacing: DEFAULT_TEXT_LETTER_SPACING,
+    })
   })
 })

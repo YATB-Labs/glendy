@@ -65,6 +65,8 @@ export type GlendyChatProps = {
   canRetry: (turn: TurnView) => boolean
   /** After the creator answers Glendy's questions: read the chat again. */
   onAnswered: () => void
+  /** Shown while the chat has no draft conversation, turns or questions yet. */
+  empty?: ReactNode
 }
 
 function roundProgress(round: AskRound) {
@@ -196,7 +198,7 @@ function Turn({ turn, carousel, room, questions, again }: TurnProps) {
   )
 }
 
-export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTakeIds = [], composerChips, starter, placeholder, spotlight, spotlightInputRef, error, onSend, canRetry, onAnswered }: GlendyChatProps) {
+export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTakeIds = [], composerChips, starter, placeholder, spotlight, spotlightInputRef, error, onSend, canRetry, onAnswered, empty }: GlendyChatProps) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   // Asks shown before the chat has them: the server's copy, under the same request key, takes each one's place.
@@ -237,6 +239,7 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTak
   const onKey = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e)
   }
+  const emptyShown = Boolean(empty && !summary && chat.messages.length === 0 && turns.length === 0 && chat.questions.length === 0)
   const conversation = (
     <Conversation messages={chat.messages} videoLine={videoLine} after={draftEchoes(chat.messages, chat.questions)}>
       {summary && <li>{summary}</li>}
@@ -256,7 +259,7 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTak
           <div className="flex justify-end">
             <button type="button" className={`${buttonClass('secondary', 'sm')} h-7 px-2 text-xs sm:h-7`} onClick={spotlight.onClose}>Collapse</button>
           </div>
-          <div className="max-h-[min(20rem,35dvh)] overflow-y-auto">{conversation}</div>
+          <div className="max-h-[min(20rem,35dvh)] overflow-y-auto">{emptyShown ? empty : conversation}</div>
           {questions}
           {asked.open && replying && (
             <button type="button" onClick={() => setReplyingTo(null)} className={`${CHIP} px-3 py-1`}>Show questions</button>
@@ -279,7 +282,7 @@ export function GlendyChat({ chat, carousel, videoLine, summary, room, parentTak
   }
   return (
     <div className="flex h-full flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{conversation}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{emptyShown ? empty : conversation}</div>
       {questions || (
         <form onSubmit={submit} className="space-y-2 border-t border-zinc-100 pt-3">
           {asked.open && (

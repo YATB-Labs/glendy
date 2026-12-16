@@ -47,7 +47,7 @@ import { Properties } from './inspector'
 import { CarouselSlotPicker, FinalStrip } from './final-strip'
 import { GlendyChat } from './glendy-chat'
 import { LIVE_MS } from './live-slots'
-import { useReducedMotion } from '#/components/glendy-mark'
+import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { UploadsPanel, type Incoming } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
@@ -154,7 +154,9 @@ function centerLayer(layer: Layer, at: { x: number; y: number }, aspect: Aspect)
 }
 
 function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
-  const { conversionId, durationMs } = useSource()
+  const { conversionId, videoUrl, durationMs } = useSource()
+  // A carousel made from scratch has no video to cut a frame from.
+  const hasVideo = videoUrl !== null
   const { hideNav } = useNavSlot()
   const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
   const glendy = useGlendyChat(carousel.id, sync, chat ?? { messages, turns: [], writing: [], questions: [], busy: false })
@@ -252,11 +254,14 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (id === null) setSheet(null)
   }
 
-  function duplicateOnBoard(target: Slide) {
+  function duplicateFrame(target: Slide) {
     const copy = cloneSlide(target)
     const origin = framePos(doc, target.id) ?? { x: 0, y: 0 }
     const position = availableFramePos(doc, { x: origin.x, y: origin.y + 1.28 })
-    if (dispatch({ op: 'pool.add', slide: copy, ...position })) selectSlide(copy.id)
+    const ok = doc.slides.some((s) => s.id === target.id)
+      ? arrangeFrames({ op: 'slide.add', after: target.id, slide: copy, frame: position })
+      : dispatch({ op: 'pool.add', slide: copy, ...position })
+    if (ok) selectSlide(copy.id)
   }
   function addBoardSlide() {
     const fresh: Slide = { id: newId('sl'), layers: [defaultTextLayer()] }
@@ -405,7 +410,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   }
 
   const replace = photo && {
-    fromVideo: linked ? async () => {
+    fromVideo: linked && hasVideo ? async () => {
       if (framePhoto) return
       const target = { slideId: slide.id, layerId: photo.id }
       const p = await slideFrame(slide.id)
@@ -474,7 +479,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     } else if (mod && e.key.toLowerCase() === 'd') {
       e.preventDefault()
       if (layer) duplicateLayer(layer)
-      else if (!loose) duplicateOnBoard(slide)
+      else if (!loose) duplicateFrame(slide)
     } else if (mod && (e.key === ']' || e.key === '[')) {
       e.preventDefault()
       if (layer) orderLayer(layer, slide.layers.indexOf(layer) + (e.key === ']' ? 1 : -1))
@@ -526,7 +531,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onDuplicateLayer={duplicateLayer}
-      onDuplicate={!loose ? () => duplicateOnBoard(slide) : undefined}
+      onDuplicate={!loose ? () => duplicateFrame(slide) : undefined}
       onRemove={loose ? undefined : () => removeSlide(slide)}
       onBackground={!loose ? (background) => dispatch({ op: 'slide.setBackground', slideId: slide.id, background }) : undefined}
       canRemove={!linked || (doc.board?.pool.length ?? 0) < MAX_POOL || doc.slides.length > 1 || (doc.board?.slots?.some((s) => s === null) ?? false)}
@@ -586,7 +591,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             <UploadsPanel
               brandId={carousel.brandId}
               onPick={pickTile}
-              onMoment={() => void addMoment(container?.id ?? BOARD_ID)}
+              onMoment={hasVideo ? () => void addMoment(container?.id ?? BOARD_ID) : undefined}
               swapping={swapTarget !== null}
               incoming={incoming}
               onIncomingAccepted={() => setIncoming(null)}
@@ -820,12 +825,14 @@ function EditorChat({ carousel, doc, chat, poll, videoLine, whenSaved }: EditorC
     await poll()
     return null
   }
+  const drafted = chat.messages.length > 0
   return (
     <GlendyChat
       chat={chat}
       carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: doc.aspect, slides: doc.slides }}
       videoLine={videoLine}
-      summary={<DraftNote doc={doc} />}
+      summary={drafted ? <DraftNote doc={doc} /> : undefined}
+      empty={<ScratchEmpty />}
       placeholder={`Ask ${siteConfig.name}…`}
       onSend={send}
       canRetry={(turn) => turn.slideId === null || doc.slides.some((slide) => slide.id === turn.slideId)}
@@ -838,6 +845,16 @@ function EditorChat({ carousel, doc, chat, poll, videoLine, whenSaved }: EditorC
 function DraftNote({ doc }: { doc: CarouselDoc }) {
   return (
     <p className="rounded-2xl bg-zinc-50 p-4 text-sm">Your draft is ready with {plural(doc.slides.length, 'slide')}.</p>
+  )
+}
+
+/** Invitation in Glendy's panel on a blank from-scratch carousel before the first ask. */
+function ScratchEmpty() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
+      <GlendyMark size={40} mood="idle" />
+      <p className="text-sm font-semibold text-zinc-900">What are we making?</p>
+    </div>
   )
 }
 
