@@ -2,14 +2,16 @@
 // cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { Button, CARD, FormError, buttonClass } from '#/components/ui'
+import { Dialog } from '#/components/sheet'
+import { STYLE_NONE, StylePicker } from '#/components/style-picker'
+import { Button, CARD, Field, FormError, INPUT, buttonClass } from '#/components/ui'
 import { MAX_VIDEO_GB, MAX_VIDEO_MINUTES, type BlockReason, type CarouselError, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import { startCarousel, startConversion, startScratchCarousel } from '#/server/carousel/functions'
+import { startCarousel, startConversion, startScratchCarousel, startStyledScratchCarousel } from '#/server/carousel/functions'
 import { clock } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
 
@@ -111,7 +113,7 @@ export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>) =>
         .filter(Boolean)
         .join(' · ')
 
-/** Starts a blank carousel on an empty freeform board and opens it in the editor. */
+/** Opens the create-from-scratch dialog to start from a style or an empty freeform board. */
 export function StartScratchButton({
   brandId,
   variant = 'primary',
@@ -121,33 +123,122 @@ export function StartScratchButton({
   variant?: 'primary' | 'secondary'
   label?: string
 }) {
-  const create = useServerFn(startScratchCarousel)
-  const navigate = useNavigate()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [requestId] = useState(() => crypto.randomUUID())
-
-  async function onClick() {
-    setPending(true)
-    setError(null)
-    const result = await create({ data: { brandId, requestId } }).catch(() => null)
-    if (result?.ok) {
-      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
-    }
-    setPending(false)
-    setError(`${siteConfig.name} couldn't start a blank carousel. Try again.`)
-  }
+  const [open, setOpen] = useState(false)
 
   return (
     <div className="inline-flex flex-col items-start gap-2">
-      <Button type="button" variant={variant} onClick={() => void onClick()} disabled={pending}>
+      <Button type="button" variant={variant} onClick={() => setOpen(true)}>
         <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
           <path d="M8 3v10M3 8h10" />
         </svg>
-        {pending ? 'Opening board…' : label}
+        {label}
       </Button>
-      <StartError message={error} />
+      {open && <StartScratchDialog brandId={brandId} onClose={() => setOpen(false)} />}
     </div>
+  )
+}
+
+function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: () => void }) {
+  const titleId = useId()
+  const topicId = useId()
+  const createBlank = useServerFn(startScratchCarousel)
+  const createStyled = useServerFn(startStyledScratchCarousel)
+  const navigate = useNavigate()
+  const [chosen, setChosen] = useState('')
+  const [topic, setTopic] = useState('')
+  const [pending, setPending] = useState<'styled' | 'blank' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const styledRequestId = useRef(crypto.randomUUID())
+  const blankRequestId = useRef(crypto.randomUUID())
+
+  const isStyled = Boolean(chosen && chosen !== STYLE_NONE)
+
+  const updateChosen = useCallback((next: Parameters<typeof setChosen>[0]) => {
+    styledRequestId.current = crypto.randomUUID()
+    setError(null)
+    setChosen(next)
+  }, [])
+
+  function updateTopic(next: string) {
+    styledRequestId.current = crypto.randomUUID()
+    setTopic(next)
+  }
+
+  async function startBlank() {
+    setPending('blank')
+    setError(null)
+    const result = await createBlank({ data: { brandId, requestId: blankRequestId.current } }).catch(() => null)
+    if (result?.ok) {
+      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
+    }
+    setPending(null)
+    setError(`${siteConfig.name} couldn't start a blank carousel. Try again.`)
+  }
+
+  async function startStyled() {
+    if (!isStyled) return startBlank()
+    setPending('styled')
+    setError(null)
+    const result = await createStyled({
+      data: { brandId, styleId: chosen, topic: topic.trim() || undefined, requestId: styledRequestId.current },
+    }).catch(() => null)
+    if (result?.ok) {
+      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
+    }
+    setPending(null)
+    if (result?.error === 'insufficient_funds') return setError(WALLET_EMPTY)
+    if (result?.error === 'style_empty') return setError('That style is empty. Add a slide or instructions to use it.')
+    setError(`${siteConfig.name} couldn't start your carousel. Try again.`)
+  }
+
+  return (
+    <Dialog labelledBy={titleId} onClose={onClose}>
+      <h2 id={titleId} className="pr-8 text-lg font-semibold tracking-tight">
+        Create from scratch
+      </h2>
+      <form
+        className="mt-5 space-y-4 text-left"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void startStyled()
+        }}
+      >
+        <StylePicker
+          brandId={brandId}
+          value={chosen}
+          onChange={updateChosen}
+          onError={setError}
+          noneOption={{ label: 'Blank', detail: 'Start on an empty slide' }}
+          defaultToNone
+          disabled={pending !== null}
+        />
+        {isStyled && (
+          <Field id={topicId} label="Topic">
+            <input
+              id={topicId}
+              type="text"
+              value={topic}
+              onChange={(e) => updateTopic(e.target.value)}
+              placeholder={`Optional topic for ${siteConfig.name} to draft`}
+              maxLength={500}
+              disabled={pending !== null}
+              className={INPUT}
+            />
+          </Field>
+        )}
+        <StartError message={error} />
+        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+          <Button type="submit" disabled={pending !== null || !chosen}>
+            {pending === 'styled' ? 'Starting…' : pending === 'blank' ? 'Opening board…' : isStyled ? `Draft with ${siteConfig.name}` : 'Start blank'}
+          </Button>
+          {isStyled && (
+            <Button type="button" variant="secondary" onClick={() => void startBlank()} disabled={pending !== null} className="sm:w-auto sm:flex-none">
+              {pending === 'blank' ? 'Opening…' : 'Start blank'}
+            </Button>
+          )}
+        </div>
+      </form>
+    </Dialog>
   )
 }
 
