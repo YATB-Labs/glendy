@@ -59,7 +59,7 @@ export type FakeAiRequest =
       maxTokens: number
     }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
-  | { provider: 'anthropic-tool'; kind: 'ask' | 'plan' | 'take' | 'check'; model: string; failed: boolean }
+  | { provider: 'anthropic-tool'; kind: 'ask' | 'plan' | 'take' | 'check' | 'caption'; model: string; failed: boolean }
 
 type Line = { startMs: number; endMs: number; text: string }
 type Block = { type: string; text?: string; content?: Block[]; cache_control?: unknown; name?: string; input?: unknown; id?: string; source?: unknown }
@@ -78,7 +78,17 @@ const headline = (words: string, top: number) => ({
 })
 
 const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
-const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check' } as const
+const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check', write_caption: 'caption' } as const
+
+function fakeCaption(said: string): { caption: string } {
+  const firstSlide = said.match(/^1\.\s*(.+)$/m)?.[1]?.trim()
+  const platform = said.match(/^Target platform:\s*(.+)$/m)?.[1]?.trim()
+  const maxMatch = said.match(/^Maximum length:\s*(\d+)\s*characters$/m)
+  const maxLength = maxMatch ? Number(maxMatch[1]) : 2200
+  const topic = firstSlide && firstSlide !== '(no words)' ? firstSlide : 'this carousel'
+  const base = platform ? `${topic} — tailored for ${platform}. Swipe through the full breakdown.` : `${topic}. Swipe through the full breakdown.`
+  return { caption: base.slice(0, Math.max(1, maxLength)) }
+}
 
 /** The tool results a request carries, oldest first, as text. */
 const toolResults = (messages: Message[]) =>
@@ -429,14 +439,14 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
         const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { name?: string; strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
         const forced = body.tool_choice?.name
-        if (forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take') {
+        if (forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take' || forced === 'write_caption') {
           const kind = TAKE_KIND[forced]
           const said = (typeof body.messages[0]?.content === 'string' ? [{ type: 'text', text: body.messages[0].content }] : (body.messages[0]?.content ?? [])).map((b) => b.text ?? '').join('\n')
           const failed = kind === 'take' && failNextTake
           if (failed) failNextTake = false
           requests.push({ provider: 'anthropic-tool', kind, model: body.model, failed })
           if (failed) return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'fake AI: the model refused this take' } })
-          const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : { problem: null, layers: null }
+          const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : kind === 'caption' ? fakeCaption(said) : { problem: null, layers: null }
           const id = `msg_fake_${requests.length}`
           const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
           const inputTokens = Math.max(120, Math.ceil(said.length / 4))

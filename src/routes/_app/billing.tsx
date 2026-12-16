@@ -421,6 +421,7 @@ const AI_OPERATION_LABELS: Record<string, string> = {
   take_write: 'Slide rewrite',
   take_check: 'Slide review',
   remove_captions: 'Remove captions',
+  caption_draft: 'Post caption',
 }
 
 function entryLabel(entry: WalletLedgerEntryView): { title: string; detail: string | null } {

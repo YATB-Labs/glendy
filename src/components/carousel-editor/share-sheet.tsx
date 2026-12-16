@@ -11,11 +11,12 @@ import type { CarouselSync } from '#/lib/carousel-sync'
 import { siteConfig } from '#/lib/site'
 import { MAX_TITLE } from '#/lib/styles'
 import type { ExportView } from '#/server/carousel/exports'
+import { draftPostCaption } from '#/server/carousel/functions'
 import { Confetti } from './confetti'
 import { FAILURE_COPY, renderExport, type Failure } from './share-export'
 import { choicesFor, composerReducer, emptyComposer } from '#/components/composer/composer-state'
 import type { MediaFacts } from '#/lib/publish-rules'
-import { PostForm, postLabel, useShareTargets } from '#/components/composer/post-form'
+import { PostForm, postLabel, useShareTargets, type CaptionDraftTarget } from '#/components/composer/post-form'
 import { PostProgress } from '#/components/composer/post-progress'
 import { postAgain, resumedPost, sendPost, useRunningPosts, type SentPost, type ShareStep } from './share-post'
 import { StyleForm, StyleResult, afterResults, planStyle, sendStyle, styleReady, useBrandStyles, type StyleChoice, type StyleStep } from './share-style'
@@ -139,6 +140,24 @@ export function ShareSheet({
     const next = await sendStyle({ carouselId, sync, picked, total, plan: planStyle(styles, styleChoice, newStyleId, picked, total) })
     if (next.at !== 'result' || next.results.some((r) => 'error' in r)) reloadStyles()
     setStyleStep(next)
+  }
+
+  async function handleDraftCaption(target: CaptionDraftTarget) {
+    if (picked.length === 0) return { ok: false as const, error: 'bad_slides' as const }
+    try {
+      await sync.whenSaved()
+      return await draftPostCaption({
+        data: {
+          carouselId,
+          requestId: crypto.randomUUID(),
+          ordinals: picked,
+          platform: target.platform,
+          maxLength: target.maxLength,
+        },
+      })
+    } catch {
+      return { ok: false as const, error: 'caption_failed' as const }
+    }
   }
 
   async function startPost() {
@@ -281,6 +300,8 @@ export function ShareSheet({
                   state={draft}
                   dispatch={dispatch}
                   onReload={reloadTargets}
+                  onDraftCaption={handleDraftCaption}
+                  draftCaptionDisabled={picked.length === 0}
                   reasons={{ bad_aspect_ratio: `Instagram carousels can't be ${doc.aspect}. Change the shape at the top of the editor.` }}
                 >
                   {post.at === 'failed' && (
