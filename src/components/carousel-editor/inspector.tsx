@@ -614,7 +614,7 @@ function PhotoSection({
           aria-label="Flip horizontally"
           aria-pressed={Boolean(layer.flipX)}
           onClick={() => onUpdate(flipPatch(layer, 'x'))}
-          className={`${buttonClass('secondary', 'sm')} ${layer.flipX ? 'border-brand-500 bg-brand-50 text-brand-700' : ''}`}
+          className={FLIP}
         >
           Flip ↔
         </button>
@@ -623,7 +623,7 @@ function PhotoSection({
           aria-label="Flip vertically"
           aria-pressed={Boolean(layer.flipY)}
           onClick={() => onUpdate(flipPatch(layer, 'y'))}
-          className={`${buttonClass('secondary', 'sm')} ${layer.flipY ? 'border-brand-500 bg-brand-50 text-brand-700' : ''}`}
+          className={FLIP}
         >
           Flip ↕
         </button>
@@ -631,6 +631,8 @@ function PhotoSection({
     </Section>
   )
 }
+
+const FLIP = `${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700 aria-pressed:hover:bg-brand-100`
 
 function PhotoAdjustSection({ layer, onUpdate, onLive }: { layer: PhotoLayer; onUpdate: (patch: LayerPatch) => void; onLive: (patch: LayerPatch | null) => void }) {
   const adjusted = Boolean(layer.brightness || layer.contrast || layer.saturation)
