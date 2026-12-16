@@ -8,7 +8,8 @@ import { requireBrand } from '#/server/brands'
 import { cursor, cursorOf, decode } from '#/server/carousel/cursor'
 import { db } from '#/server/db/client'
 import { embedTexts } from '#/server/carousel/ai'
-import { BRAND_ASSET_KINDS, brandAsset, brandAssetAnalysis } from '#/server/db/schema'
+import { BRAND_ASSET_KINDS, brand, brandAsset, brandAssetAnalysis } from '#/server/db/schema'
+import { readImageForModel, type ImageReadError, type ModelImage } from '#/server/images'
 import { displayName, indexAsset, smallKey, startAnalysis } from './analysis'
 
 type Actor = { userId: string }
@@ -238,4 +239,93 @@ export async function brandAssetFile(actor: Actor, input: z.infer<typeof brandAs
     .get()
   if (!row) return { ok: false, error: 'not_found' } as const
   return input.small && row.smallKey ? ({ ok: true, key: row.smallKey, contentType: 'image/webp' } as const) : ({ ok: true, key: row.key, contentType: row.contentType } as const)
+}
+
+export const getUploadImageInput = z.object({
+  uploadId: z.string().min(1).describe('Upload id (e.g. from find_uploads).'),
+  brandId: z.string().min(1).optional().describe('Optional brand id to scope the lookup.'),
+})
+
+export type UploadImageMeta = {
+  id: string
+  brandId: string
+  kind: BrandAssetView['kind']
+  name: string
+  fileName: string
+  width: number | null
+  height: number | null
+  description: string | null
+  tags: string[] | null
+  colors: string[] | null
+  visibleText: string | null
+}
+
+/**
+ * Reads an owned, ready library upload's metadata and resized JPEG preview directly from R2 + Cloudflare Images.
+ * Uses the asset's small WebP copy when available, falling back to the original R2 object.
+ */
+export async function getUploadImage(
+  actor: Actor,
+  raw: z.input<typeof getUploadImageInput>,
+): Promise<{ ok: true; upload: UploadImageMeta; image: ModelImage } | { ok: false; error: ImageReadError }> {
+  const input = getUploadImageInput.parse(raw)
+  if (input.brandId && !(await requireBrand(actor.userId, input.brandId))) {
+    return { ok: false, error: 'not_found' }
+  }
+  const row = await db
+    .select({
+      id: brandAsset.id,
+      brandId: brandAsset.brandId,
+      kind: brandAsset.kind,
+      name: brandAsset.name,
+      fileName: brandAsset.fileName,
+      contentType: brandAsset.contentType,
+      r2Key: brandAsset.r2Key,
+      thumbnailR2Key: brandAsset.thumbnailR2Key,
+      width: brandAsset.width,
+      height: brandAsset.height,
+      description: brandAssetAnalysis.description,
+      tags: brandAssetAnalysis.tags,
+      colors: brandAssetAnalysis.colors,
+      visibleText: brandAssetAnalysis.visibleText,
+    })
+    .from(brandAsset)
+    .innerJoin(brand, eq(brand.id, brandAsset.brandId))
+    .leftJoin(brandAssetAnalysis, eq(brandAssetAnalysis.assetId, brandAsset.id))
+    .where(
+      and(
+        eq(brandAsset.id, input.uploadId),
+        eq(brand.ownerUserId, actor.userId),
+        eq(brandAsset.status, 'ready'),
+        input.brandId ? eq(brandAsset.brandId, input.brandId) : undefined,
+      ),
+    )
+    .get()
+  if (!row) return { ok: false, error: 'not_found' }
+  if (row.kind !== 'photo') return { ok: false, error: 'unsupported_type' }
+
+  const image = await readImageForModel({
+    key: row.thumbnailR2Key ?? row.r2Key,
+    fallbackKey: row.thumbnailR2Key ? row.r2Key : null,
+    contentType: row.thumbnailR2Key ? 'image/webp' : row.contentType,
+  })
+  if (!image.ok) return image
+
+  return {
+    ok: true,
+    upload: {
+      id: row.id,
+      brandId: row.brandId,
+      kind: row.kind,
+      name: displayName(row.name, row.fileName),
+      fileName: row.fileName,
+      width: row.width,
+      height: row.height,
+      description: row.description,
+      tags: row.tags,
+      colors: row.colors,
+      visibleText: row.visibleText,
+    },
+    image: image.image,
+  }
 }
