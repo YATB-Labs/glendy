@@ -1,0 +1,25 @@
+local state: .wrangler/verify/run-1797464259736
+proof dir:   /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/mcp-schedule-1797464259736
+✓ tools/list has all five scheduling tools
+  list_post_targets({"carouselId":"sch_cr1"}) -> {"ok":true,"targets":[{"accountId":"sch_ig1","platform":"instagram","handle":"fake.dana.studio","displayName":null,"blocked":null,"format":"carousel","captionMax":2200,"settings":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"cover":{"oneOf":[{"type":"object","properties":{"kind":{"type":"string","const":"frame"},"ms":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["kind","ms"]},{"type":"object","properties":{"kind":{"type":"string","const":"image"},"mediaId":{"type":"string","minLength":1}},"required":["kind","mediaId"]}]},"tria
+✓ list_post_targets: the fake Instagram account, carousel format, caption limit 2200
+  schedule_post({"carouselId":"sch_cr1","batchId":"22222222-2222-4222-8222-222222222222","scheduledAt":"2026-12-15T23:37:48.953Z","caption":"Three tips for better salt","targets":[{"accountId":"sch_ig1"}]}) -> {"ok":false,"error":"invalid_schedule"}
+✓ schedule_post in the past: invalid_schedule
+  schedule_post({"carouselId":"sch_cr1","batchId":"22222222-2222-4222-8222-222222222222","scheduledAt":"2027-01-25T23:37:48.953Z","caption":"Three tips for better salt","targets":[{"accountId":"sch_ig1"}]}) -> {"ok":true,"postId":"ab1d32e5-a9f2-8da9-8ed0-cf66708cbe3a","scheduledAt":"2027-01-25T23:37:48.953Z","revision":1,"posts":[{"accountId":"sch_ig1","ok":true,"jobId":"0624b952-fb7d-8aa0-b343-8ed38f114ab8","status":"scheduled"}]}
+✓ schedule_post: job is scheduled (40 days out)
+  schedule_post({"carouselId":"sch_cr1","batchId":"22222222-2222-4222-8222-222222222222","scheduledAt":"2027-01-25T23:37:48.953Z","caption":"Three tips for better salt","targets":[{"accountId":"sch_ig1"}]}) -> {"ok":true,"postId":"ab1d32e5-a9f2-8da9-8ed0-cf66708cbe3a","scheduledAt":"2027-01-25T23:37:48.953Z","revision":1,"posts":[{"accountId":"sch_ig1","ok":true,"jobId":"0624b952-fb7d-8aa0-b343-8ed38f114ab8","status":"scheduled"}]}
+✓ schedule_post again with the same batchId: same post and job
+  schedule_post({"carouselId":"sch_cr1","batchId":"22222222-2222-4222-8222-222222222222","scheduledAt":"2027-01-25T23:37:48.953Z","caption":"Three tips for better salt","targets":[{"accountId":"sch_ig1"}]}) -> {"ok":false,"error":"not_found"}
+✓ another user's schedule_post: not_found
+  list_posts({"carouselId":"sch_cr1","statuses":["scheduled"]}) -> {"ok":true,"posts":[{"id":"ab1d32e5-a9f2-8da9-8ed0-cf66708cbe3a","brandId":"sch_b1","source":"carousel","carouselExportId":"sch_ex1","carouselId":"sch_cr1","conversionId":"sch_cv1","caption":"Three tips for better salt","scheduledAt":"2027-01-25T23:37:48.953Z","createdAt":"2026-12-16T23:37:48.000Z","updatedAt":"2026-12-16T23:37:48.000Z","status":"scheduled","mediaCount":2,"cover":{"mediaId":"sch_ex1-0","kind":"image","exportId":null},"accounts":[{"jobId":"0624b952-fb7d-8aa0-b343-8ed38f114ab8","accountId":"sch_ig1","platform":"instagram","accountName":"fake.dana.studio","avatarUrl":null,"status
+✓ list_posts: one scheduled post
+  reschedule_post({"postId":"ab1d32e5-a9f2-8da9-8ed0-cf66708cbe3a","scheduledAt":"2027-02-04T23:37:49.019Z"}) -> {"ok":true,"postId":"ab1d32e5-a9f2-8da9-8ed0-cf66708cbe3a","scheduledAt":"2027-02-04T23:37:49.019Z","status":"scheduled"}
+✓ reschedule_post: moved to 50 days out
+  cancel_scheduled_post({"postId":"ab1d32e5-a9f2-8da9-8ed0-cf66708cbe3a"}) -> {"ok":false,"error":"not_found"}
+✓ another user's cancel_scheduled_post: not_found
+  cancel_scheduled_post({"postId":"ab1d32e5-a9f2-8da9-8ed0-cf66708cbe3a"}) -> {"ok":true}
+✓ cancel_scheduled_post: ok
+  list_posts({"carouselId":"sch_cr1"}) -> {"ok":true,"posts":[],"nextCursor":null}
+✓ list_posts after cancel: none left
+PASS: 11 checks
+kept: http://localhost:3144 (user dana-schedule@example.com, sign in by email code; see /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/mcp-schedule-1797464259736/server.log); Ctrl-C to stop
