@@ -45,6 +45,8 @@ Checks:
 
 ## Live local Worker verification
 
+Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribute`, `html.setText`, `html.setColor` in `update_frame`): `node scripts/verify-mcp-board-ops.ts` seeds a carousel and drives each over JSON-RPC on port 3141.
+
 Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL` in `.dev.vars`, migrated local D1, `GLENDY_LOCAL_BINDINGS=1`) and exercise `/api/mcp` over real HTTP:
 
 1. Unauthenticated `POST /api/mcp` returns `401` with `WWW-Authenticate: Bearer resource_metadata=...`.
