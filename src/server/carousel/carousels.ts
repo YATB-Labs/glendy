@@ -415,9 +415,14 @@ export async function listCarouselRevisions(
   return { ok: true, revisions: page, next: rows.length > limit ? (page.at(-1)?.revision ?? null) : null }
 }
 
-export const duplicateCarouselInput = z.object({ carouselId: z.string().min(1) })
+export const duplicateCarouselInput = z.object({
+  carouselId: z.string().min(1),
+  aspect: Aspect.optional(),
+  title: z.string().trim().min(1).max(120).optional(),
+  requestId: z.uuid().optional(),
+})
 
-/** A new draft with the same document. It shares the conversion's photos, so nothing is cut again. */
+/** A new draft with the same document (optionally at another aspect ratio). It shares the conversion's photos, so nothing is cut again. */
 export async function duplicateCarousel(
   actor: Actor,
   input: z.infer<typeof duplicateCarouselInput>,
@@ -425,23 +430,35 @@ export async function duplicateCarousel(
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
-  const id = crypto.randomUUID()
+  const id = input.requestId ?? crypto.randomUUID()
+  const title = input.title ?? row.title
+  const doc = input.aspect || input.title ? { ...row.doc, title, aspect: input.aspect ?? row.doc.aspect } : row.doc
   await db.batch([
-    db.insert(carousel).values({
-      id,
-      conversionId: row.conversionId,
-      brandId: row.brandId,
-      createdByUserId: actor.userId,
-      status: 'draft',
-      title: row.title,
-      revision: 1,
-      doc: row.doc,
-      model: row.model,
-    }),
-    db.insert(carouselRevision).values({ carouselId: id, revision: 1, batchId: `duplicate-${row.id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] }),
+    db
+      .insert(carousel)
+      .values({
+        id,
+        conversionId: row.conversionId,
+        brandId: row.brandId,
+        createdByUserId: actor.userId,
+        status: 'draft',
+        title,
+        revision: 1,
+        doc,
+        model: row.model,
+      })
+      .onConflictDoNothing(),
+    db
+      .insert(carouselRevision)
+      .values({ carouselId: id, revision: 1, batchId: `duplicate-${row.id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] })
+      .onConflictDoNothing(),
   ])
-  const copy = await db.select(VIEW).from(carousel).where(eq(carousel.id, id)).get()
-  if (!copy) throw new Error(`carousel ${id} vanished after insert`)
+  const copy = await db
+    .select(VIEW)
+    .from(carousel)
+    .where(and(eq(carousel.id, id), eq(carousel.brandId, row.brandId), eq(carousel.conversionId, row.conversionId)))
+    .get()
+  if (!copy) return { ok: false, error: 'not_found' }
   return { ok: true, carousel: copy }
 }
 

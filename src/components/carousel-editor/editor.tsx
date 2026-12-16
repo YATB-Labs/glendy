@@ -603,7 +603,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         },
       ]}
     >
-      <TopBar carousel={carousel} title={doc.title} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
+      <TopBar carousel={carousel} title={doc.title} aspect={doc.aspect} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
         <EditControls
           save={save}
           busy={busy}

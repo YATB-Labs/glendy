@@ -113,6 +113,10 @@ describe('MCP tools & JSON Schema generation', () => {
     const uploadMedia = tools.find((t) => t.name === 'upload_media')
     expect(uploadMedia).toBeDefined()
     expect(uploadMedia?.inputSchema.type).toBe('object')
+
+    const duplicateCarouselTool = tools.find((t) => t.name === 'duplicate_carousel')
+    expect(duplicateCarouselTool).toBeDefined()
+    expect(duplicateCarouselTool?.annotations).toMatchObject({ idempotentHint: true, openWorldHint: false })
   })
 })
 

@@ -59,6 +59,7 @@ describe('the tool registry', () => {
       'update_frame',
       'set_carousel_slide',
       'edit_carousel',
+      'duplicate_carousel',
       'undo_carousel',
       'redo_carousel',
       'remove_captions',
@@ -203,5 +204,20 @@ describe('the tool registry', () => {
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
       frames: [{ id: created.frameId, layers: [{ id: 'ly_type0001', font: 'Bebas Neue', lineHeight: 1.6, letterSpacing: 0.1 }] }],
     })
+  })
+
+  it('duplicates a carousel at another aspect ratio via duplicate_carousel with batchId idempotency', async () => {
+    const batchId = '22222222-2222-4222-8222-222222222222'
+    const first = (await runTool(dana, 'duplicate_carousel', { carouselId: 'c1', aspect: '9:16', title: 'Tall copy', batchId })) as {
+      ok: true
+      carousel: { id: string; conversionId: string; title: string }
+    }
+    expect(first).toMatchObject({ ok: true, carousel: { id: batchId, conversionId: 'vc1', title: 'Tall copy' } })
+    expect(await runTool(dana, 'get_carousel', { carouselId: first.carousel.id })).toMatchObject({
+      ok: true,
+      canvas: { width: 1080, height: 1920 },
+    })
+    const retry = await runTool(dana, 'duplicate_carousel', { carouselId: 'c1', aspect: '1:1', batchId })
+    expect(retry).toMatchObject({ ok: true, carousel: { id: batchId, title: 'Tall copy' } })
   })
 })

@@ -12,7 +12,7 @@ Every edit is a typed operation on one document. The editor, a future MCP server
 | | v1 | Later |
 | --- | --- | --- |
 | Draft | Generated from the video when it is prepped by a tool-using agent (Claude Haiku 5.5): an outline, then each slide written as html layers with no photo, rendered and checked, shown live while it works, and saved as the carousel's first conversation | Instructions for the draft (tone, slide count, hook style), per-platform slide limits (TikTok allows 35), photos of the creator or of a generated person |
-| Versions | One carousel per conversion in the UI for now. The data model allows many, and `generateCarousel` and `duplicateCarousel` still make more for a headless client | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
+| Versions | Duplicate a draft or copy it at another aspect ratio (4:5, 1:1, 9:16) from the title menu or agent tools; `/carousels` links to each version under its conversion | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Photo layers from any moment of the video or from Uploads, zoom, **Remove captions** on a photo from the video on request | Generate a photo, other AI photo edits, slide templates, blank color slides |
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers Glendy draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts and brand fonts, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), copy and paste between slides, brand kit, contrast warnings, history panel |
@@ -93,10 +93,10 @@ A photo layer shows a stored image, never the video itself. A photo is a JPEG in
 
 ### Routes and versions
 
-- `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line.
+- `/carousels` lists conversions as today. A conversion with carousels shows the first slide of the newest one as its cover and "3 carousels" in its detail line; when a conversion has more than one carousel, each version appears as a link with its title and aspect ratio.
 - `/carousels/$conversionId` redirects to the newest carousel whenever the conversion has one and has not failed, so the editor shows the prep and the draft. A failed conversion stays on it with Try again. With no carousel it shows the prep checklist while the video is prepped, and once the last carousel is deleted "Your video is prepped" with **Make slides** and **Delete** for the whole conversion.
 - `/carousels/$conversionId/$carouselId` is the editor.
-- The title menu has **Delete carousel** only. Writing another version, duplicating and browsing other versions are out of the UI for now; the operations stay for a headless client.
+- The title menu has **Duplicate**, **Copy as 4:5 / 1:1 / 9:16** (for the other two aspect ratios, on drafts), and **Delete carousel**.
 
 ## The editor
 
@@ -389,7 +389,8 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 | `undoCarousel` | `carouselId`, `revision?` | `{ revision, doc }` | `not_found`, `nothing_to_undo`, `conflict` |
 | `redoCarousel` | `carouselId` | `{ revision, doc }` | `not_found`, `nothing_to_redo`, `conflict` |
 | `listCarouselRevisions` | `carouselId`, `before?`, `limit` | `{ revision, actor, opCount, undoes, createdAt }[]` | `not_found` |
-| `duplicateCarousel`, `deleteCarousel` | `carouselId` | `CarouselView`, `{ ok: true }` | `not_found` |
+| `duplicateCarousel` | `carouselId`, `aspect?`, `title?`, `requestId?` | `CarouselView` | `not_found`, `not_draft` |
+| `deleteCarousel` | `carouselId` | `{ ok: true }` | `not_found` |
 | `exportCarousel` | `carouselId`, `revision?` | `ExportView` (status `rendering`) | `not_found` |
 | `exportZip` (the zip route) | `exportId`, `slides?` (0-based ordinals, at least one) | the stored zip, or a zip built from the chosen slides' JPEGs; the file name is the carousel's title | `not_found`, `bad_slides` |
 | `exportImage` (the image route) | `exportId`, `ordinal` | one slide's JPEG and its name, `<title>-NN.jpg` | `not_found` |
