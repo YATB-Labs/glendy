@@ -25,6 +25,28 @@ export const TOPUP_PRESET_CENTS = [500, 1000, 2500, 5000] as const
 export const MIN_TOPUP_CENTS = 500
 export const MAX_TOPUP_CENTS = 50_000
 
+// BYOM (Bring Your Own Model) subscription plans: flat $10/month or $100/year for unlimited external-agent MCP calls.
+export const BYOM_INTERVALS = ['month', 'year'] as const
+export type ByomInterval = (typeof BYOM_INTERVALS)[number]
+export const BYOM_PRICE_CENTS: Record<ByomInterval, number> = {
+  month: 1000,
+  year: 10_000,
+}
+
+export const BYOM_SUBSCRIPTION_STATUSES = [
+  'incomplete',
+  'incomplete_expired',
+  'trialing',
+  'active',
+  'past_due',
+  'canceled',
+  'unpaid',
+  'paused',
+] as const
+export type ByomSubscriptionStatus = (typeof BYOM_SUBSCRIPTION_STATUSES)[number]
+export const BYOM_ENTITLED_STATUSES = ['active', 'trialing'] as const satisfies readonly ByomSubscriptionStatus[]
+export const BYOM_TERMINAL_STATUSES = ['canceled', 'incomplete_expired'] as const satisfies readonly ByomSubscriptionStatus[]
+
 export type WalletEntryMetadata =
   | { kind: 'topup'; topupId: string; amountCents: number; stripeSessionId?: string }
   | { kind: 'free_grant'; reason: string }

@@ -133,4 +133,40 @@ describe('consumeMcpCall & getMcpUsage', () => {
     const remaining = sqlite.prepare(`SELECT week_start_ms FROM mcp_weekly_usage ORDER BY week_start_ms`).all() as { week_start_ms: number }[]
     expect(remaining.map((r) => r.week_start_ms)).toEqual([currentWeek - 3 * weekMs, currentWeek])
   })
+
+  it('exempts active BYOM subscribers from the 100/week limit and restores the cap immediately upon cancellation', async () => {
+    const now = new Date()
+    const { startMs } = mcpWeekWindow(now)
+    const futurePeriodEnd = now.getTime() + 30 * 86_400_000
+
+    // Exhaust u1's free-tier weekly quota at 100/100.
+    sqlite.prepare(`INSERT INTO mcp_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, 100)`).run(startMs)
+    expect((await consumeMcpCall({ userId: 'u1' }, now)).ok).toBe(false)
+
+    // Activate BYOM subscription for u1 -> unlimited MCP calls with zero counter increments.
+    sqlite
+      .prepare(
+        `INSERT INTO byom_subscription (stripe_subscription_id, user_id, stripe_customer_id, interval, amount_cents, status, current_period_end, stripe_synced_at)
+         VALUES ('sub_byom_1', 'u1', 'cus_1', 'month', 1000, 'active', ?, ?)`,
+      )
+      .run(futurePeriodEnd, now.getTime())
+
+    expect(await getMcpUsage({ userId: 'u1' }, now)).toEqual({ unlimited: true })
+    expect(await consumeMcpCall({ userId: 'u1' }, now)).toEqual({ ok: true, used: null, limit: null })
+
+    // u2 is unaffected and still capped at 100/week.
+    expect(await getMcpUsage({ userId: 'u2' }, now)).toMatchObject({ unlimited: false, used: 0, limit: FREE_WEEKLY_MCP_LIMIT })
+
+    // Cancel BYOM subscription -> immediately reverts to 100/100 capped state.
+    sqlite.exec(`UPDATE byom_subscription SET status = 'canceled' WHERE stripe_subscription_id = 'sub_byom_1'`)
+    expect(await getMcpUsage({ userId: 'u1' }, now)).toMatchObject({ unlimited: false, used: 100, limit: FREE_WEEKLY_MCP_LIMIT })
+    expect((await consumeMcpCall({ userId: 'u1' }, now)).ok).toBe(false)
+
+    // Expired subscription well past 48h grace period is not exempt even if status wasn't updated yet.
+    const expiredPeriodEnd = now.getTime() - 5 * 86_400_000
+    sqlite
+      .prepare(`UPDATE byom_subscription SET status = 'active', current_period_end = ? WHERE stripe_subscription_id = 'sub_byom_1'`)
+      .run(expiredPeriodEnd)
+    expect((await consumeMcpCall({ userId: 'u1' }, now)).ok).toBe(false)
+  })
 })

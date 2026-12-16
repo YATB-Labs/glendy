@@ -68,8 +68,43 @@ export type CheckoutSession = {
 export type VerifiedStripeEvent = {
   id: string
   type: string
+  created?: number
   livemode?: boolean
   data: { object: Record<string, unknown> }
+}
+
+export type StripeSubscriptionItem = {
+  id?: string
+  current_period_end?: number | null
+  price?: {
+    currency?: string | null
+    unit_amount?: number | null
+    recurring?: { interval?: string | null } | null
+  } | null
+}
+
+export type StripeSubscription = {
+  id: string
+  customer: string | { id: string }
+  status: string
+  livemode?: boolean
+  cancel_at_period_end?: boolean
+  current_period_end?: number | null
+  canceled_at?: number | null
+  ended_at?: number | null
+  metadata?: Record<string, string> | null
+  items?: { data?: StripeSubscriptionItem[] } | null
+}
+
+export type StripeInvoice = {
+  id?: string
+  livemode?: boolean
+  subscription?: string | { id: string } | null
+  parent?: {
+    subscription_details?: {
+      subscription?: string | { id: string } | null
+    } | null
+  } | null
 }
 
 type Card = { brand: string; last4: string; exp_month: number; exp_year: number }
@@ -80,6 +115,15 @@ export const createCustomer = (userId: string, email: string, name: string) =>
 
 export const createCheckoutSession = (idempotencyKey: string, params: Record<string, unknown>) =>
   stripeRequest<CheckoutSession>('POST', '/v1/checkout/sessions', params, idempotencyKey)
+
+export const getSubscription = (subscriptionId: string) =>
+  stripeRequest<StripeSubscription>('GET', `/v1/subscriptions/${subscriptionId}`)
+
+export const updateSubscription = (subscriptionId: string, params: Record<string, unknown>) =>
+  stripeRequest<StripeSubscription>('POST', `/v1/subscriptions/${subscriptionId}`, params)
+
+export const createBillingPortalSession = (customer: string, returnUrl: string) =>
+  stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl })
 
 export const invoiceUrl = (invoiceId: string) =>
   stripeRequest<{ hosted_invoice_url: string | null }>('GET', `/v1/invoices/${invoiceId}`).then((i) => i.hosted_invoice_url)

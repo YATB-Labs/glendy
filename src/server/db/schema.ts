@@ -7,7 +7,7 @@ import type { CarouselError, CarouselProgress, ConversionError, ExportError, Pho
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
-import { TOPUP_STATUSES, WALLET_ENTRY_TYPES, type WalletEntryMetadata } from '#/lib/billing'
+import { BYOM_INTERVALS, BYOM_SUBSCRIPTION_STATUSES, TOPUP_STATUSES, WALLET_ENTRY_TYPES, type WalletEntryMetadata } from '#/lib/billing'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -216,6 +216,8 @@ export const takeOrigin = lookupTable('take_origin', TAKE_ORIGINS)
 export const questionStatus = lookupTable('question_status', QUESTION_STATUSES)
 export const walletEntryType = lookupTable('wallet_entry_type', WALLET_ENTRY_TYPES)
 export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUSES)
+export const byomInterval = lookupTable('byom_interval', BYOM_INTERVALS)
+export const byomSubscriptionStatus = lookupTable('byom_subscription_status', BYOM_SUBSCRIPTION_STATUSES)
 
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
@@ -258,6 +260,8 @@ export const LOOKUP_TABLES = [
   [questionStatus, QUESTION_STATUSES],
   [walletEntryType, WALLET_ENTRY_TYPES],
   [walletTopupStatus, TOPUP_STATUSES],
+  [byomInterval, BYOM_INTERVALS],
+  [byomSubscriptionStatus, BYOM_SUBSCRIPTION_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1555,5 +1559,36 @@ export const mcpWeeklyUsage = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.weekStartMs] }),
     check('mcp_weekly_usage_count_valid', sql`${t.callCount} > 0`),
+  ],
+)
+
+// BYOM (Bring Your Own Model) subscriptions ($10/month or $100/year, Stripe test mode only).
+// One row per Stripe subscription; users with an active/trialing row get unlimited MCP calls (src/server/billing/subscription.ts).
+export const byomSubscription = sqliteTable(
+  'byom_subscription',
+  {
+    stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    stripeCustomerId: text('stripe_customer_id').notNull(),
+    stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),
+    interval: text('interval', { enum: BYOM_INTERVALS })
+      .notNull()
+      .references(() => byomInterval.code),
+    amountCents: integer('amount_cents').notNull(),
+    status: text('status', { enum: BYOM_SUBSCRIPTION_STATUSES })
+      .notNull()
+      .references(() => byomSubscriptionStatus.code),
+    cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
+    currentPeriodEnd: ms('current_period_end'),
+    canceledAt: ms('canceled_at'),
+    endedAt: ms('ended_at'),
+    stripeSyncedAt: ms('stripe_synced_at').notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    index('byom_subscription_user_idx').on(t.userId, t.status, t.currentPeriodEnd),
+    check('byom_subscription_amount_valid', sql`${t.amountCents} > 0`),
   ],
 )
