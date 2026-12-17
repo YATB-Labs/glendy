@@ -51,7 +51,7 @@ Checks:
 
 ## Live local Worker verification
 
-Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribute`, `html.setText`, `html.setColor` in `update_frame`): `node scripts/verify-mcp-board-ops.ts` seeds a carousel and drives each over JSON-RPC on port 3141.
+Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribute`, `html.setText`, `html.setColor` in `update_frame`): `node scripts/verify-mcp-board-ops.ts` seeds a carousel and drives each over JSON-RPC on port 3141, then rebuilds the html layer on another slide from the full `html` that `get_carousel` returns.
 `npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change; the port must match `BETTER_AUTH_URL` in `.dev.vars`, or MCP answers 401) drives `set_carousel_slide` `duplicate`, the `layout` option of `create_frame` / `add_slide` and `preview_frame` (by frame and by slide, JPEGs saved to `VERIFY_MEDIA`) over real JSON-RPC against a fresh local Worker. `npm run verify:mcp-images` covers `get_upload` and `get_carousel_photo` the same way. `npm run verify:mcp-uploads` covers the Uploads tools: `find_uploads` by `brandId` with `sort`, `used`, `limit` and `cursor`, `create_carousel` with `uploadIds`, `get_upload`'s `sizeBytes` and `carousels`, `rename_upload`, and `delete_uploads` (cross-account and repeat calls land in `missing`).
 Board chat: ask "make a title frame, preview it, and fix anything that looks off"; the ask's conversation then holds `preview_frame` tool results with `image` parts keyed `brands/{brand}/carousels/{id}/asks/{askId}/{callId}-0.jpg` in R2.
 

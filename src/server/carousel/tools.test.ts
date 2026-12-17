@@ -309,6 +309,13 @@ describe('the tool registry', () => {
       expect(await edit([{ op: 'layers.distribute', slideId: 'sl_slide0001', layerIds: ['ly_boxa0001', 'ly_boxb0001'], axis: 'x' }])).toMatchObject({ ok: false, error: 'invalid_input' })
     })
 
+    it('reads an html layer whole, so an agent can rebuild it on another frame', async () => {
+      const read = (await slide()).layers.find((l) => l.id === 'ly_html0001') as unknown as { html: string }
+      expect(read.html).toContain('World')
+      expect(await edit([{ op: 'layer.add', slideId: 'sl_slide0002', layer: { id: 'ly_html0002', type: 'html', name: 'Card', x: 0.1, y: 0.7, w: 0.5, h: 0.2, rotation: 0, opacity: 1, html: read.html } }])).toMatchObject({ ok: true })
+      expect((await slide('sl_slide0002')).layers.find((l) => l.id === 'ly_html0002')).toMatchObject({ html: read.html })
+    })
+
     it('reads html words and colors and edits them through sanitized layer updates', async () => {
       expect((await slide()).layers.find((l) => l.id === 'ly_html0001')).toMatchObject({ texts: ['Hello', 'World'], colors: ['#112233'] })
       expect(await edit([

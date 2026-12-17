@@ -1,4 +1,5 @@
-// Drives update_frame's layer ops (copy, repeat, align, distribute, html words and colors) over real JSON-RPC against a
+// Drives update_frame's layer ops (copy, repeat, align, distribute, html words and colors, an html layer rebuilt from
+// get_carousel's markup) over real JSON-RPC against a
 // fresh local Worker on port 3141. Prints each result and the board read back; needs no paid API.
 /* eslint-disable @typescript-eslint/no-explicit-any -- reads loose JSON-RPC results; a failed shape fails a check */
 import { execFileSync, spawn } from 'node:child_process'
@@ -87,6 +88,10 @@ try {
   const card2 = (await read('sl_slide0001')).layers.find((l: any) => l.id === 'ly_html0001')
   show('html.setText + html.setColor', { edit, texts: card2.texts, colors: card2.colors })
   check('html edited and sanitized', edit.ok && card2.texts[1] === 'Salt <b>x</b>' && card2.colors[0] === '#abcdef')
+  show('get_carousel html', card2.html)
+  const rebuilt = await frame([{ op: 'layer.add', slideId: 'sl_slide0002', layer: { id: 'ly_html0002', type: 'html', name: 'Card', x: 0.1, y: 0.7, w: 0.5, h: 0.2, rotation: 0, opacity: 1, html: card2.html } }])
+  const copyRead = (await read('sl_slide0002')).layers.find((l: any) => l.id === 'ly_html0002')
+  check('get_carousel returns the full html, and it rebuilds the layer exactly', rebuilt.ok && card2.html.includes('<p>Salt &lt;b&gt;x&lt;/b&gt;</p>') && card2.html.includes('#abcdef') && copyRead?.html === card2.html)
   const bad = await frame([{ op: 'html.setText', slideId: 'sl_slide0001', layerId: 'ly_html0001', index: 9, text: 'x' }])
   show('bad slot', bad)
   check('typed error', bad.error === 'bad_html_slot')

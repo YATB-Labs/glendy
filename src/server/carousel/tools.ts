@@ -28,7 +28,6 @@ import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as imp
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { getCarouselPhotoImage, getCarouselPhotoInput, sourceVideo } from './photos'
 import { previewFrame, previewFrameInput } from './preview'
-import { textOf } from './take-agent'
 
 type Carousel = { id: string; conversionId: string; brandId: string }
 
@@ -75,7 +74,7 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
         saturation: l.saturation ?? 0,
         ...(facts.get(l.photoId) ?? { timeMs: null, said: null }),
       }
-    if (l.type === 'html') return { ...common, name: l.name, words: textOf(l.html).slice(0, 300), ...htmlSlots(l.html) }
+    if (l.type === 'html') return { ...common, name: l.name, html: l.html, ...htmlSlots(l.html) }
     if (l.type === 'text')
       return {
         ...common,
@@ -271,7 +270,7 @@ async function resolveBoardOps(actor: Actor, carouselId: string, ops: BoardOpInp
 }
 
 export const TOOLS: CarouselTool[] = [
-  tool('get_carousel', 'Reads the carousel: its slides and their layers, back to front, with each box in px. A photo layer says its video moment and the words said then.', z.object({ carouselId }), async (actor, { carouselId: id }) => {
+  tool('get_carousel', 'Reads the carousel: its slides and their layers, back to front, with each box in px. An html layer gives its full markup (photos in it are <img src="photo:ph_…">). A photo layer says its video moment and the words said then.', z.object({ carouselId }), async (actor, { carouselId: id }) => {
     const row = await owned(actor, id)
     if (!row) return { ok: false, error: 'not_found' }
     if (!row.doc) return { ok: false, error: 'not_draft', status: row.status, progress: row.progress }
