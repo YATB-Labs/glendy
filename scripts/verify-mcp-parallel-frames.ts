@@ -18,8 +18,9 @@ if (createdDevVars) {
   writeFileSync('.dev.vars', content, { mode: 0o600 })
 }
 const stateDir = (process.env.VERIFY_STATE ??= freshState(Date.now()))
-const token = `glendy_at_${randomBytes(24).toString('hex')}`
-const hash = createHash('sha256').update(token).digest('hex')
+// Two grants, one a board, so neither passes MCP_LIMITER's 120 calls a minute.
+const tokens = [1, 2].map(() => `glendy_at_${randomBytes(24).toString('hex')}`)
+const hash = (t: string) => createHash('sha256').update(t).digest('hex')
 const future = Date.now() + 3600_000
 const seed = `
 INSERT INTO user (id, name, email, email_verified) VALUES ('pf_u1', 'Ada', 'ada-pf@example.com', 1);
@@ -27,7 +28,7 @@ INSERT INTO brand (id, owner_user_id, name) VALUES ('pf_b1', 'pf_u1', 'Ada Studi
 INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('pf_u1', 'Ada', 'creator', ${Date.now()});
 INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('pf_client', 'Verify', '["http://127.0.0.1:9999/cb"]');
 INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES
-  ('pf_g1', 'pf_u1', 'pf_client', '127.0.0.1:9999', 'mcp', '${MCP_URL}', '${hash}', ${future}, '${hash}r', ${future});`
+${tokens.map((t, i) => `  ('pf_g${i}', 'pf_u1', 'pf_client', '127.0.0.1:9999', 'mcp', '${MCP_URL}', '${hash(t)}', ${future}, '${hash(t)}r', ${future})`).join(',\n')};`
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--command', seed], { stdio: 'ignore' })
 let serverLog = ''
 const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir } })
@@ -35,7 +36,7 @@ for (const out of [server.stdout, server.stderr]) out.on('data', (d: Buffer) => 
 
 type Block = { type: string; data?: string; mimeType?: string }
 type Called = { status: number; isError?: boolean; result?: Record<string, unknown>; content?: Block[] }
-const call = async (name: string, args: Record<string, unknown>): Promise<Called> => {
+const call = async (name: string, args: Record<string, unknown>, token = tokens[0]): Promise<Called> => {
   const res = await fetch(MCP_URL, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
   if (!res.ok) return { status: res.status }
   const { result } = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: Block[]; isError: boolean } }
@@ -74,14 +75,25 @@ try {
   expect(view.status === 200 && !view.isError && (view.result?.frames as unknown[] | undefined)?.length === 40, 'get_carousel on a board with 120 photo layers answers HTTP 200 with all 40 frames')
   const jpeg = (s: Called) => { const b = Buffer.from(s.content?.find((x) => x.type === 'image')?.data ?? '', 'base64'); return b[0] === 0xff && b[1] === 0xd8 }
   expect(shots.every((s) => s.status === 200 && !s.isError && jpeg(s)), `${shots.length} parallel get_frame on that board each answer HTTP 200 with a JPEG`)
+
+  // Past 99 distinct photos, deduping alone is not enough: 102 uploads, one per frame.
+  const many: string[] = []
+  for (let i = 0; i < 102; i += 17) many.push(...(await Promise.all(Array.from({ length: 17 }, (_, k) => call('upload_media', { brandId: 'pf_b1', dataBase64: png, fileName: `m${i + k}.png`, name: `Many ${i + k}` }, tokens[1])))).map((u) => u.result?.uploadId as string))
+  const wide = ((await call('create_carousel', { brandId: 'pf_b1', title: 'Many distinct photos' }, tokens[1])).result as { carousel: { id: string } }).carousel.id
+  const wideMade = await call('create_frame', { carouselId: wide, frames: many.map((id, i) => ({ x: (i % 10) * 1.2, y: 1.3 * (1 + Math.floor(i / 10)), layers: [photo(id, 0)] })) }, tokens[1])
+  console.log(`create_frame -> HTTP ${wideMade.status} ${JSON.stringify(wideMade.result).slice(0, 200)}`)
+  const wideFrames = (wideMade.result?.frameIds as string[] | undefined) ?? []
+  const wideView = await call('get_carousel', { carouselId: wide }, tokens[1])
+  const wideShots = await Promise.all(wideFrames.slice(0, 5).map((frameId) => call('get_frame', { carouselId: wide, frameId }, tokens[1])))
+  expect(new Set(many).size === 102 && wideFrames.length === 102, 'create_frame: 102 frames, each with its own upload')
+  expect(wideView.status === 200 && !wideView.isError && (wideView.result?.frames as unknown[] | undefined)?.length === 102, 'get_carousel on a board with 102 distinct photos answers HTTP 200')
+  expect(wideShots.every((s) => s.status === 200 && !s.isError && jpeg(s)), `${wideShots.length} parallel get_frame on that board each answer HTTP 200 with a JPEG`)
   console.log('PASS: verify-mcp-parallel-frames')
 } catch (error) {
   console.error(error instanceof Error ? error.message : error)
   console.error(serverLog.split('\n').filter((l) => /error|D1_|SQL/i.test(l)).slice(-12).join('\n'))
   process.exitCode = 1
 } finally {
-  try {
-    process.kill(-server.pid!, 'SIGTERM')
-  } catch {}
+  process.kill(-server.pid!, 'SIGTERM')
   if (createdDevVars) rmSync('.dev.vars', { force: true })
 }
