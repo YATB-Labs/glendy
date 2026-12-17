@@ -3,7 +3,6 @@ import {
   apply,
   applyAll,
   BOARD_ID,
-  MAX_POOL,
   defaultBoard,
   findContainer,
   framePos,
@@ -19,7 +18,6 @@ import {
   LayerPatch,
   MAX_DOC_BYTES,
   MAX_LAYERS,
-  MAX_SLIDES,
   newId,
   Op,
   photoLayer,
@@ -78,7 +76,6 @@ describe('apply', () => {
     ['slide_not_found for slide.add after', doc, { op: 'slide.add', after: 'sl_missing01', slide: slide(4) }, 'slide_not_found'],
     ['layer_not_found', doc, { op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_missing01' }, 'layer_not_found'],
     ['last_slide', { ...doc, slides: [slide(1)] }, { op: 'slide.remove', slideId: 'sl_slide0001' }, 'last_slide'],
-    ['too_many_slides', { ...doc, slides: Array.from({ length: MAX_SLIDES }, (_, i) => ({ ...slide(1), id: `sl_slide${String(i).padStart(4, '0')}` })) }, { op: 'slide.add', after: null, slide: slide(4) }, 'too_many_slides'],
     ['too_many_layers', { ...doc, slides: [slide(1, Array.from({ length: MAX_LAYERS }, (_, i) => ({ ...box, id: `ly_layer${String(i).padStart(4, '0')}` })))] }, { op: 'layer.add', slideId: 'sl_slide0001', layer: box }, 'too_many_layers'],
     ['id_taken for a slide', doc, { op: 'slide.add', after: null, slide: slide(2) }, 'id_taken'],
     ['id_taken for a layer', doc, { op: 'layer.add', slideId: 'sl_slide0001', layer: box }, 'id_taken'],
@@ -231,9 +228,9 @@ describe('freeform board', () => {
     expect(reparentOps(doc, 'ly_missing01', slide(1).id, BOARD_ID, 0, 0)).toEqual([])
   })
 
-  it('rejects cross-container IDs and enforces both frame limits and the final minimum', () => {
-    const full = { ...framed, board: { ...framed.board!, pool: Array.from({ length: MAX_POOL }, (_, i) => slide(i + 10)) } }
-    const finalFull = { ...framed, slides: Array.from({ length: MAX_SLIDES }, (_, i) => slide(i + 10)) }
+  it('rejects cross-container IDs, has no frame limit, and keeps the final minimum', () => {
+    const full = { ...framed, board: { ...framed.board!, pool: Array.from({ length: 40 }, (_, i) => slide(i + 10)) } }
+    const finalFull = { ...framed, slides: Array.from({ length: 40 }, (_, i) => slide(i + 10)) }
     const addPool = (slide: Slide): Op => ({ op: 'pool.add', slide })
     expect(apply(framed, addPool(slide(2)))).toEqual({ error: 'id_taken' })
     expect(apply(framed, addPool(slide(5)))).toEqual({ error: 'id_taken' })
@@ -242,25 +239,26 @@ describe('freeform board', () => {
     expect(apply(framed, addPool(slide(7, framed.board!.loose.layers)))).toEqual({ error: 'id_taken' })
     expect(apply(framed, { op: 'slide.add', after: null, slide: slide(5) })).toEqual({ error: 'id_taken' })
     expect(apply(framed, { op: 'layer.add', slideId: BOARD_ID, layer: box })).toEqual({ error: 'id_taken' })
-    expect(apply(full, addPool(slide(7)))).toEqual({ error: 'too_many_slides' })
-    expect(apply(full, { op: 'slide.add', after: slide(1).id, slide: slide(7) })).not.toHaveProperty('error')
-    expect(apply(full, { op: 'slide.unlink', slideId: slide(1).id })).toEqual({ error: 'too_many_slides' })
-    const slotsFullWithGap: CarouselDoc = {
+    roundTrip(full, addPool(slide(7)))
+    roundTrip(full, { op: 'slide.add', after: slide(1).id, slide: slide(7) })
+    roundTrip(full, { op: 'slide.unlink', slideId: slide(1).id })
+    const slotsWithGap: CarouselDoc = {
       ...framed,
-      slides: Array.from({ length: MAX_SLIDES - 1 }, (_, i) => slide(i + 10)),
+      slides: Array.from({ length: 39 }, (_, i) => slide(i + 10)),
       board: {
         ...framed.board!,
-        slots: [...Array.from({ length: MAX_SLIDES - 1 }, (_, i) => slide(i + 10).id), null],
+        slots: [...Array.from({ length: 39 }, (_, i) => slide(i + 10).id), null],
       },
     }
-    expect(apply(slotsFullWithGap, { op: 'slide.add', after: slide(10).id, slide: slide(99) })).toEqual({ error: 'too_many_slides' })
+    roundTrip(slotsWithGap, { op: 'slide.add', after: slide(10).id, slide: slide(99) })
+    roundTrip(finalFull, { op: 'slot.add' })
     const unlinkedOnly = roundTrip({ ...doc, slides: [slide(1)] }, { op: 'slide.unlink', slideId: slide(1).id })
     expect(unlinkedOnly.slides).toEqual([])
     expect(unlinkedOnly.board?.slots).toEqual([null])
     expect(unlinkedOnly.board?.pool).toEqual([slide(1)])
     const withEmptySlot = roundTrip(doc, { op: 'slot.add' })
     expect(withEmptySlot.board?.slots?.at(-1)).toBeNull()
-    expect(apply(finalFull, { op: 'slide.link', slideId: slide(5).id, toIndex: 0, swap: false })).toEqual({ error: 'too_many_slides' })
+    roundTrip(finalFull, { op: 'slide.link', slideId: slide(5).id, toIndex: 0, swap: false })
     roundTrip(finalFull, { op: 'slide.link', slideId: slide(5).id, toIndex: 0, swap: true })
   })
 
@@ -357,7 +355,7 @@ describe('applyAll', () => {
 })
 
 describe('schemas', () => {
-  it('caps text at 500 characters, a slide at 100 layers and a document at 20 slides', () => {
+  it('caps text at 500 characters, and a slide at 100 layers, with no cap on slides', () => {
     expect(Layer.safeParse({ ...text, text: 'x'.repeat(500) }).success).toBe(true)
     expect(Layer.safeParse({ ...text, text: 'x'.repeat(501) }).success).toBe(false)
     expect(Op.safeParse({ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { text: 'x'.repeat(501) } }).success).toBe(false)
@@ -365,8 +363,7 @@ describe('schemas', () => {
     expect(CarouselDoc.safeParse({ ...doc, slides: [slide(1, layers(100))] }).success).toBe(true)
     expect(CarouselDoc.safeParse({ ...doc, slides: [slide(1, layers(101))] }).success).toBe(false)
     const slides = (n: number) => Array.from({ length: n }, (_, i) => ({ ...slide(1), id: `sl_slide${String(i).padStart(4, '0')}` }))
-    expect(CarouselDoc.safeParse({ ...doc, slides: slides(20) }).success).toBe(true)
-    expect(CarouselDoc.safeParse({ ...doc, slides: slides(21) }).success).toBe(false)
+    expect(CarouselDoc.safeParse({ ...doc, slides: slides(50) }).success).toBe(true)
     expect(CarouselDoc.safeParse({ ...doc, slides: [] }).success).toBe(false)
   })
 

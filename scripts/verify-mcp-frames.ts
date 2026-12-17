@@ -5,6 +5,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+import { codeSentTo, hydrated, submitWhenTurnstileReady } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const PORT = process.env.VERIFY_PORT ?? '3142'
@@ -25,11 +27,14 @@ const future = Date.now() + 3600_000
 const seed = `
 INSERT INTO user (id, name, email, email_verified) VALUES ('fr_u1', 'Ada', 'ada-fr@example.com', 1);
 INSERT INTO brand (id, owner_user_id, name) VALUES ('fr_b1', 'fr_u1', 'Ada Studio');
+INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('fr_u1', 'Ada', 'creator', ${Date.now()});
 INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('fr_client', 'Verify', '["http://127.0.0.1:9999/cb"]');
 INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES
   ('fr_g1', 'fr_u1', 'fr_client', '127.0.0.1:9999', 'mcp', '${MCP_URL}', '${hash}', ${future}, '${hash}r', ${future});`
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--command', seed], { stdio: 'ignore' })
-const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir } })
+let serverLog = ''
+const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir } })
+for (const out of [server.stdout, server.stderr]) out.on('data', (d: Buffer) => (serverLog += d.toString()))
 
 const OUT_DIR = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-frames-${Date.now()}`)
 type Block = { type: string; data?: string; mimeType?: string; text?: string }
@@ -106,6 +111,60 @@ try {
     writeFileSync(join(OUT_DIR, `preview-${label}.json`), JSON.stringify(details, null, 2))
   }
   console.log(`previews in ${OUT_DIR}`)
+
+  // No cap on frames: 7 linked slides and 40 board frames in rows, past the old 20 a side, then 30 Final Carousel slots.
+  const big = ((await call('create_carousel', { brandId: 'fr_b1', title: 'Style comparison' })) as { carousel: { id: string } }).carousel.id
+  const frame = async (x: number, y: number, label: string) =>
+    ((await call('create_frame', { carouselId: big, x, y, background: '#ffffff', layers: [{ type: 'text', text: label, x: 0.1, y: 0.4, w: 0.8, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.12, weight: 800, color: '#18181b', align: 'center', outline: null }] })) as { frameId?: string }).frameId
+  const linked = []
+  for (let i = 0; i < 6; i++) linked.push(await frame(i * 1.2, 0, `Slide ${i + 2}`))
+  await call('update_carousel', { carouselId: big, ops: linked.map((slideId) => ({ op: 'slide.link', slideId, toIndex: 99, swap: false })) })
+  const made = []
+  for (let i = 0; i < 40; i++) made.push(await frame((i % 7) * 1.2, 1.3 * (1 + Math.floor(i / 7)), `${'ABCDEF'[Math.floor(i / 7)]}${(i % 7) + 1}`))
+  const bigView = (await call('get_carousel', { carouselId: big })) as unknown as View
+  expect(made.every(Boolean) && bigView.slides.length === 7 && bigView.frames.length === 40, `create_frame past the old cap: ${bigView.slides.length} linked slides and ${bigView.frames.length} board frames`)
+  await call('update_carousel', { carouselId: big, ops: Array.from({ length: 23 }, () => ({ op: 'slot.add' })) })
+  expect(((await call('get_carousel', { carouselId: big })) as unknown as View).slots.length === 30, 'slot.add past the old cap: 30 Final Carousel slots')
+
+  // The board renders all 47 frames in the editor.
+  const conversionId = (JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--json', '--command', `SELECT conversion_id AS c FROM carousel WHERE id = '${big}'`], { encoding: 'utf8' })) as [{ results: [{ c: string }] }])[0].results[0].c
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: OUT_DIR, size: { width: 1440, height: 900 } } })
+    const page = await context.newPage()
+    await page.goto(`${BASE}/login`)
+    await hydrated(page, 'button')
+    await page.getByRole('button', { name: 'Email me a login code instead' }).click()
+    await page.getByLabel('Email').fill('ada-fr@example.com')
+    const since = serverLog.length
+    await submitWhenTurnstileReady(page, 'Email me a code')
+    await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, 'ada-fr@example.com', since))
+    await page.getByRole('button', { name: 'Log in' }).click()
+    await page.waitForURL((url) => url.pathname !== '/login')
+    await page.goto(`${BASE}/carousels/${conversionId}/${big}`)
+    await page.locator('[data-canvas]').first().waitFor()
+    for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Zoom out' }).click()
+    // Zoom keeps slide 1 in the middle; a wheel pans the whole grid into view.
+    const box = (await page.locator('[data-canvas]').first().boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(260, 300)
+    await page.waitForTimeout(2500)
+    const shown = await page.getByText(/^[A-F][1-7]$/).count()
+    expect(shown === 40, `the board draws all 40 board frames (${shown} labels on the page)`)
+    await page.screenshot({ path: join(OUT_DIR, 'big-board.png') })
+    await page.getByRole('button', { name: 'New frame' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Blank' }).click()
+    let boardFrames = 0
+    for (let i = 0; i < 30 && boardFrames < 41; i++, await page.waitForTimeout(300)) boardFrames = ((await call('get_carousel', { carouselId: big })) as unknown as View).frames.length
+    expect(boardFrames === 41, 'New frame in the web editor saves the 41st board frame')
+    await page.screenshot({ path: join(OUT_DIR, 'big-board-new-frame.png') })
+    await context.close()
+  } catch (error) {
+    await browser.contexts()[0]?.pages()[0]?.screenshot({ path: join(OUT_DIR, 'failure.png') })
+    throw error
+  } finally {
+    await browser.close()
+  }
   console.log('ALL PASS')
 } finally {
   if (server.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
