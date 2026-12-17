@@ -1,5 +1,6 @@
 // verify:flow must use fake TikTok/Meta/Apify/AI origins so it stays deterministic and unpaid.
 // When .dev.vars is Infisical cloud-real, copy it aside and write the example fakes for the run.
+import { randomBytes } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { FAKE_AI_PORT } from './fake-ai.ts'
@@ -44,7 +45,8 @@ export function installFakeDevVarsForVerify() {
   chmodSync(BACKUP, 0o600)
 
   const secret = process.env.VERIFY_FAKE_AUTH_SECRET ?? 'verify-flow-fake-better-auth-secret-32b'
-  const tokenKey = process.env.VERIFY_FAKE_TOKEN_KEY ?? 'verify-flow-fake-token-encryption-key-32'
+  // src/server/social/seal.ts opens only a base64-encoded 32-byte key.
+  const tokenKey = randomBytes(32).toString('base64')
   const s = readFileSync(EXAMPLE, 'utf8')
     .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`)
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
