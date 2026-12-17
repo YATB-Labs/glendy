@@ -1,0 +1,43 @@
+{
+  "d-viewport-jump": {
+    "tBatch1": "1.58s",
+    "afterBatch1": {
+      "cursorCount": 0,
+      "cursors": [],
+      "frameCount": 0,
+      "frames": []
+    },
+    "beforeEdit2At": "7.10s",
+    "beforeEdit2": {
+      "cursorCount": 0,
+      "cursors": [],
+      "frameCount": 2,
+      "frames": [
+        {
+          "id": "sl_3e82ee26de38",
+          "left": 578,
+          "top": 368,
+          "w": 344,
+          "h": 431,
+          "hasRing": false
+        },
+        {
+          "id": "sl_341000fbdee4",
+          "left": 991,
+          "top": 370,
+          "w": 344,
+          "h": 431,
+          "hasRing": false
+        }
+      ]
+    },
+    "tEdit2": "7.15s",
+    "afterEdit2At": "8.16s",
+    "afterEdit2": {
+      "cursorCount": 0,
+      "cursors": [],
+      "frameCount": 0,
+      "frames": []
+    }
+  }
+}

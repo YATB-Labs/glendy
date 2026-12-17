@@ -1,0 +1,124 @@
+{
+  "f-multi-client": {
+    "startAt": "2.04s",
+    "mid": {
+      "cursorCount": 4,
+      "cursors": [
+        {
+          "state": "drawing",
+          "actor": "glendy",
+          "layer": "0",
+          "text": "glendy"
+        },
+        {
+          "state": "drawing",
+          "actor": "chatgpt",
+          "layer": "0",
+          "text": "ChatGPT"
+        },
+        {
+          "state": "drawing",
+          "actor": "cursor",
+          "layer": "0",
+          "text": "Cursor"
+        },
+        {
+          "state": "drawing",
+          "actor": "claude",
+          "layer": "0",
+          "text": "Claude"
+        }
+      ],
+      "frameCount": 5,
+      "frames": [
+        {
+          "id": "sl_2e9f02c1588c",
+          "left": 403,
+          "top": 368,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_86a2a637e8ed",
+          "left": 403,
+          "top": 611,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_54cdbc8f91cc",
+          "left": 765,
+          "top": 370,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_e414d06dc8e9",
+          "left": 584,
+          "top": 611,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_023810853d3d",
+          "left": 584,
+          "top": 370,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        }
+      ]
+    },
+    "after": {
+      "cursorCount": 0,
+      "cursors": [],
+      "frameCount": 5,
+      "frames": [
+        {
+          "id": "sl_2e9f02c1588c",
+          "left": 403,
+          "top": 368,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_86a2a637e8ed",
+          "left": 403,
+          "top": 611,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_54cdbc8f91cc",
+          "left": 765,
+          "top": 370,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_e414d06dc8e9",
+          "left": 584,
+          "top": 611,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        },
+        {
+          "id": "sl_023810853d3d",
+          "left": 584,
+          "top": 370,
+          "w": 151,
+          "h": 189,
+          "hasRing": true
+        }
+      ]
+    }
+  }
+}
