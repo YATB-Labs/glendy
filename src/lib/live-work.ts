@@ -57,7 +57,8 @@ export function liveSlots(slots: LiveSlots, event: LiveEvent): LiveSlots {
         const old = before.get(s.id)
         if (slot && ((old && same(old, s)) || slot.kind === 'take')) next[s.id] = slot
         // A change Glendy made: drawn in over the slide it replaces. A held take the carousel now uses is already shown.
-        else if (!(old && same(old, s)) && !(slot?.kind === 'held' && same(slot.slide, s)))
+        // Empty frames have no layers to draw (onDrawn would never fire), so they appear directly.
+        else if (s.layers.length > 0 && !(old && same(old, s)) && !(slot?.kind === 'held' && same(slot.slide, s)))
           next[s.id] = { kind: 'landed', key: `${s.id}@${event.revision}`, slide: s, under: old ?? null, work: 'build' }
       }
       return next

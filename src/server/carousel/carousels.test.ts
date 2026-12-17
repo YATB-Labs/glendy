@@ -241,7 +241,7 @@ describe('applyCarouselOps', () => {
     expect(rows(`SELECT revision FROM carousel_revision`)).toHaveLength(2)
   })
 
-  it('lands a batch made against an older revision on the latest document', async () => {
+  it('lands a batch made against an older revision on the latest document when edits are disjoint', async () => {
     await edit(dana, { op: 'slide.move', slideId: 'sl_slide0002', toIndex: 0 })
     const stale = await applyCarouselOps(dana, {
       carouselId: 'c1',
@@ -250,6 +250,79 @@ describe('applyCarouselOps', () => {
       ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { text: 'Still here' } }],
     })
     expect(stale).toMatchObject({ ok: true, revision: 3, doc: { slides: [{ id: 'sl_slide0002' }, { id: 'sl_slide0001', layers: [{ text: 'Still here' }] }] } })
+  })
+
+  it('rejects a stale save that would overwrite an intervening MCP edit, returning stale_revision and the latest doc', async () => {
+    const mcpEdit = await applyCarouselOps({ ...dana, via: 'mcp' }, {
+      carouselId: 'c1',
+      batchId: crypto.randomUUID(),
+      ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { text: 'MCP updated headline' } }],
+    })
+    expect(mcpEdit).toMatchObject({ ok: true, revision: 2 })
+
+    const stale = await applyCarouselOps(dana, {
+      carouselId: 'c1',
+      batchId: crypto.randomUUID(),
+      baseRevision: 1,
+      ops: [{ op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { text: 'Stale editor headline' } }],
+    })
+    expect(stale).toMatchObject({
+      ok: false,
+      error: 'stale_revision',
+      revision: 2,
+      doc: { slides: [{ id: 'sl_slide0001', layers: [{ text: 'MCP updated headline' }] }, {}] },
+    })
+    // Database was not overwritten.
+    expect(await docOf()).toMatchObject({
+      revision: 2,
+      doc: { slides: [{ id: 'sl_slide0001', layers: [{ text: 'MCP updated headline' }] }, {}] },
+    })
+  })
+
+  it('still treats a retried batchId as idempotent even when baseRevision is now behind', async () => {
+    const batchId = crypto.randomUUID()
+    const first = await applyCarouselOps(dana, {
+      carouselId: 'c1',
+      batchId,
+      baseRevision: 1,
+      ops: [{ op: 'doc.setTitle', title: 'Saved once' }],
+    })
+    expect(first).toMatchObject({ ok: true, revision: 2 })
+    const retry = await applyCarouselOps(dana, {
+      carouselId: 'c1',
+      batchId,
+      baseRevision: 1,
+      ops: [{ op: 'doc.setTitle', title: 'Saved once' }],
+    })
+    expect(retry).toMatchObject({ ok: true, revision: 2, doc: { title: 'Saved once' } })
+  })
+
+  it('ignores ownRevisions in the conflict check and rejects stale undoCarousel when baseRevision is behind', async () => {
+    const first = await applyCarouselOps(dana, {
+      carouselId: 'c1',
+      batchId: crypto.randomUUID(),
+      baseRevision: 1,
+      ops: [{ op: 'doc.setTitle', title: 'Tab edit 1' }],
+    })
+    expect(first).toMatchObject({ ok: true, revision: 2 })
+    // Second queued batch from the same tab, still stamped baseRevision 1, lists ownRevisions: [2].
+    const second = await applyCarouselOps(dana, {
+      carouselId: 'c1',
+      batchId: crypto.randomUUID(),
+      baseRevision: 1,
+      ownRevisions: [2],
+      ops: [{ op: 'doc.setTitle', title: 'Tab edit 2' }],
+    })
+    expect(second).toMatchObject({ ok: true, revision: 3, doc: { title: 'Tab edit 2' } })
+
+    // MCP edits to revision 4; a stale editor at revision 3 pressing Undo gets stale_revision instead of undoing MCP.
+    await applyCarouselOps({ ...dana, via: 'mcp' }, {
+      carouselId: 'c1',
+      batchId: crypto.randomUUID(),
+      ops: [{ op: 'doc.setTitle', title: 'MCP title' }],
+    })
+    const staleUndo = await undoCarousel(dana, { carouselId: 'c1', baseRevision: 3 })
+    expect(staleUndo).toMatchObject({ ok: false, error: 'stale_revision', revision: 4, doc: { title: 'MCP title' } })
   })
 
   it('lets two concurrent writers both land, one after the other', async () => {

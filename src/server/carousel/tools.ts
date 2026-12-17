@@ -14,6 +14,7 @@ import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { carouselPhoto, carouselRevision, PLATFORMS, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
+import { PUBLISH_TOOLS } from '#/server/publish/tools'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
@@ -467,6 +468,7 @@ export const TOOLS: CarouselTool[] = [
       return draftCaption(actor, { carouselId: id, requestId: batch ?? crypto.randomUUID(), ordinals, platform, maxLength })
     },
   ),
+  ...PUBLISH_TOOLS,
 ]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */

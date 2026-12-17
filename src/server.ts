@@ -1,6 +1,7 @@
 // Worker entry. TanStack Start serves every request; the cron handler and Workflow classes
 // (docs/design/creator-profile-onboarding.md 5.6) are added here as named exports.
 import handler from '@tanstack/react-start/server-entry'
+import { handleCarouselLiveRequest, matchCarouselLivePath } from '#/server/carousel/live'
 import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
 import { pruneOldMcpUsage } from '#/server/mcp/quota'
 import { captureServerException } from '#/server/posthog'
@@ -9,6 +10,7 @@ import { recoverReplies } from '#/server/replies/recover'
 
 // The containers package routes a container's outbound requests (MediaProcessor's r2.internal) through this export.
 export { ContainerProxy } from '@cloudflare/containers'
+export { CarouselLive } from '#/server/carousel/live-room'
 export { MediaProcessor } from '#/server/carousel/processor'
 export { CarouselWorkflow } from '#/server/carousel/carousel-workflow'
 export { ExportWorkflow } from '#/server/carousel/export-workflow'
@@ -24,8 +26,11 @@ export { AccountSyncWorkflow } from '#/server/sync/account-sync'
 export default {
   async fetch(request) {
     try {
+      const url = new URL(request.url)
+      const liveCarouselId = matchCarouselLivePath(url.pathname)
+      if (liveCarouselId) return await handleCarouselLiveRequest(request, liveCarouselId)
       const response = await handler.fetch(request)
-      if (new URL(request.url).pathname === '/oauth/authorize') {
+      if (url.pathname === '/oauth/authorize') {
         const headers = new Headers(response.headers)
         headers.set('x-frame-options', 'DENY')
         headers.set('content-security-policy', "frame-ancestors 'none'")
