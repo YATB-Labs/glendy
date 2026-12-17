@@ -139,7 +139,7 @@ export type CarouselTool = { name: string; description: string; input: z.ZodObje
 const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
-const BrandKitTarget = z.object({ carouselId: carouselId.optional().describe("A carousel; its brand's kit."), brandId: z.string().min(1).optional().describe('A brand, by id.') })
+const BrandKitTarget = z.object({ carouselId: carouselId.optional().describe("A carousel; its brand's kit. Give this or brandId, not both."), brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both.') })
 
 /** The brand a kit tool targets: the carousel's, or the one named. Exactly one of the two. */
 async function kitBrandId(actor: Actor, { carouselId: id, brandId }: z.infer<typeof BrandKitTarget>) {
@@ -224,13 +224,13 @@ export const TOOLS: CarouselTool[] = [
     const kit = await getBrandKit(actor, { brandId: row.brandId })
     return { ok: true, revision: row.revision, ...(await agentView(row, row.doc)), brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : { colors: [], fonts: [] } }
   }),
-  tool('get_brand_kit', "Reads a brand's kit: its colors (#rrggbb) and fonts. Pass carouselId (that carousel's brand) or brandId, exactly one.", BrandKitTarget, async (actor, input) => {
+  tool('get_brand_kit', "Reads a brand's kit: its colors (#rrggbb) and fonts.", BrandKitTarget, async (actor, input) => {
     const brandId = await kitBrandId(actor, input)
     return typeof brandId === 'string' ? getBrandKit(actor, { brandId }) : brandId
   }),
   tool(
     'update_brand_kit',
-    "Replaces a brand's kit colors and/or fonts with the lists you give, and returns the saved kit. A list you omit is left as it is. To add or remove one color, call get_brand_kit and send the full list. Pass carouselId or brandId, exactly one.",
+    "Replaces a brand's kit colors and/or fonts with the lists you give, and returns the saved kit. A list you omit is left as it is. To add or remove one color, call get_brand_kit and send the full list.",
     BrandKitTarget.extend(BrandKitSchema.partial().shape),
     async (actor, { carouselId: id, brandId: named, colors, fonts }) => {
       const brandId = await kitBrandId(actor, { carouselId: id, brandId: named })
