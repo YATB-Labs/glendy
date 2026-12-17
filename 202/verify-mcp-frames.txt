@@ -1,0 +1,21 @@
+PASS tools/list: set_carousel_slide schema has "duplicate"
+PASS tools/list: set_carousel_slide schema has "layout"
+PASS tools/list: create_frame schema has "layout"
+PASS create_frame layout hook gives starting text layers
+PASS layout + layers on top, explicit x/y and background win
+PASS duplicate of a board frame lands below the original with the same layers
+PASS duplicate of a Final Carousel slide lands right after it
+PASS retry of the same batchId returns the same frameId
+PASS add_slide with layout adds one slide; retry lands once
+PASS duplicate of an unknown frame is not_found
+PASS tools/list: preview_frame
+PASS preview_frame by frame: text block then image/jpeg block
+PASS preview_frame by frame: 19772 byte JPEG, no base64 in the JSON
+PASS preview_frame by frame: details with background and 5 layers
+PASS preview_frame of an unplaced board frame: slide null, its html layer with the full markup get_carousel gives
+PASS preview_frame by slide: text block then image/jpeg block
+PASS preview_frame by slide: 2478 byte JPEG, no base64 in the JSON
+PASS preview_frame by slide: details with background and 0 layers
+PASS preview_frame of slide 1: the same layers and background get_carousel gives
+previews in /Users/yatb/.t3/worktrees/glendy/get-carousel-full-html/.pr-artifacts/get-carousel-full-html
+ALL PASS

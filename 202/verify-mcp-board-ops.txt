@@ -1,0 +1,18 @@
+PASS tools/list update_frame names every new op
+layer.copy (duplicate): {"ok":true,"frameId":"sl_slide0001","revision":2,"layerIds":["ly_33d39b77e03e"]}
+PASS duplicate adds one layer at +0.03
+layer.copy (cut to slide 2): {"ok":true,"frameId":"sl_slide0001","revision":3,"layerIds":["ly_e0064804fbe5"]}
+PASS cut moves it
+layer.repeat: {"ok":true,"frameId":"sl_slide0001","revision":4,"layerIds":["ly_6502ce7ba870"]}
+PASS repeat lands on slide 2
+layers.align + layers.distribute (one batch): {"ok":true,"frameId":"sl_slide0001","revision":5}
+left edges: [108,108,108]
+PASS aligned left
+PASS retried batch answers the same revision
+html layer view: {"texts":["Hello","World"],"colors":["#112233"]}
+html.setText + html.setColor: {"edit":{"ok":true,"frameId":"sl_slide0001","revision":6},"texts":["Hello","Salt <b>x</b>"],"colors":["#abcdef"]}
+PASS html edited and sanitized
+get_carousel html: "<div style=\"background:#abcdef\"><p>Hello</p><p>Salt &lt;b&gt;x&lt;/b&gt;</p></div>"
+PASS get_carousel returns the full html, and it rebuilds the layer exactly
+bad slot: {"ok":false,"error":"bad_html_slot","index":0}
+PASS typed error
