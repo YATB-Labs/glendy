@@ -33,7 +33,7 @@ import {
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/library-photos'
-import { isImageResult, TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
+import { isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, type CarouselTool } from '#/server/carousel/tools'
 import { getStyle, getStyleImage, getStyleImageInput, getStyleImages, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
@@ -309,12 +309,11 @@ export type McpToolDescriptor = {
 
 let cachedDescriptors: McpToolDescriptor[] | undefined
 
-/** Tool definitions formatted for MCP `tools/list`, using Zod v4 input schemas (`io: 'input'`) so defaults stay optional. */
+/** Tool definitions formatted for MCP `tools/list`, with the input schemas the board chat reads too. */
 export function listMcpTools(): McpToolDescriptor[] {
   if (!cachedDescriptors) {
     cachedDescriptors = MCP_TOOLS.map(({ tool, annotations }) => {
-      const { $schema: _s, ...schema } = z.toJSONSchema(tool.input, { io: 'input', target: 'draft-2020-12' }) as Record<string, unknown>
-      return { name: tool.name, description: tool.description, inputSchema: schema, annotations }
+      return { name: tool.name, description: tool.description, inputSchema: toolInputSchema(tool.input), annotations }
     })
   }
   return cachedDescriptors

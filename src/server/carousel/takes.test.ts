@@ -333,8 +333,16 @@ describe('askGlendy', () => {
       },
     ])
     expect(fake.chatRequests).toHaveLength(2)
-    expect(sent(0)).toContain('1. Not enough salt\\n2. (no words)')
-    expect(sent(0)).toMatch(/The creator asked at \d{4}-\d\d-\d\dT[\d:.]+Z \(UTC\)/)
+    // Like an MCP client, the model starts from when the creator asked and their words, and reads the board with get_carousel.
+    expect(fake.chatRequests[0].messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', content: expect.stringMatching(/^The creator asked at \d{4}-\d\d-\d\dT[\d:.]+Z \(UTC\)\.$/) },
+          { type: 'text', content: 'Make slides 1 and 2 light mode' },
+        ],
+      },
+    ])
     expect(sent(1)).toContain('{\\"ok\\":true,\\"slides\\":[{\\"slideId\\":\\"sl_slide0002\\"')
     expect(rows("SELECT slide_id, name FROM slide_take WHERE origin = 'original' ORDER BY slide_id")).toEqual([
       { slide_id: 'sl_slide0001', name: 'Original' },
@@ -363,8 +371,9 @@ describe('askGlendy', () => {
     expect(after.carousel.revision).toBe(before.carousel.revision + 1)
     expect(after.doc.slides[0].layers[0]).toMatchObject({ id: 'ly_text0001', opacity: 0.4 })
     expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Faded the headline on slide 1.' }])
-    expect(sent(0)).toContain('\\"id\\":\\"ly_text0001\\"')
     expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"invalid_input\\"}')
+    // The conversation only grows: the edit shows in its result, never by rewriting what the model read first (#189).
+    expect(fake.chatRequests[1].messages.slice(0, fake.chatRequests[0].messages.length)).toEqual(fake.chatRequests[0].messages)
     expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
   })
 
@@ -382,6 +391,14 @@ describe('askGlendy', () => {
     if (!after.ok) throw new Error(after.error)
     expect(after.carousel.revision).toBe(before.carousel.revision + 1)
     expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Faded the headline.' }])
+  })
+
+  it('answers the model when a tool throws, and goes on', async () => {
+    fake.chat = [say(null, ['find_uploads', { query: 'logo' }]), say('Search is down, so I could not find a logo.')]
+    const asked = await askAll('Put the logo on every slide')
+    await drain()
+    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"tool_failed\\"}')
+    expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Search is down, so I could not find a logo.' }])
   })
 
   const which = { intro: 'Two slides have numbers.', questions: [{ header: 'Slide', prompt: 'Which slide?', kind: 'single', options: ['Slide 1', 'Slide 2'] }, { header: 'Size', prompt: 'How big?', kind: 'text', options: [] }] }

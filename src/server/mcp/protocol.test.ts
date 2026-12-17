@@ -21,9 +21,8 @@ const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, regist
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
 const { CAROUSEL_TOOL_META, executeMcpTool, LIFECYCLE_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
-const { CHAT_TOOLS } = await import('#/server/carousel/ask-agent')
+const { CHAT_TOOLS, FILLED } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS } = await import('#/server/carousel/tools')
-const { askContext } = await import('#/server/carousel/ask-agent')
 const { createStyle } = await import('#/server/styles/styles')
 
 async function issueGrant(userId: string) {
@@ -230,6 +229,19 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
       expect(schemaOf(tools, 'set_carousel_slide')).toContain('"layout"')
       expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
     }
+
+    // Every shared tool reads the same to both agents: its description, and MCP's schema less the fields the chat fills.
+    const less = (schema: { properties?: Record<string, unknown>; required?: string[] }) => ({
+      ...schema,
+      properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => !FILLED.has(key))),
+      required: (schema.required ?? []).filter((key) => !FILLED.has(key)),
+    })
+    for (const name of registryNames) {
+      const mcp = listMcpTools().find((t) => t.name === name)
+      const chat = CHAT_TOOLS.find((t) => t.name === name)
+      expect({ name, description: chat?.description, inputSchema: chat?.inputSchema }).toEqual({ name, description: mcp?.description, inputSchema: less(mcp?.inputSchema ?? {}) })
+    }
+    expect((CHAT_TOOLS.find((t) => t.name === 'create_frame')?.inputSchema as { required: string[] }).required).not.toContain('layers')
 
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')
@@ -540,12 +552,6 @@ describe('brand kit and styled create_carousel tools', () => {
       expect((await run(other, name, { ...args, carouselId })).result).toEqual({ ok: false, error: 'not_found' })
     }
     expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ colors: ['#000000'] })
-  })
-
-  it("puts the kit in the chat's context", () => {
-    const base = { turns: [], slides: [], view: { canvas: { width: 1080, height: 1350 }, slides: [] }, photos: [], askedAt: new Date(0) } as unknown as Parameters<typeof askContext>[0]
-    expect(askContext({ ...base, brandKit: { colors: ['#548cff'], fonts: ['TikTok Sans'] } })).toContain('Brand kit: colors #548cff; fonts TikTok Sans.')
-    expect(askContext({ ...base, brandKit: { colors: [], fonts: [] } })).not.toContain('Brand kit')
   })
 
   it('create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free', async () => {

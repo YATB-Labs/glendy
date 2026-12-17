@@ -144,6 +144,17 @@ export type ToolContext = { askId?: string; text?: string }
 /** A tool with its zod input: Glendy's chat and the MCP server call `run` with the actor. */
 export type CarouselTool = { name: string; description: string; input: z.ZodObject; run: (actor: Actor, input: never, ctx: ToolContext) => Promise<unknown> }
 
+/**
+ * A tool's input schema as every agent reads it, over MCP and in the board chat: the input shape, so a field with a
+ * default is optional. `hidden` drops the fields a surface fills in itself.
+ */
+export function toolInputSchema(input: z.ZodObject, hidden: ReadonlySet<string> = new Set()): Record<string, unknown> {
+  const { $schema: _s, ...schema } = z.toJSONSchema(input, { io: 'input', target: 'draft-2020-12' }) as { $schema?: string; properties?: Record<string, unknown>; required?: string[] }
+  if (!hidden.size) return schema
+  const shown = (key: string) => !hidden.has(key)
+  return { ...schema, properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => shown(key))), required: (schema.required ?? []).filter(shown) }
+}
+
 const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
 
 const IMAGES = Symbol('glendy.tool.images')
