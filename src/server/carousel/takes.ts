@@ -28,11 +28,11 @@ import { notifyCarousel } from './live-room'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
 import { GetStyleInput } from './draft-agent'
 import { notAsked, openQuestions, questionsOf } from './questions'
-import { takeImageKey } from './keys'
+import { askImageKey, takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
 import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
-import { agentView, resolvePhotos, runTool, transcriptOf } from './tools'
+import { agentView, isImageResult, resolvePhotos, runTool, transcriptOf } from './tools'
 import { ensureCurrentTake, OLDEST_ROW } from './versions'
 
 type Actor = { userId: string }
@@ -386,7 +386,17 @@ async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Prom
   }
   if (call.name === ASK_QUESTIONS) return answered({ ok: false, error: notAsked(call, calls) })
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
-  return answered(await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text }))
+  const result = await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
+  if (!isImageResult(result)) return answered(result)
+  // Images are kept in R2 and replayed from there on each later turn, as get_style's references are.
+  const images = await Promise.all(
+    result.images.map(async (image, i): Promise<StoredImage> => {
+      const key = askImageKey(run.brandId, run.carouselId, run.id, call.id, i)
+      await env.MEDIA.put(key, image.bytes, { httpMetadata: { contentType: image.mimeType } })
+      return { type: 'image', source: { type: 'r2', key, mimeType: image.mimeType } }
+    }),
+  )
+  return { content: [...answered(result.result).content, ...images] }
 }
 
 /**

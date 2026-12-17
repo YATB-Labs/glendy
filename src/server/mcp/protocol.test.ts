@@ -216,9 +216,11 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
 
-    for (const name of ['draft_caption', 'upload_media']) {
+    // The image reads, uploads and captions are shared tools, so the chat and MCP clients both have them.
+    for (const name of ['preview_frame', 'get_upload', 'get_carousel_photo', 'draft_caption', 'upload_media']) {
       expect(mcpNames).toContain(name)
       expect(chatNames).toContain(name)
+      expect(lifecycleNames.has(name)).toBe(false)
     }
 
     // Frame duplication and slide layouts reach both agents through the one registry.

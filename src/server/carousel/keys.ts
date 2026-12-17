@@ -31,3 +31,6 @@ export const draftRenderKey = (brandId: string, carouselId: string, attempt: num
 
 /** The render of a slide take that Glendy checked it with, which the next round's writer sees as its parent. */
 export const takeImageKey = (brandId: string, carouselId: string, takeId: string) => `${carouselPrefix(brandId, carouselId)}takes/${takeId}.jpg`
+
+/** An image a board chat tool showed the model, such as a preview of a frame, kept with the conversation that replays it. */
+export const askImageKey = (brandId: string, carouselId: string, askId: string, callId: string, index: number) => `${carouselPrefix(brandId, carouselId)}asks/${askId}/${callId}-${index}.jpg`

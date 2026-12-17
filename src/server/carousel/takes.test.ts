@@ -457,6 +457,24 @@ describe('askGlendy', () => {
     ])
   })
 
+  describe('images', () => {
+    it('shows the chat the frame it previewed on the next turn, and replays it from R2', async () => {
+      fake.chat = [say(null, ['preview_frame', { frameId: 'sl_slide0001' }]), say(null, ['preview_frame', { frameId: 'sl_nope0000' }]), say('Looks right.')]
+      await askAll('make a title frame, preview it and fix what looks off')
+      await drain()
+      const jpeg = Buffer.from([0xff, 0xd8, 9]).toString('base64')
+      const results = (n: number) => fake.chatRequests[n].messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content?: string }[]).map((p) => p.content ?? '').join('\n'))
+      // Turn 2 sees the image as a part of the tool result; the JSON beside it has no pixels.
+      expect(sent(1)).toContain(`"value":"${jpeg}"`)
+      expect(results(1)[0]).toContain('"frameId":"sl_slide0001"')
+      expect(results(1)[0]).not.toContain(jpeg)
+      // A failed preview is words only, and the earlier image is still replayed.
+      expect(results(2)[1]).toContain('"error":"not_found"')
+      expect([...bucket.keys()].filter((k) => k.includes('/asks/'))).toHaveLength(1)
+      expect(sent(2)).toContain(`"value":"${jpeg}"`)
+    })
+  })
+
   describe('styles', () => {
     beforeEach(() => {
       harness.current.sqlite.exec(`

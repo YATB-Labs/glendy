@@ -12,7 +12,8 @@ import { getBrandKit, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { carouselPhoto, carouselRevision, PLATFORMS, videoTranscript } from '#/server/db/schema'
-import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
+import type { ModelImage } from '#/server/images'
+import { getUploadImage, getUploadImageInput, listBrandAssets, searchBrandAssets } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
 import { PUBLISH_TOOLS } from '#/server/publish/tools'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
@@ -22,7 +23,8 @@ import { draftCaption } from './caption'
 import { applyCarouselOps, duplicateCarousel, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
-import { sourceVideo } from './photos'
+import { getCarouselPhotoImage, getCarouselPhotoInput, sourceVideo } from './photos'
+import { previewFrame, previewFrameInput } from './preview'
 import { textOf } from './take-agent'
 
 type Carousel = { id: string; conversionId: string; brandId: string }
@@ -143,6 +145,13 @@ export type ToolContext = { askId?: string; text?: string }
 export type CarouselTool = { name: string; description: string; input: z.ZodObject; run: (actor: Actor, input: never, ctx: ToolContext) => Promise<unknown> }
 
 const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
+
+const IMAGES = Symbol('glendy.tool.images')
+
+/** A tool result that also shows the model images. Each surface turns the images into its own parts: MCP into `image` content blocks, the board chat into stored images the next turn replays. */
+export type ImageResult = { readonly [IMAGES]: true; readonly result: Record<string, unknown>; readonly images: readonly ModelImage[] }
+export const withImages = (result: Record<string, unknown>, images: readonly ModelImage[]): ImageResult => ({ [IMAGES]: true, result, images })
+export const isImageResult = (value: unknown): value is ImageResult => typeof value === 'object' && value !== null && IMAGES in value
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
 const BrandKitTarget = z.object({ carouselId: carouselId.optional().describe("A carousel; its brand's kit. Give this or brandId, not both."), brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both.') })
@@ -270,6 +279,35 @@ export const TOOLS: CarouselTool[] = [
       if (!row) return { ok: false, error: 'not_found' }
       const found = query?.trim() ? await searchBrandAssets(actor, { brandId: row.brandId, query, limit: 20 }) : await listBrandAssets(actor, { brandId: row.brandId, kind: 'photo', limit: 20 })
       return found.ok ? { ok: true, uploads: found.assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name })) } : found
+    },
+  ),
+  tool(
+    'get_upload',
+    "Reads a brand library upload's metadata and returns the resized image so you can inspect it visually.",
+    getUploadImageInput,
+    async (actor, input) => {
+      const result = await getUploadImage(actor, input)
+      return result.ok ? withImages({ ok: true, upload: result.upload }, [result.image]) : result
+    },
+  ),
+  tool(
+    'get_carousel_photo',
+    'Fetches a carousel or conversion photo (video frame, edit, or imported upload) by photoId and returns the resized image.',
+    getCarouselPhotoInput,
+    async (actor, input) => {
+      const result = await getCarouselPhotoImage(actor, input)
+      return result.ok ? withImages({ ok: true, photo: result.photo }, [result.image]) : result
+    },
+  ),
+  tool(
+    'preview_frame',
+    'Renders one board frame or Final Carousel slide through the export renderer at half size and returns it as an image. Provide either frameId or 1-based slide, not both.',
+    previewFrameInput,
+    async (actor, input) => {
+      const result = await previewFrame(actor, input)
+      if (!result.ok) return result
+      const { data, mimeType, ...meta } = result
+      return withImages({ ...meta, mimeType }, [{ bytes: data, mimeType }])
     },
   ),
   tool(
