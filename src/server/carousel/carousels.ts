@@ -5,10 +5,11 @@ import { and, desc, eq, gt, inArray, lt, or, sql, type SQLWrapper } from 'drizzl
 import { z } from 'zod'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, CarouselDoc, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer } from '#/lib/carousel-doc'
+import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, MAX_SLIDES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, carousel, carouselConversation, carouselPhoto, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { brand, brandAsset, carousel, carouselConversation, carouselPhoto, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { uuidFrom } from '#/lib/takes'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { attemptRunning, draftConversationId, openDraftConversation } from './conversations'
 import { cursor, cursorOf, decode } from './cursor'
@@ -16,6 +17,7 @@ import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
 import { closeCarouselLive, notifyCarousel } from './live-room'
 import { snapToFrame } from './media'
+import { usePhotoForCarousel as copyUploadPhoto } from './library-photos'
 import { framePhotos, sourceVideo } from './photos'
 
 export type ActorVia = (typeof ACTOR_VIAS)[number]
@@ -542,19 +544,44 @@ export const createScratchCarouselInput = z.object({
   aspect: Aspect.default('4:5'),
   /** Idempotency key for double submits. */
   requestId: z.string().min(1).optional(),
+  /** Uploads to start from, one slide each in this order, filled with the photo. */
+  uploadIds: z.array(z.string().min(1)).min(1).max(MAX_SLIDES).optional(),
+})
+
+/** A photo layer filling a whole slide. */
+const fullBleed = (photoId: string, aspect: Aspect): PhotoLayer => ({
+  id: newId('ly'),
+  type: 'photo',
+  x: 0,
+  y: 0,
+  w: 1,
+  h: 1 / ASPECT_RATIO[aspect],
+  rotation: 0,
+  opacity: 1,
+  photoId,
+  crop: DEFAULT_CROP,
 })
 
 /**
  * Creates a blank carousel directly in draft state with no source video and no starting prompt, so the creator opens
- * straight onto an empty freeform board and can build manually or prompt Glendy from scratch.
+ * straight onto an empty freeform board and can build manually or prompt Glendy from scratch. With `uploadIds`, its
+ * slides start as one full-bleed photo per upload; every upload is checked before anything is written.
  */
 export async function createScratchCarousel(
   actor: Actor,
   input: z.input<typeof createScratchCarouselInput>,
-): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' }> {
-  const { brandId, title: rawTitle, aspect, requestId } = createScratchCarouselInput.parse(input)
-  const owned = await ownedBrand(actor.userId, brandId)
-  if (!owned) return { ok: false, error: 'not_found' }
+): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' | 'upload_not_found' }> {
+  const { brandId, title: rawTitle, aspect, requestId, uploadIds } = createScratchCarouselInput.parse(input)
+  const mine = await ownedBrand(actor.userId, brandId)
+  if (!mine) return { ok: false, error: 'not_found' }
+  if (uploadIds) {
+    const wanted = new Set(uploadIds)
+    const usable = await db
+      .select({ id: brandAsset.id })
+      .from(brandAsset)
+      .where(and(inArray(brandAsset.id, [...wanted]), eq(brandAsset.brandId, mine.id), eq(brandAsset.kind, 'photo'), eq(brandAsset.status, 'ready')))
+    if (usable.length !== wanted.size) return { ok: false, error: 'upload_not_found' }
+  }
   const id = requestId ?? crypto.randomUUID()
   const conversionId = `sc_${id}`
   const postId = `sp_${id}`
@@ -577,7 +604,7 @@ export async function createScratchCarousel(
       .insert(videoConversion)
       .values({
         id: conversionId,
-        brandId: owned.id,
+        brandId: mine.id,
         postId,
         createdByUserId: actor.userId,
         status: 'ready',
@@ -589,7 +616,7 @@ export async function createScratchCarousel(
       .values({
         id,
         conversionId,
-        brandId: owned.id,
+        brandId: mine.id,
         createdByUserId: actor.userId,
         status: 'draft',
         title,
@@ -606,13 +633,41 @@ export async function createScratchCarousel(
       .values({ id: draftConversationId(id), carouselId: id, title: 'New carousel', createdByUserId: actor.userId })
       .onConflictDoNothing(),
   ])
+  if (uploadIds) {
+    const placed = await placeUploads(actor, id, aspect, uploadIds)
+    if (!placed) return { ok: false, error: 'upload_not_found' }
+  }
   const view = await db
     .select(VIEW)
     .from(carousel)
-    .where(and(eq(carousel.id, id), eq(carousel.brandId, owned.id)))
+    .where(and(eq(carousel.id, id), eq(carousel.brandId, mine.id)))
     .get()
   if (!view) return { ok: false, error: 'not_found' }
   return { ok: true, conversionId: view.conversionId, carousel: view }
+}
+
+/** Copies each upload into the carousel's photos and lays them out as slides, in one batch that a retry applies once. */
+async function placeUploads(actor: Actor, carouselId: string, aspect: Aspect, uploadIds: string[]) {
+  const photoIds: string[] = []
+  for (const assetId of uploadIds) {
+    const copy = await copyUploadPhoto(actor, { carouselId, assetId })
+    if (!copy.ok) return false
+    photoIds.push(copy.photoId)
+  }
+  const row = await owned(actor, carouselId)
+  const first = row?.doc?.slides[0]
+  if (!first) return false
+  const rest = photoIds.slice(1).map((photoId) => ({ id: newId('sl'), layers: [fullBleed(photoId, aspect)] }))
+  const edited = await applyCarouselOps(actor, {
+    carouselId,
+    batchId: await uuidFrom(`${carouselId}.uploads`),
+    ops: [
+      { op: 'layer.add', slideId: first.id, layer: fullBleed(photoIds[0], aspect) },
+      ...rest.map((slide, i) => ({ op: 'slide.add' as const, after: i === 0 ? first.id : rest[i - 1].id, slide })),
+    ],
+  })
+  if (!edited.ok) throw new Error(`carousel ${carouselId}: placing the uploads failed: ${edited.error}`)
+  return true
 }
 
 export const generateCarouselInput = z.union([

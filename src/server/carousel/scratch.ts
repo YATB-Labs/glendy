@@ -7,7 +7,7 @@ import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { carousel } from '#/server/db/schema'
 import { styleSnapshot } from '#/server/styles/styles'
-import { createScratchCarousel, type Actor, type CarouselView } from './carousels'
+import { createScratchCarousel, createScratchCarouselInput, type Actor, type CarouselView } from './carousels'
 import { askGlendy } from './takes'
 
 export const createStyledScratchCarouselInput = z.object({
@@ -19,6 +19,7 @@ export const createStyledScratchCarouselInput = z.object({
   aspect: Aspect.default('4:5'),
   /** UUID idempotency key so retries return the same carousel and ask. */
   requestId: z.uuid().optional(),
+  uploadIds: createScratchCarouselInput.shape.uploadIds,
 })
 
 /**
@@ -30,9 +31,9 @@ export async function createStyledScratchCarousel(
   input: z.input<typeof createStyledScratchCarouselInput>,
 ): Promise<
   | { ok: true; conversionId: string; carousel: CarouselView; askId: string }
-  | { ok: false; error: 'not_found' | 'style_empty' | 'insufficient_funds' }
+  | { ok: false; error: 'not_found' | 'style_empty' | 'insufficient_funds' | 'upload_not_found' }
 > {
-  const { brandId, styleId, topic, title: rawTitle, aspect, requestId } = createStyledScratchCarouselInput.parse(input)
+  const { brandId, styleId, topic, title: rawTitle, aspect, requestId, uploadIds } = createStyledScratchCarouselInput.parse(input)
   const owned = await ownedBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
 
@@ -53,7 +54,7 @@ export async function createStyledScratchCarousel(
 
   const cleanTopic = topic || undefined
   const title = rawTitle || (cleanTopic ? cleanTopic.slice(0, 120) : style.title.slice(0, 120))
-  const created = await createScratchCarousel(actor, { brandId: owned.id, title, aspect, requestId: id })
+  const created = await createScratchCarousel(actor, { brandId: owned.id, title, aspect, requestId: id, uploadIds })
   if (!created.ok) return created
 
   const asked = await askGlendy(actor, {

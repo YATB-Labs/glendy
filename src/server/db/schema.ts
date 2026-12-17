@@ -913,6 +913,8 @@ export const carouselPhoto = sqliteTable(
   (t) => [
     uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`),
     uniqueIndex('carousel_photo_library_unique').on(t.conversionId, t.assetId).where(sql`${t.origin} = 'library'`),
+    // Finds the carousels that use an upload (library/assets.ts usesPhoto) without scanning every photo.
+    index('carousel_photo_asset_idx').on(t.assetId),
   ],
 )
 

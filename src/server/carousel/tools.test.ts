@@ -60,6 +60,8 @@ describe('the tool registry', () => {
       'read_transcript',
       'find_uploads',
       'get_upload',
+      'rename_upload',
+      'delete_uploads',
       'get_carousel_photo',
       'preview_frame',
       'create_frame',

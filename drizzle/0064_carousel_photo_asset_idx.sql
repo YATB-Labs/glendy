@@ -1,0 +1,1 @@
+CREATE INDEX `carousel_photo_asset_idx` ON `carousel_photo` (`asset_id`);

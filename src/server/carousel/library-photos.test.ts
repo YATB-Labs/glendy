@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
 const { usePhotoForCarousel, listCarouselPhotos } = await import('./library-photos')
-const { applyCarouselOps } = await import('./carousels')
+const { applyCarouselOps, createScratchCarousel } = await import('./carousels')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -94,5 +94,41 @@ describe('listCarouselPhotos', () => {
     expect(listed.photos.sort((a, b) => a.photoId.localeCompare(b.photoId))).toEqual(
       [{ photoId: 'ph_frame0001', timeMs: 4200, name: null }, { photoId: picked.photoId, timeMs: null, name: 'receipt-close-up' }].sort((a, b) => a.photoId.localeCompare(b.photoId)),
     )
+  })
+})
+
+describe('createScratchCarousel with uploadIds', () => {
+  const count = (table: string) => (rows(`SELECT count(*) AS n FROM ${table}`)[0] as { n: number }).n
+  const slidesOf = (carouselId: string) =>
+    (JSON.parse((rows(`SELECT doc FROM carousel WHERE id = '${carouselId}'`)[0] as { doc: string }).doc) as { slides: { layers: Record<string, unknown>[] }[] }).slides
+
+  beforeEach(() => {
+    harness.current.sqlite.exec(`INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key, width, height)
+      VALUES ('as_second0001', 'b1', 'u1', 'photo', 'upload', 'ready', 'two.png', 'image/png', 3, 'brands/b1/library/as_second0001', 600, 800)`)
+    bucket.set('brands/b1/library/as_second0001', { bytes: new Uint8Array([4, 5, 6]), contentType: 'image/png' })
+  })
+
+  it('starts with one full-bleed photo slide per upload in order, and a retry makes nothing twice', async () => {
+    const requestId = crypto.randomUUID()
+    const input = { requestId, uploadIds: ['as_second0001', 'as_receipt01'] }
+    const made = await createScratchCarousel(dana, input)
+    expect(made).toMatchObject({ ok: true, carousel: { id: requestId, revision: 2 } })
+    const photoOf = (assetId: string) => (rows(`SELECT id FROM carousel_photo WHERE asset_id = '${assetId}'`)[0] as { id: string }).id
+    expect(slidesOf(requestId).map((slide) => slide.layers)).toEqual([
+      [expect.objectContaining({ type: 'photo', photoId: photoOf('as_second0001'), x: 0, y: 0, w: 1, h: 1.25 })],
+      [expect.objectContaining({ type: 'photo', photoId: photoOf('as_receipt01'), x: 0, y: 0, w: 1, h: 1.25 })],
+    ])
+    expect(await createScratchCarousel(dana, input)).toEqual(made)
+    expect(slidesOf(requestId)).toHaveLength(2)
+    expect(count('carousel_photo')).toBe(2)
+    expect(rows(`SELECT revision FROM carousel_revision WHERE carousel_id = '${requestId}'`)).toHaveLength(2)
+  })
+
+  it('refuses an upload that is missing, not ready, or another brand’s before it writes anything', async () => {
+    const before = [count('carousel'), count('video_conversion'), count('carousel_photo')]
+    for (const bad of ['as_nope', 'as_pending01', 'as_evesown01']) {
+      expect(await createScratchCarousel(dana, { requestId: crypto.randomUUID(), uploadIds: ['as_receipt01', bad] })).toEqual({ ok: false, error: 'upload_not_found' })
+    }
+    expect([count('carousel'), count('video_conversion'), count('carousel_photo')]).toEqual(before)
   })
 })

@@ -1,0 +1,168 @@
+// One upload in the sidebar beside the Uploads grid: its picture and facts, which carousels use it, and what to do with
+// it. It docks on the right on wide screens and rises from the bottom on phones; the grid stays usable beside it. The
+// page keys it by upload, so opening another starts fresh.
+import { Link } from '@tanstack/react-router'
+import { useEffect, useId, useState } from 'react'
+import { ago } from '#/components/carousel'
+import { Button, buttonClass, FormError } from '#/components/ui'
+import { useAssetActions } from '#/components/uploads'
+import type { BrandAssetDetail, BrandAssetView } from '#/server/library/assets'
+import { getBrandAssetFn } from '#/server/library/functions'
+
+const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
+
+export function UploadDetail({
+  asset,
+  selectedAs,
+  full,
+  onToggle,
+  onRenamed,
+  onDeleted,
+  onClose,
+}: {
+  asset: BrandAssetView
+  /** Its place in the tray, or 0 when it isn't there. */
+  selectedAs: number
+  /** The tray can take no more. */
+  full: boolean
+  onToggle: () => void
+  onRenamed: (name: string) => void
+  onDeleted: () => void
+  onClose: () => void
+}) {
+  const titleId = useId()
+  // Undefined while loading, null when it couldn't load.
+  const [detail, setDetail] = useState<BrandAssetDetail | null | undefined>(undefined)
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const actions = useAssetActions(asset, { onRenamed, onDeleted })
+
+  useEffect(() => {
+    let live = true
+    void getBrandAssetFn({ data: { brandId: asset.brandId, assetId: asset.id } })
+      .then((r) => live && setDetail(r.ok ? r.asset : null))
+      .catch(() => live && setDetail(null))
+    return () => {
+      live = false
+    }
+  }, [asset.brandId, asset.id])
+
+  // Escape closes the sidebar, unless it is undoing an edit to the name or a modal on top takes it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && onClose()
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  async function remove() {
+    setDeleting(true)
+    if (!(await actions.remove())) setDeleting(false)
+  }
+
+  const description = detail?.description ?? asset.description
+  const tags = detail?.tags ?? asset.tags
+  return (
+    <aside
+      aria-labelledby={titleId}
+      className="fixed inset-x-0 bottom-0 z-30 max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl ring-1 ring-black/5 lg:sticky lg:top-6 lg:z-auto lg:max-h-[calc(100dvh-3rem)] lg:w-80 lg:flex-none lg:self-start lg:rounded-3xl lg:shadow-none xl:w-96"
+    >
+      <h2 id={titleId} className="sr-only">
+        {asset.name}
+      </h2>
+      <div className="flex items-start gap-2">
+        <input
+          key={asset.name}
+          defaultValue={asset.name}
+          aria-label="Name"
+          maxLength={120}
+          onBlur={(e) => void actions.rename(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key !== 'Escape') return
+            // The first Escape undoes the edit; the next closes the sidebar.
+            e.preventDefault()
+            e.currentTarget.value = asset.name
+            e.currentTarget.blur()
+          }}
+          className="-ml-2 min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-lg font-semibold tracking-tight hover:bg-zinc-50 focus:bg-white focus:outline-2 focus:outline-brand-500"
+        />
+        <button type="button" aria-label="Close" onClick={onClose} className="size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
+          ×
+        </button>
+      </div>
+      <img src={asset.url} alt="" className="mt-3 max-h-[40dvh] w-full rounded-2xl bg-zinc-100 object-contain" />
+      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-zinc-600">Size</dt>
+        <dd>{size(asset.sizeBytes)}</dd>
+        {asset.width && asset.height && (
+          <>
+            <dt className="text-zinc-600">Dimensions</dt>
+            <dd>
+              {asset.width} × {asset.height}
+            </dd>
+          </>
+        )}
+        <dt className="text-zinc-600">Type</dt>
+        <dd>{asset.contentType.replace('image/', '').toUpperCase()}</dd>
+        <dt className="text-zinc-600">Uploaded</dt>
+        <dd>{ago(new Date(asset.createdAt))}</dd>
+      </dl>
+      {description && <p className="mt-4 text-sm text-zinc-700">{description}</p>}
+      {tags && tags.length > 0 && (
+        <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <li key={tag} className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700">
+              {tag}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="mt-5 text-sm font-semibold text-zinc-700">Used in</h3>
+      {!detail ? (
+        <p className="mt-1 text-sm text-zinc-500">{detail === null ? 'We couldn’t check. Close this and open it again.' : 'Checking…'}</p>
+      ) : detail.carousels.length === 0 ? (
+        <p className="mt-1 text-sm text-zinc-600">No carousel yet.</p>
+      ) : (
+        <ul className="mt-1 space-y-0.5">
+          {detail.carousels.map((c) => (
+            <li key={c.id}>
+              <Link
+                to="/carousels/$conversionId/$carouselId"
+                params={{ conversionId: c.conversionId, carouselId: c.id }}
+                className="block truncate rounded-lg py-1 text-sm text-brand-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
+              >
+                {c.title || 'Untitled carousel'}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-6 flex flex-col gap-2">
+        <Button type="button" onClick={onToggle} disabled={full && selectedAs === 0} variant={selectedAs ? 'secondary' : 'primary'}>
+          {selectedAs ? `Remove from tray (${selectedAs})` : 'Add to tray'}
+        </Button>
+        <a href={asset.url} download={asset.fileName} className={buttonClass('secondary')}>
+          Download
+        </a>
+        {confirming ? (
+          <div role="alertdialog" aria-label={`Delete ${asset.name}`} className="rounded-2xl bg-red-50 p-3">
+            <p className="text-sm text-red-800">It’s gone for good, from your uploads and from search. Carousels that already use it keep their copy.</p>
+            <div className="mt-3 flex gap-2">
+              <Button type="button" variant="danger" size="sm" onClick={() => void remove()} disabled={deleting}>
+                {deleting ? 'Deleting…' : 'Delete for good'}
+              </Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setConfirming(false)} disabled={deleting}>
+                Keep it
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button type="button" variant="dangerSoft" onClick={() => setConfirming(true)}>
+            Delete…
+          </Button>
+        )}
+        <FormError message={actions.error} />
+      </div>
+    </aside>
+  )
+}

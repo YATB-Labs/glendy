@@ -167,12 +167,16 @@ describe('MCP get_upload', () => {
         kind: 'photo',
         name: 'Product Hero',
         fileName: 'orig.png',
+        contentType: 'image/png',
+        sizeBytes: 100,
+        createdAt: expect.any(Date),
         width: 2000,
         height: 1500,
         description: 'Bright studio bottle shot',
         tags: ['product', 'studio'],
         colors: null,
         visibleText: null,
+        carousels: [],
       },
     })
     expect(res.content).toHaveLength(2)
