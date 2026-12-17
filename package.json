@@ -33,6 +33,7 @@
     "verify:mcp-images": "node scripts/verify-mcp-images.ts",
     "verify:mcp-frames": "node scripts/verify-mcp-frames.ts",
     "verify:mcp-caption": "node scripts/verify-mcp-caption.ts",
+    "verify:mcp-local-uploads": "node scripts/verify-mcp-local-uploads.ts",
     "verify:billing": "node scripts/verify-billing.ts",
     "record:carousel": "node scripts/record-carousel.ts",
     "record:replies": "node scripts/record-replies.ts",

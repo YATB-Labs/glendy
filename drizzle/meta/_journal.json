@@ -449,6 +449,13 @@
       "when": 1797460478246,
       "tag": "0063_brand_kit",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1797519597653,
+      "tag": "0064_media_upload",
+      "breakpoints": true
     }
   ]
 }

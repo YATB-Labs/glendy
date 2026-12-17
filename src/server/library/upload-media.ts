@@ -168,7 +168,7 @@ function decodeBase64Image(
   return { ok: true, bytes, declaredMime }
 }
 
-async function readStreamBounded(
+export async function readStreamBounded(
   response: Response,
   maxBytes: number,
 ): Promise<{ ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; error: 'too_large' | 'empty_file' }> {

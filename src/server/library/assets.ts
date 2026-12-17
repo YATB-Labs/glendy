@@ -93,6 +93,8 @@ export const uploadBrandAssetInput = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
+  /** The asset id to use, when the caller fixed it ahead of time (finalize_media_upload). */
+  id: z.string().min(1).optional(),
 })
 
 /**
@@ -111,7 +113,7 @@ export async function uploadBrandAsset(
   const detected = input.width === undefined && input.height === undefined ? imageSize(input.bytes, contentType) : null
   const width = input.width ?? detected?.width
   const height = input.height ?? detected?.height
-  const id = newId('as')
+  const id = input.id ?? newId('as')
   const r2Key = libraryKey(input.brandId, id)
   await env.MEDIA.put(r2Key, input.bytes, { httpMetadata: { contentType } })
   try {
