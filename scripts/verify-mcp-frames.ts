@@ -80,6 +80,6 @@ try {
   expect((await call('set_carousel_slide', { carouselId, action: 'duplicate', frameId: 'sl_missing' })).error === 'not_found', 'duplicate of an unknown frame is not_found')
   console.log('ALL PASS')
 } finally {
-  if (server.pid) try { process.kill(-server.pid, 'SIGTERM') } catch {}
+  if (server.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
   if (createdDevVars) rmSync('.dev.vars', { force: true })
 }
