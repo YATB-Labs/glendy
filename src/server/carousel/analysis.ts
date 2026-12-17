@@ -68,13 +68,15 @@ export async function saveSheet(row: { assetId: string; sheet: number; r2Key: st
 // references are skipped and one style's total stays near 15 MB; resize them when styles with large screenshots need it.
 const MAX_REFERENCE_BYTES = 3.5 * 1024 * 1024
 const MAX_REFERENCES_TOTAL = 15 * 1024 * 1024
+// shortcut: the draft sends every reference in one request, with no pages, so it reads the first 20 (the most one upload adds).
+const MAX_DRAFT_REFERENCES = 20
 const SUPPORTED_MODEL_IMAGES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
 
-/** The style's reference images that get_style shows, in order, leaving out what is gone from R2, too big for one image, or past the total. */
+/** The style's reference images that the draft's get_style shows, in order: the first 20, leaving out what is gone from R2, too big for one image, or past the total. */
 export async function styleReferences(style: StyleSnapshot): Promise<StyleSnapshot['references']> {
   const kept: StyleSnapshot['references'] = []
   let total = 0
-  for (const reference of style.references) {
+  for (const reference of style.references.slice(0, MAX_DRAFT_REFERENCES)) {
     // A deleted style takes its R2 prefix with it.
     const object = await env.MEDIA.head(reference.key)
     if (!object || object.size > MAX_REFERENCE_BYTES || total + object.size > MAX_REFERENCES_TOTAL) continue

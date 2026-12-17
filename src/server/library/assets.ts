@@ -52,11 +52,14 @@ const view = ({ hasSmallCopy, ...row }: Row): BrandAssetView => ({
   thumbnailUrl: brandAssetUrl(row.brandId, row.id, Boolean(hasSmallCopy)),
 })
 
+/** The most assets one page of listBrandAssets reads. */
+export const MAX_ASSET_PAGE = 100
+
 export const listBrandAssetsInput = z.object({
   brandId: z.string().min(1),
   kind: z.enum(BRAND_ASSET_KINDS).optional(),
   cursor: cursor.optional(),
-  limit: z.number().int().min(1).max(100).default(50),
+  limit: z.number().int().min(1).max(MAX_ASSET_PAGE).default(50),
 })
 
 /** The brand's ready assets, newest first, a page at a time. `next` is the cursor for the page after. */
@@ -146,11 +149,13 @@ export async function uploadBrandAsset(
 // shortcut: a fixed cut-off for bge-m3 cosine scores. A related query scored 0.57 and an unrelated one 0.33 on a real
 // screenshot; tune it on real libraries, or rerank instead.
 const MIN_SCORE = 0.45
+/** The most matches one search returns. A vector query has no next page. */
+export const MAX_ASSET_MATCHES = 50
 
 export const searchBrandAssetsInput = z.object({
   brandId: z.string().min(1),
   query: z.string().trim().min(1).max(200),
-  limit: z.number().int().min(1).max(50).default(30),
+  limit: z.number().int().min(1).max(MAX_ASSET_MATCHES).default(30),
 })
 
 /**

@@ -22,7 +22,8 @@ const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await im
 const { CAROUSEL_TOOL_META, executeMcpTool, LIFECYCLE_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
 const { CHAT_TOOLS, FILLED } = await import('#/server/carousel/ask-agent')
-const { TOOLS: CAROUSEL_TOOLS } = await import('#/server/carousel/tools')
+const { TOOLS: CAROUSEL_TOOLS, toolInputSchema } = await import('#/server/carousel/tools')
+const { PageArgs } = await import('#/server/paging')
 const { createStyle } = await import('#/server/styles/styles')
 
 async function issueGrant(userId: string) {
@@ -184,6 +185,16 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(found.isError).toBe(false)
     expect(found.structuredContent.uploads).toContainEqual({ uploadId, name: 'Hero shot' })
 
+    // A portion with limit, then the rest from nextCursor.
+    const second = (await call('upload_media', { dataBase64: pngBase64, fileName: 'b.png', name: 'Second shot' })).structuredContent.uploadId as string
+    const first = await call('find_uploads', { carouselId, query: null, limit: 1 })
+    expect(first.structuredContent).toMatchObject({ ok: true, uploads: [expect.anything()], nextCursor: expect.any(String) })
+    const rest = await call('find_uploads', { carouselId, query: null, cursor: first.structuredContent.nextCursor })
+    expect(rest.structuredContent).toMatchObject({ ok: true, uploads: [expect.anything()], nextCursor: null })
+    const paged = [first, rest].flatMap((r) => (r.structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId))
+    expect(paged.sort()).toEqual([uploadId, second].sort())
+    expect((await call('find_uploads', { carouselId, query: null, cursor: 'nope' })).structuredContent).toEqual({ ok: false, error: 'bad_cursor' })
+
     const frame = await call('create_frame', {
       carouselId,
       layers: [{ type: 'photo', x: 0, y: 0, w: 1, h: 1, opacity: 1, photoId: uploadId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }],
@@ -210,8 +221,8 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(chatNames.filter((name) => !mcpNames.includes(name))).toEqual(['ask_questions'])
     expect(mcpNames).not.toContain('ask_questions')
 
-    // Both surfaces share the exact same board tool registry (CHAT_TOOLS adds only styles + ask_questions).
-    expect(chatNames.filter((name) => name !== 'ask_questions' && name !== 'list_styles' && name !== 'get_style')).toEqual(registryNames)
+    // Both surfaces share the exact same board tool registry (CHAT_TOOLS adds only list_styles + ask_questions).
+    expect(chatNames.filter((name) => name !== 'ask_questions' && name !== 'list_styles')).toEqual(registryNames)
     expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
 
@@ -242,6 +253,15 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
       expect({ name, description: chat?.description, inputSchema: chat?.inputSchema }).toEqual({ name, description: mcp?.description, inputSchema: less(mcp?.inputSchema ?? {}) })
     }
     expect((CHAT_TOOLS.find((t) => t.name === 'create_frame')?.inputSchema as { required: string[] }).required).not.toContain('layers')
+
+    // The paged tools take the one paging contract, limit and cursor, on both surfaces.
+    const paging = toolInputSchema(PageArgs).properties
+    for (const tools of [listMcpTools(), CHAT_TOOLS]) {
+      for (const name of ['get_style', 'find_uploads', 'list_posts']) {
+        const { properties } = tools.find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown> }
+        expect({ name, limit: properties.limit, cursor: properties.cursor }).toEqual({ name, ...(paging as object) })
+      }
+    }
 
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')

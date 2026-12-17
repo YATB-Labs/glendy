@@ -56,6 +56,7 @@ describe('the tool registry', () => {
       'get_carousel',
       'get_brand_kit',
       'update_brand_kit',
+      'get_style',
       'read_transcript',
       'find_uploads',
       'get_upload',

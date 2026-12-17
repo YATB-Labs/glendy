@@ -1,4 +1,4 @@
-// End-to-end verification for MCP image content tools (get_upload, get_style, get_style_image, get_carousel_photo).
+// End-to-end verification for MCP image content tools (get_upload, get_style with limit and cursor, get_style_image, get_carousel_photo).
 // Runs against a fresh local Cloudflare Worker (`vite dev`) with real local D1, R2, and IMAGES binding.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -170,17 +170,28 @@ try {
   if ('data' in (uploadRes.result.structuredContent as Record<string, unknown>)) throw new Error('structuredContent leaked base64')
   assertJpegBlock((uploadRes.result.content as unknown[])[1], 'get_upload.jpg', 'get_upload(mcp_as1)')
 
-  // 2. get_style (inline uploaded + starter + made + inspiration = 4 images)
+  // 2. get_style: every reference (uploaded + starter + made + inspiration = 4 images) with limit omitted
   const styleRes = await rpc(tok1, 'tools/call', { name: 'get_style', arguments: { styleId: 'mcp_st1' } })
   const styleContent = styleRes.result.content as unknown[]
-  const styleStruct = styleRes.result.structuredContent as { imagesIncluded?: number; imagesOmitted?: number }
-  if (styleRes.result.isError || styleStruct.imagesIncluded !== 4 || styleStruct.imagesOmitted !== 0 || styleContent.length !== 5) {
+  const styleStruct = styleRes.result.structuredContent as { references?: { kind: string; shown: boolean }[]; referenceCount?: number; nextCursor?: string | null }
+  const kinds = styleStruct.references?.map((r) => `${r.kind}:${r.shown}`).join(',')
+  if (styleRes.result.isError || styleStruct.referenceCount !== 4 || styleStruct.nextCursor !== null || kinds !== 'image:true,image:true,made:true,inspiration:true' || styleContent.length !== 5) {
     throw new Error(`get_style mismatch: ${JSON.stringify(styleStruct)}, blocks=${styleContent.length}`)
   }
   assertJpegBlock(styleContent[1], 'get_style-0-uploaded.jpg', 'get_style[0] uploaded')
   assertJpegBlock(styleContent[2], 'get_style-1-starter.jpg', 'get_style[1] starter')
   assertJpegBlock(styleContent[3], 'get_style-2-made.jpg', 'get_style[2] made')
   assertJpegBlock(styleContent[4], 'get_style-3-inspiration.jpg', 'get_style[3] inspiration')
+
+  // get_style with limit: a portion, then the rest from nextCursor
+  const head = await rpc(tok1, 'tools/call', { name: 'get_style', arguments: { styleId: 'mcp_st1', limit: 1 } })
+  const headStruct = head.result.structuredContent as { nextCursor?: string | null }
+  if (head.result.isError || (head.result.content as unknown[]).length !== 2 || headStruct.nextCursor !== '1') throw new Error(`get_style limit 1 mismatch: ${JSON.stringify(headStruct)}`)
+  pass('get_style limit 1 returns 1 image and nextCursor "1"')
+  const tail = await rpc(tok1, 'tools/call', { name: 'get_style', arguments: { styleId: 'mcp_st1', cursor: '1' } })
+  const tailStruct = tail.result.structuredContent as { nextCursor?: string | null }
+  if (tail.result.isError || (tail.result.content as unknown[]).length !== 4 || tailStruct.nextCursor !== null) throw new Error(`get_style cursor 1 mismatch: ${JSON.stringify(tailStruct)}`)
+  pass('get_style cursor "1" returns the other 3 images and nextCursor null')
 
   // 3. get_style_image across all 3 reference kinds
   for (const [label, file, reference] of [

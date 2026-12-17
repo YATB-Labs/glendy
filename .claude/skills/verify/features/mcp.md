@@ -7,9 +7,10 @@ paths:
   - 'src/server/carousel/tools.ts'
   - 'src/server/carousel/ask-agent.ts'
   - 'src/server/publish/tools.ts'
+  - 'src/server/paging.ts'
   - 'scripts/verify-mcp-schedule.ts'
 run:
-  - npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
+  - npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
 ---
 
 # MCP Server
@@ -18,7 +19,7 @@ Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, weekly
 
 ## Sub-features
 
-- `src/server/mcp/tools.ts`: composes `MCP_TOOLS` from `LIFECYCLE_TOOLS` (brands, carousels, styles, conversions, generation, exports) and the shared board registry `TOOLS` from `src/server/carousel/tools.ts`, which also holds the image reads `preview_frame`, `get_upload` and `get_carousel_photo`. A tool returns `withImages(result, images)` there; `executeMcpTool` turns the images into MCP `image` blocks, and the board chat (`runChatCall` in `src/server/carousel/takes.ts`) stores them in R2 under `askImageKey` and replays them on the next turn like `get_style`'s references. `CAROUSEL_TOOL_META` assigns cost (`free` vs `model`) and MCP annotations to every board tool.
+- `src/server/mcp/tools.ts`: composes `MCP_TOOLS` from `LIFECYCLE_TOOLS` (brands, carousels, styles, conversions, generation, exports) and the shared board registry `TOOLS` from `src/server/carousel/tools.ts`, which also holds the image reads `get_style`, `preview_frame`, `get_upload` and `get_carousel_photo`. List tools page with the shared `PageArgs` in `src/server/paging.ts` (`limit` omitted for everything, `cursor`, `nextCursor` out): `get_style`, `find_uploads` and `list_posts`. A tool returns `withImages(result, images)` there; `executeMcpTool` turns the images into MCP `image` blocks, and the board chat (`runChatCall` in `src/server/carousel/takes.ts`) stores them in R2 under `askImageKey` and replays them on the next turn. `CAROUSEL_TOOL_META` assigns cost (`free` vs `model`) and MCP annotations to every board tool.
 - `src/server/carousel/preview.ts`: `preview_frame` tool rendering one saved board frame (`frameId`) or 1-based Final Carousel slide (`slide`) through the export render route (`frameRenderUrl` / `renderFrame` in `src/server/carousel/render.ts`) and `screenshotPages` at half scale (`scale: 0.5`, JPEG quality 80 → `540×675` for 4:5, `540×540` for 1:1, `540×960` for 9:16), returned as inline MCP `image` content via `withContent` / `imageContent`. Enforces ownership via `ownedDraft`, rejects `bd_board000` (`not_found`) and empty slots (`empty_slot`), and creates no export jobs or R2 artifacts.
 - `src/server/library/upload-media.ts`: `upload_media` tool accepting inline `dataBase64` (up to 4 MiB decoded) or a public HTTPS `sourceUrl` (up to 10 MiB, SSRF-guarded with manual redirects), sniffing raster image magic bytes (JPEG, PNG, WebP, GIF, AVIF), enforcing brand ownership via `ownedBrand`, and delegating directly to `uploadBrandAsset`. Returns `uploadId` (`as_...`) usable immediately in `create_frame` and `update_frame`.
 - `src/server/mcp/protocol.ts`: JSON-RPC 2.0 handler (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) with structured content and `withContent` / `imageContent` image blocks.
