@@ -160,6 +160,28 @@ describe('the gateway token', () => {
   })
 })
 
+describe('the gateway URL', () => {
+  it('is the real gateway of the account and gateway id when no base URL is set, and the base URL when one is', async () => {
+    const real = globalThis.fetch
+    const urls: string[] = []
+    globalThis.fetch = async (input) => {
+      urls.push(String(input instanceof Request ? input.url : input))
+      return new Response('{}', { status: 400 })
+    }
+    Object.assign(env, { AI_GATEWAY_BASE_URL: '', AI_GATEWAY_TOKEN: 'gateway-token', AI_GATEWAY_ACCOUNT_ID: 'acct1' })
+    try {
+      await expect(askDraftModel(request([opening]))).rejects.toMatchObject({ code: 'script_failed' })
+      expect(urls[0]).toMatch(/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/acct1\/glendy\/anthropic\//)
+      Object.assign(env, { AI_GATEWAY_BASE_URL: 'http://gateway.test/' })
+      await expect(askDraftModel(request([opening]))).rejects.toMatchObject({ code: 'script_failed' })
+      expect(urls.at(-1)).toMatch(/^http:\/\/gateway\.test\/anthropic\//)
+    } finally {
+      globalThis.fetch = real
+      Object.assign(env, { AI_GATEWAY_BASE_URL: fake, AI_GATEWAY_TOKEN: '' })
+    }
+  })
+})
+
 describe('removeCaptions', () => {
   it('sends the one fixed instruction with the photo and returns a JPEG', async () => {
     const edited = await removeCaptions(jpeg)
@@ -186,10 +208,10 @@ describe('removeCaptions', () => {
 })
 
 describe('the gateway', () => {
-  it('refuses to call a model with neither the fake server nor a gateway token, so dev never reaches a real provider', async () => {
+  it('refuses to call a model with neither the fake server nor a gateway token', async () => {
     Object.assign(env, { AI_GATEWAY_BASE_URL: '', AI_GATEWAY_TOKEN: '' })
     try {
-      const detail = expect.stringContaining('set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production')
+      const detail = expect.stringContaining('set AI_GATEWAY_TOKEN (npm run env:pull), or point AI_GATEWAY_BASE_URL at the fake AI server')
       await expect(askDraftModel(request([opening]))).rejects.toMatchObject({ code: 'script_failed', detail })
       await expect(removeCaptions(jpeg)).rejects.toMatchObject({ code: 'edit_failed', detail })
       expect(await recorded()).toEqual([])

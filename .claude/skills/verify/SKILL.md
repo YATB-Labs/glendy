@@ -42,7 +42,7 @@ Run from the checkout under test.
 
 Saved-environment secrets are `INFISICAL_GLENDY_DEV_TOKEN` (read-only, `dev:/`) and `CLOUDFLARE_API_TOKEN` (remote Workers AI and Vectorize). To drive the export alone, run `node /path/to/glendy/scripts/cloud-dev-vars.ts` from a private temporary directory with the token set. Check the generated file's permissions and key names without printing values, then delete the file.
 
-Wait until `curl -fsS http://localhost:3000/` succeeds before driving the UI. `verify:flow` writes a fake `.dev.vars` from `.dev.vars.example` for the run (restored on exit) and starts its own server on `BETTER_AUTH_URL` with `GLENDY_LOCAL_BINDINGS=1`. Stop `run-glendy` first if port 3000 is taken. A feature subset is `npm run verify:flow -- --features login-guards,auth-onboarding`. Carousels that need real Whisper still need `CLOUDFLARE_API_TOKEN`; the default `verify:flow` path does not call paid APIs.
+Wait until `curl -fsS http://localhost:3000/` succeeds before driving the UI. `verify:flow` writes a fake `.dev.vars` from `.dev.vars.example` for the run, with `AI_GATEWAY_BASE_URL` set to the fake AI server (restored on exit; plain dev uses the real gateway) and starts its own server on `BETTER_AUTH_URL` with `GLENDY_LOCAL_BINDINGS=1`. Stop `run-glendy` first if port 3000 is taken. A feature subset is `npm run verify:flow -- --features login-guards,auth-onboarding`. Carousels that need real Whisper still need `CLOUDFLARE_API_TOKEN`; the default `verify:flow` path does not call paid APIs.
 
 ## Doctor
 

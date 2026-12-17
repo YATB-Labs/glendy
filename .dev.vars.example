@@ -65,11 +65,10 @@ STRIPE_WEBHOOK_SECRET=
 APIFY_API_TOKEN=fake-apify-token
 APIFY_API_ORIGIN=http://localhost:3103
 
-# Every model call (the carousel draft, Remove captions) goes through Cloudflare AI Gateway. Locally the base URL
-# points at the fake AI server (npm run fake:ai, started by verify:flow), so dev and verify never spend money.
-# In production, AI_GATEWAY_BASE_URL is unset and the secret AI_GATEWAY_TOKEN authenticates to the gateway. Glendy
-# refuses a model call when both are empty. Locally the token stays empty.
-AI_GATEWAY_BASE_URL=http://localhost:3104
+# Every model call (the carousel draft, Remove captions) goes through Cloudflare AI Gateway. Locally it is the real
+# gateway, authenticated by AI_GATEWAY_TOKEN (`npm run env:pull` fills it). Model calls spend money. To use the fake AI
+# server instead (npm run fake:ai, which verify:flow starts), set AI_GATEWAY_BASE_URL=http://localhost:3104.
+AI_GATEWAY_BASE_URL=
 AI_GATEWAY_TOKEN=
 
 # Workflows check a scrape, a post's processing and a platform's publish every 10 seconds. The fakes answer at once,

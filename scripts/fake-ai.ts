@@ -112,6 +112,25 @@ function fakeAskTurn(messages: Message[], isBoard = false): { say: string | null
     const listed = JSON.parse(toolResults(messages)[0]?.split('\n')[1] ?? '[]') as { title: string }[]
     return { say: `you have ${new Intl.ListFormat('en').format(listed.map((s) => s.title))}.`, calls: [] }
   }
+  // The board chat's scheduling tools: "schedule ..." lists the accounts and schedules to the first, 40 days out;
+  // "cancel the scheduled post" lists the posts and cancels the newest.
+  if (isBoard && /\bschedule\b/i.test(ask)) {
+    if (turn === 1) return { say: null, calls: [{ name: 'list_post_targets', input: {} }] }
+    if (turn === 2) {
+      const [target] = (JSON.parse(toolResults(messages)[0] ?? '{}') as { targets?: { accountId: string }[] }).targets ?? []
+      const at = new Date(Date.now() + 40 * 86_400_000).toISOString()
+      return { say: null, calls: [{ name: 'schedule_post', input: { scheduledAt: at, caption: 'Three tips for better salt', targets: [{ accountId: target?.accountId ?? 'none' }] } }] }
+    }
+    return { say: 'Scheduled it for 40 days from now.', calls: [] }
+  }
+  if (isBoard && /\bcancel\b/i.test(ask)) {
+    if (turn === 1) return { say: null, calls: [{ name: 'list_posts', input: {} }] }
+    if (turn === 2) {
+      const [post] = (JSON.parse(toolResults(messages)[0] ?? '{}') as { posts?: { id: string }[] }).posts ?? []
+      return { say: null, calls: [{ name: 'cancel_scheduled_post', input: { postId: post?.id ?? 'none' } }] }
+    }
+    return { say: 'Canceled the scheduled post.', calls: [] }
+  }
   if (isBoard) {
     if (turn > 1) return { say: 'Added a new slide to the board — drag it into the Final Carousel whenever you like it.', calls: [] }
     const label = ask.replace(/^(create|make|add)\s+(a\s+)?(new\s+)?(slide|frame)\s*(about|for|with)?\s*/i, '').trim() || 'New slide idea'

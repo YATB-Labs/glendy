@@ -10,15 +10,21 @@ import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { getBrandKit, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
-import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
+import { LONGEST_CAPTION } from '#/lib/publish-rules'
+import { carouselPhoto, carouselRevision, PLATFORMS, videoTranscript } from '#/server/db/schema'
+import type { ModelImage } from '#/server/images'
+import { getUploadImage, getUploadImageInput, listBrandAssets, searchBrandAssets } from '#/server/library/assets'
+import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
+import { PUBLISH_TOOLS } from '#/server/publish/tools'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
+import { draftCaption } from './caption'
 import { applyCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, listCarouselRevisions, listCarouselRevisionsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
-import { sourceVideo } from './photos'
+import { getCarouselPhotoImage, getCarouselPhotoInput, sourceVideo } from './photos'
+import { previewFrame, previewFrameInput } from './preview'
 import { textOf } from './take-agent'
 
 type Carousel = { id: string; conversionId: string; brandId: string }
@@ -138,7 +144,25 @@ export type ToolContext = { askId?: string; text?: string }
 /** A tool with its zod input: Glendy's chat and the MCP server call `run` with the actor. */
 export type CarouselTool = { name: string; description: string; input: z.ZodObject; run: (actor: Actor, input: never, ctx: ToolContext) => Promise<unknown> }
 
+/**
+ * A tool's input schema as every agent reads it, over MCP and in the board chat: the input shape, so a field with a
+ * default is optional. `hidden` drops the fields a surface fills in itself.
+ */
+export function toolInputSchema(input: z.ZodObject, hidden: ReadonlySet<string> = new Set()): Record<string, unknown> {
+  const { $schema: _s, ...schema } = z.toJSONSchema(input, { io: 'input', target: 'draft-2020-12' }) as { $schema?: string; properties?: Record<string, unknown>; required?: string[] }
+  if (!hidden.size) return schema
+  const shown = (key: string) => !hidden.has(key)
+  return { ...schema, properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => shown(key))), required: (schema.required ?? []).filter(shown) }
+}
+
 const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
+
+const IMAGES = Symbol('glendy.tool.images')
+
+/** A tool result that also shows the model images. Each surface turns the images into its own parts: MCP into `image` content blocks, the board chat into stored images the next turn replays. */
+export type ImageResult = { readonly [IMAGES]: true; readonly result: Record<string, unknown>; readonly images: readonly ModelImage[] }
+export const withImages = (result: Record<string, unknown>, images: readonly ModelImage[]): ImageResult => ({ [IMAGES]: true, result, images })
+export const isImageResult = (value: unknown): value is ImageResult => typeof value === 'object' && value !== null && IMAGES in value
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
 const BrandKitTarget = z.object({ carouselId: carouselId.optional().describe("A carousel; its brand's kit. Give this or brandId, not both."), brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both.') })
@@ -266,6 +290,35 @@ export const TOOLS: CarouselTool[] = [
       if (!row) return { ok: false, error: 'not_found' }
       const found = query?.trim() ? await searchBrandAssets(actor, { brandId: row.brandId, query, limit: 20 }) : await listBrandAssets(actor, { brandId: row.brandId, kind: 'photo', limit: 20 })
       return found.ok ? { ok: true, uploads: found.assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name })) } : found
+    },
+  ),
+  tool(
+    'get_upload',
+    "Reads a brand library upload's metadata and returns the resized image so you can inspect it visually.",
+    getUploadImageInput,
+    async (actor, input) => {
+      const result = await getUploadImage(actor, input)
+      return result.ok ? withImages({ ok: true, upload: result.upload }, [result.image]) : result
+    },
+  ),
+  tool(
+    'get_carousel_photo',
+    'Fetches a carousel or conversion photo (video frame, edit, or imported upload) by photoId and returns the resized image.',
+    getCarouselPhotoInput,
+    async (actor, input) => {
+      const result = await getCarouselPhotoImage(actor, input)
+      return result.ok ? withImages({ ok: true, photo: result.photo }, [result.image]) : result
+    },
+  ),
+  tool(
+    'preview_frame',
+    'Renders one board frame or Final Carousel slide through the export renderer at half size and returns it as an image. Provide either frameId or 1-based slide, not both.',
+    previewFrameInput,
+    async (actor, input) => {
+      const result = await previewFrame(actor, input)
+      if (!result.ok) return result
+      const { data, mimeType, ...meta } = result
+      return withImages({ ...meta, mimeType }, [{ bytes: data, mimeType }])
     },
   ),
   tool(
@@ -436,6 +489,43 @@ export const TOOLS: CarouselTool[] = [
     listCarouselRevisionsInput,
     (actor, input) => listCarouselRevisions(actor, input),
   ),
+  tool(
+    'upload_media',
+    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
+    uploadMediaInput.extend({ carouselId: carouselId.optional().describe("A carousel; upload into its brand. Give this or brandId, not both.") }),
+    async (actor, { carouselId: id, ...input }) => {
+      if (id === undefined) return uploadMedia(actor, input)
+      if (input.brandId !== undefined) return { ok: false, error: 'invalid_input' }
+      const row = await owned(actor, id)
+      return row ? uploadMedia(actor, { ...input, brandId: row.brandId }) : { ok: false, error: 'not_found' }
+    },
+  ),
+  tool(
+    'draft_caption',
+    "Drafts a post caption for the carousel from its slides, its video's transcript and its brand style, and returns it as text. It costs a model call. schedule_post takes the caption.",
+    z.object({
+      carouselId,
+      batchId,
+      slides: z.array(z.number().int().min(1)).min(1).max(35).optional().describe('Slide numbers as get_carousel shows them. Omit for every slide.'),
+      platform: z.enum(PLATFORMS).optional().describe('The platform the caption is for. Omit for a caption that suits any.'),
+      maxLength: z.number().int().min(1).max(LONGEST_CAPTION).optional().describe('The most characters the caption may have. Default 2200.'),
+    }),
+    async (actor, { carouselId: id, batchId: batch, slides, platform, maxLength }) => {
+      let ordinals: number[] | undefined
+      if (slides) {
+        const row = await owned(actor, id)
+        if (!row) return { ok: false, error: 'not_found' }
+        if (!row.doc) return { ok: false, error: 'not_draft' }
+        const { doc } = row
+        const slots = finalSlots(doc)
+        // The number get_carousel gives each slide (agentView).
+        ordinals = slides.map((n) => doc.slides.findIndex((s, i) => (slots.indexOf(s.id) >= 0 ? slots.indexOf(s.id) : i) + 1 === n))
+      }
+      if (ordinals?.includes(-1)) return { ok: false, error: 'bad_slides' }
+      return draftCaption(actor, { carouselId: id, requestId: batch ?? crypto.randomUUID(), ordinals, platform, maxLength })
+    },
+  ),
+  ...PUBLISH_TOOLS,
 ]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */

@@ -6,6 +6,8 @@ paths:
   - 'src/routes/api/oauth/**'
   - 'src/server/carousel/tools.ts'
   - 'src/server/carousel/ask-agent.ts'
+  - 'src/server/publish/tools.ts'
+  - 'scripts/verify-mcp-schedule.ts'
 run:
   - npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
 ---
@@ -16,7 +18,7 @@ Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, weekly
 
 ## Sub-features
 
-- `src/server/mcp/tools.ts`: composes `MCP_TOOLS` from `LIFECYCLE_TOOLS` (brands, carousels, styles, uploads, conversions, generation, photos, previews, exports) and the shared board registry `TOOLS` from `src/server/carousel/tools.ts`. `CAROUSEL_TOOL_META` assigns cost (`free` vs `model`) and MCP annotations to every board tool.
+- `src/server/mcp/tools.ts`: composes `MCP_TOOLS` from `LIFECYCLE_TOOLS` (brands, carousels, styles, conversions, generation, exports) and the shared board registry `TOOLS` from `src/server/carousel/tools.ts`, which also holds the image reads `preview_frame`, `get_upload` and `get_carousel_photo`. A tool returns `withImages(result, images)` there; `executeMcpTool` turns the images into MCP `image` blocks, and the board chat (`runChatCall` in `src/server/carousel/takes.ts`) stores them in R2 under `askImageKey` and replays them on the next turn like `get_style`'s references. `CAROUSEL_TOOL_META` assigns cost (`free` vs `model`) and MCP annotations to every board tool.
 - `src/server/carousel/preview.ts`: `preview_frame` tool rendering one saved board frame (`frameId`) or 1-based Final Carousel slide (`slide`) through the export render route (`frameRenderUrl` / `renderFrame` in `src/server/carousel/render.ts`) and `screenshotPages` at half scale (`scale: 0.5`, JPEG quality 80 → `540×675` for 4:5, `540×540` for 1:1, `540×960` for 9:16), returned as inline MCP `image` content via `withContent` / `imageContent`. Enforces ownership via `ownedDraft`, rejects `bd_board000` (`not_found`) and empty slots (`empty_slot`), and creates no export jobs or R2 artifacts.
 - `src/server/library/upload-media.ts`: `upload_media` tool accepting inline `dataBase64` (up to 4 MiB decoded) or a public HTTPS `sourceUrl` (up to 10 MiB, SSRF-guarded with manual redirects), sniffing raster image magic bytes (JPEG, PNG, WebP, GIF, AVIF), enforcing brand ownership via `ownedBrand`, and delegating directly to `uploadBrandAsset`. Returns `uploadId` (`as_...`) usable immediately in `create_frame` and `update_frame`.
 - `src/server/mcp/protocol.ts`: JSON-RPC 2.0 handler (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) with structured content and `withContent` / `imageContent` image blocks.
@@ -36,6 +38,7 @@ Checks:
   - Exact parity with `CHAT_TOOLS`: every board chat tool except interactive `ask_questions` is exposed over MCP; `ask_questions` is chat-only; `CAROUSEL_TOOL_META` matches `TOOLS` 1:1.
   - All 8 retired slide-version tools (`add_photo`, `replace_photo`, `update_layer`, `remove_layer`, `move_layer`, `edit_slide`, `list_versions`, `use_version`) are absent from `tools/list` and return `unknown_tool` (`-32602` over JSON-RPC).
   - `upload_media` → `find_uploads` → `create_frame` → `get_carousel` flow and cross-user isolation.
+  - `preview_frame`, `get_upload` and `get_carousel_photo` are in both `listMcpTools()` and `CHAT_TOOLS` (the registry, not `LIFECYCLE_TOOLS`).
   - `preview_frame` returns `content: [text, { type: "image", mimeType: "image/jpeg", data }]`, keeps base64 out of `content[0].text` and `structuredContent`, resolves by both `frameId` and 1-based `slide`, and enforces cross-user isolation.
   - End-to-end MCP workflow (`initialize` → `list_brands` → `create_carousel` → `create_frame` + `batchId` idempotency → `set_carousel_slide` → `list_carousel_revisions` with `actor.via = "mcp"` → `undo_carousel` → cross-user `not_found`).
   - `get_brand_kit` / `update_brand_kit` (by `carouselId` or `brandId`, exactly one; update replaces the lists given), `get_carousel.brandKit`, the kit line in the chat context (`askContext`), and `create_carousel` with `styleId` (starts Glendy's first ask; cost `model` only then).
@@ -47,7 +50,10 @@ Checks:
 ## Live local Worker verification
 
 Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribute`, `html.setText`, `html.setColor` in `update_frame`): `node scripts/verify-mcp-board-ops.ts` seeds a carousel and drives each over JSON-RPC on port 3141.
-`npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change) drives `set_carousel_slide` `duplicate` and the `layout` option of `create_frame` / `add_slide` over real JSON-RPC against a fresh local Worker.
+`npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change; the port must match `BETTER_AUTH_URL` in `.dev.vars`, or MCP answers 401) drives `set_carousel_slide` `duplicate`, the `layout` option of `create_frame` / `add_slide` and `preview_frame` (by frame and by slide, JPEGs saved to `VERIFY_MEDIA`) over real JSON-RPC against a fresh local Worker. `npm run verify:mcp-images` covers `get_upload` and `get_carousel_photo` the same way.
+Board chat: ask "make a title frame, preview it, and fix anything that looks off"; the ask's conversation then holds `preview_frame` tool results with `image` parts keyed `brands/{brand}/carousels/{id}/asks/{askId}/{callId}-0.jpg` in R2.
+
+`npm run verify:mcp-caption` (port 3143, `VERIFY_PORT` to change; it must equal the `BETTER_AUTH_URL` port when `.dev.vars` exists) drives `draft_caption` over real JSON-RPC: a caption for a numbered slide, `bad_slides`, `not_found`. It calls whatever gateway `.dev.vars` names, so a real caption needs the real one. `upload_media` is a shared tool too: in the board chat, "add this image to my uploads: <public https image URL>" saves it to the Uploads tab of the carousel's brand (Wikimedia blocks the fetch; picsum.photos works). The same goes for `draft_caption`: ask "write me an Instagram caption for this carousel" on a carousel with slides and the tool call lands in `carousel_message`.
 
 Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL` in `.dev.vars`, migrated local D1, `GLENDY_LOCAL_BINDINGS=1`) and exercise `/api/mcp` over real HTTP:
 
@@ -60,3 +66,7 @@ Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL
    - `tools/call` `create_carousel` → `find_uploads` (`query: null`) → `create_frame` (using `uploadId`) → `preview_frame { carouselId, frameId }` → `update_frame` → `set_carousel_slide` → `preview_frame { carouselId, slide: 1 }` → `get_carousel` → verifies board edits, resolved `ph_...` photo layer, and `540×675` JPEG preview images
    - `tools/call` `create_carousel` → `get_brand_kit` / `update_brand_kit` (carouselId and brandId; other user gets `not_found`) → `get_carousel` shows `brandKit`; `create_carousel { styleId, topic }` returns an `askId`
    - `tools/call` `edit_slide` and `use_version` → JSON-RPC error `-32602` (`Unknown tool`)
+
+## Scheduling tools
+
+`src/server/publish/tools.ts` adds `list_post_targets`, `schedule_post` (scheduledAt required, post and job ids derived from `batchId`), `list_posts`, `reschedule_post` and `cancel_scheduled_post` to the shared registry, so the board chat and MCP both have them. Tests: `src/server/publish/tools.test.ts`. Live: `node scripts/verify-mcp-schedule.ts` (port 3144, a seeded Instagram connection with no real tokens, a ready export, every post 40+ days out and cancelled) runs real JSON-RPC and prints `PASS: 11 checks`; `--keep` leaves the Worker and the fake AI up (sign in as `dana-schedule@example.com` with the code in the server log) so the board chat can be asked to "Schedule this carousel..." and "Cancel the scheduled post" (`fake-ai.ts` scripts both).

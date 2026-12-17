@@ -18,7 +18,7 @@ import { d1Rows, hydrated, pickOption, until } from './verify-harness.ts'
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
 // Model calls cost money, so the recording never reaches a real gateway.
-if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) throw new Error('Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server, as in .dev.vars.example')
+if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) throw new Error(`Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server (http://localhost:${FAKE_AI_PORT})`)
 if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
 
 const branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim().replaceAll('/', '-')

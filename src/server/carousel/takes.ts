@@ -11,8 +11,7 @@ import { z } from 'zod'
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
-import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
-import { getBrandKit } from '#/server/brands'
+import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
 import { chargeAiCall } from '#/server/billing/ai-charges'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
@@ -22,17 +21,17 @@ import { instanceId, startOnce } from '#/server/workflows'
 import { AiFailure, askDraftModel, askToolWithUsage, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
-import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
+import { askConversationId, askOpening, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
 import { notifyCarousel } from './live-room'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
 import { GetStyleInput } from './draft-agent'
 import { notAsked, openQuestions, questionsOf } from './questions'
-import { takeImageKey } from './keys'
+import { askImageKey, takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
 import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
-import { agentView, resolvePhotos, runTool, transcriptOf } from './tools'
+import { isImageResult, resolvePhotos, runTool, transcriptOf } from './tools'
 import { ensureCurrentTake, OLDEST_ROW } from './versions'
 
 type Actor = { userId: string }
@@ -287,42 +286,28 @@ async function photoChoices(actor: Actor, c: { conversionId: string; brandId: st
 
 export type CarouselAskParams = { askId: string }
 
-/** The ask as its Workflow needs it, with the carousel's slides, or null unless it is planning. */
+/** The ask as its Workflow needs it, or null unless it is planning on a drafted carousel. */
 export async function askForRun(askId: string) {
   const ask = await db.select().from(carouselAsk).where(eq(carouselAsk.id, askId)).get()
   if (ask?.status !== 'planning') return null
-  const row = await db.select({ doc: carousel.doc, conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
+  const row = await db.select({ doc: carousel.doc, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
   if (!row?.doc) return null
-  return { id: ask.id, carouselId: ask.carouselId, conversionId: row.conversionId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, doc: row.doc }
+  return { id: ask.id, carouselId: ask.carouselId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, askedAt: ask.createdAt }
 }
 
 type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
 
-/** The fresh context of each turn of the loop: the chat so far, the carousel as it is now, the transcript and the uploads. */
-async function contextOf(run: AskRun) {
-  const c = { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }
-  const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
-  const doc = row?.doc ?? run.doc
-  const [turns, view, photos, kit] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, doc), photoChoices({ userId: run.userId }, c), getBrandKit({ userId: run.userId }, { brandId: run.brandId })])
-  return askContext({ turns, slides: doc.slides, view, photos, brandKit: kit.ok ? kit : undefined })
-}
-
-/** Opens the ask's conversation with the creator's words as message 0. Again, it changes nothing. */
+/** Opens the ask's conversation with the chat before it and the creator's words as message 0. Again, it changes nothing. */
 export async function openAsk(run: AskRun) {
   const id = askConversationId(run.id)
+  const opening = askOpening(await chatHistory(run.carouselId, run.id), run.askedAt, run.text)
   await db.batch([
     db.insert(carouselConversation).values({ id, carouselId: run.carouselId, title: run.text.slice(0, 80), createdByUserId: run.userId }).onConflictDoNothing(),
     db
       .insert(carouselMessage)
-      .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: run.text }] }] })
+      .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: opening }] })
       .onConflictDoNothing(),
   ])
-}
-
-/** A uuid made from `seed`, the same every time, for a batch id a retried step sends again. */
-const uuidFrom = async (seed: string) => {
-  const h = await sha256(seed)
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
 const invalidInput = (error: z.ZodError) => ({ ok: false, error: 'invalid_input', issues: error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) })
@@ -392,7 +377,17 @@ async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Prom
   }
   if (call.name === ASK_QUESTIONS) return answered({ ok: false, error: notAsked(call, calls) })
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
-  return answered(await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text }))
+  const result = await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
+  if (!isImageResult(result)) return answered(result)
+  // Images are kept in R2 and replayed from there on each later turn, as get_style's references are.
+  const images = await Promise.all(
+    result.images.map(async (image, i): Promise<StoredImage> => {
+      const key = askImageKey(run.brandId, run.carouselId, run.id, call.id, i)
+      await env.MEDIA.put(key, image.bytes, { httpMetadata: { contentType: image.mimeType } })
+      return { type: 'image', source: { type: 'r2', key, mimeType: image.mimeType } }
+    }),
+  )
+  return { content: [...answered(result.result).content, ...images] }
 }
 
 /**
@@ -412,8 +407,8 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   if (!answer) {
     // Allow turn 1 (pre-flight gated at start) to finish even if it dips below $0; stop cleanly between turns once depleted.
     if (turn > 1 && !(await hasWalletFunds({ userId: run.userId }))) return { done: true }
-    const [context, shown] = await Promise.all([contextOf(run), readImages(history)])
-    const reply = await askDraftModel(askRequest(run.id, context, history, (key) => shown.get(key)), undefined, CHAT_LOOP)
+    const shown = await readImages(history)
+    const reply = await askDraftModel(askRequest(run.id, history, (key) => shown.get(key)), undefined, CHAT_LOOP)
     console.log('Ask turn', { askId: run.id, turn, finish: reply.finishReason, usage: reply.usage })
     await chargeAiCall({
       userId: run.userId,
@@ -441,7 +436,11 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   if (waiting) return { done: false, waiting }
   for (const call of calls) {
     if (results.some((r) => r.toolCallId === call.id)) continue
-    const result = await runChatCall(run, call, calls)
+    // A tool that throws answers the model with an error, as an MCP client sees it, rather than failing the ask.
+    const result = await runChatCall(run, call, calls).catch((error: unknown) => {
+      console.error('Ask tool failed', { askId: run.id, tool: call.name, detail: String(error).slice(0, 500) })
+      return answered({ ok: false, error: 'tool_failed' })
+    })
     results = [...results, { role: 'tool', toolCallId: call.id, ...result }]
     if (turn === MAX_ASK_TURNS - 1 && call === calls.at(-1)) results.push(note('This is your last turn: answer the creator now, without tools.'))
     await saveMessage(conversationId, { seq: seq + 1, role: 'user', content: results })

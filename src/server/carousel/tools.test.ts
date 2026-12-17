@@ -58,6 +58,9 @@ describe('the tool registry', () => {
       'update_brand_kit',
       'read_transcript',
       'find_uploads',
+      'get_upload',
+      'get_carousel_photo',
+      'preview_frame',
       'create_frame',
       'update_frame',
       'set_carousel_slide',
@@ -70,6 +73,13 @@ describe('the tool registry', () => {
       'list_carousel_photos',
       'cut_frame',
       'list_carousel_revisions',
+      'upload_media',
+      'draft_caption',
+      'list_post_targets',
+      'schedule_post',
+      'list_posts',
+      'reschedule_post',
+      'cancel_scheduled_post',
     ])
   })
 

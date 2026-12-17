@@ -48,8 +48,9 @@ export function installFakeDevVarsForVerify() {
   const s = readFileSync(EXAMPLE, 'utf8')
     .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`)
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
+    .replace(/^AI_GATEWAY_BASE_URL=.*$/m, `AI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}`)
   writeMode600(DEV_VARS, s)
   console.log(
-    'verify:flow: wrote a fake .dev.vars from .dev.vars.example (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.',
+    'verify:flow: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.',
   )
 }
