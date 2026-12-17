@@ -439,8 +439,7 @@ export const TOOLS: CarouselTool[] = [
             layout,
           }),
         )
-        .min(1)
-        .max(20),
+        .min(1),
     }),
     async (actor, { carouselId: id, batchId: batch, frames }) => {
       if (batch) {

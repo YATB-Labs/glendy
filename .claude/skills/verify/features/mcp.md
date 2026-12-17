@@ -46,7 +46,7 @@ Checks:
   - End-to-end MCP workflow (`initialize` → `list_brands` → `create_carousel` → `create_frame` + `batchId` idempotency → `update_carousel` (`slide.link`) → `list_carousel_revisions` with `actor.via = "mcp"` → `undo_carousel` → cross-user `not_found`).
   - `get_brand_kit` / `update_brand_kit` (by `carouselId` or `brandId`, exactly one; update replaces the lists given), `get_carousel.brandKit`, the kit line in the chat context (`askContext`), and `create_carousel` with `styleId` (starts Glendy's first ask; cost `model` only then).
   - HTTP OAuth 2.1 challenges, CORS, and weekly quota enforcement.
-- `src/server/carousel/tools.test.ts`: `create_frame` takes `frames` (1 to 20) and adds them all in one revision, returns `frameIds` in order, places frames without x/y in free board space one after another, writes nothing when one frame fails, and returns the same result for a retried `batchId`.
+- `src/server/carousel/tools.test.ts`: `create_frame` takes `frames` (at least one, no upper limit beyond the board's pool) and adds them all in one revision, returns `frameIds` in order, places frames without x/y in free board space one after another, writes nothing when one frame fails, and returns the same result for a retried `batchId`.
 - `src/server/carousel/preview.test.ts`: board frame vs Final Carousel slide resolution, `empty_slot`, `bd_board000`, non-draft, cross-user isolation, `render_failed`, and `renderFrame` / `renderPhotoKey` token verification.
 - `src/server/library/upload-media.test.ts`: base64/data-URI uploads, HTTPS fetch + redirects, SSRF blocking, size limits, magic-byte sniffing, and brand ownership.
 - `src/server/mcp/oauth.test.ts` & `src/server/mcp/quota.test.ts`: OAuth lifecycle and quota windows.
