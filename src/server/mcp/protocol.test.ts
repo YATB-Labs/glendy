@@ -508,6 +508,29 @@ describe('MCP protocol & board workflow', () => {
     ])
     expect(batchRes).toEqual([{ jsonrpc: '2.0', id: 'a', result: {} }])
   })
+
+  it('holds any number of frames: 7 linked slides, 40 board frames, then 30 slots', async () => {
+    const { actor } = await issueGrant('u1')
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+      const { structuredContent, isError } = (res as { result: { structuredContent: Record<string, unknown>; isError: boolean } }).result
+      expect(isError, JSON.stringify(structuredContent)).toBe(false)
+      return structuredContent
+    }
+    const created = await call('create_carousel', { title: 'Style comparison', aspect: '4:5', requestId: crypto.randomUUID() })
+    const carouselId = (created.carousel as { id: string }).id
+    const createFrames = async (frames: { x: number; y: number }[]) => (await call('create_frame', { carouselId, frames })).frameIds as string[]
+    const toLink = await createFrames(Array.from({ length: 6 }, (_, i) => ({ x: i * 1.2, y: 0 })))
+    await call('update_carousel', { carouselId, ops: toLink.map((slideId) => ({ op: 'slide.link', slideId, toIndex: 99, swap: false })) })
+    expect(await createFrames(Array.from({ length: 40 }, (_, i) => ({ x: (i % 7) * 1.2, y: 1.3 + Math.floor(i / 7) * 1.3 })))).toHaveLength(40)
+
+    const board = await call('get_carousel', { carouselId })
+    expect(board.slides).toHaveLength(7)
+    expect(board.frames).toHaveLength(40)
+
+    await call('update_carousel', { carouselId, ops: Array.from({ length: 23 }, () => ({ op: 'slot.add' })) })
+    expect((await call('get_carousel', { carouselId })).slots).toHaveLength(30)
+  })
 })
 
 describe('MCP HTTP adapter (OAuth 2.1 discovery + CORS)', () => {

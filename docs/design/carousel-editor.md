@@ -336,7 +336,7 @@ const Crop = z.object({ zoom: z.number().min(1).max(10), cx: z.number().min(0).m
 // Layer also includes: z.object({ type: z.literal('photo'), ...Base, h: z.number().positive(), photoId: Id, crop: Crop })
 // A slide draws its layers on a plain background. Every photo is a layer.
 const Slide = z.object({ id: Id, layers: z.array(Layer).max(100) }) // back to front
-const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1).max(20) })
+const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16']), slides: z.array(Slide).min(1) })
 ```
 
 Changes from the Phase 1 sketch, and why:
@@ -349,7 +349,7 @@ Changes from the Phase 1 sketch, and why:
 - **A slide has no photo of its own.** Slides once had a `photo` and the ops `slide.setPhoto` and `slide.setCrop`, and photo layers a copy of the moment, `timeMs`. Migration 0049 removed all three, from documents, drafts, takes and the revision log, and deleted the slide photos rather than turning them into layers, since Glendy was unreleased.
 - **Html layers.** Glendy draws its slides as html layers: a name ("Headline", "Badge") and markup with inline styles. Markup is a trust boundary, so `src/server/carousel/html.ts` sanitizes it wherever it enters: the generator's answer, with no img allowed at all, and every `layer.add`, `layer.update`, `slide.add`, `slide.replace`, and `pool.add` that carries one. It keeps div, span, p, b, strong, i, em, u, br, an img whose `src` is `photo:<id>`, and SVG (g, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, defs, gradients, stop, clipPath) with its presentational attributes. It drops scripts, handlers, classes, ids outside SVG, links, `<style>`, and any style declaration that loads or runs something (`url(` except `url(#id)` in an SVG paint, `image-set(`, `expression`, `javascript:`, `@import`, `behavior`, `-moz-binding`, CSS escapes). The photos inside must belong to the conversion, like a photo layer's. A `layer.update` can rename, move, resize, fade, and update sanitized markup on an html layer.
 - **Photo layers.** `photoId` is required: no flow makes an empty frame. The server checks that it names a photo of the conversion. Replacing the photo resets `crop` to the default, since a crop chosen for one picture means nothing for another.
-- **Limits:** 20 slides (Instagram's maximum; TikTok allows 35, and per-platform carousels come later), 100 layers per slide, 500 characters per text layer, 16000 characters of markup per html layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
+- **Limits:** no cap on slides or board frames, so a board can hold variants side by side. Each platform's slide maximum is checked when posting (`maxItems` in `src/lib/publish-rules.ts`), not in the editor. 100 layers per slide, 500 characters per text layer, 16000 characters of markup per html layer, a document of at most 256 KB. No creator reaches 100. The cap keeps an agent loop or a bad paste from writing a document too big to save.
 
 ### Operations on the document
 
@@ -404,7 +404,7 @@ Each one lives in `src/server/carousel/carousels.ts`, takes `actor`, parses a zo
 | `cancelPhotoEdit` | `editId` | `PhotoEditView` (status `cancelled`) | `not_found`, `already_finished` |
 | `previewSlide` (later, for agents) | `carouselId`, `slideId`, `revision?` | A rendered JPEG, so a vision model can check its own work | `not_found` |
 
-`invalid_op.reason` is one of `slide_not_found`, `layer_not_found`, `last_slide`, `too_many_slides`, `too_many_layers`, `id_taken`, `photo_not_found`, `invalid_value`. The UI maps each to copy, such as "A carousel needs at least one slide."
+`invalid_op.reason` is one of `slide_not_found`, `layer_not_found`, `last_slide`, `too_many_layers`, `id_taken`, `photo_not_found`, `invalid_value`. The UI maps each to copy, such as "A carousel needs at least one slide."
 
 ### How a batch is applied
 

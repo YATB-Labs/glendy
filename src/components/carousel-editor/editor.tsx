@@ -7,7 +7,6 @@ import { CARD, buttonClass } from '#/components/ui'
 import {
   ASPECT_RATIO,
   BOARD_ID,
-  MAX_POOL,
   duplicateFrameOps,
   defaultBoard,
   docContainers,
@@ -68,7 +67,6 @@ const PROBLEM_COPY: Record<SyncProblem | 'out_of_range' | 'frame_failed', string
   slide_not_found: 'That slide is gone. It may have been removed somewhere else.',
   layer_not_found: 'That layer is gone. It may have been removed somewhere else.',
   last_slide: 'A carousel needs at least one slide.',
-  too_many_slides: 'The Final Carousel and the board each hold up to 20 frames.',
   too_many_layers: 'A slide holds up to 100 layers.',
   id_taken: 'That change was already made.',
   photo_not_found: "That photo isn't from this video.",
@@ -332,7 +330,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   }
   function removeSlide(target: Slide) {
     const isLinked = doc.slides.some((s) => s.id === target.id)
-    const ops: Op[] = isLinked && (doc.board?.pool.length ?? 0) < MAX_POOL
+    const ops: Op[] = isLinked
       ? [...frameSequenceOps(doc, { op: 'slide.unlink', slideId: target.id }), { op: 'slide.remove', slideId: target.id }]
       : frameSequenceOps(doc, { op: 'slide.remove', slideId: target.id })
     if (dispatch(...ops)) selectSlide(null)
@@ -649,7 +647,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onDuplicate={!loose ? () => duplicateFrame(slide) : undefined}
       onRemove={loose ? undefined : () => removeSlide(slide)}
       onBackground={!loose ? (background) => dispatch({ op: 'slide.setBackground', slideId: slide.id, background }) : undefined}
-      canRemove={!linked || (doc.board?.pool.length ?? 0) < MAX_POOL || doc.slides.length > 1 || (doc.board?.slots?.some((s) => s === null) ?? false)}
       frameActions={!loose && (
         <CarouselSlotPicker
           doc={doc}

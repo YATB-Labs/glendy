@@ -311,7 +311,6 @@ type PanelProps = {
   onRemove?: () => void
   onBackground?: (color: string | null) => void
   frameActions?: ReactNode
-  canRemove: boolean
   /** More cards for the selected photo layer, such as Remove captions. */
   photoTools?: ReactNode
   /** A moment previewed on the timeline for the selected photo layer, not saved yet. */
@@ -533,7 +532,7 @@ function MultiLayerPanel({
   )
 }
 
-function SlidePanel({ slide, index, label, onDuplicate, onRemove, onBackground, canRemove, frameActions }: PanelProps) {
+function SlidePanel({ slide, index, label, onDuplicate, onRemove, onBackground, frameActions }: PanelProps) {
   return (
     <div>
       <PanelHeader of="slide" title={label ?? `Slide ${index + 1}`}>
@@ -544,16 +543,11 @@ function SlidePanel({ slide, index, label, onDuplicate, onRemove, onBackground, 
         )}
         {/* Undo brings a deleted frame back, so there is no confirm step. */}
         {onRemove && (
-          <IconButton label="Delete frame" onClick={onRemove} disabled={!canRemove} describedBy={canRemove ? undefined : 'delete-slide-hint'} danger>
+          <IconButton label="Delete frame" onClick={onRemove} danger>
             {TrashIcon}
           </IconButton>
         )}
       </PanelHeader>
-      {!canRemove && (
-        <p id="delete-slide-hint" className="pb-1 text-xs text-zinc-500">
-          A carousel needs at least one slide.
-        </p>
-      )}
       {onBackground && (
         <Section title="Background">
           <Swatches
