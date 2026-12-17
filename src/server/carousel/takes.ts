@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
-import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
+import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
 import { getBrandKit } from '#/server/brands'
 import { chargeAiCall } from '#/server/billing/ai-charges'
 import { hasWalletFunds } from '#/server/billing/wallet'
@@ -293,7 +293,7 @@ export async function askForRun(askId: string) {
   if (ask?.status !== 'planning') return null
   const row = await db.select({ doc: carousel.doc, conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
   if (!row?.doc) return null
-  return { id: ask.id, carouselId: ask.carouselId, conversionId: row.conversionId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, doc: row.doc }
+  return { id: ask.id, carouselId: ask.carouselId, conversionId: row.conversionId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, askedAt: ask.createdAt, doc: row.doc }
 }
 
 type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
@@ -304,7 +304,7 @@ async function contextOf(run: AskRun) {
   const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
   const doc = row?.doc ?? run.doc
   const [turns, view, photos, kit] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, doc), photoChoices({ userId: run.userId }, c), getBrandKit({ userId: run.userId }, { brandId: run.brandId })])
-  return askContext({ turns, slides: doc.slides, view, photos, brandKit: kit.ok ? kit : undefined })
+  return askContext({ turns, slides: doc.slides, view, photos, askedAt: run.askedAt, brandKit: kit.ok ? kit : undefined })
 }
 
 /** Opens the ask's conversation with the creator's words as message 0. Again, it changes nothing. */
@@ -317,12 +317,6 @@ export async function openAsk(run: AskRun) {
       .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: run.text }] }] })
       .onConflictDoNothing(),
   ])
-}
-
-/** A uuid made from `seed`, the same every time, for a batch id a retried step sends again. */
-const uuidFrom = async (seed: string) => {
-  const h = await sha256(seed)
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
 const invalidInput = (error: z.ZodError) => ({ ok: false, error: 'invalid_input', issues: error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) })

@@ -519,7 +519,7 @@ describe('brand kit and styled create_carousel tools', () => {
   })
 
   it("puts the kit in the chat's context", () => {
-    const base = { turns: [], slides: [], view: { canvas: { width: 1080, height: 1350 }, slides: [] }, photos: [] } as unknown as Parameters<typeof askContext>[0]
+    const base = { turns: [], slides: [], view: { canvas: { width: 1080, height: 1350 }, slides: [] }, photos: [], askedAt: new Date(0) } as unknown as Parameters<typeof askContext>[0]
     expect(askContext({ ...base, brandKit: { colors: ['#548cff'], fonts: ['TikTok Sans'] } })).toContain('Brand kit: colors #548cff; fonts TikTok Sans.')
     expect(askContext({ ...base, brandKit: { colors: [], fonts: [] } })).not.toContain('Brand kit')
   })
