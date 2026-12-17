@@ -483,6 +483,18 @@ export function frameSequenceOps(doc: CarouselDoc, op: Op): Op[] {
   return [...pins, op]
 }
 
+/** A copy with fresh slide and layer ids. */
+export const cloneSlide = (slide: Slide): Slide => ({ ...slide, id: newId('sl'), layers: slide.layers.map((l) => ({ ...l, id: newId('ly') })) })
+
+/** The copy of a frame and the ops that place it below the original; a Final Carousel slide's copy goes right after it. */
+export function duplicateFrameOps(doc: CarouselDoc, target: Slide): { slide: Slide; ops: Op[] } {
+  const slide = cloneSlide(target)
+  const origin = framePos(doc, target.id) ?? { x: 0, y: 0 }
+  const position = availableFramePos(doc, { x: origin.x, y: origin.y + 1.28 })
+  const ops = doc.slides.some((s) => s.id === target.id) ? frameSequenceOps(doc, { op: 'slide.add', after: target.id, slide, frame: position }) : [{ op: 'pool.add' as const, slide, ...position }]
+  return { slide, ops }
+}
+
 /** Finds room on the same row, starting at the requested position. */
 export function availableFramePos(doc: CarouselDoc, position: FramePos): FramePos {
   const occupied = [...doc.slides, ...(doc.board?.pool ?? [])].map((frame) => framePos(doc, frame.id)!)

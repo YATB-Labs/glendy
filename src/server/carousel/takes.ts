@@ -11,7 +11,8 @@ import { z } from 'zod'
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
-import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, uuidFrom, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
+import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
+import { getBrandKit } from '#/server/brands'
 import { chargeAiCall } from '#/server/billing/ai-charges'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
@@ -299,8 +300,8 @@ async function contextOf(run: AskRun) {
   const c = { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }
   const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
   const doc = row?.doc ?? run.doc
-  const [turns, view, photos] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, doc), photoChoices({ userId: run.userId }, c)])
-  return askContext({ turns, slides: doc.slides, view, photos, askedAt: run.askedAt })
+  const [turns, view, photos, kit] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, doc), photoChoices({ userId: run.userId }, c), getBrandKit({ userId: run.userId }, { brandId: run.brandId })])
+  return askContext({ turns, slides: doc.slides, view, photos, askedAt: run.askedAt, brandKit: kit.ok ? kit : undefined })
 }
 
 /** Opens the ask's conversation with the creator's words as message 0. Again, it changes nothing. */
