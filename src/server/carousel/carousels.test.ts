@@ -205,7 +205,7 @@ describe("generateCarousel's message", () => {
 
 describe('styleReferences', () => {
   const MB = 1024 * 1024
-  const ref = (key: string) => ({ key, contentType: 'image/jpeg' })
+  const ref = (key: string) => ({ key, contentType: 'image/jpeg', reference: { kind: 'image' as const, imageId: key } })
   const style = (keys: string[]) => ({ id: 's', title: 'T', instructions: '', references: keys.map(ref) })
 
   it('keeps references in order, skipping what is gone from R2 or too big for one image', async () => {
@@ -219,6 +219,12 @@ describe('styleReferences', () => {
     const keys = ['a', 'b', 'c', 'd', 'e', 'f']
     for (const k of keys) sizes.set(k, 3 * MB)
     expect(await styleReferences(style(keys))).toHaveLength(5)
+  })
+
+  it('reads the first 20 references, which one draft request carries', async () => {
+    const keys = Array.from({ length: 25 }, (_, i) => `k${i}`)
+    for (const k of keys) sizes.set(k, 1000)
+    expect(await styleReferences(style(keys))).toEqual(keys.slice(0, 20).map(ref))
   })
 })
 

@@ -167,6 +167,9 @@ function byPost(jobs: JobRow[]) {
   return posts
 }
 
+/** The most posts one page of listPosts reads. */
+export const MAX_POST_PAGE = 200
+
 export const listPostsInput = z.object({
   brandId: z.string().min(1),
   /** Posts made at or after `from` and before `to`. */
@@ -181,7 +184,7 @@ export const listPostsInput = z.object({
     .string()
     .regex(/^\d+\.\S+$/)
     .optional(),
-  limit: z.number().int().min(1).max(200).default(50),
+  limit: z.number().int().min(1).max(MAX_POST_PAGE).default(50),
 })
 
 export type ListPostsResult = { ok: true; posts: PostView[]; nextCursor: string | null } | { ok: false; error: 'not_found' }

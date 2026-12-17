@@ -1,7 +1,7 @@
 // The carousel document and the ops that edit it (docs/design/carousel-editor.md, "Agents and MCP"). Pure, with no
 // server imports: the editor runs `apply` for optimistic updates and the server runs it as the authority.
 import { z } from 'zod'
-import { FONTS } from './fonts'
+import { FONTS } from './fonts.ts'
 
 export const ASPECTS = ['4:5', '1:1', '9:16'] as const
 export type Aspect = (typeof ASPECTS)[number]

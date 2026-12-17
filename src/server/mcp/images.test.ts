@@ -20,7 +20,7 @@ import type { McpContent } from './protocol'
 const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
 const { handleMcpMessage, imageContent, withContent } = await import('./protocol')
 const { listMcpTools } = await import('./tools')
-const { STYLE_MCP_MAX_IMAGES } = await import('#/server/styles/styles')
+const { STYLE_PAGE_BYTES } = await import('#/server/styles/styles')
 
 const bucket = new Map<string, { bytes: Uint8Array<ArrayBuffer>; contentType?: string }>()
 const r2Reads: string[] = []
@@ -343,8 +343,16 @@ describe('MCP get_style & get_style_image', () => {
     const res = await callTool(u1, 'get_style', { styleId: 'st_1' })
 
     expect(res.isError).toBe(false)
-    expect(res.structuredContent.imagesIncluded).toBe(4)
-    expect(res.structuredContent.imagesOmitted).toBe(0)
+    expect(res.structuredContent).toMatchObject({
+      references: [
+        { kind: 'image', imageId: 'si_up', shown: true },
+        { kind: 'image', imageId: 'si_starter', shown: true },
+        { kind: 'made', ordinal: 0, shown: true },
+        { kind: 'inspiration', assetId: 'pa_slide', shown: true },
+      ],
+      referenceCount: 4,
+      nextCursor: null,
+    })
     expect(res.content).toHaveLength(5)
     expect(res.content[0].type).toBe('text')
 
@@ -355,25 +363,57 @@ describe('MCP get_style & get_style_image', () => {
     expect(decoded).toEqual(['uploaded-style-ref', 'starter-style-ref', 'made-slide-0', 'inspo-slide-ref'])
   })
 
-  it('caps inline get_style images at STYLE_MCP_MAX_IMAGES and reports omitted count', async () => {
-    const u1 = await issueGrant('u1')
-    sqlite.exec(`INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES ('st_many', 'b1', 'u1', 'Many', '');`)
-    for (let i = 0; i < STYLE_MCP_MAX_IMAGES + 3; i++) {
-      const id = `si_many_${i}`
-      const key = `brands/b1/styles/st_many/${id}`
-      sqlite
-        .prepare(
-          `INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height) VALUES (?, 'st_many', ?, ?, ?, 'image/jpeg', 10, 100, 100)`,
-        )
-        .run(id, i, key, `${id}.jpg`)
-      bucket.set(key, { bytes: bytesOf(`many-${i}`), contentType: 'image/jpeg' })
+  describe('get_style paging', () => {
+    /** A style with `n` uploaded references of `size` bytes each. */
+    const manyStyle = (n: number, size = 10) => {
+      sqlite.exec(`INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES ('st_many', 'b1', 'u1', 'Many', '');`)
+      for (let i = 0; i < n; i++) {
+        const id = `si_many_${i}`
+        const key = `brands/b1/styles/st_many/${id}`
+        sqlite
+          .prepare(
+            `INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height) VALUES (?, 'st_many', ?, ?, ?, 'image/jpeg', 10, 100, 100)`,
+          )
+          .run(id, i, key, `${id}.jpg`)
+        bucket.set(key, { bytes: new Uint8Array(size).fill(i), contentType: 'image/jpeg' })
+      }
     }
+    const imageIds = (res: ToolCallResult) => (res.structuredContent.references as { imageId: string }[]).map((r) => r.imageId)
 
-    const res = await callTool(u1, 'get_style', { styleId: 'st_many' })
-    expect(res.isError).toBe(false)
-    expect(res.structuredContent.imagesIncluded).toBe(STYLE_MCP_MAX_IMAGES)
-    expect(res.structuredContent.imagesOmitted).toBe(3)
-    expect(res.content).toHaveLength(1 + STYLE_MCP_MAX_IMAGES)
+    it('returns every reference image when limit is omitted, past the 20 one upload can add', async () => {
+      const u1 = await issueGrant('u1')
+      manyStyle(23)
+      const res = await callTool(u1, 'get_style', { styleId: 'st_many' })
+      expect(res.isError).toBe(false)
+      expect(res.structuredContent).toMatchObject({ referenceCount: 23, nextCursor: null })
+      expect(res.content).toHaveLength(1 + 23)
+    })
+
+    it('returns a portion with limit, and the rest from nextCursor', async () => {
+      const u1 = await issueGrant('u1')
+      manyStyle(11)
+      const first = await callTool(u1, 'get_style', { styleId: 'st_many', limit: 3 })
+      expect(imageIds(first)).toEqual(['si_many_0', 'si_many_1', 'si_many_2'])
+      expect(first.structuredContent).toMatchObject({ referenceCount: 11, nextCursor: '3' })
+      expect(first.content).toHaveLength(1 + 3)
+      const rest = await callTool(u1, 'get_style', { styleId: 'st_many', cursor: '3' })
+      expect(imageIds(rest)).toEqual(Array.from({ length: 8 }, (_, i) => `si_many_${i + 3}`))
+      expect(rest.structuredContent.nextCursor).toBeNull()
+      expect((await callTool(u1, 'get_style', { styleId: 'st_many', cursor: 'nope' })).structuredContent).toEqual({ ok: false, error: 'bad_cursor' })
+    })
+
+    it('ends a page before its images pass STYLE_PAGE_BYTES, and says where the rest start', async () => {
+      const u1 = await issueGrant('u1')
+      const size = 500 * 1024
+      manyStyle(5, size)
+      const perPage = Math.floor(STYLE_PAGE_BYTES / size)
+      const first = await callTool(u1, 'get_style', { styleId: 'st_many' })
+      expect(first.content).toHaveLength(1 + perPage)
+      expect(first.structuredContent.nextCursor).toBe(String(perPage))
+      const rest = await callTool(u1, 'get_style', { styleId: 'st_many', cursor: String(perPage) })
+      expect(rest.content).toHaveLength(1 + 5 - perPage)
+      expect(rest.structuredContent.nextCursor).toBeNull()
+    })
   })
 
   it('fetches individual style references via get_style_image for all three kinds', async () => {
