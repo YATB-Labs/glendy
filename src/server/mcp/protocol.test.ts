@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { inflateSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { migratedDrizzle } from '#/server/db/test-db'
@@ -99,6 +101,52 @@ beforeEach(() => {
       ('b1', 'u1', 'Ada Studio'),
       ('b2', 'u2', 'Ben Studio');
   `)
+})
+
+/** Alpha of each corner pixel of an 8-bit RGBA PNG, decoded with zlib (top-left, top-right, bottom-left, bottom-right). */
+function cornerAlphas(png: Buffer) {
+  const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+  expect([png[24], png[25]], 'an 8-bit RGBA PNG').toEqual([8, 6])
+  const idat: Buffer[] = []
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString('ascii', at + 4, at + 8) === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)))
+  }
+  const raw = inflateSync(Buffer.concat(idat))
+  const stride = width * 4
+  const px = Buffer.alloc(stride * height)
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)]
+    for (let x = 0; x < stride; x++) {
+      const a = x >= 4 ? px[y * stride + x - 4] : 0
+      const b = y > 0 ? px[(y - 1) * stride + x] : 0
+      const c = x >= 4 && y > 0 ? px[(y - 1) * stride + x - 4] : 0
+      const p = a + b - c
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c
+      const predict = [0, a, b, (a + b) >> 1, paeth][filter]
+      px[y * stride + x] = raw[y * (stride + 1) + 1 + x] + predict
+    }
+  }
+  const alpha = (x: number, y: number) => px[y * stride + x * 4 + 3]
+  return [alpha(0, 0), alpha(width - 1, 0), alpha(0, height - 1), alpha(width - 1, height - 1)]
+}
+
+describe('MCP server icons', () => {
+  it('advertises transparent PNG icons in serverInfo, and the touch icon clients scrape is transparent too', async () => {
+    const init = await handleMcpMessage({ userId: 'u1', via: 'mcp', runId: 'run', grantId: 'grant' }, { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+    const icons = (init as { result: { serverInfo: { icons: Array<{ src: string; mimeType: string; sizes: string[] }> } } }).result.serverInfo.icons
+    expect(icons.map((i) => [new URL(i.src).pathname, i.mimeType, i.sizes])).toEqual([
+      ['/favicon-32.png', 'image/png', ['32x32']],
+      ['/favicon-64.png', 'image/png', ['64x64']],
+      ['/android-chrome-192x192.png', 'image/png', ['192x192']],
+      ['/android-chrome-512x512.png', 'image/png', ['512x512']],
+    ])
+    for (const path of [...icons.map((i) => new URL(i.src).pathname), '/apple-touch-icon.png']) {
+      const png = readFileSync(`public${path}`)
+      const size = icons.find((i) => i.src.endsWith(path))?.sizes[0] ?? '180x180'
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, path).toBe(size)
+      expect(cornerAlphas(png), path).toEqual([0, 0, 0, 0])
+    }
+  })
 })
 
 describe('MCP tools & JSON Schema generation', () => {

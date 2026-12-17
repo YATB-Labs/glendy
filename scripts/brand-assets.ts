@@ -61,8 +61,8 @@ async function png(page: Page, html: string, width: number, height: number, tran
   return page.screenshot({ type: 'png', omitBackground: transparent, clip: { x: 0, y: 0, width, height } })
 }
 
-const icon = (page: Page, size: number, viewBox?: string, background = 'transparent') =>
-  png(page, `<img src="${dataUrl(svg(viewBox))}" width="${size}" height="${size}" style="display:block;background:${background}">`, size, size, background === 'transparent')
+const icon = (page: Page, size: number, viewBox?: string) =>
+  png(page, `<img src="${dataUrl(svg(viewBox))}" width="${size}" height="${size}" style="display:block">`, size, size, true)
 
 // An ICO that wraps PNGs, which every current browser reads.
 function ico(images: Array<{ size: number; data: Buffer }>) {
@@ -122,7 +122,8 @@ try {
     files.push([`public/favicon-${size}.png`, data])
   }
   files.push(['public/favicon.ico', ico(favicons)])
-  files.push(['public/apple-touch-icon.png', await icon(page, 180, undefined, '#FFFFFF')])
+  // Transparent, not white: MCP clients such as T3 Code scrape this icon first. iOS fills the corners black instead.
+  files.push(['public/apple-touch-icon.png', await icon(page, 180)])
   for (const size of [192, 512]) files.push([`public/android-chrome-${size}x${size}.png`, await icon(page, size)])
   files.push(['public/og-image.png', await png(page, og, 1200, 630, false)])
 

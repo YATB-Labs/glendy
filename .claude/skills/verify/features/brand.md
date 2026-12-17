@@ -18,7 +18,7 @@ The Glendy mascot is the favicon, home-screen icon, social card, and in-app logo
 
 ## Sub-features
 
-- Favicons, `apple-touch-icon.png`, Android icons, and `site.webmanifest` at the `public/` root.
+- Favicons, `apple-touch-icon.png`, Android icons, and `site.webmanifest` at the `public/` root. Every icon is transparent, the touch icon included: MCP clients scrape it, and a white square showed behind the mascot there. iOS fills the corners black on the home screen, a tradeoff Thomas accepted. `src/server/mcp/protocol.test.ts` checks the corners.
 - `theme-color`, Open Graph, and Twitter card tags with absolute `https://glendy.ai` URLs.
 - `npm run brand:assets` draws the favicons, `favicon.ico`, the touch and Android icons, and the 1200x630 `public/og-image.png` from the mascot geometry and `siteConfig`. It first checks the geometry against the source art `public/brand/glendy-1024.png` (body and face IoU) and stops if the trace drifted.
 - The name. The brand is "Glendy", from `siteConfig.name` in `src/lib/site.ts`. It is the `<title>`, `og:site_name`, the wordmark, the manifest `name`, and the OTP email sender. `src/lib/site.test.ts` keeps the manifest in step.

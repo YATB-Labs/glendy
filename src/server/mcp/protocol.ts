@@ -57,6 +57,16 @@ const SERVER_INSTRUCTIONS = [
   'Always pass a UUID batchId on write calls when retrying, and pass the specific revision number to undo_carousel so you only undo your own edit.',
 ].join(' ')
 
+// Transparent PNGs from `npm run brand:assets`, so clients draw the mascot without a white box behind it.
+const SERVER_ICONS = (
+  [
+    ['favicon-32.png', 32],
+    ['favicon-64.png', 64],
+    ['android-chrome-192x192.png', 192],
+    ['android-chrome-512x512.png', 512],
+  ] as const
+).map(([file, size]) => ({ src: new URL(file, siteConfig.url).href, mimeType: 'image/png', sizes: [`${size}x${size}`] }))
+
 export type JsonRpcId = string | number | null
 
 export type JsonRpcSuccess = { jsonrpc: '2.0'; id: JsonRpcId; result: unknown }
@@ -102,7 +112,7 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<J
       return rpcOk(id, {
         protocolVersion: negotiateVersion(params.protocolVersion),
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: siteConfig.name, version: '0.1.0' },
+        serverInfo: { name: siteConfig.name, version: '0.1.0', icons: SERVER_ICONS },
         instructions: SERVER_INSTRUCTIONS,
       })
     }
