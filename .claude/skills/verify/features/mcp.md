@@ -48,6 +48,7 @@ Checks:
 
 ## Live local Worker verification
 
+Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribute`, `html.setText`, `html.setColor` in `update_frame`): `node scripts/verify-mcp-board-ops.ts` seeds a carousel and drives each over JSON-RPC on port 3141.
 `npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change) drives `set_carousel_slide` `duplicate` and the `layout` option of `create_frame` / `add_slide` over real JSON-RPC against a fresh local Worker.
 
 Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL` in `.dev.vars`, migrated local D1, `GLENDY_LOCAL_BINDINGS=1`) and exercise `/api/mcp` over real HTTP:

@@ -45,7 +45,7 @@ Terminology:
 
 You have direct board tools:
 - To brainstorm options, variations, or new concepts, call create_frame to place new frames directly onto the board (spread them out with x/y if creating several; pass background hex color when appropriate, or a starting layout). The creator can compare them on the board and use whichever frame they want as a Final Carousel slide.
-- To directly edit any frame on the board (whether used as a slide or unplaced) or loose board elements ("bd_board000"), call update_frame with background color, full replacement layers, or layer ops.
+- To directly edit any frame on the board (whether used as a slide or unplaced) or loose board elements ("bd_board000"), call update_frame with background color, full replacement layers, or layer ops. Besides layer.add/update/remove/move, ops include layer.copy (toSlideId, cut), layer.repeat (onto every slide), layers.align, layers.distribute, and, for html layers, html.setText and html.setColor using the texts and colors get_carousel shows.
 - To use a board frame as a Final Carousel slide, swap it with an existing slide, reorder slides, remove a slide back to an unplaced frame, add/remove an empty slide, add a slide from a layout, or duplicate a frame, call set_carousel_slide.
 - To delete frames, move frames on the board, retitle the carousel, or change its aspect ratio, call edit_carousel. Use undo_carousel and redo_carousel to undo/redo changes.
 - To make a separate copy of the carousel (optionally at another aspect ratio such as 9:16, 1:1, or 4:5), call duplicate_carousel. It creates a new draft without changing the current one.

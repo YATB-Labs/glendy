@@ -252,6 +252,81 @@ describe('the tool registry', () => {
     })
   })
 
+  describe('layer ops an agent does like the editor', () => {
+    const box = (id: string, x: number, y: number) => ({ id, type: 'shape' as const, shape: 'rect' as const, x, y, w: 0.2, h: 0.1, rotation: 0, opacity: 1, fill: '#ff0000' })
+    const html = '<div style="background:#112233"><p>Hello</p><p>World</p></div>'
+    type Frame = { id: string; layers: { id: string; left: number; top: number; texts?: string[]; colors?: string[] }[] }
+    const slide = async (id = 'sl_slide0001') => ((await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { slides: Frame[] }).slides.find((s) => s.id === id)!
+    const edit = (ops: unknown[], extra: object = {}) => runTool(dana, 'update_frame', { carouselId: 'c1', frameId: 'sl_slide0001', ops, ...extra })
+
+    beforeEach(async () => {
+      await runTool(dana, 'edit_carousel', { carouselId: 'c1', ops: [{ op: 'slide.add', after: 'sl_slide0001', slide: { id: 'sl_slide0002', layers: [] } }] })
+      await edit([
+        { op: 'layer.add', slideId: 'sl_slide0001', layer: box('ly_boxa0001', 0.1, 0.1) },
+        { op: 'layer.add', slideId: 'sl_slide0001', layer: box('ly_boxb0001', 0.2, 0.3) },
+        { op: 'layer.add', slideId: 'sl_slide0001', layer: box('ly_boxc0001', 0.7, 0.5) },
+        { op: 'layer.add', slideId: 'sl_slide0001', layer: { id: 'ly_html0001', type: 'html', name: 'Card', x: 0.1, y: 0.7, w: 0.5, h: 0.2, rotation: 0, opacity: 1, html } },
+      ])
+    })
+
+    it('copies in place, pastes onto another slide, and cuts, returning the new layer ids', async () => {
+      const dup = (await edit([{ op: 'layer.copy', slideId: 'sl_slide0001', layerId: 'ly_boxa0001' }])) as { ok: true; layerIds: string[] }
+      expect(dup.layerIds).toHaveLength(1)
+      expect((await slide()).layers.find((l) => l.id === dup.layerIds[0])).toMatchObject({ left: 140 })
+      const pasted = (await edit([{ op: 'layer.copy', slideId: 'sl_slide0001', layerId: 'ly_boxa0001', toSlideId: 'sl_slide0002' }])) as { layerIds: string[] }
+      expect((await slide('sl_slide0002')).layers).toMatchObject([{ id: pasted.layerIds[0], left: 108, top: 135 }])
+      const cut = (await edit([{ op: 'layer.copy', slideId: 'sl_slide0001', layerId: 'ly_boxb0001', toSlideId: 'sl_slide0002', cut: true }])) as { layerIds: string[] }
+      expect((await slide()).layers.some((l) => l.id === 'ly_boxb0001')).toBe(false)
+      expect((await slide('sl_slide0002')).layers.map((l) => l.id)).toContain(cut.layerIds[0])
+    })
+
+    it('repeats a layer onto the other slides', async () => {
+      const done = (await edit([{ op: 'layer.repeat', slideId: 'sl_slide0001', layerId: 'ly_boxa0001' }])) as { layerIds: string[] }
+      expect(done.layerIds).toHaveLength(1)
+      expect((await slide('sl_slide0002')).layers).toMatchObject([{ id: done.layerIds[0], left: 108, top: 135 }])
+    })
+
+    it('aligns and distributes in one batch against the doc the earlier ops left, as one revision', async () => {
+      const before = revision()
+      const done = await edit([
+        { op: 'layers.align', slideId: 'sl_slide0001', layerIds: ['ly_boxa0001', 'ly_boxb0001', 'ly_boxc0001'], align: 'left' },
+        { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_boxc0001', patch: { x: 0.7 } },
+        { op: 'layers.distribute', slideId: 'sl_slide0001', layerIds: ['ly_boxa0001', 'ly_boxb0001', 'ly_boxc0001'], axis: 'x' },
+      ])
+      expect(done).toMatchObject({ ok: true, revision: before + 1 })
+      expect((await slide()).layers.map((l) => [l.id, l.left])).toEqual(expect.arrayContaining([['ly_boxa0001', 108], ['ly_boxb0001', 432], ['ly_boxc0001', 756]]))
+      expect(await edit([{ op: 'layers.distribute', slideId: 'sl_slide0001', layerIds: ['ly_boxa0001', 'ly_boxb0001'], axis: 'x' }])).toMatchObject({ ok: false, error: 'invalid_input' })
+    })
+
+    it('reads html words and colors and edits them through sanitized layer updates', async () => {
+      expect((await slide()).layers.find((l) => l.id === 'ly_html0001')).toMatchObject({ texts: ['Hello', 'World'], colors: ['#112233'] })
+      expect(await edit([
+        { op: 'html.setText', slideId: 'sl_slide0001', layerId: 'ly_html0001', index: 1, text: 'Salt <b>x</b>' },
+        { op: 'html.setColor', slideId: 'sl_slide0001', layerId: 'ly_html0001', from: '#112233', to: '#abcdef' },
+      ])).toMatchObject({ ok: true })
+      expect((await slide()).layers.find((l) => l.id === 'ly_html0001')).toMatchObject({ texts: ['Hello', 'Salt <b>x</b>'], colors: ['#abcdef'] })
+      expect(await edit([{ op: 'html.setText', slideId: 'sl_slide0001', layerId: 'ly_html0001', index: 9, text: 'x' }])).toEqual({ ok: false, error: 'bad_html_slot', index: 0 })
+      expect(await edit([{ op: 'html.setColor', slideId: 'sl_slide0001', layerId: 'ly_html0001', from: '#010101', to: '#abcdef' }])).toEqual({ ok: false, error: 'bad_html_color', index: 0 })
+      expect(await edit([{ op: 'html.setText', slideId: 'sl_slide0001', layerId: 'ly_boxa0001', index: 0, text: 'x' }])).toEqual({ ok: false, error: 'not_html_layer', index: 0 })
+      expect(await edit([{ op: 'layer.repeat', slideId: 'sl_slide0001', layerId: 'ly_nope0001' }])).toEqual({ ok: false, error: 'layer_not_found', index: 0 })
+    })
+
+    it('answers a retried batch from its landed revision, and lists the ops on both surfaces', async () => {
+      const call = [{ op: 'layer.copy', slideId: 'sl_slide0001', layerId: 'ly_boxa0001', cut: true }]
+      const batchId = crypto.randomUUID()
+      const first = await edit(call, { batchId })
+      expect(first).toMatchObject({ ok: true, layerIds: [expect.any(String)] })
+      expect(await edit(call, { batchId })).toEqual(first)
+      const { CHAT_TOOLS } = await import('./ask-agent')
+      const { listMcpTools } = await import('#/server/mcp/tools')
+      const names = ['layer.copy', 'layer.repeat', 'layers.align', 'layers.distribute', 'html.setText', 'html.setColor']
+      for (const schema of [CHAT_TOOLS.find((t) => t.name === 'update_frame')!.inputSchema, listMcpTools().find((t) => t.name === 'update_frame')!.inputSchema]) {
+        const text = JSON.stringify(schema)
+        for (const name of names) expect(text).toContain(name)
+      }
+    })
+  })
+
   it('duplicates a Final Carousel slide right after it and a board frame below it, with new ids', async () => {
     const dup = (await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'duplicate', frameId: 'sl_slide0001' })) as { ok: true; frameId: string }
     expect(dup).toMatchObject({ ok: true, revision: 2 })
