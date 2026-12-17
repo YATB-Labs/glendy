@@ -32,7 +32,7 @@ export const STYLE_TOOLS = DRAFT_TOOLS.filter((t) => t.name === 'list_styles' ||
 
 /** Every shared board tool from ./tools.ts, plus the style tools and ask_questions. None has `execute`: the Workflow runs them. */
 export const CHAT_TOOLS: Tool[] = [
-  ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchema(shown(t.input)) })),
+  ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchema(shown(t.input), 'input') })),
   ...STYLE_TOOLS,
   ASK_QUESTIONS_TOOL,
 ]

@@ -206,6 +206,11 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
       expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
     }
 
+    // The chat asks for what MCP asks for, less the fields it fills: a field with a default is optional to both.
+    const required = (tools: { name: string; inputSchema?: unknown }[], name: string) => ((tools.find((t) => t.name === name)?.inputSchema as { required?: string[] }).required ?? []).filter((key) => !['carouselId', 'batchId', 'brandId'].includes(key)).sort()
+    for (const name of registryNames) expect([name, required(CHAT_TOOLS, name)]).toEqual([name, required(listMcpTools(), name)])
+    expect(required(CHAT_TOOLS, 'create_frame')).not.toContain('layers')
+
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')
     const listed = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })

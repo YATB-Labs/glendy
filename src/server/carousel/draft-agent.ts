@@ -171,7 +171,8 @@ const DESCRIPTIONS: Record<DraftTool, string> = {
 
 // Structured outputs take no numeric, length or item-count bounds (zod checks them), and the JSON Schema version is implied.
 const UNSUPPORTED = new Set(['$schema', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'minItems', 'maxItems'])
-export const jsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
+/** `io: 'input'` for a tool the server parses, so a field with a default is optional to the model, as MCP lists it. */
+export const jsonSchema = (schema: z.ZodType, io: 'input' | 'output' = 'output') => JSON.parse(JSON.stringify(z.toJSONSchema(schema, { io })), (key, value: unknown) => (UNSUPPORTED.has(key) ? undefined : value)) as JSONSchema
 
 /** The tools, in a fixed order, so every turn sends the same bytes and the cache holds. None has `execute`: the Workflow runs them. */
 /** ask_questions, in the draft's loop and the editor's chat. The Workflow runs it: see ./questions.ts. */
