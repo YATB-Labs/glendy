@@ -24,6 +24,8 @@ const SORTS: { value: UploadSort; label: string }[] = [
   { value: 'oldest', label: 'Oldest first' },
 ]
 const GRID = 'columns-2 gap-3 sm:columns-3 lg:columns-4 xl:columns-5'
+// The grid beside the open sidebar, a column narrower.
+const GRID_BESIDE = 'columns-2 gap-3 sm:columns-3 xl:columns-4'
 const SKELETON_HEIGHTS = ['h-40', 'h-56', 'h-48', 'h-64', 'h-44', 'h-52', 'h-40', 'h-60', 'h-48', 'h-56']
 
 export function UploadsLibrary({ brands }: { brands: { id: string; name: string }[] }) {
@@ -89,7 +91,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
   }, [])
 
   return (
-    <main className={`mx-auto max-w-6xl px-4 pt-10 ${selected.length ? 'pb-48 sm:pb-36' : 'pb-20'}`}>
+    <main className={`mx-auto px-4 pt-10 ${open ? 'max-w-7xl' : 'max-w-6xl'} ${selected.length ? 'pb-48 sm:pb-36' : 'pb-20'}`}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">Uploads</h1>
         <input
@@ -151,93 +153,95 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
         </div>
       )}
 
-      <div className="mt-6">
-        {shown === null ? (
-          error ? (
-            <div className="mx-auto max-w-sm py-12 text-center">
-              <GlendyMark size={64} mood="error" className="mx-auto" />
-              <div className="mt-4">
-                <FormError message={error} />
+      <div className="mt-6 lg:flex lg:items-start lg:gap-6">
+        <div className="min-w-0 flex-1">
+          {shown === null ? (
+            error ? (
+              <div className="mx-auto max-w-sm py-12 text-center">
+                <GlendyMark size={64} mood="error" className="mx-auto" />
+                <div className="mt-4">
+                  <FormError message={error} />
+                </div>
+                <Button type="button" variant="secondary" className="mt-4 w-auto!" onClick={uploads.reload}>
+                  Try again
+                </Button>
               </div>
-              <Button type="button" variant="secondary" className="mt-4 w-auto!" onClick={uploads.reload}>
-                Try again
-              </Button>
+            ) : (
+              <>
+                <p role="status" className="sr-only">
+                  Loading your uploads
+                </p>
+                <ul aria-hidden className={open ? GRID_BESIDE : GRID}>
+                  {SKELETON_HEIGHTS.map((height, i) => (
+                    <li key={i} className={`mb-3 break-inside-avoid rounded-2xl bg-zinc-100 motion-safe:animate-pulse ${height}`} />
+                  ))}
+                </ul>
+              </>
+            )
+          ) : shown.length === 0 && pending.length === 0 ? (
+            <div className="mx-auto max-w-sm py-12 text-center">
+              <GlendyMark size={72} className="mx-auto" />
+              <p className="mt-4 text-sm text-zinc-700">
+                {searching
+                  ? `Nothing matches “${query.trim()}”.`
+                  : used === 'used'
+                    ? 'No upload is in a carousel yet.'
+                    : used === 'unused'
+                      ? 'Every upload has found a carousel.'
+                      : 'Nothing here yet. Drop photos anywhere on this page and they’ll wait here for your next carousel.'}
+              </p>
             </div>
           ) : (
-            <>
-              <p role="status" className="sr-only">
-                Loading your uploads
-              </p>
-              <ul aria-hidden className={GRID}>
-                {SKELETON_HEIGHTS.map((height, i) => (
-                  <li key={i} className={`mb-3 break-inside-avoid rounded-2xl bg-zinc-100 motion-safe:animate-pulse ${height}`} />
-                ))}
-              </ul>
-            </>
-          )
-        ) : shown.length === 0 && pending.length === 0 ? (
-          <div className="mx-auto max-w-sm py-12 text-center">
-            <GlendyMark size={72} className="mx-auto" />
-            <p className="mt-4 text-sm text-zinc-700">
-              {searching
-                ? `Nothing matches “${query.trim()}”.`
-                : used === 'used'
-                  ? 'No upload is in a carousel yet.'
-                  : used === 'unused'
-                    ? 'Every upload has found a carousel.'
-                    : 'Nothing here yet. Drop photos anywhere on this page and they’ll wait here for your next carousel.'}
-            </p>
-          </div>
-        ) : (
-          <ul aria-label={searching ? 'Search results' : 'Your uploads'} className={GRID}>
-            {!searching && pending.map((p) => <PendingTile key={p.key} item={p} />)}
-            {shown.map((a) => {
-              const n = numberOf(a.id)
-              return (
-                <AssetTile key={a.id} asset={a} frame={n ? 'ring-4 ring-brand-500' : ''}>
-                  <button
-                    type="button"
-                    aria-label={`Open ${a.name}`}
-                    onClick={() => setOpen(a)}
-                    className="absolute inset-0 cursor-pointer rounded-2xl hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"
-                  />
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={n > 0}
-                    aria-label={`Select ${a.name}`}
-                    disabled={full && n === 0}
-                    onClick={() => toggle(a)}
-                    className={`absolute top-1.5 left-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300 hover:bg-white'}`}
-                  >
-                    {n || ''}
-                  </button>
-                  <AssetMenu asset={a} shown onRenamed={(name) => rename(a.id, name)} onDeleted={() => forget([a.id])} />
-                </AssetTile>
-              )
-            })}
-          </ul>
-        )}
-        {!searching && uploads.next && (
-          <div className="mt-2 flex justify-center">
-            <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => void uploads.more()}>
-              Show more
-            </Button>
-          </div>
+            <ul aria-label={searching ? 'Search results' : 'Your uploads'} className={open ? GRID_BESIDE : GRID}>
+              {!searching && pending.map((p) => <PendingTile key={p.key} item={p} />)}
+              {shown.map((a) => {
+                const n = numberOf(a.id)
+                return (
+                  <AssetTile key={a.id} asset={a} frame={n ? 'ring-4 ring-brand-500' : open?.id === a.id ? 'ring-2 ring-zinc-900' : ''}>
+                    <button
+                      type="button"
+                      aria-label={`Open ${a.name}`}
+                      onClick={() => setOpen(a)}
+                      className="absolute inset-0 cursor-pointer rounded-2xl hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"
+                    />
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={n > 0}
+                      aria-label={`Select ${a.name}`}
+                      disabled={full && n === 0}
+                      onClick={() => toggle(a)}
+                      className={`absolute top-1.5 left-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300 hover:bg-white'}`}
+                    >
+                      {n || ''}
+                    </button>
+                    <AssetMenu asset={a} shown onRenamed={(name) => rename(a.id, name)} onDeleted={() => forget([a.id])} />
+                  </AssetTile>
+                )
+              })}
+            </ul>
+          )}
+          {!searching && uploads.next && (
+            <div className="mt-2 flex justify-center">
+              <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => void uploads.more()}>
+                Show more
+              </Button>
+            </div>
+          )}
+        </div>
+        {open && (
+          <UploadDetail
+            key={open.id}
+            asset={open}
+            selectedAs={numberOf(open.id)}
+            full={full}
+            onToggle={() => toggle(open)}
+            onRenamed={(name) => rename(open.id, name)}
+            onDeleted={() => forget([open.id])}
+            onClose={() => setOpen(null)}
+          />
         )}
       </div>
-
-      {open && (
-        <UploadDetail
-          asset={open}
-          selectedAs={numberOf(open.id)}
-          full={full}
-          onToggle={() => toggle(open)}
-          onRenamed={(name) => rename(open.id, name)}
-          onDeleted={() => forget([open.id])}
-          onClose={() => setOpen(null)}
-        />
-      )}
 
       {selected.length > 0 && <Tray brandId={brandId} selected={selected} full={full} onRemove={toggle} onClear={() => setSelected([])} onDelete={() => setConfirmingDelete(true)} />}
       {confirmingDelete && (
