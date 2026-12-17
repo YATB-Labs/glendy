@@ -73,7 +73,9 @@ export async function requestMediaUpload(actor: Actor, raw: z.input<typeof reque
   const rows = input.files.map((file) =>
     brandAssetRow(actor, { brandId: brand.id, fileName: baseName(file.fileName), contentType: file.contentType, sizeBytes: file.size, name: file.name }, 'uploading'),
   )
-  await db.insert(brandAsset).values(rows.map((row) => ({ ...row, createdAt: now, updatedAt: now })))
+  // One statement per row: D1 caps a query at 100 bound parameters, and a row binds 12, so one multi-row insert fails past 8 files.
+  const [insert, ...inserts] = rows.map((row) => db.insert(brandAsset).values({ ...row, createdAt: now, updatedAt: now }))
+  await db.batch([insert, ...inserts])
   const uploads = await Promise.all(
     rows.map(async (row, i): Promise<UploadSlot> => {
       const headers = { 'content-type': row.contentType, 'content-length': String(row.sizeBytes) }

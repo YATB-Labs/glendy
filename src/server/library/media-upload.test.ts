@@ -95,6 +95,11 @@ describe('requestMediaUpload', () => {
     )
   })
 
+  it('takes the full 20 files in one call', async () => {
+    const files = Array.from({ length: 20 }, (_, i) => png({ fileName: `${i}.png` }))
+    expect((await requested(dana, files)).uploads.map((u) => u.fileName)).toEqual(files.map((f) => f.fileName))
+  })
+
   it("refuses a brand the user doesn't own and uses the first brand when none is named", async () => {
     expect(await requestMediaUpload(eve, { brandId: 'b1', files: [png()] })).toEqual({ ok: false, error: 'not_found' })
     expect((await requested()).brandId).toBe('b1')

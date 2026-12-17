@@ -23,7 +23,11 @@ export function migratedDb({ before }: { before?: string } = {}) {
 
 type Method = 'run' | 'all' | 'values' | 'get'
 
+/** D1 refuses a query with more bound parameters than this; SQLite allows thousands, so the harness enforces it. */
+const D1_MAX_PARAMS = 100
+
 function execute(db: DatabaseSync, sql: string, params: unknown[], method: Method) {
+  if (params.length > D1_MAX_PARAMS) throw new Error(`D1 allows ${D1_MAX_PARAMS} bound parameters per query, got ${params.length}: ${sql.slice(0, 80)}`)
   const statement: StatementSync = db.prepare(sql)
   if (method === 'run') {
     statement.run(...(params as never[]))
