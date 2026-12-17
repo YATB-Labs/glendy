@@ -9,6 +9,7 @@ import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
   createScratchCarousel,
+  createScratchCarouselInput,
   deleteCarousel,
   deleteCarouselInput,
   generateCarousel,
@@ -120,6 +121,7 @@ const createCarouselMcpInput = z.object({
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
   styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel_status and get_carousel."),
   topic: z.string().trim().max(500).optional().describe('What the carousel is about. Used with styleId.'),
+  uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from find_uploads) to start from: one slide per upload in this order, each filled with its photo. Up to 20.'),
 })
 
 const generateCarouselMcpInput = z.object({
@@ -150,7 +152,7 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_carousel',
-    'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides. With styleId (and optionally topic), Glendy also starts designing it in that style, which uses AI credits and returns an askId.',
+    'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead. With styleId (and optionally topic), Glendy also starts designing it in that style, which uses AI credits and returns an askId.',
     createCarouselMcpInput,
     { cost: (input: z.infer<typeof createCarouselMcpInput>) => (input.styleId ? 'model' : 'free'), annotations: { idempotentHint: true, openWorldHint: false } },
     (actor, { styleId, ...input }) => (styleId ? createStyledScratchCarousel(actor, { ...input, styleId }) : createScratchCarousel(actor, input)),

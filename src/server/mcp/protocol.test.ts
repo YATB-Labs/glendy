@@ -290,6 +290,9 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     const findUploadsChat = CHAT_TOOLS.find((t) => t.name === 'find_uploads')?.inputSchema as { properties: Record<string, unknown> }
     expect(Object.keys(findUploadsChat.properties)).not.toContain('brandId')
 
+    // Creating a carousel from uploads is a lifecycle tool, MCP only.
+    expect(JSON.stringify(listMcpTools().find((t) => t.name === 'create_carousel')?.inputSchema)).toContain('"uploadIds"')
+
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')
     const listed = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
