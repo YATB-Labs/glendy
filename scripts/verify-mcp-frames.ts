@@ -58,11 +58,15 @@ try {
   const carouselId = ((await call('create_carousel', { brandId: 'fr_b1', title: 'Frames' })) as { carousel: { id: string } }).carousel.id
   const view = async () => (await call('get_carousel', { carouselId })) as unknown as View
 
-  const hook = (await call('create_frame', { carouselId, layout: 'hook', batchId: crypto.randomUUID() })) as { frameId: string }
-  const again = await call('create_frame', { carouselId, layout: 'quote', layers: [{ type: 'text', text: 'Extra on top', x: 0.1, y: 0.1, w: 0.8, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.05, weight: 700, color: '#ffffff', align: 'left', outline: '#000000' }], background: '#112233', x: 3, y: 3 })
+  const extra = { type: 'text', text: 'Extra on top', x: 0.1, y: 0.1, w: 0.8, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.05, weight: 700, color: '#ffffff', align: 'left', outline: '#000000' }
+  const createArgs = { carouselId, batchId: crypto.randomUUID(), frames: [{ layout: 'hook' }, { layout: 'quote', layers: [extra], background: '#112233', x: 3, y: 3 }] }
+  const made = (await call('create_frame', createArgs)) as { frameIds: string[]; revision: number }
+  expect(made.frameIds.length === 2, 'create_frame makes two frames in one call')
+  expect(JSON.stringify(await call('create_frame', createArgs)) === JSON.stringify(made), 'create_frame retry of the same batchId returns the same frameIds and revision')
+  const hook = { frameId: made.frameIds[0] }
   let v = await view()
   expect(v.frames.length === 2 && (v.frames.find((f) => f.id === hook.frameId)?.layers.length ?? 0) > 0, 'create_frame layout hook gives starting text layers')
-  const quote = v.frames.find((f) => f.id === (again as { frameId: string }).frameId)
+  const quote = v.frames.find((f) => f.id === made.frameIds[1])
   expect(quote?.background === '#112233' && quote.pos.x === 3 && quote.layers.at(-1)?.text === 'Extra on top', 'layout + layers on top, explicit x/y and background win')
 
   const update = async (ops: unknown[], batchId?: string) => (await call('update_carousel', { carouselId, ops, ...(batchId && { batchId }) })) as { frameIds?: string[]; error?: string }

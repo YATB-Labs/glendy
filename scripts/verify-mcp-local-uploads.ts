@@ -120,14 +120,18 @@ try {
   const frame = (await call('create_frame', {
     carouselId,
     batchId: crypto.randomUUID(),
-    background: '#ffffff',
-    layers: [
-      { type: 'photo', x: 0, y: 0, w: 1, h: 0.5, opacity: 1, photoId: jpegId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } },
-      { type: 'photo', x: 0.25, y: 0.5, w: 0.5, h: 0.4, opacity: 1, photoId: pngId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } },
+    frames: [
+      {
+        background: '#ffffff',
+        layers: [
+          { type: 'photo', x: 0, y: 0, w: 1, h: 0.5, opacity: 1, photoId: jpegId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } },
+          { type: 'photo', x: 0.25, y: 0.5, w: 0.5, h: 0.4, opacity: 1, photoId: pngId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } },
+        ],
+      },
     ],
-  })).structuredContent as { frameId: string }
-  expect(Boolean(frame.frameId), 'create_frame takes both uploadIds as photoIds')
-  const preview = await rpc(tokens.ada, 'tools/call', { name: 'get_frame', arguments: { carouselId, frameId: frame.frameId } })
+  })).structuredContent as { frameIds: string[] }
+  expect(Boolean(frame.frameIds?.[0]), 'create_frame takes both uploadIds as photoIds')
+  const preview = await rpc(tokens.ada, 'tools/call', { name: 'get_frame', arguments: { carouselId, frameId: frame.frameIds[0] } })
   const previewBytes = Buffer.from(preview.content[1]?.data ?? '', 'base64')
   if (preview.isError) console.log(`get_frame -> ${JSON.stringify(preview.structuredContent)}`)
   expect(!preview.isError && previewBytes[0] === 0xff && previewBytes.length > 5000, `get_frame renders the frame (${previewBytes.length} byte JPEG)`)
