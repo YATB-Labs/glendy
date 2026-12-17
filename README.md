@@ -133,7 +133,7 @@ An agent with a file on its own disk uploads it in three steps, and the file nev
    curl -sS -f -X PUT -H 'content-type: image/jpeg' -H 'content-length: 428762' --upload-file '/Users/me/photo.jpg' '<uploadUrl>'
    ```
 
-3. `finalize_media_upload` with the `uploadTokens` checks each file's real bytes, adds it to the brand's Uploads and returns an `uploadId` for `create_frame`'s `photoId`. Finalizing again returns the same `uploadId`.
+3. `finalize_media_upload` with the `uploadTokens` checks each file's real bytes, adds it to the brand's Uploads and returns an `uploadId` for a `create_frame` photo layer's `photoId`. Finalizing again returns the same `uploadId`.
 
 Each URL takes only its file's declared content type and exact size, and only until the file is finalized. The URL's signature is the only credential, so this needs no Cloudflare API token. The board chat has no local disk, so only MCP clients get these two tools (`MCP_ONLY_TOOLS` in `src/server/mcp/tools.ts`). `npm run verify:mcp-local-uploads` runs the flow against a local Worker.
 

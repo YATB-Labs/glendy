@@ -118,7 +118,7 @@ const createCarouselMcpInput = z.object({
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
   styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel."),
   topic: z.string().trim().max(500).optional().describe('What the carousel is about. Used with styleId.'),
-  uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from list_uploads) to start from: one slide per upload in this order, each filled with its photo. Up to 20.'),
+  uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from list_uploads) to start from: one slide per upload in this order, each filled with its photo.'),
 })
 
 const generateCarouselMcpInput = z.object({

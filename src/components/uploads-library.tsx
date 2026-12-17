@@ -8,7 +8,6 @@ import { Dialog } from '#/components/sheet'
 import { Button, CARD, FormError, INPUT, Picker } from '#/components/ui'
 import { AssetMenu, AssetTile, PendingTile, useUploads, type UploadSort, type UploadUsed } from '#/components/uploads'
 import { UploadDetail } from '#/components/uploads-detail'
-import { MAX_SLIDES } from '#/lib/carousel-doc'
 import { siteConfig } from '#/lib/site'
 import { startScratchCarousel } from '#/server/carousel/functions'
 import type { BrandAssetView } from '#/server/library/assets'
@@ -41,8 +40,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
   const { shown, pending, searching, query, error } = uploads
 
   const numberOf = (id: string) => selected.findIndex((a) => a.id === id) + 1
-  const full = selected.length >= MAX_SLIDES
-  const toggle = (asset: BrandAssetView) => setSelected((s) => (s.some((a) => a.id === asset.id) ? s.filter((a) => a.id !== asset.id) : s.length >= MAX_SLIDES ? s : [...s, asset]))
+  const toggle = (asset: BrandAssetView) => setSelected((s) => (s.some((a) => a.id === asset.id) ? s.filter((a) => a.id !== asset.id) : [...s, asset]))
   const rename = (id: string, name: string) => {
     uploads.patch(id, (a) => ({ ...a, name }))
     setSelected((s) => s.map((a) => (a.id === id ? { ...a, name } : a)))
@@ -209,7 +207,6 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
                       role="checkbox"
                       aria-checked={n > 0}
                       aria-label={`Select ${a.name}`}
-                      disabled={full && n === 0}
                       onClick={() => toggle(a)}
                       className={`absolute top-1.5 left-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300 hover:bg-white'}`}
                     >
@@ -234,7 +231,6 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
             key={open.id}
             asset={open}
             selectedAs={numberOf(open.id)}
-            full={full}
             onToggle={() => toggle(open)}
             onRenamed={(name) => rename(open.id, name)}
             onDeleted={() => forget([open.id])}
@@ -243,7 +239,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
         )}
       </div>
 
-      {selected.length > 0 && <Tray brandId={brandId} selected={selected} full={full} onRemove={toggle} onClear={() => setSelected([])} onDelete={() => setConfirmingDelete(true)} />}
+      {selected.length > 0 && <Tray brandId={brandId} selected={selected} onRemove={toggle} onClear={() => setSelected([])} onDelete={() => setConfirmingDelete(true)} />}
       {confirmingDelete && (
         <ConfirmDelete
           brandId={brandId}
@@ -265,7 +261,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
 }
 
 /** The photos picked, in the order they'll be slides, with what to do with them. */
-function Tray({ brandId, selected, full, onRemove, onClear, onDelete }: { brandId: string; selected: BrandAssetView[]; full: boolean; onRemove: (asset: BrandAssetView) => void; onClear: () => void; onDelete: () => void }) {
+function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: string; selected: BrandAssetView[]; onRemove: (asset: BrandAssetView) => void; onClear: () => void; onDelete: () => void }) {
   const navigate = useNavigate()
   const create = useServerFn(startScratchCarousel)
   const [making, setMaking] = useState(false)
@@ -305,7 +301,6 @@ function Tray({ brandId, selected, full, onRemove, onClear, onDelete }: { brandI
             </li>
           ))}
         </ol>
-        {full && <p className="text-xs text-zinc-600 sm:order-first">That’s a full carousel.</p>}
         <div className="flex items-center gap-2">
           <Button type="button" onClick={() => void make()} disabled={making} className="flex-1 sm:w-auto sm:flex-none">
             {making ? 'Opening board…' : `Make a carousel with ${selected.length}`}

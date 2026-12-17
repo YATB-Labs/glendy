@@ -14,7 +14,6 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round
 export function UploadDetail({
   asset,
   selectedAs,
-  full,
   onToggle,
   onRenamed,
   onDeleted,
@@ -23,8 +22,6 @@ export function UploadDetail({
   asset: BrandAssetView
   /** Its place in the tray, or 0 when it isn't there. */
   selectedAs: number
-  /** The tray can take no more. */
-  full: boolean
   onToggle: () => void
   onRenamed: (name: string) => void
   onDeleted: () => void
@@ -138,7 +135,7 @@ export function UploadDetail({
         </ul>
       )}
       <div className="mt-6 flex flex-col gap-2">
-        <Button type="button" onClick={onToggle} disabled={full && selectedAs === 0} variant={selectedAs ? 'secondary' : 'primary'}>
+        <Button type="button" onClick={onToggle} variant={selectedAs ? 'secondary' : 'primary'}>
           {selectedAs ? `Remove from tray (${selectedAs})` : 'Add to tray'}
         </Button>
         <a href={asset.url} download={asset.fileName} className={buttonClass('secondary')}>

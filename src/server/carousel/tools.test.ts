@@ -133,40 +133,40 @@ describe('the tool registry', () => {
 
   it('creates frames on the board, updates them directly, and assigns them to Final Carousel slides', async () => {
     const headline = defaultTextLayer({ id: 'ly_draft001', text: 'Board variant' })
-    const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', background: '#f5efe6', layers: [headline], x: 1.5, y: 1.4 })) as { ok: true; frameId: string; revision: number }
+    const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ background: '#f5efe6', layers: [headline], x: 1.5, y: 1.4 }] })) as { ok: true; frameIds: string[]; revision: number }
     expect(created).toMatchObject({ ok: true, revision: 2 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-      frames: [{ id: created.frameId, background: '#f5efe6', pos: { x: 1.5, y: 1.4 }, layers: [{ id: 'ly_draft001', text: 'Board variant' }] }],
+      frames: [{ id: created.frameIds[0], background: '#f5efe6', pos: { x: 1.5, y: 1.4 }, layers: [{ id: 'ly_draft001', text: 'Board variant' }] }],
     })
 
     const updated = await runTool(dana, 'update_frame', {
       carouselId: 'c1',
-      frameId: created.frameId,
+      frameId: created.frameIds[0],
       layers: [{ ...headline, text: 'Updated on board' }],
     })
-    expect(updated).toMatchObject({ ok: true, frameId: created.frameId, revision: 3 })
+    expect(updated).toMatchObject({ ok: true, frameId: created.frameIds[0], revision: 3 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-      frames: [{ id: created.frameId, background: '#f5efe6' }],
+      frames: [{ id: created.frameIds[0], background: '#f5efe6' }],
     })
 
     const recolored = await runTool(dana, 'update_frame', {
       carouselId: 'c1',
-      frameId: created.frameId,
+      frameId: created.frameIds[0],
       background: '#1e3a8a',
     })
-    expect(recolored).toMatchObject({ ok: true, frameId: created.frameId, revision: 4 })
+    expect(recolored).toMatchObject({ ok: true, frameId: created.frameIds[0], revision: 4 })
 
-    const promoted = await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'slide.link', slideId: created.frameId, toIndex: 0, swap: true }] })
+    const promoted = await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'slide.link', slideId: created.frameIds[0], toIndex: 0, swap: true }] })
     expect(promoted).toMatchObject({ ok: true, revision: 5 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-      slides: [{ id: created.frameId, number: 1, background: '#1e3a8a', layers: [{ text: 'Updated on board' }] }],
+      slides: [{ id: created.frameIds[0], number: 1, background: '#1e3a8a', layers: [{ text: 'Updated on board' }] }],
       frames: [{ id: 'sl_slide0001' }],
     })
 
     const addedSlot = await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'slot.add' }] })
     expect(addedSlot).toMatchObject({ ok: true, revision: 6 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-      slots: [created.frameId, null],
+      slots: [created.frameIds[0], null],
     })
   })
 
@@ -180,8 +180,8 @@ describe('the tool registry', () => {
     try {
       const created = (await runTool(dana, 'create_frame', {
         carouselId: 'c1',
-        layers: [{ type: 'photo', id: 'ly_photo001', photoId: 'as_upload001', x: 0.1, y: 0.1, w: 0.8, h: 0.8, rotation: 0, opacity: 1, crop: DEFAULT_CROP }],
-      })) as { ok: true; frameId: string; revision: number }
+        frames: [{ layers: [{ type: 'photo', id: 'ly_photo001', photoId: 'as_upload001', x: 0.1, y: 0.1, w: 0.8, h: 0.8, rotation: 0, opacity: 1, crop: DEFAULT_CROP }] }],
+      })) as { ok: true; frameIds: string[]; revision: number }
       expect(created).toMatchObject({ ok: true, revision: 2 })
 
       const view1 = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { id: string; photoId: string; crop: { zoom: number } }[] }[] }
@@ -191,23 +191,23 @@ describe('the tool registry', () => {
       // Crop, zoom, and resize the photo layer
       const cropped = await runTool(dana, 'update_frame', {
         carouselId: 'c1',
-        frameId: created.frameId,
-        ops: [{ op: 'layer.update', slideId: created.frameId, layerId: 'ly_photo001', patch: { w: 0.6, h: 0.6, crop: { zoom: 1.8, cx: 0.4, cy: 0.6, rotation: 5 } } }],
+        frameId: created.frameIds[0],
+        ops: [{ op: 'layer.update', slideId: created.frameIds[0], layerId: 'ly_photo001', patch: { w: 0.6, h: 0.6, crop: { zoom: 1.8, cx: 0.4, cy: 0.6, rotation: 5 } } }],
       })
       expect(cropped).toMatchObject({ ok: true, revision: 3 })
 
       // Move the photo layer from the frame onto the open board (bd_board000) in one batch
       const moved = await runTool(dana, 'update_frame', {
         carouselId: 'c1',
-        frameId: created.frameId,
+        frameId: created.frameIds[0],
         ops: [
-          { op: 'layer.remove', slideId: created.frameId, layerId: 'ly_photo001' },
+          { op: 'layer.remove', slideId: created.frameIds[0], layerId: 'ly_photo001' },
           { op: 'layer.add', slideId: BOARD_ID, layer: { type: 'photo', id: 'ly_photo001', photoId, x: 0.2, y: 0.2, w: 0.6, h: 0.6, rotation: 0, opacity: 1, crop: { zoom: 1.8, cx: 0.4, cy: 0.6, rotation: 5 } } },
         ],
       })
       expect(moved).toMatchObject({ ok: true, revision: 4 })
       expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-        frames: [{ id: created.frameId, layers: [] }],
+        frames: [{ id: created.frameIds[0], layers: [] }],
         looseLayers: [{ id: 'ly_photo001', photoId, crop: { zoom: 1.8, cx: 0.4, cy: 0.6, rotation: 5 } }],
       })
     } finally {
@@ -218,18 +218,18 @@ describe('the tool registry', () => {
   it('updates text font, lineHeight, and letterSpacing through update_frame and returns them in get_carousel', async () => {
     const created = (await runTool(dana, 'create_frame', {
       carouselId: 'c1',
-      layers: [defaultTextLayer({ id: 'ly_type0001', text: 'Serif headline', font: 'Playfair Display', lineHeight: 1.15, letterSpacing: 0.04 })],
-    })) as { ok: true; frameId: string; revision: number }
+      frames: [{ layers: [defaultTextLayer({ id: 'ly_type0001', text: 'Serif headline', font: 'Playfair Display', lineHeight: 1.15, letterSpacing: 0.04 })] }],
+    })) as { ok: true; frameIds: string[]; revision: number }
     expect(created).toMatchObject({ ok: true, revision: 2 })
 
     const updated = await runTool(dana, 'update_frame', {
       carouselId: 'c1',
-      frameId: created.frameId,
-      ops: [{ op: 'layer.update', slideId: created.frameId, layerId: 'ly_type0001', patch: { font: 'Bebas Neue', lineHeight: 1.6, letterSpacing: 0.1 } }],
+      frameId: created.frameIds[0],
+      ops: [{ op: 'layer.update', slideId: created.frameIds[0], layerId: 'ly_type0001', patch: { font: 'Bebas Neue', lineHeight: 1.6, letterSpacing: 0.1 } }],
     })
     expect(updated).toMatchObject({ ok: true, revision: 3 })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
-      frames: [{ id: created.frameId, layers: [{ id: 'ly_type0001', font: 'Bebas Neue', lineHeight: 1.6, letterSpacing: 0.1 }] }],
+      frames: [{ id: created.frameIds[0], layers: [{ id: 'ly_type0001', font: 'Bebas Neue', lineHeight: 1.6, letterSpacing: 0.1 }] }],
     })
   })
 
@@ -251,17 +251,21 @@ describe('the tool registry', () => {
   it('creates and reads styled shapes, lines, and arrows through board tools and agentView', async () => {
     const created = (await runTool(dana, 'create_frame', {
       carouselId: 'c1',
-      layers: [
-        { type: 'shape', id: 'ly_card0001', shape: 'rect', x: 0.1, y: 0.2, w: 0.8, h: 0.3, rotation: 0, opacity: 1, fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.04 },
-        { type: 'shape', id: 'ly_arrow001', shape: 'arrow', x: 0.3, y: 0.7, w: 0.4, h: 0.06, rotation: 0, opacity: 1, fill: null, stroke: '#facc15', strokeWidth: 0.008 },
+      frames: [
+        {
+          layers: [
+            { type: 'shape', id: 'ly_card0001', shape: 'rect', x: 0.1, y: 0.2, w: 0.8, h: 0.3, rotation: 0, opacity: 1, fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.04 },
+            { type: 'shape', id: 'ly_arrow001', shape: 'arrow', x: 0.3, y: 0.7, w: 0.4, h: 0.06, rotation: 0, opacity: 1, fill: null, stroke: '#facc15', strokeWidth: 0.008 },
+          ],
+        },
       ],
-    })) as { ok: true; frameId: string; revision: number }
+    })) as { ok: true; frameIds: string[]; revision: number }
     expect(created).toMatchObject({ ok: true, revision: 2 })
 
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
       frames: [
         {
-          id: created.frameId,
+          id: created.frameIds[0],
           layers: [
             { id: 'ly_card0001', shape: 'rect', fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.04 },
             { id: 'ly_arrow001', shape: 'arrow', fill: null, stroke: '#facc15', strokeWidth: 0.008 },
@@ -363,8 +367,8 @@ describe('the tool registry', () => {
     expect(copy?.layers[0]).toMatchObject({ text: 'Not enough salt' })
     expect(copy?.layers[0]?.id).not.toBe('ly_text0001')
 
-    const board = (await runTool(dana, 'create_frame', { carouselId: 'c1', layers: [defaultTextLayer({ id: 'ly_board001', text: 'Idea' })], x: 0, y: 1.28 })) as { frameId: string }
-    const boardCopy = { frameId: ((await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'frame.duplicate', frameId: board.frameId }] })) as { frameIds: string[] }).frameIds[0] }
+    const board = (await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layers: [defaultTextLayer({ id: 'ly_board001', text: 'Idea' })], x: 0, y: 1.28 }] })) as { frameIds: string[] }
+    const boardCopy = { frameId: ((await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'frame.duplicate', frameId: board.frameIds[0] }] })) as { frameIds: string[] }).frameIds[0] }
     const after = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; pos: { x: number; y: number } }[] }
     expect(after.frames.find((f) => f.id === boardCopy.frameId)?.pos).toEqual({ x: 0, y: 2.56 })
 
@@ -376,14 +380,14 @@ describe('the tool registry', () => {
   it('builds frames and slides from a layout like the editor does, and a retried batch lands once', async () => {
     const expected = addLayoutOps(draft, 'board', 'hook').slide
     const batchId = crypto.randomUUID()
-    const made = (await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'hook', batchId })) as { ok: true; frameId: string; revision: number }
-    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'hook', batchId })).toEqual(made)
+    const made = (await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames: [{ layout: 'hook' }] })) as { ok: true; frameIds: string[]; revision: number }
+    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames: [{ layout: 'hook' }] })).toEqual(made)
     expect(revision()).toBe(2)
     const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { text: string; y: number }[] }[] }
     expect(view.frames[0]?.layers.map((l) => l.text)).toEqual(expected.layers.map((l) => (l as { text: string }).text))
 
-    const onTop = (await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'quote', background: '#112233', layers: [defaultTextLayer({ id: 'ly_extra001', text: 'Extra' })], x: 4, y: 4 })) as { frameId: string }
-    const frame = ((await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; background: string; pos: unknown; layers: { id: string }[] }[] }).frames.find((f) => f.id === onTop.frameId)
+    const onTop = (await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layout: 'quote', background: '#112233', layers: [defaultTextLayer({ id: 'ly_extra001', text: 'Extra' })], x: 4, y: 4 }] })) as { frameIds: string[] }
+    const frame = ((await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; background: string; pos: unknown; layers: { id: string }[] }[] }).frames.find((f) => f.id === onTop.frameIds[0])
     expect(frame).toMatchObject({ background: '#112233', pos: { x: 4, y: 4 } })
     expect(frame?.layers.at(-1)?.id).toBe('ly_extra001')
     expect(frame?.layers.length).toBeGreaterThan(1)
@@ -396,6 +400,28 @@ describe('the tool registry', () => {
     const final = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { slots: string[]; slides: { id: string; layers: unknown[] }[] }
     expect(final.slots).toEqual(['sl_slide0001', slide.frameId])
     expect(final.slides.find((s) => s.id === slide.frameId)?.layers.length).toBe(addLayoutOps(draft, 'final', 'cta').slide.layers.length)
-    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'nope' })).toMatchObject({ ok: false, error: 'invalid_input' })
+    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layout: 'nope' }] })).toMatchObject({ ok: false, error: 'invalid_input' })
+  })
+
+  it('creates several frames in one revision, each in its own free board spot, and a retried batch lands once', async () => {
+    const batchId = crypto.randomUUID()
+    const frames = [{ layout: 'hook' }, { layers: [defaultTextLayer({ id: 'ly_batch001', text: 'Second' })] }, { background: '#112233', x: 5, y: 5 }]
+    const made = (await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames })) as { ok: true; frameIds: string[]; revision: number }
+    expect(made).toMatchObject({ ok: true, revision: 2 })
+    expect(made.frameIds).toHaveLength(3)
+    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames })).toEqual(made)
+    expect(revision()).toBe(2)
+
+    const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; background: string; pos: { x: number; y: number }; layers: { id: string }[] }[] }
+    const [hook, second, third] = made.frameIds.map((id) => view.frames.find((f) => f.id === id))
+    expect(hook?.layers.length).toBeGreaterThan(0)
+    expect(second?.layers.map((l) => l.id)).toEqual(['ly_batch001'])
+    expect(third).toMatchObject({ background: '#112233', pos: { x: 5, y: 5 } })
+    expect(hook?.pos).not.toEqual(second?.pos)
+
+    // One bad frame writes none of them.
+    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{}, { layers: [{ type: 'photo', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, photoId: 'as_missing01', crop: DEFAULT_CROP }] }] })).toMatchObject({ ok: false })
+    expect(revision()).toBe(2)
+    expect(await runTool(eve, 'create_frame', { carouselId: 'c1', frames: [{}] })).toEqual({ ok: false, error: 'not_found' })
   })
 })

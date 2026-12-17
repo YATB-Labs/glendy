@@ -270,6 +270,7 @@ async function landedFrames(carouselId: string, batchId: string) {
   return { revision: row.revision, ...(frameIds.length ? { frameIds } : {}) }
 }
 
+type PoolAdd = Extract<Op, { op: 'pool.add' }>
 const optionalId = Id.optional().describe('Optional layer id ("ly_..."). Auto-generated when omitted.')
 const BoardTextLayer = TextLayer.extend({ id: optionalId })
 const BoardShapeLayer = ShapeLayer.extend({ id: optionalId })
@@ -442,38 +443,52 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'create_frame',
-    'Creates a new frame directly on the freeform board so the creator can inspect it and optionally use it as a slide in the Final Carousel. Pass an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from list_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights).',
+    'Creates one or more new frames directly on the freeform board, in one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from list_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.',
     z.object({
       carouselId,
       batchId,
-      background: Color.optional().describe('Optional hex background color for the frame, e.g. "#ffffff" or "#18181b".'),
-      layers: z.array(BoardLayer).max(100).default([]),
-      x: z.number().optional().describe('Optional horizontal board coordinate in frame widths.'),
-      y: z.number().optional().describe('Optional vertical board coordinate in frame heights.'),
-      layout,
+      frames: z
+        .array(
+          z.object({
+            background: Color.optional().describe('Optional hex background color for the frame, e.g. "#ffffff" or "#18181b".'),
+            layers: z.array(BoardLayer).max(100).default([]),
+            x: z.number().optional().describe('Optional horizontal board coordinate in frame widths.'),
+            y: z.number().optional().describe('Optional vertical board coordinate in frame heights.'),
+            layout,
+          }),
+        )
+        .min(1),
     }),
-    async (actor, { carouselId: id, batchId: batch, background, layers, x, y, layout }) => {
+    async (actor, { carouselId: id, batchId: batch, frames }) => {
       if (batch) {
         const existing = await landedFrames(id, batch)
-        if (existing?.frameIds) return (await owned(actor, id)) ? { ok: true, frameId: existing.frameIds[0], revision: existing.revision } : { ok: false, error: 'not_found' }
+        if (existing?.frameIds) return (await owned(actor, id)) ? { ok: true, ...existing } : { ok: false, error: 'not_found' }
       }
-      const resolved = await resolveBoardLayers(actor, id, layers)
-      if (!resolved.ok) return resolved
-      const row = layout || x === undefined || y === undefined ? await owned(actor, id) : null
-      if (layout && !row?.doc) return { ok: false, error: row ? 'not_draft' : 'not_found' }
-      const start = layout && row?.doc ? addLayoutOps(row.doc, 'board', layout) : null
-      const frameId = start?.slide.id ?? newId('sl')
-      const auto = start ? null : row?.doc ? availableFramePos(row.doc, { x: 0, y: 1.28 }) : null
-      const placed = start?.ops[0]?.op === 'pool.add' ? start.ops[0] : null
-      const px = x !== undefined ? round(x) : (placed?.x ?? auto?.x)
-      const py = y !== undefined ? round(y) : (placed?.y ?? auto?.y)
-      const bg = background ?? start?.slide.background
-      const result = await applyCarouselOps(actor, {
-        carouselId: id,
-        batchId: batch ?? crypto.randomUUID(),
-        ops: [{ op: 'pool.add', slide: { id: frameId, ...(bg ? { background: bg } : {}), layers: [...(start?.slide.layers ?? []), ...resolved.layers] }, ...(px !== undefined ? { x: px } : {}), ...(py !== undefined ? { y: py } : {}) }],
-      })
-      return result.ok ? { ok: true, frameId, revision: result.revision } : result
+      const row = await owned(actor, id)
+      if (!row?.doc) return { ok: false, error: row ? 'not_draft' : 'not_found' }
+      const photos = new Map<string, string>()
+      const ops: PoolAdd[] = []
+      let doc = row.doc
+      // Each frame is built against the board the earlier ones leave, so auto-placed frames don't overlap.
+      for (const [index, frame] of frames.entries()) {
+        const resolved = await resolveBoardLayers(actor, id, frame.layers, photos)
+        if (!resolved.ok) return resolved
+        const start = frame.layout ? addLayoutOps(doc, 'board', frame.layout).slide : null
+        const auto = availableFramePos(doc, { x: 0, y: 1.28 })
+        const background = frame.background ?? start?.background
+        const op: PoolAdd = {
+          op: 'pool.add',
+          slide: { id: start?.id ?? newId('sl'), ...(background ? { background } : {}), layers: [...(start?.layers ?? []), ...resolved.layers] },
+          x: frame.x !== undefined ? round(frame.x) : auto.x,
+          y: frame.y !== undefined ? round(frame.y) : auto.y,
+        }
+        const applied = applyAll(doc, [op])
+        if ('error' in applied) return { ok: false, error: 'invalid_op', index, reason: applied.error }
+        doc = applied.doc
+        ops.push(op)
+      }
+      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops })
+      return result.ok ? { ok: true, frameIds: ops.map((o) => o.slide.id), revision: result.revision } : result
     },
   ),
   tool(
