@@ -155,6 +155,17 @@ try {
   const init = await rpc(tok1, 'initialize', { protocolVersion: '2025-11-25' })
   if (init.result.protocolVersion !== '2025-11-25') throw new Error(`unexpected protocolVersion: ${String(init.result.protocolVersion)}`)
   pass(`initialize (${String(init.result.protocolVersion)})`)
+  writeFileSync(join(OUT_DIR, 'initialize.json'), JSON.stringify(init, null, 2))
+  const icons = (init.result.serverInfo as { icons?: { src: string; mimeType: string }[] }).icons ?? []
+  if (icons.length === 0) throw new Error('serverInfo.icons is empty')
+  // The icons point at production; fetch the same paths from this Worker to check they are served as PNGs.
+  for (const { src, mimeType } of icons) {
+    const res = await fetch(new URL(new URL(src).pathname, BASE))
+    if (!res.ok || mimeType !== 'image/png' || !res.headers.get('content-type')?.startsWith('image/png')) {
+      throw new Error(`serverInfo icon ${src}: HTTP ${res.status} ${res.headers.get('content-type')}`)
+    }
+  }
+  pass(`serverInfo.icons: ${icons.length} PNGs, each served (-> initialize.json)`)
 
   const list = await rpc(tok1, 'tools/list')
   const tools = list.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]
