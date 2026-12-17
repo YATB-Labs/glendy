@@ -1,5 +1,6 @@
 // Pure stateless MCP Streamable HTTP JSON-RPC 2.0 protocol handler. No Request, headers, or cookies.
 import { Buffer } from 'node:buffer'
+import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
 import type { McpActor } from './oauth'
 import { executeMcpTool, listMcpTools } from './tools'
@@ -91,8 +92,29 @@ function negotiateVersion(requested: unknown): string {
   return LATEST_PROTOCOL_VERSION
 }
 
+function boundedString(value: unknown, max = 120): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, max) : undefined
+}
+
+/** Extracts `clientInfo` (name, optional version, optional model) from MCP `initialize` params. */
+export function parseInitializeClientInfo(params: Record<string, unknown>): McpClientInfo | undefined {
+  if (!isRecord(params.clientInfo)) return undefined
+  const name = boundedString(params.clientInfo.name)
+  if (!name) return undefined
+  const version = boundedString(params.clientInfo.version, 60)
+  const meta = isRecord(params._meta) ? params._meta : undefined
+  const model = boundedString(params.clientInfo.model ?? meta?.model ?? params.model, 80)
+  return { name, ...(version && { version }), ...(model && { model }) }
+}
+
+export type McpHandleOptions = {
+  onClientInfo?: (client: McpClientInfo) => void | Promise<void>
+}
+
 /** Handles one JSON-RPC 2.0 message. Returns null for notifications (which expect no JSON-RPC response body). */
-export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<JsonRpcResponse | null> {
+export async function handleMcpMessage(actor: McpActor, raw: unknown, options: McpHandleOptions = {}): Promise<JsonRpcResponse | null> {
   if (!isRecord(raw) || raw.jsonrpc !== '2.0' || typeof raw.method !== 'string') {
     return rpcErr(null, -32600, 'Invalid Request')
   }
@@ -109,6 +131,8 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<J
 
   switch (raw.method) {
     case 'initialize': {
+      const clientInfo = parseInitializeClientInfo(params)
+      if (clientInfo) await options.onClientInfo?.(clientInfo)
       return rpcOk(id, {
         protocolVersion: negotiateVersion(params.protocolVersion),
         capabilities: { tools: { listChanged: false } },
@@ -126,7 +150,15 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<J
       if (params.arguments !== undefined && !isRecord(params.arguments)) {
         return rpcErr(id, -32602, 'Invalid params: arguments must be an object')
       }
-      const executed = await executeMcpTool(actor, name, params.arguments ?? {})
+      const meta = isRecord(params._meta) ? params._meta : undefined
+      const callModel = boundedString(meta?.model, 80)
+      const effectiveActor: McpActor =
+        callModel && actor.client
+          ? { ...actor, client: { ...actor.client, model: callModel } }
+          : callModel
+            ? { ...actor, client: { name: 'MCP', model: callModel } }
+            : actor
+      const executed = await executeMcpTool(effectiveActor, name, params.arguments ?? {})
       if (executed.kind === 'unknown_tool') return rpcErr(id, -32602, `Unknown tool: ${name}`)
       return rpcOk(id, {
         content: toolContent(executed.result, executed.content),
@@ -140,16 +172,20 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown): Promise<J
 }
 
 /** Handles either a single JSON-RPC message or a JSON-RPC batch array. Returns null when every message was a notification. */
-export async function handleMcpPayload(actor: McpActor, payload: unknown): Promise<JsonRpcResponse | JsonRpcResponse[] | null> {
+export async function handleMcpPayload(
+  actor: McpActor,
+  payload: unknown,
+  options: McpHandleOptions = {},
+): Promise<JsonRpcResponse | JsonRpcResponse[] | null> {
   if (Array.isArray(payload)) {
     if (payload.length === 0) return rpcErr(null, -32600, 'Invalid Request: empty batch')
     if (payload.length > 25) return rpcErr(null, -32600, 'Invalid Request: batch too large')
     const responses: JsonRpcResponse[] = []
     for (const item of payload) {
-      const res = await handleMcpMessage(actor, item)
+      const res = await handleMcpMessage(actor, item, options)
       if (res) responses.push(res)
     }
     return responses.length > 0 ? responses : null
   }
-  return handleMcpMessage(actor, payload)
+  return handleMcpMessage(actor, payload, options)
 }

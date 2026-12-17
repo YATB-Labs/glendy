@@ -7,6 +7,7 @@ import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, finalSlots,
 import { cropFor, cropFrame, frameIntersectsRect, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
 import { hasHtmlText } from '#/lib/html-layer'
+import { actorPresentation } from '#/lib/agent-actor'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
 import { MiniButton, NONE, Photos, clamp, isLayerSelected, layerLabel, layerSelection, layersSelection, selectedIds, toggleLayerSelection, useSize, useSource, type Selection } from './shared'
@@ -92,13 +93,15 @@ export function Workspace({
     setFocused(current)
     setView(follow(view))
   }
-  // Follow newly started work only. Leaving a frame or panning away should not move the creator's viewport.
+  // Follow newly started work only. Leaving a frame or panning away should not move the creator's viewport,
+  // and fitting only newly started frames avoids pulling the viewport toward older active frames.
   const working = frames.filter((slide) => live[slide.id]?.work).map((slide) => slide.id).sort()
   const [followed, setFollowed] = useState<string[]>([])
   if (view && working.join() !== followed.join()) {
     setFollowed(working)
-    if (working.some((id) => !followed.includes(id) && !onScreen(view, id))) {
-      const positions = working.map(world)
+    const newlyStarted = working.filter((id) => !followed.includes(id))
+    if (newlyStarted.some((id) => !onScreen(view, id))) {
+      const positions = newlyStarted.map(world)
       const left = Math.min(...positions.map(({ x }) => x))
       const top = Math.min(...positions.map(({ y }) => y))
       const width = Math.max(...positions.map(({ x }) => x)) + SLIDE_W - left
@@ -340,13 +343,15 @@ export function Workspace({
                 }}
               >
                 {slot ? (
-                  <div className={`rounded-xl ${slot.work ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`}>
+                  <div className={`rounded-xl ${slot.work ? `ring-2 ${actorPresentation(slot.actor).ring} ring-offset-2` : ''}`}>
                     <SlideSlot
                       key={slot.key}
                       slide={slot.slide}
                       under={slot.under}
                       preview
                       work={slot.work}
+                      actor={slot.actor}
+                      startedAt={slot.startedAt}
                       label={label}
                       aspect={doc.aspect}
                       photoSrc={(id) => photoUrl(conversionId, id)}

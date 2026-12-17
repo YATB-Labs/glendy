@@ -3,10 +3,11 @@
 // Drawn from a CarouselProgress alone, so the landing page can play a scripted draft through the same pieces.
 import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { useReducedMotion } from '#/components/glendy-mark'
+import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
+import { actorPresentation, type ActorStyle, type LiveActor } from '#/lib/agent-actor'
 import { isActive, liveStatus, type CarouselProgress } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
-import type { Work } from '#/lib/live-work'
+import { DRAG_MS, elapsedLayerCount, MOVE_MS, type Work } from '#/lib/live-work'
 import { siteConfig } from '#/lib/site'
 import { layerLabel, useSize, useSource } from './shared'
 
@@ -24,17 +25,34 @@ export function chipOf(progress: CarouselProgress | null, prep: string | null) {
   return `${status[at] === 'checking' ? 'Checking' : 'Designing'} slide ${at + 1}`
 }
 
-/** Glendy's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
-function Pointer({ named, label, className = '', style }: { named: boolean; label?: string; className?: string; style?: CSSProperties }) {
+/** An agent's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
+function Pointer({
+  named,
+  label,
+  actorStyle,
+  mood,
+  className = '',
+  style,
+}: {
+  named: boolean
+  label?: string
+  actorStyle: ActorStyle
+  mood: 'idle' | 'thinking'
+  className?: string
+  style?: CSSProperties
+}) {
   return (
     <span className={`absolute -mt-px -ml-px flex items-start gap-0.5 ${className}`} style={style}>
       <svg width="14" height="16" viewBox="0 0 14 16" className="shrink-0">
-        <path d="M1 1l11 6.5-5 1.2-2.4 5.3z" strokeWidth="1.4" strokeLinejoin="round" className="fill-brand-600 stroke-white" />
+        <path d="M1 1l11 6.5-5 1.2-2.4 5.3z" strokeWidth="1.4" strokeLinejoin="round" className={`${actorStyle.fill} stroke-white`} />
       </svg>
       {named && (
-        <span className="mt-2.5 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft">
-          {siteConfig.name}
-          {label && ` · ${label}`}
+        <span className={`mt-2.5 inline-flex items-center gap-1 rounded-full ${actorStyle.bg} px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft`}>
+          {actorStyle.isGlendy && <GlendyMark size={11} mood={mood} className="shrink-0" />}
+          <span>
+            {actorStyle.label}
+            {label && ` · ${label}`}
+          </span>
         </span>
       )}
     </span>
@@ -42,16 +60,16 @@ function Pointer({ named, label, className = '', style }: { named: boolean; labe
 }
 
 /** A selection with marching ants and corner handles. */
-function Selection({ className = '', style }: { className?: string; style?: CSSProperties }) {
+function Selection({ actorStyle, className = '', style }: { actorStyle: ActorStyle; className?: string; style?: CSSProperties }) {
   return (
-    <span className={`absolute bg-brand-500/10 ${className}`} style={style}>
+    <span className={`absolute ${actorStyle.tint} ${className}`} style={style}>
       <svg className="absolute inset-0 size-full overflow-visible">
         {/* A white edge under the ants, so the selection shows on a slide of any color. */}
         <rect width="100%" height="100%" fill="none" strokeWidth="3" className="stroke-white/90" />
-        <rect width="100%" height="100%" fill="none" strokeWidth="1.5" strokeDasharray="5 3" className="stroke-brand-600 motion-safe:animate-flow" />
+        <rect width="100%" height="100%" fill="none" strokeWidth="1.5" strokeDasharray="5 3" className={`${actorStyle.stroke} motion-safe:animate-flow`} />
       </svg>
       {['-top-[3px] -left-[3px]', '-top-[3px] -right-[3px]', '-bottom-[3px] -left-[3px]', '-right-[3px] -bottom-[3px]'].map((at) => (
-        <span key={at} className={`absolute size-1.5 border border-brand-600 bg-white ${at}`} />
+        <span key={at} className={`absolute size-1.5 border ${actorStyle.border} bg-white ${at}`} />
       ))}
     </span>
   )
@@ -59,31 +77,55 @@ function Selection({ className = '', style }: { className?: string; style?: CSSP
 
 // Room the pointer and its name take right of and below their tip, so they stay on the slide.
 const POINTER = { named: { width: 72, height: 26 }, bare: { width: 14, height: 16 } }
-const NAMED_MIN_WIDTH = 160
-// Each layer Glendy draws: the cursor moves to the layer's top left, then drags its box out, then the layer shows.
-const MOVE_MS = 160
-const DRAG_MS = 240
+const NAMED_MIN_WIDTH = 90
 
 type Box = { left: number; top: number; width: number; height: number }
 // A draft's layers are html; a text layer's height follows its text, so its box here is a line.
 const boxOf = (l: Layer, width: number, height: number): Box => ({ left: l.x * width, top: l.y * height, width: l.w * width, height: l.type === 'text' ? 0 : l.h * width })
 
 /**
- * Glendy's selection on `box` with its pointer at the box's bottom right, gliding there in `ms`. With no box, the
- * pointer waits on the slot, its name saying what Glendy is doing. `layer` is the layer it is on, for verify.
+ * An agent's selection on `box` with its pointer at the box's bottom right, gliding there in `ms`. With no box, the
+ * pointer waits on the slot, its name saying what the agent is doing. `layer` is the layer it is on, for verify.
  */
-function Cursor({ box, size, label, ms, layer }: { box: Box | null; size: { width: number; height: number }; label?: string; ms: number; layer?: number }) {
+function Cursor({
+  box,
+  size,
+  label,
+  ms,
+  layer,
+  actorStyle,
+  mood,
+}: {
+  box: Box | null
+  size: { width: number; height: number }
+  label?: string
+  ms: number
+  layer?: number
+  actorStyle: ActorStyle
+  mood: 'idle' | 'thinking'
+}) {
   const glide = 'motion-safe:transition-[left,top,width,height] motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
   const at = box ?? { left: size.width * 0.2, top: size.height * 0.4, width: 0, height: 0 }
   const named = size.width >= NAMED_MIN_WIDTH
   const room = POINTER[named ? 'named' : 'bare']
-  const tip = { left: clamp(at.left + at.width, 0, size.width - room.width), top: clamp(at.top + at.height, 0, size.height - room.height) }
+  const tip = { left: clamp(at.left + at.width, 0, Math.max(0, size.width - room.width)), top: clamp(at.top + at.height, 0, Math.max(0, size.height - room.height)) }
   return (
-    <span aria-hidden data-cursor={label ?? 'drawing'} data-cursor-layer={layer} className="pointer-events-none absolute inset-0">
-      {box && <Selection className={glide} style={{ ...box, transitionDuration: `${ms}ms` }} />}
-      <Pointer named={named} label={label} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
+    <span
+      aria-hidden
+      data-cursor={label ?? 'drawing'}
+      data-cursor-actor={actorStyle.id}
+      data-cursor-layer={layer}
+      className="pointer-events-none absolute inset-0"
+    >
+      {box && <Selection actorStyle={actorStyle} className={glide} style={{ ...box, transitionDuration: `${ms}ms` }} />}
+      <Pointer named={named} label={label} actorStyle={actorStyle} mood={mood} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
     </span>
   )
+}
+
+function initialLayerCount(preview: boolean, total: number, startedAt?: number): number {
+  if (!preview) return total
+  return elapsedLayerCount(total, startedAt)
 }
 
 /**
@@ -103,6 +145,8 @@ export function SlideSlot({
   aspect,
   photoSrc,
   onDrawn,
+  actor,
+  startedAt,
 }: {
   slide: Slide
   under: Slide | null
@@ -112,18 +156,26 @@ export function SlideSlot({
   aspect: Aspect
   photoSrc: (photoId: string) => string
   onDrawn?: () => void
+  actor?: LiveActor
+  startedAt?: number
 }) {
   const [ref, { width }] = useSize<HTMLDivElement>()
   const height = width / ASPECT_RATIO[aspect]
   const still = useReducedMotion()
+  const actorStyle = actorPresentation(actor)
   const total = slide.layers.length
-  // A slide first seen as a preview is drawn from its first layer; one first seen saved shows whole.
-  const [drawn, setDrawn] = useState({ id: slide.id, count: preview ? 0 : total, dragging: false })
-  if (drawn.id !== slide.id) setDrawn({ id: slide.id, count: preview ? 0 : total, dragging: false })
+  // A slide first seen as a preview draws from its elapsed layer (so panning away and back resumes, never restarts).
+  const [drawn, setDrawn] = useState(() => ({ id: slide.id, count: initialLayerCount(preview, total, startedAt), dragging: false }))
+  if (drawn.id !== slide.id) setDrawn({ id: slide.id, count: initialLayerCount(preview, total, startedAt), dragging: false })
   // Layers that arrive faster than the cursor draws them are still drawn one by one, before any check of the slide.
   const drawing = work !== null && !still && drawn.id === slide.id && drawn.count < total
   const shown = drawing ? drawn.count : total
   const placed = useEffectEvent((count: number) => count === total && onDrawn?.())
+  useEffect(() => {
+    if (preview && work !== null && total > 0 && drawn.id === slide.id && drawn.count >= total) {
+      placed(total)
+    }
+  }, [preview, work, total, drawn.id, drawn.count, slide.id])
   useEffect(() => {
     if (!drawing) return
     const next = setTimeout(() => {
@@ -134,13 +186,14 @@ export function SlideSlot({
   }, [drawing, drawn])
 
   const size = { width, height }
+  const mood = work === 'check' ? 'idle' : 'thinking'
   let cursor = null
   if (drawing) {
     const box = boxOf(slide.layers[shown], width, height)
-    cursor = <Cursor box={drawn.dragging ? box : { ...box, width: 0, height: 0 }} size={size} ms={drawn.dragging ? DRAG_MS : MOVE_MS} layer={shown} />
-  } else if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} />
+    cursor = <Cursor box={drawn.dragging ? box : { ...box, width: 0, height: 0 }} size={size} ms={drawn.dragging ? DRAG_MS : MOVE_MS} layer={shown} actorStyle={actorStyle} mood={mood} />
+  } else if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} actorStyle={actorStyle} mood={mood} />
   else if (work === 'build')
-    cursor = shown ? <Cursor box={boxOf(slide.layers[shown - 1], width, height)} size={size} ms={MOVE_MS} layer={shown - 1} /> : <Cursor box={null} size={size} label="thinking" ms={MOVE_MS} />
+    cursor = shown ? <Cursor box={boxOf(slide.layers[shown - 1], width, height)} size={size} ms={MOVE_MS} layer={shown - 1} actorStyle={actorStyle} mood={mood} /> : <Cursor box={null} size={size} label="thinking" ms={MOVE_MS} actorStyle={actorStyle} mood={mood} />
   return (
     <div
       ref={ref}
@@ -165,7 +218,7 @@ export function SlideSlot({
           }
         />
       )}
-      {work === 'check' && !drawing && <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/40 motion-safe:animate-inspect" />}
+      {work === 'check' && !drawing && <span aria-hidden className={`absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent ${actorStyle.scan} motion-safe:animate-inspect`} />}
       {width > 0 && cursor}
     </div>
   )

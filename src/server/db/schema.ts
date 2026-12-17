@@ -3,6 +3,7 @@ import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text,
 import { CONNECT_FEATURES } from '#/lib/connect'
 import { QUESTION_STATUSES, type Answer, type Question } from '#/lib/questions'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
+import type { McpClientInfo } from '#/lib/agent-actor'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError, TakeError } from '#/lib/carousel'
 import type { FontName } from '#/lib/brand-kit'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
@@ -1549,6 +1550,7 @@ export const mcpOauthGrant = sqliteTable(
     refreshExpiresAt: ms('refresh_expires_at').notNull(),
     lastUsedAt: ms('last_used_at'),
     revokedAt: ms('revoked_at'),
+    clientInfo: text('client_info', { mode: 'json' }).$type<McpClientInfo>(),
     ...timestamps,
   },
   (t) => [

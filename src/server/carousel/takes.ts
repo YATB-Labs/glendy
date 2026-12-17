@@ -13,6 +13,7 @@ import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
 import { chargeAiCall } from '#/server/billing/ai-charges'
+import { GLENDY_ACTOR } from '#/lib/agent-actor'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselAsk, carouselConversation, carouselMessage, slideTake, takeRequest } from '#/server/db/schema'
@@ -374,7 +375,7 @@ async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Prom
   }
   if (call.name === ASK_QUESTIONS) return answered({ ok: false, error: notAsked(call, calls) })
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
-  const result = await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
+  const result = await runTool({ userId: run.userId, liveActor: GLENDY_ACTOR }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
   if (!isImageResult(result)) return answered(result)
   // Images are kept in R2 and replayed from there on each later turn.
   const images = await Promise.all(

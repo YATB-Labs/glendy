@@ -1,6 +1,9 @@
 // HTTP adapters for MCP Streamable HTTP (/api/mcp), OAuth 2.1 discovery (.well-known/*),
 // Dynamic Client Registration, token exchange/refresh, revocation, and Bearer export downloads.
+import { Buffer } from 'node:buffer'
 import { env, waitUntil } from 'cloudflare:workers'
+import type { McpClientInfo } from '#/lib/agent-actor'
+import { signUntil, verifyUntil } from '#/server/signing'
 import {
   authenticateOAuthToken,
   authorizationServerMetadata,
@@ -8,11 +11,42 @@ import {
   MCP_SCOPE,
   mcpOrigin,
   protectedResourceMetadata,
+  recordMcpClientInfo,
   registerOAuthClient,
   revokeOAuthToken,
   type McpActor,
 } from './oauth'
 import { handleMcpPayload, LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from './protocol'
+
+const MCP_SESSION_PURPOSE = 'mcp-session'
+const MCP_SESSION_TTL_S = 86_400
+
+async function encodeMcpSession(grantId: string, client: McpClientInfo): Promise<string | null> {
+  if (!env.TOKEN_ENCRYPTION_KEY) return null
+  const encoded = Buffer.from(JSON.stringify(client), 'utf8').toString('base64url')
+  const { expires, sig } = await signUntil(MCP_SESSION_PURPOSE, `${grantId}.${encoded}`, MCP_SESSION_TTL_S)
+  return `v1.${encoded}.${expires}.${sig}`
+}
+
+async function decodeMcpSession(grantId: string, header: string | null): Promise<McpClientInfo | undefined> {
+  if (!header || !env.TOKEN_ENCRYPTION_KEY) return undefined
+  const parts = header.split('.')
+  if (parts.length !== 4 || parts[0] !== 'v1') return undefined
+  const [, encoded, expires, sig] = parts
+  if (!(await verifyUntil(MCP_SESSION_PURPOSE, `${grantId}.${encoded}`, expires, sig))) return undefined
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as unknown
+    if (!parsed || typeof parsed !== 'object' || typeof (parsed as { name?: unknown }).name !== 'string') return undefined
+    const obj = parsed as { name: string; version?: unknown; model?: unknown }
+    return {
+      name: obj.name,
+      ...(typeof obj.version === 'string' && { version: obj.version }),
+      ...(typeof obj.model === 'string' && { model: obj.model }),
+    }
+  } catch {
+    return undefined
+  }
+}
 
 const MAX_MCP_BODY_BYTES = 6 * 1024 * 1024
 const MAX_OAUTH_BODY_BYTES = 16 * 1024
@@ -166,15 +200,34 @@ export async function receiveMcpRequest(request: Request): Promise<Response> {
     return withCors(Response.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, { status: 400 }))
   }
 
-  const response = await handleMcpPayload(actor, payload)
+  const sessionClient = await decodeMcpSession(actor.grantId, request.headers.get('mcp-session-id'))
+  const effectiveActor: McpActor = sessionClient ? { ...actor, client: sessionClient } : actor
+
+  let initializedClient: McpClientInfo | undefined
+  const response = await handleMcpPayload(effectiveActor, payload, {
+    onClientInfo: async (client) => {
+      initializedClient = client
+      await recordMcpClientInfo(actor.grantId, client)
+    },
+  })
   const version = protocolHeader ?? LATEST_PROTOCOL_VERSION
+  const sessionHeader = initializedClient ? await encodeMcpSession(actor.grantId, initializedClient) : null
   if (response === null) {
-    return withCors(new Response(null, { status: 202, headers: { 'mcp-protocol-version': version } }))
+    return withCors(
+      new Response(null, {
+        status: 202,
+        headers: { 'mcp-protocol-version': version, ...(sessionHeader && { 'mcp-session-id': sessionHeader }) },
+      }),
+    )
   }
   return withCors(
     Response.json(response, {
       status: 200,
-      headers: { 'mcp-protocol-version': version, 'cache-control': 'no-store' },
+      headers: {
+        'mcp-protocol-version': version,
+        'cache-control': 'no-store',
+        ...(sessionHeader && { 'mcp-session-id': sessionHeader }),
+      },
     }),
   )
 }

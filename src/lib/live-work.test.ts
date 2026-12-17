@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { GLENDY_ACTOR, type LiveActor } from './agent-actor'
 import type { Slide } from './carousel-doc'
-import { liveSlotOf, liveSlots, type LiveEvent, type LiveSlots } from './live-work'
+import { elapsedLayerCount, LANDED_LAYER_MS, liveSlotOf, liveSlots, type LiveEvent, type LiveSlots } from './live-work'
 
 const slide = (id: string, text: string): Slide => ({ id, layers: [{ id: `${id}-t`, type: 'text', x: 0.1, y: 0.1, w: 0.8, text, font: 'Inter', size: 60, color: '#000000' } as never] })
 const one = slide('s1', 'Hook')
@@ -11,7 +12,7 @@ describe('liveSlots', () => {
   it('draws a take being written on its slide, over the slide it may replace, and leaves the others static', () => {
     const preview = slide('s2', 'Stats, bolder')
     const slots = run({ type: 'chat', writing: [{ slideId: 's2', takeId: 'tk1', slide: preview, doing: 'writing' }], slides: [one, two] })
-    expect(slots).toEqual({ s2: { kind: 'take', key: 'tk1', slide: preview, under: two, work: 'build' } })
+    expect(slots).toEqual({ s2: { kind: 'take', key: 'tk1', slide: preview, under: two, work: 'build', actor: GLENDY_ACTOR } })
   })
 
   it('waits on a slide whose round plans with an empty slide, then draws the take from its first layer under its own key', () => {
@@ -39,8 +40,8 @@ describe('liveSlots', () => {
     const added = slide('s3', 'New')
     const slots = run({ type: 'doc', before: [one, two], after: [one, edited, added], revision: 7 })
     expect(slots).toEqual({
-      s2: { kind: 'landed', key: 's2@7', slide: edited, under: two, work: 'build' },
-      s3: { kind: 'landed', key: 's3@7', slide: added, under: null, work: 'build' },
+      s2: { kind: 'landed', key: 's2@7', slide: edited, under: two, work: 'build', actor: GLENDY_ACTOR },
+      s3: { kind: 'landed', key: 's3@7', slide: added, under: null, work: 'build', actor: GLENDY_ACTOR },
     })
   })
 
@@ -69,6 +70,50 @@ describe('liveSlots', () => {
     const empty: Slide = { id: 's_empty', layers: [] }
     const slots = run({ type: 'doc', before: [one], after: [one, empty], revision: 5 })
     expect(slots).toEqual({})
+  })
+
+  it('keeps distinct actors apart across coalesced and sequential doc events', () => {
+    const claude: LiveActor = { kind: 'mcp', clientName: 'claude-ai', clientVersion: '1.0.0' }
+    const chatgpt: LiveActor = { kind: 'mcp', clientName: 'ChatGPT' }
+    const cursor: LiveActor = { kind: 'mcp', clientName: 'Cursor' }
+    const f1 = slide('f1', 'Claude frame')
+    const f2 = slide('f2', 'ChatGPT frame')
+    const f3 = slide('f3', 'Cursor frame')
+
+    // One coalesced readDoc catches both Claude's f1 and ChatGPT's f2 with per-frame actors.
+    const coalesced = run({
+      type: 'doc',
+      before: [one],
+      after: [one, f1, f2],
+      revision: 3,
+      now: 1000,
+      actor: chatgpt,
+      actors: { f1: claude, f2: chatgpt },
+    })
+    expect(coalesced.f1?.actor).toEqual(claude)
+    expect(coalesced.f2?.actor).toEqual(chatgpt)
+    expect(coalesced.f1?.startedAt).toBe(1000)
+
+    // A later Cursor edit on f3 preserves Claude and ChatGPT on their still-drawing frames.
+    const afterCursor = liveSlots(coalesced, {
+      type: 'doc',
+      before: [one, f1, f2],
+      after: [one, f1, f2, f3],
+      revision: 4,
+      now: 1500,
+      actors: { f3: cursor },
+    })
+    expect(afterCursor.f1?.actor).toEqual(claude)
+    expect(afterCursor.f2?.actor).toEqual(chatgpt)
+    expect(afterCursor.f3?.actor).toEqual(cursor)
+  })
+})
+
+describe('elapsedLayerCount', () => {
+  it('resumes from elapsed layers instead of restarting at 0, and caps at total so finished slots never replay', () => {
+    expect(elapsedLayerCount(8, 1000, 1000 + LANDED_LAYER_MS * 2 + 150)).toBe(2)
+    expect(elapsedLayerCount(8, 1000, 1000 + LANDED_LAYER_MS * 10)).toBe(8)
+    expect(elapsedLayerCount(8, undefined, 5000)).toBe(0)
   })
 })
 
