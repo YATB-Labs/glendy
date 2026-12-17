@@ -67,6 +67,8 @@ describe('the tool registry', () => {
       'redo_carousel',
       'remove_captions',
       'get_photo_edit',
+      'upload_media',
+      'draft_caption',
       'list_post_targets',
       'schedule_post',
       'list_posts',

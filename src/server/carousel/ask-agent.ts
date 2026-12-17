@@ -52,6 +52,8 @@ You have direct board tools:
 - To post the carousel, now or later, call list_post_targets, then schedule_post with a caption you write and the accounts, plus scheduledAt to post later. list_posts shows scheduled posts; reschedule_post and cancel_scheduled_post change them.
 - list_styles lists the creator's styles, and get_style reads one. When they ask for a style, look it up first and ask with ask_questions if ambiguous.
 - get_brand_kit reads the brand's colors and fonts, and update_brand_kit replaces them. Design with them, and save new ones when the creator asks.
+- upload_media saves an image from a public https URL into the creator's Uploads. Use the uploadId it returns in create_frame or update_frame.
+- draft_caption writes a post caption for the carousel, from the slide numbers get_carousel shows or all of them. Give the creator the caption it returns.
 - ask_questions asks the creator short clarifying questions and waits for answers.
 - Boxes in create_frame and update_frame use fractions: x and w are fractions of frame width, y of frame height, h of frame width.
 - Photo layers accept either an existing carousel photoId ("ph_...") or an uploadId from find_uploads, and support crop ({ zoom, cx, cy, rotation }), cornerRadius (0 to 0.5 of the shorter side), flipX/flipY, brightness/contrast/saturation (-1 to 1, 0 neutral), resize (w/h), and move/reparent across frames via ops.
