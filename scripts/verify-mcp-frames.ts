@@ -59,6 +59,11 @@ try {
   const tools = (await rpc('tools/list')).tools ?? []
   for (const [name, needle] of [['update_carousel', '"frame.duplicate"'], ['update_carousel', '"slide.addLayout"'], ['create_frame', '"layout"']] as const)
     expect(JSON.stringify(tools.find((t) => t.name === name)?.inputSchema).includes(needle), `tools/list: ${name} schema has ${needle}`)
+  // update_carousel advertises only the ops it runs: frame content goes through create_frame and update_frame.
+  const advertised = [...JSON.stringify(tools.find((t) => t.name === 'update_carousel')?.inputSchema).matchAll(/"op":\{"type":"string","const":"([^"]+)"/g)].map((m) => m[1]).sort()
+  console.log(`tools/list update_carousel ops (${advertised.length}): ${advertised.join(', ')}`)
+  const removed = ['pool.add', 'slide.replace', 'frame.unplace', 'layer.add', 'layer.update', 'layer.remove', 'layer.move']
+  expect(advertised.length === 13 && removed.every((op) => !advertised.includes(op)), 'tools/list: update_carousel lists 13 ops, none that carry frame content')
 
   const carouselId = ((await call('create_carousel', { brandId: 'fr_b1', title: 'Frames' })) as { carousel: { id: string } }).carousel.id
   const view = async () => (await call('get_carousel', { carouselId })) as unknown as View
@@ -93,6 +98,8 @@ try {
   v = await view()
   expect(v.slots.filter((s) => s === cta.frameId).length === 1 && v.slots.length === 3, 'add_slide with layout adds one slide; retry lands once')
   expect((await update([{ op: 'frame.duplicate', frameId: 'sl_missing01' }])).error === 'slide_not_found', 'duplicate of an unknown frame is slide_not_found')
+  const rejected = (await call('update_carousel', { carouselId, ops: [{ op: 'pool.add', x: 2.4, y: 1.3, slide: { id: 'sl_pooladd01', background: '#ffffff', layers: [] } }] })) as { error?: string; issues?: string[] }
+  expect(rejected.error === 'invalid_input' && rejected.issues?.[0]?.includes('create_frame') === true, 'pool.add is invalid_input naming create_frame')
 
   // get_frame is a shared board tool: its image comes back inline as an MCP image block, next to JSON with no pixels.
   expect((await rpc('tools/list')).tools?.some((t) => t.name === 'get_frame') === true, 'tools/list: get_frame')

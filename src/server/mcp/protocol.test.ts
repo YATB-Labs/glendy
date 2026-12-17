@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
+import { defaultTextLayer, Op } from '#/lib/carousel-doc'
+import { SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 let mockDb: ReturnType<typeof migratedDrizzle>['db']
@@ -317,6 +319,50 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
       expect(schemaOf(tools, 'update_carousel')).toContain('"slide.addLayout"')
       expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
     }
+
+    // update_carousel advertises exactly the ops it accepts, and its description names each of them.
+    const slideId = 'sl_slide0001'
+    const slide = { id: slideId, layers: [] }
+    const layerId = 'ly_text0001'
+    const samples: Record<Op['op'] | 'frame.duplicate' | 'slide.addLayout', object> = {
+      'slide.add': { after: null, slide },
+      'slide.remove': { slideId },
+      'slide.replace': { slideId, slide },
+      'slide.setBackground': { slideId, background: null },
+      'slide.move': { slideId, toIndex: 0 },
+      'frame.place': { slideId, x: 0, y: 0 },
+      'frame.unplace': { slideId },
+      'pool.add': { slide },
+      'slide.link': { slideId, toIndex: 0, swap: false },
+      'slide.unlink': { slideId },
+      'slot.add': {},
+      'slot.remove': { index: 0 },
+      'layer.add': { slideId, layer: defaultTextLayer({ id: layerId }) },
+      'layer.update': { slideId, layerId, patch: {} },
+      'layer.remove': { slideId, layerId },
+      'layer.move': { slideId, layerId, toIndex: 0 },
+      'doc.setAspect': { aspect: '4:5' },
+      'doc.setTitle': { title: 'Salt' },
+      'frame.duplicate': { frameId: slideId },
+      'slide.addLayout': { layout: SLIDE_LAYOUTS[0].id },
+    }
+    expect(Object.keys(samples).sort()).toEqual([...Op.options.map((o) => o.shape.op.value), 'frame.duplicate', 'slide.addLayout'].sort())
+    const updateCarousel = CAROUSEL_TOOLS.find((t) => t.name === 'update_carousel')
+    const parse = (op: string) => updateCarousel?.input.safeParse({ carouselId: 'ca_carousel1', ops: [{ op, ...samples[op as keyof typeof samples] }] })
+    const accepted = Object.keys(samples).filter((op) => parse(op)?.success)
+    const advertised: string[] = []
+    const collectOps = (node: unknown): void => {
+      if (typeof node !== 'object' || node === null) return
+      const op = (node as { properties?: { op?: { const?: string } } }).properties?.op?.const
+      if (op) advertised.push(op)
+      Object.values(node).forEach(collectOps)
+    }
+    const mcpUpdate = listMcpTools().find((t) => t.name === 'update_carousel')
+    collectOps((mcpUpdate?.inputSchema as { properties: { ops: unknown } }).properties.ops)
+    expect(advertised.sort()).toEqual(accepted.sort())
+    for (const op of accepted) expect(mcpUpdate?.description).toContain(op)
+    // A layer op still gets an error that names the tool to use instead.
+    expect(JSON.stringify(parse('pool.add')?.error?.issues)).toContain('create_frame')
 
     // Every shared tool reads the same to both agents: its description, and MCP's schema less the fields the chat fills.
     const less = (schema: { properties?: Record<string, unknown>; required?: string[] }) => ({

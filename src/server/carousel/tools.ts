@@ -188,15 +188,33 @@ export async function inUploadBrand<I extends { brandId?: string; carouselId?: s
   return row ? run({ ...input, brandId: row.brandId }) : ({ ok: false, error: 'not_found' } as const)
 }
 const batchId = z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.')
-/** The core ops update_carousel takes: carousel structure, slots, title, aspect, frame backgrounds and positions. */
-const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.link', 'slide.unlink', 'slide.setBackground', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
 const layoutId = z.enum(SLIDE_LAYOUTS.map((l) => l.id) as [(typeof SLIDE_LAYOUTS)[number]['id'], ...(typeof SLIDE_LAYOUTS)[number]['id'][]])
-/** update_carousel's ops: the core carousel ops, plus two that need the current document to build the frame they add. */
-const CarouselOp = z.union([
-  Op.refine((op) => CAROUSEL_OPS.has(op.op), { message: 'Not a carousel op: change layers with update_frame.' }),
-  z.strictObject({ op: z.literal('frame.duplicate'), frameId: Id }),
-  z.strictObject({ op: z.literal('slide.addLayout'), layout: layoutId }),
-])
+/** The ops update_carousel runs, each with its hint in the tool description. The schema and the description both come from these keys. */
+const CAROUSEL_OPS: Partial<Record<Op['op'] | 'frame.duplicate' | 'slide.addLayout', string>> = {
+  'slide.link': '{slideId: a board frame, toIndex, swap: true replaces the slide there and leaves it on the board, false inserts}',
+  'slide.unlink': '{slideId} (back to the board)',
+  'slide.move': '{slideId, toIndex}',
+  'slot.add': '{index?} (an empty slide)',
+  'slot.remove': '{index} (an empty slide)',
+  'slide.addLayout': `{layout: ${SLIDE_LAYOUTS.map((l) => l.id).join(', ')}} (a new last slide from a layout)`,
+  'frame.duplicate': "{frameId} (a slide's copy lands right after it, a board frame's below it)",
+  'slide.add': '',
+  'slide.remove': '',
+  'slide.setBackground': '',
+  'frame.place': '(move a frame on the board)',
+  'doc.setTitle': '',
+  'doc.setAspect': '',
+}
+/** update_carousel's ops: the allowed core ops, plus two that need the current document to build the frame they add. */
+const CarouselOp = z.discriminatedUnion(
+  'op',
+  [
+    z.strictObject({ op: z.literal('frame.duplicate'), frameId: Id }),
+    z.strictObject({ op: z.literal('slide.addLayout'), layout: layoutId }),
+    ...Op.options.filter((o) => o.shape.op.value in CAROUSEL_OPS),
+  ],
+  { error: (issue) => (issue.code === 'invalid_union' ? 'Not an update_carousel op: add a frame with create_frame, change layers with update_frame.' : undefined) },
+)
 
 /** The batch as core ops, each resolved against the document the earlier ops leave, with the frames it adds. */
 function expandCarouselOps(doc: CarouselDoc, ops: readonly z.infer<typeof CarouselOp>[]) {
@@ -520,7 +538,9 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'update_carousel',
-    `Changes the carousel as one revision, ops in order: slide.link {slideId: a board frame, toIndex, swap: true replaces the slide there and leaves it on the board, false inserts}, slide.unlink {slideId} (back to the board), slide.move {slideId, toIndex}, slot.add {index?} (an empty slide), slot.remove {index} (an empty slide), slide.addLayout {layout: ${SLIDE_LAYOUTS.map((l) => l.id).join(', ')}} (a new last slide from a layout), frame.duplicate {frameId} (a slide's copy lands right after it, a board frame's below it), slide.add, slide.remove, slide.setBackground, frame.place (move a frame on the board), doc.setTitle, doc.setAspect. Indexes are 0-based Final Carousel slides. Returns frameIds for the frames it added.`,
+    `Changes the carousel as one revision, ops in order: ${Object.entries(CAROUSEL_OPS)
+      .map(([op, hint]) => (hint ? `${op} ${hint}` : op))
+      .join(', ')}. Indexes are 0-based Final Carousel slides. Returns frameIds for the frames it added.`,
     z.object({ carouselId, batchId, ops: z.array(CarouselOp).min(1).max(200) }),
     async (actor, { carouselId: id, batchId: batch, ops }) => {
       if (batch) {
