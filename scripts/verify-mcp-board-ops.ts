@@ -1,5 +1,6 @@
 // Drives update_frame's layer ops (copy, repeat, align, distribute, html words and colors) over real JSON-RPC against a
 // fresh local Worker on port 3141. Prints each result and the board read back; needs no paid API.
+/* eslint-disable @typescript-eslint/no-explicit-any -- reads loose JSON-RPC results; a failed shape fails a check */
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -320,6 +320,8 @@ describe('the tool registry', () => {
         for (const name of names) expect(text).toContain(name)
       }
     })
+  })
+
   it('duplicates a Final Carousel slide right after it and a board frame below it, with new ids', async () => {
     const dup = (await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'duplicate', frameId: 'sl_slide0001' })) as { ok: true; frameId: string }
     expect(dup).toMatchObject({ ok: true, revision: 2 })
