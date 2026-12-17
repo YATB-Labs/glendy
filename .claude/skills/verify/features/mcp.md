@@ -6,6 +6,8 @@ paths:
   - 'src/routes/api/oauth/**'
   - 'src/server/carousel/tools.ts'
   - 'src/server/carousel/ask-agent.ts'
+  - 'src/server/publish/tools.ts'
+  - 'scripts/verify-mcp-schedule.ts'
 run:
   - npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
 ---
@@ -51,6 +53,8 @@ Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribut
 `npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change; the port must match `BETTER_AUTH_URL` in `.dev.vars`, or MCP answers 401) drives `set_carousel_slide` `duplicate`, the `layout` option of `create_frame` / `add_slide` and `preview_frame` (by frame and by slide, JPEGs saved to `VERIFY_MEDIA`) over real JSON-RPC against a fresh local Worker. `npm run verify:mcp-images` covers `get_upload` and `get_carousel_photo` the same way.
 Board chat: ask "make a title frame, preview it, and fix anything that looks off"; the ask's conversation then holds `preview_frame` tool results with `image` parts keyed `brands/{brand}/carousels/{id}/asks/{askId}/{callId}-0.jpg` in R2.
 
+`npm run verify:mcp-caption` (port 3143, `VERIFY_PORT` to change; it must equal the `BETTER_AUTH_URL` port when `.dev.vars` exists) drives `draft_caption` over real JSON-RPC: a caption for a numbered slide, `bad_slides`, `not_found`. It calls whatever gateway `.dev.vars` names, so a real caption needs the real one. `upload_media` is a shared tool too: in the board chat, "add this image to my uploads: <public https image URL>" saves it to the Uploads tab of the carousel's brand (Wikimedia blocks the fetch; picsum.photos works). The same goes for `draft_caption`: ask "write me an Instagram caption for this carousel" on a carousel with slides and the tool call lands in `carousel_message`.
+
 Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL` in `.dev.vars`, migrated local D1, `GLENDY_LOCAL_BINDINGS=1`) and exercise `/api/mcp` over real HTTP:
 
 1. Unauthenticated `POST /api/mcp` returns `401` with `WWW-Authenticate: Bearer resource_metadata=...`.
@@ -62,3 +66,7 @@ Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL
    - `tools/call` `create_carousel` → `find_uploads` (`query: null`) → `create_frame` (using `uploadId`) → `preview_frame { carouselId, frameId }` → `update_frame` → `set_carousel_slide` → `preview_frame { carouselId, slide: 1 }` → `get_carousel` → verifies board edits, resolved `ph_...` photo layer, and `540×675` JPEG preview images
    - `tools/call` `create_carousel` → `get_brand_kit` / `update_brand_kit` (carouselId and brandId; other user gets `not_found`) → `get_carousel` shows `brandKit`; `create_carousel { styleId, topic }` returns an `askId`
    - `tools/call` `edit_slide` and `use_version` → JSON-RPC error `-32602` (`Unknown tool`)
+
+## Scheduling tools
+
+`src/server/publish/tools.ts` adds `list_post_targets`, `schedule_post` (scheduledAt required, post and job ids derived from `batchId`), `list_posts`, `reschedule_post` and `cancel_scheduled_post` to the shared registry, so the board chat and MCP both have them. Tests: `src/server/publish/tools.test.ts`. Live: `node scripts/verify-mcp-schedule.ts` (port 3144, a seeded Instagram connection with no real tokens, a ready export, every post 40+ days out and cancelled) runs real JSON-RPC and prints `PASS: 11 checks`; `--keep` leaves the Worker and the fake AI up (sign in as `dana-schedule@example.com` with the code in the server log) so the board chat can be asked to "Schedule this carousel..." and "Cancel the scheduled post" (`fake-ai.ts` scripts both).

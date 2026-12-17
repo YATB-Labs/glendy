@@ -334,6 +334,7 @@ describe('askGlendy', () => {
     ])
     expect(fake.chatRequests).toHaveLength(2)
     expect(sent(0)).toContain('1. Not enough salt\\n2. (no words)')
+    expect(sent(0)).toMatch(/The creator asked at \d{4}-\d\d-\d\dT[\d:.]+Z \(UTC\)/)
     expect(sent(1)).toContain('{\\"ok\\":true,\\"slides\\":[{\\"slideId\\":\\"sl_slide0002\\"')
     expect(rows("SELECT slide_id, name FROM slide_take WHERE origin = 'original' ORDER BY slide_id")).toEqual([
       { slide_id: 'sl_slide0001', name: 'Original' },

@@ -11,6 +11,7 @@ import { carouselQuestion } from '#/server/db/schema'
 import { instanceId, RETRY } from '#/server/workflows'
 import { owned } from './carousels'
 import { appendDraftMessage, saveMessage, type ToolCall } from './conversations'
+import { notifyCarousel } from './live-room'
 
 type Actor = { userId: string }
 
@@ -34,6 +35,7 @@ export async function openQuestions(at: AskedAt, calls: ToolCall[]): Promise<str
     .insert(carouselQuestion)
     .values({ id, ...at, toolCallId: call.id, ...parsed.data, status: 'waiting' })
     .onConflictDoNothing()
+  await notifyCarousel(at.carouselId, { type: 'chat' })
   return id
 }
 
@@ -85,6 +87,7 @@ export async function awaitAnswer(step: WorkflowStep, id: string, n: number, tim
     const message = { seq: row.seq + 1, role: 'user' as const, content }
     if (row.askId) await saveMessage(row.conversationId, message)
     else if (row.attempt !== null) await appendDraftMessage(row.carouselId, row.attempt, message)
+    await notifyCarousel(row.carouselId, { type: 'chat' })
   })
 }
 
@@ -136,6 +139,7 @@ export async function answerQuestions(
           ? { status: 'replied' as const, reply: answer.text }
           : { status: 'skipped' as const }
     await db.update(carouselQuestion).set(set).where(and(eq(carouselQuestion.id, row.id), eq(carouselQuestion.status, 'waiting')))
+    await notifyCarousel(carouselId, { type: 'chat' })
   }
   // Sent again on a retry, in case the first send was lost. The Workflow also reads the row before it waits.
   try {

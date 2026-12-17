@@ -612,3 +612,64 @@ export function photoLayer(photo: { photoId: string; mediaAspect: number }, aspe
     crop: DEFAULT_CROP,
   }
 }
+
+const SEQUENCE_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.link', 'slide.unlink', 'slot.add', 'slot.remove'])
+const LAYOUT_PATCH_KEYS = ['x', 'y', 'w', 'h', 'size'] as const
+
+const opSlideId = (op: Op): string | null => {
+  if ('slideId' in op) return op.slideId
+  if (op.op === 'slide.add' || op.op === 'pool.add') return op.slide.id
+  return null
+}
+
+const isLayoutOp = (op: Op): boolean =>
+  op.op === 'layer.add' ||
+  op.op === 'slide.replace' ||
+  op.op === 'frame.place' ||
+  (op.op === 'layer.update' && LAYOUT_PATCH_KEYS.some((k) => op.patch[k] !== undefined))
+
+const isLayerOrderOp = (op: Op): boolean => op.op === 'layer.add' || op.op === 'layer.remove' || op.op === 'layer.move'
+
+function pairConflicts(a: Op, b: Op): boolean {
+  if (a.op === 'doc.setTitle' && b.op === 'doc.setTitle') return true
+  if (a.op === 'doc.setAspect' && (b.op === 'doc.setAspect' || isLayoutOp(b))) return true
+  if (b.op === 'doc.setAspect' && isLayoutOp(a)) return true
+  if (SEQUENCE_OPS.has(a.op) && SEQUENCE_OPS.has(b.op)) return true
+
+  const sa = opSlideId(a)
+  const sb = opSlideId(b)
+  if (!sa || !sb || sa !== sb) return false
+
+  if (a.op === 'slide.replace' || a.op === 'slide.remove' || b.op === 'slide.replace' || b.op === 'slide.remove') return true
+  if (a.op === 'slide.setBackground' && b.op === 'slide.setBackground') return true
+  if ((a.op === 'frame.place' || a.op === 'frame.unplace') && (b.op === 'frame.place' || b.op === 'frame.unplace')) return true
+
+  if (a.op === 'layer.move' && isLayerOrderOp(b)) return true
+  if (b.op === 'layer.move' && isLayerOrderOp(a)) return true
+  if (a.op === 'layer.add' && a.index !== undefined && isLayerOrderOp(b)) return true
+  if (b.op === 'layer.add' && b.index !== undefined && isLayerOrderOp(a)) return true
+  if (a.op === 'layer.add' && b.op === 'layer.add' && a.layer.id === b.layer.id) return true
+
+  if (a.op === 'layer.remove' && (b.op === 'layer.remove' || b.op === 'layer.update') && a.layerId === b.layerId) return true
+  if (b.op === 'layer.remove' && a.op === 'layer.update' && a.layerId === b.layerId) return true
+
+  if (a.op === 'layer.update' && b.op === 'layer.update' && a.layerId === b.layerId) {
+    for (const key of Object.keys(a.patch) as (keyof LayerPatch)[]) {
+      if (a.patch[key] !== undefined && b.patch[key] !== undefined) return true
+    }
+  }
+  return false
+}
+
+/**
+ * True when an incoming batch of ops overlaps with ops committed since the client's base revision. Disjoint edits
+ * (e.g. different slides, different layers, or different fields on one layer) return false and merge cleanly.
+ */
+export function opsConflict(incoming: readonly Op[], intervening: readonly Op[]): boolean {
+  for (const a of incoming) {
+    for (const b of intervening) {
+      if (pairConflicts(a, b)) return true
+    }
+  }
+  return false
+}
