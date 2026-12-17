@@ -64,6 +64,7 @@ const { CarouselAskWorkflow, TakeRequestWorkflow, TakeWorkflow } = await import(
 const { AiFailure } = await import('./ai')
 const { CHAT_TOOLS } = await import('./ask-agent')
 const { TOOLS: DRAFT_TOOLS } = await import('./draft-agent')
+const { TOOLS } = await import('./tools')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -92,6 +93,8 @@ Object.assign(env, {
     get: async (key: string) => (bucket.has(key) ? { arrayBuffer: async () => bucket.get(key)?.slice().buffer } : null),
     head: async (key: string) => (bucket.has(key) ? { size: bucket.get(key)?.length } : null),
   },
+  // Resizing for a model keeps the bytes as they are.
+  IMAGES: { input: (stream: ReadableStream) => ({ transform: () => ({ output: async () => ({ response: () => new Response(stream) }) }) }) },
 })
 
 /** Runs a step's function, again after a throw, up to 3 retries, as Workflows does. A sleep runs the other instances started so far. */
@@ -514,12 +517,13 @@ describe('askGlendy', () => {
     /** The tool results the model was sent at request `n`, as text. */
     const results = (n: number) => fake.chatRequests[n].messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[]).map((p) => p.content).join('\n'))
 
-    it("has the draft's own style tools", () => {
+    it("has the draft's list_styles and the shared get_style", () => {
       expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['create_frame', 'update_frame', 'set_carousel_slide', 'list_styles', 'get_style', 'ask_questions']))
-      for (const name of ['list_styles', 'get_style']) expect(CHAT_TOOLS.find((t) => t.name === name)).toBe(DRAFT_TOOLS.find((t) => t.name === name))
+      expect(CHAT_TOOLS.find((t) => t.name === 'list_styles')).toBe(DRAFT_TOOLS.find((t) => t.name === 'list_styles'))
+      expect(CHAT_TOOLS.find((t) => t.name === 'get_style')?.description).toBe(TOOLS.find((t) => t.name === 'get_style')?.description)
     })
 
-    it("lists the creator's styles and reads one, in words", async () => {
+    it("lists the creator's styles and reads one, with its reference images", async () => {
       fake.chat = [say(null, ['list_styles', {}], ['get_style', { styleId: 's1' }], ['get_style', { styleId: 's4' }]), say('You have yatb, Bold serif and Bold sans.')]
       await askAll('what styles do I have?')
       await drain()
@@ -527,11 +531,26 @@ describe('askGlendy', () => {
       expect(list).toContain('"title":"yatb"')
       expect(list).toContain('"title":"Bold sans"')
       expect(list).not.toContain('Eve style')
-      expect(yatb).toContain('<style_instructions>\nBlack and yellow, huge type.\n</style_instructions>')
+      expect(yatb).toContain('"instructions":"Black and yellow, huge type."')
+      expect(yatb).toContain('"references":[{"kind":"image","imageId":"i1","shown":true}],"referenceCount":1,"nextCursor":null')
       // The chat sees the style's reference image.
       expect(sent(1)).toContain(`"value":"${Buffer.from([7, 8, 9]).toString('base64')}"`)
-      expect(eves).toContain('There is no style with the id s4')
+      expect(eves).toContain('"error":"not_found"')
       expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'You have yatb, Bold serif and Bold sans.', rounds: [] }])
+    })
+
+    it('reads a portion of the references with limit, and the rest with cursor', async () => {
+      harness.current.sqlite.exec(`
+        INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
+          VALUES ('i2', 's1', 1, 'brands/b1/styles/s1/i2', 'b.png', 'image/png', 3, 1080, 1350);
+      `)
+      bucket.set('brands/b1/styles/s1/i2', new Uint8Array([4, 5, 6]))
+      fake.chat = [say(null, ['get_style', { styleId: 's1', limit: 1 }]), say(null, ['get_style', { styleId: 's1', cursor: '1' }]), say('Two references.')]
+      await askAll('show me my yatb style')
+      await drain()
+      expect(results(1)[0]).toContain('"references":[{"kind":"image","imageId":"i1","shown":true}],"referenceCount":2,"nextCursor":"1"')
+      expect(results(2)[1]).toContain('"references":[{"kind":"image","imageId":"i2","shown":true}],"referenceCount":2,"nextCursor":null')
+      expect(sent(2)).toContain(`"value":"${Buffer.from([4, 5, 6]).toString('base64')}"`)
     })
   })
 })

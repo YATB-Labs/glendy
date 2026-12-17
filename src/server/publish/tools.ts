@@ -7,10 +7,11 @@ import { whatAccountGets } from '#/lib/publish-rules'
 import { uuidFrom } from '#/lib/takes'
 import { ownedDraft } from '#/server/carousel/carousels'
 import type { CarouselTool, ToolContext } from '#/server/carousel/tools'
+import { PageArgs, pageLimit } from '#/server/paging'
 import type { Actor } from '#/server/social/connect'
 import { postCarousel } from './carousel-post'
 import { listPublishTargets } from './jobs'
-import { listPosts } from './posts'
+import { listPosts, listPostsInput, MAX_POST_PAGE } from './posts'
 import { PUBLISHERS } from './publishers'
 import { cancelScheduledPost, reschedulePost } from './schedule'
 
@@ -107,11 +108,12 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
       statuses: z.array(z.enum(POST_STATUSES)).optional(),
       from: when.optional().describe('At or after this time.'),
       to: when.optional().describe('Before this time.'),
-      cursor: z.string().optional().describe('nextCursor of the page before.'),
+      ...PageArgs.shape,
     }),
-    async (actor, { carouselId: id, ...filters }) => {
+    async (actor, { carouselId: id, limit, cursor, ...filters }) => {
+      if (cursor && !listPostsInput.shape.cursor.safeParse(cursor).success) return { ok: false, error: 'bad_cursor' }
       const draft = await ownedDraft(actor, id)
-      return draft.ok ? listPosts(actor, { brandId: draft.row.brandId, ...filters }) : draft
+      return draft.ok ? listPosts(actor, { brandId: draft.row.brandId, ...filters, cursor, limit: pageLimit({ limit }, MAX_POST_PAGE) }) : draft
     },
   ),
   tool(

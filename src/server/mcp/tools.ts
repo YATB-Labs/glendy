@@ -29,7 +29,7 @@ import {
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, type CarouselTool } from '#/server/carousel/tools'
-import { getStyle, getStyleImage, getStyleImageInput, getStyleImages, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
+import { getStyleImage, getStyleImageInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { consumeMcpCall } from './quota'
@@ -75,6 +75,7 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   redo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },
   get_brand_kit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  get_style: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
   update_brand_kit: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   upload_media: { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true } },
   draft_caption: { cost: 'model', annotations: { idempotentHint: true, openWorldHint: false } },
@@ -175,22 +176,6 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
     listStylesInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
     (actor, input) => listStyles(actor, input),
-  ),
-  makeTool(
-    'get_style',
-    'Reads one carousel style, its instructions, and its reference images (up to 8 resized JPEG images inline; use get_style_image for any remaining or individual reference).',
-    getStyleInput,
-    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
-    async (actor, input) => {
-      const style = await getStyle(actor, input)
-      if (!style.ok) return style
-      const refs = await getStyleImages(actor, input)
-      if (!refs.ok) return style
-      return withContent(
-        { ok: true, style: style.style, imagesIncluded: refs.images.length, imagesOmitted: refs.omitted },
-        refs.images.map(imageContent),
-      )
-    },
   ),
   makeTool(
     'get_style_image',

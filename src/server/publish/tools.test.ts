@@ -138,6 +138,8 @@ describe('scheduling tools', () => {
     expect(listed.posts.map((p) => [p.id, p.status, p.accounts.length])).toEqual([[first.result.postId, 'scheduled', 2]])
     expect(await runTool(dana, 'list_posts', { carouselId: 'c1', statuses: ['published'] })).toMatchObject({ ok: true, posts: [] })
     expect(await runTool(dana, 'list_posts', { carouselId: 'c1', from: days(60) })).toMatchObject({ ok: true, posts: [] })
+    expect(await runTool(dana, 'list_posts', { carouselId: 'c1', limit: 1 })).toMatchObject({ ok: true, posts: [{ id: first.result.postId }], nextCursor: null })
+    expect(await runTool(dana, 'list_posts', { carouselId: 'c1', cursor: 'nope' })).toEqual({ ok: false, error: 'bad_cursor' })
 
     const moved = days(50)
     expect(await runTool(dana, 'reschedule_post', { postId: first.result.postId, scheduledAt: moved })).toMatchObject({ ok: true, postId: first.result.postId, scheduledAt: new Date(moved), status: 'scheduled' })

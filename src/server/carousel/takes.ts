@@ -25,7 +25,6 @@ import { askConversationId, askOpening, askRequest, MakeVersionsInput, MAX_ASK_T
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
 import { notifyCarousel } from './live-room'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
-import { GetStyleInput } from './draft-agent'
 import { notAsked, openQuestions, questionsOf } from './questions'
 import { askImageKey, takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
@@ -369,17 +368,15 @@ const answered = (result: unknown): ChatResult => {
 /** Runs one of the chat's tool calls as the creator, on the ask's carousel. */
 async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Promise<ChatResult> {
   if (call.name === 'make_versions') return answered(await makeVersions(run, call.id, call.input))
-  if (call.name === 'list_styles' || call.name === 'get_style') {
-    const input = GetStyleInput.safeParse(call.input)
-    if (call.name === 'get_style' && !input.success) return answered(invalidInput(input.error))
-    const answer = await styleAnswer(run.brandId, call.name === 'get_style' ? input.data?.styleId : undefined)
+  if (call.name === 'list_styles') {
+    const answer = await styleAnswer(run.brandId)
     return answer.ok ? { content: answer.content } : { content: [{ type: 'text', content: answer.text }], error: answer.text }
   }
   if (call.name === ASK_QUESTIONS) return answered({ ok: false, error: notAsked(call, calls) })
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
   const result = await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
   if (!isImageResult(result)) return answered(result)
-  // Images are kept in R2 and replayed from there on each later turn, as get_style's references are.
+  // Images are kept in R2 and replayed from there on each later turn.
   const images = await Promise.all(
     result.images.map(async (image, i): Promise<StoredImage> => {
       const key = askImageKey(run.brandId, run.carouselId, run.id, call.id, i)

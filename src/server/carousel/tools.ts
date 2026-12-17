@@ -13,10 +13,13 @@ import { db } from '#/server/db/client'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { carouselPhoto, carouselRevision, PLATFORMS, videoTranscript } from '#/server/db/schema'
 import type { ModelImage } from '#/server/images'
-import { getUploadImage, getUploadImageInput, listBrandAssets, searchBrandAssets } from '#/server/library/assets'
+import { getUploadImage, getUploadImageInput, listBrandAssets, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
+import { PageArgs, pageLimit } from '#/server/paging'
 import { PUBLISH_TOOLS } from '#/server/publish/tools'
+import { getStyle, styleReferencePage, styleReferencePageInput } from '#/server/styles/styles'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
+import { cursor as keysetCursor } from './cursor'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { draftCaption } from './caption'
@@ -165,6 +168,7 @@ export const withImages = (result: Record<string, unknown>, images: readonly Mod
 export const isImageResult = (value: unknown): value is ImageResult => typeof value === 'object' && value !== null && IMAGES in value
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
+const photoUploads = (assets: BrandAssetView[]) => assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name }))
 const BrandKitTarget = z.object({ carouselId: carouselId.optional().describe("A carousel; its brand's kit. Give this or brandId, not both."), brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both.') })
 
 /** The brand a kit tool targets: the carousel's, or the one named. Exactly one of the two. */
@@ -277,19 +281,40 @@ export const TOOLS: CarouselTool[] = [
       return typeof brandId === 'string' ? updateBrandKit(actor, { brandId, colors, fonts }) : brandId
     },
   ),
+  tool(
+    'get_style',
+    "Reads one carousel style: its title, its instructions, and every reference image (its uploaded images and each slide of its inspiration and Glendy-made carousels) as resized JPEGs, in order. Each entry of references says which image it is and whether it is shown.",
+    styleReferencePageInput,
+    async (actor, input) => {
+      const style = await getStyle(actor, input)
+      if (!style.ok) return style
+      const page = await styleReferencePage(actor, input)
+      if (!page.ok) return page
+      return withImages(
+        { ok: true, style: style.style, references: page.references.map(({ reference, image }) => ({ ...reference, shown: image !== null })), referenceCount: page.total, nextCursor: page.nextCursor },
+        page.references.flatMap(({ image }) => (image ? [image] : [])),
+      )
+    },
+  ),
   tool('read_transcript', "Reads the video's transcript: each line with the ms it starts and ends at, for finding the frame to show.", z.object({ carouselId }), async (actor, { carouselId: id }) => {
     const row = await owned(actor, id)
     return row ? { ok: true, lines: await transcriptOf(row.conversionId) } : { ok: false, error: 'not_found' }
   }),
   tool(
     'find_uploads',
-    "Finds photos in the creator's Uploads by what they show, or lists the newest when query is null.",
-    z.object({ carouselId, query: z.string().nullable().describe('Words for what the photo shows, or null.') }),
-    async (actor, { carouselId: id, query }) => {
+    `Finds photos in the creator's Uploads by what they show, best match first (at most ${MAX_ASSET_MATCHES}), or lists them newest first when query is null.`,
+    z.object({ carouselId, query: z.string().nullable().describe('Words for what the photo shows, or null.'), ...PageArgs.shape }),
+    async (actor, { carouselId: id, query, ...page }) => {
       const row = await owned(actor, id)
       if (!row) return { ok: false, error: 'not_found' }
-      const found = query?.trim() ? await searchBrandAssets(actor, { brandId: row.brandId, query, limit: 20 }) : await listBrandAssets(actor, { brandId: row.brandId, kind: 'photo', limit: 20 })
-      return found.ok ? { ok: true, uploads: found.assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name })) } : found
+      if (query?.trim()) {
+        if (page.cursor) return { ok: false, error: 'bad_cursor' }
+        const found = await searchBrandAssets(actor, { brandId: row.brandId, query, limit: pageLimit(page, MAX_ASSET_MATCHES) })
+        return found.ok ? { ok: true, uploads: photoUploads(found.assets), nextCursor: null } : found
+      }
+      if (page.cursor && !keysetCursor.safeParse(page.cursor).success) return { ok: false, error: 'bad_cursor' }
+      const found = await listBrandAssets(actor, { brandId: row.brandId, kind: 'photo', cursor: page.cursor, limit: pageLimit(page, MAX_ASSET_PAGE) })
+      return found.ok ? { ok: true, uploads: photoUploads(found.assets), nextCursor: found.next } : found
     },
   ),
   tool(

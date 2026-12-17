@@ -239,21 +239,26 @@ describe('styleSnapshot', () => {
       title: 'Cozy explainer',
       instructions: 'Short sentences.',
       references: [
-        { key: keyOf(uuid(11)), contentType: 'image/png' },
-        { key: keyOf(uuid(10)), contentType: 'image/png' },
-        { key: 'k/p1a', contentType: 'image/jpeg' },
-        { key: 'k/p1b', contentType: 'image/jpeg' },
-        { key: 'k/p3a', contentType: 'image/webp' },
+        { key: keyOf(uuid(11)), contentType: 'image/png', reference: { kind: 'image', imageId: uuid(11) } },
+        { key: keyOf(uuid(10)), contentType: 'image/png', reference: { kind: 'image', imageId: uuid(10) } },
+        { key: 'k/p1a', contentType: 'image/jpeg', reference: { kind: 'inspiration', assetId: 'p1a' } },
+        { key: 'k/p1b', contentType: 'image/jpeg', reference: { kind: 'inspiration', assetId: 'p1b' } },
+        { key: 'k/p3a', contentType: 'image/webp', reference: { kind: 'inspiration', assetId: 'p3a' } },
       ],
     })
   })
 
-  it('stops at 20 references, uploaded images first', async () => {
+  it('lists every reference, past the 20 one upload can add', async () => {
     for (let n = 10; n < 30; n++) await add(uuid(n))
     linkCarousels()
     const snapshot = await styleSnapshot('b1', S1)
-    expect(snapshot?.references).toHaveLength(20)
-    expect(snapshot?.references.every((r) => r.key.startsWith('brands/b1/styles/'))).toBe(true)
+    expect(snapshot?.references).toHaveLength(23)
+    expect(snapshot?.references.slice(0, 20).every((r) => r.key.startsWith('brands/b1/styles/'))).toBe(true)
+    expect(snapshot?.references.slice(20).map((r) => r.reference)).toEqual([
+      { kind: 'inspiration', assetId: 'p1a' },
+      { kind: 'inspiration', assetId: 'p1b' },
+      { kind: 'inspiration', assetId: 'p3a' },
+    ])
   })
 
   it("is null for another brand's style or one that is gone", async () => {

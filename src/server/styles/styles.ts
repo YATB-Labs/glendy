@@ -7,6 +7,7 @@ import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { brand, carouselExportImage, carouselStyle, carouselStyleCarousel, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
 import { readImageForModel, type ImageReadError, type ModelImage } from '#/server/images'
+import { PageArgs, readPage } from '#/server/paging'
 import { inspirationCarousels, inspirationSlideKey, type InspirationCarouselView } from './inspiration'
 import { madeCarousels, shownExportId, type MadeCarouselView } from './made-carousel-view'
 import { addStarterStyles, isStarterAssetKey, STARTER_SLUGS, starterObjectKey, starterOffers, type StarterOffer } from './starters'
@@ -395,16 +396,13 @@ export async function styleImageKey(actor: Actor, input: z.infer<typeof styleIma
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }
 
-// shortcut: 20 references, the most one upload can add; get_style skips what the request can't carry.
-const MAX_REFERENCES = MAX_IMAGES
-
-/** A style as the draft model reads it: its words, and the R2 keys of its reference images in the order it sees them. A starter's slides are its shared copies. */
-export type StyleSnapshot = { id: string; title: string; instructions: string; references: { key: string; contentType: string }[] }
+/** A style as a model reads it: its words, and each reference image's R2 key and identity, in the order it sees them. A starter's slides are its shared copies. */
+export type StyleSnapshot = { id: string; title: string; instructions: string; references: { key: string; contentType: string; reference: StyleImageReference }[] }
 
 /**
- * A brand's style for the model: its title and instructions, and the R2 keys of its reference images, the
- * uploaded ones by ordinal and then the slides of its ready carousels made in Glendy, then those of its ready inspiration carousels, each in link order. Null when the style
- * is not that brand's, so a caller checks ownership and snapshots in one call.
+ * A brand's style for the model: its title and instructions, and every reference image, the uploaded ones by ordinal,
+ * then the slides of its ready carousels made in Glendy, then those of its ready inspiration carousels, each in link
+ * order. Null when the style is not that brand's, so a caller checks ownership and snapshots in one call.
  */
 export async function styleSnapshot(brandId: string, styleId: string): Promise<StyleSnapshot | null> {
   const style = await db
@@ -414,13 +412,13 @@ export async function styleSnapshot(brandId: string, styleId: string): Promise<S
     .get()
   if (!style) return null
   const images = await db
-    .select({ key: carouselStyleImage.r2Key, contentType: carouselStyleImage.contentType })
+    .select({ id: carouselStyleImage.id, key: carouselStyleImage.r2Key, contentType: carouselStyleImage.contentType })
     .from(carouselStyleImage)
     .where(eq(carouselStyleImage.styleId, styleId))
     .orderBy(asc(carouselStyleImage.ordinal))
   const slideIds = (await inspirationCarousels(styleId)).flatMap((c) => c.slides.map((s) => s.assetId))
   const rows = slideIds.length ? await db.select({ id: postAsset.id, key: postAsset.r2Key, contentType: postAsset.contentType }).from(postAsset).where(inArray(postAsset.id, slideIds)) : []
-  const byId = new Map(rows.map((r) => [r.id, { key: r.key, contentType: r.contentType }]))
+  const byId = new Map(rows.map((r) => [r.id, { key: r.key, contentType: r.contentType, reference: { kind: 'inspiration' as const, assetId: r.id } }]))
   const slides = slideIds.flatMap((id) => byId.get(id) ?? [])
   const madeSlides = (await madeCarousels(styleId)).flatMap((c) => c.slides.map((s) => ({ exportId: c.exportId as string, ordinal: s.ordinal })))
   const madeRows = madeSlides.length
@@ -429,47 +427,35 @@ export async function styleSnapshot(brandId: string, styleId: string): Promise<S
         .from(carouselExportImage)
         .where(inArray(carouselExportImage.exportId, [...new Set(madeSlides.map((s) => s.exportId))]))
     : []
-  const made = madeSlides.flatMap((s) => madeRows.find((r) => r.exportId === s.exportId && r.ordinal === s.ordinal) ?? []).map(({ key }) => ({ key, contentType: 'image/jpeg' }))
-  const uploaded = images.map((i) => (isStarterAssetKey(i.key) ? { ...i, key: starterObjectKey(i.key) } : i))
-  return { ...style, references: [...uploaded, ...made, ...slides].slice(0, MAX_REFERENCES) }
+  const made = madeSlides
+    .flatMap((s) => madeRows.find((r) => r.exportId === s.exportId && r.ordinal === s.ordinal) ?? [])
+    .map(({ key, exportId, ordinal }) => ({ key, contentType: 'image/jpeg', reference: { kind: 'made' as const, exportId, ordinal } }))
+  const uploaded = images.map(({ id, key, contentType }) => ({ key: isStarterAssetKey(key) ? starterObjectKey(key) : key, contentType, reference: { kind: 'image' as const, imageId: id } }))
+  return { ...style, references: [...uploaded, ...made, ...slides] }
 }
 
-/** Inline image budget for `get_style` so external MCP clients see reference images without blowing response limits. */
-export const STYLE_MCP_MAX_IMAGES = 8
-export const STYLE_MCP_MAX_TOTAL_BYTES = 2 * 1024 * 1024
+/** The resized JPEGs one `get_style` response carries at most, so an MCP client or the board chat can take each page. */
+export const STYLE_PAGE_BYTES = 2 * 1024 * 1024
+
+export const styleReferencePageInput = getStyleInput.extend(PageArgs.shape)
 
 /**
- * Reads up to `STYLE_MCP_MAX_IMAGES` resized JPEG reference images for an owned style, within `STYLE_MCP_MAX_TOTAL_BYTES`.
- * References that are missing, unreadable, or past the budget are counted in `omitted`.
+ * One page of an owned style's reference images, as resized JPEGs, within `STYLE_PAGE_BYTES`. Each reference says
+ * which it is, in `get_style_image`'s terms, and has a null image when it can't be read (gone, unsupported, too big).
  */
-export async function getStyleImages(
+export async function styleReferencePage(
   actor: Actor,
-  input: z.infer<typeof getStyleInput>,
-): Promise<{ ok: true; images: ModelImage[]; omitted: number } | { ok: false; error: 'not_found' }> {
+  input: z.infer<typeof styleReferencePageInput>,
+): Promise<{ ok: true; references: { reference: StyleImageReference; image: ModelImage | null }[]; total: number; nextCursor: string | null } | { ok: false; error: 'not_found' | 'bad_cursor' }> {
   const owned = await ownedStyle(actor.userId, input.styleId)
-  if (!owned) return { ok: false, error: 'not_found' }
-  const snapshot = await styleSnapshot(owned.brandId, owned.id)
+  const snapshot = owned ? await styleSnapshot(owned.brandId, owned.id) : null
   if (!snapshot) return { ok: false, error: 'not_found' }
-
-  const images: ModelImage[] = []
-  let totalBytes = 0
-  let omitted = 0
-
-  for (const reference of snapshot.references) {
-    if (images.length >= STYLE_MCP_MAX_IMAGES) {
-      omitted += 1
-      continue
-    }
-    const read = await readImageForModel({ key: reference.key, contentType: reference.contentType })
-    if (!read.ok || totalBytes + read.image.bytes.byteLength > STYLE_MCP_MAX_TOTAL_BYTES) {
-      omitted += 1
-      continue
-    }
-    totalBytes += read.image.bytes.byteLength
-    images.push(read.image)
-  }
-
-  return { ok: true, images, omitted }
+  const read = await readPage(snapshot.references, input, async (r) => {
+    const got = await readImageForModel({ key: r.key, contentType: r.contentType })
+    return got.ok ? got.image : null
+  }, { bytes: STYLE_PAGE_BYTES, size: (image) => image?.bytes.byteLength ?? 0 })
+  if (!read.ok) return read
+  return { ok: true, references: read.page.map(({ item, read: image }) => ({ reference: item.reference, image })), total: snapshot.references.length, nextCursor: read.nextCursor }
 }
 
 const styleRefId = z.string().min(1)

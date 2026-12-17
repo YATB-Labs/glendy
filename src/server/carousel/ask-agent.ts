@@ -1,7 +1,7 @@
 // Glendy's chat in the editor, the parts that need no I/O: a tool loop over every shared board tool (./tools.ts)
-// that the MCP server also lists, plus the draft's list_styles and get_style (whose reference images the chat sees)
-// and ask_questions. ./takes.ts runs the loop, one model turn per Workflow step. Like an MCP client, the model starts
-// from the creator's words and when they asked, and reads the board with the tools when it needs to.
+// that the MCP server also lists, plus the draft's list_styles and ask_questions. ./takes.ts runs the loop, one model
+// turn per Workflow step. Like an MCP client, the model starts from the creator's words and when they asked, and
+// reads the board with the tools when it needs to.
 import type { ModelMessage, Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import type { DraftRequest } from './ai'
@@ -26,13 +26,10 @@ export const MakeVersionsInput = z.object({
 /** Fields the chat does not ask for: it fills in the carousel it is about and a batch id per call (so a retried step applies once), and a kit is always its carousel's brand's. */
 export const FILLED = new Set(['carouselId', 'batchId', 'brandId'])
 
-/** The draft's style tools, as the draft lists them. */
-export const STYLE_TOOLS = DRAFT_TOOLS.filter((t) => t.name === 'list_styles' || t.name === 'get_style')
-
-/** Every shared board tool from ./tools.ts, with the schema MCP lists less FILLED, plus the style tools and ask_questions. None has `execute`: the Workflow runs them. */
+/** Every shared board tool from ./tools.ts, with the schema MCP lists less FILLED, plus list_styles and ask_questions. None has `execute`: the Workflow runs them. */
 export const CHAT_TOOLS: Tool[] = [
   ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: toolInputSchema(t.input, FILLED) })),
-  ...STYLE_TOOLS,
+  ...DRAFT_TOOLS.filter((t) => t.name === 'list_styles'),
   ASK_QUESTIONS_TOOL,
 ]
 
