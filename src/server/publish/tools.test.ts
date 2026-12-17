@@ -104,7 +104,7 @@ describe('scheduling tools', () => {
     expect(CAROUSEL_TOOL_META.list_posts.annotations.readOnlyHint).toBe(true)
     const chatSchedule = CHAT_TOOLS.find((t) => t.name === 'schedule_post')
     expect(JSON.stringify(chatSchedule?.inputSchema)).not.toContain('carouselId')
-    expect(listMcpTools().find((t) => t.name === 'schedule_post')?.inputSchema.required).toEqual(expect.arrayContaining(['scheduledAt', 'caption', 'targets']))
+    expect(listMcpTools().find((t) => t.name === 'schedule_post')?.inputSchema.required).toEqual(['carouselId', 'caption', 'targets'])
   })
 
   it("lists the brand's accounts with what each needs, and nothing for another user's carousel", async () => {
@@ -151,10 +151,17 @@ describe('scheduling tools', () => {
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
   })
 
-  it('refuses a past time, a missing time, an unknown slide, and a carousel that is not yours, and saves nothing', async () => {
+  it('posts now when no time is given, once the export is ready', async () => {
+    const now = (await schedule({ scheduledAt: undefined })) as { ok: true; scheduledAt: null; posts: { jobId: string; status: string }[] }
+    expect(now).toMatchObject({ ok: true, scheduledAt: null, posts: [{ status: 'preparing' }, { status: 'preparing' }] })
+    await runExport(exportIdOf())
+    expect(rows(`SELECT scheduled_at FROM publish_post`)).toEqual([{ scheduled_at: null }])
+    expect(started.PUBLISH.sort()).toEqual(now.posts.map((p) => p.jobId).sort())
+  })
+
+  it('refuses a past time, an unknown slide, and a carousel that is not yours, and saves nothing', async () => {
     expect(await schedule({ scheduledAt: days(-1) })).toEqual({ ok: false, error: 'invalid_schedule' })
     expect(await schedule({ scheduledAt: days(400) })).toEqual({ ok: false, error: 'invalid_schedule' })
-    expect(await schedule({ scheduledAt: undefined })).toMatchObject({ ok: false, error: 'invalid_input' })
     expect(await schedule({ slides: [4] })).toEqual({ ok: false, error: 'bad_slides' })
     expect(await schedule({}, eve)).toEqual({ ok: false, error: 'not_found' })
     expect(rows(`SELECT count(*) AS n FROM publish_post`)).toEqual([{ n: 0 }])

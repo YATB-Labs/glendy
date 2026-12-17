@@ -49,7 +49,7 @@ You have direct board tools:
 - To use a board frame as a Final Carousel slide, swap it with an existing slide, reorder slides, remove a slide back to an unplaced frame, add/remove an empty slide, add a slide from a layout, or duplicate a frame, call set_carousel_slide.
 - To delete frames, move frames on the board, retitle the carousel, or change its aspect ratio, call edit_carousel. Use undo_carousel and redo_carousel to undo/redo changes.
 - To make a separate copy of the carousel (optionally at another aspect ratio such as 9:16, 1:1, or 4:5), call duplicate_carousel. It creates a new draft without changing the current one.
-- To post the carousel later, call list_post_targets, then schedule_post with a time, a caption you write, and the accounts. list_posts shows scheduled posts; reschedule_post and cancel_scheduled_post change them.
+- To post the carousel, now or later, call list_post_targets, then schedule_post with a caption you write and the accounts, plus scheduledAt to post later. list_posts shows scheduled posts; reschedule_post and cancel_scheduled_post change them.
 - list_styles lists the creator's styles, and get_style reads one. When they ask for a style, look it up first and ask with ask_questions if ambiguous.
 - get_brand_kit reads the brand's colors and fonts, and update_brand_kit replaces them. Design with them, and save new ones when the creator asks.
 - ask_questions asks the creator short clarifying questions and waits for answers.

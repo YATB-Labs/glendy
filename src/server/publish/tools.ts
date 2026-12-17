@@ -1,6 +1,5 @@
 // Scheduling tools, shared by Glendy's board chat and the MCP server (spread into TOOLS in ../carousel/tools.ts). Each
-// is a thin adapter over the publish operations. schedule_post needs a time on purpose: agents schedule, they do not
-// post now. A draft caption has no tool: the agent writes it into schedule_post.caption.
+// is a thin adapter over the publish operations: what the Share sheet and the calendar do by hand.
 import { z } from 'zod'
 import { EXPORT_SIZE, finalSlots } from '#/lib/carousel-doc'
 import { POST_STATUSES } from '#/lib/publish'
@@ -53,11 +52,15 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
   ),
   tool(
     'schedule_post',
-    "Schedules the carousel's current revision to post later to one or more accounts, with one shared caption and optional per-account captions and platform settings (as list_post_targets describes them; nothing is defaulted for you). Returns the postId and each account's outcome. Sending the same batchId again returns the same post and posts nothing twice. Check the result with list_posts.",
+    "Posts the carousel's current revision to one or more accounts now, or later at scheduledAt, with one shared caption and optional per-account captions and platform settings (as list_post_targets describes them; nothing is defaulted for you). Returns the postId and each account's outcome. Sending the same batchId again returns the same post and posts nothing twice. Check the result with list_posts.",
     z.object({
       carouselId,
       batchId: z.uuid().optional().describe('Your id for this post. Sending the same id again makes it once.'),
-      scheduledAt: when.describe('When to post, ISO 8601 with a time zone, in the future and within a year.'),
+      scheduledAt: when
+        .optional()
+        .describe(
+          "When to post, ISO 8601 with the creator's UTC offset, in the future and within a year. Omit to post now. Use the creator's time zone; when you can't tell it, ask them rather than guess.",
+        ),
       caption: z.string().describe('The shared caption. Each account checks it against its captionMax.'),
       slides: z.array(z.number().int().min(1)).min(1).optional().describe("Slide numbers from get_carousel's Final Carousel, in the order to post. Omit for all."),
       targets: z
@@ -88,12 +91,12 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
         revision,
         ordinals,
         caption,
-        scheduledAt: new Date(scheduledAt),
+        scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined,
         targets: await Promise.all(targets.map(async (t) => ({ ...t, jobId: await uuidFrom(`${seed}.${t.accountId}`), settings: t.settings ?? {} }))),
       })
       if (!result.ok) return result
       const posts = result.posts.map((p) => (p.ok ? { accountId: p.accountId, ok: true, jobId: p.job.id, status: p.job.status } : { accountId: p.accountId, ok: false, error: p.error }))
-      return result.posts.some((p) => p.ok) ? { ok: true, postId: post, scheduledAt, revision, posts } : { ok: false, error: 'no_target_accepted', posts }
+      return result.posts.some((p) => p.ok) ? { ok: true, postId: post, scheduledAt: scheduledAt ?? null, revision, posts } : { ok: false, error: 'no_target_accepted', posts }
     },
   ),
   tool(
@@ -114,7 +117,7 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
   tool(
     'reschedule_post',
     'Moves a scheduled post to a new time, in the future and within a year. Fails with already_started once an account has begun posting.',
-    z.object({ postId, scheduledAt: when }),
+    z.object({ postId, scheduledAt: when.describe("The new time, ISO 8601 with the creator's UTC offset.") }),
     async (actor, input) => {
       const result = await reschedulePost(actor, input)
       return result.ok ? { ok: true, postId: result.post.id, scheduledAt: result.post.scheduledAt, status: result.post.status } : result
