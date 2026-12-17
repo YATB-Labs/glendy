@@ -1,0 +1,237 @@
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { imageSize } from '#/lib/styles'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return harness.current.db
+  },
+}))
+
+const { finalizeMediaUpload, pruneMediaUploads, requestMediaUpload, UPLOAD_URL_SECONDS } = await import('./media-upload')
+const { listBrandAssets } = await import('./assets')
+
+const dana = { userId: 'u1' }
+const eve = { userId: 'u2' }
+
+const PNG = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'))
+const NOT_AN_IMAGE = new TextEncoder().encode('%PDF-1.7 renamed to photo.jpg')
+
+/** The staging bucket's S3 API as finalize sees it, keyed by object key. Signatures are presign.test.ts's job. */
+const staged = new Map<string, Uint8Array>()
+const library = new Map<string, Uint8Array>()
+const keyOf = (url: string) => new URL(url).pathname.replace(/^\/glendy-upload-staging-test\//, '')
+const s3: typeof fetch = async (input, init) => {
+  const url = String(input)
+  const key = keyOf(url)
+  if (init?.method === 'DELETE') {
+    staged.delete(key)
+    return new Response(null, { status: 204 })
+  }
+  const bytes = staged.get(key)
+  return bytes ? new Response(new Blob([bytes as Uint8Array<ArrayBuffer>])) : new Response('NoSuchKey', { status: 404 })
+}
+const put = async (uploadUrl: string, bytes: Uint8Array) => void staged.set(keyOf(uploadUrl), bytes)
+
+// Cloudflare Images decodes what imageSize can read; a file cut short fails the full decode.
+const decodable = async (stream: ReadableStream<Uint8Array>) => {
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
+  const size = imageSize(bytes, 'image/png')
+  if (!size || bytes.byteLength < PNG.byteLength) throw new Error('decode failed')
+  return size
+}
+
+Object.assign(env, {
+  UPLOAD_STAGING_ENDPOINT: 'https://acct.r2.cloudflarestorage.com',
+  UPLOAD_STAGING_BUCKET: 'glendy-upload-staging-test',
+  UPLOAD_STAGING_ACCESS_KEY_ID: 'id',
+  UPLOAD_STAGING_SECRET_ACCESS_KEY: 'secret',
+  ASSET_ANALYZE: { create: async () => {} },
+  MEDIA: {
+    put: async (key: string, bytes: Uint8Array) => void library.set(key, bytes),
+    delete: async (keys: string | string[]) => [keys].flat().forEach((key) => library.delete(key)),
+  },
+  IMAGES: {
+    info: async (stream: ReadableStream<Uint8Array>) => ({ format: 'image/png', fileSize: 1, ...(await decodable(stream)) }),
+    input: (stream: ReadableStream<Uint8Array>) => ({
+      transform: () => ({
+        output: async () => {
+          await decodable(stream)
+          return { response: () => new Response('jpeg') }
+        },
+      }),
+    }),
+  },
+})
+
+beforeEach(() => {
+  staged.clear()
+  library.clear()
+  harness.current = migratedDrizzle()
+  harness.current.sqlite.exec(`
+    INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
+    INSERT INTO brand (id, owner_user_id, name, created_at) VALUES ('b1', 'u1', 'Dana', 1), ('b2', 'u2', 'Eve', 1), ('b3', 'u1', 'Dana two', 2);
+  `)
+})
+
+const png = (overrides: Record<string, unknown> = {}) => ({ fileName: '/Users/dana/Desktop/hero.png', contentType: 'image/png' as const, size: PNG.byteLength, ...overrides })
+
+async function requested(actor = dana, files = [png()], brandId?: string) {
+  const result = await requestMediaUpload(actor, { brandId, files })
+  if (!result.ok) throw new Error(result.error)
+  return result
+}
+
+describe('requestMediaUpload', () => {
+  it('mints one PUT URL per file that signs its content type and exact size, with the curl command for the first', async () => {
+    const now = new Date('2026-12-17T10:00:00Z')
+    const result = await requestMediaUpload(dana, { brandId: 'b3', files: [png(), png({ fileName: 'b.png', name: 'Second' })] }, now)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.brandId).toBe('b3')
+    expect(result.uploads).toHaveLength(2)
+    const [first] = result.uploads
+    const url = new URL(first.uploadUrl)
+    expect(url.origin + url.pathname).toBe(`https://acct.r2.cloudflarestorage.com/glendy-upload-staging-test/staging/b3/${first.uploadToken}`)
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host')
+    expect(url.searchParams.get('X-Amz-Expires')).toBe(String(UPLOAD_URL_SECONDS))
+    expect(first).toMatchObject({ method: 'PUT', headers: { 'content-type': 'image/png', 'content-length': String(PNG.byteLength) }, expiresAt: '2026-12-17T10:15:00.000Z' })
+    expect(result.curlExample).toBe(
+      `curl -sS -f -X PUT -H 'content-type: image/png' -H 'content-length: ${PNG.byteLength}' --upload-file '/Users/dana/Desktop/hero.png' '${first.uploadUrl}'`,
+    )
+  })
+
+  it("refuses a brand the user doesn't own and uses the first brand when none is named", async () => {
+    expect(await requestMediaUpload(eve, { brandId: 'b1', files: [png()] })).toEqual({ ok: false, error: 'not_found' })
+    expect((await requested()).brandId).toBe('b1')
+  })
+
+  it('rejects types other than JPEG, PNG, WebP, GIF and AVIF, and files over 10 MiB', async () => {
+    await expect(requestMediaUpload(dana, { files: [png({ contentType: 'image/svg+xml' })] })).rejects.toThrow()
+    await expect(requestMediaUpload(dana, { files: [png({ contentType: 'application/pdf' })] })).rejects.toThrow()
+    await expect(requestMediaUpload(dana, { files: [png({ size: 10 * 1024 * 1024 + 1 })] })).rejects.toThrow()
+  })
+
+  it('is rate limited per user', async () => {
+    const keys: string[] = []
+    Object.assign(env, { MEDIA_UPLOAD_LIMITER: { limit: async ({ key }: { key: string }) => ({ success: !keys.includes(key) && Boolean(keys.push(key)) }) } })
+    try {
+      expect((await requestMediaUpload(dana, { files: [png()] })).ok).toBe(true)
+      expect(await requestMediaUpload(dana, { files: [png()] })).toEqual({ ok: false, error: 'rate_limited' })
+      expect((await requestMediaUpload(eve, { files: [png()] })).ok).toBe(true)
+    } finally {
+      Object.assign(env, { MEDIA_UPLOAD_LIMITER: undefined })
+    }
+  })
+})
+
+describe('finalizeMediaUpload', () => {
+  it("moves the uploaded file into the brand's library with its size, and returns the same uploadId again", async () => {
+    const { uploads } = await requested(dana, [png({ name: 'Hero shot' })])
+    await put(uploads[0].uploadUrl, PNG)
+    const first = await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })
+    expect(first.results[0]).toMatchObject({ ok: true, brandId: 'b1', uploadId: expect.stringMatching(/^as_/) })
+    const uploadId = first.results[0].ok ? first.results[0].uploadId : ''
+    expect(harness.current.sqlite.prepare('SELECT file_name, name, content_type, width, height FROM brand_asset WHERE id = ?').get(uploadId)).toEqual({
+      file_name: 'hero.png',
+      name: 'Hero shot',
+      content_type: 'image/png',
+      width: 1,
+      height: 1,
+    })
+    expect(library.get(`brands/b1/library/${uploadId}`)).toEqual(PNG)
+    expect(staged.size).toBe(0)
+    expect(await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })).toEqual(first)
+    expect(harness.current.sqlite.prepare("SELECT status, count(*) AS n FROM brand_asset GROUP BY status").all()).toEqual([{ status: 'ready', n: 1 }])
+  })
+
+  it("keeps an upload out of the brand's library until it is finalized", async () => {
+    const { uploads } = await requested()
+    const listed = async () => ((await listBrandAssets(dana, { brandId: 'b1' })) as { assets: { id: string }[] }).assets.map((a) => a.id)
+    expect(await listed()).toEqual([])
+    await put(uploads[0].uploadUrl, PNG)
+    await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })
+    expect(await listed()).toEqual([uploads[0].uploadToken])
+  })
+
+  it('lists a finalized upload by when it was finalized, not when its URL was requested', async () => {
+    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000)
+    const first = await requestMediaUpload(dana, { files: [png()] }, at(0))
+    const second = await requestMediaUpload(dana, { files: [png({ fileName: 'later.png' })] }, at(1))
+    if (!first.ok || !second.ok) throw new Error('request failed')
+    const [a, b] = [first.uploads[0], second.uploads[0]]
+    for (const u of [a, b]) await put(u.uploadUrl, PNG)
+    await finalizeMediaUpload(dana, { uploadTokens: [b.uploadToken] }, { fetchImpl: s3, now: at(2) })
+    await finalizeMediaUpload(dana, { uploadTokens: [a.uploadToken] }, { fetchImpl: s3, now: at(3) })
+    const { assets } = (await listBrandAssets(dana, { brandId: 'b1' })) as { assets: { id: string }[] }
+    expect(assets.map((x) => x.id)).toEqual([a.uploadToken, b.uploadToken])
+  })
+
+  it('gives each file its own result, so one bad file does not fail the batch', async () => {
+    const { uploads } = await requested(dana, [png(), png({ fileName: 'fake.jpg', contentType: 'image/jpeg', size: NOT_AN_IMAGE.byteLength }), png({ fileName: 'never.png' })])
+    await put(uploads[0].uploadUrl, PNG)
+    await put(uploads[1].uploadUrl, NOT_AN_IMAGE)
+    const { results } = await finalizeMediaUpload(dana, { uploadTokens: [...uploads.map((u) => u.uploadToken), 'mu_unknown'] }, { fetchImpl: s3 })
+    expect(results.map((r) => (r.ok ? 'ok' : r.error))).toEqual(['ok', 'invalid_image', 'not_uploaded', 'not_found'])
+  })
+
+  it('rejects a non-image renamed to .jpg, a corrupt image, a type other than the one declared, and a size mismatch, for good', async () => {
+    const files = [
+      png({ fileName: 'renamed.jpg', contentType: 'image/jpeg', size: NOT_AN_IMAGE.byteLength }),
+      png({ fileName: 'cut.png', size: 40 }),
+      png({ fileName: 'liar.jpg', contentType: 'image/jpeg' }),
+      png({ fileName: 'short.png', size: PNG.byteLength + 1 }),
+    ]
+    const { uploads } = await requested(dana, files)
+    await put(uploads[0].uploadUrl, NOT_AN_IMAGE)
+    await put(uploads[1].uploadUrl, PNG.slice(0, 40))
+    await put(uploads[2].uploadUrl, PNG)
+    await put(uploads[3].uploadUrl, PNG)
+    const tokens = uploads.map((u) => u.uploadToken)
+    const errors = async () => (await finalizeMediaUpload(dana, { uploadTokens: tokens }, { fetchImpl: s3 })).results.map((r) => (r.ok ? 'ok' : r.error))
+    expect(await errors()).toEqual(['invalid_image', 'invalid_image', 'invalid_image', 'size_mismatch'])
+    expect(staged.size).toBe(0)
+    expect(await errors()).toEqual(['invalid_image', 'invalid_image', 'invalid_image', 'size_mismatch'])
+    expect(harness.current.sqlite.prepare("SELECT status, error_code, count(*) AS n FROM brand_asset GROUP BY status, error_code").all()).toEqual([
+      { status: 'failed', error_code: 'invalid_image', n: 3 },
+      { status: 'failed', error_code: 'size_mismatch', n: 1 },
+    ])
+  })
+
+  it("is not_found for another user's token, so a token never lands in another brand", async () => {
+    const { uploads } = await requested(dana)
+    await put(uploads[0].uploadUrl, PNG)
+    expect((await finalizeMediaUpload(eve, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })).results).toEqual([{ uploadToken: uploads[0].uploadToken, ok: false, error: 'not_found' }])
+    expect(staged.size).toBe(1)
+    expect((await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })).results[0]).toMatchObject({ ok: true, brandId: 'b1' })
+  })
+
+  it('says expired once the URL lapsed with nothing uploaded', async () => {
+    const { uploads } = await requested()
+    const later = new Date(Date.now() + (UPLOAD_URL_SECONDS + 1) * 1000)
+    expect((await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3, now: later })).results[0]).toMatchObject({ ok: false, error: 'expired' })
+  })
+
+  it('answers in_progress while another finalize holds the token', async () => {
+    const { uploads } = await requested()
+    await put(uploads[0].uploadUrl, PNG)
+    harness.current.sqlite.prepare("UPDATE brand_asset SET status = 'processing', updated_at = ?").run(Date.now())
+    expect((await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })).results[0]).toMatchObject({ ok: false, error: 'in_progress' })
+  })
+})
+
+describe('pruneMediaUploads', () => {
+  it('removes unfinished and rejected uploads older than a week, and leaves finished ones', async () => {
+    const { uploads } = await requested(dana, [png(), png(), png({ contentType: 'image/jpeg' })])
+    await put(uploads[0].uploadUrl, PNG)
+    await put(uploads[2].uploadUrl, PNG)
+    await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken, uploads[2].uploadToken] }, { fetchImpl: s3 })
+    const statuses = () => harness.current.sqlite.prepare('SELECT status FROM brand_asset ORDER BY status').all()
+    expect(statuses()).toEqual([{ status: 'failed' }, { status: 'ready' }, { status: 'uploading' }])
+    await pruneMediaUploads(new Date(Date.now() + 6 * 86_400_000))
+    expect(statuses()).toHaveLength(3)
+    await pruneMediaUploads(new Date(Date.now() + 8 * 86_400_000))
+    expect(statuses()).toEqual([{ status: 'ready' }])
+  })
+})

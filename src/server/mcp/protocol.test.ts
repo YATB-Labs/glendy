@@ -19,7 +19,7 @@ vi.mock('#/server/carousel/browser', () => ({
 
 const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
-const { CAROUSEL_TOOL_META, executeMcpTool, LIFECYCLE_TOOLS, listMcpTools } = await import('./tools')
+const { CAROUSEL_TOOL_META, executeMcpTool, MCP_ONLY_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
 const { CHAT_TOOLS, FILLED } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS, toolInputSchema } = await import('#/server/carousel/tools')
@@ -229,7 +229,7 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     const mcpNames = listMcpTools().map((t) => t.name)
     const chatNames = CHAT_TOOLS.map((t) => t.name)
     const registryNames = CAROUSEL_TOOLS.map((t) => t.name)
-    const lifecycleNames = new Set(LIFECYCLE_TOOLS.map((t) => t.tool.name))
+    const mcpOnlyNames = new Set(MCP_ONLY_TOOLS.map((t) => t.tool.name))
 
     expect(new Set(mcpNames).size).toBe(mcpNames.length)
     expect(new Set(chatNames).size).toBe(chatNames.length)
@@ -240,14 +240,21 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
 
     // Both surfaces share the exact same board tool registry (CHAT_TOOLS adds only list_styles + ask_questions).
     expect(chatNames.filter((name) => name !== 'ask_questions' && name !== 'list_styles')).toEqual(registryNames)
-    expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
+    expect(mcpNames.filter((name) => !mcpOnlyNames.has(name))).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
 
     // The image reads, uploads and captions are shared tools, so the chat and MCP clients both have them.
     for (const name of ['preview_frame', 'get_upload', 'rename_upload', 'delete_uploads', 'get_carousel_photo', 'draft_caption', 'upload_media']) {
       expect(mcpNames).toContain(name)
       expect(chatNames).toContain(name)
-      expect(lifecycleNames.has(name)).toBe(false)
+      expect(mcpOnlyNames.has(name)).toBe(false)
+    }
+
+    // The presigned upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
+    for (const name of ['request_media_upload', 'finalize_media_upload']) {
+      expect(mcpOnlyNames.has(name)).toBe(true)
+      expect(mcpNames).toContain(name)
+      expect(chatNames).not.toContain(name)
     }
 
     // Frame duplication and slide layouts reach both agents through the one registry.

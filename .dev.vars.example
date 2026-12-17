@@ -74,3 +74,10 @@ AI_GATEWAY_TOKEN=
 # Workflows check a scrape, a post's processing and a platform's publish every 10 seconds. The fakes answer at once,
 # so locally they check every second.
 WORKFLOW_POLL_SECONDS=1
+
+# Agents upload local files through presigned PUT URLs into a private R2 staging bucket (request_media_upload). Infisical
+# dev holds an R2 token scoped to glendy-upload-staging-dev (Object Read & Write) and points the bucket there. Leave them
+# empty to turn the presigned upload tools off (they answer "unavailable"); upload_media still works.
+UPLOAD_STAGING_BUCKET=glendy-upload-staging-dev
+UPLOAD_STAGING_ACCESS_KEY_ID=
+UPLOAD_STAGING_SECRET_ACCESS_KEY=
