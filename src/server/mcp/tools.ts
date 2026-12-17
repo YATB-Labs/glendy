@@ -66,6 +66,8 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   get_carousel: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   read_transcript: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   find_uploads: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  rename_upload: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  delete_uploads: { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false } },
   create_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   update_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   set_carousel_slide: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },

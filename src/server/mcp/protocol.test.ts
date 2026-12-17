@@ -75,6 +75,7 @@ beforeEach(() => {
   testEnv.ASSET_ANALYZE = {
     create: async (instance: { id: string; params: unknown }) => void startedAnalysis.push(instance),
   }
+  testEnv.ASSET_INDEX = { deleteByIds: async () => undefined }
   testEnv.MEDIA = {
     put: async (key: string, bytes: Uint8Array | ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }) =>
       void bucket.set(key, {
@@ -183,7 +184,7 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
 
     const found = await call('find_uploads', { carouselId, query: null })
     expect(found.isError).toBe(false)
-    expect(found.structuredContent.uploads).toContainEqual({ uploadId, name: 'Hero shot' })
+    expect(found.structuredContent.uploads).toContainEqual({ uploadId, name: 'Hero shot', width: 1, height: 1, carouselCount: 0, createdAt: expect.any(String) })
 
     // A portion with limit, then the rest from nextCursor.
     const second = (await call('upload_media', { dataBase64: pngBase64, fileName: 'b.png', name: 'Second shot' })).structuredContent.uploadId as string
@@ -194,6 +195,15 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     const paged = [first, rest].flatMap((r) => (r.structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId))
     expect(paged.sort()).toEqual([uploadId, second].sort())
     expect((await call('find_uploads', { carouselId, query: null, cursor: 'nope' })).structuredContent).toEqual({ ok: false, error: 'bad_cursor' })
+
+    // Headless: by brand with no carousel, oldest first is newest first reversed, and nothing is in a carousel yet.
+    const listed = async (args: Record<string, unknown>) => ((await call('find_uploads', { query: null, ...args })).structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId)
+    expect(await listed({ brandId: 'b1', sort: 'oldest' })).toEqual((await listed({ brandId: 'b1' })).reverse())
+    expect(await listed({ brandId: 'b1', used: 'used' })).toEqual([])
+    expect(await listed({ brandId: 'b1', used: 'unused' })).toHaveLength(2)
+    expect((await call('find_uploads', { carouselId, brandId: 'b1', query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
+    expect((await call('find_uploads', { query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
+    expect((await call('find_uploads', { brandId: 'b1', query: null }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
 
     const frame = await call('create_frame', {
       carouselId,
@@ -206,6 +216,13 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     const frames = board.structuredContent.frames as { id: string; layers: { type: string; photoId?: string }[] }[]
     expect(frames[0]?.layers[0]?.type).toBe('photo')
     expect(frames[0]?.layers[0]?.photoId).toMatch(/^ph_/)
+
+    expect((await call('rename_upload', { uploadId: second, name: 'Renamed' }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await call('rename_upload', { uploadId: second, name: ' Renamed ' })).structuredContent).toEqual({ ok: true })
+    expect((await call('find_uploads', { brandId: 'b1', query: null })).structuredContent.uploads).toContainEqual(expect.objectContaining({ uploadId: second, name: 'Renamed' }))
+    expect((await call('delete_uploads', { uploadIds: [second, 'as_gone'] }, otherActor)).structuredContent).toEqual({ ok: true, deleted: [], missing: [second, 'as_gone'] })
+    expect((await call('delete_uploads', { uploadIds: [second, 'as_gone'] })).structuredContent).toEqual({ ok: true, deleted: [second], missing: ['as_gone'] })
+    expect(await listed({ brandId: 'b1' })).toEqual([uploadId])
   })
 
   it('matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools', async () => {
@@ -227,7 +244,7 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
 
     // The image reads, uploads and captions are shared tools, so the chat and MCP clients both have them.
-    for (const name of ['preview_frame', 'get_upload', 'get_carousel_photo', 'draft_caption', 'upload_media']) {
+    for (const name of ['preview_frame', 'get_upload', 'rename_upload', 'delete_uploads', 'get_carousel_photo', 'draft_caption', 'upload_media']) {
       expect(mcpNames).toContain(name)
       expect(chatNames).toContain(name)
       expect(lifecycleNames.has(name)).toBe(false)
@@ -262,6 +279,16 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
         expect({ name, limit: properties.limit, cursor: properties.cursor }).toEqual({ name, ...(paging as object) })
       }
     }
+
+    // find_uploads sorts, filters by use, and takes a brand or a carousel on MCP; the chat fills the carousel in.
+    for (const tools of [listMcpTools(), CHAT_TOOLS]) {
+      const { properties } = tools.find((t) => t.name === 'find_uploads')?.inputSchema as { properties: Record<string, unknown> }
+      expect(Object.keys(properties)).toEqual(expect.arrayContaining(['query', 'sort', 'used', 'limit', 'cursor']))
+    }
+    const findUploadsMcp = listMcpTools().find((t) => t.name === 'find_uploads')?.inputSchema as { properties: Record<string, unknown> }
+    expect(Object.keys(findUploadsMcp.properties)).toEqual(expect.arrayContaining(['carouselId', 'brandId']))
+    const findUploadsChat = CHAT_TOOLS.find((t) => t.name === 'find_uploads')?.inputSchema as { properties: Record<string, unknown> }
+    expect(Object.keys(findUploadsChat.properties)).not.toContain('brandId')
 
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')
