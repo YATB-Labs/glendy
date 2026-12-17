@@ -427,6 +427,16 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
       expect(await executeMcpTool(actor, retired, {})).toEqual({ kind: 'unknown_tool' })
     }
   })
+
+  it('answers a tool that throws with an isError result, not an HTTP 500', async () => {
+    const { actor } = await issueGrant('u1')
+    const getCarousel = CAROUSEL_TOOLS.find((t) => t.name === 'get_carousel')!
+    const run = vi.spyOn(getCarousel, 'run').mockRejectedValueOnce(new Error('D1_ERROR: too many SQL variables'))
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const answer = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_carousel', arguments: { carouselId: 'c1' } } })
+    expect(answer).toMatchObject({ id: 7, result: { isError: true, structuredContent: { ok: false, error: 'internal_error' } } })
+    run.mockRestore()
+  })
 })
 
 describe('MCP protocol & board workflow', () => {

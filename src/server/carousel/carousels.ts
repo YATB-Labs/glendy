@@ -9,7 +9,7 @@ import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselEr
 import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandAsset, carousel, carouselConversation, carouselPhoto, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { brand, brandAsset, carousel, carouselConversation, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { uuidFrom } from '#/lib/takes'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { attemptRunning, draftConversationId, openDraftConversation } from './conversations'
@@ -19,7 +19,7 @@ import { carouselPrefix, deleteAll } from './keys'
 import { closeCarouselLive, notifyCarousel } from './live-room'
 import { snapToFrame } from './media'
 import { usePhotoForCarousel as copyUploadPhoto } from './library-photos'
-import { framePhotos, sourceVideo } from './photos'
+import { conversionPhotos, framePhotos, sourceVideo } from './photos'
 
 export type ActorVia = (typeof ACTOR_VIAS)[number]
 export type Actor = { userId: string; via?: ActorVia; runId?: string; client?: McpClientInfo; liveActor?: LiveActor }
@@ -279,10 +279,7 @@ const photosOf = (op: Op): string[] => {
 async function photoProblem(conversionId: string, ops: readonly Op[]): Promise<InvalidOp | null> {
   const refs = ops.flatMap((op, index) => photosOf(op).map((photoId) => ({ index, photoId })))
   if (refs.length === 0) return null
-  const rows = await db
-    .select({ id: carouselPhoto.id })
-    .from(carouselPhoto)
-    .where(and(eq(carouselPhoto.conversionId, conversionId), inArray(carouselPhoto.id, [...new Set(refs.map((r) => r.photoId))])))
+  const rows = await conversionPhotos(conversionId, refs.map((r) => r.photoId))
   const found = new Set(rows.map((r) => r.id))
   const missing = refs.find((r) => !found.has(r.photoId))
   return missing ? { ok: false, error: 'invalid_op', index: missing.index, reason: 'photo_not_found' } : null

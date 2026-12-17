@@ -2,7 +2,7 @@
 // operations the editor calls. Both Glendy's board chat (./ask-agent.ts) and the MCP server (../mcp/tools.ts) derive
 // their carousel editing tools directly from TOOLS. Every tool takes the actor and checks ownership through the
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { applyAll, Aspect, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { BrandKitSchema } from '#/lib/brand-kit'
@@ -11,7 +11,7 @@ import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { getBrandKit, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
-import { brand, carouselPhoto, carouselRevision, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
+import { brand, carouselRevision, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
 import type { ModelImage } from '#/server/images'
 import { deleteBrandAssets, deleteBrandAssetsInput, getUploadImage, listBrandAssets, listBrandAssetsInput, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, renameUpload, renameUploadInput, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
@@ -26,7 +26,7 @@ import { draftCaption } from './caption'
 import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, listCarouselRevisions, listCarouselRevisionsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
-import { getCarouselPhotoImage, sourceVideo } from './photos'
+import { conversionPhotos, getCarouselPhotoImage, sourceVideo } from './photos'
 import { previewFrame, previewFrameInput } from './preview'
 
 type Carousel = { id: string; conversionId: string; brandId: string }
@@ -42,10 +42,7 @@ export async function transcriptOf(conversionId: string) {
 /** The video moment, and the line said then, of each of `photoIds` that has one. */
 async function photoFacts(conversionId: string, photoIds: string[]) {
   if (photoIds.length === 0) return new Map<string, { timeMs: number | null; said: string | null }>()
-  const [rows, lines] = await Promise.all([
-    db.select({ id: carouselPhoto.id, timeMs: carouselPhoto.timeMs }).from(carouselPhoto).where(and(eq(carouselPhoto.conversionId, conversionId), inArray(carouselPhoto.id, photoIds))),
-    transcriptOf(conversionId),
-  ])
+  const [rows, lines] = await Promise.all([conversionPhotos(conversionId, photoIds), transcriptOf(conversionId)])
   const said = (t: number | null) => (t === null ? null : (lines.find((l) => t >= l.startMs && t < l.endMs)?.text ?? null))
   return new Map(rows.map((r) => [r.id, { timeMs: r.timeMs, said: said(r.timeMs) }]))
 }
@@ -129,12 +126,7 @@ export async function resolvePhotos(actor: Actor, c: Carousel, sources: PhotoSou
       if (found.ok) ids.set(key, found.photoId)
     }),
   )
-  const rows = ids.size
-    ? await db
-        .select({ id: carouselPhoto.id, width: carouselPhoto.width, height: carouselPhoto.height })
-        .from(carouselPhoto)
-        .where(and(eq(carouselPhoto.conversionId, c.conversionId), inArray(carouselPhoto.id, [...ids.values()])))
-    : []
+  const rows = await conversionPhotos(c.conversionId, ids.values())
   const sizes = new Map(rows.map((r) => [r.id, r.width > 0 && r.height > 0 ? r.width / r.height : 1]))
   const found = new Map([...ids].flatMap(([key, id]) => (sizes.has(id) ? [[key, { photoId: id, aspect: sizes.get(id) as number }] as const] : [])))
   return (s) => found.get(sourceKey(s) ?? '')
