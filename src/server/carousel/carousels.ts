@@ -5,7 +5,7 @@ import { and, desc, eq, gt, inArray, lt, or, sql, type SQLWrapper } from 'drizzl
 import { z } from 'zod'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, MAX_SLIDES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
+import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, carousel, carouselConversation, carouselPhoto, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
@@ -545,7 +545,7 @@ export const createScratchCarouselInput = z.object({
   /** Idempotency key for double submits. */
   requestId: z.string().min(1).optional(),
   /** Uploads to start from, one slide each in this order, filled with the photo. */
-  uploadIds: z.array(z.string().min(1)).min(1).max(MAX_SLIDES).optional(),
+  uploadIds: z.array(z.string().min(1)).min(1).optional(),
 })
 
 /** A photo layer filling a whole slide. */

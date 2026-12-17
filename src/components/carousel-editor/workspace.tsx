@@ -3,7 +3,7 @@ import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, u
 import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUrl, textStyles } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
-import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_POOL, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, frameIntersectsRect, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
 import { hasHtmlText } from '#/lib/html-layer'
@@ -401,9 +401,8 @@ export function Workspace({
         <div className="absolute right-3 bottom-4 z-[4] flex items-center gap-2">
           <button
             type="button"
-            disabled={pool.length >= MAX_POOL}
             onClick={onAddBoardSlide}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-900 shadow-soft transition-colors hover:bg-zinc-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand-500"
+            className="flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-900 shadow-soft transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
           >
             <span aria-hidden className="text-sm leading-none">+</span>
             New frame

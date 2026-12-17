@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
-import { ASPECT_RATIO, finalSlots, MAX_POOL, MAX_SLIDES, type CarouselDoc } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
 import { useSource } from './shared'
 
 type Props = {
@@ -50,7 +50,6 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
             if (collapsed) setCollapsed(false)
             onAddSlot()
           }}
-          disabled={slots.length >= MAX_SLIDES}
         >
           + Add slide
         </button>
@@ -113,9 +112,8 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                   type="button"
                   aria-label={`Remove Slide ${index + 1} from carousel`}
                   title="Remove from carousel (leaves slide empty)"
-                  disabled={(doc.board?.pool.length ?? 0) >= MAX_POOL}
                   onClick={() => onUnlink(slide.id)}
-                  className={`${buttonClass('secondary', 'sm')} absolute top-2 right-2 h-5 w-5 p-0 text-xs opacity-100 disabled:opacity-0 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
+                  className={`${buttonClass('secondary', 'sm')} absolute top-2 right-2 h-5 w-5 p-0 text-xs opacity-100 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
                 >
                   ×
                 </button>
@@ -212,9 +210,8 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
         })}
         <button
           type="button"
-          disabled={slots.length >= MAX_SLIDES}
           onClick={onAppendSlot}
-          className="flex w-full items-center gap-2.5 rounded-xl border border-dashed border-zinc-200 bg-zinc-50/70 px-2 py-1.5 text-left motion-safe:transition-colors hover:border-brand-500 hover:bg-brand-50/50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center gap-2.5 rounded-xl border border-dashed border-zinc-200 bg-zinc-50/70 px-2 py-1.5 text-left motion-safe:transition-colors hover:border-brand-500 hover:bg-brand-50/50 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
           <span
             style={{ width: thumbWidth, height: thumbHeight }}
@@ -231,7 +228,6 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
       {inCarousel && (
         <button
           type="button"
-          disabled={(doc.board?.pool.length ?? 0) >= MAX_POOL}
           onClick={onRemoveFromCarousel}
           className={`${buttonClass('secondary', 'sm')} w-full`}
         >

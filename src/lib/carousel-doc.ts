@@ -10,8 +10,6 @@ export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9
 /** The exported JPEG's width and height in pixels. */
 export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] }
 
-export const MAX_SLIDES = 20
-export const MAX_POOL = 20
 export const BOARD_ID = 'bd_board000'
 export const MAX_LAYERS = 100
 export const MAX_TEXT = 500
@@ -109,16 +107,16 @@ export const Slide = z.strictObject({ id: Id, background: Color.optional(), laye
 export const FramePos = z.strictObject({ x: z.number(), y: z.number() })
 export const Board = z.strictObject({
   frames: z.record(Id, FramePos),
-  pool: z.array(Slide).max(MAX_POOL),
+  pool: z.array(Slide),
   loose: Slide.refine((slide) => slide.id === BOARD_ID),
-  slots: z.array(Id.nullable()).max(MAX_SLIDES).optional(),
+  slots: z.array(Id.nullable()).optional(),
 })
 export const CarouselDoc = z
   .strictObject({
     v: z.literal(1),
     title: z.string().max(120),
     aspect: Aspect,
-    slides: z.array(Slide).max(MAX_SLIDES),
+    slides: z.array(Slide),
     board: Board.optional(),
   })
   .refine((d) => d.slides.length > 0 || (d.board?.slots?.length ?? 0) > 0)
@@ -175,7 +173,6 @@ export const INVALID_OP_REASONS = [
   'slide_not_found',
   'layer_not_found',
   'last_slide',
-  'too_many_slides',
   'too_many_layers',
   'id_taken',
   'photo_not_found',
@@ -273,7 +270,6 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       return { doc: { ...doc, title: op.title }, inverse: { op: 'doc.setTitle', title: doc.title } }
     case 'slot.add': {
       const slots = finalSlots(doc)
-      if (slots.length >= MAX_SLIDES) return { error: 'too_many_slides' }
       const at = Math.min(op.index ?? slots.length, slots.length)
       const nextSlots = spliced(slots, at, 0, null)
       return {
@@ -294,7 +290,6 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
     case 'slide.add':
     case 'pool.add': {
       const isPool = op.op === 'pool.add'
-      if (isPool ? pool.length >= MAX_POOL : finalSlots(doc).length >= MAX_SLIDES) return { error: 'too_many_slides' }
       const { id } = op.slide
       const boardContainers = board ? [...pool, board.loose] : []
       const taken = id === BOARD_ID || board?.frames[id] || findContainer(doc, id)
@@ -360,7 +355,6 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
       const targetSlot = op.swap && op.toIndex < slots.length ? slots[op.toIndex] : undefined
       const displaced = targetSlot ? doc.slides.find((s) => s.id === targetSlot) : undefined
       const fillingEmpty = op.swap && op.toIndex < slots.length && targetSlot === null
-      if (!displaced && !fillingEmpty && slots.length >= MAX_SLIDES) return { error: 'too_many_slides' }
       const nextSlots = displaced || fillingEmpty ? spliced(slots, op.toIndex, 1, slide.id) : spliced(slots, Math.min(op.toIndex, slots.length), 0, slide.id)
       const allLinked = [...doc.slides.filter((s) => s.id !== displaced?.id), slide]
       const next = { ...doc, slides: syncSlides(allLinked, nextSlots) }
@@ -374,7 +368,6 @@ export function apply(doc: CarouselDoc, op: Op): Applied {
     }
     case 'slide.unlink': {
       if (index < 0) return { error: 'slide_not_found' }
-      if (pool.length >= MAX_POOL) return { error: 'too_many_slides' }
       const slots = finalSlots(doc)
       const slotIndex = slots.indexOf(slide.id)
       if (op.removeSlot && slots.length <= 1) return { error: 'last_slide' }
