@@ -333,7 +333,8 @@ describe('askGlendy', () => {
       },
     ])
     expect(fake.chatRequests).toHaveLength(2)
-    expect(sent(0)).toContain('1. Not enough salt\\n2. (no words)')
+    // Like an MCP client, the model starts from the creator's words alone and reads the board with get_carousel.
+    expect(fake.chatRequests[0].messages).toEqual([{ role: 'user', content: [{ type: 'text', content: 'Make slides 1 and 2 light mode' }] }])
     expect(sent(1)).toContain('{\\"ok\\":true,\\"slides\\":[{\\"slideId\\":\\"sl_slide0002\\"')
     expect(rows("SELECT slide_id, name FROM slide_take WHERE origin = 'original' ORDER BY slide_id")).toEqual([
       { slide_id: 'sl_slide0001', name: 'Original' },
@@ -362,8 +363,9 @@ describe('askGlendy', () => {
     expect(after.carousel.revision).toBe(before.carousel.revision + 1)
     expect(after.doc.slides[0].layers[0]).toMatchObject({ id: 'ly_text0001', opacity: 0.4 })
     expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Faded the headline on slide 1.' }])
-    expect(sent(0)).toContain('\\"id\\":\\"ly_text0001\\"')
     expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"invalid_input\\"}')
+    // The conversation only grows: the edit shows in its result, never by rewriting what the model read first (#189).
+    expect(fake.chatRequests[1].messages.slice(0, fake.chatRequests[0].messages.length)).toEqual(fake.chatRequests[0].messages)
     expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
   })
 

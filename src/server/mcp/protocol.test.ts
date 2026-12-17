@@ -23,7 +23,6 @@ const { CAROUSEL_TOOL_META, executeMcpTool, LIFECYCLE_TOOLS, listMcpTools } = aw
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
 const { CHAT_TOOLS } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS } = await import('#/server/carousel/tools')
-const { askContext } = await import('#/server/carousel/ask-agent')
 const { createStyle } = await import('#/server/styles/styles')
 
 async function issueGrant(userId: string) {
@@ -516,12 +515,6 @@ describe('brand kit and styled create_carousel tools', () => {
       expect((await run(other, name, { ...args, carouselId })).result).toEqual({ ok: false, error: 'not_found' })
     }
     expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ colors: ['#000000'] })
-  })
-
-  it("puts the kit in the chat's context", () => {
-    const base = { turns: [], slides: [], view: { canvas: { width: 1080, height: 1350 }, slides: [] }, photos: [] } as unknown as Parameters<typeof askContext>[0]
-    expect(askContext({ ...base, brandKit: { colors: ['#548cff'], fonts: ['TikTok Sans'] } })).toContain('Brand kit: colors #548cff; fonts TikTok Sans.')
-    expect(askContext({ ...base, brandKit: { colors: [], fonts: [] } })).not.toContain('Brand kit')
   })
 
   it('create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free', async () => {

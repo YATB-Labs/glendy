@@ -12,7 +12,6 @@ import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
-import { getBrandKit } from '#/server/brands'
 import { chargeAiCall } from '#/server/billing/ai-charges'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
@@ -22,7 +21,7 @@ import { instanceId, startOnce } from '#/server/workflows'
 import { AiFailure, askDraftModel, askToolWithUsage, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
-import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
+import { askConversationId, askOpening, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
 import { notifyCarousel } from './live-room'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
@@ -32,7 +31,7 @@ import { takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
 import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
-import { agentView, resolvePhotos, runTool, transcriptOf } from './tools'
+import { resolvePhotos, runTool, transcriptOf } from './tools'
 import { ensureCurrentTake, OLDEST_ROW } from './versions'
 
 type Actor = { userId: string }
@@ -287,34 +286,26 @@ async function photoChoices(actor: Actor, c: { conversionId: string; brandId: st
 
 export type CarouselAskParams = { askId: string }
 
-/** The ask as its Workflow needs it, with the carousel's slides, or null unless it is planning. */
+/** The ask as its Workflow needs it, or null unless it is planning on a drafted carousel. */
 export async function askForRun(askId: string) {
   const ask = await db.select().from(carouselAsk).where(eq(carouselAsk.id, askId)).get()
   if (ask?.status !== 'planning') return null
-  const row = await db.select({ doc: carousel.doc, conversionId: carousel.conversionId, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
+  const row = await db.select({ doc: carousel.doc, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
   if (!row?.doc) return null
-  return { id: ask.id, carouselId: ask.carouselId, conversionId: row.conversionId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, doc: row.doc }
+  return { id: ask.id, carouselId: ask.carouselId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text }
 }
 
 type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
 
-/** The fresh context of each turn of the loop: the chat so far, the carousel as it is now, the transcript and the uploads. */
-async function contextOf(run: AskRun) {
-  const c = { id: run.carouselId, conversionId: run.conversionId, brandId: run.brandId }
-  const row = await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, run.carouselId)).get()
-  const doc = row?.doc ?? run.doc
-  const [turns, view, photos, kit] = await Promise.all([chatHistory(run.carouselId, run.id), agentView(c, doc), photoChoices({ userId: run.userId }, c), getBrandKit({ userId: run.userId }, { brandId: run.brandId })])
-  return askContext({ turns, slides: doc.slides, view, photos, brandKit: kit.ok ? kit : undefined })
-}
-
-/** Opens the ask's conversation with the creator's words as message 0. Again, it changes nothing. */
+/** Opens the ask's conversation with the chat before it and the creator's words as message 0. Again, it changes nothing. */
 export async function openAsk(run: AskRun) {
   const id = askConversationId(run.id)
+  const opening = askOpening(await chatHistory(run.carouselId, run.id), run.text)
   await db.batch([
     db.insert(carouselConversation).values({ id, carouselId: run.carouselId, title: run.text.slice(0, 80), createdByUserId: run.userId }).onConflictDoNothing(),
     db
       .insert(carouselMessage)
-      .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: [{ type: 'text', content: run.text }] }] })
+      .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: opening }] })
       .onConflictDoNothing(),
   ])
 }
@@ -412,8 +403,8 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   if (!answer) {
     // Allow turn 1 (pre-flight gated at start) to finish even if it dips below $0; stop cleanly between turns once depleted.
     if (turn > 1 && !(await hasWalletFunds({ userId: run.userId }))) return { done: true }
-    const [context, shown] = await Promise.all([contextOf(run), readImages(history)])
-    const reply = await askDraftModel(askRequest(run.id, context, history, (key) => shown.get(key)), undefined, CHAT_LOOP)
+    const shown = await readImages(history)
+    const reply = await askDraftModel(askRequest(run.id, history, (key) => shown.get(key)), undefined, CHAT_LOOP)
     console.log('Ask turn', { askId: run.id, turn, finish: reply.finishReason, usage: reply.usage })
     await chargeAiCall({
       userId: run.userId,
