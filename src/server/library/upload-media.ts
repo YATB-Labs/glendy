@@ -169,7 +169,7 @@ function decodeBase64Image(
 }
 
 export async function readStreamBounded(
-  response: Response,
+  response: Pick<Response, 'headers' | 'body' | 'arrayBuffer'>,
   maxBytes: number,
 ): Promise<{ ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; error: 'too_large' | 'empty_file' }> {
   const lengthHeader = response.headers.get('content-length')

@@ -19,7 +19,7 @@ First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Comment auto-replies: each send at most once, waits for the hourly caps, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` for the caps | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
-| Agents upload local files without passing them through MCP | R2 presigned PUT URLs (S3 API) into `staging/` of the media bucket with a lifecycle rule, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER` | `src/server/library/media-upload.ts` |
+| Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER` | `src/server/library/media-upload.ts` |
 | Secrets | Wrangler secrets, sourced from Infisical (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required`, [docs/dev-setup.md](docs/dev-setup.md) |
 
 KV is not used. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.
@@ -96,8 +96,6 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `EMAIL` | Binding | Email Service sender |
 | `AUTH_LIMITER`, `OTP_LIMITER` | Binding | Rate limits (30 auth POSTs and 5 code sends per minute, per IP and path) |
 | `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private: platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). The one exception is the marketing site's files under `site/`, such as the founder photo at `site/founder/thomas.jpg`, which `/site/{key}` serves to anyone. They are not in the repo. For local dev, copy one from the real bucket with `wrangler r2 object get glendy-media/site/founder/thomas.jpg --remote --file thomas.jpg`, then `wrangler r2 object put glendy-media/site/founder/thomas.jpg --file thomas.jpg --content-type image/jpeg --local`. |
-| `UPLOAD_STAGING_ENDPOINT`, `UPLOAD_STAGING_BUCKET` | `vars` | The R2 bucket agents upload local files into, under `staging/`, through R2's S3 API at the account's endpoint: `glendy-media` itself in production, and `glendy-upload-staging-dev` from Infisical dev, because local dev's `MEDIA` is a local bucket. Finalize moves each checked file to its library key. A lifecycle rule on `staging/` deletes objects after one day, so files nobody finalizes don't stay. See [Upload a local image over MCP](#upload-a-local-image-over-mcp). |
-| `UPLOAD_STAGING_ACCESS_KEY_ID`, `UPLOAD_STAGING_SECRET_ACCESS_KEY` | Yes | S3 credentials of an R2 account API token with Object Read & Write on that bucket only. Its access key id is the token id and its secret the SHA-256 of the token value. |
 | `MEDIA_UPLOAD_LIMITER` | Binding | Rate limit on `request_media_upload`: 20 calls per minute per user, each up to 20 files |
 | `ACCOUNT_SYNC` | Binding | Workflow `glendy-account-sync`: imports an account's profile, posts and metrics after it connects |
 | `PUBLISH` | Binding | Workflow `glendy-publish`: posts one `publish_job` to its platform and records each status |
@@ -128,8 +126,8 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 
 An agent with a file on its own disk uploads it in three steps, and the file never passes through the MCP:
 
-1. `request_media_upload` with each file's path, type and exact size returns one presigned PUT URL per file (15 minutes), the headers the PUT must send, and the `curl` command for the first file.
-2. PUT the file straight to R2:
+1. `request_media_upload` with each file's path, type and exact size returns one signed PUT URL per file (15 minutes), the headers the PUT must send, and the `curl` command for the first file.
+2. PUT the file to its URL:
 
    ```sh
    curl -sS -f -X PUT -H 'content-type: image/jpeg' -H 'content-length: 428762' --upload-file '/Users/me/photo.jpg' '<uploadUrl>'
@@ -137,7 +135,7 @@ An agent with a file on its own disk uploads it in three steps, and the file nev
 
 3. `finalize_media_upload` with the `uploadTokens` checks each file's real bytes, adds it to the brand's Uploads and returns an `uploadId` for `create_frame`'s `photoId`. Finalizing again returns the same `uploadId`.
 
-The URLs sign the content type and size, so each uploads only its file. The board chat has no local disk, so only MCP clients get these two tools (`MCP_ONLY_TOOLS` in `src/server/mcp/tools.ts`). `npm run verify:mcp-local-uploads` runs the flow against the real dev bucket.
+Each URL takes only its file's declared content type and exact size, and only until the file is finalized. The URL's signature is the only credential, so this needs no Cloudflare API token. The board chat has no local disk, so only MCP clients get these two tools (`MCP_ONLY_TOOLS` in `src/server/mcp/tools.ts`). `npm run verify:mcp-local-uploads` runs the flow against a local Worker.
 
 ## PostHog
 

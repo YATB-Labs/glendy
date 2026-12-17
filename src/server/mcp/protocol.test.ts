@@ -250,7 +250,7 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
       expect(mcpOnlyNames.has(name)).toBe(false)
     }
 
-    // The presigned upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
+    // The signed upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
     for (const name of ['request_media_upload', 'finalize_media_upload']) {
       expect(mcpOnlyNames.has(name)).toBe(true)
       expect(mcpNames).toContain(name)

@@ -48,7 +48,7 @@ run:
 | Media library: the Uploads page and the editor's Uploads tab, naming and search, sort and used filter, rename, download, delete, and the tray that makes a carousel | [media-library.md](media-library.md) | `npm run verify:mcp-uploads`; manual: local Worker, real AI Gateway, Playwright; `verify:flow` covers photo layers from seeded uploads |
 | MCP image tools: `get_upload`, `get_style`, `get_style_image`, `get_carousel_photo` returning resized MCP `image` blocks | [mcp-images.md](mcp-images.md) | `npm run verify:mcp-images` |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
-| MCP local file uploads: `request_media_upload` -> curl PUT to R2 -> `finalize_media_upload` (MCP only) | [mcp-local-uploads.md](mcp-local-uploads.md) | `npm run verify:mcp-local-uploads` (real dev R2 bucket) |
+| MCP local file uploads: `request_media_upload` -> curl PUT to a signed Glendy URL -> `finalize_media_upload` (MCP only) | [mcp-local-uploads.md](mcp-local-uploads.md) | `npm run verify:mcp-local-uploads` (local Worker) |
 | MCP Server: Streamable HTTP `/api/mcp`, OAuth 2.1, quotas, `upload_media`, `preview_frame`, and board-chat tool parity | [mcp.md](mcp.md) | `npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts` + live `/api/mcp` HTTP calls |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |
 | Cloudflare migration config and copy commands | [cloudflare-migration.md](cloudflare-migration.md) | Local Wrangler and rclone fixtures |
