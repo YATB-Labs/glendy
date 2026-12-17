@@ -18,6 +18,7 @@ paths:
   - '!src/components/carousel-editor/takes/**'
   - '!src/components/carousel-editor/glendy-chat.tsx'
   - '!src/components/carousel-editor/uploads.tsx'
+  - 'src/lib/agent-actor.ts'
   - 'src/lib/carousel*.ts'
   - 'src/lib/html-layer.ts'
   - 'src/lib/safe-zones.ts'
