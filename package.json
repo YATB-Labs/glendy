@@ -31,6 +31,7 @@
     "verify:affected": "node scripts/verify-affected.ts",
     "verify:styles": "node scripts/verify-styles.ts",
     "verify:mcp-images": "node scripts/verify-mcp-images.ts",
+    "verify:mcp-frames": "node scripts/verify-mcp-frames.ts",
     "verify:billing": "node scripts/verify-billing.ts",
     "record:carousel": "node scripts/record-carousel.ts",
     "record:replies": "node scripts/record-replies.ts",

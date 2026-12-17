@@ -23,6 +23,8 @@ const { CAROUSEL_TOOL_META, executeMcpTool, LIFECYCLE_TOOLS, listMcpTools } = aw
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
 const { CHAT_TOOLS } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS } = await import('#/server/carousel/tools')
+const { askContext } = await import('#/server/carousel/ask-agent')
+const { createStyle } = await import('#/server/styles/styles')
 
 async function issueGrant(userId: string) {
   const reg = await registerOAuthClient({ client_name: 'Test Agent', redirect_uris: ['http://127.0.0.1:9999/cb'] })
@@ -196,6 +198,14 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(chatNames.filter((name) => name !== 'ask_questions' && name !== 'list_styles' && name !== 'get_style')).toEqual(registryNames)
     expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
+
+    // Frame duplication and slide layouts reach both agents through the one registry.
+    const schemaOf = (tools: { name: string; inputSchema?: unknown }[], name: string) => JSON.stringify(tools.find((t) => t.name === name)?.inputSchema)
+    for (const tools of [listMcpTools(), CHAT_TOOLS]) {
+      expect(schemaOf(tools, 'set_carousel_slide')).toContain('"duplicate"')
+      expect(schemaOf(tools, 'set_carousel_slide')).toContain('"layout"')
+      expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
+    }
 
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')
@@ -467,5 +477,71 @@ describe('Free-tier weekly MCP quota enforcement', () => {
       params: { name: 'list_brands', arguments: {} },
     })
     expect((unblocked as { result: { isError: boolean } }).result.isError).toBe(false)
+  })
+})
+
+describe('brand kit and styled create_carousel tools', () => {
+  const run = async (who: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) => {
+    const r = await executeMcpTool(who, name, args)
+    if (r.kind !== 'result') throw new Error('unknown tool')
+    return r
+  }
+
+  it('is on both surfaces, reads and replaces the kit by carouselId or brandId, shows it in get_carousel, and keeps it private', async () => {
+    expect(listMcpTools().map((t) => t.name)).toEqual(expect.arrayContaining(['get_brand_kit', 'update_brand_kit']))
+    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['get_brand_kit', 'update_brand_kit']))
+    const chatKit = CHAT_TOOLS.find((t) => t.name === 'update_brand_kit')
+    expect(Object.keys((chatKit?.inputSchema as { properties: object }).properties).sort()).toEqual(['colors', 'fonts'])
+
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    const created = await run(actor, 'create_carousel', {})
+    const carouselId = (created.result.carousel as { id: string }).id
+
+    expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ ok: true, brandId: 'b1', colors: [], fonts: [] })
+    const saved = await run(actor, 'update_brand_kit', { carouselId, colors: ['#548CFF', '#ffffff', '#548cff'], fonts: ['TikTok Sans'] })
+    expect(saved.result).toMatchObject({ ok: true, brandId: 'b1', colors: ['#548cff', '#ffffff'], fonts: ['TikTok Sans'] })
+
+    // A list you omit stays; a list you send replaces.
+    expect((await run(actor, 'update_brand_kit', { brandId: 'b1', colors: ['#000000'] })).result).toMatchObject({ colors: ['#000000'], fonts: ['TikTok Sans'] })
+    expect((await run(actor, 'get_brand_kit', { carouselId })).result).toMatchObject({ colors: ['#000000'], fonts: ['TikTok Sans'] })
+    expect((await run(actor, 'get_carousel', { carouselId })).result.brandKit).toEqual({ colors: ['#000000'], fonts: ['TikTok Sans'] })
+
+    expect((await run(actor, 'get_brand_kit', {})).result).toEqual({ ok: false, error: 'invalid_input' })
+    expect((await run(actor, 'get_brand_kit', { carouselId, brandId: 'b1' })).result).toEqual({ ok: false, error: 'invalid_input' })
+    expect((await run(actor, 'update_brand_kit', { brandId: 'b1', colors: ['red'] })).result).toMatchObject({ ok: false, error: 'invalid_input' })
+
+    for (const [name, args] of [['get_brand_kit', {}], ['update_brand_kit', { colors: ['#111111'] }]] as const) {
+      expect((await run(other, name, { ...args, brandId: 'b1' })).result).toEqual({ ok: false, error: 'not_found' })
+      expect((await run(other, name, { ...args, carouselId })).result).toEqual({ ok: false, error: 'not_found' })
+    }
+    expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ colors: ['#000000'] })
+  })
+
+  it("puts the kit in the chat's context", () => {
+    const base = { turns: [], slides: [], view: { canvas: { width: 1080, height: 1350 }, slides: [] }, photos: [] } as unknown as Parameters<typeof askContext>[0]
+    expect(askContext({ ...base, brandKit: { colors: ['#548cff'], fonts: ['TikTok Sans'] } })).toContain('Brand kit: colors #548cff; fonts TikTok Sans.')
+    expect(askContext({ ...base, brandKit: { colors: [], fonts: [] } })).not.toContain('Brand kit')
+  })
+
+  it('create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free', async () => {
+    const started: string[] = []
+    Object.assign(env, { CAROUSEL_ASK: { get: async () => ({ status: async () => ({ status: 'running' }) }), create: async ({ id }: { id: string }) => void started.push(id) } })
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    const style = await createStyle(actor, { id: crypto.randomUUID(), brandId: 'b1', title: 'Warm Notes', instructions: 'Warm paper with serif headings.' })
+    if (!style.ok) throw new Error('style failed')
+
+    const plain = await run(actor, 'create_carousel', {})
+    expect(plain.cost).toBe('free')
+    expect(started).toEqual([])
+
+    const styled = await run(actor, 'create_carousel', { styleId: style.style.id, topic: '5 habits' })
+    expect(styled.cost).toBe('model')
+    expect(styled.result).toMatchObject({ ok: true, askId: expect.any(String), carousel: { title: '5 habits', status: 'draft' } })
+    expect(started).toEqual([styled.result.askId])
+
+    expect((await run(other, 'create_carousel', { styleId: style.style.id })).result).toEqual({ ok: false, error: 'not_found' })
+    expect(started).toHaveLength(1)
   })
 })
