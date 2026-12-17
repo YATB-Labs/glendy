@@ -5,8 +5,10 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { Aspect, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { BrandKitSchema } from '#/lib/brand-kit'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
+import { getBrandKit, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
@@ -138,6 +140,15 @@ export type CarouselTool = { name: string; description: string; input: z.ZodObje
 const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
+const BrandKitTarget = z.object({ carouselId: carouselId.optional().describe("A carousel; its brand's kit. Give this or brandId, not both."), brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both.') })
+
+/** The brand a kit tool targets: the carousel's, or the one named. Exactly one of the two. */
+async function kitBrandId(actor: Actor, { carouselId: id, brandId }: z.infer<typeof BrandKitTarget>) {
+  if ((id === undefined) === (brandId === undefined)) return { ok: false, error: 'invalid_input' } as const
+  if (brandId) return brandId
+  const row = await owned(actor, id as string)
+  return row ? row.brandId : ({ ok: false, error: 'not_found' } as const)
+}
 const batchId = z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.')
 /** The ops that change carousel structure, title, aspect, slots, frame backgrounds, or frame positions. */
 const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.setBackground', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
@@ -224,8 +235,22 @@ export const TOOLS: CarouselTool[] = [
     const row = await owned(actor, id)
     if (!row) return { ok: false, error: 'not_found' }
     if (!row.doc) return { ok: false, error: 'not_draft', status: row.status, progress: row.progress }
-    return { ok: true, revision: row.revision, ...(await agentView(row, row.doc)) }
+    const kit = await getBrandKit(actor, { brandId: row.brandId })
+    return { ok: true, revision: row.revision, ...(await agentView(row, row.doc)), brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : { colors: [], fonts: [] } }
   }),
+  tool('get_brand_kit', "Reads a brand's kit: its colors (#rrggbb) and fonts.", BrandKitTarget, async (actor, input) => {
+    const brandId = await kitBrandId(actor, input)
+    return typeof brandId === 'string' ? getBrandKit(actor, { brandId }) : brandId
+  }),
+  tool(
+    'update_brand_kit',
+    "Replaces a brand's kit colors and/or fonts with the lists you give, and returns the saved kit. A list you omit is left as it is. To add or remove one color, call get_brand_kit and send the full list.",
+    BrandKitTarget.extend(BrandKitSchema.partial().shape),
+    async (actor, { carouselId: id, brandId: named, colors, fonts }) => {
+      const brandId = await kitBrandId(actor, { carouselId: id, brandId: named })
+      return typeof brandId === 'string' ? updateBrandKit(actor, { brandId, colors, fonts }) : brandId
+    },
+  ),
   tool('read_transcript', "Reads the video's transcript: each line with the ms it starts and ends at, for finding the frame to show.", z.object({ carouselId }), async (actor, { carouselId: id }) => {
     const row = await owned(actor, id)
     return row ? { ok: true, lines: await transcriptOf(row.conversionId) } : { ok: false, error: 'not_found' }
