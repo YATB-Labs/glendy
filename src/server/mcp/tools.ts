@@ -13,8 +13,6 @@ import {
   deleteCarousel,
   deleteCarouselInput,
   generateCarousel,
-  getCarousel,
-  getCarouselInput,
   listCarousels,
   listCarouselsInput,
 } from '#/server/carousel/carousels'
@@ -31,7 +29,7 @@ import {
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
-import { getStyleImage, getStyleImageInput, listStyles, listStylesInput } from '#/server/styles/styles'
+import { listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { consumeMcpCall } from './quota'
@@ -66,14 +64,13 @@ const makeTool = <I extends z.ZodObject>(
 
 export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations: McpToolAnnotations }> = {
   get_carousel: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  read_transcript: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  find_uploads: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  rename_upload: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  get_transcript: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+  list_uploads: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  update_upload: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   delete_uploads: { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false } },
   create_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   update_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  set_carousel_slide: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-  edit_carousel: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  update_carousel: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   duplicate_carousel: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   undo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   redo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
@@ -87,9 +84,8 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   list_carousel_photos: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   cut_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   list_carousel_revisions: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-  get_upload: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
-  get_carousel_photo: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
-  preview_frame: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+  get_photo: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+  get_frame: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
   list_post_targets: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   schedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true } },
   list_posts: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
@@ -120,9 +116,9 @@ const createCarouselMcpInput = z.object({
   title: z.string().trim().max(120).optional().describe('Carousel title. Defaults to "Untitled carousel".'),
   aspect: Aspect.default('4:5').describe('Aspect ratio: "4:5", "1:1", or "9:16".'),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
-  styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel_status and get_carousel."),
+  styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel."),
   topic: z.string().trim().max(500).optional().describe('What the carousel is about. Used with styleId.'),
-  uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from find_uploads) to start from: one slide per upload in this order, each filled with its photo. Up to 20.'),
+  uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from list_uploads) to start from: one slide per upload in this order, each filled with its photo. Up to 20.'),
 })
 
 const generateCarouselMcpInput = z.object({
@@ -163,16 +159,6 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     (actor, { styleId, ...input }) => (styleId ? createStyledScratchCarousel(actor, { ...input, styleId }) : createScratchCarousel(actor, input)),
   ),
   makeTool(
-    'get_carousel_status',
-    'Reads carousel metadata, status ("generating", "draft", or "failed"), revision, errorCode, and live progress without returning the full layer tree.',
-    getCarouselInput,
-    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-    async (actor, input) => {
-      const result = await getCarousel(actor, input)
-      return result.ok ? { ok: true, carousel: result.carousel } : result
-    },
-  ),
-  makeTool(
     'delete_carousel',
     'Permanently deletes a carousel and its revisions/exports. Idempotent.',
     deleteCarouselInput,
@@ -185,17 +171,6 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     listStylesInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
     (actor, input) => listStyles(actor, input),
-  ),
-  makeTool(
-    'get_style_image',
-    'Fetches one reference image from a carousel style (an uploaded/starter style image, an inspiration carousel slide, or a selected slide of a Glendy-made carousel) as an image.',
-    getStyleImageInput,
-    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
-    async (actor, input) => {
-      const result = await getStyleImage(actor, input)
-      if (!result.ok) return result
-      return withContent({ ok: true, styleId: result.styleId, reference: result.reference }, [imageContent(result.image)])
-    },
   ),
   makeTool(
     'list_convertible_posts',
@@ -213,21 +188,26 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'get_conversion',
-    'Reads a video conversion, its processing status, transcript, and storyboard sheets.',
+    "Reads a video conversion: its processing status, its source post's assets, its storyboard sheets, and videoId (for get_transcript).",
     getConversionInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-    (actor, input) => getConversion(actor, input),
+    async (actor, input) => {
+      const result = await getConversion(actor, input)
+      if (!result.ok) return result
+      const { transcript: _transcript, ...rest } = result
+      return { ...rest, videoId: result.assets.find((a) => a.role === 'video' && a.ordinal === 0)?.id ?? null }
+    },
   ),
   makeTool(
     'convert_post',
-    'Starts converting a synced post or pasted TikTok/Instagram video URL into a carousel (runs server-side transcription and AI drafting). Poll get_conversion and get_carousel_status.',
+    'Starts converting a synced post or pasted TikTok/Instagram video URL into a carousel (runs server-side transcription and AI drafting). Poll get_conversion and get_carousel.',
     convertPostInput,
     { cost: 'model', annotations: { openWorldHint: true } },
     (actor, input) => convertPost(actor, input),
   ),
   makeTool(
     'generate_carousel',
-    'Starts AI carousel draft generation from an already-ready video conversion. Poll get_carousel_status until status leaves "generating".',
+    'Starts AI carousel draft generation from an already-ready video conversion. Poll get_carousel until status leaves "generating".',
     generateCarouselMcpInput,
     { cost: 'model', annotations: { idempotentHint: true, openWorldHint: false } },
     (actor, input) => generateCarousel(actor, input),
@@ -268,7 +248,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'finalize_media_upload',
-    "Adds files you PUT with request_media_upload's URLs to the brand's Uploads library. Glendy checks each file's real bytes and gives each token its own result: an uploadId, usable at once as a photoId in create_frame and update_frame, or an error (not_uploaded, expired, size_mismatch, invalid_image, not_found). Glendy names and indexes each upload for find_uploads in the background. Finalizing a token again returns the same uploadId.",
+    "Adds files you PUT with request_media_upload's URLs to the brand's Uploads library. Glendy checks each file's real bytes and gives each token its own result: an uploadId, usable at once as a photoId in create_frame and update_frame, or an error (not_uploaded, expired, size_mismatch, invalid_image, not_found). Glendy names and indexes each upload for list_uploads in the background. Finalizing a token again returns the same uploadId.",
     finalizeMediaUploadInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
     (actor, input) => finalizeMediaUpload(actor, input),

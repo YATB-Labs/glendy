@@ -2,10 +2,9 @@
 // R2 with a carousel_photo row each. A moment is cut once per conversion and every carousel of it reuses the frame.
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray } from 'drizzle-orm'
-import { z } from 'zod'
 import { newId } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
-import { brand, brandAsset, carousel, carouselPhoto, postAsset, videoConversion } from '#/server/db/schema'
+import { brand, brandAsset, carouselPhoto, postAsset, videoConversion } from '#/server/db/schema'
 import { readImageForModel, type ImageReadError, type ModelImage } from '#/server/images'
 import { displayName } from '#/server/library/analysis'
 import { photoKey } from './keys'
@@ -73,20 +72,9 @@ export async function conversionPhotoKey(actor: Actor, input: { conversionId: st
   return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }
 
-export const getCarouselPhotoInput = z
-  .object({
-    photoId: z.string().min(1).describe('Photo id ("ph_...") from list_carousel_photos, get_carousel, or cut_frame.'),
-    carouselId: z.string().min(1).optional().describe('Carousel id owning this photo. Provide carouselId or conversionId.'),
-    conversionId: z.string().min(1).optional().describe('Conversion id owning this photo. Provide carouselId or conversionId.'),
-  })
-  .refine((value) => Boolean(value.carouselId || value.conversionId), {
-    message: 'Provide either carouselId or conversionId.',
-  })
-
 export type CarouselPhotoImageMeta = {
   photoId: string
   conversionId: string
-  carouselId: string | null
   timeMs: number | null
   name: string | null
   width: number
@@ -97,29 +85,7 @@ export type CarouselPhotoImageMeta = {
  * Reads an owned carousel/conversion photo (video frame, edit, or imported upload copy) and returns a resized JPEG preview.
  * Always transforms actual bytes rather than assuming JPEG, since imported upload copies preserve their original format.
  */
-export async function getCarouselPhotoImage(
-  actor: Actor,
-  raw: z.input<typeof getCarouselPhotoInput>,
-): Promise<{ ok: true; photo: CarouselPhotoImageMeta; image: ModelImage } | { ok: false; error: ImageReadError }> {
-  const input = getCarouselPhotoInput.parse(raw)
-  let conversionId = input.conversionId
-  let brandId: string | undefined
-
-  if (input.carouselId) {
-    const ownedCarousel = await db
-      .select({ conversionId: carousel.conversionId, brandId: carousel.brandId })
-      .from(carousel)
-      .innerJoin(brand, eq(brand.id, carousel.brandId))
-      .where(and(eq(carousel.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
-      .get()
-    if (!ownedCarousel) return { ok: false, error: 'not_found' }
-    if (conversionId && conversionId !== ownedCarousel.conversionId) return { ok: false, error: 'not_found' }
-    conversionId = ownedCarousel.conversionId
-    brandId = ownedCarousel.brandId
-  }
-
-  if (!conversionId) return { ok: false, error: 'not_found' }
-
+export async function getCarouselPhotoImage(actor: Actor, photoId: string): Promise<{ ok: true; photo: CarouselPhotoImageMeta; image: ModelImage } | { ok: false; error: ImageReadError }> {
   const row = await db
     .select({
       photoId: carouselPhoto.id,
@@ -134,14 +100,7 @@ export async function getCarouselPhotoImage(
     .from(carouselPhoto)
     .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
     .leftJoin(brandAsset, eq(brandAsset.id, carouselPhoto.assetId))
-    .where(
-      and(
-        eq(carouselPhoto.id, input.photoId),
-        eq(carouselPhoto.conversionId, conversionId),
-        eq(brand.ownerUserId, actor.userId),
-        brandId ? eq(carouselPhoto.brandId, brandId) : undefined,
-      ),
-    )
+    .where(and(eq(carouselPhoto.id, photoId), eq(brand.ownerUserId, actor.userId)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
 
@@ -153,7 +112,6 @@ export async function getCarouselPhotoImage(
     photo: {
       photoId: row.photoId,
       conversionId: row.conversionId,
-      carouselId: input.carouselId ?? null,
       timeMs: row.timeMs,
       name: row.fileName === null ? null : displayName(row.assetName, row.fileName),
       width: row.width,

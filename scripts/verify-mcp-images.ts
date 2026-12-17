@@ -1,4 +1,4 @@
-// End-to-end verification for MCP image content tools (get_upload, get_style with limit and cursor, get_style_image, get_carousel_photo).
+// End-to-end verification for MCP image content tools (get_photo of an upload and of a carousel photo, get_style with limit and cursor).
 // Runs against a fresh local Cloudflare Worker (`vite dev`) with real local D1, R2, and IMAGES binding.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -54,7 +54,7 @@ putR2('brands/mcp_b1/library/mcp_as1', 'public/brand/glendy-1024.png', 'image/pn
 putR2('brands/mcp_b1/styles/mcp_st1/mcp_si1', 'public/brand/glendy-1024.png', 'image/png')
 putR2('posts/mcp_po_inspo/slide-0.jpg', 'public/brand/glendy-1024.png', 'image/png')
 putR2('brands/mcp_b1/exports/mcp_ex1/00.jpg', 'public/brand/glendy-1024.png', 'image/png')
-putR2('brands/mcp_b1/conversions/mcp_cv1/photos/mcp_ph1.jpg', 'public/brand/glendy-1024.png', 'image/png')
+putR2('brands/mcp_b1/conversions/mcp_cv1/photos/ph_mcp1.jpg', 'public/brand/glendy-1024.png', 'image/png')
 
 const seedSql = `
 INSERT INTO user (id, name, email, email_verified) VALUES
@@ -88,7 +88,7 @@ INSERT INTO carousel_export_image (export_id, ordinal, r2_key, width, height) VA
 INSERT INTO carousel_style_carousel (style_id, carousel_id, slide_ordinals, added_by_user_id) VALUES
   ('mcp_st1', 'mcp_cr1', '[0]', 'mcp_u1');
 INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, asset_id, r2_key, width, height) VALUES
-  ('mcp_ph1', 'mcp_cv1', 'mcp_b1', 'library', NULL, 'mcp_as1', 'brands/mcp_b1/conversions/mcp_cv1/photos/mcp_ph1.jpg', 1024, 1024);
+  ('ph_mcp1', 'mcp_cv1', 'mcp_b1', 'library', NULL, 'mcp_as1', 'brands/mcp_b1/conversions/mcp_cv1/photos/ph_mcp1.jpg', 1024, 1024);
 INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES
   ('mcp_verify_client', 'Verify MCP Client', '["http://127.0.0.1:9999/cb"]');
 INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES
@@ -158,17 +158,18 @@ try {
 
   const list = await rpc(tok1, 'tools/list')
   const tools = list.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]
-  for (const name of ['get_upload', 'get_style', 'get_style_image', 'get_carousel_photo']) {
+  for (const name of ['get_photo', 'get_style']) {
     const tool = tools.find((t) => t.name === name)
     if (!tool || tool.annotations?.readOnlyHint !== true) throw new Error(`tool ${name} missing or not readOnlyHint`)
   }
-  pass(`tools/list exposes all 4 read-only image tools (${tools.length} total)`)
+  for (const gone of ['get_upload', 'get_style_image', 'get_carousel_photo']) if (tools.some((t) => t.name === gone)) throw new Error(`retired tool ${gone} still listed`)
+  pass(`tools/list exposes get_photo and get_style read-only, and not the tools they replaced (${tools.length} total)`)
 
-  // 1. get_upload
-  const uploadRes = await rpc(tok1, 'tools/call', { name: 'get_upload', arguments: { uploadId: 'mcp_as1' } })
-  if (uploadRes.result.isError) throw new Error(`get_upload failed: ${JSON.stringify(uploadRes.result)}`)
+  // 1. get_photo of an upload
+  const uploadRes = await rpc(tok1, 'tools/call', { name: 'get_photo', arguments: { photoId: 'mcp_as1' } })
+  if (uploadRes.result.isError) throw new Error(`get_photo(upload) failed: ${JSON.stringify(uploadRes.result)}`)
   if ('data' in (uploadRes.result.structuredContent as Record<string, unknown>)) throw new Error('structuredContent leaked base64')
-  assertJpegBlock((uploadRes.result.content as unknown[])[1], 'get_upload.jpg', 'get_upload(mcp_as1)')
+  assertJpegBlock((uploadRes.result.content as unknown[])[1], 'get_photo-upload.jpg', 'get_photo(mcp_as1)')
 
   // 2. get_style: every reference (uploaded + starter + made + inspiration = 4 images) with limit omitted
   const styleRes = await rpc(tok1, 'tools/call', { name: 'get_style', arguments: { styleId: 'mcp_st1' } })
@@ -193,29 +194,16 @@ try {
   if (tail.result.isError || (tail.result.content as unknown[]).length !== 4 || tailStruct.nextCursor !== null) throw new Error(`get_style cursor 1 mismatch: ${JSON.stringify(tailStruct)}`)
   pass('get_style cursor "1" returns the other 3 images and nextCursor null')
 
-  // 3. get_style_image across all 3 reference kinds
-  for (const [label, file, reference] of [
-    ['get_style_image(image)', 'style-image-uploaded.jpg', { kind: 'image', imageId: 'mcp_si1' }],
-    ['get_style_image(starter)', 'style-image-starter.jpg', { kind: 'image', imageId: 'mcp_si_starter' }],
-    ['get_style_image(inspiration)', 'style-image-inspo.jpg', { kind: 'inspiration', assetId: 'mcp_pa_slide' }],
-    ['get_style_image(made)', 'style-image-made.jpg', { kind: 'made', exportId: 'mcp_ex1', ordinal: 0 }],
-  ] as const) {
-    const res = await rpc(tok1, 'tools/call', { name: 'get_style_image', arguments: { styleId: 'mcp_st1', reference } })
-    if (res.result.isError) throw new Error(`${label} failed: ${JSON.stringify(res.result)}`)
-    assertJpegBlock((res.result.content as unknown[])[1], file, label)
-  }
+  // 3. get_photo of a carousel photo, by its id alone (PNG stored under .jpg key transformed to real JPEG)
+  const photoRes = await rpc(tok1, 'tools/call', { name: 'get_photo', arguments: { photoId: 'ph_mcp1' } })
+  if (photoRes.result.isError) throw new Error(`get_photo(carousel photo) failed: ${JSON.stringify(photoRes.result)}`)
+  assertJpegBlock((photoRes.result.content as unknown[])[1], 'get_photo-carousel.jpg', 'get_photo(ph_mcp1)')
 
-  // 4. get_carousel_photo (PNG stored under .jpg key transformed to real JPEG)
-  const photoRes = await rpc(tok1, 'tools/call', { name: 'get_carousel_photo', arguments: { carouselId: 'mcp_cr1', photoId: 'mcp_ph1' } })
-  if (photoRes.result.isError) throw new Error(`get_carousel_photo failed: ${JSON.stringify(photoRes.result)}`)
-  assertJpegBlock((photoRes.result.content as unknown[])[1], 'get_carousel_photo.jpg', 'get_carousel_photo(mcp_cr1/mcp_ph1)')
-
-  // 5. Cross-user authorization checks with mcp_u2 token
+  // 4. Cross-user authorization checks with mcp_u2 token
   for (const [toolName, args] of [
-    ['get_upload', { uploadId: 'mcp_as1' }],
+    ['get_photo', { photoId: 'mcp_as1' }],
     ['get_style', { styleId: 'mcp_st1' }],
-    ['get_style_image', { styleId: 'mcp_st1', reference: { kind: 'image', imageId: 'mcp_si1' } }],
-    ['get_carousel_photo', { carouselId: 'mcp_cr1', photoId: 'mcp_ph1' }],
+    ['get_photo', { photoId: 'ph_mcp1' }],
   ] as const) {
     const denied = await rpc(tok2, 'tools/call', { name: toolName, arguments: args })
     const struct = denied.result.structuredContent as { error?: string }

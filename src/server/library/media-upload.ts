@@ -166,7 +166,7 @@ async function finalizeOne(actor: Actor, token: string, now: Date): Promise<Fina
   const size = await decodedSize(bytes)
   if (!size) return reject('invalid_image')
 
-  // Where uploadBrandAsset puts every library picture; then the same analysis names it and indexes it for find_uploads.
+  // Where uploadBrandAsset puts every library picture; then the same analysis names it and indexes it for list_uploads.
   await env.MEDIA.put(row.r2Key, bytes, { httpMetadata: { contentType: row.contentType } })
   // createdAt becomes the moment it joins the library, so Uploads lists it newest-first like any fresh upload.
   await settle({ status: 'ready', createdAt: now, ...size })

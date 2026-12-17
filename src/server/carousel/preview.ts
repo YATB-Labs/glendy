@@ -85,7 +85,7 @@ export async function previewFrame(actor: Actor, input: PreviewFrameInput): Prom
       data,
     }
   } catch (error) {
-    console.error('preview_frame render failed', { carouselId: row.id, frameId: frame.id, error })
+    console.error('get_frame render failed', { carouselId: row.id, frameId: frame.id, error })
     return { ok: false, error: 'render_failed' }
   }
 }

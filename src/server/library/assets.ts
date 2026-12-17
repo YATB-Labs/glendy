@@ -227,7 +227,7 @@ const ownedAssets = (actor: Actor, ids: string[], brandId?: string) =>
     .where(and(inArray(brandAsset.id, ids), eq(brand.ownerUserId, actor.userId), brandId ? eq(brandAsset.brandId, brandId) : undefined))
 
 export const renameUploadInput = z.object({
-  uploadId: z.string().min(1).describe('Upload id (e.g. from find_uploads).'),
+  uploadId: z.string().min(1).describe('Upload id (e.g. from list_uploads).'),
   brandId: z.string().min(1).optional().describe('Optional brand id to scope the lookup.'),
   name: z.string().trim().min(1).max(120).describe('The new name.'),
 })
@@ -317,7 +317,7 @@ export async function brandAssetFile(actor: Actor, input: z.infer<typeof brandAs
 }
 
 export const getUploadImageInput = z.object({
-  uploadId: z.string().min(1).describe('Upload id (e.g. from find_uploads).'),
+  uploadId: z.string().min(1).describe('Upload id (e.g. from list_uploads).'),
   brandId: z.string().min(1).optional().describe('Optional brand id to scope the lookup.'),
 })
 

@@ -1,5 +1,5 @@
-// End-to-end verification for the Uploads library tools over MCP: find_uploads (brandId, sort, used, limit, cursor),
-// get_upload (size, dimensions, carousels), rename_upload, delete_uploads, and create_carousel with uploadIds.
+// End-to-end verification for the Uploads library tools over MCP: list_uploads (brandId, sort, used, limit, cursor),
+// get_photo (size, dimensions, carousels), update_upload, delete_uploads, and create_carousel with uploadIds.
 // Runs against a fresh local Cloudflare Worker (`vite dev`) with local D1, R2 and IMAGES. Deleting an upload also drops its
 // search vector, and Vectorize is remote-only, so this run keeps remote bindings (Wrangler login or CLOUDFLARE_API_TOKEN);
 // it never writes a vector, and the ids it deletes are its own. Writes calls.json and the returned images to VERIFY_MEDIA.
@@ -106,7 +106,7 @@ type Result = {
   uploads: Upload[]
   nextCursor?: string | null
   carousel: { id: string }
-  upload: { sizeBytes: number; width: number; carousels?: { carouselId: string }[] }
+  photo: { sizeBytes: number; width: number; carousels?: { carouselId: string }[] }
   deleted?: string[]
   missing?: string[]
 }
@@ -127,41 +127,41 @@ try {
 
   const tools = (await rpc(tok1, 'tools/list')).tools as { name: string; inputSchema: { properties: Record<string, unknown> }; annotations?: Record<string, boolean> }[]
   const byName = new Map(tools.map((t) => [t.name, t]))
-  const find = byName.get('find_uploads')
-  check(['brandId', 'carouselId', 'sort', 'used', 'limit', 'cursor'].every((k) => k in (find?.inputSchema.properties ?? {})), 'tools/list: find_uploads takes brandId, sort, used, limit, cursor', find?.inputSchema)
-  check(byName.get('rename_upload')?.annotations?.idempotentHint === true, 'tools/list: rename_upload is listed, idempotent')
+  const find = byName.get('list_uploads')
+  check(['brandId', 'carouselId', 'sort', 'used', 'limit', 'cursor'].every((k) => k in (find?.inputSchema.properties ?? {})), 'tools/list: list_uploads takes brandId, sort, used, limit, cursor', find?.inputSchema)
+  check(byName.get('update_upload')?.annotations?.idempotentHint === true, 'tools/list: update_upload is listed, idempotent')
   check(byName.get('delete_uploads')?.annotations?.destructiveHint === true, 'tools/list: delete_uploads is listed, destructive')
   check('uploadIds' in (byName.get('create_carousel')?.inputSchema.properties ?? {}), 'tools/list: create_carousel takes uploadIds')
 
-  const oldest = await call('find_uploads', { brandId: 'upl_b1', sort: 'oldest', limit: 2 })
-  check(ids(oldest.s).join() === 'up_1,up_2' && typeof oldest.s.nextCursor === 'string', 'find_uploads brandId, oldest, limit 2 → up_1, up_2 + nextCursor', oldest.s)
-  const rest = await call('find_uploads', { brandId: 'upl_b1', sort: 'oldest', limit: 2, cursor: oldest.s.nextCursor })
-  check(ids(rest.s).join() === 'up_3,up_4', 'find_uploads cursor → up_3, up_4', rest.s)
+  const oldest = await call('list_uploads', { brandId: 'upl_b1', sort: 'oldest', limit: 2 })
+  check(ids(oldest.s).join() === 'up_1,up_2' && typeof oldest.s.nextCursor === 'string', 'list_uploads brandId, oldest, limit 2 → up_1, up_2 + nextCursor', oldest.s)
+  const rest = await call('list_uploads', { brandId: 'upl_b1', sort: 'oldest', limit: 2, cursor: oldest.s.nextCursor })
+  check(ids(rest.s).join() === 'up_3,up_4', 'list_uploads cursor → up_3, up_4', rest.s)
   const first = oldest.s.uploads[0]
-  check(first.width === 1080 && first.height === 1350 && first.carouselCount === 0 && typeof first.createdAt !== 'undefined', 'find_uploads items carry width, height, carouselCount, createdAt', first)
+  check(first.width === 1080 && first.height === 1350 && first.carouselCount === 0 && typeof first.createdAt !== 'undefined', 'list_uploads items carry width, height, carouselCount, createdAt', first)
 
   const made = await call('create_carousel', { brandId: 'upl_b1', title: 'From my uploads', uploadIds: ['up_5', 'up_2', 'up_4'], requestId: randomUUID() })
   check(!made.isError && Boolean(made.s.carousel?.id), 'create_carousel uploadIds [up_5, up_2, up_4] → new carousel', made.s)
   const carouselId = made.s.carousel.id as string
   const board = await call('get_carousel', { carouselId })
   check(!board.isError, 'get_carousel reads the new carousel', board.s)
-  const slide1 = await call('preview_frame', { carouselId, slide: 1 })
-  const slide3 = await call('preview_frame', { carouselId, slide: 3 })
-  check(slide1.images === 1 && slide3.images === 1, 'preview_frame slide 1 and 3 render the uploaded photos', [slide1.s, slide3.s])
+  const slide1 = await call('get_frame', { carouselId, slide: 1 })
+  const slide3 = await call('get_frame', { carouselId, slide: 3 })
+  check(slide1.images === 1 && slide3.images === 1, 'get_frame slide 1 and 3 render the uploaded photos', [slide1.s, slide3.s])
 
-  const used = await call('find_uploads', { brandId: 'upl_b1', used: 'used' })
-  check(ids(used.s).sort().join() === 'up_2,up_4,up_5', 'find_uploads used → the 3 uploads now in a carousel', used.s)
-  const unused = await call('find_uploads', { brandId: 'upl_b1', used: 'unused' })
-  check(ids(unused.s).sort().join() === 'up_1,up_3', 'find_uploads unused → the other 2', unused.s)
+  const used = await call('list_uploads', { brandId: 'upl_b1', used: 'used' })
+  check(ids(used.s).sort().join() === 'up_2,up_4,up_5', 'list_uploads used → the 3 uploads now in a carousel', used.s)
+  const unused = await call('list_uploads', { brandId: 'upl_b1', used: 'unused' })
+  check(ids(unused.s).sort().join() === 'up_1,up_3', 'list_uploads unused → the other 2', unused.s)
 
-  const detail = await call('get_upload', { uploadId: 'up_5' })
-  const u = detail.s.upload
-  check(detail.images === 1 && u.sizeBytes > 0 && u.width === 1080 && u.carousels?.[0]?.carouselId === carouselId, 'get_upload up_5 → size, dimensions, used in the new carousel, image', u)
+  const detail = await call('get_photo', { photoId: 'up_5' })
+  const u = detail.s.photo
+  check(detail.images === 1 && u.sizeBytes > 0 && u.width === 1080 && u.carousels?.[0]?.carouselId === carouselId, 'get_photo up_5 → size, dimensions, used in the new carousel, image', u)
 
-  const renamed = await call('rename_upload', { uploadId: 'up_1', name: 'Desk, morning light' })
-  check(!renamed.isError, 'rename_upload up_1', renamed.s)
-  const after = await call('find_uploads', { brandId: 'upl_b1', sort: 'oldest', limit: 1 })
-  check(after.s.uploads[0].name === 'Desk, morning light', 'find_uploads shows the new name', after.s)
+  const renamed = await call('update_upload', { uploadId: 'up_1', name: 'Desk, morning light' })
+  check(!renamed.isError, 'update_upload up_1', renamed.s)
+  const after = await call('list_uploads', { brandId: 'upl_b1', sort: 'oldest', limit: 1 })
+  check(after.s.uploads[0].name === 'Desk, morning light', 'list_uploads shows the new name', after.s)
 
   const foreign = await call('delete_uploads', { uploadIds: ['up_3'] }, tok2)
   check(foreign.isError || (foreign.s.deleted?.length === 0 && foreign.s.missing?.[0] === 'up_3'), "another account can't delete up_3", foreign.s)
@@ -169,8 +169,8 @@ try {
   check(del.s.deleted?.sort().join() === 'up_1,up_3', 'delete_uploads [up_1, up_3]', del.s)
   const again = await call('delete_uploads', { uploadIds: ['up_1', 'up_3'] })
   check(!again.isError && again.s.deleted?.length === 0, 'delete_uploads again is a no-op', again.s)
-  const left = await call('find_uploads', { brandId: 'upl_b1' })
-  check(ids(left.s).join() === 'up_5,up_4,up_2', 'find_uploads newest → the 3 left', left.s)
+  const left = await call('list_uploads', { brandId: 'upl_b1' })
+  check(ids(left.s).join() === 'up_5,up_4,up_2', 'list_uploads newest → the 3 left', left.s)
 
   writeFileSync(join(OUT_DIR, 'calls.json'), JSON.stringify(calls, null, 2))
   console.log(`PASS: ${checks} checks`)

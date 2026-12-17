@@ -37,7 +37,7 @@ The sidebar's **Uploads** (`/uploads`) is the panel unfolded into a library, sha
 - **The tray.** A circle on each tile selects it, and the selected tiles show their number in the order picked. The tray at the bottom shows them in that order. **Make a carousel with N** calls `createScratchCarousel` with `uploadIds` and opens the board: one slide per upload, each a full-bleed photo layer (retries make it once). **Delete…** deletes them all after one confirm (`deleteBrandAssets`).
 - **The detail sidebar.** A click opens the upload in a sidebar docked beside the grid (a bottom sheet on phones), so the grid stays usable: click another tile to switch, × or Escape to close. It shows the picture with its name (edit in place), size, dimensions, type, description, tags, the carousels that use it, Add to tray, Download and Delete.
 
-Agents get the same through `find_uploads` (`sort`, `used`, a `brandId` or `carouselId`, paging), `get_upload`, `rename_upload`, `delete_uploads` and `create_carousel` with `uploadIds`.
+Agents get the same through `list_uploads` (`sort`, `used`, a `brandId` or `carouselId`, paging), `get_photo`, `update_upload`, `delete_uploads` and `create_carousel` with `uploadIds`.
 
 ## Delete
 

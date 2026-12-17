@@ -1,7 +1,7 @@
 // Drives request_media_upload -> curl PUT -> finalize_media_upload as an external MCP client over JSON-RPC, against a fresh
 // local Worker (`vite dev`, port 3143), which takes each PUT at its own signed URL into its local MEDIA bucket. Uploads
-// a real JPEG and PNG from disk, reads them back (get_upload, find_uploads), puts one on a frame and renders it
-// (preview_frame), then runs the negative cases. Writes the previews to VERIFY_MEDIA; exits non-zero when a check fails.
+// a real JPEG and PNG from disk, reads them back (get_photo, list_uploads), puts one on a frame and renders it
+// (get_frame), then runs the negative cases. Writes the previews to VERIFY_MEDIA; exits non-zero when a check fails.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { freshState } from './verify-state.ts'
 
 restoreDevVarsAfterVerify()
-if (!existsSync('.dev.vars')) throw new Error('Run `npm run env:pull` first: naming and find_uploads indexing call the real AI Gateway.')
+if (!existsSync('.dev.vars')) throw new Error('Run `npm run env:pull` first: naming and list_uploads indexing call the real AI Gateway.')
 const vars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 if (!vars.TOKEN_ENCRYPTION_KEY) throw new Error('TOKEN_ENCRYPTION_KEY is missing from .dev.vars. Run `npm run env:pull`.')
 /** signUntil from src/server/signing.ts for the upload URL purpose, so the run can mint a URL that expires in a second. */
@@ -26,7 +26,7 @@ const signUploadUrl = (url: string, token: string, expires: number) => {
 const PORT = process.env.VERIFY_PORT ?? '3143'
 const BASE = `http://localhost:${PORT}`
 const MCP_URL = `${BASE}/api/mcp`
-// preview_frame screenshots the render route at BETTER_AUTH_URL, so this run serves it: the real .dev.vars with only the
+// get_frame screenshots the render route at BETTER_AUTH_URL, so this run serves it: the real .dev.vars with only the
 // origin changed, put back on exit.
 copyFileSync('.dev.vars', '.dev.vars.verify-backup')
 chmodSync('.dev.vars.verify-backup', 0o600)
@@ -48,7 +48,7 @@ INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resou
   ('lu_g1', 'lu_u1', 'lu_client', '127.0.0.1:9999', 'mcp', '${MCP_URL}', '${hash(tokens.ada)}', ${future}, '${hash(tokens.ada)}r', ${future}),
   ('lu_g2', 'lu_u2', 'lu_client', '127.0.0.1:9999', 'mcp', '${MCP_URL}', '${hash(tokens.ben)}', ${future}, '${hash(tokens.ben)}r', ${future});`
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--command', seed], { stdio: 'ignore' })
-// Remote bindings: find_uploads needs Glendy's real analysis (AI Gateway) and Vectorize index.
+// Remote bindings: list_uploads needs Glendy's real analysis (AI Gateway) and Vectorize index.
 const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '', VERIFY_STATE: stateDir } })
 
 type Block = { type: string; data?: string; mimeType?: string }
@@ -100,22 +100,22 @@ try {
   const [jpegId, pngId] = first.map((r) => r.uploadId as string)
 
   for (const [label, uploadId] of [['jpeg', jpegId], ['png', pngId]] as const) {
-    const got = await rpc(tokens.ada, 'tools/call', { name: 'get_upload', arguments: { uploadId } })
+    const got = await rpc(tokens.ada, 'tools/call', { name: 'get_photo', arguments: { photoId: uploadId } })
     const image = got.content[1]
     const bytes = Buffer.from(image?.data ?? '', 'base64')
-    expect(!got.isError && image?.type === 'image' && bytes[0] === 0xff && bytes[1] === 0xd8, `get_upload(${label}) returns the image (${bytes.length} byte JPEG preview)`)
-    writeFileSync(join(OUT_DIR, `get_upload-${label}.jpg`), bytes)
+    expect(!got.isError && image?.type === 'image' && bytes[0] === 0xff && bytes[1] === 0xd8, `get_photo(${label}) returns the image (${bytes.length} byte JPEG preview)`)
+    writeFileSync(join(OUT_DIR, `get_photo-${label}.jpg`), bytes)
   }
 
   const carouselId = ((await call('create_carousel', { brandId: 'lu_b1', title: 'Local uploads' })).structuredContent.carousel as { id: string }).id
-  const listed = ((await call('find_uploads', { carouselId, query: null })).structuredContent.uploads as { uploadId: string; name: string }[]).map((u) => u.uploadId)
-  expect(listed.includes(jpegId) && listed.includes(pngId), 'find_uploads (newest) lists both uploads')
+  const listed = ((await call('list_uploads', { carouselId, query: null })).structuredContent.uploads as { uploadId: string; name: string }[]).map((u) => u.uploadId)
+  expect(listed.includes(jpegId) && listed.includes(pngId), 'list_uploads (newest) lists both uploads')
   let found: string[] = []
   for (let i = 0; i < 60 && !found.includes(pngId); i++) {
     await new Promise((r) => setTimeout(r, 3000))
-    found = ((await call('find_uploads', { carouselId, query: 'Glendy mascot' })).structuredContent.uploads as { uploadId: string }[] | undefined)?.map((u) => u.uploadId) ?? []
+    found = ((await call('list_uploads', { carouselId, query: 'Glendy mascot' })).structuredContent.uploads as { uploadId: string }[] | undefined)?.map((u) => u.uploadId) ?? []
   }
-  expect(found.includes(pngId), 'find_uploads finds the PNG by meaning once Glendy has indexed it')
+  expect(found.includes(pngId), 'list_uploads finds the PNG by meaning once Glendy has indexed it')
 
   const frame = (await call('create_frame', {
     carouselId,
@@ -127,11 +127,11 @@ try {
     ],
   })).structuredContent as { frameId: string }
   expect(Boolean(frame.frameId), 'create_frame takes both uploadIds as photoIds')
-  const preview = await rpc(tokens.ada, 'tools/call', { name: 'preview_frame', arguments: { carouselId, frameId: frame.frameId } })
+  const preview = await rpc(tokens.ada, 'tools/call', { name: 'get_frame', arguments: { carouselId, frameId: frame.frameId } })
   const previewBytes = Buffer.from(preview.content[1]?.data ?? '', 'base64')
-  if (preview.isError) console.log(`preview_frame -> ${JSON.stringify(preview.structuredContent)}`)
-  expect(!preview.isError && previewBytes[0] === 0xff && previewBytes.length > 5000, `preview_frame renders the frame (${previewBytes.length} byte JPEG)`)
-  writeFileSync(join(OUT_DIR, 'preview_frame.jpg'), previewBytes)
+  if (preview.isError) console.log(`get_frame -> ${JSON.stringify(preview.structuredContent)}`)
+  expect(!preview.isError && previewBytes[0] === 0xff && previewBytes.length > 5000, `get_frame renders the frame (${previewBytes.length} byte JPEG)`)
+  writeFileSync(join(OUT_DIR, 'get_frame.jpg'), previewBytes)
 
   // A full batch of 20 in one call (each row binds 12 parameters, so one multi-row insert would pass D1's 100).
   const batch = await request(Array.from({ length: 20 }, () => file(PNG, 'image/png')))
@@ -162,8 +162,8 @@ try {
   expect(curl(putArgs({ ...expiring, uploadUrl: short }, JPEG)) === '403', 'expired URL: the URL refuses a PUT after it expires (403)')
   expect(curl(putArgs(corruptU, corrupt)) === '200' && curl(putArgs(renamedU, renamed)) === '200' && curl(putArgs(theirs, PNG)) === '200', 'the corrupt JPEG, the renamed text file and the PNG upload (200)')
 
-  const pending = ((await call('find_uploads', { carouselId, query: null })).structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId)
-  expect(bad.uploads.every((u) => !pending.includes(u.uploadToken)), 'find_uploads shows no upload before it is finalized')
+  const pending = ((await call('list_uploads', { carouselId, query: null })).structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId)
+  expect(bad.uploads.every((u) => !pending.includes(u.uploadToken)), 'list_uploads shows no upload before it is finalized')
   const stolen = await finalize([theirs.uploadToken], tokens.ben)
   expect(stolen[0]?.error === 'not_found', "reused token across brands: Ben can't finalize Ada's token into his brand (not_found)")
   const results = await finalize(bad.uploads.map((u) => u.uploadToken))
