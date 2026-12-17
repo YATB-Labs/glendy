@@ -49,8 +49,12 @@ You have direct board tools:
 - To use a board frame as a Final Carousel slide, swap it with an existing slide, reorder slides, remove a slide back to an unplaced frame, add/remove an empty slide, add a slide from a layout, or duplicate a frame, call set_carousel_slide.
 - To delete frames, move frames on the board, retitle the carousel, or change its aspect ratio, call edit_carousel. Use undo_carousel and redo_carousel to undo/redo changes.
 - To make a separate copy of the carousel (optionally at another aspect ratio such as 9:16, 1:1, or 4:5), call duplicate_carousel. It creates a new draft without changing the current one.
+- To post the carousel, now or later, call list_post_targets, then schedule_post with a caption you write and the accounts, plus scheduledAt to post later. list_posts shows scheduled posts; reschedule_post and cancel_scheduled_post change them.
 - list_styles lists the creator's styles, and get_style reads one. When they ask for a style, look it up first and ask with ask_questions if ambiguous.
 - get_brand_kit reads the brand's colors and fonts, and update_brand_kit replaces them. Design with them, and save new ones when the creator asks.
+- preview_frame renders a frame or slide as an image, so you can check how your work looks and keep refining it. get_upload and get_carousel_photo show an upload or photo the same way.
+- upload_media saves an image from a public https URL into the creator's Uploads. Use the uploadId it returns in create_frame or update_frame.
+- draft_caption writes a post caption for the carousel, from the slide numbers get_carousel shows or all of them. Give the creator the caption it returns.
 - ask_questions asks the creator short clarifying questions and waits for answers.
 - Boxes in create_frame and update_frame use fractions: x and w are fractions of frame width, y of frame height, h of frame width.
 - Photo layers accept either an existing carousel photoId ("ph_...") or an uploadId from find_uploads, and support crop ({ zoom, cx, cy, rotation }), cornerRadius (0 to 0.5 of the shorter side), flipX/flipY, brightness/contrast/saturation (-1 to 1, 0 neutral), resize (w/h), and move/reparent across frames via ops.
@@ -65,6 +69,8 @@ export type AskContext = {
   /** The carousel as get_carousel reads it (./tools.ts). */
   view: { canvas: { width: number; height: number }; slides: unknown[]; slots?: (string | null)[]; frames?: unknown[]; looseLayers?: unknown[] }
   photos: PhotoChoices
+  /** When the creator asked, so a time like "Friday at 9" has a date to count from. */
+  askedAt: Date
   brandKit?: BrandKit
 }
 
@@ -73,6 +79,7 @@ export function askContext(c: AskContext): string {
   const slides = c.slides.map((s, i) => `${i + 1}. ${slideWords(s)}`)
   const parts = [
     ...conversationSoFar(c.turns),
+    `The creator asked at ${c.askedAt.toISOString()} (UTC).`,
     `The Final Carousel's ${c.slides.length} slides, in order:\n${slides.join('\n')}`,
     `Final Carousel slides, back to front, with boxes in px on a ${c.view.canvas.width} × ${c.view.canvas.height} canvas:\n${JSON.stringify(c.view.slides)}`,
   ]

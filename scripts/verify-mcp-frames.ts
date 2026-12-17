@@ -2,7 +2,9 @@
 // Prints each call and the slice of the result that proves it; exits non-zero when an expectation fails.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { freshState } from './verify-state.ts'
 
 const PORT = process.env.VERIFY_PORT ?? '3142'
@@ -29,6 +31,8 @@ INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resou
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--command', seed], { stdio: 'ignore' })
 const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir } })
 
+const OUT_DIR = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-frames-${Date.now()}`)
+type Block = { type: string; data?: string; mimeType?: string; text?: string }
 type View = { slots: (string | null)[]; slides: { id: string; layers: { text?: string }[] }[]; frames: { id: string; background: string; pos: { x: number; y: number }; layers: { text?: string }[] }[] }
 const rpc = async (method: string, params: Record<string, unknown> = {}) => {
   const res = await fetch(MCP_URL, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
@@ -78,6 +82,19 @@ try {
   v = await view()
   expect(v.slots.filter((s) => s === cta.frameId).length === 1 && v.slots.length === 3, 'add_slide with layout adds one slide; retry lands once')
   expect((await call('set_carousel_slide', { carouselId, action: 'duplicate', frameId: 'sl_missing' })).error === 'not_found', 'duplicate of an unknown frame is not_found')
+
+  // preview_frame is a shared board tool: its image comes back inline as an MCP image block, next to JSON with no pixels.
+  expect((await rpc('tools/list')).tools?.some((t) => t.name === 'preview_frame') === true, 'tools/list: preview_frame')
+  mkdirSync(OUT_DIR, { recursive: true })
+  for (const [label, args] of [['frame', { carouselId, frameId: cta.frameId }], ['slide', { carouselId, slide: 1 }]] as const) {
+    const res = (await rpc('tools/call', { name: 'preview_frame', arguments: args })) as unknown as { content: Block[]; structuredContent: Record<string, unknown>; isError: boolean }
+    const [text, image] = res.content
+    const bytes = Buffer.from(image?.data ?? '', 'base64')
+    expect(!res.isError && res.content.length === 2 && text?.type === 'text' && image?.type === 'image' && image.mimeType === 'image/jpeg', `preview_frame by ${label}: text block then image/jpeg block`)
+    expect(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length > 1000 && !('data' in res.structuredContent) && !text?.text?.includes(image?.data ?? '!'), `preview_frame by ${label}: ${bytes.length} byte JPEG, no base64 in the JSON`)
+    writeFileSync(join(OUT_DIR, `preview-${label}.jpg`), bytes)
+  }
+  console.log(`previews in ${OUT_DIR}`)
   console.log('ALL PASS')
 } finally {
   if (server.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }

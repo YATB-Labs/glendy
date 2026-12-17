@@ -79,8 +79,16 @@
 	"containers": [
 		{ "name": "glendy-mediaprocessor-return", "class_name": "MediaProcessor", "image": "./containers/media/Dockerfile", "instance_type": "standard-1", "max_instances": 10 }
 	],
-	"durable_objects": { "bindings": [{ "name": "MEDIA_PROCESSOR", "class_name": "MediaProcessor" }] },
-	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["MediaProcessor"] }],
+	"durable_objects": {
+		"bindings": [
+			{ "name": "MEDIA_PROCESSOR", "class_name": "MediaProcessor" },
+			{ "name": "CAROUSEL_LIVE", "class_name": "CarouselLive" }
+		]
+	},
+	"migrations": [
+		{ "tag": "v1", "new_sqlite_classes": ["MediaProcessor"] },
+		{ "tag": "v2", "new_sqlite_classes": ["CarouselLive"] }
+	],
 	"send_email": [{ "name": "EMAIL" }],
 	"workflows": [
 		{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" },

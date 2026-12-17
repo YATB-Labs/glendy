@@ -32,7 +32,7 @@ import {
   type TextLayer,
 } from '#/lib/carousel-doc'
 import { alignShifts, distributeShifts, type AlignKind, type DistributeAxis, type Frame, type Vec } from '#/lib/carousel-geometry'
-import { createCarouselSync, type CarouselSync, type SyncProblem } from '#/lib/carousel-sync'
+import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import { repeatLayerOps, repeatTargetSlides } from '#/lib/carousel-repeat'
 import { hasHtmlText } from '#/lib/html-layer'
 import { centerLayer, PASTE_OFFSET, pasteLayerFromClipboard, toClipboard, type LayerClipboard } from '#/lib/layer-clipboard'
@@ -40,9 +40,8 @@ import type { ConversationMessageView, ConversionError, ConversionStatus } from 
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView, SentAsk } from '#/lib/takes'
-import { liveSlots, type LiveEvent } from '#/lib/live-work'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselChat, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ShareSheet } from './share-sheet'
@@ -50,8 +49,8 @@ import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { CarouselSlotPicker, FinalStrip } from './final-strip'
 import { GlendyChat } from './glendy-chat'
-import { LIVE_MS } from './live-slots'
-import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
+import { GlendyMark } from '#/components/glendy-mark'
+import { useCarouselLive } from './use-carousel-live'
 import { UploadsPanel, type Incoming } from './uploads'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
@@ -79,6 +78,7 @@ const PROBLEM_COPY: Record<SyncProblem | 'out_of_range' | 'frame_failed', string
   nothing_to_undo: 'Nothing to undo yet.',
   nothing_to_redo: 'Nothing to redo.',
   conflict: `That slide changed since, so ${siteConfig.name} can't undo it.`,
+  stale_revision: 'Updated elsewhere — showing the latest version.',
   out_of_range: 'That moment is past the end of the video.',
   frame_failed: `${siteConfig.name} couldn't cut that frame from your video. Try again.`,
   unreachable: `${siteConfig.name} couldn't reach the server, so that didn't happen. Try again.`,
@@ -133,8 +133,8 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
   const [sync] = useState(() =>
     createCarouselSync({ doc, revision }, {
       edit: (batch) => editCarousel({ data: { carouselId, ...batch } }),
-      undo: () => undoCarouselEdit({ data: { carouselId } }),
-      redo: () => redoCarouselEdit({ data: { carouselId } }),
+      undo: (input) => undoCarouselEdit({ data: { carouselId, ...input } }),
+      redo: (input) => redoCarouselEdit({ data: { carouselId, ...input } }),
     }),
   )
   const state = useSyncExternalStore(sync.subscribe, sync.getState, sync.getState)
@@ -156,8 +156,16 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   // A carousel made from scratch has no video to cut a frame from.
   const hasVideo = videoUrl !== null
   const { hideNav } = useNavSlot()
-  const [sync, { doc, save, busy, problem }] = useSync(carousel.id, initial, carousel.revision)
-  const glendy = useGlendyChat(carousel.id, sync, chat ?? { messages, turns: [], writing: [], questions: [], busy: false })
+  const [flash, setFlash] = useState<{ text: string } | null>(null)
+  const [sync, { doc, save, busy, problem, conflict }] = useSync(carousel.id, initial, carousel.revision)
+  const glendy = useCarouselLive(
+    carousel.id,
+    sync,
+    chat ?? { messages, turns: [], writing: [], questions: [], busy: false },
+    () => setFlash({ text: PROBLEM_COPY.not_found }),
+  )
+  const editBase = useRef<number | null>(null)
+  const titleBase = useRef<number | null>(null)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
   const [slideId, setSlideId] = useState<string | null>(initial.slides[0]?.id ?? initial.board?.pool[0]?.id ?? null)
   const [selection, setSelection] = useState<Selection>(NONE)
@@ -188,7 +196,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [placing, setPlacing] = useState(false)
   const [outlined, setOutlined] = useState<string | null>(null)
   const [added, setAdded] = useState<{ text: string } | null>(null)
-  const [flash, setFlash] = useState<{ text: string } | null>(null)
   const desktop = useIsDesktop()
 
   const selectedLayerId = selectedIds(selection)[0] ?? null
@@ -228,12 +235,21 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       live = false
     }
   }, [unknown, carousel.id])
-  const notice = flash?.text ?? (problem && problem.id !== dismissed ? PROBLEM_COPY[problem.code] : null)
+  const activeConflict = conflict && problem && problem.id !== dismissed && conflict.id === problem.id ? conflict : null
+  const notice =
+    flash?.text ??
+    (problem && problem.id !== dismissed
+      ? activeConflict && activeConflict.kind !== 'ops'
+        ? `Updated elsewhere — press ${activeConflict.kind === 'undo' ? 'Undo' : 'Redo'} again to revert the latest change.`
+        : PROBLEM_COPY[problem.code]
+      : null)
   useEffect(() => {
     if (!problem) return
+    // Keep ops conflicts visible until the creator explicitly chooses "Apply mine" or dismisses.
+    if (problem.code === 'stale_revision' && conflict?.id === problem.id && conflict.ops) return
     const timer = setTimeout(() => setDismissed(problem.id), 6000)
     return () => clearTimeout(timer)
-  }, [problem])
+  }, [problem, conflict])
   useEffect(() => {
     if (!flash && !added) return
     const timer = setTimeout(() => (setFlash(null), setAdded(null)), 6000)
@@ -247,6 +263,10 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       setPreviewMs(null)
       setSwapTarget(null)
     }
+    const wasEditing = selection.kind === 'layer' && selection.editing
+    const nowEditing = next.kind === 'layer' && next.editing
+    if (!wasEditing && nowEditing) editBase.current = sync.getState().revision
+    else if (wasEditing && !nowEditing) editBase.current = null
     setSelection(next)
     if (!desktop && next.kind === 'layer' && next.editing && slide.layers.find((l) => l.id === next.id)?.type === 'html') setSheet('edit')
   }
@@ -328,8 +348,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     setSelection(layerSelection(next.id))
     return true
   }
-  const updateLayer = (target: Layer, patch: LayerPatch) =>
-    dispatch({ op: 'layer.update', slideId: slide.id, layerId: target.id, patch })
+  const updateLayer = (target: Layer, patch: LayerPatch) => {
+    const baseRevision = editBase.current ?? undefined
+    editBase.current = null
+    return sync.dispatch([{ op: 'layer.update', slideId: slide.id, layerId: target.id, patch }], { baseRevision })
+  }
   const updateLayers = (entries: { layer: Layer; patch: LayerPatch }[], targetSlideId = slide.id) =>
     entries.length > 0 && dispatch(...entries.map(({ layer: target, patch }) => ({ op: 'layer.update' as const, slideId: targetSlideId, layerId: target.id, patch })))
   const removeLayer = (target: Layer) => {
@@ -611,7 +634,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onStopEditing={() => layer && setSelection(layerSelection(layer.id))}
       selectedLayers={selectedLayers}
       onUpdate={updateLayer}
-      onLive={(l, patch) => setLive(patch && { id: l.id, patch })}
+      onLive={(l, patch) => {
+        if (patch && !live) editBase.current = sync.getState().revision
+        if (!patch) editBase.current = null
+        setLive(patch && { id: l.id, patch })
+      }}
       onOrder={orderLayer}
       onRemoveLayer={removeLayer}
       onRemoveLayers={removeLayers}
@@ -699,7 +726,20 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         },
       ]}
     >
-      <TopBar carousel={carousel} title={doc.title} aspect={doc.aspect} onTitle={(title) => title !== doc.title && dispatch({ op: 'doc.setTitle', title })} whenSaved={sync.whenSaved}>
+      <TopBar
+        carousel={carousel}
+        title={doc.title}
+        aspect={doc.aspect}
+        onTitleFocus={() => {
+          titleBase.current = sync.getState().revision
+        }}
+        onTitle={(title) => {
+          const baseRevision = titleBase.current ?? undefined
+          titleBase.current = null
+          if (title !== doc.title) sync.dispatch([{ op: 'doc.setTitle', title }], { baseRevision })
+        }}
+        whenSaved={sync.whenSaved}
+      >
         <EditControls
           save={save}
           busy={busy}
@@ -740,6 +780,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               onDropAsset={dropTile}
               live={glendy.live}
               onDrawn={glendy.drawn}
+              editingSlideId={((selection.kind === 'layer' && selection.editing) || live !== null) && focused ? slide.id : null}
               renderLoose={(width, onMoveLayer) => doc.board && (
                 <Canvas
                   loose
@@ -817,7 +858,30 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             {notice && (
               <p role="alert" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
                 <span className="flex-1">{notice}</span>
-                <button type="button" onClick={() => (setFlash(null), problem && setDismissed(problem.id))} aria-label="Dismiss" className="text-red-800/70 hover:text-red-900">
+                {activeConflict?.ops && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ops = activeConflict.ops
+                      if (problem) setDismissed(problem.id)
+                      sync.clearConflict()
+                      if (ops) sync.dispatch(ops)
+                    }}
+                    className="rounded-full bg-red-800 px-3 py-1 text-xs font-semibold text-white hover:bg-red-900 focus-visible:outline-2 focus-visible:outline-red-800"
+                  >
+                    Apply mine
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlash(null)
+                    if (problem) setDismissed(problem.id)
+                    sync.clearConflict()
+                  }}
+                  aria-label="Dismiss"
+                  className="text-red-800/70 hover:text-red-900"
+                >
                   ×
                 </button>
               </p>
@@ -891,39 +955,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     </EditorPage>
     </Photos>
   )
-}
-
-/**
- * Glendy's chat, read again while Glendy works, and the slides it is working on (#/lib/live-work). Its edits reach the
- * carousel as it makes them, so each read takes the carousel's slides too and shows each change as it lands.
- */
-function useGlendyChat(carouselId: string, sync: CarouselSync, initial: ChatView) {
-  const still = useReducedMotion()
-  const [chat, setChat] = useState(initial)
-  const [live, setLive] = useState(() => (initial.busy ? liveSlots({}, { type: 'chat', writing: initial.writing, slides: sync.getState().doc.slides }) : {}))
-
-  const poll = async () => {
-    const [result, fresh] = await Promise.all([fetchCarouselChat({ data: { carouselId } }).catch(() => null), fetchCarousel({ data: { carouselId } }).catch(() => null)])
-    if (!result?.ok) return
-    const before = sync.getState().doc.slides
-    if (fresh?.ok && fresh.doc) sync.resync({ doc: fresh.doc, revision: fresh.carousel.revision })
-    const { doc, revision } = sync.getState()
-    // With reduced motion a change shows at once, as the draft's layers do.
-    const events: LiveEvent[] = [
-      ...(still ? [] : [{ type: 'doc' as const, before, after: doc.slides, revision }]),
-      result.chat.busy ? { type: 'chat', writing: result.chat.writing, slides: doc.slides } : { type: 'end' },
-    ]
-    setChat(result.chat)
-    setLive((slots) => events.reduce(liveSlots, slots))
-  }
-  const tick = useEffectEvent(() => void poll())
-  useEffect(() => {
-    if (!chat.busy) return
-    const timer = setInterval(tick, LIVE_MS)
-    return () => clearInterval(timer)
-  }, [chat.busy])
-  const drawn = (key: string) => setLive((slots) => liveSlots(slots, { type: 'drawn', key }))
-  return { chat, poll, live, drawn }
 }
 
 type EditorChatProps = {

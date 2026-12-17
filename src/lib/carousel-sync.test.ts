@@ -157,4 +157,66 @@ describe('createCarouselSync', () => {
     expect(await undone).toBe(false)
     expect(sync.getState()).toMatchObject({ busy: false, revision: 2, doc: { title: 'First' }, problem: { code: 'nothing_to_undo' } })
   })
+
+  it('preserves per-job baseRevision across resync, tracks own batches, and handles stale_revision with Apply mine', async () => {
+    const sent: { batchId: string; baseRevision: number; ops: Op[] }[] = []
+    let nextResult: Awaited<ReturnType<Transport['edit']>> = {
+      ok: false,
+      error: 'stale_revision',
+      revision: 3,
+      doc: { ...doc, title: 'MCP title' },
+    }
+    const transport: Transport = {
+      async edit(batch) {
+        sent.push(batch)
+        return nextResult
+      },
+      undo: async () => ({ ok: false, error: 'nothing_to_undo' }),
+      redo: async () => ({ ok: false, error: 'nothing_to_redo' }),
+    }
+    const batchId = '00000000-0000-4000-8000-000000000001' as const
+    const sync = createCarouselSync({ doc, revision: 1 }, transport, () => batchId)
+    // Resync to rev 2 before dispatch, then dispatch explicitly based on rev 1 (e.g. captured on input focus).
+    sync.resync({ doc: { ...doc, title: 'Midway' }, revision: 2 })
+    sync.dispatch([title('My stale title')], { baseRevision: 1 })
+    expect(sync.isOwnBatch(batchId)).toBe(true)
+    expect(sync.isOwnBatch('remote-batch')).toBe(false)
+    await settled()
+    expect(sent[0]).toMatchObject({ batchId, baseRevision: 1 })
+    expect(sync.getState()).toMatchObject({
+      revision: 3,
+      doc: { title: 'MCP title' },
+      problem: { code: 'stale_revision' },
+      conflict: { kind: 'ops', ops: [title('My stale title')] },
+    })
+
+    // Creator clicks "Apply mine": re-dispatches against the new revision 3.
+    const ops = sync.getState().conflict!.ops!
+    nextResult = { ok: true, revision: 4, doc: { ...doc, title: 'My stale title' } }
+    sync.dispatch(ops)
+    await settled()
+    expect(sent[1]).toMatchObject({ baseRevision: 3 })
+    expect(sync.getState()).toMatchObject({ revision: 4, doc: { title: 'My stale title' }, conflict: null })
+  })
+
+  it('sends baseRevision on undo and resyncs on stale_revision', async () => {
+    const seen: (number | undefined)[] = []
+    const transport: Transport = {
+      edit: async () => ({ ok: false, error: 'not_found' }),
+      undo: async (input) => {
+        seen.push(input?.baseRevision)
+        return { ok: false, error: 'stale_revision', revision: 4, doc: { ...doc, title: 'From MCP' } }
+      },
+      redo: async () => ({ ok: false, error: 'nothing_to_redo' }),
+    }
+    const sync = createCarouselSync({ doc, revision: 2 }, transport)
+    expect(await sync.undo()).toBe(false)
+    expect(seen).toEqual([2])
+    expect(sync.getState()).toMatchObject({
+      revision: 4,
+      doc: { title: 'From MCP' },
+      problem: { code: 'stale_revision' },
+      conflict: { kind: 'undo' },
+    })
+  })
 })

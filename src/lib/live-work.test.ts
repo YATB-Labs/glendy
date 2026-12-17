@@ -64,6 +64,12 @@ describe('liveSlots', () => {
     const checking = run({ type: 'chat', writing: [{ slideId: 's1', takeId: 'tk1', slide: one, doing: 'checking' }], slides: [one] }, { type: 'chat', writing: [], slides: [one] })
     expect(liveSlots(checking, { type: 'end' })).toEqual({})
   })
+
+  it('skips creating a landed slot for an empty frame so its cursor never hangs', () => {
+    const empty: Slide = { id: 's_empty', layers: [] }
+    const slots = run({ type: 'doc', before: [one], after: [one, empty], revision: 5 })
+    expect(slots).toEqual({})
+  })
 })
 
 describe('liveSlotOf', () => {

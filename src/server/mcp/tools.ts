@@ -33,11 +33,7 @@ import {
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/library-photos'
-import { getCarouselPhotoImage, getCarouselPhotoInput } from '#/server/carousel/photos'
-import { previewFrame, previewFrameInput } from '#/server/carousel/preview'
-import { TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
-import { getUploadImage, getUploadImageInput } from '#/server/library/assets'
-import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
+import { isImageResult, TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
 import { getStyle, getStyleImage, getStyleImageInput, getStyleImages, getStyleInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
@@ -85,7 +81,17 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },
   get_brand_kit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   update_brand_kit: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  upload_media: { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+  draft_caption: { cost: 'model', annotations: { idempotentHint: true, openWorldHint: false } },
   get_photo_edit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  get_upload: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+  get_carousel_photo: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+  preview_frame: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
+  list_post_targets: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  schedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true } },
+  list_posts: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  reschedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  cancel_scheduled_post: { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false } },
 }
 
 function absoluteUrl(path: string): string {
@@ -207,17 +213,6 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
     },
   ),
   makeTool(
-    'get_upload',
-    "Reads a brand library upload's metadata and returns the resized image so you can inspect it visually.",
-    getUploadImageInput,
-    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
-    async (actor, input) => {
-      const result = await getUploadImage(actor, input)
-      if (!result.ok) return result
-      return withContent({ ok: true, upload: result.upload }, [imageContent(result.image)])
-    },
-  ),
-  makeTool(
     'list_convertible_posts',
     "Lists the brand's synced social posts that can be converted into carousels.",
     listConvertiblePostsInput,
@@ -267,41 +262,11 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
     (actor, input) => listCarouselPhotos(actor, input),
   ),
   makeTool(
-    'get_carousel_photo',
-    'Fetches a carousel or conversion photo (video frame, edit, or imported upload) by photoId and returns the resized image.',
-    getCarouselPhotoInput,
-    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
-    async (actor, input) => {
-      const result = await getCarouselPhotoImage(actor, input)
-      if (!result.ok) return result
-      return withContent({ ok: true, photo: result.photo }, [imageContent(result.image)])
-    },
-  ),
-  makeTool(
     'cut_frame',
     "Cuts (or reuses) a still frame at `timeMs` from the carousel's source video and returns its photoId.",
     cutFrameInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
     (actor, input) => cutFrame(actor, input),
-  ),
-  makeTool(
-    'upload_media',
-    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads.",
-    uploadMediaInput,
-    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true } },
-    (actor, input) => uploadMedia(actor, input),
-  ),
-  makeTool(
-    'preview_frame',
-    'Renders one board frame or Final Carousel slide through the export renderer at half size and returns it as an image. Provide either frameId or 1-based slide, not both.',
-    previewFrameInput,
-    { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
-    async (actor, input) => {
-      const result = await previewFrame(actor, input)
-      if (!result.ok) return result
-      const { data, mimeType, ...meta } = result
-      return withContent({ ...meta, mimeType }, [imageContent({ bytes: data, mimeType })])
-    },
   ),
   makeTool(
     'export_carousel',
@@ -384,7 +349,8 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (!quota.ok) {
     return { kind: 'result', cost, isError: true, result: quota }
   }
-  const output = await entry.tool.run(actor, parsed.data as never, {})
+  const ran = await entry.tool.run(actor, parsed.data as never, {})
+  const output = isImageResult(ran) ? withContent(ran.result, ran.images.map(imageContent)) : ran
   if (isRichResult(output)) {
     return { kind: 'result', cost, isError: output.result.ok === false, result: output.result, content: output.content }
   }

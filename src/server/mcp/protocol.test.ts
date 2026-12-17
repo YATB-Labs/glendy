@@ -127,6 +127,23 @@ describe('MCP tools & JSON Schema generation', () => {
 })
 
 describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
+  it('uploads into the brand of the carousel named, not the first brand, and refuses both ids or another creator', async () => {
+    sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'u1', 'Second Studio')`)
+    const { actor } = await issueGrant('u1')
+    const { actor: otherActor } = await issueGrant('u2')
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const call = async (name: string, args: Record<string, unknown>, who = actor) => {
+      const res = await handleMcpMessage(who, { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name, arguments: args } })
+      return (res as { result: { structuredContent: Record<string, unknown> } }).result.structuredContent
+    }
+    const carouselId = ((await call('create_carousel', { brandId: 'b3', title: 'Second deck' })).carousel as { id: string }).id
+
+    expect(await call('upload_media', { carouselId, dataBase64: png })).toMatchObject({ ok: true, brandId: 'b3' })
+    expect(await call('upload_media', { dataBase64: png })).toMatchObject({ ok: true, brandId: 'b1' })
+    expect(await call('upload_media', { carouselId, brandId: 'b3', dataBase64: png })).toEqual({ ok: false, error: 'invalid_input' })
+    expect(await call('upload_media', { carouselId, dataBase64: png }, otherActor)).toEqual({ ok: false, error: 'not_found' })
+  })
+
   it('uploads an image via MCP, finds it with find_uploads, uses it in create_frame, and enforces brand isolation', async () => {
     const { actor } = await issueGrant('u1')
     const { actor: otherActor } = await issueGrant('u2')
@@ -198,6 +215,13 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(chatNames.filter((name) => name !== 'ask_questions' && name !== 'list_styles' && name !== 'get_style')).toEqual(registryNames)
     expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
+
+    // The image reads, uploads and captions are shared tools, so the chat and MCP clients both have them.
+    for (const name of ['preview_frame', 'get_upload', 'get_carousel_photo', 'draft_caption', 'upload_media']) {
+      expect(mcpNames).toContain(name)
+      expect(chatNames).toContain(name)
+      expect(lifecycleNames.has(name)).toBe(false)
+    }
 
     // Frame duplication and slide layouts reach both agents through the one registry.
     const schemaOf = (tools: { name: string; inputSchema?: unknown }[], name: string) => JSON.stringify(tools.find((t) => t.name === name)?.inputSchema)
@@ -519,7 +543,7 @@ describe('brand kit and styled create_carousel tools', () => {
   })
 
   it("puts the kit in the chat's context", () => {
-    const base = { turns: [], slides: [], view: { canvas: { width: 1080, height: 1350 }, slides: [] }, photos: [] } as unknown as Parameters<typeof askContext>[0]
+    const base = { turns: [], slides: [], view: { canvas: { width: 1080, height: 1350 }, slides: [] }, photos: [], askedAt: new Date(0) } as unknown as Parameters<typeof askContext>[0]
     expect(askContext({ ...base, brandKit: { colors: ['#548cff'], fonts: ['TikTok Sans'] } })).toContain('Brand kit: colors #548cff; fonts TikTok Sans.')
     expect(askContext({ ...base, brandKit: { colors: [], fonts: [] } })).not.toContain('Brand kit')
   })
