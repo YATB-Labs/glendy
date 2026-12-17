@@ -21,7 +21,7 @@ const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, regist
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
 const { CAROUSEL_TOOL_META, executeMcpTool, LIFECYCLE_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
-const { CHAT_TOOLS } = await import('#/server/carousel/ask-agent')
+const { CHAT_TOOLS, FILLED } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS } = await import('#/server/carousel/tools')
 const { createStyle } = await import('#/server/styles/styles')
 
@@ -206,10 +206,18 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
       expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
     }
 
-    // The chat asks for what MCP asks for, less the fields it fills: a field with a default is optional to both.
-    const required = (tools: { name: string; inputSchema?: unknown }[], name: string) => ((tools.find((t) => t.name === name)?.inputSchema as { required?: string[] }).required ?? []).filter((key) => !['carouselId', 'batchId', 'brandId'].includes(key)).sort()
-    for (const name of registryNames) expect([name, required(CHAT_TOOLS, name)]).toEqual([name, required(listMcpTools(), name)])
-    expect(required(CHAT_TOOLS, 'create_frame')).not.toContain('layers')
+    // Every shared tool reads the same to both agents: its description, and MCP's schema less the fields the chat fills.
+    const less = (schema: { properties?: Record<string, unknown>; required?: string[] }) => ({
+      ...schema,
+      properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => !FILLED.has(key))),
+      required: (schema.required ?? []).filter((key) => !FILLED.has(key)),
+    })
+    for (const name of registryNames) {
+      const mcp = listMcpTools().find((t) => t.name === name)
+      const chat = CHAT_TOOLS.find((t) => t.name === name)
+      expect({ name, description: chat?.description, inputSchema: chat?.inputSchema }).toEqual({ name, description: mcp?.description, inputSchema: less(mcp?.inputSchema ?? {}) })
+    }
+    expect((CHAT_TOOLS.find((t) => t.name === 'create_frame')?.inputSchema as { required: string[] }).required).not.toContain('layers')
 
     // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
     const { actor } = await issueGrant('u1')

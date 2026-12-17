@@ -6,9 +6,9 @@ import type { ModelMessage, Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import type { DraftRequest } from './ai'
 import type { StoredMessage } from './conversations'
-import { ASK_QUESTIONS_TOOL, jsonSchema, storedParts, TOOLS as DRAFT_TOOLS } from './draft-agent'
+import { ASK_QUESTIONS_TOOL, storedParts, TOOLS as DRAFT_TOOLS } from './draft-agent'
 import { conversationSoFar, takeBrief, type Turns } from './take-agent'
-import { TOOLS } from './tools'
+import { TOOLS, toolInputSchema } from './tools'
 
 /** An ask's conversation, one per ask, so a retried step finds it. */
 export const askConversationId = (askId: string) => `ask-${askId}`
@@ -24,15 +24,14 @@ export const MakeVersionsInput = z.object({
 })
 
 /** Fields the chat does not ask for: it fills in the carousel it is about and a batch id per call (so a retried step applies once), and a kit is always its carousel's brand's. */
-const FILLED = new Set(['carouselId', 'batchId', 'brandId'])
-const shown = (input: z.ZodObject) => z.object(Object.fromEntries(Object.entries(input.shape).filter(([key]) => !FILLED.has(key))))
+export const FILLED = new Set(['carouselId', 'batchId', 'brandId'])
 
 /** The draft's style tools, as the draft lists them. */
 export const STYLE_TOOLS = DRAFT_TOOLS.filter((t) => t.name === 'list_styles' || t.name === 'get_style')
 
-/** Every shared board tool from ./tools.ts, plus the style tools and ask_questions. None has `execute`: the Workflow runs them. */
+/** Every shared board tool from ./tools.ts, with the schema MCP lists less FILLED, plus the style tools and ask_questions. None has `execute`: the Workflow runs them. */
 export const CHAT_TOOLS: Tool[] = [
-  ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchema(shown(t.input), 'input') })),
+  ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: toolInputSchema(t.input, FILLED) })),
   ...STYLE_TOOLS,
   ASK_QUESTIONS_TOOL,
 ]
