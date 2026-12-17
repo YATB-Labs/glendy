@@ -62,7 +62,8 @@ try {
   const createArgs = { carouselId, batchId: crypto.randomUUID(), frames: [{ layout: 'hook' }, { layout: 'quote', layers: [extra], background: '#112233', x: 3, y: 3 }] }
   const made = (await call('create_frame', createArgs)) as { frameIds: string[]; revision: number }
   expect(made.frameIds.length === 2, 'create_frame makes two frames in one call')
-  expect(JSON.stringify(await call('create_frame', createArgs)) === JSON.stringify(made), 'create_frame retry of the same batchId returns the same frameIds and revision')
+  const retried = (await call('create_frame', createArgs)) as typeof made
+  expect(retried.revision === made.revision && retried.frameIds.join() === made.frameIds.join(), 'create_frame retry of the same batchId returns the same frameIds and revision')
   const hook = { frameId: made.frameIds[0] }
   let v = await view()
   expect(v.frames.length === 2 && (v.frames.find((f) => f.id === hook.frameId)?.layers.length ?? 0) > 0, 'create_frame layout hook gives starting text layers')
