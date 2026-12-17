@@ -38,7 +38,11 @@ const ownedTakes = (actor: Actor, takeIds: string[]) =>
     .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(and(inArray(slideTake.id, takeIds), eq(brand.ownerUserId, actor.userId)))
 
-export const useTakeInput = z.object({ takeIds: z.array(z.string().min(1)).min(1).max(50), batchId: z.uuid() })
+export const useTakeInput = z.object({
+  takeIds: z.array(z.string().min(1)).min(1).max(50),
+  batchId: z.uuid(),
+  baseRevision: z.number().int().min(0).optional(),
+})
 
 /**
  * Puts ready takes of one carousel in it, each in place of its slide, as one revision by the actor that undoCarousel
@@ -52,6 +56,6 @@ export async function useTake(actor: Actor, input: z.infer<typeof useTakeInput>)
   const notReady = takes.filter((t) => t.status !== 'ready' || !t.slide).map((t) => t.id)
   if (notReady.length) return { ok: false, error: 'take_not_ready', takeIds: notReady } as const
   const ops = takes.map((t) => ({ op: 'slide.replace' as const, slideId: t.slideId, slide: t.slide as Slide }))
-  const result = await applyCarouselOps(actor, { carouselId: takes[0].carouselId, batchId: input.batchId, ops })
+  const result = await applyCarouselOps(actor, { carouselId: takes[0].carouselId, batchId: input.batchId, baseRevision: input.baseRevision, ops })
   return result.ok ? ({ ok: true, revision: result.revision, doc: result.doc } as const) : result
 }

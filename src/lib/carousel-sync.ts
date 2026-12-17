@@ -7,15 +7,36 @@ import { applyAll, type CarouselDoc, type InvalidOpReason, type Op } from './car
 
 type Edited = { ok: true; revision: number; doc: CarouselDoc }
 type Failed<E extends string> = { ok: false; error: E }
+type Stale = { ok: false; error: 'stale_revision'; revision: number; doc: CarouselDoc }
 
 export type Transport = {
-  edit: (batch: { batchId: string; baseRevision: number; ops: Op[] }) => Promise<Edited | Failed<'not_found' | 'not_draft'> | (Failed<'invalid_op'> & { reason: InvalidOpReason })>
-  undo: () => Promise<Edited | Failed<'not_found' | 'not_draft' | 'nothing_to_undo' | 'conflict'>>
-  redo: () => Promise<Edited | Failed<'not_found' | 'not_draft' | 'nothing_to_redo' | 'conflict'>>
+  edit: (batch: {
+    batchId: string
+    baseRevision: number
+    ownRevisions?: number[]
+    ops: Op[]
+  }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft'> | (Failed<'invalid_op'> & { reason: InvalidOpReason })>
+  undo: (input?: { baseRevision?: number }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft' | 'nothing_to_undo' | 'conflict'>>
+  redo: (input?: { baseRevision?: number }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft' | 'nothing_to_redo' | 'conflict'>>
 }
 
 /** Why the last job didn't land, for the editor to map to copy. `unreachable`: an undo or redo that hit a network error. */
-export type SyncProblem = InvalidOpReason | 'not_found' | 'not_draft' | 'nothing_to_undo' | 'nothing_to_redo' | 'conflict' | 'unreachable'
+export type SyncProblem =
+  | InvalidOpReason
+  | 'not_found'
+  | 'not_draft'
+  | 'nothing_to_undo'
+  | 'nothing_to_redo'
+  | 'conflict'
+  | 'stale_revision'
+  | 'unreachable'
+
+export type SyncConflict = {
+  id: number
+  kind: 'ops' | 'undo' | 'redo'
+  /** Present for `ops` conflicts so the creator can explicitly re-apply their edit on top of the latest revision. */
+  ops?: Op[]
+}
 
 export type SyncState = {
   doc: CarouselDoc
@@ -26,13 +47,16 @@ export type SyncState = {
   busy: boolean
   /** `id` changes each time, so the same problem twice shows twice. */
   problem: { code: SyncProblem; id: number } | null
+  /** The most recent stale-revision rejection, if still unresolved. */
+  conflict: SyncConflict | null
 }
 
 type Job =
-  | { kind: 'ops'; batchId: string; ops: Op[] }
-  | { kind: 'undo' | 'redo'; done: (ok: boolean) => void }
+  | { kind: 'ops'; batchId: string; baseRevision: number; ops: Op[] }
+  | { kind: 'undo' | 'redo'; baseRevision: number; done: (ok: boolean) => void }
 
 export const STALLED_MS = 10_000
+const MAX_OWN_BATCHES = 100
 const retryDelay = (failures: number) => Math.min(5000, 500 * 2 ** failures)
 
 export function createCarouselSync(initial: { doc: CarouselDoc; revision: number }, transport: Transport, newBatchId = () => crypto.randomUUID()) {
@@ -40,9 +64,27 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
   let jobs: Job[] = []
   let stalled = false
   let problem: SyncState['problem'] = null
+  let conflict: SyncConflict | null = null
   let problems = 0
   let running = false
+  const ownRevisions = new Set<number>()
+  const ownBatches = new Set<string>()
   const listeners = new Set<() => void>()
+
+  const rememberBatch = (batchId: string) => {
+    ownBatches.add(batchId)
+    if (ownBatches.size > MAX_OWN_BATCHES) {
+      const oldest = ownBatches.values().next().value
+      if (oldest !== undefined) ownBatches.delete(oldest)
+    }
+  }
+
+  const pruneOwnRevisions = () => {
+    const minBase = jobs.reduce((min, j) => Math.min(min, j.baseRevision), server.revision)
+    for (const rev of ownRevisions) {
+      if (rev <= minBase) ownRevisions.delete(rev)
+    }
+  }
 
   const shown = (doc: CarouselDoc, job: Job) => {
     if (job.kind !== 'ops') return doc
@@ -56,15 +98,27 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
     save: jobs.length === 0 ? 'saved' : stalled ? 'retrying' : 'saving',
     busy: jobs.some((j) => j.kind !== 'ops'),
     problem,
+    conflict,
   })
   let state = snapshot()
   const emit = () => {
     state = snapshot()
     for (const listener of listeners) listener()
   }
-  const fail = (code: SyncProblem) => (problem = { code, id: ++problems })
+  const fail = (code: SyncProblem) => {
+    const id = ++problems
+    problem = { code, id }
+    return id
+  }
+  const advanceQueuedBase = (from: number, to: number) => {
+    if (to !== from + 1) return
+    for (let i = 1; i < jobs.length; i++) {
+      if (jobs[i].baseRevision === from) jobs[i] = { ...jobs[i], baseRevision: to }
+    }
+  }
+
   // A document resynced while a job was in flight can be newer than that job's answer, which it already contains.
-  const take = (next: Edited) => {
+  const take = (next: { revision: number; doc: CarouselDoc }) => {
     if (next.revision >= server.revision) server = next
   }
 
@@ -87,13 +141,37 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
       }
       try {
         if (job.kind === 'ops') {
-          const result = await transport.edit({ batchId: job.batchId, baseRevision: server.revision, ops: job.ops })
-          if (result.ok) take(result)
-          else fail(result.error === 'invalid_op' ? result.reason : result.error)
+          const own = [...ownRevisions].filter((r) => r > job.baseRevision).slice(-50)
+          const result = await transport.edit({
+            batchId: job.batchId,
+            baseRevision: job.baseRevision,
+            ...(own.length ? { ownRevisions: own } : {}),
+            ops: job.ops,
+          })
+          if (result.ok) {
+            ownRevisions.add(result.revision)
+            take(result)
+            advanceQueuedBase(job.baseRevision, result.revision)
+          } else if (result.error === 'stale_revision') {
+            take(result)
+            const id = fail('stale_revision')
+            conflict = { id, kind: 'ops', ops: job.ops }
+          } else {
+            fail(result.error === 'invalid_op' ? result.reason : result.error)
+          }
         } else {
-          const result = await transport[job.kind]()
-          if (result.ok) take(result)
-          else fail(result.error)
+          const result = await transport[job.kind]({ baseRevision: job.baseRevision })
+          if (result.ok) {
+            ownRevisions.add(result.revision)
+            take(result)
+            advanceQueuedBase(job.baseRevision, result.revision)
+          } else if (result.error === 'stale_revision') {
+            take(result)
+            const id = fail('stale_revision')
+            conflict = { id, kind: job.kind }
+          } else {
+            fail(result.error)
+          }
           job.done(result.ok)
         }
       } catch {
@@ -110,6 +188,7 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
       failures = 0
       stalled = false
       jobs = jobs.slice(1)
+      pruneOwnRevisions()
       emit()
     }
     running = false
@@ -128,25 +207,40 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
     },
     getState: () => state,
     /** Applies `ops` at once and queues them as one batch: one gesture, one undo step. False when they don't apply. */
-    dispatch(ops: Op[]) {
+    dispatch(ops: Op[], options?: { baseRevision?: number }) {
       const applied = applyAll(state.doc, ops)
       if ('error' in applied) {
         fail(applied.error)
         emit()
         return false
       }
-      enqueue({ kind: 'ops', batchId: newBatchId(), ops })
+      const batchId = newBatchId()
+      rememberBatch(batchId)
+      const baseRevision = options?.baseRevision ?? server.revision
+      conflict = null
+      enqueue({ kind: 'ops', batchId, baseRevision, ops })
       return true
     },
-    undo: () => new Promise<boolean>((done) => enqueue({ kind: 'undo', done })),
-    redo: () => new Promise<boolean>((done) => enqueue({ kind: 'redo', done })),
+    undo: (options?: { baseRevision?: number }) =>
+      new Promise<boolean>((done) => enqueue({ kind: 'undo', baseRevision: options?.baseRevision ?? server.revision, done })),
+    redo: (options?: { baseRevision?: number }) =>
+      new Promise<boolean>((done) => enqueue({ kind: 'redo', baseRevision: options?.baseRevision ?? server.revision, done })),
     /**
-     * Takes a document the server changed on its own, such as the photo Remove captions put in a layer, and shows
-     * it with the queued batches replayed on top. An older revision than the one held is ignored.
+     * Takes a document the server changed on its own (MCP edit, built-in agent, Remove captions, another tab) and shows
+     * it with any queued batches replayed on top. An older revision than the one held is ignored.
      */
     resync(latest: { doc: CarouselDoc; revision: number }) {
       if (latest.revision <= server.revision) return
       server = latest
+      pruneOwnRevisions()
+      emit()
+    },
+    /** True when `batchId` was dispatched by this editor tab, so its live echo can be ignored. */
+    isOwnBatch: (batchId: string) => ownBatches.has(batchId),
+    /** Clears the displayed stale-revision conflict after the creator dismisses or resolves it. */
+    clearConflict() {
+      if (!conflict) return
+      conflict = null
       emit()
     },
     /** Resolves once every queued job has been answered. */

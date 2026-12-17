@@ -528,3 +528,67 @@ describe('schemas', () => {
     expect(apply(doc, { op: 'layer.update', slideId: 'sl_slide0001', layerId: 'ly_text0001', patch: { brightness: 0.2 } })).toEqual({ error: 'invalid_value' })
   })
 })
+
+describe('opsConflict', () => {
+  it('allows disjoint edits on different slides, different layers, or different fields of one layer', async () => {
+    const { opsConflict } = await import('./carousel-doc')
+    expect(
+      opsConflict(
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { text: 'Mine' } }],
+        [{ op: 'layer.update', slideId: 'sl_2', layerId: 'ly_2', patch: { text: 'Theirs' } }],
+      ),
+    ).toBe(false)
+    expect(
+      opsConflict(
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { text: 'Mine' } }],
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_2', patch: { text: 'Theirs' } }],
+      ),
+    ).toBe(false)
+    expect(
+      opsConflict(
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { color: '#ff0000' } }],
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { text: 'MCP copy' } }],
+      ),
+    ).toBe(false)
+    expect(
+      opsConflict(
+        [{ op: 'doc.setTitle', title: 'New' }],
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { text: 'MCP copy' } }],
+      ),
+    ).toBe(false)
+  })
+
+  it('flags overlapping layer fields, slide replacements, title/aspect races, and sequence ops', async () => {
+    const { opsConflict } = await import('./carousel-doc')
+    expect(
+      opsConflict(
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { text: 'Stale' } }],
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { text: 'MCP' } }],
+      ),
+    ).toBe(true)
+    expect(
+      opsConflict(
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { text: 'Stale' } }],
+        [{ op: 'slide.replace', slideId: 'sl_1', slide: { id: 'sl_1', layers: [] } }],
+      ),
+    ).toBe(true)
+    expect(
+      opsConflict(
+        [{ op: 'doc.setTitle', title: 'Stale title' }],
+        [{ op: 'doc.setTitle', title: 'MCP title' }],
+      ),
+    ).toBe(true)
+    expect(
+      opsConflict(
+        [{ op: 'slide.move', slideId: 'sl_1', toIndex: 1 }],
+        [{ op: 'slide.move', slideId: 'sl_2', toIndex: 0 }],
+      ),
+    ).toBe(true)
+    expect(
+      opsConflict(
+        [{ op: 'layer.update', slideId: 'sl_1', layerId: 'ly_1', patch: { x: 0.2 } }],
+        [{ op: 'doc.setAspect', aspect: '9:16' }],
+      ),
+    ).toBe(true)
+  })
+})
