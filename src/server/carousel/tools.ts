@@ -15,8 +15,8 @@ import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
-import { applyCarouselOps, duplicateCarousel, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
-import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
+import { applyCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, listCarouselRevisions, listCarouselRevisionsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { sourceVideo } from './photos'
 import { textOf } from './take-agent'
@@ -428,6 +428,14 @@ export const TOOLS: CarouselTool[] = [
     (actor, input) => removeCaptions(actor, input),
   ),
   tool('get_photo_edit', 'Reads a photo edit started by remove_captions.', z.object({ editId: z.string().min(1) }), (actor, input) => getPhotoEdit(actor, input)),
+  tool('list_carousel_photos', "Lists the carousel's photos: frames of its video, edits of them, and photos imported from Uploads. Each photoId goes in a photo layer.", listCarouselPhotosInput, (actor, input) => listCarouselPhotos(actor, input)),
+  tool('cut_frame', "Cuts (or reuses) a still frame at `timeMs` from the carousel's source video and returns its photoId.", cutFrameInput, (actor, input) => cutFrame(actor, input)),
+  tool(
+    'list_carousel_revisions',
+    'Lists recent revisions on a carousel newest first, including actorVia ("web", "system", "mcp") and revision numbers for undo_carousel.',
+    listCarouselRevisionsInput,
+    (actor, input) => listCarouselRevisions(actor, input),
+  ),
 ]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */

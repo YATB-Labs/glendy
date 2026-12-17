@@ -383,6 +383,14 @@ describe('askGlendy', () => {
     expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Faded the headline.' }])
   })
 
+  it("reads the carousel's photos and revisions like an MCP client", async () => {
+    fake.chat = [say(null, ['list_carousel_photos', {}], ['list_carousel_revisions', {}]), say('Here is what the carousel holds.')]
+    await askAll('What photos and changes does this carousel have?')
+    await drain()
+    expect(sent(1)).toContain('{\\"ok\\":true,\\"photos\\":')
+    expect(sent(1)).toContain('{\\"ok\\":true,\\"revisions\\":')
+  })
+
   const which = { intro: 'Two slides have numbers.', questions: [{ header: 'Slide', prompt: 'Which slide?', kind: 'single', options: ['Slide 1', 'Slide 2'] }, { header: 'Size', prompt: 'How big?', kind: 'text', options: [] }] }
 
   it('asks the creator which slide, stops polling while it waits, and goes on from the answer', async () => {

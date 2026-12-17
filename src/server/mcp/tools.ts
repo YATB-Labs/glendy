@@ -9,15 +9,11 @@ import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
   createScratchCarousel,
-  cutFrame,
-  cutFrameInput,
   deleteCarousel,
   deleteCarouselInput,
   generateCarousel,
   getCarousel,
   getCarouselInput,
-  listCarouselRevisions,
-  listCarouselRevisionsInput,
   listCarousels,
   listCarouselsInput,
 } from '#/server/carousel/carousels'
@@ -32,7 +28,6 @@ import {
   listConvertiblePostsInput,
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
-import { listCarouselPhotos, listCarouselPhotosInput } from '#/server/carousel/library-photos'
 import { getCarouselPhotoImage, getCarouselPhotoInput } from '#/server/carousel/photos'
 import { previewFrame, previewFrameInput } from '#/server/carousel/preview'
 import { TOOLS as CAROUSEL_TOOLS, type CarouselTool } from '#/server/carousel/tools'
@@ -86,6 +81,9 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   get_brand_kit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   update_brand_kit: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   get_photo_edit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  list_carousel_photos: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  cut_frame: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  list_carousel_revisions: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
 }
 
 function absoluteUrl(path: string): string {
@@ -164,13 +162,6 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
     deleteCarouselInput,
     { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false } },
     (actor, input) => deleteCarousel(actor, input),
-  ),
-  makeTool(
-    'list_carousel_revisions',
-    'Lists recent revisions on a carousel newest first, including actorVia ("web", "system", "mcp") and revision numbers for undo_carousel.',
-    listCarouselRevisionsInput,
-    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-    (actor, input) => listCarouselRevisions(actor, input),
   ),
   makeTool(
     'list_styles',
@@ -260,13 +251,6 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
     (actor, input) => generateCarousel(actor, input),
   ),
   makeTool(
-    'list_carousel_photos',
-    'Lists photos already attached to a carousel conversion (video frames, edits, and imported uploads).',
-    listCarouselPhotosInput,
-    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-    (actor, input) => listCarouselPhotos(actor, input),
-  ),
-  makeTool(
     'get_carousel_photo',
     'Fetches a carousel or conversion photo (video frame, edit, or imported upload) by photoId and returns the resized image.',
     getCarouselPhotoInput,
@@ -276,13 +260,6 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
       if (!result.ok) return result
       return withContent({ ok: true, photo: result.photo }, [imageContent(result.image)])
     },
-  ),
-  makeTool(
-    'cut_frame',
-    "Cuts (or reuses) a still frame at `timeMs` from the carousel's source video and returns its photoId.",
-    cutFrameInput,
-    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-    (actor, input) => cutFrame(actor, input),
   ),
   makeTool(
     'upload_media',
