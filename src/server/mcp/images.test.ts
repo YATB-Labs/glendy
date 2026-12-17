@@ -127,9 +127,10 @@ describe('MCP image content helpers & tool catalog', () => {
     expect(rich.content).toEqual([block])
   })
 
-  it('registers get_upload, get_carousel_photo, get_style, and get_style_image with readOnlyHint', () => {
+  it('registers get_photo and get_style with readOnlyHint, and not the tools they replaced', () => {
     const tools = listMcpTools()
-    for (const name of ['get_upload', 'get_carousel_photo', 'get_style', 'get_style_image']) {
+    for (const gone of ['get_upload', 'get_carousel_photo', 'get_style_image']) expect(tools.some((t) => t.name === gone)).toBe(false)
+    for (const name of ['get_photo', 'get_style']) {
       const tool = tools.find((t) => t.name === name)
       expect(tool, `${name} should be listed`).toBeDefined()
       expect(tool?.annotations.readOnlyHint).toBe(true)
@@ -138,7 +139,7 @@ describe('MCP image content helpers & tool catalog', () => {
   })
 })
 
-describe('MCP get_upload', () => {
+describe('MCP get_photo of an upload', () => {
   beforeEach(() => {
     sqlite.exec(`
       INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, name, content_type, size_bytes, r2_key, thumbnail_r2_key, width, height)
@@ -156,12 +157,12 @@ describe('MCP get_upload', () => {
 
   it('returns metadata JSON plus a resized MCP image block using thumbnail when available', async () => {
     const u1 = await issueGrant('u1')
-    const res = await callTool(u1, 'get_upload', { uploadId: 'as_thumb' })
+    const res = await callTool(u1, 'get_photo', { photoId: 'as_thumb' })
 
     expect(res.isError).toBe(false)
     expect(res.structuredContent).toEqual({
       ok: true,
-      upload: {
+      photo: {
         id: 'as_thumb',
         brandId: 'b1',
         kind: 'photo',
@@ -191,7 +192,7 @@ describe('MCP get_upload', () => {
 
   it('falls back to original R2 key when thumbnail is not stored yet', async () => {
     const u1 = await issueGrant('u1')
-    const res = await callTool(u1, 'get_upload', { uploadId: 'as_orig', brandId: 'b1' })
+    const res = await callTool(u1, 'get_photo', { photoId: 'as_orig' })
     expect(res.isError).toBe(false)
     expect(res.content[1]).toEqual({
       type: 'image',
@@ -200,27 +201,18 @@ describe('MCP get_upload', () => {
     })
   })
 
-  it('enforces per-user, per-brand, and ready-status authorization with zero R2 reads on rejection', async () => {
+  it('enforces per-user and ready-status authorization with zero R2 reads on rejection', async () => {
     const u1 = await issueGrant('u1')
     const u2 = await issueGrant('u2')
 
-    // Other user cannot read u1's upload (without or with brandId).
-    const crossUser = await callTool(u2, 'get_upload', { uploadId: 'as_thumb' })
+    // Other user cannot read u1's upload.
+    const crossUser = await callTool(u2, 'get_photo', { photoId: 'as_thumb' })
     expect(crossUser.isError).toBe(true)
     expect(crossUser.structuredContent).toEqual({ ok: false, error: 'not_found' })
     expect(crossUser.content).toHaveLength(1)
 
-    const crossUserWithBrand = await callTool(u2, 'get_upload', { uploadId: 'as_thumb', brandId: 'b1' })
-    expect(crossUserWithBrand.isError).toBe(true)
-    expect(crossUserWithBrand.structuredContent).toEqual({ ok: false, error: 'not_found' })
-
-    // Same user passing wrong brandId cannot read b1's upload.
-    const wrongBrand = await callTool(u1, 'get_upload', { uploadId: 'as_thumb', brandId: 'b1b' })
-    expect(wrongBrand.isError).toBe(true)
-    expect(wrongBrand.structuredContent).toEqual({ ok: false, error: 'not_found' })
-
     // Non-ready upload is rejected.
-    const pending = await callTool(u1, 'get_upload', { uploadId: 'as_pending' })
+    const pending = await callTool(u1, 'get_photo', { photoId: 'as_pending' })
     expect(pending.isError).toBe(true)
     expect(pending.structuredContent).toEqual({ ok: false, error: 'not_found' })
 
@@ -228,7 +220,7 @@ describe('MCP get_upload', () => {
   })
 })
 
-describe('MCP get_carousel_photo', () => {
+describe('MCP get_photo of a carousel photo', () => {
   beforeEach(() => {
     sqlite.exec(`
       INSERT INTO post (id, platform, platform_post_id, permalink, media_type, process_status) VALUES
@@ -250,14 +242,14 @@ describe('MCP get_carousel_photo', () => {
     bucket.set('brands/b1/conversions/cv_1/photos/ph_lib.jpg', { bytes: bytesOf('imported-png-bytes'), contentType: 'image/png' })
   })
 
-  it('fetches video frames and imported upload copies by carouselId or conversionId', async () => {
+  it('fetches video frames and imported upload copies by their id alone', async () => {
     const u1 = await issueGrant('u1')
 
-    const frame = await callTool(u1, 'get_carousel_photo', { carouselId: 'cr_1', photoId: 'ph_frame' })
+    const frame = await callTool(u1, 'get_photo', { photoId: 'ph_frame' })
     expect(frame.isError).toBe(false)
     expect(frame.structuredContent).toEqual({
       ok: true,
-      photo: { photoId: 'ph_frame', conversionId: 'cv_1', carouselId: 'cr_1', timeMs: 2400, name: null, width: 1080, height: 1920 },
+      photo: { photoId: 'ph_frame', conversionId: 'cv_1', timeMs: 2400, name: null, width: 1080, height: 1920 },
     })
     expect(frame.content[1]).toEqual({
       type: 'image',
@@ -265,11 +257,11 @@ describe('MCP get_carousel_photo', () => {
       data: Buffer.from(transformedOf('frame-2400')).toString('base64'),
     })
 
-    const imported = await callTool(u1, 'get_carousel_photo', { conversionId: 'cv_1', photoId: 'ph_lib' })
+    const imported = await callTool(u1, 'get_photo', { photoId: 'ph_lib' })
     expect(imported.isError).toBe(false)
     expect(imported.structuredContent).toEqual({
       ok: true,
-      photo: { photoId: 'ph_lib', conversionId: 'cv_1', carouselId: null, timeMs: null, name: 'Coffee Mug', width: 800, height: 800 },
+      photo: { photoId: 'ph_lib', conversionId: 'cv_1', timeMs: null, name: 'Coffee Mug', width: 800, height: 800 },
     })
     expect(imported.content[1]).toEqual({
       type: 'image',
@@ -278,35 +270,20 @@ describe('MCP get_carousel_photo', () => {
     })
   })
 
-  it('rejects missing scope, mismatched carousel/conversion, and cross-user access with zero R2 reads', async () => {
+  it('rejects an unknown id and cross-user access with zero R2 reads', async () => {
     const u1 = await issueGrant('u1')
     const u2 = await issueGrant('u2')
 
-    const missingScope = await callTool(u1, 'get_carousel_photo', { photoId: 'ph_frame' })
-    expect(missingScope.isError).toBe(true)
-    expect(missingScope.structuredContent.error).toBe('invalid_input')
-
-    const mismatch = await callTool(u1, 'get_carousel_photo', { carouselId: 'cr_1', conversionId: 'cv_2', photoId: 'ph_frame' })
-    expect(mismatch.isError).toBe(true)
-    expect(mismatch.structuredContent).toEqual({ ok: false, error: 'not_found' })
-
-    const crossUserCarousel = await callTool(u2, 'get_carousel_photo', { carouselId: 'cr_1', photoId: 'ph_frame' })
-    expect(crossUserCarousel.isError).toBe(true)
-    expect(crossUserCarousel.structuredContent).toEqual({ ok: false, error: 'not_found' })
-
-    const crossPaired = await callTool(u2, 'get_carousel_photo', { carouselId: 'cr_2', photoId: 'ph_frame' })
-    expect(crossPaired.isError).toBe(true)
-    expect(crossPaired.structuredContent).toEqual({ ok: false, error: 'not_found' })
-
-    const crossUserConv = await callTool(u2, 'get_carousel_photo', { conversionId: 'cv_1', photoId: 'ph_frame' })
-    expect(crossUserConv.isError).toBe(true)
-    expect(crossUserConv.structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await callTool(u1, 'get_photo', { photoId: 'ph_nope' })).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    const crossUser = await callTool(u2, 'get_photo', { photoId: 'ph_frame' })
+    expect(crossUser.isError).toBe(true)
+    expect(crossUser.structuredContent).toEqual({ ok: false, error: 'not_found' })
 
     expect(r2Reads).toEqual([])
   })
 })
 
-describe('MCP get_style & get_style_image', () => {
+describe('MCP get_style', () => {
   beforeEach(() => {
     sqlite.exec(`
       INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES
@@ -420,71 +397,9 @@ describe('MCP get_style & get_style_image', () => {
     })
   })
 
-  it('fetches individual style references via get_style_image for all three kinds', async () => {
-    const u1 = await issueGrant('u1')
-
-    const uploaded = await callTool(u1, 'get_style_image', { styleId: 'st_1', reference: { kind: 'image', imageId: 'si_up' } })
-    expect(uploaded.isError).toBe(false)
-    expect(uploaded.content[1]).toEqual({
-      type: 'image',
-      mimeType: 'image/jpeg',
-      data: Buffer.from(transformedOf('uploaded-style-ref')).toString('base64'),
-    })
-
-    const starter = await callTool(u1, 'get_style_image', { styleId: 'st_1', reference: { kind: 'image', imageId: 'si_starter' } })
-    expect(starter.isError).toBe(false)
-    expect(starter.content[1]).toEqual({
-      type: 'image',
-      mimeType: 'image/jpeg',
-      data: Buffer.from(transformedOf('starter-style-ref')).toString('base64'),
-    })
-
-    const inspo = await callTool(u1, 'get_style_image', { styleId: 'st_1', reference: { kind: 'inspiration', assetId: 'pa_slide' } })
-    expect(inspo.isError).toBe(false)
-    expect(inspo.content[1]).toEqual({
-      type: 'image',
-      mimeType: 'image/jpeg',
-      data: Buffer.from(transformedOf('inspo-slide-ref')).toString('base64'),
-    })
-
-    const made = await callTool(u1, 'get_style_image', { styleId: 'st_1', reference: { kind: 'made', exportId: 'ex_made', ordinal: 0 } })
-    expect(made.isError).toBe(false)
-    expect(made.content[1]).toEqual({
-      type: 'image',
-      mimeType: 'image/jpeg',
-      data: Buffer.from(transformedOf('made-slide-0')).toString('base64'),
-    })
-  })
-
-  it('rejects unselected made-carousel ordinals, video post_assets, and cross-user access with zero R2 reads', async () => {
-    const u1 = await issueGrant('u1')
+  it('refuses another user with zero R2 reads', async () => {
     const u2 = await issueGrant('u2')
-
-    // Ordinal 1 is not in slide_ordinals '[0]'.
-    const unselected = await callTool(u1, 'get_style_image', { styleId: 'st_1', reference: { kind: 'made', exportId: 'ex_made', ordinal: 1 } })
-    expect(unselected.isError).toBe(true)
-    expect(unselected.structuredContent).toEqual({ ok: false, error: 'not_found' })
-
-    // Video asset in post_asset cannot be fetched as inspiration slide.
-    const video = await callTool(u1, 'get_style_image', { styleId: 'st_1', reference: { kind: 'inspiration', assetId: 'pa_video' } })
-    expect(video.isError).toBe(true)
-    expect(video.structuredContent).toEqual({ ok: false, error: 'not_found' })
-
-    // Cross-user isolation across get_style and all 3 get_style_image kinds.
     expect((await callTool(u2, 'get_style', { styleId: 'st_1' })).structuredContent).toEqual({ ok: false, error: 'not_found' })
-    expect((await callTool(u2, 'get_style_image', { styleId: 'st_1', reference: { kind: 'image', imageId: 'si_up' } })).structuredContent).toEqual({
-      ok: false,
-      error: 'not_found',
-    })
-    expect((await callTool(u2, 'get_style_image', { styleId: 'st_1', reference: { kind: 'inspiration', assetId: 'pa_slide' } })).structuredContent).toEqual({
-      ok: false,
-      error: 'not_found',
-    })
-    expect((await callTool(u2, 'get_style_image', { styleId: 'st_1', reference: { kind: 'made', exportId: 'ex_made', ordinal: 0 } })).structuredContent).toEqual({
-      ok: false,
-      error: 'not_found',
-    })
-
     expect(r2Reads).toEqual([])
   })
 })

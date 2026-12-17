@@ -48,8 +48,7 @@ try {
   const carouselId = ((await call('create_carousel', { brandId: 'cp_b1', title: 'Sourdough crust' })) as { carousel: { id: string } }).carousel.id
   const one = (await call('create_frame', { carouselId, layers: [text('3 mistakes killing your sourdough crust')] })) as { frameId: string }
   const two = (await call('create_frame', { carouselId, layers: [text('Steam the oven for the first 20 minutes')] })) as { frameId: string }
-  await call('set_carousel_slide', { carouselId, action: 'link', frameId: one.frameId, toIndex: 0, swap: true })
-  await call('set_carousel_slide', { carouselId, action: 'link', frameId: two.frameId, toIndex: 1, swap: false })
+  await call('update_carousel', { carouselId, ops: [{ op: 'slide.link', slideId: one.frameId, toIndex: 0, swap: true }, { op: 'slide.link', slideId: two.frameId, toIndex: 1, swap: false }] })
 
   const batchId = crypto.randomUUID()
   const args = { carouselId, batchId, slides: [2], platform: 'instagram', maxLength: 600 }

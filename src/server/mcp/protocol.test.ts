@@ -127,7 +127,7 @@ describe('MCP tools & JSON Schema generation', () => {
   })
 })
 
-describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
+describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
   it('uploads into the brand of the carousel named, not the first brand, and refuses both ids or another creator', async () => {
     sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'u1', 'Second Studio')`)
     const { actor } = await issueGrant('u1')
@@ -145,7 +145,7 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(await call('upload_media', { carouselId, dataBase64: png }, otherActor)).toEqual({ ok: false, error: 'not_found' })
   })
 
-  it('uploads an image via MCP, finds it with find_uploads, uses it in create_frame, and enforces brand isolation', async () => {
+  it('uploads an image via MCP, finds it with list_uploads, uses it in create_frame, and enforces brand isolation', async () => {
     const { actor } = await issueGrant('u1')
     const { actor: otherActor } = await issueGrant('u2')
     const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -177,33 +177,33 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(forbiddenUpload.isError).toBe(true)
     expect(forbiddenUpload.structuredContent).toEqual({ ok: false, error: 'not_found' })
 
-    // Create a scratch carousel, find the upload via find_uploads, and attach it with create_frame.
+    // Create a scratch carousel, find the upload via list_uploads, and attach it with create_frame.
     const created = await call('create_carousel', { title: 'Upload Deck', aspect: '4:5' })
     expect(created.isError).toBe(false)
     const carouselId = (created.structuredContent.carousel as { id: string }).id
 
-    const found = await call('find_uploads', { carouselId, query: null })
+    const found = await call('list_uploads', { carouselId, query: null })
     expect(found.isError).toBe(false)
     expect(found.structuredContent.uploads).toContainEqual({ uploadId, name: 'Hero shot', width: 1, height: 1, carouselCount: 0, createdAt: expect.any(String) })
 
     // A portion with limit, then the rest from nextCursor.
     const second = (await call('upload_media', { dataBase64: pngBase64, fileName: 'b.png', name: 'Second shot' })).structuredContent.uploadId as string
-    const first = await call('find_uploads', { carouselId, query: null, limit: 1 })
+    const first = await call('list_uploads', { carouselId, query: null, limit: 1 })
     expect(first.structuredContent).toMatchObject({ ok: true, uploads: [expect.anything()], nextCursor: expect.any(String) })
-    const rest = await call('find_uploads', { carouselId, query: null, cursor: first.structuredContent.nextCursor })
+    const rest = await call('list_uploads', { carouselId, query: null, cursor: first.structuredContent.nextCursor })
     expect(rest.structuredContent).toMatchObject({ ok: true, uploads: [expect.anything()], nextCursor: null })
     const paged = [first, rest].flatMap((r) => (r.structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId))
     expect(paged.sort()).toEqual([uploadId, second].sort())
-    expect((await call('find_uploads', { carouselId, query: null, cursor: 'nope' })).structuredContent).toEqual({ ok: false, error: 'bad_cursor' })
+    expect((await call('list_uploads', { carouselId, query: null, cursor: 'nope' })).structuredContent).toEqual({ ok: false, error: 'bad_cursor' })
 
     // Headless: by brand with no carousel, oldest first is newest first reversed, and nothing is in a carousel yet.
-    const listed = async (args: Record<string, unknown>) => ((await call('find_uploads', { query: null, ...args })).structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId)
+    const listed = async (args: Record<string, unknown>) => ((await call('list_uploads', { query: null, ...args })).structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId)
     expect(await listed({ brandId: 'b1', sort: 'oldest' })).toEqual((await listed({ brandId: 'b1' })).reverse())
     expect(await listed({ brandId: 'b1', used: 'used' })).toEqual([])
     expect(await listed({ brandId: 'b1', used: 'unused' })).toHaveLength(2)
-    expect((await call('find_uploads', { carouselId, brandId: 'b1', query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
-    expect((await call('find_uploads', { query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
-    expect((await call('find_uploads', { brandId: 'b1', query: null }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await call('list_uploads', { carouselId, brandId: 'b1', query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
+    expect((await call('list_uploads', { query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
+    expect((await call('list_uploads', { brandId: 'b1', query: null }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
 
     const frame = await call('create_frame', {
       carouselId,
@@ -217,9 +217,9 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(frames[0]?.layers[0]?.type).toBe('photo')
     expect(frames[0]?.layers[0]?.photoId).toMatch(/^ph_/)
 
-    expect((await call('rename_upload', { uploadId: second, name: 'Renamed' }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
-    expect((await call('rename_upload', { uploadId: second, name: ' Renamed ' })).structuredContent).toEqual({ ok: true })
-    expect((await call('find_uploads', { brandId: 'b1', query: null })).structuredContent.uploads).toContainEqual(expect.objectContaining({ uploadId: second, name: 'Renamed' }))
+    expect((await call('update_upload', { uploadId: second, name: 'Renamed' }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await call('update_upload', { uploadId: second, name: ' Renamed ' })).structuredContent).toEqual({ ok: true })
+    expect((await call('list_uploads', { brandId: 'b1', query: null })).structuredContent.uploads).toContainEqual(expect.objectContaining({ uploadId: second, name: 'Renamed' }))
     expect((await call('delete_uploads', { uploadIds: [second, 'as_gone'] }, otherActor)).structuredContent).toEqual({ ok: true, deleted: [], missing: [second, 'as_gone'] })
     expect((await call('delete_uploads', { uploadIds: [second, 'as_gone'] })).structuredContent).toEqual({ ok: true, deleted: [second], missing: ['as_gone'] })
     expect(await listed({ brandId: 'b1' })).toEqual([uploadId])
@@ -244,11 +244,16 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
 
     // The image reads, uploads and captions are shared tools, so the chat and MCP clients both have them.
-    for (const name of ['preview_frame', 'get_upload', 'rename_upload', 'delete_uploads', 'get_carousel_photo', 'draft_caption', 'upload_media']) {
+    for (const name of ['get_frame', 'get_photo', 'get_transcript', 'update_upload', 'delete_uploads', 'draft_caption', 'upload_media']) {
       expect(mcpNames).toContain(name)
       expect(chatNames).toContain(name)
       expect(mcpOnlyNames.has(name)).toBe(false)
     }
+
+    // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
+    // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
+    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask'])
+    for (const name of new Set([...mcpNames, ...chatNames])) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // The signed upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
     for (const name of ['request_media_upload', 'finalize_media_upload']) {
@@ -260,8 +265,8 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     // Frame duplication and slide layouts reach both agents through the one registry.
     const schemaOf = (tools: { name: string; inputSchema?: unknown }[], name: string) => JSON.stringify(tools.find((t) => t.name === name)?.inputSchema)
     for (const tools of [listMcpTools(), CHAT_TOOLS]) {
-      expect(schemaOf(tools, 'set_carousel_slide')).toContain('"duplicate"')
-      expect(schemaOf(tools, 'set_carousel_slide')).toContain('"layout"')
+      expect(schemaOf(tools, 'update_carousel')).toContain('"frame.duplicate"')
+      expect(schemaOf(tools, 'update_carousel')).toContain('"slide.addLayout"')
       expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
     }
 
@@ -281,20 +286,20 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     // The paged tools take the one paging contract, limit and cursor, on both surfaces.
     const paging = toolInputSchema(PageArgs).properties
     for (const tools of [listMcpTools(), CHAT_TOOLS]) {
-      for (const name of ['get_style', 'find_uploads', 'list_posts']) {
+      for (const name of ['get_style', 'list_uploads', 'list_posts']) {
         const { properties } = tools.find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown> }
         expect({ name, limit: properties.limit, cursor: properties.cursor }).toEqual({ name, ...(paging as object) })
       }
     }
 
-    // find_uploads sorts, filters by use, and takes a brand or a carousel on MCP; the chat fills the carousel in.
+    // list_uploads sorts, filters by use, and takes a brand or a carousel on MCP; the chat fills the carousel in.
     for (const tools of [listMcpTools(), CHAT_TOOLS]) {
-      const { properties } = tools.find((t) => t.name === 'find_uploads')?.inputSchema as { properties: Record<string, unknown> }
+      const { properties } = tools.find((t) => t.name === 'list_uploads')?.inputSchema as { properties: Record<string, unknown> }
       expect(Object.keys(properties)).toEqual(expect.arrayContaining(['query', 'sort', 'used', 'limit', 'cursor']))
     }
-    const findUploadsMcp = listMcpTools().find((t) => t.name === 'find_uploads')?.inputSchema as { properties: Record<string, unknown> }
+    const findUploadsMcp = listMcpTools().find((t) => t.name === 'list_uploads')?.inputSchema as { properties: Record<string, unknown> }
     expect(Object.keys(findUploadsMcp.properties)).toEqual(expect.arrayContaining(['carouselId', 'brandId']))
-    const findUploadsChat = CHAT_TOOLS.find((t) => t.name === 'find_uploads')?.inputSchema as { properties: Record<string, unknown> }
+    const findUploadsChat = CHAT_TOOLS.find((t) => t.name === 'list_uploads')?.inputSchema as { properties: Record<string, unknown> }
     expect(Object.keys(findUploadsChat.properties)).not.toContain('brandId')
 
     // Creating a carousel from uploads is a lifecycle tool, MCP only.
@@ -380,7 +385,7 @@ describe('MCP protocol & board workflow', () => {
     const retryFrame = await call('create_frame', { carouselId, batchId, background: '#ffffff', layers: [] })
     expect(retryFrame.structuredContent.frameId).toBe(frameId)
 
-    const linked = await call('set_carousel_slide', { carouselId, action: 'link', frameId, toIndex: 0, swap: true })
+    const linked = await call('update_carousel', { carouselId, ops: [{ op: 'slide.link', slideId: frameId, toIndex: 0, swap: true }] })
     expect(linked.isError).toBe(false)
 
     // Preview returns MCP image content alongside JSON metadata, without leaking base64 into text or structuredContent.
@@ -388,7 +393,7 @@ describe('MCP protocol & board workflow', () => {
       jsonrpc: '2.0',
       id: 11,
       method: 'tools/call',
-      params: { name: 'preview_frame', arguments: { carouselId, frameId } },
+      params: { name: 'get_frame', arguments: { carouselId, frameId } },
     })
     expect(previewRes && 'result' in previewRes).toBe(true)
     const preview = (previewRes as {
@@ -422,11 +427,11 @@ describe('MCP protocol & board workflow', () => {
     expect(preview.content[0]?.text).not.toContain(preview.content[1]!.data!)
 
     // Preview by 1-based Final Carousel slide number also works, and cross-user preview is blocked.
-    const previewBySlide = await call('preview_frame', { carouselId, slide: 1 })
+    const previewBySlide = await call('get_frame', { carouselId, slide: 1 })
     expect(previewBySlide.isError).toBe(false)
     expect(previewBySlide.structuredContent.frameId).toBe(frameId)
 
-    const otherPreview = await call('preview_frame', { carouselId, frameId }, otherActor)
+    const otherPreview = await call('get_frame', { carouselId, frameId }, otherActor)
     expect(otherPreview.isError).toBe(true)
     expect(otherPreview.structuredContent).toEqual({ ok: false, error: 'not_found' })
 

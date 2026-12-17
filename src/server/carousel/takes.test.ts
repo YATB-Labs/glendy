@@ -405,7 +405,7 @@ describe('askGlendy', () => {
   })
 
   it('answers the model when a tool throws, and goes on', async () => {
-    fake.chat = [say(null, ['find_uploads', { query: 'logo' }]), say('Search is down, so I could not find a logo.')]
+    fake.chat = [say(null, ['list_uploads', { query: 'logo' }]), say('Search is down, so I could not find a logo.')]
     const asked = await askAll('Put the logo on every slide')
     await drain()
     expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"tool_failed\\"}')
@@ -487,7 +487,7 @@ describe('askGlendy', () => {
 
   describe('images', () => {
     it('shows the chat the frame it previewed on the next turn, and replays it from R2', async () => {
-      fake.chat = [say(null, ['preview_frame', { frameId: 'sl_slide0001' }]), say(null, ['preview_frame', { frameId: 'sl_nope0000' }]), say('Looks right.')]
+      fake.chat = [say(null, ['get_frame', { frameId: 'sl_slide0001' }]), say(null, ['get_frame', { frameId: 'sl_nope0000' }]), say('Looks right.')]
       await askAll('make a title frame, preview it and fix what looks off')
       await drain()
       const jpeg = Buffer.from([0xff, 0xd8, 9]).toString('base64')
@@ -518,7 +518,7 @@ describe('askGlendy', () => {
     const results = (n: number) => fake.chatRequests[n].messages.filter((m) => m.role === 'tool').map((m) => (m.content as { content: string }[]).map((p) => p.content).join('\n'))
 
     it("has the draft's list_styles and the shared get_style", () => {
-      expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['create_frame', 'update_frame', 'set_carousel_slide', 'list_styles', 'get_style', 'ask_questions']))
+      expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['create_frame', 'update_frame', 'update_carousel', 'list_styles', 'get_style', 'ask_questions']))
       expect(CHAT_TOOLS.find((t) => t.name === 'list_styles')).toBe(DRAFT_TOOLS.find((t) => t.name === 'list_styles'))
       expect(CHAT_TOOLS.find((t) => t.name === 'get_style')?.description).toBe(TOOLS.find((t) => t.name === 'get_style')?.description)
     })
