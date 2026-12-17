@@ -16,7 +16,7 @@ Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, weekly
 
 ## Sub-features
 
-- `src/server/mcp/tools.ts`: composes `MCP_TOOLS` from `LIFECYCLE_TOOLS` (brands, carousels, styles, uploads, conversions, generation, photos, previews, exports) and the shared board registry `TOOLS` from `src/server/carousel/tools.ts`. `CAROUSEL_TOOL_META` assigns cost (`free` vs `model`) and MCP annotations to every board tool.
+- `src/server/mcp/tools.ts`: composes `MCP_TOOLS` from `LIFECYCLE_TOOLS` (brands, carousels, styles, conversions, generation, exports) and the shared board registry `TOOLS` from `src/server/carousel/tools.ts`, which also holds the image reads `preview_frame`, `get_upload` and `get_carousel_photo`. A tool returns `withImages(result, images)` there; `executeMcpTool` turns the images into MCP `image` blocks, and the board chat (`runChatCall` in `src/server/carousel/takes.ts`) stores them in R2 under `askImageKey` and replays them on the next turn like `get_style`'s references. `CAROUSEL_TOOL_META` assigns cost (`free` vs `model`) and MCP annotations to every board tool.
 - `src/server/carousel/preview.ts`: `preview_frame` tool rendering one saved board frame (`frameId`) or 1-based Final Carousel slide (`slide`) through the export render route (`frameRenderUrl` / `renderFrame` in `src/server/carousel/render.ts`) and `screenshotPages` at half scale (`scale: 0.5`, JPEG quality 80 → `540×675` for 4:5, `540×540` for 1:1, `540×960` for 9:16), returned as inline MCP `image` content via `withContent` / `imageContent`. Enforces ownership via `ownedDraft`, rejects `bd_board000` (`not_found`) and empty slots (`empty_slot`), and creates no export jobs or R2 artifacts.
 - `src/server/library/upload-media.ts`: `upload_media` tool accepting inline `dataBase64` (up to 4 MiB decoded) or a public HTTPS `sourceUrl` (up to 10 MiB, SSRF-guarded with manual redirects), sniffing raster image magic bytes (JPEG, PNG, WebP, GIF, AVIF), enforcing brand ownership via `ownedBrand`, and delegating directly to `uploadBrandAsset`. Returns `uploadId` (`as_...`) usable immediately in `create_frame` and `update_frame`.
 - `src/server/mcp/protocol.ts`: JSON-RPC 2.0 handler (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) with structured content and `withContent` / `imageContent` image blocks.
@@ -36,6 +36,7 @@ Checks:
   - Exact parity with `CHAT_TOOLS`: every board chat tool except interactive `ask_questions` is exposed over MCP; `ask_questions` is chat-only; `CAROUSEL_TOOL_META` matches `TOOLS` 1:1.
   - All 8 retired slide-version tools (`add_photo`, `replace_photo`, `update_layer`, `remove_layer`, `move_layer`, `edit_slide`, `list_versions`, `use_version`) are absent from `tools/list` and return `unknown_tool` (`-32602` over JSON-RPC).
   - `upload_media` → `find_uploads` → `create_frame` → `get_carousel` flow and cross-user isolation.
+  - `preview_frame`, `get_upload` and `get_carousel_photo` are in both `listMcpTools()` and `CHAT_TOOLS` (the registry, not `LIFECYCLE_TOOLS`).
   - `preview_frame` returns `content: [text, { type: "image", mimeType: "image/jpeg", data }]`, keeps base64 out of `content[0].text` and `structuredContent`, resolves by both `frameId` and 1-based `slide`, and enforces cross-user isolation.
   - End-to-end MCP workflow (`initialize` → `list_brands` → `create_carousel` → `create_frame` + `batchId` idempotency → `set_carousel_slide` → `list_carousel_revisions` with `actor.via = "mcp"` → `undo_carousel` → cross-user `not_found`).
   - `get_brand_kit` / `update_brand_kit` (by `carouselId` or `brandId`, exactly one; update replaces the lists given), `get_carousel.brandKit`, the kit line in the chat context (`askContext`), and `create_carousel` with `styleId` (starts Glendy's first ask; cost `model` only then).
@@ -47,7 +48,8 @@ Checks:
 ## Live local Worker verification
 
 Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribute`, `html.setText`, `html.setColor` in `update_frame`): `node scripts/verify-mcp-board-ops.ts` seeds a carousel and drives each over JSON-RPC on port 3141.
-`npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change) drives `set_carousel_slide` `duplicate` and the `layout` option of `create_frame` / `add_slide` over real JSON-RPC against a fresh local Worker.
+`npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change; the port must match `BETTER_AUTH_URL` in `.dev.vars`, or MCP answers 401) drives `set_carousel_slide` `duplicate`, the `layout` option of `create_frame` / `add_slide` and `preview_frame` (by frame and by slide, JPEGs saved to `VERIFY_MEDIA`) over real JSON-RPC against a fresh local Worker. `npm run verify:mcp-images` covers `get_upload` and `get_carousel_photo` the same way.
+Board chat: ask "make a title frame, preview it, and fix anything that looks off"; the ask's conversation then holds `preview_frame` tool results with `image` parts keyed `brands/{brand}/carousels/{id}/asks/{askId}/{callId}-0.jpg` in R2.
 
 Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL` in `.dev.vars`, migrated local D1, `GLENDY_LOCAL_BINDINGS=1`) and exercise `/api/mcp` over real HTTP:
 
