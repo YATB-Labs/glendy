@@ -1,0 +1,45 @@
+[
+  {
+    "call": "list_styles",
+    "arguments": {}
+  },
+  {
+    "result": "The creator's styles, newest first:\n[{\"id\":\"st_proof_many\",\"title\":\"Big Bold Numbers\",\"instructions\":\"One huge word per ",
+    "images": 0
+  },
+  {
+    "call": "get_style",
+    "arguments": {
+      "styleId": "st_proof_many",
+      "limit": 6
+    }
+  },
+  {
+    "result": {
+      "ok": true,
+      "referenceCount": 28,
+      "nextCursor": "6",
+      "references": 6
+    },
+    "images": 6
+  },
+  {
+    "call": "get_style",
+    "arguments": {
+      "styleId": "st_proof_many",
+      "cursor": "6"
+    }
+  },
+  {
+    "result": {
+      "ok": true,
+      "referenceCount": 28,
+      "nextCursor": null,
+      "references": 22
+    },
+    "images": 22
+  },
+  {
+    "said": "The \"Big Bold Numbers\" style has 28 references in total: 12 uploaded images and 16 slides from two inspiration carousels. The style list shows 12 because it counts only the uploads.\n\n- **7th reference:** an uploaded image reading \"UPLOAD 7\" in white on a pink-red background.\n- **Last reference:** an inspiration slide reading \"INSPO B slide 8\" in brown on pale yellow."
+  }
+]

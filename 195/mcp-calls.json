@@ -1,0 +1,257 @@
+[
+  {
+    "request": {
+      "name": "get_style",
+      "arguments": {
+        "styleId": "st_proof_many"
+      }
+    },
+    "http": 200,
+    "isError": false,
+    "responseBytes": 981426,
+    "imageBlocks": 28,
+    "referenceCount": 28,
+    "nextCursor": null,
+    "references": [
+      {
+        "kind": "image",
+        "imageId": "si_up_1",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_2",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_3",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_4",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_5",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_6",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_7",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_8",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_9",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_10",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_11",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_12",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_1",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_2",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_3",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_4",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_5",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_6",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_7",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_A_8",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_1",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_2",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_3",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_4",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_5",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_6",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_7",
+        "shown": true
+      },
+      {
+        "kind": "inspiration",
+        "assetId": "pa_B_8",
+        "shown": true
+      }
+    ]
+  },
+  {
+    "request": {
+      "name": "get_style",
+      "arguments": {
+        "styleId": "st_proof_many",
+        "limit": 5
+      }
+    },
+    "http": 200,
+    "isError": false,
+    "responseBytes": 140017,
+    "imageBlocks": 5,
+    "referenceCount": 28,
+    "nextCursor": "5",
+    "references": [
+      {
+        "kind": "image",
+        "imageId": "si_up_1",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_2",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_3",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_4",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_5",
+        "shown": true
+      }
+    ]
+  },
+  {
+    "request": {
+      "name": "get_style",
+      "arguments": {
+        "styleId": "st_proof_many",
+        "limit": 5,
+        "cursor": "5"
+      }
+    },
+    "http": 200,
+    "isError": false,
+    "responseBytes": 146429,
+    "imageBlocks": 5,
+    "referenceCount": 28,
+    "nextCursor": "10",
+    "references": [
+      {
+        "kind": "image",
+        "imageId": "si_up_6",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_7",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_8",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_9",
+        "shown": true
+      },
+      {
+        "kind": "image",
+        "imageId": "si_up_10",
+        "shown": true
+      }
+    ]
+  },
+  {
+    "request": {
+      "name": "get_style",
+      "arguments": {
+        "styleId": "st_proof_many",
+        "cursor": "nope"
+      }
+    },
+    "http": 200,
+    "isError": true,
+    "responseBytes": 181,
+    "imageBlocks": 0,
+    "error": "bad_cursor"
+  }
+]
