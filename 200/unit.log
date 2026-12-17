@@ -1,0 +1,34 @@
+
+ RUN  v5.1.0 <repo>
+
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > mints one signed Glendy PUT URL per file, with the headers to send and the curl command for the first 48ms
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > refuses a brand the user doesn't own and uses the first brand when none is named 39ms
+ ✓ src/server/mcp/protocol.test.ts > MCP tools & JSON Schema generation > converts every tool input schema cleanly using input mode so defaulted fields stay optional 43ms
+ ✓ src/server/mcp/protocol.test.ts > MCP upload_media -> find_uploads -> create_frame flow > uploads into the brand of the carousel named, not the first brand, and refuses both ids or another creator 50ms
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > rejects types other than JPEG, PNG, WebP, GIF and AVIF, and files over 10 MiB 38ms
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > is rate limited per user 38ms
+ ✓ src/server/library/media-upload.test.ts > receiveMediaUpload > stores the file under staging/ and lets a retried PUT replace it 58ms
+ ✓ src/server/mcp/protocol.test.ts > MCP upload_media -> find_uploads -> create_frame flow > uploads an image via MCP, finds it with find_uploads, uses it in create_frame, and enforces brand isolation 51ms
+ ✓ src/server/mcp/protocol.test.ts > MCP upload_media -> find_uploads -> create_frame flow > matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools 43ms
+ ✓ src/server/mcp/protocol.test.ts > MCP protocol & board workflow > runs initialize, tools/list, scratch carousel creation, board editing, attribution, undo, and cross-user isolation 46ms
+ ✓ src/server/library/media-upload.test.ts > receiveMediaUpload > takes only the declared type and exact size, with a valid signature, before it expires 40ms
+ ✓ src/server/library/media-upload.test.ts > receiveMediaUpload > refuses a PUT once the upload is finalized, so nothing replaces a checked file 40ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > moves the uploaded file into the brand's library with its size, and returns the same uploadId again 40ms
+ ✓ src/server/mcp/protocol.test.ts > MCP HTTP adapter (OAuth 2.1 discovery + CORS) > returns 401 with resource_metadata challenge, supports CORS, and enforces OAuth Bearer tokens 58ms
+ ✓ src/server/mcp/protocol.test.ts > Free-tier weekly MCP quota enforcement > excludes protocol/discovery/invalid calls, counts batches across grants, and blocks at 100 without side effects 41ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > keeps an upload out of the brand's library until it is finalized 40ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > lists a finalized upload by when it was finalized, not when its URL was requested 40ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > gives each file its own result, so one bad file does not fail the batch 38ms
+ ✓ src/server/mcp/protocol.test.ts > brand kit and styled create_carousel tools > is on both surfaces, reads and replaces the kit by carouselId or brandId, shows it in get_carousel, and keeps it private 42ms
+ ✓ src/server/mcp/protocol.test.ts > brand kit and styled create_carousel tools > create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free 40ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > rejects a non-image renamed to .jpg, a corrupt image and a type other than the one declared, for good 39ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > is not_found for another user's token, so a token never lands in another brand 38ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > says expired once the URL lapsed with nothing uploaded 37ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > answers in_progress while another finalize holds the token 39ms
+ ✓ src/server/library/media-upload.test.ts > pruneMediaUploads > removes unfinished and rejected uploads older than a week, and leaves finished ones 40ms
+
+ Test Files  2 passed (2)
+      Tests  25 passed (25)
+   Start at  11:46:24
+   Duration  961ms (tests 65%, import 30%, transform 4%)
+
