@@ -1,81 +1,67 @@
-
-> verify:mcp-local-uploads
-> node scripts/verify-mcp-local-uploads.ts
-
 PASS tools/list: request_media_upload, finalize_media_upload and upload_media
 PASS upload_media points local files at the presigned flow
 tools/call request_media_upload {"files":[{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","contentType":"image/jpeg","size":428762},{"fileName":"<repo>/public/brand/glendy-1024.png","contentType":"image/png","size":319056,"name":"Glendy mascot"}]}
-  -> {"ok":true,"brandId":"lu_b1","uploads":[{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","uploadToken":"as_2cbfb9c46dac","uploadUrl":"https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b1/as_2cbfb9c46dac?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T152751Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…","method":"PUT","headers":{"content-type":"image/jpeg","content-length":"428762"},"expire
+  -> {"ok":true,"brandId":"lu_b1","uploads":[{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","uploadToken":"as_c62f0ec6339a","uploadUrl":"https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b1/as_c62f0ec6339a?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T154010Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…","method":"PUT","headers":{"content-type":"image/jpeg","content-length":"428762"},"expire
 PASS request_media_upload: one 15-minute PUT URL per file for the first brand
-curlExample: curl -sS -f -X PUT -H 'content-type: image/jpeg' -H 'content-length: 428762' --upload-file '<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg' 'https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b1/as_2cbfb9c46dac?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T152751Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…'
+curlExample: curl -sS -f -X PUT -H 'content-type: image/jpeg' -H 'content-length: 428762' --upload-file '<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg' 'https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b1/as_c62f0ec6339a?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T154010Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…'
 PASS curlExample run as given uploads the JPEG (HTTP 200)
 PASS curl PUT of the PNG with the returned headers: HTTP 200
-tools/call finalize_media_upload {"uploadTokens":["as_2cbfb9c46dac","as_b53ac394d117"]}
-  -> {"ok":true,"results":[{"uploadToken":"as_2cbfb9c46dac","ok":true,"uploadId":"as_2cbfb9c46dac","brandId":"lu_b1"},{"uploadToken":"as_b53ac394d117","ok":true,"uploadId":"as_b53ac394d117","brandId":"lu_b1"}]}
+tools/call finalize_media_upload {"uploadTokens":["as_c62f0ec6339a","as_45f18f0b1f3c"]}
+  -> {"ok":true,"results":[{"uploadToken":"as_c62f0ec6339a","ok":true,"uploadId":"as_c62f0ec6339a","brandId":"lu_b1"},{"uploadToken":"as_45f18f0b1f3c","ok":true,"uploadId":"as_45f18f0b1f3c","brandId":"lu_b1"}]}
 PASS finalize_media_upload: both files land in lu_b1 with an uploadId
-tools/call finalize_media_upload {"uploadTokens":["as_2cbfb9c46dac","as_b53ac394d117"]}
-  -> {"ok":true,"results":[{"uploadToken":"as_2cbfb9c46dac","ok":true,"uploadId":"as_2cbfb9c46dac","brandId":"lu_b1"},{"uploadToken":"as_b53ac394d117","ok":true,"uploadId":"as_b53ac394d117","brandId":"lu_b1"}]}
+tools/call finalize_media_upload {"uploadTokens":["as_c62f0ec6339a","as_45f18f0b1f3c"]}
+  -> {"ok":true,"results":[{"uploadToken":"as_c62f0ec6339a","ok":true,"uploadId":"as_c62f0ec6339a","brandId":"lu_b1"},{"uploadToken":"as_45f18f0b1f3c","ok":true,"uploadId":"as_45f18f0b1f3c","brandId":"lu_b1"}]}
 PASS finalize_media_upload again returns the same uploadIds
 PASS get_upload(jpeg) returns the image (73250 byte JPEG preview)
 PASS get_upload(png) returns the image (18265 byte JPEG preview)
 tools/call create_carousel {"brandId":"lu_b1","title":"Local uploads"}
-  -> {"ok":true,"conversionId":"sc_54fb9a77-dcc0-43c9-9810-cf5725d790cd","carousel":{"id":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","conversionId":"sc_54fb9a77-dcc0-43c9-9810-cf5725d790cd","brandId":"lu_b1","status":"draft","attempt":1,"errorCode":null,"title":"Local uploads","revision":1,"model":null,"progress":null,"createdAt":"2026-12-17T15:27:52.000Z","updatedAt":"2026-12-17T15:27:52.000Z"}}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":null}
-  -> {"ok":true,"uploads":[{"uploadId":"as_b53ac394d117","name":"Glendy mascot"},{"uploadId":"as_2cbfb9c46dac","name":"slide-02"}]}
+  -> {"ok":true,"conversionId":"sc_b714764e-fd48-4d98-9d87-b5b5ab3b3c24","carousel":{"id":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","conversionId":"sc_b714764e-fd48-4d98-9d87-b5b5ab3b3c24","brandId":"lu_b1","status":"draft","attempt":1,"errorCode":null,"title":"Local uploads","revision":1,"model":null,"progress":null,"createdAt":"2026-12-17T15:40:12.000Z","updatedAt":"2026-12-17T15:40:12.000Z"}}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":null}
+  -> {"ok":true,"uploads":[{"uploadId":"as_c62f0ec6339a","name":"slide-02"},{"uploadId":"as_45f18f0b1f3c","name":"Glendy mascot"}],"nextCursor":null}
 PASS find_uploads (newest) lists both uploads
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[]}
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":"Glendy mascot"}
-  -> {"ok":true,"uploads":[{"uploadId":"as_b53ac394d117","name":"Glendy mascot"}]}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":"Glendy mascot"}
+  -> {"ok":true,"uploads":[],"nextCursor":null}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":"Glendy mascot"}
+  -> {"ok":true,"uploads":[],"nextCursor":null}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":"Glendy mascot"}
+  -> {"ok":true,"uploads":[],"nextCursor":null}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":"Glendy mascot"}
+  -> {"ok":true,"uploads":[],"nextCursor":null}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":"Glendy mascot"}
+  -> {"ok":true,"uploads":[],"nextCursor":null}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":"Glendy mascot"}
+  -> {"ok":true,"uploads":[{"uploadId":"as_45f18f0b1f3c","name":"Glendy mascot"}],"nextCursor":null}
 PASS find_uploads finds the PNG by meaning once Glendy has indexed it
-tools/call create_frame {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","batchId":"585acca3-190e-4ae6-b96f-6dac0bb1dbf1","background":"#ffffff","layers":[{"type":"photo","x":0,"y":0,"w":1,"h":0.5,"opacity":1,"photoId":"as_2cbfb9c46dac","crop":{"cx":0.5,"cy":0.5,"zoom":1}},{"type":"photo","x":0.25,"y":0.5,"w":0.5,"h":0.4,"opacity":1,"photoId":"as_b53ac394d117","crop":{"cx":0.5,"cy":0.5,"zoom":1}}]}
-  -> {"ok":true,"frameId":"sl_81059a72962f","revision":2}
+tools/call create_frame {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","batchId":"d3523680-9260-492e-a3c2-ec01911fa6e8","background":"#ffffff","layers":[{"type":"photo","x":0,"y":0,"w":1,"h":0.5,"opacity":1,"photoId":"as_c62f0ec6339a","crop":{"cx":0.5,"cy":0.5,"zoom":1}},{"type":"photo","x":0.25,"y":0.5,"w":0.5,"h":0.4,"opacity":1,"photoId":"as_45f18f0b1f3c","crop":{"cx":0.5,"cy":0.5,"zoom":1}}]}
+  -> {"ok":true,"frameId":"sl_5784d0f17df7","revision":2}
 PASS create_frame takes both uploadIds as photoIds
-PASS preview_frame renders the frame (21207 byte JPEG)
+PASS preview_frame renders the frame (21681 byte JPEG)
 tools/call request_media_upload {"files":[{"fileName":"logo.svg","contentType":"image/svg+xml","size":100}]}
   -> {"ok":false,"error":"invalid_input","issues":["files.0.contentType: Invalid option: expected one of \"image/jpeg\"|\"image/png\"|\"image/webp\"|\"image/gif\"|\"image/avif\""]}
 PASS wrong content type: request_media_upload refuses image/svg+xml
 tools/call request_media_upload {"files":[{"fileName":"huge.jpg","contentType":"image/jpeg","size":10485761}]}
   -> {"ok":false,"error":"invalid_input","issues":["files.0.size: Too big: expected number to be <=10485760"]}
 PASS too large: request_media_upload refuses a file over 10 MiB
-tools/call request_media_upload {"files":[{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","contentType":"image/jpeg","size":428762},{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","contentType":"image/jpeg","size":428762},{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","contentType":"image/jpeg","size":428762},{"fileName":"<repo>/.pr-artifacts/presigned-media-uploads/e2e/corrupt.jpg","contentType":"image/jpeg","size":4000},{"fileName":"<repo>/.pr-artifacts/presigned-media-uploads/e2e/notes.jpg","contentType":"image/jpeg","size":840},{"fileName":"<repo>/public/brand/glendy-1024.png","contentType":"image/png","size":319056}],"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd"}
-  -> {"ok":true,"brandId":"lu_b1","uploads":[{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","uploadToken":"as_982dd039481b","uploadUrl":"https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b1/as_982dd039481b?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T152835Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…","method":"PUT","headers":{"content-type":"image/jpeg","content-length":"428762"},"expire
+tools/call request_media_upload {"files":[{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","contentType":"image/jpeg","size":428762},{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","contentType":"image/jpeg","size":428762},{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","contentType":"image/jpeg","size":428762},{"fileName":"<tmp>/glendy-verify/mcp-local-uploads-1797521997746/corrupt.jpg","contentType":"image/jpeg","size":4000},{"fileName":"<tmp>/glendy-verify/mcp-local-uploads-1797521997746/notes.jpg","contentType":"image/jpeg","size":840},{"fileName":"<repo>/public/brand/glendy-1024.png","contentType":"image/png","size":319056}],"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24"}
+  -> {"ok":true,"brandId":"lu_b1","uploads":[{"fileName":"<repo>/public/starter-styles/scrapbook-editorial/slide-02.jpg","uploadToken":"as_f9b27766f0b3","uploadUrl":"https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b1/as_f9b27766f0b3?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T154035Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…","method":"PUT","headers":{"content-type":"image/jpeg","content-length":"428762"},"expire
 PASS wrong content type: R2 refuses a PUT whose content-type differs from the signed one (403)
 PASS size mismatch: R2 refuses a PUT of a file whose size differs from the signed one (403)
 PASS expired URL: R2 refuses a PUT after the signature expires (403)
 PASS the corrupt JPEG, the renamed text file and the PNG upload (200)
-tools/call find_uploads {"carouselId":"54fb9a77-dcc0-43c9-9810-cf5725d790cd","query":null}
-  -> {"ok":true,"uploads":[{"uploadId":"as_b53ac394d117","name":"Glendy mascot"},{"uploadId":"as_2cbfb9c46dac","name":"Brand slide template with older man"}]}
+tools/call find_uploads {"carouselId":"b714764e-fd48-4d98-9d87-b5b5ab3b3c24","query":null}
+  -> {"ok":true,"uploads":[{"uploadId":"as_c62f0ec6339a","name":"Brand slide with headline and portrait"},{"uploadId":"as_45f18f0b1f3c","name":"Glendy mascot"}],"nextCursor":null}
 PASS find_uploads shows no upload before it is finalized
-tools/call finalize_media_upload {"uploadTokens":["as_2df90e12ddfd"]}
-  -> {"ok":true,"results":[{"uploadToken":"as_2df90e12ddfd","ok":false,"error":"not_found"}]}
+tools/call finalize_media_upload {"uploadTokens":["as_a47eba24aaaa"]}
+  -> {"ok":true,"results":[{"uploadToken":"as_a47eba24aaaa","ok":false,"error":"not_found"}]}
 PASS reused token across brands: Ben can't finalize Ada's token into his brand (not_found)
-tools/call finalize_media_upload {"uploadTokens":["as_982dd039481b","as_20dad4be8c40","as_d5e8674019f9","as_ba19b2cfbd88","as_ec8f2db58d74","as_2df90e12ddfd"]}
-  -> {"ok":true,"results":[{"uploadToken":"as_982dd039481b","ok":false,"error":"not_uploaded"},{"uploadToken":"as_20dad4be8c40","ok":false,"error":"not_uploaded"},{"uploadToken":"as_d5e8674019f9","ok":false,"error":"not_uploaded"},{"uploadToken":"as_ba19b2cfbd88","ok":false,"error":"invalid_image"},{"uploadToken":"as_ec8f2db58d74","ok":false,"error":"invalid_image"},{"uploadToken":"as_2df90e12ddfd","ok":true,"uploadId":"as_2df90e12ddfd","brandId":"lu_b1"}]}
+tools/call finalize_media_upload {"uploadTokens":["as_f9b27766f0b3","as_7f697a698c5a","as_2a9682594384","as_9c71fbb4ee23","as_66c062b6e322","as_a47eba24aaaa"]}
+  -> {"ok":true,"results":[{"uploadToken":"as_f9b27766f0b3","ok":false,"error":"not_uploaded"},{"uploadToken":"as_7f697a698c5a","ok":false,"error":"not_uploaded"},{"uploadToken":"as_2a9682594384","ok":false,"error":"not_uploaded"},{"uploadToken":"as_9c71fbb4ee23","ok":false,"error":"invalid_image"},{"uploadToken":"as_66c062b6e322","ok":false,"error":"invalid_image"},{"uploadToken":"as_a47eba24aaaa","ok":true,"uploadId":"as_a47eba24aaaa","brandId":"lu_b1"}]}
 PASS one finalize, per-file results: not_uploaded, not_uploaded, not_uploaded, invalid_image, invalid_image, ok:lu_b1 (refused PUTs never staged; corrupt and renamed files rejected; the PNG lands in the carousel's brand)
 tools/call request_media_upload {"files":[{"fileName":"<repo>/public/brand/glendy-1024.png","contentType":"image/png","size":319056}],"brandId":"lu_b2"}
-  -> {"ok":true,"brandId":"lu_b2","uploads":[{"fileName":"<repo>/public/brand/glendy-1024.png","uploadToken":"as_d395e5adc015","uploadUrl":"https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b2/as_d395e5adc015?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T152840Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…","method":"PUT","headers":{"content-type":"image/png","content-length":"319056"},"expiresAt":"2026-12-17T15:43:40.9
-tools/call finalize_media_upload {"uploadTokens":["as_d395e5adc015"]}
-  -> {"ok":true,"results":[{"uploadToken":"as_d395e5adc015","ok":true,"uploadId":"as_d395e5adc015","brandId":"lu_b2"}]}
+  -> {"ok":true,"brandId":"lu_b2","uploads":[{"fileName":"<repo>/public/brand/glendy-1024.png","uploadToken":"as_fc1188daaba5","uploadUrl":"https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com/glendy-upload-staging-dev/staging/lu_b2/as_fc1188daaba5?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=20261217T154040Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=…","method":"PUT","headers":{"content-type":"image/png","content-length":"319056"},"expiresAt":"2026-12-17T15:55:40.6
+tools/call finalize_media_upload {"uploadTokens":["as_fc1188daaba5"]}
+  -> {"ok":true,"results":[{"uploadToken":"as_fc1188daaba5","ok":true,"uploadId":"as_fc1188daaba5","brandId":"lu_b2"}]}
 PASS a token minted for Ada's second brand lands only in that brand
-previews in <repo>/.pr-artifacts/presigned-media-uploads/e2e
+previews in <tmp>/glendy-verify/mcp-local-uploads-1797521997746
 ALL PASS
 verify:flow: restored the previous .dev.vars after the fake copy
