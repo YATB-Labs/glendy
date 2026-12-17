@@ -53,8 +53,10 @@
 		"APIFY_API_ORIGIN": "https://api.apify.com",
 		// Cloudflare AI Gateway that carries every model call (src/server/carousel/ai.ts). It holds the Anthropic and
 		// OpenAI keys and must be authenticated: Glendy sends the secret AI_GATEWAY_TOKEN. The var AI_GATEWAY_BASE_URL
-		// replaces the gateway's URL (.dev.vars points it at scripts/fake-ai.ts, so local dev needs no token).
+		// replaces the gateway's URL (verify:flow points it at scripts/fake-ai.ts; local dev leaves it empty and uses the token).
 		"AI_GATEWAY_ID": "glendy",
+		// The account that owns the gateway (account_id above), for the gateway's URL.
+		"AI_GATEWAY_ACCOUNT_ID": "2a59d9e0842dc0b3d920f591fe82702c",
 		"AI_GATEWAY_BASE_URL": "",
 		// Seconds between a Workflow's checks on work it polls (a scrape, a post's processing, a platform's publish).
 		// Empty is 10. .dev.vars sets 1, since the fake platforms answer at once (src/server/workflows.ts).

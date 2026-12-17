@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
-import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
+import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
 import { chargeAiCall } from '#/server/billing/ai-charges'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
@@ -27,11 +27,11 @@ import { notifyCarousel } from './live-room'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
 import { GetStyleInput } from './draft-agent'
 import { notAsked, openQuestions, questionsOf } from './questions'
-import { takeImageKey } from './keys'
+import { askImageKey, takeImageKey } from './keys'
 import { takeRenderUrl } from './render'
 import { type PhotoChoices, buildTake, CHECK_TOOL, checkContent, PLAN_SYSTEM, PLAN_TOOL, planContent, streamedLayers, WRITE_SYSTEM, WRITE_TOOL, writeContent, type TakeLayers } from './take-agent'
 import { throttledSaves } from './throttle'
-import { resolvePhotos, runTool, transcriptOf } from './tools'
+import { isImageResult, resolvePhotos, runTool, transcriptOf } from './tools'
 import { ensureCurrentTake, OLDEST_ROW } from './versions'
 
 type Actor = { userId: string }
@@ -292,7 +292,7 @@ export async function askForRun(askId: string) {
   if (ask?.status !== 'planning') return null
   const row = await db.select({ doc: carousel.doc, brandId: carousel.brandId }).from(carousel).where(eq(carousel.id, ask.carouselId)).get()
   if (!row?.doc) return null
-  return { id: ask.id, carouselId: ask.carouselId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text }
+  return { id: ask.id, carouselId: ask.carouselId, brandId: row.brandId, requestKey: ask.requestKey, userId: ask.createdByUserId, text: ask.text, askedAt: ask.createdAt }
 }
 
 type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
@@ -300,7 +300,7 @@ type AskRun = NonNullable<Awaited<ReturnType<typeof askForRun>>>
 /** Opens the ask's conversation with the chat before it and the creator's words as message 0. Again, it changes nothing. */
 export async function openAsk(run: AskRun) {
   const id = askConversationId(run.id)
-  const opening = askOpening(await chatHistory(run.carouselId, run.id), run.text)
+  const opening = askOpening(await chatHistory(run.carouselId, run.id), run.askedAt, run.text)
   await db.batch([
     db.insert(carouselConversation).values({ id, carouselId: run.carouselId, title: run.text.slice(0, 80), createdByUserId: run.userId }).onConflictDoNothing(),
     db
@@ -308,12 +308,6 @@ export async function openAsk(run: AskRun) {
       .values({ id: crypto.randomUUID(), conversationId: id, seq: 0, role: 'user', content: [{ role: 'user', content: opening }] })
       .onConflictDoNothing(),
   ])
-}
-
-/** A uuid made from `seed`, the same every time, for a batch id a retried step sends again. */
-const uuidFrom = async (seed: string) => {
-  const h = await sha256(seed)
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
 const invalidInput = (error: z.ZodError) => ({ ok: false, error: 'invalid_input', issues: error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) })
@@ -383,7 +377,17 @@ async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Prom
   }
   if (call.name === ASK_QUESTIONS) return answered({ ok: false, error: notAsked(call, calls) })
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
-  return answered(await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text }))
+  const result = await runTool({ userId: run.userId }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
+  if (!isImageResult(result)) return answered(result)
+  // Images are kept in R2 and replayed from there on each later turn, as get_style's references are.
+  const images = await Promise.all(
+    result.images.map(async (image, i): Promise<StoredImage> => {
+      const key = askImageKey(run.brandId, run.carouselId, run.id, call.id, i)
+      await env.MEDIA.put(key, image.bytes, { httpMetadata: { contentType: image.mimeType } })
+      return { type: 'image', source: { type: 'r2', key, mimeType: image.mimeType } }
+    }),
+  )
+  return { content: [...answered(result.result).content, ...images] }
 }
 
 /**

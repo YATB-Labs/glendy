@@ -1,7 +1,7 @@
 // Glendy's chat in the editor, the parts that need no I/O: a tool loop over every shared board tool (./tools.ts)
 // that the MCP server also lists, plus the draft's list_styles and get_style (whose reference images the chat sees)
 // and ask_questions. ./takes.ts runs the loop, one model turn per Workflow step. Like an MCP client, the model starts
-// from the creator's words alone and reads the board with the tools when it needs to.
+// from the creator's words and when they asked, and reads the board with the tools when it needs to.
 import type { ModelMessage, Tool } from '@tanstack/ai'
 import { z } from 'zod'
 import type { DraftRequest } from './ai'
@@ -42,8 +42,12 @@ Your tools read and change the board as the creator does by hand. Read what you 
 When a tool answers with an error, fix the call and try again, or tell the creator what you could not do.
 When you are done, answer without tools, in one or two short, plain sentences saying what you did.`
 
-/** The ask's first message: the chat before it and the creator's words. Saved once, so every turn reads the same start. */
-export const askOpening = (turns: Turns, text: string) => [...conversationSoFar(turns), text].map((content) => ({ type: 'text' as const, content }))
+/**
+ * The ask's first message: the chat before it, when the creator asked (so a time like "Friday at 9" has a date to
+ * count from), and their words. Saved once, so every turn reads the same start.
+ */
+export const askOpening = (turns: Turns, askedAt: Date, text: string) =>
+  [...conversationSoFar(turns), `The creator asked at ${askedAt.toISOString()} (UTC).`, text].map((content) => ({ type: 'text' as const, content }))
 
 /** One turn of the loop: the ask's conversation as saved, with each image, such as get_style's references, as `image(key)` gives it. */
 export function askRequest(askId: string, history: StoredMessage[], image: (key: string) => string | undefined): DraftRequest {

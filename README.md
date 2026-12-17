@@ -59,7 +59,7 @@ npm run fake:meta                     # fake Meta (Instagram and Facebook Pages)
 npm run dev                           # http://localhost:3000
 ```
 
-Without Infisical access, copy `.dev.vars.example` to `.dev.vars` and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+Without Infisical access, copy `.dev.vars.example` to `.dev.vars` and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). Model calls go to the real AI Gateway with `AI_GATEWAY_TOKEN` (`env:pull` fills it, with or without `GLENDY_LOCAL_BINDINGS=1`) and spend money. To use the fake instead, run `npm run fake:ai` and set `AI_GATEWAY_BASE_URL=http://localhost:3104`.
 
 Local dev needs no Cloudflare login:
 
@@ -113,6 +113,7 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `TIKTOK_PUBLISH_ENABLED` | `vars` | Enables requesting `video.publish` for Direct Post. The active client must have that scope. Verify the media domain before publishing. |
 | `TIKTOK_DIRECT_POST_AUDITED` | `vars` | Defaults to `"false"` for private testing. Set to `"true"` only after the active app passes audit or when using the local fake. See [TikTok review](docs/app-review/tiktok.md). |
 | `TIKTOK_AUTH_ORIGIN`, `TIKTOK_API_ORIGIN` | `vars` | TikTok's origins, set in `wrangler.jsonc`. `.dev.vars` overrides them to `http://localhost:3101` for the fake TikTok server, because TikTok only redirects to registered https URLs. |
+| `AI_GATEWAY_ID`, `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_BASE_URL` | `vars` | The Cloudflare AI Gateway, set in `wrangler.jsonc`. The Worker calls `https://gateway.ai.cloudflare.com/v1/<account>/<id>/<provider>`. `AI_GATEWAY_BASE_URL` replaces that prefix and stays empty except for the fake AI server in `verify:flow`. |
 | `META_AUTH_ORIGIN`, `META_GRAPH_ORIGIN`, `META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` | `vars` | Meta's origins and the two login configurations, set in `wrangler.jsonc`. `.dev.vars` overrides them to the fake Meta server on `http://localhost:3102`. |
 | `META_INSTAGRAM_VIEW_CONFIG_ID`, `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID`, `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `vars` | One Instagram login configuration per selection in the connect picker (`META_INSTAGRAM_CONFIG_ID` is view and publish). An empty value makes that selection unavailable. The comment configurations are offered to users enabled by `comment-auto-reply`. See [docs/app-review/meta.md](docs/app-review/meta.md). |
 | `COMMENT_AUTO_REPLY_ENABLED` | `vars` | `"true"` enables auto-replies for local development and the end-to-end tests. The production default is `"false"`, so signed-in access follows the PostHog flag. |

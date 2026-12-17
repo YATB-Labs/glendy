@@ -19,6 +19,7 @@ vi.mock('#/server/carousel/processor', () => ({
 
 const { clampCaption, draftCaption } = await import('./caption')
 const { createScratchCarousel } = await import('./carousels')
+const { runTool } = await import('./tools')
 const { creditWallet, debitWallet, walletBalanceMicros } = await import('#/server/billing/wallet')
 
 const dana = { userId: 'u1' }
@@ -257,5 +258,35 @@ describe('draftCaption', () => {
     } finally {
       spy.mockRestore()
     }
+  })
+})
+
+describe('the draft_caption tool', () => {
+  const ledgerRows = (carouselId = 'c1') => (sqlite.prepare(`SELECT COUNT(*) AS n FROM wallet_ledger WHERE carousel_id = ?`).get(carouselId) as { n: number }).n
+
+  it('returns a caption for the slides the creator numbers, and a retried batch charges once', async () => {
+    seedCarousel()
+    await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:tool' })
+    const call = { carouselId: 'c1', batchId: crypto.randomUUID(), slides: [2, 3], platform: 'instagram', maxLength: 300 }
+
+    const first = await runTool(dana, 'draft_caption', call)
+    expect(first).toMatchObject({ ok: true, caption: expect.stringContaining('Steam the oven for the first 20 minutes') })
+    const balance = await walletBalanceMicros('u1')
+    expect(ledgerRows()).toBe(1)
+
+    expect(await runTool(dana, 'draft_caption', call)).toEqual(first)
+    expect(await walletBalanceMicros('u1')).toBe(balance)
+    expect(ledgerRows()).toBe(1)
+  })
+
+  it('names typed errors: another creator, a slide that is not there, and an empty wallet', async () => {
+    seedCarousel()
+    expect(await runTool(other, 'draft_caption', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(other, 'draft_caption', { carouselId: 'c1', slides: [1] })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [0] })).toMatchObject({ ok: false, error: 'invalid_input' })
+    await creditWallet({ userId: 'u1', entryType: 'free_grant', amountMicros: 1_000_000, idempotencyKey: 'free_grant:welcome:u1' })
+    await debitWallet({ userId: 'u1', entryType: 'ai_charge', amountMicros: 1_000_000, idempotencyKey: 'ai:drain' })
+    expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [9] })).toEqual({ ok: false, error: 'bad_slides' })
+    expect(await runTool(dana, 'draft_caption', { carouselId: 'c1' })).toEqual({ ok: false, error: 'insufficient_funds' })
   })
 })

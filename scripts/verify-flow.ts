@@ -60,7 +60,7 @@ if (LIVE_APIFY_URL) {
 }
 // Model calls cost money, so verify never reaches a real gateway.
 if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
-  throw new Error('Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server, as in .dev.vars.example')
+  throw new Error(`Point AI_GATEWAY_BASE_URL in .dev.vars at the fake AI server (http://localhost:${FAKE_AI_PORT})`)
 }
 // --features a,b runs only the blocks those features need, named after .claude/skills/verify/features/<id>.md; sign-up
 // and onboarding always run, since every later block drives that user. Each skipped block is named in the output.

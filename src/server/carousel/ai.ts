@@ -1,6 +1,6 @@
 // Model calls through Cloudflare AI Gateway: video to carousel (docs/design/carousel-editor.md, "How the draft is
 // written" and "The slide panel: Remove captions") and the media library's picture descriptions and search embeddings
-// (src/server/library/analysis.ts). Dev and verify set AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
+// (src/server/library/analysis.ts). Dev uses the real gateway with AI_GATEWAY_TOKEN; verify sets AI_GATEWAY_BASE_URL to scripts/fake-ai.ts.
 import { chat, maxIterations, type ModelMessage, type StreamChunk, type TokenUsage, type Tool } from '@tanstack/ai'
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
@@ -50,8 +50,8 @@ function final(failure: AiFailure['code'], error: unknown): never {
   throw new AiFailure(failure, String(message ?? error).slice(0, 500))
 }
 
-// Without either, dev would reach the real providers on the account's credits.
-const NO_GATEWAY = 'set AI_GATEWAY_BASE_URL to the fake AI server in dev, or AI_GATEWAY_TOKEN in production'
+// The gateway is authenticated by its token, so a call without one, or a fake server, would only fail at the gateway.
+const NO_GATEWAY = 'set AI_GATEWAY_TOKEN (npm run env:pull), or point AI_GATEWAY_BASE_URL at the fake AI server (npm run fake:ai)'
 
 /** The gateway's endpoint for one provider, with the gateway token header when a token is set. */
 async function gateway(provider: 'anthropic' | 'openai') {
@@ -59,7 +59,8 @@ async function gateway(provider: 'anthropic' | 'openai') {
   const fake: string = env.AI_GATEWAY_BASE_URL
   const token = env.AI_GATEWAY_TOKEN
   if (!fake && !token) throw new Error(NO_GATEWAY)
-  const baseURL = fake ? `${fake.replace(/\/$/, '')}/${provider}` : await env.AI.gateway(env.AI_GATEWAY_ID).getUrl(provider)
+  // The URL AI.gateway().getUrl() returns, built here because the AI binding cannot run under GLENDY_LOCAL_BINDINGS.
+  const baseURL = `${(fake || `https://gateway.ai.cloudflare.com/v1/${env.AI_GATEWAY_ACCOUNT_ID}/${env.AI_GATEWAY_ID}`).replace(/\/$/, '')}/${provider}`
   if (!token) return { baseURL }
   // The SDKs insist on a key, but the gateway forwards any key it is sent instead of using its own credentials, so a
   // placeholder is a 401. `null` makes the SDK drop the header.
