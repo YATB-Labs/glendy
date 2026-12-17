@@ -832,10 +832,10 @@ async function main() {
     if (block('Video to carousel (fake Apify server)', ['carousels', 'takes', 'media-library'])) {
       await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Carousels' }).click()
       await page.waitForURL(`${BASE}/carousels`)
-      await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
+      await page.getByRole('heading', { name: 'Build from scratch or convert a video' }).waitFor()
       ok('Carousels in the sidebar opens /carousels, which starts empty with the mascot')
       await shots(page, 'carousels-empty')
-      await page.getByRole('link', { name: 'Convert a video' }).click()
+      await page.getByRole('link', { name: 'Convert a video' }).first().click()
       await page.waitForURL(`${BASE}/carousels/new`)
       await hydrated(page, 'main [role=group] button')
       const accountChips = page.getByRole('group', { name: 'Account' })
@@ -1238,7 +1238,7 @@ async function main() {
         await page.getByRole('button', { name: 'Delete', exact: true }).click()
         await page.getByRole('button', { name: 'Yes, delete' }).click()
         await page.waitForURL(`${BASE}/carousels`)
-        await page.getByRole('heading', { name: 'Your best videos, now swipeable' }).waitFor()
+        await page.getByRole('heading', { name: 'Build from scratch or convert a video' }).waitFor()
         expectEqual(
           'Delete asks first, removes the conversion, and returns to the empty list',
           d1Rows(`select count(*) as n from video_conversion where id = '${conversionId}'`)[0].n,
