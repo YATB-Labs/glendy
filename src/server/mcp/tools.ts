@@ -28,7 +28,8 @@ import {
   listConvertiblePostsInput,
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
-import { isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, type CarouselTool } from '#/server/carousel/tools'
+import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
+import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
 import { getStyleImage, getStyleImageInput, listStyles, listStylesInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
@@ -131,7 +132,11 @@ const retryCarouselMcpInput = z.object({
   carouselId: z.string().min(1).describe('Failed carousel id to retry generating.'),
 })
 
-export const LIFECYCLE_TOOLS: readonly McpTool[] = [
+/**
+ * Tools only MCP clients get. The board chat works on its open carousel, so account-wide tools stay out of it, and it
+ * has no local disk, so neither do the presigned upload tools.
+ */
+export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_brands',
     "Lists the user's brands (id and name). Use a brandId in list_carousels, create_carousel, or list_styles, or omit it to default to the first brand.",
@@ -250,10 +255,24 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
       return result.ok ? { ok: true, export: withAbsoluteExportUrls(result.export) } : result
     },
   ),
+  makeTool(
+    'request_media_upload',
+    "Starts uploading JPEG, PNG, WebP, GIF, or AVIF files from your local disk into the brand's Uploads library (max 10 MiB each, 20 per call). Returns one presigned PUT URL per file: PUT the file right away, since the URLs expire in 15 minutes, and send the returned headers exactly as given, because they are part of the signature. curlExample is the real command for the first file. The file goes straight to storage and never passes through the MCP. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
+    requestMediaUploadInput.extend({ carouselId: uploadCarouselId }),
+    { cost: 'free', annotations: { openWorldHint: false } },
+    (actor, input) => inUploadBrand(actor, input, (target) => requestMediaUpload(actor, target)),
+  ),
+  makeTool(
+    'finalize_media_upload',
+    "Adds files you PUT with request_media_upload's URLs to the brand's Uploads library. Glendy checks each file's real bytes and gives each token its own result: an uploadId, usable at once as a photoId in create_frame and update_frame, or an error (not_uploaded, expired, size_mismatch, invalid_image, not_found). Glendy names and indexes each upload for find_uploads in the background. Finalizing a token again returns the same uploadId.",
+    finalizeMediaUploadInput,
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+    (actor, input) => finalizeMediaUpload(actor, input),
+  ),
 ]
 
 export const MCP_TOOLS: readonly McpTool[] = [
-  ...LIFECYCLE_TOOLS,
+  ...MCP_ONLY_TOOLS,
   ...CAROUSEL_TOOLS.map((tool) => ({
     tool,
     ...(CAROUSEL_TOOL_META[tool.name] ?? { cost: 'free' as const, annotations: { openWorldHint: false } }),

@@ -178,6 +178,15 @@ async function kitBrandId(actor: Actor, { carouselId: id, brandId }: z.infer<typ
   const row = await owned(actor, id as string)
   return row ? row.brandId : ({ ok: false, error: 'not_found' } as const)
 }
+export const uploadCarouselId = carouselId.optional().describe('A carousel; upload into its brand. Give this or brandId, not both.')
+
+/** Runs an upload in the brand its input targets: the carousel's, brandId's, or with neither the user's first brand. */
+export async function inUploadBrand<I extends { brandId?: string; carouselId?: string }, R>(actor: Actor, { carouselId: id, ...input }: I, run: (input: Omit<I, 'carouselId'>) => Promise<R>) {
+  if (id === undefined) return run(input)
+  if (input.brandId !== undefined) return { ok: false, error: 'invalid_input' } as const
+  const row = await owned(actor, id)
+  return row ? run({ ...input, brandId: row.brandId }) : ({ ok: false, error: 'not_found' } as const)
+}
 const batchId = z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.')
 /** The ops that change carousel structure, title, aspect, slots, frame backgrounds, or frame positions. */
 const CAROUSEL_OPS = new Set<Op['op']>(['slide.add', 'slide.remove', 'slide.move', 'slide.setBackground', 'slot.add', 'slot.remove', 'frame.place', 'doc.setTitle', 'doc.setAspect'])
@@ -516,14 +525,9 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'upload_media',
-    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
-    uploadMediaInput.extend({ carouselId: carouselId.optional().describe("A carousel; upload into its brand. Give this or brandId, not both.") }),
-    async (actor, { carouselId: id, ...input }) => {
-      if (id === undefined) return uploadMedia(actor, input)
-      if (input.brandId !== undefined) return { ok: false, error: 'invalid_input' }
-      const row = await owned(actor, id)
-      return row ? uploadMedia(actor, { ...input, brandId: row.brandId }) : { ok: false, error: 'not_found' }
-    },
+    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. For a file on the agent's local disk, use request_media_upload -> PUT the file with curl -> finalize_media_upload instead of base64.",
+    uploadMediaInput.extend({ carouselId: uploadCarouselId }),
+    (actor, input) => inUploadBrand(actor, input, (target) => uploadMedia(actor, target)),
   ),
   tool(
     'draft_caption',
