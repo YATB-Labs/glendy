@@ -13,6 +13,7 @@ import { db } from '#/server/db/client'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { carouselPhoto, carouselRevision, PLATFORMS, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
+import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
@@ -430,6 +431,17 @@ export const TOOLS: CarouselTool[] = [
     (actor, input) => removeCaptions(actor, input),
   ),
   tool('get_photo_edit', 'Reads a photo edit started by remove_captions.', z.object({ editId: z.string().min(1) }), (actor, input) => getPhotoEdit(actor, input)),
+  tool(
+    'upload_media',
+    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
+    uploadMediaInput.extend({ carouselId: carouselId.optional().describe("A carousel; upload into its brand. Give this or brandId, not both.") }),
+    async (actor, { carouselId: id, ...input }) => {
+      if (id === undefined) return uploadMedia(actor, input)
+      if (input.brandId !== undefined) return { ok: false, error: 'invalid_input' }
+      const row = await owned(actor, id)
+      return row ? uploadMedia(actor, { ...input, brandId: row.brandId }) : { ok: false, error: 'not_found' }
+    },
+  ),
   tool(
     'draft_caption',
     "Drafts a post caption for the carousel from its slides, its video's transcript and its brand style, and returns it as text. It costs a model call. schedule_post takes the caption.",
