@@ -49,6 +49,8 @@ Checks:
 Board layer ops (`layer.copy`, `layer.repeat`, `layers.align`, `layers.distribute`, `html.setText`, `html.setColor` in `update_frame`): `node scripts/verify-mcp-board-ops.ts` seeds a carousel and drives each over JSON-RPC on port 3141.
 `npm run verify:mcp-frames` (port 3142, `VERIFY_PORT` to change) drives `set_carousel_slide` `duplicate` and the `layout` option of `create_frame` / `add_slide` over real JSON-RPC against a fresh local Worker.
 
+`npm run verify:mcp-caption` (port 3143, `VERIFY_PORT` to change; it must equal the `BETTER_AUTH_URL` port when `.dev.vars` exists) drives `draft_caption` over real JSON-RPC: a caption for a numbered slide, `bad_slides`, `not_found`. It calls whatever gateway `.dev.vars` names, so a real caption needs the real one. The same tool is in the board chat: ask "write me an Instagram caption for this carousel" on a carousel with slides and the tool call lands in `carousel_message`.
+
 Start a local Worker on a free port (e.g., `3141` with matching `BETTER_AUTH_URL` in `.dev.vars`, migrated local D1, `GLENDY_LOCAL_BINDINGS=1`) and exercise `/api/mcp` over real HTTP:
 
 1. Unauthenticated `POST /api/mcp` returns `401` with `WWW-Authenticate: Bearer resource_metadata=...`.

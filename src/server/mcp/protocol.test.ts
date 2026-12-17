@@ -199,6 +199,9 @@ describe('MCP upload_media -> find_uploads -> create_frame flow', () => {
     expect(mcpNames.filter((name) => !lifecycleNames.has(name))).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
 
+    expect(mcpNames).toContain('draft_caption')
+    expect(chatNames).toContain('draft_caption')
+
     // Frame duplication and slide layouts reach both agents through the one registry.
     const schemaOf = (tools: { name: string; inputSchema?: unknown }[], name: string) => JSON.stringify(tools.find((t) => t.name === name)?.inputSchema)
     for (const tools of [listMcpTools(), CHAT_TOOLS]) {

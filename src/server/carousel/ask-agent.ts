@@ -51,6 +51,7 @@ You have direct board tools:
 - To make a separate copy of the carousel (optionally at another aspect ratio such as 9:16, 1:1, or 4:5), call duplicate_carousel. It creates a new draft without changing the current one.
 - list_styles lists the creator's styles, and get_style reads one. When they ask for a style, look it up first and ask with ask_questions if ambiguous.
 - get_brand_kit reads the brand's colors and fonts, and update_brand_kit replaces them. Design with them, and save new ones when the creator asks.
+- draft_caption writes a post caption for the carousel, from the slide numbers get_carousel shows or all of them. Give the creator the caption it returns.
 - ask_questions asks the creator short clarifying questions and waits for answers.
 - Boxes in create_frame and update_frame use fractions: x and w are fractions of frame width, y of frame height, h of frame width.
 - Photo layers accept either an existing carousel photoId ("ph_...") or an uploadId from find_uploads, and support crop ({ zoom, cx, cy, rotation }), cornerRadius (0 to 0.5 of the shorter side), flipX/flipY, brightness/contrast/saturation (-1 to 1, 0 neutral), resize (w/h), and move/reparent across frames via ops.

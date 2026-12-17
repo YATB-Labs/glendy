@@ -10,11 +10,13 @@ import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { getBrandKit, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { carouselPhoto, carouselRevision, videoTranscript } from '#/server/db/schema'
+import { LONGEST_CAPTION } from '#/lib/publish-rules'
+import { carouselPhoto, carouselRevision, PLATFORMS, videoTranscript } from '#/server/db/schema'
 import { listBrandAssets, searchBrandAssets } from '#/server/library/assets'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
+import { draftCaption } from './caption'
 import { applyCarouselOps, duplicateCarousel, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
@@ -428,6 +430,31 @@ export const TOOLS: CarouselTool[] = [
     (actor, input) => removeCaptions(actor, input),
   ),
   tool('get_photo_edit', 'Reads a photo edit started by remove_captions.', z.object({ editId: z.string().min(1) }), (actor, input) => getPhotoEdit(actor, input)),
+  tool(
+    'draft_caption',
+    "Drafts a post caption for the carousel from its slides, its video's transcript and its brand style, and returns it as text. It costs a model call. schedule_post takes the caption.",
+    z.object({
+      carouselId,
+      batchId,
+      slides: z.array(z.number().int().min(1)).min(1).max(35).optional().describe('Slide numbers as get_carousel shows them. Omit for every slide.'),
+      platform: z.enum(PLATFORMS).optional().describe('The platform the caption is for. Omit for a caption that suits any.'),
+      maxLength: z.number().int().min(1).max(LONGEST_CAPTION).optional().describe('The most characters the caption may have. Default 2200.'),
+    }),
+    async (actor, { carouselId: id, batchId: batch, slides, platform, maxLength }) => {
+      let ordinals: number[] | undefined
+      if (slides) {
+        const row = await owned(actor, id)
+        if (!row) return { ok: false, error: 'not_found' }
+        if (!row.doc) return { ok: false, error: 'not_draft' }
+        const { doc } = row
+        const slots = finalSlots(doc)
+        // The number get_carousel gives each slide (agentView).
+        ordinals = slides.map((n) => doc.slides.findIndex((s, i) => (slots.indexOf(s.id) >= 0 ? slots.indexOf(s.id) : i) + 1 === n))
+      }
+      if (ordinals?.includes(-1)) return { ok: false, error: 'bad_slides' }
+      return draftCaption(actor, { carouselId: id, requestId: batch ?? crypto.randomUUID(), ordinals, platform, maxLength })
+    },
+  ),
 ]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */

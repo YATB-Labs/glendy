@@ -85,6 +85,7 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },
   get_brand_kit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   update_brand_kit: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+  draft_caption: { cost: 'model', annotations: { idempotentHint: true, openWorldHint: false } },
   get_photo_edit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
 }
 
