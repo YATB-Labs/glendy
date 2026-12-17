@@ -1,8 +1,9 @@
 // Shared protocol and browser WebSocket client for live carousel updates (Durable Object fan-out).
 // The socket carries only small invalidation nudges; authoritative reads still go through operations.
+import { parseLiveActor, type LiveActor } from './agent-actor'
 
 export type CarouselLiveEvent =
-  | { type: 'doc'; revision: number; batchId: string }
+  | { type: 'doc'; revision: number; batchId: string; actor?: LiveActor; frameIds?: string[] }
   | { type: 'chat' }
   | { type: 'deleted' }
 
@@ -13,7 +14,18 @@ export function parseCarouselLiveEvent(raw: string): CarouselLiveEvent | null {
     if (!data || typeof data !== 'object' || !('type' in data)) return null
     const typed = data as Record<string, unknown>
     if (typed.type === 'doc' && typeof typed.revision === 'number' && typeof typed.batchId === 'string') {
-      return { type: 'doc', revision: typed.revision, batchId: typed.batchId }
+      const actor = parseLiveActor(typed.actor)
+      const frameIds =
+        Array.isArray(typed.frameIds) && typed.frameIds.every((id) => typeof id === 'string')
+          ? (typed.frameIds as string[])
+          : undefined
+      return {
+        type: 'doc',
+        revision: typed.revision,
+        batchId: typed.batchId,
+        ...(actor && { actor }),
+        ...(frameIds && { frameIds }),
+      }
     }
     if (typed.type === 'chat') return { type: 'chat' }
     if (typed.type === 'deleted') return { type: 'deleted' }

@@ -194,9 +194,9 @@ describe('Remote MCP OAuth 2.1 flow', () => {
     expect(grantRow.access_token_hash).not.toBe(at1)
     expect(grantRow.refresh_token_hash).not.toBe(rt1)
 
-    // Access token authenticates and sets runId = grantId.
+    // Access token authenticates and sets runId = grantId with fallback client name.
     const actor = await authenticateOAuthToken(at1)
-    expect(actor).toEqual({ userId: 'u1', via: 'mcp', runId: grantRow.id, grantId: grantRow.id })
+    expect(actor).toEqual({ userId: 'u1', via: 'mcp', runId: grantRow.id, grantId: grantRow.id, client: { name: 'Claude Connector' } })
 
     // Connected agents lists the grant for u1 only.
     expect((await listConnectedAgents({ userId: 'u1' })).agents).toMatchObject([

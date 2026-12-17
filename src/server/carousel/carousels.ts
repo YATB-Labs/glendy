@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, gt, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
+import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-actor'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
@@ -21,7 +22,50 @@ import { usePhotoForCarousel as copyUploadPhoto } from './library-photos'
 import { framePhotos, sourceVideo } from './photos'
 
 export type ActorVia = (typeof ACTOR_VIAS)[number]
-export type Actor = { userId: string; via?: ActorVia; runId?: string }
+export type Actor = { userId: string; via?: ActorVia; runId?: string; client?: McpClientInfo; liveActor?: LiveActor }
+
+/** Resolves the live pointer identity for a revision committed by `actor` via `via`. */
+export function liveActorOf(actor: Actor, via: ActorVia): LiveActor {
+  if (actor.liveActor) return actor.liveActor
+  if (via === 'mcp') {
+    return {
+      kind: 'mcp',
+      clientName: actor.client?.name ?? 'MCP',
+      ...(actor.client?.version && { clientVersion: actor.client.version }),
+      ...(actor.client?.model && { model: actor.client.model }),
+    }
+  }
+  if (via === 'system') return GLENDY_ACTOR
+  return { kind: 'web' }
+}
+
+/** Unique slide/frame ids touched by a batch of ops, so clients can attribute concurrent revisions to their own actors. */
+export function touchedFrameIds(ops: readonly Op[]): string[] {
+  const ids = new Set<string>()
+  for (const op of ops) {
+    switch (op.op) {
+      case 'slide.add':
+      case 'pool.add':
+        ids.add(op.slide.id)
+        break
+      case 'slide.replace':
+      case 'slide.setBackground':
+      case 'slide.link':
+      case 'slide.unlink':
+      case 'slide.move':
+      case 'frame.place':
+      case 'layer.add':
+      case 'layer.update':
+      case 'layer.remove':
+      case 'layer.move':
+        ids.add(op.slideId)
+        break
+      default:
+        break
+    }
+  }
+  return [...ids]
+}
 
 export type CarouselView = {
   id: string
@@ -190,7 +234,14 @@ async function edit<Failure extends { ok: false }>(
     if ('ok' in write) return write
     if (await commit(row, actor, via, write)) {
       const revision = row.revision + 1
-      await notifyCarousel(carouselId, { type: 'doc', revision, batchId: write.batchId })
+      const frameIds = touchedFrameIds(write.ops)
+      await notifyCarousel(carouselId, {
+        type: 'doc',
+        revision,
+        batchId: write.batchId,
+        actor: liveActorOf(actor, via),
+        ...(frameIds.length > 0 && { frameIds }),
+      })
       return { ok: true, revision, doc: write.doc }
     }
   }
@@ -283,6 +334,35 @@ export async function applyCarouselOps(
     if (photo) return photo
     return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
   })
+}
+
+/**
+ * Plans and applies ops inside `edit()`'s conflict-retry loop so board positions computed from the current document
+ * (such as auto-placed frames in `create_frame`) are recomputed against the latest revision when two writes race.
+ */
+export async function applyPlannedCarouselOps<T, Failure extends { ok: false }>(
+  actor: Actor,
+  carouselId: string,
+  batchId: string,
+  planOps: (doc: CarouselDoc) => { ok: true; ops: Op[]; meta: T } | Failure,
+): Promise<(Edited & { meta: T | null }) | Failure | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp> {
+  let meta: T | null = null
+  const result = await edit<InvalidOp | Failure>(actor, carouselId, async (row) => {
+    if (await landed(row.id, batchId)) {
+      meta = null
+      return { done: true }
+    }
+    const planned = planOps(row.doc)
+    if (!planned.ok) return planned
+    const ops = planned.ops.map(sanitizeOp)
+    const photo = await photoProblem(row.conversionId, ops)
+    const applied = applyAll(row.doc, photo ? ops.slice(0, photo.index) : ops)
+    if ('error' in applied) return { ok: false, error: 'invalid_op', index: applied.index, reason: applied.error }
+    if (photo) return photo
+    meta = planned.meta
+    return { batchId, ops, inverse: applied.inverse, undoes: null, doc: applied.doc }
+  })
+  return result.ok ? { ...result, meta } : result
 }
 
 const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...layer, html: sanitizeHtml(layer.html) } : layer)

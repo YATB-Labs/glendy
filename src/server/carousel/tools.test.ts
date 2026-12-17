@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { GLENDY_ACTOR } from '#/lib/agent-actor'
 import { BOARD_ID, DEFAULT_CROP, defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import type { CarouselLiveEvent } from '#/lib/carousel-live'
 import { addLayoutOps } from '#/lib/slide-layouts'
 import { migratedDrizzle } from '#/server/db/test-db'
 
@@ -17,7 +19,11 @@ const { runTool, TOOLS } = await import('./tools')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
-Object.assign(env, { MEDIA: { put: async () => undefined, get: async () => null } })
+const liveEvents: CarouselLiveEvent[] = []
+Object.assign(env, {
+  MEDIA: { put: async () => undefined, get: async () => null },
+  CAROUSEL_LIVE: { getByName: () => ({ publish: async (event: CarouselLiveEvent) => void liveEvents.push(event), closeAll: async () => undefined }) },
+})
 
 const draft: CarouselDoc = {
   v: 1,
@@ -27,6 +33,7 @@ const draft: CarouselDoc = {
 }
 
 beforeEach(async () => {
+  liveEvents.length = 0
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -423,5 +430,51 @@ describe('the tool registry', () => {
     expect(await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{}, { layers: [{ type: 'photo', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, photoId: 'as_missing01', crop: DEFAULT_CROP }] }] })).toMatchObject({ ok: false })
     expect(revision()).toBe(2)
     expect(await runTool(eve, 'create_frame', { carouselId: 'c1', frames: [{}] })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('recomputes auto-placement on conflict retry so parallel create_frame calls do not overlap', async () => {
+    const { db } = harness.current
+    const origBatch = db.batch.bind(db)
+    db.batch = async (queries) => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return origBatch(queries)
+    }
+    const [r1, r2] = (await Promise.all([
+      runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layout: 'hook' }] }),
+      runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layout: 'quote' }] }),
+    ])) as [{ ok: true; frameIds: string[]; revision: number }, { ok: true; frameIds: string[]; revision: number }]
+    expect(r1.ok && r2.ok).toBe(true)
+    expect(new Set([r1.revision, r2.revision])).toEqual(new Set([2, 3]))
+    const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; pos: { x: number; y: number } }[] }
+    const p1 = view.frames.find((f) => f.id === r1.frameIds[0])?.pos
+    const p2 = view.frames.find((f) => f.id === r2.frameIds[0])?.pos
+    expect(p1).toBeDefined()
+    expect(p2).toBeDefined()
+    expect(p1).not.toEqual(p2)
+  })
+
+  it('attaches MCP clientInfo and built-in Glendy actor identity plus touched frameIds to live doc events', async () => {
+    liveEvents.length = 0
+    const claudeActor = {
+      userId: 'u1',
+      via: 'mcp' as const,
+      runId: 'grant_1',
+      client: { name: 'claude-ai', version: '1.0.0', model: 'claude-sonnet-4' },
+    }
+    const mcpMade = (await runTool(claudeActor, 'create_frame', { carouselId: 'c1', frames: [{ layout: 'hook' }] })) as { ok: true; frameIds: string[]; revision: number }
+    expect(liveEvents.at(-1)).toMatchObject({
+      type: 'doc',
+      revision: mcpMade.revision,
+      actor: { kind: 'mcp', clientName: 'claude-ai', clientVersion: '1.0.0', model: 'claude-sonnet-4' },
+      frameIds: mcpMade.frameIds,
+    })
+
+    const glendyMade = (await runTool({ userId: 'u1', liveActor: GLENDY_ACTOR }, 'create_frame', { carouselId: 'c1', frames: [{ layout: 'cta' }] })) as { ok: true; frameIds: string[]; revision: number }
+    expect(liveEvents.at(-1)).toMatchObject({
+      type: 'doc',
+      revision: glendyMade.revision,
+      actor: GLENDY_ACTOR,
+      frameIds: glendyMade.frameIds,
+    })
   })
 })

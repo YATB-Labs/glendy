@@ -149,6 +149,24 @@ describe('MCP server icons', () => {
       expect(cornerAlphas(png), path).toEqual([0, 0, 0, 0])
     }
   })
+
+  it('captures clientInfo (name, version, model) on initialize', async () => {
+    const seen: unknown[] = []
+    await handleMcpMessage(
+      { userId: 'u1', via: 'mcp', runId: 'run', grantId: 'grant' },
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-11-25',
+          clientInfo: { name: 'claude-ai', version: '2.1.0', model: 'claude-sonnet-4' },
+        },
+      },
+      { onClientInfo: (info) => void seen.push(info) },
+    )
+    expect(seen).toEqual([{ name: 'claude-ai', version: '2.1.0', model: 'claude-sonnet-4' }])
+  })
 })
 
 describe('MCP tools & JSON Schema generation', () => {

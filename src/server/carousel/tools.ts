@@ -23,7 +23,7 @@ import { cursor as keysetCursor } from './cursor'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { draftCaption } from './caption'
-import { applyCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, listCarouselRevisions, listCarouselRevisionsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, listCarouselRevisions, listCarouselRevisionsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { getCarouselPhotoImage, sourceVideo } from './photos'
@@ -467,28 +467,43 @@ export const TOOLS: CarouselTool[] = [
       const row = await owned(actor, id)
       if (!row?.doc) return { ok: false, error: row ? 'not_draft' : 'not_found' }
       const photos = new Map<string, string>()
-      const ops: PoolAdd[] = []
-      let doc = row.doc
-      // Each frame is built against the board the earlier ones leave, so auto-placed frames don't overlap.
-      for (const [index, frame] of frames.entries()) {
+      const resolvedFrames: { background?: string; layers: Layer[]; x?: number; y?: number; layout?: z.infer<typeof layoutId> }[] = []
+      for (const frame of frames) {
         const resolved = await resolveBoardLayers(actor, id, frame.layers, photos)
         if (!resolved.ok) return resolved
-        const start = frame.layout ? addLayoutOps(doc, 'board', frame.layout).slide : null
-        const auto = availableFramePos(doc, { x: 0, y: 1.28 })
-        const background = frame.background ?? start?.background
-        const op: PoolAdd = {
-          op: 'pool.add',
-          slide: { id: start?.id ?? newId('sl'), ...(background ? { background } : {}), layers: [...(start?.layers ?? []), ...resolved.layers] },
-          x: frame.x !== undefined ? round(frame.x) : auto.x,
-          y: frame.y !== undefined ? round(frame.y) : auto.y,
-        }
-        const applied = applyAll(doc, [op])
-        if ('error' in applied) return { ok: false, error: 'invalid_op', index, reason: applied.error }
-        doc = applied.doc
-        ops.push(op)
+        resolvedFrames.push({ background: frame.background, layers: resolved.layers, x: frame.x, y: frame.y, layout: frame.layout })
       }
-      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops })
-      return result.ok ? { ok: true, frameIds: ops.map((o) => o.slide.id), revision: result.revision } : result
+      const effectiveBatchId = batch ?? crypto.randomUUID()
+      // Plan inside edit()'s retry loop so parallel auto-placed calls recompute free board spots on conflict.
+      const result = await applyPlannedCarouselOps<string[], { ok: false; error: 'invalid_op'; index: number; reason: string }>(
+        actor,
+        id,
+        effectiveBatchId,
+        (initialDoc) => {
+          const ops: PoolAdd[] = []
+          let doc = initialDoc
+          for (const [index, frame] of resolvedFrames.entries()) {
+            const start = frame.layout ? addLayoutOps(doc, 'board', frame.layout).slide : null
+            const auto = availableFramePos(doc, { x: 0, y: 1.28 })
+            const background = frame.background ?? start?.background
+            const op: PoolAdd = {
+              op: 'pool.add',
+              slide: { id: start?.id ?? newId('sl'), ...(background ? { background } : {}), layers: [...(start?.layers ?? []), ...frame.layers] },
+              x: frame.x !== undefined ? round(frame.x) : auto.x,
+              y: frame.y !== undefined ? round(frame.y) : auto.y,
+            }
+            const applied = applyAll(doc, [op])
+            if ('error' in applied) return { ok: false, error: 'invalid_op', index, reason: applied.error }
+            doc = applied.doc
+            ops.push(op)
+          }
+          return { ok: true, ops, meta: ops.map((o) => o.slide.id) }
+        },
+      )
+      if (!result.ok) return result
+      if (result.meta) return { ok: true, frameIds: result.meta, revision: result.revision }
+      const existing = await landedFrames(id, effectiveBatchId)
+      return { ok: true, frameIds: existing?.frameIds ?? [], revision: existing?.revision ?? result.revision }
     },
   ),
   tool(

@@ -4,6 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, gt, isNull, lt, notInArray, or } from 'drizzle-orm'
 import { z } from 'zod'
+import type { McpClientInfo } from '#/lib/agent-actor'
 import { isAllowedRedirectUri, redirectHostLabel, redirectMatches } from '#/lib/oauth-redirect'
 import { siteConfig } from '#/lib/site'
 import { db } from '#/server/db/client'
@@ -16,6 +17,7 @@ export type McpActor = {
   via: 'mcp'
   runId: string
   grantId: string
+  client?: McpClientInfo
 }
 
 export const MCP_ACCESS_PREFIX = 'glendy_at_'
@@ -532,10 +534,13 @@ export async function authenticateOAuthToken(
       accessExpiresAt: mcpOauthGrant.accessExpiresAt,
       lastUsedAt: mcpOauthGrant.lastUsedAt,
       revokedAt: mcpOauthGrant.revokedAt,
+      clientInfo: mcpOauthGrant.clientInfo,
+      clientName: mcpOauthClient.name,
       emailVerified: user.emailVerified,
     })
     .from(mcpOauthGrant)
     .innerJoin(user, eq(user.id, mcpOauthGrant.userId))
+    .innerJoin(mcpOauthClient, eq(mcpOauthClient.id, mcpOauthGrant.clientId))
     .where(eq(mcpOauthGrant.accessTokenHash, accessTokenHash))
     .get()
 
@@ -555,7 +560,17 @@ export async function authenticateOAuthToken(
     else await touch
   }
 
-  return { userId: row.userId, via: 'mcp', runId: row.id, grantId: row.id }
+  const client: McpClientInfo | undefined = row.clientInfo?.name ? row.clientInfo : row.clientName ? { name: row.clientName } : undefined
+  return { userId: row.userId, via: 'mcp', runId: row.id, grantId: row.id, ...(client && { client }) }
+}
+
+/** Records the MCP clientInfo from `initialize` onto the grant so clients that omit `Mcp-Session-Id` keep their identity. */
+export async function recordMcpClientInfo(grantId: string, clientInfo: McpClientInfo): Promise<void> {
+  await db
+    .update(mcpOauthGrant)
+    .set({ clientInfo })
+    .where(eq(mcpOauthGrant.id, grantId))
+    .catch(() => undefined)
 }
 
 export type ConnectedAgentView = {
