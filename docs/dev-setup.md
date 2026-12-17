@@ -58,7 +58,7 @@ Configure these secrets on the **saved** Cloud Agent environment. Future agents 
 
 After the pull, start overrides only localhost needs: `BETTER_AUTH_URL=http://localhost:3000`, `APIFY_API_ORIGIN=https://api.apify.com`, empty `AI_GATEWAY_BASE_URL` (real Cloudflare AI Gateway via `AI_GATEWAY_TOKEN`). TikTok and Meta stay on Infisical `dev` (real hosts). OAuth consent for those platforms will not return to localhost.
 
-Mac `npm run run-glendy` is unchanged: without `GLENDY_CLOUD_REAL_ENV=1` it still creates a fake `.dev.vars` from `.dev.vars.example` and points empty `AI_GATEWAY_BASE_URL` at `:3104`. `npm run verify:flow` always swaps in that fake file for the run so it never calls paid APIs, then restores Infisical `.dev.vars`.
+`npm run dev` with the pulled `.dev.vars` calls the real AI Gateway, with or without `GLENDY_LOCAL_BINDINGS=1`. Mac `npm run run-glendy` is unchanged: without `GLENDY_CLOUD_REAL_ENV=1` it creates a fake `.dev.vars` from `.dev.vars.example` and points empty `AI_GATEWAY_BASE_URL` at the fake AI on `:3104`. `npm run verify:flow` always swaps in a fake file for the run (example plus `AI_GATEWAY_BASE_URL=http://localhost:3104`) so it never calls paid APIs, then restores Infisical `.dev.vars`.
 
 ## Commands
 
