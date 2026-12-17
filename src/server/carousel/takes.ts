@@ -24,6 +24,7 @@ import { readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
 import { askContext, askConversationId, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
+import { notifyCarousel } from './live-room'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
 import { GetStyleInput } from './draft-agent'
 import { notAsked, openQuestions, questionsOf } from './questions'
@@ -110,6 +111,7 @@ export async function askForTakes(
       .onConflictDoNothing()
     request = await byKey()
     if (!request) throw new Error(`take request ${requestKey} was not saved`)
+    await notifyCarousel(carouselId, { type: 'chat' })
   }
   if (request.status === 'planning') await startOnce(env.TAKE_REQUEST, request.id, { requestId: request.id })
   return { ok: true, requestId: request.id, parentTakeIds: request.parentTakeIds }
@@ -144,6 +146,7 @@ export async function askGlendy(
       .onConflictDoNothing()
     ask = await byKey()
     if (!ask) throw new Error(`ask ${requestKey} was not saved`)
+    await notifyCarousel(carouselId, { type: 'chat' })
   }
   if (ask.status === 'planning') await startOnce(env.CAROUSEL_ASK, ask.id, { askId: ask.id })
   return { ok: true, askId: ask.id, status: ask.status, slideIds: ask.plan?.slides.map((s) => s.slideId) ?? [] }
@@ -345,6 +348,7 @@ async function startRounds(run: AskRun, callId: string, rounds: { slide: Slide; 
   )
   const [first, ...rest] = rows.map((r) => db.insert(takeRequest).values(r).onConflictDoNothing())
   await db.batch([first, ...rest])
+  await notifyCarousel(run.carouselId, { type: 'chat' })
   await startRequests(rows.map((r) => r.id))
   return rows.map((r) => r.id)
 }
@@ -448,6 +452,7 @@ export async function finishAsk(run: AskRun) {
   const said = history.flatMap((r) => (r.role === 'assistant' ? r.content.flatMap((m) => (typeof m.content === 'string' && m.content.trim() ? [m.content.trim()] : [])) : []))
   const plan: AskPlan = { reply: said.at(-1) ?? '', slides: requests.map((r) => ({ slideId: r.slideId, takes: r.plan?.groups[0]?.takes ?? [] })) }
   await db.update(carouselAsk).set({ status: 'planned', plan }).where(and(eq(carouselAsk.id, run.id), eq(carouselAsk.status, 'planning')))
+  await notifyCarousel(run.carouselId, { type: 'chat' })
 }
 
 export async function startRequests(requestIds: string[]) {
@@ -456,7 +461,12 @@ export async function startRequests(requestIds: string[]) {
 
 /** Ends a planning ask from the editor as failed. */
 export async function failAsk(askId: string, code: TakeError) {
-  await db.update(carouselAsk).set({ status: 'failed', errorCode: code }).where(and(eq(carouselAsk.id, askId), eq(carouselAsk.status, 'planning')))
+  const updated = await db
+    .update(carouselAsk)
+    .set({ status: 'failed', errorCode: code })
+    .where(and(eq(carouselAsk.id, askId), eq(carouselAsk.status, 'planning')))
+    .returning({ carouselId: carouselAsk.carouselId })
+  if (updated[0]) await notifyCarousel(updated[0].carouselId, { type: 'chat' })
 }
 
 export type TakeRequestParams = { requestId: string }
@@ -529,6 +539,7 @@ export async function planRequest(run: RequestRun): Promise<RoundPlan> {
   const plan = clampPlan(raw, ordered.map((p) => p.id))
   if (!plan) throw new AiFailure('takes_failed', `the plan named no take to start from: ${JSON.stringify(raw).slice(0, 300)}`)
   await db.update(takeRequest).set({ plan }).where(and(eq(takeRequest.id, run.id), eq(takeRequest.status, 'planning')))
+  await notifyCarousel(run.carouselId, { type: 'chat' })
   return plan
 }
 
@@ -555,6 +566,7 @@ export async function commitPlan(run: RequestRun, plan: RoundPlan): Promise<stri
     db.update(takeRequest).set({ status: 'planned' }).where(and(eq(takeRequest.id, run.id), eq(takeRequest.status, 'planning'))),
     ...rows.map((r) => db.insert(slideTake).values(r).onConflictDoNothing()),
   ])
+  await notifyCarousel(run.carouselId, { type: 'chat' })
   return rows.map((r) => r.id)
 }
 
@@ -564,7 +576,12 @@ export async function startTakes(takeIds: string[]) {
 
 /** Ends a planning request as failed. */
 export async function failRequest(requestId: string, code: TakeError) {
-  await db.update(takeRequest).set({ status: 'failed', errorCode: code }).where(and(eq(takeRequest.id, requestId), eq(takeRequest.status, 'planning')))
+  const updated = await db
+    .update(takeRequest)
+    .set({ status: 'failed', errorCode: code })
+    .where(and(eq(takeRequest.id, requestId), eq(takeRequest.status, 'planning')))
+    .returning({ carouselId: takeRequest.carouselId })
+  if (updated[0]) await notifyCarousel(updated[0].carouselId, { type: 'chat' })
 }
 
 const writing = (takeId: string, attempt: number) => and(eq(slideTake.id, takeId), eq(slideTake.attempt, attempt), eq(slideTake.status, 'writing'))
@@ -636,10 +653,14 @@ export async function writeTakeSlide(run: TakeRun) {
   const unsaved = and(writing(run.takeId, run.attempt), isNull(slideTake.slide))
   const previews = throttledSaves(
     (preview: Slide) =>
-      db.update(slideTake).set({ preview }).where(unsaved).then(
-        () => undefined,
-        (error: unknown) => console.error('Take preview save failed', { takeId: run.takeId, error: String(error) }),
-      ),
+      db
+        .update(slideTake)
+        .set({ preview })
+        .where(unsaved)
+        .then(
+          () => notifyCarousel(run.carouselId, { type: 'chat' }),
+          (error: unknown) => console.error('Take preview save failed', { takeId: run.takeId, error: String(error) }),
+        ),
     0,
   )
   const {
@@ -672,6 +693,7 @@ export async function writeTakeSlide(run: TakeRun) {
   const slide = sanitizeSlide(buildTake(run.parent, layers, run.aspect, `${run.takeId}${run.attempt}w`, await takePhotos(run, layers)))
   if (slide.layers.length === 0) throw new AiFailure('takes_failed', 'the take has no layers')
   await db.update(slideTake).set({ slide, preview: null }).where(unsaved)
+  await notifyCarousel(run.carouselId, { type: 'chat' })
 }
 
 /** Screenshots the take as saved and stores the JPEG, for the check and for the next round's writer. */
@@ -703,6 +725,7 @@ export async function checkTake(run: TakeRun): Promise<boolean> {
   const fixed = layers?.length ? sanitizeSlide(buildTake(written, layers, run.aspect, `${run.takeId}${run.attempt}c`, await takePhotos(run, layers))) : null
   if (!fixed?.layers.length) return false
   await db.update(slideTake).set({ slide: fixed }).where(writing(run.takeId, run.attempt))
+  await notifyCarousel(run.carouselId, { type: 'chat' })
   return true
 }
 
@@ -711,10 +734,16 @@ export async function finishTake(run: TakeRun): Promise<'ready' | 'skipped'> {
   const slide = await savedSlide(run)
   if (!slide) return 'skipped'
   await db.update(slideTake).set({ status: 'ready', contentHash: await slideHash(slide) }).where(writing(run.takeId, run.attempt))
+  await notifyCarousel(run.carouselId, { type: 'chat' })
   return 'ready'
 }
 
 /** Ends a writing attempt as failed. */
 export async function failTake(takeId: string, attempt: number, code: TakeError) {
-  await db.update(slideTake).set({ status: 'failed', errorCode: code, preview: null }).where(writing(takeId, attempt))
+  const updated = await db
+    .update(slideTake)
+    .set({ status: 'failed', errorCode: code, preview: null })
+    .where(writing(takeId, attempt))
+    .returning({ carouselId: slideTake.carouselId })
+  if (updated[0]) await notifyCarousel(updated[0].carouselId, { type: 'chat' })
 }
