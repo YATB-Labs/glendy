@@ -1,0 +1,128 @@
+{
+  "model": "claude-haiku-5-5 (real AI Gateway)",
+  "calls": [
+    {
+      "tool": "find_uploads",
+      "input": {
+        "used": "unused",
+        "sort": "oldest",
+        "limit": 3
+      },
+      "result": "{\"ok\":true,\"uploads\":[{\"uploadId\":\"as_yatb\",\"name\":\"Peace sign at the office\",\"width\":808,\"height\":540,\"carouselCount\":0,\"createdAt\":\"2026-12-13T12:55:12.445Z\"},{\"uploadId\":\"as_windowlight\",\"name\":\"Window light, back turned\",\"width\":900,\"height\":498,\"carouselCount\":0,\"createdAt\":\"2026-12-13T18:25:12.445Z\"},{\"uploadId\":\"as_upsidedownchair\",\"name\":\"Upside-down chair pose\",\"width\":900,\"height\":720,\"carouselCount\":0,\"createdAt\":\"2026-12-13T23:55:12.445Z\"}],\"nextCursor\":\"1797206112445:as_upsidedownchair\"}"
+    },
+    {
+      "tool": "find_uploads",
+      "input": {
+        "query": "Headshot, blue suit",
+        "limit": 5
+      },
+      "result": "{\"ok\":true,\"uploads\":[{\"uploadId\":\"as_fb46a00aa769\",\"name\":\"Man holding laptop, AI agents video\",\"width\":360,\"height\":640,\"carouselCount\":0,\"createdAt\":\"2026-12-17T15:56:04.000Z\"}],\"nextCursor\":null}"
+    },
+    {
+      "tool": "get_carousel",
+      "input": {},
+      "result": "{\"ok\":true,\"revision\":2,\"title\":\"Untitled carousel\",\"aspect\":\"4:5\",\"canvas\":{\"width\":1080,\"height\":1350},\"slots\":[\"sl_cae2ffb437a7\",\"sl_ccd807760a57\",\"sl_6384c6c67766\"],\"slides\":[{\"id\":\"sl_cae2ffb437a7\",\"number\":1,\"background\":\"#18181b\",\"pos\":{\"x\":0,\"y\":0},\"layers\":[{\"id\":\"ly_7a65e8880318\",\"type\":\"photo\",\"left\":0,\"top\":0,\"width\":1080,\"height\":1350,\"rotation\":0,\"opacity\":1,\"photoId\":\"ph_dce2630c6a02\",\"crop\":{\"zoom\":1,\"cx\":0.5,\"cy\":0.5,\"rotation\":0},\"cornerRadius\":0,\"flipX\":false,\"flipY\":false,\"brightness\":0,\"contrast\":0,\"saturation\":0,\"timeMs\":null,\"said\":null}]},{\"id\":\"sl_ccd807760a57\",\"number…"
+    },
+    {
+      "tool": "find_uploads",
+      "input": {
+        "query": "headshot blue suit",
+        "limit": 10
+      },
+      "result": "{\"ok\":true,\"uploads\":[],\"nextCursor\":null}"
+    },
+    {
+      "tool": "find_uploads",
+      "input": {
+        "limit": 50
+      },
+      "result": "{\"ok\":true,\"uploads\":[{\"uploadId\":\"as_fb46a00aa769\",\"name\":\"Man holding laptop, AI agents video\",\"width\":360,\"height\":640,\"carouselCount\":0,\"createdAt\":\"2026-12-17T15:56:04.000Z\"},{\"uploadId\":\"as_bluesuit\",\"name\":\"Headshot, blue suit\",\"width\":590,\"height\":390,\"carouselCount\":0,\"createdAt\":\"2026-12-17T15:55:12.445Z\"},{\"uploadId\":\"as_bwphone\",\"name\":\"Black and white phone call\",\"width\":600,\"height\":580,\"carouselCount\":0,\"createdAt\":\"2026-12-17T04:55:12.445Z\"},{\"uploadId\":\"as_cafesmile\",\"name\":\"Café smile\",\"width\":900,\"height\":736,\"carouselCount\":0,\"createdAt\":\"2026-12-16T23:25:12.445Z\"},{\"upload…"
+    },
+    {
+      "tool": "rename_upload",
+      "input": {
+        "uploadId": "as_yatb",
+        "name": "Peace sign, office day"
+      },
+      "result": "{\"ok\":true}"
+    },
+    {
+      "tool": "delete_uploads",
+      "input": {
+        "uploadIds": [
+          "as_bluesuit"
+        ]
+      },
+      "result": "{\"ok\":true,\"deleted\":[\"as_bluesuit\"],\"missing\":[]}"
+    },
+    {
+      "tool": "create_frame",
+      "input": {
+        "layers": [
+          {
+            "type": "photo",
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1,
+            "opacity": 1,
+            "photoId": "as_windowlight",
+            "crop": {
+              "zoom": 1,
+              "cx": 0.5,
+              "cy": 0.5
+            }
+          }
+        ],
+        "background": "#18181b"
+      },
+      "result": "{\"ok\":true,\"frameId\":\"sl_b8e41129fa4d\",\"revision\":3}"
+    },
+    {
+      "tool": "set_carousel_slide",
+      "input": {
+        "action": "link",
+        "frameId": "sl_b8e41129fa4d",
+        "toIndex": 3,
+        "swap": false
+      },
+      "result": "{\"ok\":true,\"revision\":4}"
+    },
+    {
+      "tool": "get_carousel",
+      "input": {},
+      "result": "{\"ok\":true,\"revision\":4,\"title\":\"Untitled carousel\",\"aspect\":\"4:5\",\"canvas\":{\"width\":1080,\"height\":1350},\"slots\":[\"sl_cae2ffb437a7\",\"sl_ccd807760a57\",\"sl_6384c6c67766\",\"sl_b8e41129fa4d\"],\"slides\":[{\"id\":\"sl_cae2ffb437a7\",\"number\":1,\"background\":\"#18181b\",\"pos\":{\"x\":0,\"y\":0},\"layers\":[{\"id\":\"ly_7a65e8880318\",\"type\":\"photo\",\"left\":0,\"top\":0,\"width\":1080,\"height\":1350,\"rotation\":0,\"opacity\":1,\"photoId\":\"ph_dce2630c6a02\",\"crop\":{\"zoom\":1,\"cx\":0.5,\"cy\":0.5,\"rotation\":0},\"cornerRadius\":0,\"flipX\":false,\"flipY\":false,\"brightness\":0,\"contrast\":0,\"saturation\":0,\"timeMs\":null,\"said\":null}]},{\"id\":\"sl_ccd…"
+    },
+    {
+      "tool": "preview_frame",
+      "input": {
+        "slide": 4
+      },
+      "result": "{\"ok\":true,\"carouselId\":\"80de6aee-7436-4883-9a28-f16225e0d224\",\"frameId\":\"sl_b8e41129fa4d\",\"slide\":4,\"revision\":4,\"aspect\":\"4:5\",\"width\":540,\"height\":675,\"mimeType\":\"image/jpeg\"}"
+    },
+    {
+      "tool": "update_frame",
+      "input": {
+        "frameId": "sl_b8e41129fa4d",
+        "ops": [
+          {
+            "op": "layer.update",
+            "slideId": "sl_b8e41129fa4d",
+            "layerId": "ly_0d5c998d7ea5",
+            "patch": {
+              "h": 1.25
+            }
+          }
+        ]
+      },
+      "result": "{\"ok\":true,\"frameId\":\"sl_b8e41129fa4d\",\"revision\":5}"
+    },
+    {
+      "tool": "preview_frame",
+      "input": {
+        "slide": 4
+      },
+      "result": "{\"ok\":true,\"carouselId\":\"80de6aee-7436-4883-9a28-f16225e0d224\",\"frameId\":\"sl_b8e41129fa4d\",\"slide\":4,\"revision\":5,\"aspect\":\"4:5\",\"width\":540,\"height\":675,\"mimeType\":\"image/jpeg\"}"
+    }
+  ]
+}

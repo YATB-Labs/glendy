@@ -1,0 +1,497 @@
+[
+  {
+    "tool": "find_uploads",
+    "arguments": {
+      "brandId": "upl_b1",
+      "sort": "oldest",
+      "limit": 2
+    },
+    "result": {
+      "ok": true,
+      "uploads": [
+        {
+          "uploadId": "up_1",
+          "name": "Desk flat lay",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 0,
+          "createdAt": "2026-12-17T14:53:23.181Z"
+        },
+        {
+          "uploadId": "up_2",
+          "name": "Coffee close-up",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 0,
+          "createdAt": "2026-12-17T14:54:23.181Z"
+        }
+      ],
+      "nextCursor": "1797519263181:up_2"
+    },
+    "images": 0
+  },
+  {
+    "tool": "find_uploads",
+    "arguments": {
+      "brandId": "upl_b1",
+      "sort": "oldest",
+      "limit": 2,
+      "cursor": "1797519263181:up_2"
+    },
+    "result": {
+      "ok": true,
+      "uploads": [
+        {
+          "uploadId": "up_3",
+          "name": "City at night",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 0,
+          "createdAt": "2026-12-17T14:55:23.181Z"
+        },
+        {
+          "uploadId": "up_4",
+          "name": "Notebook sketch",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 0,
+          "createdAt": "2026-12-17T14:56:23.181Z"
+        }
+      ],
+      "nextCursor": "1797519383181:up_4"
+    },
+    "images": 0
+  },
+  {
+    "tool": "create_carousel",
+    "arguments": {
+      "brandId": "upl_b1",
+      "title": "From my uploads",
+      "uploadIds": [
+        "up_5",
+        "up_2",
+        "up_4"
+      ],
+      "requestId": "2301b2bf-89ef-446a-8127-71cad0d7e2c6"
+    },
+    "result": {
+      "ok": true,
+      "conversionId": "sc_2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+      "carousel": {
+        "id": "2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+        "conversionId": "sc_2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+        "brandId": "upl_b1",
+        "status": "draft",
+        "attempt": 1,
+        "errorCode": null,
+        "title": "From my uploads",
+        "revision": 2,
+        "model": null,
+        "progress": null,
+        "createdAt": "2026-12-17T15:53:37.000Z",
+        "updatedAt": "2026-12-17T15:53:37.392Z"
+      }
+    },
+    "images": 0
+  },
+  {
+    "tool": "get_carousel",
+    "arguments": {
+      "carouselId": "2301b2bf-89ef-446a-8127-71cad0d7e2c6"
+    },
+    "result": {
+      "ok": true,
+      "revision": 2,
+      "title": "From my uploads",
+      "aspect": "4:5",
+      "canvas": {
+        "width": 1080,
+        "height": 1350
+      },
+      "slots": [
+        "sl_4663a9870940",
+        "sl_be10da7dc042",
+        "sl_2cf4f9317458"
+      ],
+      "slides": [
+        {
+          "id": "sl_4663a9870940",
+          "number": 1,
+          "background": "#18181b",
+          "pos": {
+            "x": 0,
+            "y": 0
+          },
+          "layers": [
+            {
+              "id": "ly_a2f33a9594ea",
+              "type": "photo",
+              "left": 0,
+              "top": 0,
+              "width": 1080,
+              "height": 1350,
+              "rotation": 0,
+              "opacity": 1,
+              "photoId": "ph_50e0a161029f",
+              "crop": {
+                "zoom": 1,
+                "cx": 0.5,
+                "cy": 0.5,
+                "rotation": 0
+              },
+              "cornerRadius": 0,
+              "flipX": false,
+              "flipY": false,
+              "brightness": 0,
+              "contrast": 0,
+              "saturation": 0,
+              "timeMs": null,
+              "said": null
+            }
+          ]
+        },
+        {
+          "id": "sl_be10da7dc042",
+          "number": 2,
+          "background": "#18181b",
+          "pos": {
+            "x": 1.2,
+            "y": 0
+          },
+          "layers": [
+            {
+              "id": "ly_95d496548726",
+              "type": "photo",
+              "left": 0,
+              "top": 0,
+              "width": 1080,
+              "height": 1350,
+              "rotation": 0,
+              "opacity": 1,
+              "photoId": "ph_a268e8019578",
+              "crop": {
+                "zoom": 1,
+                "cx": 0.5,
+                "cy": 0.5,
+                "rotation": 0
+              },
+              "cornerRadius": 0,
+              "flipX": false,
+              "flipY": false,
+              "brightness": 0,
+              "contrast": 0,
+              "saturation": 0,
+              "timeMs": null,
+              "said": null
+            }
+          ]
+        },
+        {
+          "id": "sl_2cf4f9317458",
+          "number": 3,
+          "background": "#18181b",
+          "pos": {
+            "x": 2.4,
+            "y": 0
+          },
+          "layers": [
+            {
+              "id": "ly_596f47aba580",
+              "type": "photo",
+              "left": 0,
+              "top": 0,
+              "width": 1080,
+              "height": 1350,
+              "rotation": 0,
+              "opacity": 1,
+              "photoId": "ph_5c8fd8377dcd",
+              "crop": {
+                "zoom": 1,
+                "cx": 0.5,
+                "cy": 0.5,
+                "rotation": 0
+              },
+              "cornerRadius": 0,
+              "flipX": false,
+              "flipY": false,
+              "brightness": 0,
+              "contrast": 0,
+              "saturation": 0,
+              "timeMs": null,
+              "said": null
+            }
+          ]
+        }
+      ],
+      "frames": [],
+      "looseLayers": [],
+      "brandKit": {
+        "colors": [],
+        "fonts": []
+      }
+    },
+    "images": 0
+  },
+  {
+    "tool": "preview_frame",
+    "arguments": {
+      "carouselId": "2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+      "slide": 1
+    },
+    "result": {
+      "ok": true,
+      "carouselId": "2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+      "frameId": "sl_4663a9870940",
+      "slide": 1,
+      "revision": 2,
+      "aspect": "4:5",
+      "width": 540,
+      "height": 675,
+      "mimeType": "image/jpeg"
+    },
+    "images": 1
+  },
+  {
+    "tool": "preview_frame",
+    "arguments": {
+      "carouselId": "2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+      "slide": 3
+    },
+    "result": {
+      "ok": true,
+      "carouselId": "2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+      "frameId": "sl_2cf4f9317458",
+      "slide": 3,
+      "revision": 2,
+      "aspect": "4:5",
+      "width": 540,
+      "height": 675,
+      "mimeType": "image/jpeg"
+    },
+    "images": 1
+  },
+  {
+    "tool": "find_uploads",
+    "arguments": {
+      "brandId": "upl_b1",
+      "used": "used"
+    },
+    "result": {
+      "ok": true,
+      "uploads": [
+        {
+          "uploadId": "up_5",
+          "name": "Two friends talking",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 1,
+          "createdAt": "2026-12-17T14:57:23.181Z"
+        },
+        {
+          "uploadId": "up_4",
+          "name": "Notebook sketch",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 1,
+          "createdAt": "2026-12-17T14:56:23.181Z"
+        },
+        {
+          "uploadId": "up_2",
+          "name": "Coffee close-up",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 1,
+          "createdAt": "2026-12-17T14:54:23.181Z"
+        }
+      ],
+      "nextCursor": null
+    },
+    "images": 0
+  },
+  {
+    "tool": "find_uploads",
+    "arguments": {
+      "brandId": "upl_b1",
+      "used": "unused"
+    },
+    "result": {
+      "ok": true,
+      "uploads": [
+        {
+          "uploadId": "up_3",
+          "name": "City at night",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 0,
+          "createdAt": "2026-12-17T14:55:23.181Z"
+        },
+        {
+          "uploadId": "up_1",
+          "name": "Desk flat lay",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 0,
+          "createdAt": "2026-12-17T14:53:23.181Z"
+        }
+      ],
+      "nextCursor": null
+    },
+    "images": 0
+  },
+  {
+    "tool": "get_upload",
+    "arguments": {
+      "uploadId": "up_5"
+    },
+    "result": {
+      "ok": true,
+      "upload": {
+        "id": "up_5",
+        "brandId": "upl_b1",
+        "kind": "photo",
+        "name": "Two friends talking",
+        "fileName": "slide-01.jpg",
+        "contentType": "image/jpeg",
+        "sizeBytes": 294754,
+        "createdAt": "2026-12-17T14:57:23.181Z",
+        "width": 1080,
+        "height": 1350,
+        "description": null,
+        "tags": null,
+        "colors": null,
+        "visibleText": null,
+        "carousels": [
+          {
+            "carouselId": "2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+            "conversionId": "sc_2301b2bf-89ef-446a-8127-71cad0d7e2c6",
+            "title": "From my uploads"
+          }
+        ]
+      }
+    },
+    "images": 1
+  },
+  {
+    "tool": "rename_upload",
+    "arguments": {
+      "uploadId": "up_1",
+      "name": "Desk, morning light"
+    },
+    "result": {
+      "ok": true
+    },
+    "images": 0
+  },
+  {
+    "tool": "find_uploads",
+    "arguments": {
+      "brandId": "upl_b1",
+      "sort": "oldest",
+      "limit": 1
+    },
+    "result": {
+      "ok": true,
+      "uploads": [
+        {
+          "uploadId": "up_1",
+          "name": "Desk, morning light",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 0,
+          "createdAt": "2026-12-17T14:53:23.181Z"
+        }
+      ],
+      "nextCursor": "1797519203181:up_1"
+    },
+    "images": 0
+  },
+  {
+    "tool": "delete_uploads",
+    "arguments": {
+      "uploadIds": [
+        "up_3"
+      ]
+    },
+    "result": {
+      "ok": true,
+      "deleted": [],
+      "missing": [
+        "up_3"
+      ]
+    },
+    "images": 0
+  },
+  {
+    "tool": "delete_uploads",
+    "arguments": {
+      "uploadIds": [
+        "up_1",
+        "up_3"
+      ]
+    },
+    "result": {
+      "ok": true,
+      "deleted": [
+        "up_1",
+        "up_3"
+      ],
+      "missing": []
+    },
+    "images": 0
+  },
+  {
+    "tool": "delete_uploads",
+    "arguments": {
+      "uploadIds": [
+        "up_1",
+        "up_3"
+      ]
+    },
+    "result": {
+      "ok": true,
+      "deleted": [],
+      "missing": [
+        "up_1",
+        "up_3"
+      ]
+    },
+    "images": 0
+  },
+  {
+    "tool": "find_uploads",
+    "arguments": {
+      "brandId": "upl_b1"
+    },
+    "result": {
+      "ok": true,
+      "uploads": [
+        {
+          "uploadId": "up_5",
+          "name": "Two friends talking",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 1,
+          "createdAt": "2026-12-17T14:57:23.181Z"
+        },
+        {
+          "uploadId": "up_4",
+          "name": "Notebook sketch",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 1,
+          "createdAt": "2026-12-17T14:56:23.181Z"
+        },
+        {
+          "uploadId": "up_2",
+          "name": "Coffee close-up",
+          "width": 1080,
+          "height": 1350,
+          "carouselCount": 1,
+          "createdAt": "2026-12-17T14:54:23.181Z"
+        }
+      ],
+      "nextCursor": null
+    },
+    "images": 0
+  }
+]
