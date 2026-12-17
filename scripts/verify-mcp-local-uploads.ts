@@ -149,6 +149,8 @@ try {
   expect(curl(putArgs({ ...expiring, uploadUrl: short }, JPEG)) === '403', 'expired URL: R2 refuses a PUT after the signature expires (403)')
   expect(curl(putArgs(corruptU, corrupt)) === '200' && curl(putArgs(renamedU, renamed)) === '200' && curl(putArgs(theirs, PNG)) === '200', 'the corrupt JPEG, the renamed text file and the PNG upload (200)')
 
+  const pending = ((await call('find_uploads', { carouselId, query: null })).structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId)
+  expect(bad.uploads.every((u) => !pending.includes(u.uploadToken)), 'find_uploads shows no upload before it is finalized')
   const stolen = await finalize([theirs.uploadToken], tokens.ben)
   expect(stolen[0]?.error === 'not_found', "reused token across brands: Ben can't finalize Ada's token into his brand (not_found)")
   const results = await finalize(bad.uploads.map((u) => u.uploadToken))

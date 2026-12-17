@@ -1,15 +1,16 @@
 // Presigned uploads for agents with files on their own disk (MCP request_media_upload and finalize_media_upload). The
 // agent PUTs each file straight to a private R2 staging bucket through its S3 API, so the bytes never pass through a tool
-// call; finalize checks the real bytes and moves them into the brand's library through uploadBrandAsset, as upload_media
-// does. Staging objects nobody finalizes expire by the bucket's lifecycle rule (README, UPLOAD_STAGING_BUCKET).
+// call. Each file is a library row from the start, `uploading` until finalize checks the real bytes, stores them where
+// every upload lives and marks it ready (or `failed`), so the library's own reads, which show only ready rows, hide it
+// until then. Staging objects nobody finalizes expire by the bucket's lifecycle rule (README, UPLOAD_STAGING_BUCKET).
 import { env } from 'cloudflare:workers'
-import { and, eq, isNull, lt, or } from 'drizzle-orm'
+import { and, eq, inArray, lt, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { newId } from '#/lib/carousel-doc'
 import { requireBrand, ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brandAsset, mediaUpload } from '#/server/db/schema'
-import { MAX_BRAND_ASSET_BYTES, uploadBrandAsset } from './assets'
+import { brandAsset } from '#/server/db/schema'
+import { startAnalysis } from './analysis'
+import { brandAssetRow, MAX_BRAND_ASSET_BYTES } from './assets'
 import { presign } from './presign'
 import { MCP_IMAGE_TYPES, readStreamBounded, sniffImageType } from './upload-media'
 
@@ -19,8 +20,8 @@ type Actor = { userId: string }
 export const UPLOAD_URL_SECONDS = 15 * 60
 /** How long finalize waits for a crashed finalize before it takes the token over. */
 const CLAIM_MS = 2 * 60_000
-/** Token rows outlive their staging objects (one day, by the lifecycle rule) so a late finalize still answers. */
-const KEEP_ROWS_MS = 7 * 86_400_000
+/** Unfinished rows outlive their staging objects (one day, by the lifecycle rule) so a late finalize still answers. */
+const KEEP_UNFINISHED_MS = 7 * 86_400_000
 const MAX_FILES = 20
 
 export const requestMediaUploadInput = z.object({
@@ -50,6 +51,7 @@ export const finalizeMediaUploadInput = z.object({
 
 export type FinalizeError = 'not_found' | 'not_uploaded' | 'expired' | 'in_progress' | 'size_mismatch' | 'invalid_image'
 export type FinalizeResult = { uploadToken: string } & ({ ok: true; uploadId: string; brandId: string } | { ok: false; error: FinalizeError })
+type Rejection = 'size_mismatch' | 'invalid_image'
 
 /** The staging bucket's S3 API, or null when this build has no staging bucket (self-hosted). */
 function staging() {
@@ -78,23 +80,15 @@ export async function requestMediaUpload(actor: Actor, raw: z.input<typeof reque
   if (env.MEDIA_UPLOAD_LIMITER && !(await env.MEDIA_UPLOAD_LIMITER.limit({ key: actor.userId })).success) return { ok: false, error: 'rate_limited' }
 
   const expiresAt = new Date(now.getTime() + UPLOAD_URL_SECONDS * 1000)
-  const rows = input.files.map((file) => ({
-    token: `mu_${crypto.randomUUID().replaceAll('-', '')}`,
-    userId: actor.userId,
-    brandId: brand.id,
-    assetId: newId('as'),
-    fileName: baseName(file.fileName),
-    contentType: file.contentType,
-    sizeBytes: file.size,
-    name: file.name,
-    expiresAt,
-  }))
-  await db.insert(mediaUpload).values(rows)
+  const rows = input.files.map((file) =>
+    brandAssetRow(actor, { brandId: brand.id, fileName: baseName(file.fileName), contentType: file.contentType, sizeBytes: file.size, name: file.name }, 'uploading'),
+  )
+  await db.insert(brandAsset).values(rows.map((row) => ({ ...row, createdAt: now, updatedAt: now })))
   const uploads = await Promise.all(
     rows.map(async (row, i): Promise<UploadSlot> => {
       const headers = { 'content-type': row.contentType, 'content-length': String(row.sizeBytes) }
-      const uploadUrl = await bucket.sign('PUT', stagingKey(row.brandId, row.token), UPLOAD_URL_SECONDS, headers)
-      return { fileName: input.files[i].fileName, uploadToken: row.token, uploadUrl, method: 'PUT', headers, expiresAt: expiresAt.toISOString() }
+      const uploadUrl = await bucket.sign('PUT', stagingKey(row.brandId, row.id), UPLOAD_URL_SECONDS, headers)
+      return { fileName: input.files[i].fileName, uploadToken: row.id, uploadUrl, method: 'PUT', headers, expiresAt: expiresAt.toISOString() }
     }),
   )
   const [first] = uploads
@@ -116,59 +110,51 @@ async function decodedSize(bytes: Uint8Array<ArrayBuffer>): Promise<{ width: num
   }
 }
 
-type Row = typeof mediaUpload.$inferSelect
-
 async function finalizeOne(actor: Actor, token: string, deps: { fetchImpl: typeof fetch; now: Date }): Promise<FinalizeResult> {
   const { fetchImpl, now } = deps
-  const done = (row: Row) => ({ uploadToken: token, ok: true as const, uploadId: row.assetId, brandId: row.brandId })
   const fail = (error: FinalizeError) => ({ uploadToken: token, ok: false as const, error })
-  const read = () => db.select().from(mediaUpload).where(and(eq(mediaUpload.token, token), eq(mediaUpload.userId, actor.userId))).get()
+  const read = () =>
+    db
+      .select({ id: brandAsset.id, brandId: brandAsset.brandId, status: brandAsset.status, errorCode: brandAsset.errorCode, contentType: brandAsset.contentType, sizeBytes: brandAsset.sizeBytes, r2Key: brandAsset.r2Key, createdAt: brandAsset.createdAt })
+      .from(brandAsset)
+      .where(and(eq(brandAsset.id, token), eq(brandAsset.uploadedByUserId, actor.userId)))
+      .get()
+  const settled = (row: NonNullable<Awaited<ReturnType<typeof read>>>): FinalizeResult | null =>
+    row.status === 'ready' ? { uploadToken: token, ok: true, uploadId: row.id, brandId: row.brandId } : row.status === 'failed' ? fail(row.errorCode as Rejection) : null
 
   const row = await read()
   if (!row || !(await requireBrand(actor.userId, row.brandId))) return fail('not_found')
-  if (row.finalizedAt) return done(row)
-  if (row.errorCode) return fail(row.errorCode as FinalizeError)
+  const known = settled(row)
+  if (known) return known
   const bucket = staging()
   if (!bucket) return fail('not_found')
 
-  const claimed = await db
-    .update(mediaUpload)
-    .set({ claimedAt: now })
-    .where(and(eq(mediaUpload.token, token), isNull(mediaUpload.finalizedAt), isNull(mediaUpload.errorCode), or(isNull(mediaUpload.claimedAt), lt(mediaUpload.claimedAt, new Date(now.getTime() - CLAIM_MS)))))
-    .returning()
-    .get()
+  const mine = and(eq(brandAsset.id, token), or(eq(brandAsset.status, 'uploading'), and(eq(brandAsset.status, 'processing'), lt(brandAsset.updatedAt, new Date(now.getTime() - CLAIM_MS)))))
+  const claimed = await db.update(brandAsset).set({ status: 'processing', updatedAt: now }).where(mine).returning({ id: brandAsset.id }).get()
   if (!claimed) {
     const again = await read()
-    return again?.finalizedAt ? done(again) : fail(again?.errorCode ? (again.errorCode as FinalizeError) : 'in_progress')
+    return (again && settled(again)) ?? fail('in_progress')
   }
-  const release = () => db.update(mediaUpload).set({ claimedAt: null }).where(eq(mediaUpload.token, token))
+  const settle = (set: Partial<typeof brandAsset.$inferInsert>) => db.update(brandAsset).set({ ...set, updatedAt: now }).where(eq(brandAsset.id, token))
   const key = stagingKey(row.brandId, token)
   const removeStaged = async () => {
     await fetchImpl(await bucket.sign('DELETE', key, 60), { method: 'DELETE' }).catch(() => {})
   }
-  const reject = async (error: 'size_mismatch' | 'invalid_image') => {
-    await db.update(mediaUpload).set({ errorCode: error, claimedAt: null }).where(eq(mediaUpload.token, token))
+  const reject = async (error: Rejection) => {
+    await settle({ status: 'failed', errorCode: error })
     await removeStaged()
     return fail(error)
   }
-  const finish = async () => {
-    await db.update(mediaUpload).set({ finalizedAt: now, claimedAt: null }).where(eq(mediaUpload.token, token))
-    await removeStaged()
-    return done(row)
-  }
-
-  // A finalize that stopped after adding the asset left nothing else to do.
-  if (await db.select({ id: brandAsset.id }).from(brandAsset).where(eq(brandAsset.id, row.assetId)).get()) return finish()
 
   const response = await fetchImpl(await bucket.sign('GET', key, 60))
   if (response.status === 404) {
     await response.body?.cancel()
-    await release()
-    return fail(now > row.expiresAt ? 'expired' : 'not_uploaded')
+    await settle({ status: 'uploading' })
+    return fail(now.getTime() > row.createdAt.getTime() + UPLOAD_URL_SECONDS * 1000 ? 'expired' : 'not_uploaded')
   }
   if (!response.ok) {
     await response.body?.cancel()
-    await release()
+    await settle({ status: 'uploading' })
     throw new Error(`staging GET failed: ${response.status}`)
   }
   const body = await readStreamBounded(response, MAX_BRAND_ASSET_BYTES)
@@ -178,12 +164,12 @@ async function finalizeOne(actor: Actor, token: string, deps: { fetchImpl: typeo
   const size = await decodedSize(bytes)
   if (!size) return reject('invalid_image')
 
-  const stored = await uploadBrandAsset(actor, { id: row.assetId, brandId: row.brandId, fileName: row.fileName, contentType: row.contentType, bytes, name: row.name ?? undefined, ...size })
-  if (!stored.ok) {
-    await release()
-    return fail('not_found')
-  }
-  return finish()
+  // Where uploadBrandAsset puts every library picture; then the same analysis names it and indexes it for find_uploads.
+  await env.MEDIA.put(row.r2Key, bytes, { httpMetadata: { contentType: row.contentType } })
+  await settle({ status: 'ready', ...size })
+  await startAnalysis(token)
+  await removeStaged()
+  return { uploadToken: token, ok: true, uploadId: token, brandId: row.brandId }
 }
 
 /**
@@ -202,7 +188,12 @@ export async function finalizeMediaUpload(
   return { ok: true, results }
 }
 
-/** Removes upload rows past their keep window (called from the scheduled Worker cron). */
+/** Removes presigned uploads never finalized, or rejected, past their keep window (called from the scheduled Worker cron). */
 export async function pruneMediaUploads(now = new Date()) {
-  await db.delete(mediaUpload).where(lt(mediaUpload.createdAt, new Date(now.getTime() - KEEP_ROWS_MS)))
+  const stale = await db
+    .delete(brandAsset)
+    .where(and(inArray(brandAsset.status, ['uploading', 'processing', 'failed']), lt(brandAsset.createdAt, new Date(now.getTime() - KEEP_UNFINISHED_MS))))
+    .returning({ r2Key: brandAsset.r2Key })
+  // A finalize that stopped between storing the picture and marking it ready leaves it in R2.
+  if (stale.length) await env.MEDIA.delete(stale.map((row) => row.r2Key))
 }

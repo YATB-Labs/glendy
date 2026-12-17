@@ -11,6 +11,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { finalizeMediaUpload, pruneMediaUploads, requestMediaUpload, UPLOAD_URL_SECONDS } = await import('./media-upload')
+const { listBrandAssets } = await import('./assets')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -50,7 +51,7 @@ Object.assign(env, {
   ASSET_ANALYZE: { create: async () => {} },
   MEDIA: {
     put: async (key: string, bytes: Uint8Array) => void library.set(key, bytes),
-    delete: async (key: string) => void library.delete(key),
+    delete: async (keys: string | string[]) => [keys].flat().forEach((key) => library.delete(key)),
   },
   IMAGES: {
     info: async (stream: ReadableStream<Uint8Array>) => ({ format: 'image/png', fileSize: 1, ...(await decodable(stream)) }),
@@ -142,7 +143,16 @@ describe('finalizeMediaUpload', () => {
     expect(library.get(`brands/b1/library/${uploadId}`)).toEqual(PNG)
     expect(staged.size).toBe(0)
     expect(await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })).toEqual(first)
-    expect(harness.current.sqlite.prepare('SELECT count(*) AS n FROM brand_asset').get()).toEqual({ n: 1 })
+    expect(harness.current.sqlite.prepare("SELECT status, count(*) AS n FROM brand_asset GROUP BY status").all()).toEqual([{ status: 'ready', n: 1 }])
+  })
+
+  it("keeps an upload out of the brand's library until it is finalized", async () => {
+    const { uploads } = await requested()
+    const listed = async () => ((await listBrandAssets(dana, { brandId: 'b1' })) as { assets: { id: string }[] }).assets.map((a) => a.id)
+    expect(await listed()).toEqual([])
+    await put(uploads[0].uploadUrl, PNG)
+    await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })
+    expect(await listed()).toEqual([uploads[0].uploadToken])
   })
 
   it('gives each file its own result, so one bad file does not fail the batch', async () => {
@@ -170,7 +180,10 @@ describe('finalizeMediaUpload', () => {
     expect(await errors()).toEqual(['invalid_image', 'invalid_image', 'invalid_image', 'size_mismatch'])
     expect(staged.size).toBe(0)
     expect(await errors()).toEqual(['invalid_image', 'invalid_image', 'invalid_image', 'size_mismatch'])
-    expect(harness.current.sqlite.prepare('SELECT count(*) AS n FROM brand_asset').get()).toEqual({ n: 0 })
+    expect(harness.current.sqlite.prepare("SELECT status, error_code, count(*) AS n FROM brand_asset GROUP BY status, error_code").all()).toEqual([
+      { status: 'failed', error_code: 'invalid_image', n: 3 },
+      { status: 'failed', error_code: 'size_mismatch', n: 1 },
+    ])
   })
 
   it("is not_found for another user's token, so a token never lands in another brand", async () => {
@@ -190,17 +203,22 @@ describe('finalizeMediaUpload', () => {
   it('answers in_progress while another finalize holds the token', async () => {
     const { uploads } = await requested()
     await put(uploads[0].uploadUrl, PNG)
-    harness.current.sqlite.prepare('UPDATE media_upload SET claimed_at = ?').run(Date.now())
+    harness.current.sqlite.prepare("UPDATE brand_asset SET status = 'processing', updated_at = ?").run(Date.now())
     expect((await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] }, { fetchImpl: s3 })).results[0]).toMatchObject({ ok: false, error: 'in_progress' })
   })
 })
 
 describe('pruneMediaUploads', () => {
-  it('removes upload rows older than a week', async () => {
-    await requested()
+  it('removes unfinished and rejected uploads older than a week, and leaves finished ones', async () => {
+    const { uploads } = await requested(dana, [png(), png(), png({ contentType: 'image/jpeg' })])
+    await put(uploads[0].uploadUrl, PNG)
+    await put(uploads[2].uploadUrl, PNG)
+    await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken, uploads[2].uploadToken] }, { fetchImpl: s3 })
+    const statuses = () => harness.current.sqlite.prepare('SELECT status FROM brand_asset ORDER BY status').all()
+    expect(statuses()).toEqual([{ status: 'failed' }, { status: 'ready' }, { status: 'uploading' }])
     await pruneMediaUploads(new Date(Date.now() + 6 * 86_400_000))
-    expect(harness.current.sqlite.prepare('SELECT count(*) AS n FROM media_upload').get()).toEqual({ n: 1 })
+    expect(statuses()).toHaveLength(3)
     await pruneMediaUploads(new Date(Date.now() + 8 * 86_400_000))
-    expect(harness.current.sqlite.prepare('SELECT count(*) AS n FROM media_upload').get()).toEqual({ n: 0 })
+    expect(statuses()).toEqual([{ status: 'ready' }])
   })
 })

@@ -19,7 +19,7 @@ First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Comment auto-replies: each send at most once, waits for the hourly caps, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` for the caps | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
-| Agents upload local files without passing them through MCP | R2 presigned PUT URLs (S3 API) into a private staging bucket with a lifecycle rule, D1 `media_upload`, `MEDIA_UPLOAD_LIMITER` | `src/server/library/media-upload.ts` |
+| Agents upload local files without passing them through MCP | R2 presigned PUT URLs (S3 API) into a private staging bucket with a lifecycle rule, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER` | `src/server/library/media-upload.ts` |
 | Secrets | Wrangler secrets, sourced from Infisical (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required`, [docs/dev-setup.md](docs/dev-setup.md) |
 
 KV is not used. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.

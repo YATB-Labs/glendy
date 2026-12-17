@@ -93,9 +93,32 @@ export const uploadBrandAssetInput = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
-  /** The asset id to use, when the caller fixed it ahead of time (finalize_media_upload). */
-  id: z.string().min(1).optional(),
 })
+
+/** A new library row, as every upload path writes it. `status` says whether its picture is in R2 yet. */
+export function brandAssetRow(
+  actor: Actor,
+  input: { brandId: string; fileName: string; contentType: string; sizeBytes: number; name?: string | null; width?: number; height?: number },
+  status: 'uploading' | 'ready',
+) {
+  const id = newId('as')
+  return {
+    id,
+    brandId: input.brandId,
+    uploadedByUserId: actor.userId,
+    kind: 'photo' as const,
+    origin: 'upload' as const,
+    status,
+    name: input.name,
+    nameSource: input.name ? ('user' as const) : undefined,
+    fileName: input.fileName,
+    contentType: input.contentType,
+    sizeBytes: input.sizeBytes,
+    r2Key: libraryKey(input.brandId, id),
+    width: input.width,
+    height: input.height,
+  }
+}
 
 /**
  * Adds a picture to the brand's library, ready at once, and starts Glendy's analysis of it, which names it when its file
@@ -113,28 +136,11 @@ export async function uploadBrandAsset(
   const detected = input.width === undefined && input.height === undefined ? imageSize(input.bytes, contentType) : null
   const width = input.width ?? detected?.width
   const height = input.height ?? detected?.height
-  const id = input.id ?? newId('as')
-  const r2Key = libraryKey(input.brandId, id)
+  const values = brandAssetRow(actor, { ...input, contentType, sizeBytes: input.bytes.byteLength, width, height }, 'ready')
+  const { id, r2Key } = values
   await env.MEDIA.put(r2Key, input.bytes, { httpMetadata: { contentType } })
   try {
-    await db
-      .insert(brandAsset)
-      .values({
-        id,
-        brandId: input.brandId,
-        uploadedByUserId: actor.userId,
-        kind: 'photo',
-        origin: 'upload',
-        status: 'ready',
-        name: input.name,
-        nameSource: input.name ? 'user' : undefined,
-        fileName: input.fileName,
-        contentType,
-        sizeBytes: input.bytes.byteLength,
-        r2Key,
-        width,
-        height,
-      })
+    await db.insert(brandAsset).values(values)
   } catch (error) {
     await env.MEDIA.delete(r2Key).catch(() => {})
     throw error

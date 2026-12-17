@@ -959,34 +959,6 @@ export const brandAsset = sqliteTable(
   ],
 )
 
-// A presigned upload an agent asked for (request_media_upload): one file PUT straight to the staging bucket at
-// `staging/${brandId}/${token}`, then moved into the brand's library as `assetId` by finalize_media_upload. The asset id is
-// fixed at request time so a retried finalize returns the same upload. `claimedAt` marks a finalize in progress.
-export const mediaUpload = sqliteTable(
-  'media_upload',
-  {
-    token: text('token').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    brandId: text('brand_id')
-      .notNull()
-      .references(() => brand.id, { onDelete: 'cascade' }),
-    assetId: text('asset_id').notNull().unique(),
-    fileName: text('file_name').notNull(),
-    contentType: text('content_type').notNull(),
-    sizeBytes: integer('size_bytes').notNull(),
-    name: text('name'),
-    expiresAt: ms('expires_at').notNull(),
-    claimedAt: ms('claimed_at'),
-    finalizedAt: ms('finalized_at'),
-    // Set when the file was rejected for good (size_mismatch, invalid_image): finalizing again gives the same error.
-    errorCode: text('error_code'),
-    createdAt: timestamps.createdAt,
-  },
-  (t) => [index('media_upload_created_idx').on(t.createdAt)],
-)
-
 // What Glendy saw in a library asset, for its name and for search: one row per asset, written by the ASSET_ANALYZE
 // Workflow (instance `${assetId}-${attempt}`). The asset is usable whatever this says. Search embeds the asset's name and
 // these fields into the Vectorize index, in the brand's namespace, under the asset's id.
