@@ -4,6 +4,9 @@ import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
 import {
   brandAssetInput,
+  deleteBrandAssets,
+  deleteBrandAssetsInput,
+  getBrandAsset,
   listBrandAssets,
   listBrandAssetsInput,
   deleteBrandAsset,
@@ -22,6 +25,14 @@ export const listBrandAssetsFn = createServerFn({ method: 'GET' })
 export const deleteBrandAssetFn = createServerFn({ method: 'POST' })
   .validator(brandAssetInput)
   .handler(async ({ data }) => deleteBrandAsset(await actor(), data))
+
+export const getBrandAssetFn = createServerFn({ method: 'GET' })
+  .validator(brandAssetInput)
+  .handler(async ({ data }) => getBrandAsset(await actor(), data))
+
+export const deleteBrandAssetsFn = createServerFn({ method: 'POST' })
+  .validator(deleteBrandAssetsInput)
+  .handler(async ({ data }) => deleteBrandAssets(await actor(), data))
 
 export const searchBrandAssetsFn = createServerFn({ method: 'GET' })
   .validator(searchBrandAssetsInput)

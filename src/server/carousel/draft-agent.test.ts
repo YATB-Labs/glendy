@@ -387,6 +387,8 @@ describe('uploadsText and uploadParts', () => {
     tags: ['matcha', 'drink'],
     colors: ['green', 'white'],
     visibleText: 'MATCHA',
+    carouselCount: 0,
+    carousels: [],
     url: '/api/brands/b1/assets/as_1/file',
     thumbnailUrl: '/api/brands/b1/assets/as_1/file?size=small',
   }

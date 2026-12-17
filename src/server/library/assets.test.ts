@@ -12,7 +12,9 @@ vi.mock('#/server/db/client', () => ({
 // The embedding model is faked at the ai module's boundary: every text embeds as the same vector.
 vi.mock('#/server/carousel/ai', async (original) => ({ ...(await original<object>()), embedTexts: async (texts: string[]) => texts.map(() => [0.5, 0.5]) }))
 
-const { brandAssetFile, deleteBrandAsset, getBrandAsset, listBrandAssets, renameBrandAsset, searchBrandAssets, uploadBrandAsset } = await import('./assets')
+vi.mock('#/server/images', () => ({ readImageForModel: async () => ({ ok: true, image: { bytes: new Uint8Array([1]), mimeType: 'image/jpeg' } }) }))
+
+const { brandAssetFile, deleteBrandAsset, deleteBrandAssets, getBrandAsset, getUploadImage, listBrandAssets, renameBrandAsset, renameUpload, searchBrandAssets, uploadBrandAsset } = await import('./assets')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -54,6 +56,18 @@ const ids = async (input: Parameters<typeof listBrandAssets>[1] = { brandId: 'b1
   const result = await listBrandAssets(dana, input)
   if (!result.ok) throw new Error(result.error)
   return result
+}
+
+/** A carousel of brand b1 whose document holds a photo copied from `assetId`, or one that was copied but not placed when `placed` is false. */
+const carouselUsing = (carouselId: string, assetId: string, { placed = true, title = carouselId } = {}) => {
+  const photoId = `ph_${carouselId}`
+  harness.current.sqlite.exec(`
+    INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, caption) VALUES ('sp_${carouselId}', 'instagram', NULL, 'scratch:${carouselId}', '', '${title}');
+    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc_${carouselId}', 'b1', 'sp_${carouselId}', 'u1', 'ready');
+    INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, asset_id, r2_key, width, height) VALUES ('${photoId}', 'vc_${carouselId}', 'b1', 'library', '${assetId}', 'k_${carouselId}', 1, 1);
+    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, doc)
+      VALUES ('${carouselId}', 'vc_${carouselId}', 'b1', 'u1', 'draft', '${title}', '{"slides":[{"layers":[${placed ? `{"photoId":"${photoId}"}` : ''}]}]}');
+  `)
 }
 
 beforeEach(() => {
@@ -123,6 +137,34 @@ describe('listBrandAssets', () => {
     expect(second.next).toBeNull()
   })
 
+  it('lists oldest first when asked, paging by cursor in that direction', async () => {
+    const [a, b, c] = [await upload('a.png'), await upload('b.png'), await upload('c.png')]
+    harness.current.sqlite.exec(`UPDATE brand_asset SET created_at = 1000 WHERE id = '${a.id}'`)
+    harness.current.sqlite.exec(`UPDATE brand_asset SET created_at = 2000 WHERE id = '${b.id}'`)
+    harness.current.sqlite.exec(`UPDATE brand_asset SET created_at = 3000 WHERE id = '${c.id}'`)
+    const first = await ids({ brandId: 'b1', sort: 'oldest', limit: 2 })
+    expect(first.assets.map((x) => x.id)).toEqual([a.id, b.id])
+    const second = await ids({ brandId: 'b1', sort: 'oldest', limit: 2, cursor: first.next! })
+    expect(second.assets.map((x) => x.id)).toEqual([c.id])
+    expect(second.next).toBeNull()
+    expect((await ids({ brandId: 'b1', sort: 'newest' })).assets.map((x) => x.id)).toEqual([c.id, b.id, a.id])
+  })
+
+  it('counts the carousels that use an upload, and filters by used and not used yet', async () => {
+    const [placed, copiedOnly, never] = [await upload('placed.png'), await upload('copied.png'), await upload('never.png')]
+    carouselUsing('c1', placed.id)
+    carouselUsing('c2', copiedOnly.id, { placed: false })
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, doc)
+        VALUES ('c3', 'vc_c1', 'b1', 'u1', 'draft', 'Second take', '{"slides":[{"layers":[{"photoId":"ph_c1"}]}]}');
+    `)
+    const counts = Object.fromEntries((await ids()).assets.map((a) => [a.id, a.carouselCount]))
+    expect(counts).toEqual({ [placed.id]: 2, [copiedOnly.id]: 0, [never.id]: 0 })
+    expect((await ids({ brandId: 'b1', used: 'used' })).assets.map((a) => a.id)).toEqual([placed.id])
+    expect((await ids({ brandId: 'b1', used: 'unused' })).assets.map((a) => a.id).sort()).toEqual([copiedOnly.id, never.id].sort())
+    expect((await ids({ brandId: 'b1', used: 'any' })).assets).toHaveLength(3)
+  })
+
   it('leaves out assets that are not ready, filters by kind, and is the owner’s only', async () => {
     const kept = await upload('kept.png')
     const processing = await upload('processing.png')
@@ -164,6 +206,44 @@ describe('getBrandAsset', () => {
     expect(await getBrandAsset(dana, { brandId: 'b1', assetId: 'as_missing000' })).toEqual({ ok: false, error: 'not_found' })
     harness.current.sqlite.exec(`UPDATE brand_asset SET status = 'processing' WHERE id = '${asset.id}'`)
     expect(await getBrandAsset(dana, { brandId: 'b1', assetId: asset.id })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('where an upload is used', () => {
+  it('lists the carousels that use it on getBrandAsset and getUploadImage, with the file facts', async () => {
+    const asset = await upload('hero.png')
+    carouselUsing('c1', asset.id, { title: 'Hero deck' })
+    const detail = await getBrandAsset(dana, { brandId: 'b1', assetId: asset.id })
+    expect(detail).toMatchObject({ ok: true, asset: { carouselCount: 1, carousels: [{ id: 'c1', conversionId: 'vc_c1', title: 'Hero deck' }] } })
+    const meta = await getUploadImage(dana, { uploadId: asset.id })
+    expect(meta).toMatchObject({
+      ok: true,
+      upload: { id: asset.id, contentType: 'image/png', sizeBytes: 3, carousels: [{ carouselId: 'c1', conversionId: 'vc_c1', title: 'Hero deck' }] },
+    })
+    expect(meta.ok && meta.upload.createdAt).toBeInstanceOf(Date)
+    expect(await getUploadImage(eve, { uploadId: asset.id })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('deleteBrandAssets', () => {
+  it('deletes many at once, reports ids already gone or not the actor’s as missing, and a repeat deletes nothing', async () => {
+    const [a, b, kept] = [await upload('a.png'), await upload('b.png'), await upload('kept.png')]
+    harness.current.sqlite.exec(`INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key)
+      VALUES ('as_eve', 'b2', 'u2', 'photo', 'upload', 'ready', 'e.png', 'image/png', 1, 'brands/b2/library/as_eve')`)
+    const first = await deleteBrandAssets(dana, { assetIds: [a.id, b.id, 'as_gone', 'as_eve', a.id] })
+    expect(first).toEqual({ ok: true, deleted: [a.id, b.id], missing: ['as_gone', 'as_eve'] })
+    expect([...bucket.keys()]).toEqual([`brands/b1/library/${kept.id}`])
+    expect(rows(`SELECT id FROM brand_asset`).map((r) => r.id).sort()).toEqual(['as_eve', kept.id].sort())
+    expect(rows(`SELECT asset_id FROM brand_asset_analysis`)).toEqual([{ asset_id: kept.id }])
+    expect(index.deleted.sort()).toEqual([a.id, b.id].sort())
+    expect(await deleteBrandAssets(dana, { assetIds: [a.id, b.id] })).toEqual({ ok: true, deleted: [], missing: [a.id, b.id] })
+    expect(index.deleted).toHaveLength(2)
+  })
+
+  it('leaves an upload alone when the brand named is not where it lives', async () => {
+    const asset = await upload()
+    expect(await deleteBrandAssets(dana, { assetIds: [asset.id], brandId: 'b2' })).toEqual({ ok: true, deleted: [], missing: [asset.id] })
+    expect(rows(`SELECT id FROM brand_asset`)).toEqual([{ id: asset.id }])
   })
 })
 
@@ -245,8 +325,36 @@ describe('searchBrandAssets', () => {
     expect(index.queries).toEqual([{ namespace: 'b1', topK: 10 }])
   })
 
+  it('keeps only the used or unused matches when asked', async () => {
+    const [used, unused] = [await upload('a.png'), await upload('b.png')]
+    carouselUsing('c1', used.id)
+    index.matches = [
+      { id: used.id, score: 0.9 },
+      { id: unused.id, score: 0.8 },
+    ]
+    const found = async (usedFilter: 'any' | 'used' | 'unused') => {
+      const result = await searchBrandAssets(dana, { brandId: 'b1', query: 'cat', used: usedFilter })
+      if (!result.ok) throw new Error(result.error)
+      return result.assets.map((x) => x.id)
+    }
+    expect(await found('any')).toEqual([used.id, unused.id])
+    expect(await found('used')).toEqual([used.id])
+    expect(await found('unused')).toEqual([unused.id])
+  })
+
   it('is not_found for a brand that is not the actor’s', async () => {
     expect(await searchBrandAssets(eve, { brandId: 'b1', query: 'cat' })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('renameUpload', () => {
+  it('finds the upload by id alone for its owner, and refuses another brand or another actor', async () => {
+    const asset = await upload('IMG_2.png')
+    expect(await renameUpload(dana, { uploadId: asset.id, name: 'Sunrise' })).toEqual({ ok: true })
+    expect(rows(`SELECT name, name_source FROM brand_asset`)).toEqual([{ name: 'Sunrise', name_source: 'user' }])
+    expect(await renameUpload(dana, { uploadId: asset.id, brandId: 'b2', name: 'x' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await renameUpload(eve, { uploadId: asset.id, name: 'x' })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT name FROM brand_asset`)).toEqual([{ name: 'Sunrise' }])
   })
 })
 
