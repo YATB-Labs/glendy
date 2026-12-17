@@ -7,9 +7,10 @@ paths:
   - 'src/server/carousel/tools.ts'
   - 'src/server/carousel/ask-agent.ts'
   - 'src/server/publish/tools.ts'
+  - 'src/server/paging.ts'
   - 'scripts/verify-mcp-schedule.ts'
 run:
-  - npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
+  - npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
 ---
 
 # MCP Server
