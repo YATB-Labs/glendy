@@ -46,9 +46,8 @@ const text = (t: string) => ({ type: 'text', text: t, x: 0.1, y: 0.1, w: 0.8, ro
 try {
   for (let i = 0; i < 150; i++) if (await fetch(`${BASE}/`).then((r) => r.ok, () => false)) break; else await new Promise((r) => setTimeout(r, 300))
   const carouselId = ((await call('create_carousel', { brandId: 'cp_b1', title: 'Sourdough crust' })) as { carousel: { id: string } }).carousel.id
-  const one = (await call('create_frame', { carouselId, layers: [text('3 mistakes killing your sourdough crust')] })) as { frameId: string }
-  const two = (await call('create_frame', { carouselId, layers: [text('Steam the oven for the first 20 minutes')] })) as { frameId: string }
-  await call('update_carousel', { carouselId, ops: [{ op: 'slide.link', slideId: one.frameId, toIndex: 0, swap: true }, { op: 'slide.link', slideId: two.frameId, toIndex: 1, swap: false }] })
+  const [one, two] = ((await call('create_frame', { carouselId, frames: [{ layers: [text('3 mistakes killing your sourdough crust')] }, { layers: [text('Steam the oven for the first 20 minutes')] }] })) as { frameIds: string[] }).frameIds
+  await call('update_carousel', { carouselId, ops: [{ op: 'slide.link', slideId: one, toIndex: 0, swap: true }, { op: 'slide.link', slideId: two, toIndex: 1, swap: false }] })
 
   const batchId = crypto.randomUUID()
   const args = { carouselId, batchId, slides: [2], platform: 'instagram', maxLength: 600 }

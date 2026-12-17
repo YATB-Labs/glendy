@@ -162,8 +162,8 @@ describe('MCP tools & JSON Schema generation', () => {
     const createFrame = tools.find((t) => t.name === 'create_frame')
     expect(createFrame).toBeDefined()
     const frameRequired = (createFrame?.inputSchema.required as string[] | undefined) ?? []
-    expect(frameRequired).toContain('carouselId')
-    expect(frameRequired).not.toContain('layers')
+    expect(frameRequired).toEqual(expect.arrayContaining(['carouselId', 'frames']))
+    expect((createFrame?.inputSchema as { properties: { frames: { items: { required?: string[] } } } }).properties.frames.items.required ?? []).not.toContain('layers')
 
     const uploadMedia = tools.find((t) => t.name === 'upload_media')
     expect(uploadMedia).toBeDefined()
@@ -255,7 +255,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     const frame = await call('create_frame', {
       carouselId,
-      layers: [{ type: 'photo', x: 0, y: 0, w: 1, h: 1, opacity: 1, photoId: uploadId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }],
+      frames: [{ layers: [{ type: 'photo', x: 0, y: 0, w: 1, h: 1, opacity: 1, photoId: uploadId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }] }],
     })
     expect(frame.isError).toBe(false)
 
@@ -329,7 +329,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
       const chat = CHAT_TOOLS.find((t) => t.name === name)
       expect({ name, description: chat?.description, inputSchema: chat?.inputSchema }).toEqual({ name, description: mcp?.description, inputSchema: less(mcp?.inputSchema ?? {}) })
     }
-    expect((CHAT_TOOLS.find((t) => t.name === 'create_frame')?.inputSchema as { required: string[] }).required).not.toContain('layers')
+    expect((CHAT_TOOLS.find((t) => t.name === 'create_frame')?.inputSchema as { properties: { frames: { items: { required?: string[] } } } }).properties.frames.items.required ?? []).not.toContain('layers')
 
     // The paged tools take the one paging contract, limit and cursor, on both surfaces.
     const paging = toolInputSchema(PageArgs).properties
@@ -408,30 +408,34 @@ describe('MCP protocol & board workflow', () => {
     const frame = await call('create_frame', {
       carouselId,
       batchId,
-      background: '#ffffff',
-      layers: [
+      frames: [
         {
-          type: 'text',
-          x: 0.1,
-          y: 0.2,
-          w: 0.8,
-          opacity: 1,
-          text: 'Hello from OAuth MCP',
-          font: 'TikTok Sans',
-          size: 0.08,
-          weight: 700,
-          color: '#18181b',
-          align: 'center',
-          outline: null,
-          background: null,
+          background: '#ffffff',
+          layers: [
+            {
+              type: 'text',
+              x: 0.1,
+              y: 0.2,
+              w: 0.8,
+              opacity: 1,
+              text: 'Hello from OAuth MCP',
+              font: 'TikTok Sans',
+              size: 0.08,
+              weight: 700,
+              color: '#18181b',
+              align: 'center',
+              outline: null,
+              background: null,
+            },
+          ],
         },
       ],
     })
     expect(frame.isError).toBe(false)
-    const frameId = frame.structuredContent.frameId as string
+    const [frameId] = frame.structuredContent.frameIds as string[]
 
-    const retryFrame = await call('create_frame', { carouselId, batchId, background: '#ffffff', layers: [] })
-    expect(retryFrame.structuredContent.frameId).toBe(frameId)
+    const retryFrame = await call('create_frame', { carouselId, batchId, frames: [{ background: '#ffffff' }] })
+    expect(retryFrame.structuredContent.frameIds).toEqual([frameId])
 
     const linked = await call('update_carousel', { carouselId, ops: [{ op: 'slide.link', slideId: frameId, toIndex: 0, swap: true }] })
     expect(linked.isError).toBe(false)
@@ -515,11 +519,10 @@ describe('MCP protocol & board workflow', () => {
     }
     const created = await call('create_carousel', { title: 'Style comparison', aspect: '4:5', requestId: crypto.randomUUID() })
     const carouselId = (created.carousel as { id: string }).id
-    const frame = async (x: number, y: number) => (await call('create_frame', { carouselId, x, y, layers: [] })).frameId as string
-    const toLink = []
-    for (let i = 0; i < 6; i++) toLink.push(await frame(i * 1.2, 0))
+    const createFrames = async (frames: { x: number; y: number }[]) => (await call('create_frame', { carouselId, frames })).frameIds as string[]
+    const toLink = await createFrames(Array.from({ length: 6 }, (_, i) => ({ x: i * 1.2, y: 0 })))
     await call('update_carousel', { carouselId, ops: toLink.map((slideId) => ({ op: 'slide.link', slideId, toIndex: 99, swap: false })) })
-    for (let i = 0; i < 40; i++) await frame((i % 7) * 1.2, 1.3 + Math.floor(i / 7) * 1.3)
+    expect(await createFrames(Array.from({ length: 40 }, (_, i) => ({ x: (i % 7) * 1.2, y: 1.3 + Math.floor(i / 7) * 1.3 })))).toHaveLength(40)
 
     const board = await call('get_carousel', { carouselId })
     expect(board.slides).toHaveLength(7)
