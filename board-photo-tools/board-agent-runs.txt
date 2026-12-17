@@ -1,0 +1,14 @@
+0 USER [{"type":"text","content":"what changes have been made to this carousel so far? undo the slide 2 background one"}]
+1 CALL list_carousel_revisions {"limit": 50}
+2   -> [{"type":"text","content":"{\"ok\":true,\"revisions\":[{\"revision\":2,\"opCount\":1,\"undoes\":null,\"createdAt\":\"2026-12-17T02:50:42.000Z\",\"actor\":{\"userId\":\"w6gVFnGj6KGd6oayXuEoQWiQJPabA2eO\",\"via\":\"web\",\
+3 CALL undo_carousel {"revision": 2}
+3 CALL get_carousel {}
+4   -> [{"type":"text","content":"{\"ok\":true,\"revision\":3,\"doc\":{\"v\":1,\"title\":\"Ext A\",\"aspect\":\"4:5\",\"slides\":[{\"id\":\"sl_slide0001\",\"layers\":[{\"id\":\"ly_redbox001\",\"type\":\"shape\",\"shape\":\"rect
+4   -> [{"type":"text","content":"{\"ok\":true,\"revision\":3,\"title\":\"Ext A\",\"aspect\":\"4:5\",\"canvas\":{\"width\":1080,\"height\":1350},\"slots\":[\"sl_slide0001\",\"sl_slide0002\",\"sl_slide0003\"],\"slides\":[{\"id\"
+5 SAY The only change in this carousel's history was the slide 2 background from 5 seconds, and I've undone it. Slide 2 is empty again, and slides 1 and 3 are unchanged.
+model turns 3
+FINAL slides:
+  1 sl_slide0001  : shape | Big title | Logo | shape | shape | shape | Card
+  2 sl_slide0002  : 
+  3 sl_slide0003  : 
+BOARD frames:
