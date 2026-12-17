@@ -137,6 +137,8 @@ try {
   const batch = await request(Array.from({ length: 20 }, () => file(PNG, 'image/png')))
   expect(batch.uploads.length === 20, 'request_media_upload takes 20 files in one call')
   expect(batch.uploads.every((u) => curl(putArgs(u, PNG)) === '200'), 'curl PUT of all 20: HTTP 200')
+  const batchDone = await finalize(batch.uploads.map((u) => u.uploadToken))
+  expect(batchDone.length === 20 && batchDone.every((r) => r.ok), 'finalize_media_upload: all 20 land with an uploadId')
 
   // 2. Negative cases.
   const svg = await call('request_media_upload', { files: [{ fileName: 'logo.svg', contentType: 'image/svg+xml', size: 100 }] })
