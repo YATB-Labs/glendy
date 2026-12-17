@@ -393,6 +393,14 @@ describe('askGlendy', () => {
     expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Faded the headline.' }])
   })
 
+  it("reads the carousel's photos and revisions like an MCP client", async () => {
+    fake.chat = [say(null, ['list_carousel_photos', {}], ['list_carousel_revisions', {}]), say('Here is what the carousel holds.')]
+    await askAll('What photos and changes does this carousel have?')
+    await drain()
+    expect(sent(1)).toContain('{\\"ok\\":true,\\"photos\\":')
+    expect(sent(1)).toContain('{\\"ok\\":true,\\"revisions\\":')
+  })
+
   it('answers the model when a tool throws, and goes on', async () => {
     fake.chat = [say(null, ['find_uploads', { query: 'logo' }]), say('Search is down, so I could not find a logo.')]
     const asked = await askAll('Put the logo on every slide')

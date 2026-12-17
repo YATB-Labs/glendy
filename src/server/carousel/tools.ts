@@ -20,8 +20,8 @@ import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from '.
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { draftCaption } from './caption'
-import { applyCarouselOps, duplicateCarousel, frameAt, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
-import { usePhotoForCarousel as importUploadPhoto } from './library-photos'
+import { applyCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, listCarouselRevisions, listCarouselRevisionsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { getCarouselPhotoImage, getCarouselPhotoInput, sourceVideo } from './photos'
 import { previewFrame, previewFrameInput } from './preview'
@@ -481,6 +481,14 @@ export const TOOLS: CarouselTool[] = [
     (actor, input) => removeCaptions(actor, input),
   ),
   tool('get_photo_edit', 'Reads a photo edit started by remove_captions.', z.object({ editId: z.string().min(1) }), (actor, input) => getPhotoEdit(actor, input)),
+  tool('list_carousel_photos', "Lists the carousel's photos: frames of its video, edits of them, and photos imported from Uploads. Each photoId goes in a photo layer.", listCarouselPhotosInput, (actor, input) => listCarouselPhotos(actor, input)),
+  tool('cut_frame', "Cuts (or reuses) a still frame at `timeMs` from the carousel's source video and returns its photoId.", cutFrameInput, (actor, input) => cutFrame(actor, input)),
+  tool(
+    'list_carousel_revisions',
+    'Lists recent revisions on a carousel newest first, including actorVia ("web", "system", "mcp") and revision numbers for undo_carousel.',
+    listCarouselRevisionsInput,
+    (actor, input) => listCarouselRevisions(actor, input),
+  ),
   tool(
     'upload_media',
     "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for find_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
