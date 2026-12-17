@@ -133,6 +133,11 @@ try {
   expect(!preview.isError && previewBytes[0] === 0xff && previewBytes.length > 5000, `preview_frame renders the frame (${previewBytes.length} byte JPEG)`)
   writeFileSync(join(OUT_DIR, 'preview_frame.jpg'), previewBytes)
 
+  // A full batch of 20 in one call (each row binds 12 parameters, so one multi-row insert would pass D1's 100).
+  const batch = await request(Array.from({ length: 20 }, () => file(PNG, 'image/png')))
+  expect(batch.uploads.length === 20, 'request_media_upload takes 20 files in one call')
+  expect(batch.uploads.every((u) => curl(putArgs(u, PNG)) === '200'), 'curl PUT of all 20: HTTP 200')
+
   // 2. Negative cases.
   const svg = await call('request_media_upload', { files: [{ fileName: 'logo.svg', contentType: 'image/svg+xml', size: 100 }] })
   expect(svg.isError && svg.structuredContent.error === 'invalid_input', 'wrong content type: request_media_upload refuses image/svg+xml')
