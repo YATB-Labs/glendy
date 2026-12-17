@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOARD_ID, DEFAULT_CROP, defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
+import { addLayoutOps } from '#/lib/slide-layouts'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -244,5 +245,48 @@ describe('the tool registry', () => {
         },
       ],
     })
+  })
+
+  it('duplicates a Final Carousel slide right after it and a board frame below it, with new ids', async () => {
+    const dup = (await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'duplicate', frameId: 'sl_slide0001' })) as { ok: true; frameId: string }
+    expect(dup).toMatchObject({ ok: true, revision: 2 })
+    const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { slots: string[]; slides: { id: string; pos: { x: number; y: number }; layers: { id: string; text: string }[] }[] }
+    expect(view.slots).toEqual(['sl_slide0001', dup.frameId])
+    const copy = view.slides.find((s) => s.id === dup.frameId)
+    expect(copy?.layers[0]).toMatchObject({ text: 'Not enough salt' })
+    expect(copy?.layers[0]?.id).not.toBe('ly_text0001')
+
+    const board = (await runTool(dana, 'create_frame', { carouselId: 'c1', layers: [defaultTextLayer({ id: 'ly_board001', text: 'Idea' })], x: 0, y: 1.28 })) as { frameId: string }
+    const boardCopy = (await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'duplicate', frameId: board.frameId })) as { ok: true; frameId: string }
+    const after = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; pos: { x: number; y: number } }[] }
+    expect(after.frames.find((f) => f.id === boardCopy.frameId)?.pos).toEqual({ x: 0, y: 2.56 })
+
+    expect(await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'duplicate', frameId: 'sl_nope0000' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'duplicate' })).toEqual({ ok: false, error: 'invalid_input' })
+    expect(await runTool(eve, 'set_carousel_slide', { carouselId: 'c1', action: 'duplicate', frameId: 'sl_slide0001' })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('builds frames and slides from a layout like the editor does, and a retried batch lands once', async () => {
+    const expected = addLayoutOps(draft, 'board', 'hook').slide
+    const batchId = crypto.randomUUID()
+    const made = (await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'hook', batchId })) as { ok: true; frameId: string; revision: number }
+    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'hook', batchId })).toEqual(made)
+    expect(revision()).toBe(2)
+    const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { text: string; y: number }[] }[] }
+    expect(view.frames[0]?.layers.map((l) => l.text)).toEqual(expected.layers.map((l) => (l as { text: string }).text))
+
+    const onTop = (await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'quote', background: '#112233', layers: [defaultTextLayer({ id: 'ly_extra001', text: 'Extra' })], x: 4, y: 4 })) as { frameId: string }
+    const frame = ((await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; background: string; pos: unknown; layers: { id: string }[] }[] }).frames.find((f) => f.id === onTop.frameId)
+    expect(frame).toMatchObject({ background: '#112233', pos: { x: 4, y: 4 } })
+    expect(frame?.layers.at(-1)?.id).toBe('ly_extra001')
+    expect(frame?.layers.length).toBeGreaterThan(1)
+
+    const slideBatch = crypto.randomUUID()
+    const slide = (await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'add_slide', layout: 'cta', batchId: slideBatch })) as { ok: true; frameId: string; revision: number }
+    expect(await runTool(dana, 'set_carousel_slide', { carouselId: 'c1', action: 'add_slide', layout: 'cta', batchId: slideBatch })).toEqual(slide)
+    const final = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { slots: string[]; slides: { id: string; layers: unknown[] }[] }
+    expect(final.slots).toEqual(['sl_slide0001', slide.frameId])
+    expect(final.slides.find((s) => s.id === slide.frameId)?.layers.length).toBe(addLayoutOps(draft, 'final', 'cta').slide.layers.length)
+    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', layout: 'nope' })).toMatchObject({ ok: false, error: 'invalid_input' })
   })
 })

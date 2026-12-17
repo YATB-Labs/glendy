@@ -8,12 +8,11 @@ import {
   ASPECT_RATIO,
   BOARD_ID,
   MAX_POOL,
-  availableFramePos,
+  duplicateFrameOps,
   defaultBoard,
   docContainers,
   finalSlots,
   findContainer,
-  framePos,
   frameSequenceOps,
   reparentOps,
   slidePhotos,
@@ -148,9 +147,6 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
   return [sync, state] as const
 }
 
-/** A copy with fresh ids, for Duplicate slide. */
-const cloneSlide = (slide: Slide): Slide => ({ ...slide, id: newId('sl'), layers: slide.layers.map((l) => ({ ...l, id: newId('ly') })) })
-
 /** The topmost photo layer under a point of the slide, in fractions of its width and height. */
 const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }) =>
   [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
@@ -263,13 +259,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   }
 
   function duplicateFrame(target: Slide) {
-    const copy = cloneSlide(target)
-    const origin = framePos(doc, target.id) ?? { x: 0, y: 0 }
-    const position = availableFramePos(doc, { x: origin.x, y: origin.y + 1.28 })
-    const ok = doc.slides.some((s) => s.id === target.id)
-      ? arrangeFrames({ op: 'slide.add', after: target.id, slide: copy, frame: position })
-      : dispatch({ op: 'pool.add', slide: copy, ...position })
-    if (ok) selectSlide(copy.id)
+    const { slide: copy, ops } = duplicateFrameOps(doc, target)
+    if (dispatch(...ops)) selectSlide(copy.id)
   }
   function addLayout(target: SlideLayoutTarget, layout: SlideLayoutId) {
     const { slide: fresh, ops } = addLayoutOps(doc, target, layout, focused && !loose ? slide.id : null)

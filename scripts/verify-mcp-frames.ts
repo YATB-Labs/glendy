@@ -1,0 +1,85 @@
+// Drives duplicate and layout board tools over real JSON-RPC against a fresh local Worker (`vite dev`, port 3142).
+// Prints each call and the slice of the result that proves it; exits non-zero when an expectation fails.
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { freshState } from './verify-state.ts'
+
+const PORT = process.env.VERIFY_PORT ?? '3142'
+const BASE = `http://localhost:${PORT}`
+const MCP_URL = `${BASE}/api/mcp`
+const createdDevVars = !existsSync('.dev.vars')
+if (createdDevVars) {
+  const content = readFileSync('.dev.vars.example', 'utf8')
+    .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${randomBytes(32).toString('base64')}`)
+    .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}`)
+    .replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`)
+  writeFileSync('.dev.vars', content, { mode: 0o600 })
+}
+const stateDir = (process.env.VERIFY_STATE ??= freshState(Date.now()))
+const token = `glendy_at_${randomBytes(24).toString('hex')}`
+const hash = createHash('sha256').update(token).digest('hex')
+const future = Date.now() + 3600_000
+const seed = `
+INSERT INTO user (id, name, email, email_verified) VALUES ('fr_u1', 'Ada', 'ada-fr@example.com', 1);
+INSERT INTO brand (id, owner_user_id, name) VALUES ('fr_b1', 'fr_u1', 'Ada Studio');
+INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('fr_client', 'Verify', '["http://127.0.0.1:9999/cb"]');
+INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES
+  ('fr_g1', 'fr_u1', 'fr_client', '127.0.0.1:9999', 'mcp', '${MCP_URL}', '${hash}', ${future}, '${hash}r', ${future});`
+execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--command', seed], { stdio: 'ignore' })
+const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir } })
+
+type View = { slots: (string | null)[]; slides: { id: string; layers: { text?: string }[] }[]; frames: { id: string; background: string; pos: { x: number; y: number }; layers: { text?: string }[] }[] }
+const rpc = async (method: string, params: Record<string, unknown> = {}) => {
+  const res = await fetch(MCP_URL, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return ((await res.json()) as { result: { structuredContent: Record<string, unknown>; tools?: { name: string; inputSchema: unknown }[] } }).result
+}
+const call = async (name: string, args: Record<string, unknown>) => {
+  const out = (await rpc('tools/call', { name, arguments: args })).structuredContent
+  console.log(`tools/call ${name} ${JSON.stringify(args)}\n  -> ${JSON.stringify(out)}`)
+  return out
+}
+const expect = (ok: boolean, what: string) => {
+  if (!ok) throw new Error(`FAILED: ${what}`)
+  console.log(`PASS ${what}`)
+}
+
+try {
+  for (let i = 0; i < 150; i++) if (await fetch(`${BASE}/`).then((r) => r.ok, () => false)) break; else await new Promise((r) => setTimeout(r, 300))
+  const tools = (await rpc('tools/list')).tools ?? []
+  for (const [name, needle] of [['set_carousel_slide', '"duplicate"'], ['set_carousel_slide', '"layout"'], ['create_frame', '"layout"']] as const)
+    expect(JSON.stringify(tools.find((t) => t.name === name)?.inputSchema).includes(needle), `tools/list: ${name} schema has ${needle}`)
+
+  const carouselId = ((await call('create_carousel', { brandId: 'fr_b1', title: 'Frames' })) as { carousel: { id: string } }).carousel.id
+  const view = async () => (await call('get_carousel', { carouselId })) as unknown as View
+
+  const hook = (await call('create_frame', { carouselId, layout: 'hook', batchId: crypto.randomUUID() })) as { frameId: string }
+  const again = await call('create_frame', { carouselId, layout: 'quote', layers: [{ type: 'text', text: 'Extra on top', x: 0.1, y: 0.1, w: 0.8, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.05, weight: 700, color: '#ffffff', align: 'left', outline: '#000000' }], background: '#112233', x: 3, y: 3 })
+  let v = await view()
+  expect(v.frames.length === 2 && (v.frames.find((f) => f.id === hook.frameId)?.layers.length ?? 0) > 0, 'create_frame layout hook gives starting text layers')
+  const quote = v.frames.find((f) => f.id === (again as { frameId: string }).frameId)
+  expect(quote?.background === '#112233' && quote.pos.x === 3 && quote.layers.at(-1)?.text === 'Extra on top', 'layout + layers on top, explicit x/y and background win')
+
+  const copy = (await call('set_carousel_slide', { carouselId, action: 'duplicate', frameId: hook.frameId })) as { frameId: string }
+  v = await view()
+  const orig = v.frames.find((f) => f.id === hook.frameId)!
+  const dup = v.frames.find((f) => f.id === copy.frameId)!
+  expect(dup.pos.y > orig.pos.y && dup.layers.length === orig.layers.length, 'duplicate of a board frame lands below the original with the same layers')
+
+  const first = v.slots[0] as string
+  const dupSlide = (await call('set_carousel_slide', { carouselId, action: 'duplicate', frameId: first })) as { frameId: string }
+  v = await view()
+  expect(v.slots[1] === dupSlide.frameId, 'duplicate of a Final Carousel slide lands right after it')
+
+  const batchId = crypto.randomUUID()
+  const cta = (await call('set_carousel_slide', { carouselId, action: 'add_slide', layout: 'cta', batchId })) as { frameId: string }
+  expect((await call('set_carousel_slide', { carouselId, action: 'add_slide', layout: 'cta', batchId })).frameId === cta.frameId, 'retry of the same batchId returns the same frameId')
+  v = await view()
+  expect(v.slots.filter((s) => s === cta.frameId).length === 1 && v.slots.length === 3, 'add_slide with layout adds one slide; retry lands once')
+  expect((await call('set_carousel_slide', { carouselId, action: 'duplicate', frameId: 'sl_missing' })).error === 'not_found', 'duplicate of an unknown frame is not_found')
+  console.log('ALL PASS')
+} finally {
+  if (server.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
+  if (createdDevVars) rmSync('.dev.vars', { force: true })
+}
