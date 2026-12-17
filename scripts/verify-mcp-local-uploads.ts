@@ -1,22 +1,26 @@
 // Drives request_media_upload -> curl PUT -> finalize_media_upload as an external MCP client over JSON-RPC, against a fresh
-// local Worker (`vite dev`, port 3143) whose staging bucket is the real R2 dev bucket from .dev.vars (Infisical dev). Uploads
+// local Worker (`vite dev`, port 3143), which takes each PUT at its own signed URL into its local MEDIA bucket. Uploads
 // a real JPEG and PNG from disk, reads them back (get_upload, find_uploads), puts one on a frame and renders it
 // (preview_frame), then runs the negative cases. Writes the previews to VERIFY_MEDIA; exits non-zero when a check fails.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
-import { presign } from '../src/server/library/presign.ts'
 import { restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { freshState } from './verify-state.ts'
 
 restoreDevVarsAfterVerify()
-if (!existsSync('.dev.vars')) throw new Error('Run `npm run env:pull` first: the staging bucket needs the real R2 dev credentials from Infisical dev.')
+if (!existsSync('.dev.vars')) throw new Error('Run `npm run env:pull` first: naming and find_uploads indexing call the real AI Gateway.')
 const vars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
-for (const key of ['UPLOAD_STAGING_BUCKET', 'UPLOAD_STAGING_ACCESS_KEY_ID', 'UPLOAD_STAGING_SECRET_ACCESS_KEY']) {
-  if (!vars[key]) throw new Error(`${key} is missing from .dev.vars. Run \`npm run env:pull\`.`)
+if (!vars.TOKEN_ENCRYPTION_KEY) throw new Error('TOKEN_ENCRYPTION_KEY is missing from .dev.vars. Run `npm run env:pull`.')
+/** signUntil from src/server/signing.ts for the upload URL purpose, so the run can mint a URL that expires in a second. */
+const signUploadUrl = (url: string, token: string, expires: number) => {
+  const key = Buffer.from(hkdfSync('sha256', Buffer.from(vars.TOKEN_ENCRYPTION_KEY as string, 'base64'), new Uint8Array(), 'glendy media upload put v1', 32))
+  const signed = new URL(url)
+  signed.search = new URLSearchParams({ expires: String(expires), sig: createHmac('sha256', key).update(`${token}.${expires}`).digest('base64url') }).toString()
+  return signed.toString()
 }
 
 const PORT = process.env.VERIFY_PORT ?? '3143'
@@ -55,7 +59,7 @@ const rpc = async (token: string, method: string, params: Record<string, unknown
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return ((await res.json()) as { result: { structuredContent: Record<string, unknown>; content: Block[]; isError: boolean; tools?: { name: string; description: string }[] } }).result
 }
-const redact = (text: string) => text.replace(/X-Amz-Signature=[0-9a-f]+/g, 'X-Amz-Signature=…').replace(/X-Amz-Credential=[^&']+/g, 'X-Amz-Credential=…')
+const redact = (text: string) => text.replace(/sig=[\w-]+/g, 'sig=…')
 const call = async (name: string, args: Record<string, unknown>, token = tokens.ada) => {
   const out = await rpc(token, 'tools/call', { name, arguments: args })
   console.log(`tools/call ${name} ${redact(JSON.stringify(args))}\n  -> ${redact(JSON.stringify(out.structuredContent)).slice(0, 600)}`)
@@ -80,7 +84,7 @@ try {
   for (let i = 0; i < 200; i++) if (await fetch(`${BASE}/`).then((r) => r.ok, () => false)) break; else await new Promise((r) => setTimeout(r, 300))
   const tools = (await rpc(tokens.ada, 'tools/list')).tools ?? []
   expect(['request_media_upload', 'finalize_media_upload', 'upload_media'].every((n) => tools.some((t) => t.name === n)), 'tools/list: request_media_upload, finalize_media_upload and upload_media')
-  expect(tools.find((t) => t.name === 'upload_media')?.description.includes('request_media_upload -> PUT the file with curl -> finalize_media_upload') === true, 'upload_media points local files at the presigned flow')
+  expect(tools.find((t) => t.name === 'upload_media')?.description.includes('request_media_upload -> PUT the file with curl -> finalize_media_upload') === true, 'upload_media points local files at the request -> PUT -> finalize flow')
 
   // 1. The happy path: a real JPEG and PNG from disk, PUT with curl, finalized into the brand's Uploads.
   const { uploads, curlExample, brandId } = await request([file(JPEG, 'image/jpeg'), { ...file(PNG, 'image/png'), name: 'Glendy mascot' }])
@@ -141,12 +145,14 @@ try {
   writeFileSync(renamed, 'These are meeting notes, renamed to .jpg.\n'.repeat(20))
   const bad = await request([file(JPEG, 'image/jpeg'), file(JPEG, 'image/jpeg'), file(JPEG, 'image/jpeg'), file(corrupt, 'image/jpeg'), file(renamed, 'image/jpeg'), file(PNG, 'image/png')], { carouselId })
   const [wrongType, wrongSize, expiring, corruptU, renamedU, theirs] = bad.uploads
-  expect(curl(putArgs(wrongType, JPEG, { ...wrongType.headers, 'content-type': 'image/png' })) === '403', 'wrong content type: R2 refuses a PUT whose content-type differs from the signed one (403)')
-  expect(curl(putArgs(wrongSize, PNG, { 'content-type': 'image/jpeg' })) === '403', 'size mismatch: R2 refuses a PUT of a file whose size differs from the signed one (403)')
-  const staged = new URL(expiring.uploadUrl)
-  const short = await presign({ method: 'PUT', url: new URL(`${staged.origin}${staged.pathname}`), headers: expiring.headers, expiresInSeconds: 1, accessKeyId: vars.UPLOAD_STAGING_ACCESS_KEY_ID as string, secretAccessKey: vars.UPLOAD_STAGING_SECRET_ACCESS_KEY as string })
+  expect(curl(putArgs(wrongType, JPEG, { ...wrongType.headers, 'content-type': 'image/png' })) === '415', 'wrong content type: the URL refuses a PUT whose content-type differs from the declared one (415)')
+  expect(curl(putArgs(wrongSize, PNG, { 'content-type': 'image/jpeg' })) === '400', 'size mismatch: the URL refuses a PUT of a file whose size differs from the declared one (400)')
+  const forged = new URL(expiring.uploadUrl)
+  forged.searchParams.set('sig', 'AAAA')
+  expect(curl(putArgs({ ...expiring, uploadUrl: forged.toString() }, JPEG)) === '403', 'forged signature: the URL refuses a PUT (403)')
+  const short = signUploadUrl(expiring.uploadUrl, expiring.uploadToken, Math.floor(Date.now() / 1000) + 1)
   await new Promise((r) => setTimeout(r, 2500))
-  expect(curl(putArgs({ ...expiring, uploadUrl: short }, JPEG)) === '403', 'expired URL: R2 refuses a PUT after the signature expires (403)')
+  expect(curl(putArgs({ ...expiring, uploadUrl: short }, JPEG)) === '403', 'expired URL: the URL refuses a PUT after it expires (403)')
   expect(curl(putArgs(corruptU, corrupt)) === '200' && curl(putArgs(renamedU, renamed)) === '200' && curl(putArgs(theirs, PNG)) === '200', 'the corrupt JPEG, the renamed text file and the PNG upload (200)')
 
   const pending = ((await call('find_uploads', { carouselId, query: null })).structuredContent.uploads as { uploadId: string }[]).map((u) => u.uploadId)
@@ -159,6 +165,7 @@ try {
     JSON.stringify(outcome) === JSON.stringify(['not_uploaded', 'not_uploaded', 'not_uploaded', 'invalid_image', 'invalid_image', 'ok:lu_b1']),
     `one finalize, per-file results: ${outcome.join(', ')} (refused PUTs never staged; corrupt and renamed files rejected; the PNG lands in the carousel's brand)`,
   )
+  expect(curl(putArgs(theirs, PNG)) === '409', 'a finalized upload refuses another PUT, so nothing replaces a checked file (409)')
   const b2 = await request([file(PNG, 'image/png')], { brandId: 'lu_b2' })
   expect(curl(putArgs(b2.uploads[0], PNG)) === '200' && (await finalize([b2.uploads[0].uploadToken]))[0]?.brandId === 'lu_b2', "a token minted for Ada's second brand lands only in that brand")
 

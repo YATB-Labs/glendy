@@ -48,6 +48,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as ApiMediaUploadsTokenRouteImport } from './routes/api/media-uploads/$token'
 import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
 import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
 import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
@@ -275,6 +276,11 @@ const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
   path: '/api/auth/tiktok',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMediaUploadsTokenRoute = ApiMediaUploadsTokenRouteImport.update({
+  id: '/api/media-uploads/$token',
+  path: '/api/media-uploads/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOauthRegisterRoute = ApiOauthRegisterRouteImport.update({
   id: '/api/oauth/register',
   path: '/api/oauth/register',
@@ -477,6 +483,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -545,6 +552,7 @@ export interface FileRoutesByTo {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -617,6 +625,7 @@ export interface FileRoutesById {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
@@ -688,6 +697,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
@@ -756,6 +766,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
@@ -827,6 +838,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
     | '/api/oauth/token'
@@ -879,6 +891,7 @@ export interface RootRouteChildren {
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  ApiMediaUploadsTokenRoute: typeof ApiMediaUploadsTokenRoute
   ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
   ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
   ApiOauthTokenRoute: typeof ApiOauthTokenRoute
@@ -1177,6 +1190,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/tiktok'
       fullPath: '/api/auth/tiktok'
       preLoaderRoute: typeof ApiAuthTiktokRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/media-uploads/$token': {
+      id: '/api/media-uploads/$token'
+      path: '/api/media-uploads/$token'
+      fullPath: '/api/media-uploads/$token'
+      preLoaderRoute: typeof ApiMediaUploadsTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/oauth/register': {
@@ -1554,6 +1574,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  ApiMediaUploadsTokenRoute: ApiMediaUploadsTokenRoute,
   ApiOauthRegisterRoute: ApiOauthRegisterRoute,
   ApiOauthRevokeRoute: ApiOauthRevokeRoute,
   ApiOauthTokenRoute: ApiOauthTokenRoute,

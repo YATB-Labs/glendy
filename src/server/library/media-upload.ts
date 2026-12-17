@@ -1,9 +1,9 @@
-// Presigned uploads for agents with files on their own disk (MCP request_media_upload and finalize_media_upload). The
-// agent PUTs each file straight to staging/ in a private R2 bucket (glendy-media in production) through its S3 API, so
-// the bytes never pass through a tool call. Each file is a library row from the start, `uploading` until finalize checks
-// the real bytes, stores them where every upload lives and marks it ready (or `failed`), so the library's own reads,
-// which show only ready rows, hide it until then. Staging objects nobody finalizes expire by the bucket's lifecycle rule
-// (README, UPLOAD_STAGING_BUCKET).
+// Signed uploads for agents with files on their own disk (MCP request_media_upload and finalize_media_upload). The
+// agent PUTs each file to a short-lived Glendy URL (receiveMediaUpload), which stores it under staging/ in MEDIA, so the
+// bytes never pass through a tool call and no Cloudflare credential beyond the MEDIA binding is needed. Each file is a
+// library row from the start, `uploading` until finalize checks the real bytes, stores them where every upload lives
+// and marks it ready (or `failed`), so the library's own reads, which show only ready rows, hide it until then. Staged
+// files nobody finalizes expire by the bucket's lifecycle rule on staging/ (README).
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray, lt, or } from 'drizzle-orm'
 import { z } from 'zod'
@@ -12,7 +12,7 @@ import { db } from '#/server/db/client'
 import { brandAsset } from '#/server/db/schema'
 import { startAnalysis } from './analysis'
 import { brandAssetRow, MAX_BRAND_ASSET_BYTES } from './assets'
-import { presign } from './presign'
+import { signUntil, verifyUntil } from '#/server/signing'
 import { MCP_IMAGE_TYPES, readStreamBounded, sniffImageType } from './upload-media'
 
 type Actor = { userId: string }
@@ -44,7 +44,7 @@ export type UploadSlot = { fileName: string; uploadToken: string; uploadUrl: str
 
 export type RequestMediaUploadResult =
   | { ok: true; brandId: string; uploads: UploadSlot[]; curlExample: string }
-  | { ok: false; error: 'not_found' | 'rate_limited' | 'unavailable' }
+  | { ok: false; error: 'not_found' | 'rate_limited' }
 
 export const finalizeMediaUploadInput = z.object({
   uploadTokens: z.array(z.string().min(1).max(100)).min(1).max(MAX_FILES).describe('The uploadTokens request_media_upload returned, for files you have PUT.'),
@@ -54,33 +54,22 @@ export type FinalizeError = 'not_found' | 'not_uploaded' | 'expired' | 'in_progr
 export type FinalizeResult = { uploadToken: string } & ({ ok: true; uploadId: string; brandId: string } | { ok: false; error: FinalizeError })
 type Rejection = 'size_mismatch' | 'invalid_image'
 
-/** The staging bucket's S3 API, or null when this build has no staging bucket (self-hosted). */
-function staging() {
-  const { UPLOAD_STAGING_ENDPOINT: endpoint, UPLOAD_STAGING_BUCKET: bucket, UPLOAD_STAGING_ACCESS_KEY_ID: accessKeyId, UPLOAD_STAGING_SECRET_ACCESS_KEY: secretAccessKey } = env
-  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null
-  return {
-    sign: (method: 'GET' | 'PUT' | 'DELETE', key: string, expiresInSeconds: number, headers?: Record<string, string>) =>
-      presign({ method, url: new URL(`${endpoint.replace(/\/$/, '')}/${bucket}/${key}`), headers, expiresInSeconds, accessKeyId, secretAccessKey }),
-  }
-}
+const PUT_PURPOSE = 'glendy media upload put v1'
 
 const stagingKey = (brandId: string, token: string) => `staging/${brandId}/${token}`
 const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
 /**
- * Mints one presigned PUT URL per file into the staging bucket. Each URL signs the file's content type and exact size,
- * so it uploads only that file, and expires after UPLOAD_URL_SECONDS.
+ * Mints one signed PUT URL per file, to receiveMediaUpload. Each URL accepts only the file's declared content type and
+ * exact size, until finalize claims it or UPLOAD_URL_SECONDS pass.
  */
 export async function requestMediaUpload(actor: Actor, raw: z.input<typeof requestMediaUploadInput>, now = new Date()): Promise<RequestMediaUploadResult> {
   const input = requestMediaUploadInput.parse(raw)
-  const bucket = staging()
-  if (!bucket) return { ok: false, error: 'unavailable' }
   const brand = await ownedBrand(actor.userId, input.brandId)
   if (!brand) return { ok: false, error: 'not_found' }
   if (env.MEDIA_UPLOAD_LIMITER && !(await env.MEDIA_UPLOAD_LIMITER.limit({ key: actor.userId })).success) return { ok: false, error: 'rate_limited' }
 
-  const expiresAt = new Date(now.getTime() + UPLOAD_URL_SECONDS * 1000)
   const rows = input.files.map((file) =>
     brandAssetRow(actor, { brandId: brand.id, fileName: baseName(file.fileName), contentType: file.contentType, sizeBytes: file.size, name: file.name }, 'uploading'),
   )
@@ -88,13 +77,35 @@ export async function requestMediaUpload(actor: Actor, raw: z.input<typeof reque
   const uploads = await Promise.all(
     rows.map(async (row, i): Promise<UploadSlot> => {
       const headers = { 'content-type': row.contentType, 'content-length': String(row.sizeBytes) }
-      const uploadUrl = await bucket.sign('PUT', stagingKey(row.brandId, row.id), UPLOAD_URL_SECONDS, headers)
-      return { fileName: input.files[i].fileName, uploadToken: row.id, uploadUrl, method: 'PUT', headers, expiresAt: expiresAt.toISOString() }
+      const { expires, sig } = await signUntil(PUT_PURPOSE, row.id, UPLOAD_URL_SECONDS, now.getTime())
+      const url = new URL(`/api/media-uploads/${row.id}`, env.BETTER_AUTH_URL)
+      url.search = new URLSearchParams({ expires: String(expires), sig }).toString()
+      return { fileName: input.files[i].fileName, uploadToken: row.id, uploadUrl: url.toString(), method: 'PUT', headers, expiresAt: new Date(expires * 1000).toISOString() }
     }),
   )
   const [first] = uploads
   const curlExample = `curl -sS -f -X PUT ${Object.entries(first.headers).map(([k, v]) => `-H ${shellQuote(`${k}: ${v}`)}`).join(' ')} --upload-file ${shellQuote(first.fileName)} ${shellQuote(first.uploadUrl)}`
   return { ok: true, brandId: brand.id, uploads, curlExample }
+}
+
+export type ReceiveResult = { ok: true } | { ok: false; error: 'forbidden' | 'not_found' | 'closed' | 'wrong_content_type' | 'size_mismatch' }
+
+/**
+ * Stores the body of a PUT to a request_media_upload URL under staging/, if the URL's signature holds and the body is
+ * the declared type and exact size. It takes the file only while its row is `uploading`, so nothing replaces a file
+ * once finalize has claimed it. A retried PUT overwrites the staged file.
+ */
+export async function receiveMediaUpload(token: string, request: Request, now = new Date()): Promise<ReceiveResult> {
+  const query = new URL(request.url).searchParams
+  if (!(await verifyUntil(PUT_PURPOSE, token, query.get('expires') ?? '', query.get('sig') ?? '', now.getTime()))) return { ok: false, error: 'forbidden' }
+  const row = await db.select({ brandId: brandAsset.brandId, status: brandAsset.status, contentType: brandAsset.contentType, sizeBytes: brandAsset.sizeBytes }).from(brandAsset).where(eq(brandAsset.id, token)).get()
+  if (!row) return { ok: false, error: 'not_found' }
+  if (row.status !== 'uploading') return { ok: false, error: 'closed' }
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== row.contentType) return { ok: false, error: 'wrong_content_type' }
+  const body = await readStreamBounded(request, row.sizeBytes)
+  if (!body.ok || body.bytes.byteLength !== row.sizeBytes) return { ok: false, error: 'size_mismatch' }
+  await env.MEDIA.put(stagingKey(row.brandId, token), body.bytes, { httpMetadata: { contentType: row.contentType } })
+  return { ok: true }
 }
 
 /** The image's size if Cloudflare Images can decode all of it, or null for a corrupt or non-raster file. */
@@ -111,8 +122,7 @@ async function decodedSize(bytes: Uint8Array<ArrayBuffer>): Promise<{ width: num
   }
 }
 
-async function finalizeOne(actor: Actor, token: string, deps: { fetchImpl: typeof fetch; now: Date }): Promise<FinalizeResult> {
-  const { fetchImpl, now } = deps
+async function finalizeOne(actor: Actor, token: string, now: Date): Promise<FinalizeResult> {
   const fail = (error: FinalizeError) => ({ uploadToken: token, ok: false as const, error })
   const read = () =>
     db
@@ -127,8 +137,6 @@ async function finalizeOne(actor: Actor, token: string, deps: { fetchImpl: typeo
   if (!row || !(await requireBrand(actor.userId, row.brandId))) return fail('not_found')
   const known = settled(row)
   if (known) return known
-  const bucket = staging()
-  if (!bucket) return fail('not_found')
 
   const mine = and(eq(brandAsset.id, token), or(eq(brandAsset.status, 'uploading'), and(eq(brandAsset.status, 'processing'), lt(brandAsset.updatedAt, new Date(now.getTime() - CLAIM_MS)))))
   const claimed = await db.update(brandAsset).set({ status: 'processing', updatedAt: now }).where(mine).returning({ id: brandAsset.id }).get()
@@ -138,29 +146,20 @@ async function finalizeOne(actor: Actor, token: string, deps: { fetchImpl: typeo
   }
   const settle = (set: Partial<typeof brandAsset.$inferInsert>) => db.update(brandAsset).set({ ...set, updatedAt: now }).where(eq(brandAsset.id, token))
   const key = stagingKey(row.brandId, token)
-  const removeStaged = async () => {
-    await fetchImpl(await bucket.sign('DELETE', key, 60), { method: 'DELETE' }).catch(() => {})
-  }
+  const removeStaged = () => env.MEDIA.delete(key)
   const reject = async (error: Rejection) => {
     await settle({ status: 'failed', errorCode: error })
     await removeStaged()
     return fail(error)
   }
 
-  const response = await fetchImpl(await bucket.sign('GET', key, 60))
-  if (response.status === 404) {
-    await response.body?.cancel()
+  const staged = await env.MEDIA.get(key)
+  if (!staged) {
     await settle({ status: 'uploading' })
     return fail(now.getTime() > row.createdAt.getTime() + UPLOAD_URL_SECONDS * 1000 ? 'expired' : 'not_uploaded')
   }
-  if (!response.ok) {
-    await response.body?.cancel()
-    await settle({ status: 'uploading' })
-    throw new Error(`staging GET failed: ${response.status}`)
-  }
-  const body = await readStreamBounded(response, MAX_BRAND_ASSET_BYTES)
-  if (!body.ok || body.bytes.byteLength !== row.sizeBytes) return reject('size_mismatch')
-  const { bytes } = body
+  if (staged.size !== row.sizeBytes) return reject('size_mismatch')
+  const bytes = new Uint8Array(await staged.arrayBuffer())
   if (sniffImageType(bytes) !== row.contentType) return reject('invalid_image')
   const size = await decodedSize(bytes)
   if (!size) return reject('invalid_image')
@@ -181,16 +180,15 @@ async function finalizeOne(actor: Actor, token: string, deps: { fetchImpl: typeo
 export async function finalizeMediaUpload(
   actor: Actor,
   raw: z.input<typeof finalizeMediaUploadInput>,
-  deps: { fetchImpl?: typeof fetch; now?: Date } = {},
+  now = new Date(),
 ): Promise<{ ok: true; results: FinalizeResult[] }> {
   const { uploadTokens } = finalizeMediaUploadInput.parse(raw)
-  const opts = { fetchImpl: deps.fetchImpl ?? fetch, now: deps.now ?? new Date() }
   const results: FinalizeResult[] = []
-  for (const token of new Set(uploadTokens)) results.push(await finalizeOne(actor, token, opts))
+  for (const token of new Set(uploadTokens)) results.push(await finalizeOne(actor, token, now))
   return { ok: true, results }
 }
 
-/** Removes presigned uploads never finalized, or rejected, past their keep window (called from the scheduled Worker cron). */
+/** Removes signed uploads never finalized, or rejected, past their keep window (called from the scheduled Worker cron). */
 export async function pruneMediaUploads(now = new Date()) {
   const stale = await db
     .delete(brandAsset)

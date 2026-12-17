@@ -22,6 +22,10 @@ export default tseslint.config(
           selector: "JSXOpeningElement[name.name='select']",
           message: 'Use Picker from src/components/ui.tsx, not a native <select> (AGENTS.md, Design: Shape).',
         },
+        ...['Literal[value=/api\\.cloudflare\\.com|cloudflarestorage\\.com/]', 'TemplateElement[value.raw=/api\\.cloudflare\\.com|cloudflarestorage\\.com/]'].map((selector) => ({
+          selector,
+          message: 'The app reaches Cloudflare only through bindings, never the Cloudflare or R2 S3 API with a token (AGENTS.md, Cloudflare: one token).',
+        })),
       ],
       'no-restricted-imports': [
         'error',

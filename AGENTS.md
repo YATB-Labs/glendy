@@ -42,6 +42,16 @@ export async function startConnect(actor: { userId: string }, input: z.infer<typ
 - ESLint blocks value imports of `#/server/db/*` and `drizzle-orm` in `src/routes`, `src/components`, and `src/lib`. Type-only imports are allowed.
 - Some code predates these rules. The server functions in `src/server/onboarding.ts` contain their logic and read the session inside it. `connect-flow.ts` takes a `Request`. When you change such code, move it to the operation shape in the same PR.
 
+## Cloudflare: one token
+
+Glendy should deploy to any Cloudflare account with one API token. Thomas decided this on 2026-12-17, so that the app can ship as an open-source tool.
+
+- Reach every Cloudflare product through a Worker binding in `wrangler.jsonc`: D1, R2, Workers AI, Images, Vectorize, Workflows, Durable Objects, Containers, email, Browser Rendering, rate limits. The deploy token creates them, and the running Worker needs no other Cloudflare credential.
+- Don't add a Cloudflare API token, R2 S3 key, or other Cloudflare-issued secret to `secrets.required`. Don't call `api.cloudflare.com` from the app at runtime. For a short-lived URL, sign it with `signUntil` in `src/server/signing.ts`, as the MCP upload URLs do. Don't use R2 presigning. ESLint blocks `api.cloudflare.com` and `cloudflarestorage.com` URLs in `src`.
+- If a feature has no binding and truly needs a token, say so in the PR and ask Thomas first.
+- Current exceptions are `AI_GATEWAY_TOKEN` and the Turnstile widget keys. [#199](https://github.com/YATB-Labs/glendy/issues/199) tracks removing them and adding a one-token setup script. Don't add to the list.
+- Keys for other providers (Google, TikTok, Meta, Apify, Stripe, PostHog) are out of scope.
+
 ## Design
 
 Glendy's mascot is a whimsical Cornflower Blue bean with two dark eyes and a tilted smile. It is also the in-app agent avatar. The app should feel the same way: warm, playful, and a little surprising, without getting in the creator's way.

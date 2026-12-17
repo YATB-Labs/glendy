@@ -138,7 +138,7 @@ const retryCarouselMcpInput = z.object({
 
 /**
  * Tools only MCP clients get. The board chat works on its open carousel, so account-wide tools stay out of it, and it
- * has no local disk, so neither do the presigned upload tools.
+ * has no local disk, so neither do the signed upload tools.
  */
 export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   makeTool(
@@ -261,7 +261,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_media_upload',
-    "Starts uploading JPEG, PNG, WebP, GIF, or AVIF files from your local disk into the brand's Uploads library (max 10 MiB each, 20 per call). Returns one presigned PUT URL per file: PUT the file right away, since the URLs expire in 15 minutes, and send the returned headers exactly as given, because they are part of the signature. curlExample is the real command for the first file. The file goes straight to storage and never passes through the MCP. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
+    "Starts uploading JPEG, PNG, WebP, GIF, or AVIF files from your local disk into the brand's Uploads library (max 10 MiB each, 20 per call). Returns one signed PUT URL per file: PUT the file right away, since the URLs expire in 15 minutes, and send the returned headers exactly as given, because each URL takes only its file's declared type and exact size. curlExample is the real command for the first file. The file goes straight to storage and never passes through the MCP. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
     requestMediaUploadInput.extend({ carouselId: uploadCarouselId }),
     { cost: 'free', annotations: { openWorldHint: false } },
     (actor, input) => inUploadBrand(actor, input, (target) => requestMediaUpload(actor, target)),
