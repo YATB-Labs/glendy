@@ -432,7 +432,11 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
   if (waiting) return { done: false, waiting }
   for (const call of calls) {
     if (results.some((r) => r.toolCallId === call.id)) continue
-    const result = await runChatCall(run, call, calls)
+    // A tool that throws answers the model with an error, as an MCP client sees it, rather than failing the ask.
+    const result = await runChatCall(run, call, calls).catch((error: unknown) => {
+      console.error('Ask tool failed', { askId: run.id, tool: call.name, detail: String(error).slice(0, 500) })
+      return answered({ ok: false, error: 'tool_failed' })
+    })
     results = [...results, { role: 'tool', toolCallId: call.id, ...result }]
     if (turn === MAX_ASK_TURNS - 1 && call === calls.at(-1)) results.push(note('This is your last turn: answer the creator now, without tools.'))
     await saveMessage(conversationId, { seq: seq + 1, role: 'user', content: results })

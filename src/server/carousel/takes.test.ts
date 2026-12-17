@@ -385,6 +385,14 @@ describe('askGlendy', () => {
     expect((await chat()).turns).toMatchObject([{ status: 'planned', reply: 'Faded the headline.' }])
   })
 
+  it('answers the model when a tool throws, and goes on', async () => {
+    fake.chat = [say(null, ['find_uploads', { query: 'logo' }]), say('Search is down, so I could not find a logo.')]
+    const asked = await askAll('Put the logo on every slide')
+    await drain()
+    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"tool_failed\\"}')
+    expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Search is down, so I could not find a logo.' }])
+  })
+
   const which = { intro: 'Two slides have numbers.', questions: [{ header: 'Slide', prompt: 'Which slide?', kind: 'single', options: ['Slide 1', 'Slide 2'] }, { header: 'Size', prompt: 'How big?', kind: 'text', options: [] }] }
 
   it('asks the creator which slide, stops polling while it waits, and goes on from the answer', async () => {
