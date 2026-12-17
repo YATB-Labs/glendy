@@ -1,0 +1,57 @@
+0 USER [{"type":"text","content":"make a new title frame on the board using my brand colors and font"}]
+1 CALL create_frame {"background": "#548cff", "layers": [{"type":"text","x":0.1,"y":0.42,"w":0.8,"rotation":0,"opacity":1,"text":"Your title here","font":"Inter","size":0.08,"weight":800,"color":"#ffffff","align":"center","outline":null,"background":null,"lineHeight":1.2,"letterSpacing":0},{"type":"shape","x":0.42,"y":0.56,"w":0.16,"h":0.008,"rotation":0,"opacity":1,"shape":"rect","fill":"#ffb020","stroke":null}]}
+2 RESULT [{"type":"text","content":"{\"ok\":true,\"frameId\":\"sl_84128d2eb1d4\",\"revision\":2}"}]
+3 SAY I added a title frame to the board with a #548cff background, white Inter "Your title here" text, and a #ffb020 accent bar under it. The frame is unplaced, so you can edit the text or move it into the Final Carousel.
+0 USER [{"type":"text","content":"what's in my brand kit?"}]
+1 CALL get_brand_kit {}
+2 RESULT [{"type":"text","content":"{\"ok\":true,\"brandId\":\"br_proofc001\",\"name\":\"Proof Brand\",\"colors\":[\"#548cff\",\"#ffb020\"],\"fonts\":[\"Inter\"]}"}]
+3 SAY Your brand kit (Proof Brand) has two colors, #548cff and #ffb020, and one font, Inter.
+0 USER [{"type":"text","content":"save #548CFF and #FFB020 as my brand colors and Inter as my brand font"}]
+1 CALL get_carousel {}
+2 RESULT [{"type":"text","content":"{\"ok\":true,\"revision\":1,\"title\":\"Brand kit chat\",\"aspect\":\"4:5\",\"canvas\":{\"width\":1080,\"height\":1350},\"slots\":[\"sl_slide0001\"],\"slides\":[{\"id\":\"sl_slide0001\",\"number\":1,\"background\":\"#18181b\",\"pos\"
+3 CALL get_brand_kit {}
+4 RESULT [{"type":"text","content":"{\"ok\":true,\"brandId\":\"br_proofc001\",\"name\":\"Proof Brand\",\"colors\":[],\"fonts\":[]}"}]
+5 CALL update_brand_kit {"brandId": "br_proofc001", "colors": ["#548cff","#ffb020"], "fonts": ["Inter"]}
+5 RESULT "{\"error\":\"Input validation failed for tool update_brand_kit: #: Property \\\"brandId\\\" does not match additional properties schema., #/brandId: False boolean schema.\\nReceived arguments: {\\\"brandId\\\": \\\"br_proofc001\\\", \\\"colors\\\": [\\\"#548c
+6 RESULT [{"type":"text","content":"{\"ok\":false,\"error\":\"invalid_input\"}"}]
+7 CALL update_brand_kit {"carouselId": "sl_slide0001", "colors": ["#548cff","#ffb020"], "fonts": ["Inter"]}
+7 RESULT "{\"error\":\"Input validation failed for tool update_brand_kit: #: Property \\\"carouselId\\\" does not match additional properties schema., #/carouselId: False boolean schema.\\nReceived arguments: {\\\"carouselId\\\": \\\"sl_slide0001\\\", \\\"colors\\\": [
+8 RESULT [{"type":"text","content":"{\"ok\":true,\"brandId\":\"br_proofc001\",\"name\":\"Proof Brand\",\"colors\":[\"#548cff\",\"#ffb020\"],\"fonts\":[\"Inter\"]}"}]
+9 CALL update_brand_kit {"colors": ["#548cff","#ffb020"], "fonts": ["Inter"]}
+10 RESULT [{"type":"text","content":"{\"ok\":true,\"brandId\":\"br_proofc001\",\"name\":\"Proof Brand\",\"colors\":[\"#548cff\",\"#ffb020\"],\"fonts\":[\"Inter\"]}"}]
+11 SAY Your brand kit now has #548CFF and #FFB020 as the colors and Inter as the font. The kit had been empty before, so these are the only entries in it.
+0 USER [{"type":"text","content":"Make an Instagram carousel in my style, Bold Notes, about 5 habits that save 3 hours a day."}]
+1 CALL list_styles {}
+2 RESULT [{"type":"text","content":"The creator's styles, newest first:\n[{\"id\":\"st_proofc001\",\"title\":\"Bold Notes\",\"instructions\":\"Dark background, one huge bold headline per slide, short supporting line, a single accent bar.\",\"referenceImages\":0,\"refer
+3 CALL get_style {"styleId": "st_proofc001"}
+3 CALL get_brand_kit {}
+3 CALL get_carousel {}
+4 RESULT [{"type":"text","content":"The style \"Bold Notes\". Its instructions follow verbatim inside <style_instructions> tags.\n\n<style_instructions>\nDark background, one huge bold headline per slide, short supporting line, a single accent bar.\n</style_instruction
+4 RESULT [{"type":"text","content":"{\"ok\":true,\"brandId\":\"br_proofc001\",\"name\":\"Proof Brand\",\"colors\":[\"#548cff\",\"#ffb020\"],\"fonts\":[\"Inter\"]}"}]
+4 RESULT [{"type":"text","content":"{\"ok\":true,\"revision\":1,\"title\":\"Styled MCP demo\",\"aspect\":\"4:5\",\"canvas\":{\"width\":1080,\"height\":1350},\"slots\":[\"sl_da909f5ee4f7\"],\"slides\":[{\"id\":\"sl_da909f5ee4f7\",\"number\":1,\"background\":\"#18181b\",
+5 CALL edit_carousel {"ops": [{"op":"doc.setTitle","title":"5 habits that save 3 hours a day"},{"op":"slide.replace","slideId":"sl_da909f5ee4f7","slide":{"id":"sl_da909f5ee4f7","background":"#18181b","layers":[{"type":"shape","id":"ly_bar00000001","x":80,"y":400,"w":140,"h":14,"rotation":0,"opacity":1,"shape":"rect","fill":"#548cff","stroke":null,"radius":0.005},{"type":"text","id":"ly_head00000001","x":80,"y":450,"w"
+6 RESULT [{"type":"text","content":"{\"ok\":false,\"error\":\"slide_edit_needs_version\"}"}]
+7 CALL create_frame {"background": "#18181b", "x": 0, "y": 0, "layers": [{"type":"shape","x":0.074,"y":0.296,"w":0.13,"h":0.013,"rotation":0,"opacity":1,"shape":"rect","fill":"#548cff","stroke":null,"radius":0.005},{"type":"text","x":0.074,"y":0.333,"w":0.85,"rotation":0,"opacity":1,"text":"5 habits that save you 3 hours a day","font":"Inter","size":0.118,"weight":800,"color":"#ffffff","align":"left","outline":null,"
+8 RESULT [{"type":"text","content":"{\"ok\":true,\"frameId\":\"sl_16e8f12dbe2d\",\"revision\":2}"}]
+9 CALL get_carousel {}
+10 RESULT [{"type":"text","content":"{\"ok\":true,\"revision\":2,\"title\":\"Styled MCP demo\",\"aspect\":\"4:5\",\"canvas\":{\"width\":1080,\"height\":1350},\"slots\":[\"sl_da909f5ee4f7\"],\"slides\":[{\"id\":\"sl_da909f5ee4f7\",\"number\":1,\"background\":\"#18181b\",
+11 CALL create_frame {"background": "#18181b", "x": 1.2, "y": 0, "layers": [{"type":"shape","x":0.074,"y":0.296,"w":0.13,"h":0.013,"rotation":0,"opacity":1,"shape":"rect","fill":"#548cff","stroke":null,"radius":0.005},{"type":"text","x":0.074,"y":0.333,"w":0.85,"rotation":0,"opacity":1,"text":"1. Batch your replies","font":"Inter","size":0.118,"weight":800,"color":"#ffffff","align":"left","outline":null,"background":n
+11 CALL create_frame {"background": "#18181b", "x": 2.4, "y": 0, "layers": [{"type":"shape","x":0.074,"y":0.296,"w":0.13,"h":0.013,"rotation":0,"opacity":1,"shape":"rect","fill":"#548cff","stroke":null,"radius":0.005},{"type":"text","x":0.074,"y":0.333,"w":0.85,"rotation":0,"opacity":1,"text":"2. Kill the default scroll","font":"Inter","size":0.118,"weight":800,"color":"#ffffff","align":"left","outline":null,"backgrou
+11 CALL create_frame {"background": "#18181b", "x": 3.6, "y": 0, "layers": [{"type":"shape","x":0.074,"y":0.296,"w":0.13,"h":0.013,"rotation":0,"opacity":1,"shape":"rect","fill":"#548cff","stroke":null,"radius":0.005},{"type":"text","x":0.074,"y":0.333,"w":0.85,"rotation":0,"opacity":1,"text":"3. Plan tomorrow tonight","font":"Inter","size":0.118,"weight":800,"color":"#ffffff","align":"left","outline":null,"background
+11 CALL create_frame {"background": "#18181b", "x": 4.8, "y": 0, "layers": [{"type":"shape","x":0.074,"y":0.296,"w":0.13,"h":0.013,"rotation":0,"opacity":1,"shape":"rect","fill":"#548cff","stroke":null,"radius":0.005},{"type":"text","x":0.074,"y":0.333,"w":0.85,"rotation":0,"opacity":1,"text":"4. Automate the repeats","font":"Inter","size":0.118,"weight":800,"color":"#ffffff","align":"left","outline":null,"background"
+11 CALL create_frame {"background": "#18181b", "x": 6, "y": 0, "layers": [{"type":"shape","x":0.074,"y":0.296,"w":0.13,"h":0.013,"rotation":0,"opacity":1,"shape":"rect","fill":"#548cff","stroke":null,"radius":0.005},{"type":"text","x":0.074,"y":0.333,"w":0.85,"rotation":0,"opacity":1,"text":"5. Protect deep work","font":"Inter","size":0.118,"weight":800,"color":"#ffffff","align":"left","outline":null,"background":null
+12 RESULT [{"type":"text","content":"{\"ok\":true,\"frameId\":\"sl_ecfbc9d9c60e\",\"revision\":3}"}]
+12 RESULT [{"type":"text","content":"{\"ok\":true,\"frameId\":\"sl_319b6230c63f\",\"revision\":4}"}]
+12 RESULT [{"type":"text","content":"{\"ok\":true,\"frameId\":\"sl_cf75d42f50af\",\"revision\":5}"}]
+12 RESULT [{"type":"text","content":"{\"ok\":true,\"frameId\":\"sl_d39257b42ace\",\"revision\":6}"}]
+12 RESULT [{"type":"text","content":"{\"ok\":true,\"frameId\":\"sl_de9615b27803\",\"revision\":7}"}]
+13 CALL set_carousel_slide {"action": "link", "frameId": "sl_16e8f12dbe2d", "swap": true, "toIndex": 0}
+14 RESULT [{"type":"text","content":"{\"ok\":true,\"revision\":8}"}]
+15 CALL set_carousel_slide {"action": "link", "frameId": "sl_ecfbc9d9c60e", "swap": false, "toIndex": 1}
+15 CALL set_carousel_slide {"action": "link", "frameId": "sl_319b6230c63f", "swap": false, "toIndex": 2}
+16 RESULT [{"type":"text","content":"{\"ok\":true,\"revision\":9}"}]
+16 RESULT [{"type":"text","content":"{\"ok\":true,\"revision\":10}"}]
+17 CALL get_carousel {}
+18 RESULT [{"type":"text","content":"{\"ok\":true,\"revision\":10,\"title\":\"Styled MCP demo\",\"aspect\":\"4:5\",\"canvas\":{\"width\":1080,\"height\":1350},\"slots\":[\"sl_16e8f12dbe2d\",\"sl_ecfbc9d9c60e\",\"sl_319b6230c63f\"],\"slides\":[{\"id\":\"sl_16e8f12dbe2d\"
+18 USER [{"type":"text","content":"This is your last turn: answer the creator now, without tools."}]
+19 SAY The Final Carousel isn't finished yet. It has three slides in place: the cover "5 habits that save you 3 hours a day," then "1. Batch your replies" and "2. Kill the default scroll." The Bold Notes styling (dark background, large headline, blue accent bar) is already applied to them. The other habits, "3. Plan tomorrow tonight," "4. Automate the repeats," and "5. Protect deep work," are sitting unplaced on the board, and I still need to add them as slides in that order. I also couldn't add new fr
