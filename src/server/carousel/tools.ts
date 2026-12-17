@@ -310,8 +310,7 @@ export const TOOLS: CarouselTool[] = [
       used: listBrandAssetsInput.shape.used.describe('used: only uploads in a carousel. unused: only uploads in none.'),
       ...PageArgs.shape,
     }),
-    async (actor, { query, sort, used, ...input }) => {
-      const { carouselId: id, brandId: named, ...page } = input
+    async (actor, { carouselId: id, brandId: named, query, sort, used, ...page }) => {
       const brandId = await targetBrandId(actor, { carouselId: id, brandId: named })
       if (typeof brandId !== 'string') return brandId
       if (query?.trim()) {

@@ -50,10 +50,11 @@ export function Sheet({ open, onClose, labelledBy, wide = false, children }: { o
 }
 
 /**
- * A modal dialog: a centered card on desktop, a bottom sheet on phones. The owner mounts it to open it. Its ×, Escape
- * or a click outside closes it and calls onClose, so the owner unmounts it.
+ * A modal dialog: a centered card on desktop, a bottom sheet on phones; `wide` gives a picture and its details room side
+ * by side. The owner mounts it to open it. Its ×, Escape or a click outside closes it and calls onClose, so the owner
+ * unmounts it.
  */
-export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ labelledBy, onClose, wide = false, children }: { labelledBy: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
   useEffect(() => dialog.current?.showModal(), [])
@@ -64,7 +65,7 @@ export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; 
       aria-labelledby={labelledBy}
       onClose={onClose}
       {...backdropClose}
-      className="m-auto w-full max-w-lg rounded-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none"
+      className={`m-auto w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} rounded-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none`}
     >
       <div className="relative p-6 sm:p-8">
         <button

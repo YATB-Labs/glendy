@@ -9,6 +9,7 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 | Analytics | `/analytics` | Live. The posts and connected-accounts page.   |
 | Publish   | `/publish`   | Live. Uploads media and posts it to a connected account. |
 | Carousels, Carousel Styles | `/carousels`, `/styles` | Live. |
+| Uploads | `/uploads` | Live. The brand's photo library. See [media-library.md](media-library.md). |
 | Auto replies | `/replies` | Only while `COMMENT_AUTO_REPLY_ENABLED` is `"true"`. Rules that answer Instagram comments, and their activity. See [auto-replies.md](auto-replies.md). |
 
 - The entries come from one list, `NAV` in `src/routes/_app.tsx`. A new page is one line in that list.

@@ -18,6 +18,7 @@ const NAV: readonly NavItem[] = [
   { label: 'Posts', to: '/posts' },
   { label: 'Carousels', to: '/carousels' },
   { label: 'Carousel Styles', to: '/styles' },
+  { label: 'Uploads', to: '/uploads' },
   { label: 'Brand kit', to: '/brand' },
   { label: 'MCP', to: '/mcp' },
 ]

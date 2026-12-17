@@ -28,9 +28,20 @@ A click on a tile adds the image to the selected slide as a photo layer, and dra
 
 `renameBrandAsset` names an asset as the creator chose and embeds it again, so the new name finds it.
 
+## The Uploads page
+
+The sidebar's **Uploads** (`/uploads`) is the panel unfolded into a library, sharing its hook, tile and ⋯ menu (`src/components/uploads.tsx`).
+
+- **Find.** Search, filter chips (All, In a carousel, Not used yet), a sort (newest or oldest first) and, with more than one brand, a brand picker. Dropping files anywhere on the page uploads them. Masonry from two columns on a phone to five on a wide screen.
+- **Used in a carousel.** Derived when read, with no table: a carousel uses an upload when its document holds the id of a `carousel_photo` copied from it. Each view carries `carouselCount`, the detail lists the carousels, and `used` filters on it.
+- **The tray.** A circle on each tile selects it, and the selected tiles show their number in the order picked. The tray at the bottom shows them in that order. **Make a carousel with N** calls `createScratchCarousel` with `uploadIds` and opens the board: one slide per upload, each a full-bleed photo layer (retries make it once). **Delete…** deletes them all after one confirm (`deleteBrandAssets`).
+- **The detail.** A click opens the picture large with its name (edit in place), size, dimensions, type, description, tags, the carousels that use it, Add to tray, Download and Delete.
+
+Agents get the same through `find_uploads` (`sort`, `used`, a `brandId` or `carouselId`, paging), `get_upload`, `rename_upload`, `delete_uploads` and `create_carousel` with `uploadIds`.
+
 ## Delete
 
-`deleteBrandAsset` deletes an asset for good: its vector in the index, the picture and its small copy in R2, then its `brand_asset` row and analysis. The vector and files go first, so a failure leaves the asset listed for another try. Vectorize applies the vector's deletion asynchronously, like an upsert; search never shows it meanwhile, since it loads results from D1. An analysis still running when its asset is deleted can write a small copy or vector afterwards; nothing reaches them.
+`deleteBrandAssets` (and `deleteBrandAsset`, which calls it) deletes an asset for good: its vector in the index, the picture and its small copy in R2, then its `brand_asset` row and analysis. The vector and files go first, so a failure leaves the asset listed for another try. Vectorize applies the vector's deletion asynchronously, like an upsert; search never shows it meanwhile, since it loads results from D1. An analysis still running when its asset is deleted can write a small copy or vector afterwards; nothing reaches them.
 
 ## Search
 
@@ -49,11 +60,13 @@ Migration 0043 adds both. Assets uploaded before it have no analysis row and sho
 
 | Operation | Web adapter | API |
 | --- | --- | --- |
-| `listBrandAssets` | `listBrandAssetsFn` | `GET /api/brands/{brandId}/assets` |
+| `listBrandAssets` | `listBrandAssetsFn` | `GET /api/brands/{brandId}/assets` (`kind`, `sort`, `used`, `cursor`, `limit`) |
 | `searchBrandAssets` | `searchBrandAssetsFn` | `GET /api/brands/{brandId}/assets?q=…` |
 | `uploadBrandAsset` | — | `POST /api/brands/{brandId}/assets` (multipart `file`) |
 | `renameBrandAsset` | `renameBrandAssetFn` | `PATCH /api/brands/{brandId}/assets/{assetId}` (`{ "name" }`) |
 | `deleteBrandAsset` | `deleteBrandAssetFn` | `DELETE /api/brands/{brandId}/assets/{assetId}` |
+| `deleteBrandAssets` | `deleteBrandAssetsFn` | — |
+| `getBrandAsset` | `getBrandAssetFn` | — |
 | `usePhotoForCarousel` | `pickUpload` | — |
 | `brandAssetFile` | — | `GET /api/brands/{brandId}/assets/{assetId}/file[?size=small]` |
 
