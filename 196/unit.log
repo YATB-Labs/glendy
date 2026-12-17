@@ -1,0 +1,35 @@
+
+ RUN  v5.1.0 <repo>
+
+(node:43718) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:43717) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/server/library/presign.test.ts > presign > matches AWS's published SigV4 query-string example 5ms
+ ✓ src/server/library/presign.test.ts > presign > signs every given header, so the URL is bound to those values 1ms
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > mints one PUT URL per file that signs its content type and exact size, with the curl command for the first 52ms
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > refuses a brand the user doesn't own and uses the first brand when none is named 43ms
+ ✓ src/server/mcp/protocol.test.ts > MCP tools & JSON Schema generation > converts every tool input schema cleanly using input mode so defaulted fields stay optional 48ms
+ ✓ src/server/mcp/protocol.test.ts > MCP upload_media -> find_uploads -> create_frame flow > uploads into the brand of the carousel named, not the first brand, and refuses both ids or another creator 54ms
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > rejects types other than JPEG, PNG, WebP, GIF and AVIF, and files over 10 MiB 44ms
+ ✓ src/server/library/media-upload.test.ts > requestMediaUpload > is rate limited per user 43ms
+ ✓ src/server/mcp/protocol.test.ts > MCP upload_media -> find_uploads -> create_frame flow > uploads an image via MCP, finds it with find_uploads, uses it in create_frame, and enforces brand isolation 51ms
+ ✓ src/server/mcp/protocol.test.ts > MCP upload_media -> find_uploads -> create_frame flow > matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools 47ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > moves the uploaded file into the brand's library with its size, and returns the same uploadId again 68ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > gives each file its own result, so one bad file does not fail the batch 46ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > rejects a non-image renamed to .jpg, a corrupt image, a type other than the one declared, and a size mismatch, for good 46ms
+ ✓ src/server/mcp/protocol.test.ts > MCP protocol & board workflow > runs initialize, tools/list, scratch carousel creation, board editing, attribution, undo, and cross-user isolation 50ms
+ ✓ src/server/mcp/protocol.test.ts > MCP HTTP adapter (OAuth 2.1 discovery + CORS) > returns 401 with resource_metadata challenge, supports CORS, and enforces OAuth Bearer tokens 76ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > is not_found for another user's token, so a token never lands in another brand 43ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > says expired once the URL lapsed with nothing uploaded 51ms
+ ✓ src/server/library/media-upload.test.ts > finalizeMediaUpload > answers in_progress while another finalize holds the token 44ms
+ ✓ src/server/library/media-upload.test.ts > pruneMediaUploads > removes upload rows older than a week 41ms
+ ✓ src/server/mcp/protocol.test.ts > Free-tier weekly MCP quota enforcement > excludes protocol/discovery/invalid calls, counts batches across grants, and blocks at 100 without side effects 45ms
+ ✓ src/server/mcp/protocol.test.ts > brand kit and styled create_carousel tools > is on both surfaces, reads and replaces the kit by carouselId or brandId, shows it in get_carousel, and keeps it private 44ms
+ ✓ src/server/mcp/protocol.test.ts > brand kit and styled create_carousel tools > create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free 46ms
+
+ Test Files  3 passed (3)
+      Tests  22 passed (22)
+   Start at  10:17:45
+   Duration  919ms (tests 62%, import 33%, transform 5%)
+
