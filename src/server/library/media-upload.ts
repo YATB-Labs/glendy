@@ -166,7 +166,8 @@ async function finalizeOne(actor: Actor, token: string, deps: { fetchImpl: typeo
 
   // Where uploadBrandAsset puts every library picture; then the same analysis names it and indexes it for find_uploads.
   await env.MEDIA.put(row.r2Key, bytes, { httpMetadata: { contentType: row.contentType } })
-  await settle({ status: 'ready', ...size })
+  // createdAt becomes the moment it joins the library, so Uploads lists it newest-first like any fresh upload.
+  await settle({ status: 'ready', createdAt: now, ...size })
   await startAnalysis(token)
   await removeStaged()
   return { uploadToken: token, ok: true, uploadId: token, brandId: row.brandId }

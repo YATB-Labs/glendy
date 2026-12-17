@@ -155,6 +155,19 @@ describe('finalizeMediaUpload', () => {
     expect(await listed()).toEqual([uploads[0].uploadToken])
   })
 
+  it('lists a finalized upload by when it was finalized, not when its URL was requested', async () => {
+    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000)
+    const first = await requestMediaUpload(dana, { files: [png()] }, at(0))
+    const second = await requestMediaUpload(dana, { files: [png({ fileName: 'later.png' })] }, at(1))
+    if (!first.ok || !second.ok) throw new Error('request failed')
+    const [a, b] = [first.uploads[0], second.uploads[0]]
+    for (const u of [a, b]) await put(u.uploadUrl, PNG)
+    await finalizeMediaUpload(dana, { uploadTokens: [b.uploadToken] }, { fetchImpl: s3, now: at(2) })
+    await finalizeMediaUpload(dana, { uploadTokens: [a.uploadToken] }, { fetchImpl: s3, now: at(3) })
+    const { assets } = (await listBrandAssets(dana, { brandId: 'b1' })) as { assets: { id: string }[] }
+    expect(assets.map((x) => x.id)).toEqual([a.uploadToken, b.uploadToken])
+  })
+
   it('gives each file its own result, so one bad file does not fail the batch', async () => {
     const { uploads } = await requested(dana, [png(), png({ fileName: 'fake.jpg', contentType: 'image/jpeg', size: NOT_AN_IMAGE.byteLength }), png({ fileName: 'never.png' })])
     await put(uploads[0].uploadUrl, PNG)
