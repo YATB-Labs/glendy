@@ -22,6 +22,21 @@ export const sourceVideo = (conversionId: string) =>
     .where(and(eq(videoConversion.id, conversionId), eq(postAsset.role, 'video'), eq(postAsset.ordinal, 0)))
     .get()
 
+/** The conversion's photos among `ids`, in queries of 99 ids: D1 binds at most 100 parameters, and a board has no photo cap. */
+export async function conversionPhotos(conversionId: string, ids: Iterable<string>) {
+  const unique = [...new Set(ids)]
+  const chunks = Array.from({ length: Math.ceil(unique.length / 99) }, (_, i) => unique.slice(i * 99, (i + 1) * 99))
+  const found = await Promise.all(
+    chunks.map((chunk) =>
+      db
+        .select({ id: carouselPhoto.id, timeMs: carouselPhoto.timeMs, width: carouselPhoto.width, height: carouselPhoto.height })
+        .from(carouselPhoto)
+        .where(and(eq(carouselPhoto.conversionId, conversionId), inArray(carouselPhoto.id, chunk))),
+    ),
+  )
+  return found.flat()
+}
+
 type Conversion = { conversionId: string; brandId: string; sourceKey: string }
 
 const storedFrames = (conversionId: string, timesMs: number[]) =>

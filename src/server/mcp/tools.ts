@@ -313,7 +313,14 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (!quota.ok) {
     return { kind: 'result', cost, isError: true, result: quota }
   }
-  const ran = await entry.tool.run(actor, parsed.data as never, {})
+  let ran: Awaited<ReturnType<typeof entry.tool.run>>
+  try {
+    ran = await entry.tool.run(actor, parsed.data as never, {})
+  } catch (error) {
+    // A throw would answer HTTP 500, which MCP clients and proxies show as a bad gateway with no tool result.
+    console.error('MCP tool threw', { tool: name, error })
+    return { kind: 'result', cost, isError: true, result: { ok: false, error: 'internal_error' } }
+  }
   const output = isImageResult(ran) ? withContent(ran.result, ran.images.map(imageContent)) : ran
   if (isRichResult(output)) {
     return { kind: 'result', cost, isError: output.result.ok === false, result: output.result, content: output.content }
