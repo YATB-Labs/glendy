@@ -415,6 +415,8 @@ describe('MCP protocol & board workflow', () => {
       width: 540,
       height: 675,
       mimeType: 'image/jpeg',
+      background: '#ffffff',
+      layers: [{ type: 'text', text: 'Hello from OAuth MCP', font: 'TikTok Sans', weight: 700, color: '#18181b' }],
     })
     expect(preview.structuredContent).not.toHaveProperty('data')
     expect(preview.content[0]?.text).not.toContain(preview.content[1]!.data!)

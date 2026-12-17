@@ -358,13 +358,16 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'preview_frame',
-    'Renders one board frame or Final Carousel slide through the export renderer at half size and returns it as an image. Provide either frameId or 1-based slide, not both.',
+    'Reads one board frame or Final Carousel slide whole: its image, rendered through the export renderer at half size, and its details (background, board position, and every layer as get_carousel gives it, with full html). Provide either frameId or 1-based slide, not both.',
     previewFrameInput,
     async (actor, input) => {
-      const result = await previewFrame(actor, input)
+      const [result, row] = await Promise.all([previewFrame(actor, input), owned(actor, input.carouselId)])
       if (!result.ok) return result
+      if (!row?.doc) return { ok: false, error: 'not_found' }
+      const view = await agentView(row, row.doc)
+      const frame = [...view.slides, ...view.frames].find((f) => f.id === result.frameId)
       const { data, mimeType, ...meta } = result
-      return withImages({ ...meta, mimeType }, [{ bytes: data, mimeType }])
+      return withImages({ ...meta, mimeType, background: frame?.background, pos: frame?.pos, layers: frame?.layers ?? [] }, [{ bytes: data, mimeType }])
     },
   ),
   tool(

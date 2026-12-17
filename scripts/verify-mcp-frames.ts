@@ -85,14 +85,24 @@ try {
 
   // preview_frame is a shared board tool: its image comes back inline as an MCP image block, next to JSON with no pixels.
   expect((await rpc('tools/list')).tools?.some((t) => t.name === 'preview_frame') === true, 'tools/list: preview_frame')
+  // It also returns the frame's details, so an html layer comes back with its full markup next to the picture.
+  const card = '<div style="padding:24px;border-radius:32px;background:#548cff;color:#ffffff;font:800 64px Inter;text-shadow:0 4px 0 #000000">Board frame card</div>'
+  await call('update_frame', { carouselId, frameId: quote!.id, ops: [{ op: 'layer.add', slideId: quote!.id, layer: { id: 'ly_card0001', type: 'html', name: 'Card', x: 0.1, y: 0.6, w: 0.8, h: 0.2, rotation: 0, opacity: 1, html: card } }] })
+  const storedCard = ((await view()).frames.find((f) => f.id === quote!.id)!.layers as { id?: string; html?: string }[]).find((l) => l.id === 'ly_card0001')?.html
+  const slide1 = (await view()).slides[0] as unknown as { layers: unknown[]; background: string }
   mkdirSync(OUT_DIR, { recursive: true })
-  for (const [label, args] of [['frame', { carouselId, frameId: cta.frameId }], ['slide', { carouselId, slide: 1 }]] as const) {
+  for (const [label, args] of [['frame', { carouselId, frameId: quote!.id }], ['slide', { carouselId, slide: 1 }]] as const) {
     const res = (await rpc('tools/call', { name: 'preview_frame', arguments: args })) as unknown as { content: Block[]; structuredContent: Record<string, unknown>; isError: boolean }
     const [text, image] = res.content
     const bytes = Buffer.from(image?.data ?? '', 'base64')
     expect(!res.isError && res.content.length === 2 && text?.type === 'text' && image?.type === 'image' && image.mimeType === 'image/jpeg', `preview_frame by ${label}: text block then image/jpeg block`)
     expect(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length > 1000 && !('data' in res.structuredContent) && !text?.text?.includes(image?.data ?? '!'), `preview_frame by ${label}: ${bytes.length} byte JPEG, no base64 in the JSON`)
+    const details = res.structuredContent as { slide: number | null; background?: string; layers?: { id: string; html?: string; text?: string }[] }
+    expect(Array.isArray(details.layers) && typeof details.background === 'string', `preview_frame by ${label}: details with background and ${details.layers?.length} layers`)
+    if (label === 'frame') expect(details.slide === null && details.background === '#112233' && !!storedCard && details.layers!.find((l) => l.id === 'ly_card0001')?.html === storedCard, 'preview_frame of an unplaced board frame: slide null, its html layer with the full markup get_carousel gives')
+    else expect(details.slide === 1 && JSON.stringify(details.layers) === JSON.stringify(slide1.layers) && details.background === slide1.background, 'preview_frame of slide 1: the same layers and background get_carousel gives')
     writeFileSync(join(OUT_DIR, `preview-${label}.jpg`), bytes)
+    writeFileSync(join(OUT_DIR, `preview-${label}.json`), JSON.stringify(details, null, 2))
   }
   console.log(`previews in ${OUT_DIR}`)
   console.log('ALL PASS')
