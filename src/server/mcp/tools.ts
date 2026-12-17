@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { listBrands } from '#/server/brands'
+import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
   createScratchCarousel,
   cutFrame,
@@ -53,8 +54,8 @@ export type McpToolAnnotations = {
 
 export type McpTool = {
   tool: CarouselTool
-  /** Whether the tool invokes glendy's own server-side AI models (`model`) or only reads/mutates board state (`free`). */
-  cost: McpToolCost
+  /** Whether the tool invokes glendy's own server-side AI models (`model`) or only reads/mutates board state (`free`). A function decides from the parsed input. */
+  cost: McpToolCost | ((input: never) => McpToolCost)
   annotations: McpToolAnnotations
 }
 
@@ -62,7 +63,7 @@ const makeTool = <I extends z.ZodObject>(
   name: string,
   description: string,
   input: I,
-  options: { cost: McpToolCost; annotations: McpToolAnnotations },
+  options: { cost: McpTool['cost']; annotations: McpToolAnnotations },
   run: (actor: McpActor, input: z.infer<I>) => Promise<unknown>,
 ): McpTool => ({
   tool: { name, description, input, run: run as unknown as CarouselTool['run'] },
@@ -82,6 +83,8 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   undo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   redo_carousel: { cost: 'free', annotations: { openWorldHint: false } },
   remove_captions: { cost: 'model', annotations: { openWorldHint: false } },
+  get_brand_kit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  update_brand_kit: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   get_photo_edit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
 }
 
@@ -108,6 +111,8 @@ const createCarouselMcpInput = z.object({
   title: z.string().trim().max(120).optional().describe('Carousel title. Defaults to "Untitled carousel".'),
   aspect: Aspect.default('4:5').describe('Aspect ratio: "4:5", "1:1", or "9:16".'),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
+  styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel_status and get_carousel."),
+  topic: z.string().trim().max(500).optional().describe('What the carousel is about. Used with styleId.'),
 })
 
 const generateCarouselMcpInput = z.object({
@@ -138,10 +143,10 @@ export const LIFECYCLE_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_carousel',
-    'Creates a blank draft carousel on a freeform board with one empty linked slide so you can immediately add frames, layers, and slides without waiting for AI generation.',
+    'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides. With styleId (and optionally topic), Glendy also starts designing it in that style, which uses AI credits and returns an askId.',
     createCarouselMcpInput,
-    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
-    (actor, input) => createScratchCarousel(actor, input),
+    { cost: (input: z.infer<typeof createCarouselMcpInput>) => (input.styleId ? 'model' : 'free'), annotations: { idempotentHint: true, openWorldHint: false } },
+    (actor, { styleId, ...input }) => (styleId ? createStyledScratchCarousel(actor, { ...input, styleId }) : createScratchCarousel(actor, input)),
   ),
   makeTool(
     'get_carousel_status',
@@ -365,7 +370,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (!parsed.success) {
     return {
       kind: 'result',
-      cost: entry.cost,
+      cost: typeof entry.cost === 'string' ? entry.cost : 'free',
       isError: true,
       result: {
         ok: false,
@@ -374,14 +379,15 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
       },
     }
   }
+  const cost = typeof entry.cost === 'string' ? entry.cost : entry.cost(parsed.data as never)
   const quota = await consumeMcpCall(actor)
   if (!quota.ok) {
-    return { kind: 'result', cost: entry.cost, isError: true, result: quota }
+    return { kind: 'result', cost, isError: true, result: quota }
   }
   const output = await entry.tool.run(actor, parsed.data as never, {})
   if (isRichResult(output)) {
-    return { kind: 'result', cost: entry.cost, isError: output.result.ok === false, result: output.result, content: output.content }
+    return { kind: 'result', cost, isError: output.result.ok === false, result: output.result, content: output.content }
   }
   const json = output as Record<string, unknown>
-  return { kind: 'result', cost: entry.cost, isError: json.ok === false, result: json }
+  return { kind: 'result', cost, isError: json.ok === false, result: json }
 }
