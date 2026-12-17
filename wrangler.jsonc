@@ -67,11 +67,12 @@
 		// The finished draft, made from one of that account's videos, that the landing page replays being built and
 		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays a made-up carousel instead.
 		"SHOWCASE_CAROUSEL": "",
-		// Private R2 bucket that agents PUT local files into through presigned URLs (request_media_upload), reached only through
-		// R2's S3 API with the UPLOAD_STAGING_* secrets, which an R2 token scoped to this bucket issues. Its lifecycle rule
-		// deletes staging/ objects after one day. Infisical dev points local dev at glendy-upload-staging-dev.
+		// The bucket agents PUT local files into through presigned URLs (request_media_upload), under staging/, reached through
+		// R2's S3 API with the UPLOAD_STAGING_* secrets of an R2 token scoped to it. In production it is MEDIA's own bucket, and
+		// a lifecycle rule on staging/ deletes unfinalized files after one day. Local dev's MEDIA is a local bucket, so Infisical
+		// dev points uploads at the real glendy-upload-staging-dev instead.
 		"UPLOAD_STAGING_ENDPOINT": "https://2a59d9e0842dc0b3d920f591fe82702c.r2.cloudflarestorage.com",
-		"UPLOAD_STAGING_BUCKET": "glendy-upload-staging"
+		"UPLOAD_STAGING_BUCKET": "glendy-media"
 	},
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the

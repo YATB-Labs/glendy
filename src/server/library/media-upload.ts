@@ -1,8 +1,9 @@
 // Presigned uploads for agents with files on their own disk (MCP request_media_upload and finalize_media_upload). The
-// agent PUTs each file straight to a private R2 staging bucket through its S3 API, so the bytes never pass through a tool
-// call. Each file is a library row from the start, `uploading` until finalize checks the real bytes, stores them where
-// every upload lives and marks it ready (or `failed`), so the library's own reads, which show only ready rows, hide it
-// until then. Staging objects nobody finalizes expire by the bucket's lifecycle rule (README, UPLOAD_STAGING_BUCKET).
+// agent PUTs each file straight to staging/ in a private R2 bucket (glendy-media in production) through its S3 API, so
+// the bytes never pass through a tool call. Each file is a library row from the start, `uploading` until finalize checks
+// the real bytes, stores them where every upload lives and marks it ready (or `failed`), so the library's own reads,
+// which show only ready rows, hide it until then. Staging objects nobody finalizes expire by the bucket's lifecycle rule
+// (README, UPLOAD_STAGING_BUCKET).
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray, lt, or } from 'drizzle-orm'
 import { z } from 'zod'
