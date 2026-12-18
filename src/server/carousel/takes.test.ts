@@ -356,6 +356,36 @@ describe('askGlendy', () => {
     expect(r.chat.turns).toEqual(c.turns)
   })
 
+  it('reads another carousel of the brand, never one outside it, and imports its frames into the open carousel only', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating');
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc9', 'b2', 'p1', 'u2', 'ready');
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c9', 'vc9', 'b2', 'u2', 'generating');
+    `)
+    const cta = { id: 'sl_ctaslide1', layers: [{ type: 'html', id: 'ly_ctahtml01', name: 'CTA', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, html: '<p>Made with glendy.ai</p>' }] }
+    await writeDraft('c2', 1, { doc: { ...draft, title: 'Part 1', slides: [cta] } as typeof draft, model: 'm' })
+    await writeDraft('c9', 1, { doc: { ...draft, title: 'Secret' }, model: 'm' })
+    fake.chat = [
+      say(null, ['list_carousels', {}], ['get_carousel', { carouselId: 'c2' }], ['get_carousel', { carouselId: 'c9' }]),
+      say(null, ['import_frames', { carouselId: 'c2', sourceCarouselId: 'c2', slides: [1], addToCarousel: true }]),
+      say('Added the CTA from Part 1.'),
+    ]
+    const before = await getCarousel(dana, { carouselId: 'c2' })
+    await askAll('Add the CTA slide from Part 1 to the end')
+    await drain()
+    expect(sent(1)).toContain('Part 1')
+    expect(sent(1)).toContain('Made with glendy.ai')
+    expect(sent(1)).not.toContain('Secret')
+    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"not_found\\"}')
+    // The write ignores the carouselId the model sent: it lands on the open carousel, and the source is unchanged.
+    const after = await getCarousel(dana, { carouselId: 'c1' })
+    if (!after.ok || !after.doc) throw new Error('no doc')
+    expect(after.doc.slides.map((sl) => sl.id)).toHaveLength(draft.slides.length + 1)
+    expect(after.doc.slides.at(-1)?.layers[0]).toMatchObject({ type: 'html', html: '<p>Made with glendy.ai</p>' })
+    expect(after.doc.slides.at(-1)?.id).not.toBe('sl_ctaslide1')
+    expect(await getCarousel(dana, { carouselId: 'c2' })).toEqual(before)
+  })
+
   it("applies Glendy's direct board edits, tells the model when a call fails, and lets undo revert them", async () => {
     fake.chat = [
       say(

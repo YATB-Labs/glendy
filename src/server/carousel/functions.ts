@@ -27,6 +27,7 @@ import {
   undoCarouselInput,
 } from './carousels'
 import { draftCaption, draftCaptionInput } from './caption'
+import { importFrames, importFramesInput } from './import-frames'
 import { createStyledScratchCarousel, createStyledScratchCarouselInput } from './scratch'
 import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel, usePhotoForCarouselInput } from './library-photos'
@@ -152,6 +153,10 @@ export const fetchCarouselPhotos = createServerFn({ method: 'GET' })
 export const pickUpload = createServerFn({ method: 'POST' })
   .validator(usePhotoForCarouselInput)
   .handler(async ({ data }) => usePhotoForCarousel(await actor(), data))
+
+export const importCarouselFrames = createServerFn({ method: 'POST' })
+  .validator(importFramesInput)
+  .handler(async ({ data }) => importFrames(await actor(), data))
 
 export const removeSlideCaptions = createServerFn({ method: 'POST' })
   .validator(removeCaptionsInput)

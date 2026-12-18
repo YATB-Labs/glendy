@@ -40,7 +40,8 @@ import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView, SentAsk } from '#/lib/takes'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselPhotos, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselPhotos, importCarouselFrames, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import type { ImportFramesError } from '#/server/carousel/import-frames'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
 import { ShareSheet } from './share-sheet'
@@ -51,6 +52,7 @@ import { GlendyChat } from './glendy-chat'
 import { GlendyMark } from '#/components/glendy-mark'
 import { useCarouselLive } from './use-carousel-live'
 import { UploadsPanel, type Incoming } from './uploads'
+import { CarouselsPanel } from './carousels-panel'
 import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { SlideLayoutDialog } from './slide-layout-dialog'
@@ -82,6 +84,21 @@ const PROBLEM_COPY: Record<SyncProblem | 'out_of_range' | 'frame_failed', string
   unreachable: `${siteConfig.name} couldn't reach the server, so that didn't happen. Try again.`,
 }
 
+/** Why slides from another carousel didn't come in. */
+const IMPORT_COPY: Record<ImportFramesError | 'unreachable', string> = {
+  invalid_input: `${siteConfig.name} couldn't import those slides. Try again.`,
+  invalid_op: `${siteConfig.name} couldn't import those slides. Try again.`,
+  not_found: PROBLEM_COPY.not_found,
+  not_draft: PROBLEM_COPY.not_draft,
+  source_not_found: 'That carousel is gone. Pick another.',
+  source_not_draft: "That carousel isn't ready yet. Try again when it's done.",
+  frame_not_found: 'Some of those slides are gone from that carousel. Pick again.',
+  slide_not_found: PROBLEM_COPY.slide_not_found,
+  photo_missing: "A photo on one of those slides is missing, so it can't come along.",
+  doc_too_large: 'This carousel is full. Remove a frame or import fewer.',
+  unreachable: PROBLEM_COPY.unreachable,
+}
+
 /** Why a photo from Uploads didn't go on the slide. */
 const PICK_COPY = { not_found: 'That photo is gone from your uploads.', not_ready: 'That photo is still uploading. Try it again in a moment.' } as const
 
@@ -111,7 +128,7 @@ export function CarouselEditor(props: CarouselEditorProps) {
   )
 }
 
-type Sheet = 'chat' | 'elements' | 'uploads' | 'frame' | 'layers' | 'edit'
+type Sheet = 'chat' | 'elements' | 'uploads' | 'carousels' | 'frame' | 'layers' | 'edit'
 
 const DESKTOP = '(min-width: 1024px)'
 /** Desktop docks the timeline and the inspector beside the canvas. Phones put them in bottom sheets. */
@@ -472,6 +489,29 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     void putUpload(asset, hit ? { slideId, swap: hit.id } : { slideId, at })
   }
 
+  /** Copies frames from another carousel of the brand onto this board, in one revision that Undo takes back. */
+  async function importFrom(input: { batchId: string; sourceCarouselId: string; frameIds: string[]; addToCarousel: boolean; x?: number; y?: number }) {
+    await sync.whenSaved()
+    const result = await importCarouselFrames({ data: { carouselId: carousel.id, ...input } }).catch(() => null)
+    if (!result?.ok) return IMPORT_COPY[result?.error ?? 'unreachable']
+    sync.resync({ doc: result.doc, revision: result.revision })
+    const first = result.frameIds[0]
+    if (first) {
+      selectSlide(first)
+      board.current?.focus(first)
+    }
+    const text = `Imported ${plural(result.frameIds.length, 'slide')}`
+    setAdded({ text })
+    setAnnouncement(text)
+    return null
+  }
+
+  function dropFrame(at: { x: number; y: number }, json: string) {
+    const { sourceCarouselId, frameId } = JSON.parse(json) as { sourceCarouselId: string; frameId: string }
+    // Centered under the pointer.
+    void importFrom({ batchId: crypto.randomUUID(), sourceCarouselId, frameIds: [frameId], addToCarousel: false, x: round(at.x - 0.5), y: round(at.y - 0.5) }).then((failed) => failed && say(failed))
+  }
+
   function openUploads() {
     if (!desktop) return setSheet('uploads')
     hideNav()
@@ -703,6 +743,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     />
   )
 
+  const carouselsPanel = <CarouselsPanel carouselId={carousel.id} brandId={carousel.brandId} onImport={importFrom} />
+
   return (
     <Photos value={photoInfos}>
     <EditorPage
@@ -721,6 +763,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           icon: <UploadsIcon />,
           panel: uploadsPanel,
         },
+        { label: 'Carousels', icon: <CarouselsIcon />, panel: carouselsPanel },
       ]}
     >
       <TopBar
@@ -775,6 +818,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
               outlined={outlined}
               onDropAsset={dropTile}
+              onDropFrame={dropFrame}
               live={glendy.live}
               onDrawn={glendy.drawn}
               editingSlideId={((selection.kind === 'layer' && selection.editing) || live !== null) && focused ? slide.id : null}
@@ -915,6 +959,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             <ElementsPanel onAdd={(shape) => { if (onToolAdd(defaultShapeLayer(shape, doc.aspect))) setSheet('edit') }} />
           ) : sheet === 'uploads' ? (
             uploadsPanel
+          ) : sheet === 'carousels' ? (
+            carouselsPanel
           ) : sheet === 'frame' && fromVideo ? (
             timeline
           ) : sheet === 'layers' ? (
@@ -1017,12 +1063,12 @@ type DockProps = {
   children: ReactNode
 }
 
-const SHEET_LABEL: Record<Sheet, string> = { chat: siteConfig.name, elements: 'Elements', uploads: 'Uploads', frame: 'Frame', layers: 'Layers', edit: 'Edit' }
+const SHEET_LABEL: Record<Sheet, string> = { chat: siteConfig.name, elements: 'Elements', uploads: 'Uploads', carousels: 'Carousels', frame: 'Frame', layers: 'Layers', edit: 'Edit' }
 
 /** Phones get every tool: a bar along the bottom, and a sheet above it for Glendy's chat, elements, uploads, the frame timeline, the layer stack or a layer's properties. */
 function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, children }: DockProps) {
   const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-[11px] font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500'
-  const tall = sheet === 'chat' || sheet === 'uploads'
+  const tall = sheet === 'chat' || sheet === 'uploads' || sheet === 'carousels'
   return (
     // Above the Final Carousel strip (z-10), which overflows the squeezed workspace when a tall sheet is open.
     <div className="relative z-10 border-t border-zinc-100 bg-white">
@@ -1049,7 +1095,7 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, chi
                   ×
                 </button>
               </div>
-              <div className={`min-h-0 flex-1 px-4 pb-3 ${sheet === 'uploads' ? 'overflow-y-auto' : ''}`}>{children}</div>
+              <div className={`min-h-0 flex-1 px-4 pb-3 ${sheet === 'uploads' || sheet === 'carousels' ? 'overflow-y-auto' : ''}`}>{children}</div>
             </>
           ) : (
             children
@@ -1074,6 +1120,9 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, onText, chi
         </button>
         <button type="button" aria-pressed={sheet === 'uploads'} onClick={() => onSheet('uploads')} className={tool}>
           Uploads
+        </button>
+        <button type="button" aria-pressed={sheet === 'carousels'} onClick={() => onSheet('carousels')} className={tool}>
+          Carousels
         </button>
         {frame && (
           <button type="button" aria-pressed={sheet === 'frame'} onClick={() => onSheet('frame')} className={tool}>
@@ -1171,6 +1220,16 @@ function UploadsIcon() {
       <path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1-1 6.9" />
       <path d="M12 12v8" />
       <path d="m9 15 3-3 3 3" />
+    </svg>
+  )
+}
+
+function CarouselsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className={ICON}>
+      <rect x="7" y="4" width="10" height="16" rx="2" />
+      <path d="M4 7v10" />
+      <path d="M20 7v10" />
     </svg>
   )
 }

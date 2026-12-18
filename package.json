@@ -33,6 +33,7 @@
     "verify:mcp-images": "node scripts/verify-mcp-images.ts",
     "verify:mcp-styles": "node scripts/verify-mcp-styles.ts",
     "verify:mcp-frames": "node scripts/verify-mcp-frames.ts",
+    "verify:import-frames": "node scripts/verify-import-frames.ts",
     "verify:mcp-parallel-frames": "node scripts/verify-mcp-parallel-frames.ts",
     "verify:mcp-caption": "node scripts/verify-mcp-caption.ts",
     "verify:mcp-uploads": "node scripts/verify-mcp-uploads.ts",

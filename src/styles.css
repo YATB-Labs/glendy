@@ -133,6 +133,11 @@
 }
 
 
+/* CHECKBOX's tick (src/components/ui.tsx), hidden at size 0 until checked. */
+@utility checkbox-tick {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.2 5 8.6 9.6 3.6' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
 @layer base {
   body {
     @apply bg-white text-zinc-900 antialiased;

@@ -61,6 +61,7 @@ describe('the tool registry', () => {
     expect(new Set(names).size).toBe(names.length)
     expect(names).toEqual([
       'get_carousel',
+      'list_carousels',
       'get_brand_kit',
       'update_brand_kit',
       'get_style',
@@ -73,6 +74,7 @@ describe('the tool registry', () => {
       'create_frame',
       'update_frame',
       'update_carousel',
+      'import_frames',
       'duplicate_carousel',
       'undo_carousel',
       'redo_carousel',

@@ -137,6 +137,10 @@ export const listCarouselsInput = z.object({
   conversionId: z.string().min(1).optional(),
   /** Defaults to the actor's first brand. */
   brandId: z.string().min(1).optional(),
+  /** Only carousels whose title holds these words, case ignored. */
+  query: z.string().trim().max(120).optional(),
+  /** Also return each carousel's first `previews` slides, for a list that shows a few. */
+  previews: z.number().int().min(0).max(4).default(0),
   before: cursor.optional(),
   limit: z.number().int().min(1).max(100).default(30),
 })
@@ -147,7 +151,7 @@ export const CoverSlide = z.object({ aspect: Aspect, slide: Slide })
 export const coverJson = (doc: SQLWrapper) =>
   sql<string | null>`case when json_array_length(${doc}, '$.slides') > 0 then json_object('aspect', json_extract(${doc}, '$.aspect'), 'slide', json(json_extract(${doc}, '$.slides[0]'))) else null end`
 /** A carousel in a list: its first slide and how many it has, both null until its draft is written. Lists leave out the progress. */
-export type CarouselListItem = Omit<CarouselView, 'progress'> & { cover: z.infer<typeof CoverSlide> | null; slideCount: number | null }
+export type CarouselListItem = Omit<CarouselView, 'progress'> & { cover: z.infer<typeof CoverSlide> | null; slideCount: number | null; previews?: Slide[] }
 
 const { progress: _progress, ...LIST_VIEW } = VIEW
 
@@ -156,7 +160,7 @@ export async function listCarousels(
   actor: Actor,
   input: z.input<typeof listCarouselsInput>,
 ): Promise<{ ok: true; carousels: CarouselListItem[]; next: string | null } | { ok: false; error: 'not_found' }> {
-  const { conversionId, brandId, before: after, limit } = listCarouselsInput.parse(input)
+  const { conversionId, brandId, query, previews, before: after, limit } = listCarouselsInput.parse(input)
   const before = after ? decode(after) : undefined
   const scope = conversionId
     ? await db
@@ -172,12 +176,16 @@ export async function listCarousels(
       ...LIST_VIEW,
       cover: sql<string | null>`case when ${carousel.doc} is null then null else ${coverJson(carousel.doc)} end`,
       slideCount: sql<number | null>`json_array_length(${carousel.doc}, '$.slides')`,
+      previews: previews
+        ? sql<string | null>`(select json_group_array(json(value)) from json_each(${carousel.doc}, '$.slides') where key < ${previews})`
+        : sql<null>`null`,
     })
     .from(carousel)
     .where(
       and(
         eq(carousel.brandId, scope.brandId),
         conversionId ? eq(carousel.conversionId, conversionId) : undefined,
+        query ? sql`instr(lower(${carousel.title}), lower(${query})) > 0` : undefined,
         before ? or(lt(carousel.createdAt, before.at), and(eq(carousel.createdAt, before.at), lt(carousel.id, before.id))) : undefined,
       ),
     )
@@ -185,7 +193,11 @@ export async function listCarousels(
     .limit(limit + 1)
   const page = rows.slice(0, limit)
   const last = page.at(-1)
-  const carousels = page.map(({ cover, ...row }) => ({ ...row, cover: cover ? CoverSlide.parse(JSON.parse(cover)) : null }))
+  const carousels = page.map(({ cover, previews: shown, ...row }) => ({
+    ...row,
+    cover: cover ? CoverSlide.parse(JSON.parse(cover)) : null,
+    ...(previews ? { previews: shown ? z.array(Slide).parse(JSON.parse(shown)) : [] } : {}),
+  }))
   return { ok: true, carousels, next: rows.length > limit && last ? cursorOf(last.createdAt, last.id) : null }
 }
 
@@ -258,6 +270,18 @@ const landed = (carouselId: string, batchId: string) =>
     .from(carouselRevision)
     .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
     .get()
+
+/** The frames a batch already added (a retry of the same batchId), with the revision it landed in. */
+export async function landedFrames(carouselId: string, batchId: string) {
+  const row = await db
+    .select({ revision: carouselRevision.revision, ops: carouselRevision.ops })
+    .from(carouselRevision)
+    .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
+    .get()
+  if (!row) return null
+  const frameIds = row.ops.flatMap((o) => (o.op === 'pool.add' || o.op === 'slide.add' ? [o.slide.id] : []))
+  return { revision: row.revision, ...(frameIds.length ? { frameIds } : {}) }
+}
 
 /** The photos an op's layers show. */
 const photosOf = (op: Op): string[] => {

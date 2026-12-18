@@ -22,7 +22,7 @@ import { instanceId, startOnce } from '#/server/workflows'
 import { AiFailure, askDraftModel, askToolWithUsage, CHAT_LOOP, DRAFT_MODEL } from './ai'
 import { readImages, styleAnswer } from './analysis'
 import { screenshotPages } from './browser'
-import { askConversationId, askOpening, askRequest, MakeVersionsInput, MAX_ASK_TURNS } from './ask-agent'
+import { askConversationId, askOpening, askRequest, MakeVersionsInput, MAX_ASK_TURNS, READS_ANY_CAROUSEL } from './ask-agent'
 import { owned, ownedDraft, sanitizeSlide } from './carousels'
 import { notifyCarousel } from './live-room'
 import { conversationMessages, draftConversationId, getCarouselConversation, note, saveMessage, toolCalls, type StoredImage, type StoredMessage, type ToolCall } from './conversations'
@@ -374,8 +374,12 @@ async function runChatCall(run: AskRun, call: ToolCall, calls: ToolCall[]): Prom
     return answer.ok ? { content: answer.content } : { content: [{ type: 'text', content: answer.text }], error: answer.text }
   }
   if (call.name === ASK_QUESTIONS) return answered({ ok: false, error: notAsked(call, calls) })
-  const input = typeof call.input === 'object' && call.input !== null ? call.input : {}
-  const result = await runTool({ userId: run.userId, liveActor: GLENDY_ACTOR }, call.name, { ...input, carouselId: run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
+  const input = (typeof call.input === 'object' && call.input !== null ? call.input : {}) as Record<string, unknown>
+  const actor = { userId: run.userId, liveActor: GLENDY_ACTOR }
+  // A read may name another carousel of the brand; every write goes to the open carousel.
+  const elsewhere = READS_ANY_CAROUSEL.has(call.name) && typeof input.carouselId === 'string' && input.carouselId !== run.carouselId ? input.carouselId : null
+  if (elsewhere && (await owned(actor, elsewhere))?.brandId !== run.brandId) return answered({ ok: false, error: 'not_found' })
+  const result = await runTool(actor, call.name, { ...input, carouselId: elsewhere ?? run.carouselId, batchId: await uuidFrom(`${run.id}.${call.id}`) }, { askId: run.id, text: run.text })
   if (!isImageResult(result)) return answered(result)
   // Images are kept in R2 and replayed from there on each later turn.
   const images = await Promise.all(

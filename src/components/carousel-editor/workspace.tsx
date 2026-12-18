@@ -3,6 +3,7 @@ import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, u
 import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUrl, textStyles } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
 import { ASSET_DRAG } from './uploads'
+import { FRAME_DRAG } from './carousels-panel'
 import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, frameIntersectsRect, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
@@ -41,6 +42,8 @@ type WorkspaceProps = {
   outlined?: string | null
   /** An Uploads tile dropped on a slide, at fractions of its width and height, with the tile's asset as JSON. */
   onDropAsset?: (slideId: string, at: { x: number; y: number }, asset: string) => void
+  /** A slide from the Carousels panel dropped on the board, at board coordinates in frame widths and heights, as FRAME_DRAG's JSON. */
+  onDropFrame?: (at: { x: number; y: number }, frame: string) => void
   /** The slides Glendy works on from the chat, drawn as it works, the focused one too. */
   live?: LiveSlots
   /** A live slot has drawn its last layer. */
@@ -53,7 +56,7 @@ type WorkspaceProps = {
 export function Workspace({
   boardRef, doc, current, showZoom, touch, onPick, onBackground, onFrameDrop, onSlotHover,
   onAddBoardSlide, onReparent, overlay, renderCurrent, renderLoose, outlined,
-  onDropAsset, live = {}, onDrawn, editingSlideId = null,
+  onDropAsset, onDropFrame, live = {}, onDrawn, editingSlideId = null,
 }: WorkspaceProps) {
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
@@ -247,15 +250,21 @@ export function Workspace({
         if (touches.current.size < 2) pinch.current = null
       }}
       onDragOver={(e) => {
-        if (!onDropAsset || !e.dataTransfer.types.includes(ASSET_DRAG)) return
+        if (!(onDropAsset && e.dataTransfer.types.includes(ASSET_DRAG)) && !(onDropFrame && e.dataTransfer.types.includes(FRAME_DRAG))) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'copy'
       }}
       onDrop={(e) => {
-        if (!onDropAsset || !w || !h || !e.dataTransfer.types.includes(ASSET_DRAG)) return
-        e.preventDefault()
+        if (!w || !h) return
         const point = local(e)
-        onDropAsset(BOARD_ID, { x: (point.x - sx(0)) / w, y: (point.y - sy(0)) / h }, e.dataTransfer.getData(ASSET_DRAG))
+        const at = { x: (point.x - sx(0)) / w, y: (point.y - sy(0)) / h }
+        if (onDropFrame && e.dataTransfer.types.includes(FRAME_DRAG)) {
+          e.preventDefault()
+          onDropFrame(at, e.dataTransfer.getData(FRAME_DRAG))
+        } else if (onDropAsset && e.dataTransfer.types.includes(ASSET_DRAG)) {
+          e.preventDefault()
+          onDropAsset(BOARD_ID, at, e.dataTransfer.getData(ASSET_DRAG))
+        }
       }}
       onPointerDown={(e) => {
         if (e.button !== 0 || !view || pinch.current) return

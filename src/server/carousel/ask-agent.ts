@@ -26,9 +26,19 @@ export const MakeVersionsInput = z.object({
 /** Fields the chat does not ask for: it fills in the carousel it is about and a batch id per call (so a retried step applies once), and a kit is always its carousel's brand's. */
 export const FILLED = new Set(['carouselId', 'batchId', 'brandId'])
 
+/** Reads the chat may point at another carousel of the brand, by carouselId. Every other tool works on the open carousel only. */
+export const READS_ANY_CAROUSEL = new Set(['get_carousel', 'get_frame'])
+
+function chatSchema(t: (typeof TOOLS)[number]) {
+  if (!READS_ANY_CAROUSEL.has(t.name)) return toolInputSchema(t.input, FILLED)
+  const schema = toolInputSchema(t.input, new Set(['batchId', 'brandId'])) as { properties?: Record<string, unknown>; required?: string[] }
+  const carouselId = { type: 'string', minLength: 1, description: 'Another carousel of the brand to read, by id from list_carousels. Omit for this carousel.' }
+  return { ...schema, properties: { ...schema.properties, carouselId }, required: (schema.required ?? []).filter((k) => k !== 'carouselId') }
+}
+
 /** Every shared board tool from ./tools.ts, with the schema MCP lists less FILLED, plus list_styles and ask_questions. None has `execute`: the Workflow runs them. */
 export const CHAT_TOOLS: Tool[] = [
-  ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: toolInputSchema(t.input, FILLED) })),
+  ...TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: chatSchema(t) })),
   ...DRAFT_TOOLS.filter((t) => t.name === 'list_styles'),
   ASK_QUESTIONS_TOOL,
 ]
@@ -36,6 +46,7 @@ export const CHAT_TOOLS: Tool[] = [
 export const ASK_SYSTEM = `You are Glendy, a carousel designer working with one creator on their carousel's board, a freeform canvas like Figma.
 A slide is an entry in the Final Carousel, the strip at the top, numbered from 1. A frame is anything on the board: some frames are slides, the others are explorations.
 Your tools read and change the board as the creator does by hand. Read what you need before you change it: the creator may have edited the board since you last looked.
+When the creator names another of their carousels, find it with list_carousels and read it with get_carousel or get_frame and its carouselId. You can only read other carousels; import_frames copies their frames into this one as they are.
 When a tool answers with an error, fix the call and try again, or tell the creator what you could not do.
 When you are done, answer without tools, in one or two short, plain sentences saying what you did.`
 

@@ -13,8 +13,6 @@ import {
   deleteCarousel,
   deleteCarouselInput,
   generateCarousel,
-  listCarousels,
-  listCarouselsInput,
 } from '#/server/carousel/carousels'
 import {
   convertPost,
@@ -65,6 +63,8 @@ const makeTool = <I extends z.ZodObject>(
 
 export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations: McpToolAnnotations }> = {
   get_carousel: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  list_carousels: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
+  import_frames: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
   get_transcript: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false } },
   list_uploads: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
   update_upload: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
@@ -144,13 +144,6 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     z.object({}),
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
     (actor) => listBrands(actor),
-  ),
-  makeTool(
-    'list_carousels',
-    "Lists carousels newest first for a brand (or one conversion), with each carousel's id, status, title, revision, and slideCount.",
-    listCarouselsInput,
-    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
-    (actor, input) => listCarousels(actor, input),
   ),
   makeTool(
     'create_carousel',
