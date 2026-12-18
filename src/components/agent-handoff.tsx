@@ -1,6 +1,6 @@
-// Handing a video to the creator's own agent (docs: mockups/mcp-only-flow/b-handoff-sheet.html). While Glendy's own
-// agent is off, Convert opens this sheet: a ready prompt, a way into the creator's agent, and a wait for it to join
-// the blank board Convert saved. The hook and the pieces are shared with the editor's remix bar.
+// Handing a video to the creator's own agent. While Glendy's own agent is off, Convert opens this sheet: a ready
+// prompt, a way into the creator's agent, and a wait for it to join the blank board Convert saved. The hook and the
+// pieces are shared with the editor's remix bar.
 import { Link, useMatch } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'

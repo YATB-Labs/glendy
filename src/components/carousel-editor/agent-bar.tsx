@@ -1,12 +1,12 @@
 // The editor's remix bar, in the place of Glendy's chat while Glendy's own agent is off: a few presets or a line of
-// the creator's own, and the prompt that sends it to their agent (docs: mockups/mcp-only-flow/b-handoff-sheet.html).
+// the creator's own, and the prompt that sends it to their agent.
 import { useState, type ReactNode } from 'react'
 import { PromptCard, useHandoffAgent } from '#/components/agent-handoff'
 import { ERROR_COPY, useRefreshWhile } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { StylePicker } from '#/components/style-picker'
 import { buttonClass, CopyButton, INPUT, Picker } from '#/components/ui'
-import { agentCommand, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, remixPrompt } from '#/lib/agent-handoff'
+import { agentCommand, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, remixPrompt, type HandoffAgentId } from '#/lib/agent-handoff'
 import { isFinal, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { StyleListItem } from '#/server/styles/styles'
 
@@ -18,12 +18,10 @@ const PRESETS = {
 } as const
 type Preset = keyof typeof PRESETS
 
-// Docked under the board, not over it, so the board fits above it and nothing it shows is hidden.
-const BAR = 'flex-none border-t border-zinc-200 bg-white p-3 lg:px-6'
-
+/** Docked under the board, not over it, so nothing on the board is hidden. */
 function Bar({ children }: { children: ReactNode }) {
   return (
-    <div className={BAR}>
+    <div className="flex-none border-t border-zinc-200 bg-white p-3 lg:px-6">
       <div className="mx-auto max-w-2xl">{children}</div>
     </div>
   )
@@ -112,7 +110,7 @@ export function AgentBar({
           hideLabel
           label="Agent"
           value={agent.agent}
-          onChange={(id) => agent.setAgent(id as (typeof HANDOFF_AGENT_IDS)[number])}
+          onChange={(id) => agent.setAgent(id as HandoffAgentId)}
           options={HANDOFF_AGENT_IDS.map((id) => ({ value: id, label: HANDOFF_AGENTS[id].label, detail: agent.connected.includes(id) ? 'Connected' : undefined }))}
         />
         {!ask ? (

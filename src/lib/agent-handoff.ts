@@ -1,5 +1,6 @@
 // Handing a video to the creator's own agent: which agents we know how to open, how each connects, and the prompts.
 // Pure, so the hand-off sheet and the editor's remix bar share it. Which clients have a live grant comes from the server.
+import { shellQuote } from './format'
 import { siteConfig } from './site'
 
 type Open =
@@ -65,8 +66,6 @@ export function agentFor(clientNames: string[]): HandoffAgentId[] {
   const found = new Set<HandoffAgentId>(clientNames.flatMap((n) => MATCH_ORDER.find((id) => HANDOFF_AGENTS[id].match.test(n)) ?? []))
   return HANDOFF_AGENT_IDS.filter((id) => found.has(id))
 }
-
-export const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 
 /** The first paragraph when it is short enough, else the text cut at a word. */
 export function previewOf(text: string, max = 220): string {

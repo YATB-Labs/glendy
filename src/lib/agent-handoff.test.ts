@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { agentFor, carouselPrompt, HANDOFF_AGENTS, previewOf, remixPrompt, shellQuote } from './agent-handoff'
+import { agentFor, carouselPrompt, HANDOFF_AGENTS, previewOf, remixPrompt } from './agent-handoff'
+import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
   const base = { video: "3 things I'd tell new founders", carouselId: 'c1b2' }
