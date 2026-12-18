@@ -15,6 +15,10 @@ mkdirSync(OUT_DIR, { recursive: true })
 
 const DEV_VARS = '.dev.vars'
 const createdDevVars = !existsSync(DEV_VARS)
+// Opt-in real scrape of one TikTok or Instagram carousel through Apify. It spends Apify credit, so it runs only when
+// asked: VERIFY_INSPIRATION_URL=<post> infisical run --env=dev -- npm run verify:mcp-styles
+const liveUrl = process.env.VERIFY_INSPIRATION_URL
+if (liveUrl && !process.env.APIFY_API_TOKEN) throw new Error('VERIFY_INSPIRATION_URL needs APIFY_API_TOKEN in the environment')
 if (createdDevVars) {
   const secret = randomBytes(32).toString('base64')
   const tokenKey = randomBytes(32).toString('base64')
@@ -22,12 +26,15 @@ if (createdDevVars) {
     .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`)
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
     .replace(/^BETTER_AUTH_URL=.*$/m, 'BETTER_AUTH_URL=http://localhost:3144')
+    .replace(/^APIFY_API_TOKEN=.*$/m, (line) => (liveUrl ? `APIFY_API_TOKEN=${process.env.APIFY_API_TOKEN}` : line))
+    .replace(/^APIFY_API_ORIGIN=.*$/m, (line) => (liveUrl ? 'APIFY_API_ORIGIN=https://api.apify.com' : line))
   writeFileSync(DEV_VARS, content, { mode: 0o600 })
 }
 
 const devVars = parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>
 const authUrl = devVars.BETTER_AUTH_URL?.trim()
 if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
+if (liveUrl && devVars.APIFY_API_ORIGIN?.includes('localhost')) throw new Error('VERIFY_INSPIRATION_URL needs the real APIFY_API_ORIGIN in .dev.vars')
 const BASE = new URL(authUrl).origin
 const PORT = new URL(authUrl).port || '80'
 const MCP_URL = `${BASE}/api/mcp`
@@ -174,6 +181,24 @@ try {
   const starters = await call(tok1, 'create_starter_styles', {})
   const startersAgain = await call(tok1, 'create_starter_styles', {})
   expect(starters.styleIds.length > 0 && startersAgain.styleIds.length === 0, `create_starter_styles adds ${starters.styleIds.length} starters once`, startersAgain)
+
+  if (liveUrl) {
+    const added = await call(tok1, 'update_style', { styleId: 'sty_yatb', addInspirationUrls: [liveUrl] })
+    const postId = added.style?.inspirationCarousels[0]?.postId
+    const twice = await call(tok1, 'update_style', { styleId: 'sty_yatb', addInspirationUrls: [liveUrl] })
+    expect(postId && added.failed.length === 0 && twice.style.inspirationCarousels.length === 1, 'update_style links the live post once, even when sent twice', twice.style?.inspirationCarousels)
+    let live: Awaited<ReturnType<typeof call>> = {}
+    for (const deadline = Date.now() + 5 * 60_000; Date.now() < deadline; await new Promise((r) => setTimeout(r, 5000))) {
+      live = (await call(tok1, 'get_style', { styleId: 'sty_yatb' })).style.inspirationCarousels[0]
+      if (live.state !== 'processing') break
+    }
+    expect(live.state === 'ready' && live.slides.length > 1, `Apify scraped ${liveUrl} into a ready carousel of ${live.slides?.length} slides`, live)
+    const shown = await call(tok1, 'get_style', { styleId: 'sty_yatb' })
+    const inspo = shown.references.filter((r: { kind: string }) => r.kind === 'inspiration').length
+    expect(inspo === live.slides.length && shown.blocks.filter((b: { type: string }) => b.type === 'image').length === inspo, `get_style returns all ${inspo} scraped slides as images`, shown.references)
+    const unlinked = await call(tok1, 'update_style', { styleId: 'sty_yatb', removeInspirationPostIds: [postId] })
+    expect(unlinked.style.inspirationCarousels.length === 0, 'update_style unlinks the scraped carousel', unlinked.style.inspirationCarousels)
+  }
 
   console.log(`PASS: verify-mcp-styles (${checks} checks)`)
 } finally {
