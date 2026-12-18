@@ -94,6 +94,7 @@ beforeEach(() => {
       }
     },
     delete: async (keys: string | string[]) => [keys].flat().forEach((key) => bucket.delete(key)),
+    list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
   }
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES
@@ -786,5 +787,85 @@ describe('brand kit and styled create_carousel tools', () => {
 
     expect((await run(other, 'create_carousel', { styleId: style.style.id })).result).toEqual({ ok: false, error: 'not_found' })
     expect(started).toHaveLength(1)
+  })
+})
+
+describe('style editing tools', () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  const run = async (who: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) => {
+    const r = await executeMcpTool(who, name, args)
+    if (r.kind !== 'result') throw new Error('unknown tool')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the test reads nested result fields freely
+    return r.result as Record<string, any>
+  }
+
+  it("creates a style, fills and empties it the way the style screen does, and keeps it from another account", async () => {
+    Object.assign(env, { EXPORT: { create: async () => undefined } })
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    const batchId = crypto.randomUUID()
+    const created = await run(actor, 'create_style', { batchId, title: 'YATB', instructions: 'Bold.' })
+    expect(created).toMatchObject({ ok: true, created: true, style: { id: batchId, brandId: 'b1', title: 'YATB', instructions: 'Bold.' } })
+    expect(await run(actor, 'create_style', { batchId, title: 'Again' })).toMatchObject({ ok: true, created: false, style: { title: 'YATB' } })
+    const styleId = batchId
+
+    // An inspiration carousel the creator linked earlier, and a finished carousel made in Glendy.
+    sqlite.exec(`
+      INSERT INTO post (id, platform, platform_post_id, permalink, media_type) VALUES ('p9', 'tiktok', 't9', 'https://www.tiktok.com/@x/photo/t9', 'carousel');
+      INSERT INTO carousel_style_post (style_id, post_id, added_by_user_id, created_at) VALUES ('${styleId}', 'p9', 'u1', 1);
+    `)
+    const carouselId = (await run(actor, 'create_carousel', { title: 'Finished' })).carousel.id as string
+    const uploadId = (await run(actor, 'upload_media', { dataBase64: png, fileName: 'ref.png' })).uploadId as string
+
+    const filled = await run(actor, 'update_style', {
+      styleId,
+      instructions: 'Bold, with yellow headings.',
+      addUploadIds: [uploadId, uploadId, 'as_gone'],
+      addInspirationUrls: ['https://example.com/not-a-post'],
+      removeInspirationPostIds: ['p9'],
+      addCarousels: [{ carouselId, slides: [1] }, { carouselId: 'c_gone' }],
+    })
+    expect(filled).toMatchObject({ ok: true, style: { title: 'YATB', instructions: 'Bold, with yellow headings.', inspirationCarousels: [] } })
+    expect(filled.style.images).toHaveLength(1)
+    const styleFiles = () => [...bucket.keys()].filter((key) => key.startsWith(`brands/b1/styles/${styleId}/`))
+    expect(styleFiles()).toHaveLength(1)
+    expect(filled.failed).toEqual([
+      { field: 'addUploadIds', id: 'as_gone', error: 'not_found' },
+      { field: 'addInspirationUrls', id: 'https://example.com/not-a-post', error: 'unsupported_url' },
+      { field: 'addCarousels', id: 'c_gone', error: 'not_found' },
+    ])
+    const links = () => sqlite.prepare(`SELECT carousel_id AS id, slide_ordinals AS slides FROM carousel_style_carousel WHERE style_id = ?`).all(styleId)
+    expect(links()).toEqual([{ id: carouselId, slides: null }])
+
+    // Another account can neither read nor change nor delete it.
+    expect(await run(other, 'update_style', { styleId, title: 'Mine' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await run(other, 'delete_style', { styleId })).toEqual({ ok: true })
+    expect(await run(other, 'create_style', { batchId, brandId: 'b2' })).toEqual({ ok: false, error: 'not_found' })
+
+    // A second image, a reorder, and a bad reorder that is reported and changes nothing.
+    sqlite.exec(`INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height, created_at) VALUES ('im2', '${styleId}', 1, 'k/im2', 'b.png', 'image/png', 1, 1, 1, 1)`)
+    const first = filled.style.images[0].id as string
+    expect((await run(actor, 'update_style', { styleId, imageOrder: ['im2', first] })).style.images.map((i: { id: string }) => i.id)).toEqual(['im2', first])
+    expect((await run(actor, 'update_style', { styleId, imageOrder: ['im2'] })).failed).toEqual([{ field: 'imageOrder', id: null, error: 'invalid_order' }])
+    expect(await run(actor, 'update_style', { styleId, title: 'x'.repeat(61) })).toEqual({ ok: false, error: 'too_long' })
+
+    const emptied = await run(actor, 'update_style', { styleId, removeImageIds: ['im2', first, 'im_gone'], removeCarouselIds: [carouselId] })
+    expect(emptied).toMatchObject({ ok: true, failed: [], style: { images: [], madeCarousels: [] } })
+    expect(links()).toEqual([])
+    expect(styleFiles()).toEqual([])
+    expect(sqlite.prepare(`SELECT id FROM carousel WHERE id = ?`).all(carouselId)).toHaveLength(1)
+
+    expect(await run(actor, 'delete_style', { styleId })).toEqual({ ok: true })
+    expect(await run(actor, 'delete_style', { styleId })).toEqual({ ok: true })
+    expect(await run(actor, 'get_style', { styleId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await run(actor, 'update_style', { styleId, title: 'Back' })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it("adds Glendy's starter styles once", async () => {
+    const { actor } = await issueGrant('u1')
+    const added = await run(actor, 'create_starter_styles', {})
+    expect(added).toMatchObject({ ok: true })
+    expect(added.styleIds.length).toBeGreaterThan(0)
+    expect(await run(actor, 'create_starter_styles', {})).toEqual({ ok: true, styleIds: [] })
   })
 })

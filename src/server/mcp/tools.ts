@@ -29,7 +29,8 @@ import {
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
-import { listStyles, listStylesInput } from '#/server/styles/styles'
+import { editStyle, editStyleInput } from '#/server/styles/edit'
+import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { consumeMcpCall } from './quota'
@@ -171,6 +172,39 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     listStylesInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false } },
     (actor, input) => listStyles(actor, input),
+  ),
+  makeTool(
+    'create_style',
+    'Creates an empty carousel style in a brand with an optional title and instructions, and returns it. Fill it with update_style. Sending the same batchId again returns the same style.',
+    z.object({
+      brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
+      batchId: z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.'),
+      title: z.string().optional(),
+      instructions: z.string().optional().describe('How carousels in this style look and read.'),
+    }),
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+    (actor, { batchId, ...input }) => createStyle(actor, { ...input, id: batchId ?? crypto.randomUUID() }),
+  ),
+  makeTool(
+    'create_starter_styles',
+    "Adds Glendy's starter styles to a brand: the slugs list_styles gives under starters, or omit slugs for every one the brand is missing. A starter the brand already has is skipped.",
+    restoreStartersInput.extend({ brandId: restoreStartersInput.shape.brandId.describe("Brand id. Omit to use the account's first brand.") }),
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false } },
+    (actor, input) => restoreStarters(actor, input),
+  ),
+  makeTool(
+    'update_style',
+    "Edits a carousel style in one call, as the style screen does: its title and instructions, its reference images (add from uploads, delete, reorder), its inspiration carousels (add by post link, unlink, retry a failed download) and the carousels made in Glendy it holds (save a carousel or some of its slides into it, take one out). Removals run first, then adds, then imageOrder. Removing an image deletes it from the style for good; unlinking a carousel keeps the carousel. Returns the style as get_style gives it, without images, and failed: each step that did not apply, with its field, id and error. Every step is safe to repeat.",
+    editStyleInput,
+    { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true } },
+    (actor, input) => editStyle(actor, input),
+  ),
+  makeTool(
+    'delete_style',
+    'Permanently deletes a carousel style with its reference images and its links to inspiration and Glendy-made carousels. The carousels and uploads themselves stay. This cannot be undone. Deleting a style that is already gone returns ok.',
+    deleteStyleInput.extend({ styleId: deleteStyleInput.shape.styleId.describe('The style, by id (from list_styles).') }),
+    { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false } },
+    (actor, input) => deleteStyle(actor, input),
   ),
   makeTool(
     'list_convertible_posts',

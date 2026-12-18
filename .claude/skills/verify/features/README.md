@@ -46,6 +46,7 @@ run:
 | Video to carousel: list, picker, progress, ready and failed pages, transcript and SRT, storyboards, the asset and sheet routes, the first draft, and the carousel editor | [carousels.md](carousels.md) | `npm run verify:flow` (fake Apify), or `VERIFY_APIFY_URL=… npm run verify:flow` (real Apify) |
 | Slide takes: the focus room, chat asks, Rounds and Tree, Try again, Use this version and Undo | [takes.md](takes.md) | `npm run verify:flow` (fake AI) |
 | Media library: the Uploads page and the editor's Uploads tab, naming and search, sort and used filter, rename, download, delete, and the tray that makes a carousel | [media-library.md](media-library.md) | `npm run verify:mcp-uploads`; manual: local Worker, real AI Gateway, Playwright; `verify:flow` covers photo layers from seeded uploads |
+| MCP style writes: `create_style`, `create_starter_styles`, `update_style`, `delete_style` (MCP only) | [mcp.md](mcp.md) | `npm run verify:mcp-styles` (local Worker) |
 | MCP image tools: `get_photo` and `get_style` returning resized MCP `image` blocks | [mcp-images.md](mcp-images.md) | `npm run verify:mcp-images` |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
 | MCP local file uploads: `request_media_upload` -> curl PUT to a signed Glendy URL -> `finalize_media_upload` (MCP only) | [mcp-local-uploads.md](mcp-local-uploads.md) | `npm run verify:mcp-local-uploads` (local Worker) |
