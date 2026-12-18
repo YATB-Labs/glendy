@@ -1,6 +1,6 @@
 // The editor's remix bar, in the place of Glendy's chat while Glendy's own agent is off: a few presets or a line of
 // the creator's own, and the prompt that sends it to their agent (docs: mockups/mcp-only-flow/b-handoff-sheet.html).
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { PromptCard, useHandoffAgent } from '#/components/agent-handoff'
 import { ERROR_COPY, useRefreshWhile } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -18,7 +18,16 @@ const PRESETS = {
 } as const
 type Preset = keyof typeof PRESETS
 
-const BAR = 'absolute inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white p-3 shadow-soft lg:inset-x-4 lg:bottom-4 lg:mx-auto lg:max-w-xl lg:rounded-3xl lg:border lg:p-4'
+// Docked under the board, not over it, so the board fits above it and nothing it shows is hidden.
+const BAR = 'flex-none border-t border-zinc-200 bg-white p-3 lg:px-6'
+
+function Bar({ children }: { children: ReactNode }) {
+  return (
+    <div className={BAR}>
+      <div className="mx-auto max-w-2xl">{children}</div>
+    </div>
+  )
+}
 
 export function AgentBar({
   carouselId,
@@ -45,12 +54,12 @@ export function AgentBar({
 
   if (conversion.status !== 'ready') {
     return (
-      <div className={BAR}>
+      <Bar>
         <p role="status" className="flex items-center gap-3 text-sm text-zinc-700">
           <GlendyMark size={28} mood={conversion.status === 'failed' ? 'error' : 'thinking'} />
           {conversion.status === 'failed' ? ERROR_COPY[conversion.errorCode ?? 'unknown'] : 'Getting your video ready…'}
         </p>
-      </div>
+      </Bar>
     )
   }
 
@@ -67,7 +76,7 @@ export function AgentBar({
   const main = buttonClass('primary', 'sm')
 
   return (
-    <div className={BAR}>
+    <Bar>
       <div role="group" aria-label="Ask for a change" className="flex gap-2 overflow-x-auto pb-2">
         {(Object.keys(PRESETS) as Preset[]).map((id) => (
           <button
@@ -121,6 +130,6 @@ export function AgentBar({
         )}
         <CopyButton text={prompt} label="Copy prompt" />
       </div>
-    </div>
+    </Bar>
   )
 }
