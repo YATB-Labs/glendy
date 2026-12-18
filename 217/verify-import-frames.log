@@ -1,34 +1,53 @@
+building the verify state template .wrangler/verify/template-43f042c50069 (migrations and starter slides; once per change to either)
+(node:36650) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
 PASS tools/list: list_carousels and import_frames
 tools/call create_carousel {"brandId":"if_b1","title":"How to Become an AI-Native Dev — Part 1"}
+  -> {"ok":true,"conversionId":"sc_b335670e-a29e-453a-a2cc-838cbbb727d2","carousel":{"id":"b335670e-a29e-453a-a2cc-838cbbb727d2","conversionId":"sc_b335670e-a29e-453a-a2cc-838cbbb727d2","brandId":"if_b1","status":"draft","attempt":1,"errorCode":null,"title":"How to Become an AI-Native Dev — Part 1","revision":1,"model":null,"progress":null,"createdAt":"2026-12-18T17:26:35.000Z","updatedAt":"2026-12-18T
+tools/call upload_media {"brandId":"if_b1","dataBase64":"iVBORw0KGgoAAAANSUhEUgAAANgAAAEOCAIAAABkUk48AAADsElEQVR4nO3SV9odAgBF0TvIO6x/HEoEIUQXgkQJokWJGkSv0UU5szjnYX3fGsB+2IfjyX9Qd6gXwNGIjMiI/0KdEZlgRCZkxH+gzohMMCITMuItqDMiE4zIhIz4N9QZkQlGZEJG/AvqjMgEIzIhI/4JdUZkghGZkBH/gDojMsGITMiIv0OdEZlgRCZkxN+gzohMMCITMuKvUGdEJhiRCRnxF6g
+  -> {"ok":true,"uploadId":"as_5654cdc12bae","brandId":"if_b1","name":"Blue","kind":"photo","contentType":"image/png","sizeBytes":1001,"width":216,"height":270,"analysis":"queued"}
+tools/call update_frame {"carouselId":"b335670e-a29e-453a-a2cc-838cbbb727d2","frameId":"sl_3ca8ab21c948","background":"#18181b","layers":[{"type":"text","text":"Part 1: your first agent","x":0.08,"y":0.4,"w":0.84,"rotation":0,"opacity":1,"background":null,"font":"Inter","size":0.08,"weight":800,"color":"#ffffff","align":"c
+  -> {"ok":true,"frameId":"sl_3ca8ab21c948","revision":2}
+tools/call create_frame {"carouselId":"b335670e-a29e-453a-a2cc-838cbbb727d2","frames":[{"layers":[{"type":"photo","photoId":"as_5654cdc12bae","x":0,"y":0,"w":1,"h":1.25,"rotation":0,"opacity":1,"crop":{"zoom":1,"cx":0.5,"cy":0.5,"rotation":0}}]},{"background":"#ffffff","layers":[{"type":"html","name":"Glendy CTA","html":"<
+  -> {"ok":true,"frameIds":["sl_dcbf9d064527","sl_79df9d10f07d"],"revision":3}
+tools/call update_carousel {"carouselId":"b335670e-a29e-453a-a2cc-838cbbb727d2","ops":[{"op":"slide.link","slideId":"sl_dcbf9d064527","toIndex":1,"swap":false},{"op":"slide.link","slideId":"sl_79df9d10f07d","toIndex":2,"swap":false}]}
+  -> {"ok":true,"revision":4}
 PASS Part 1 has 3 slides, the CTA last
 tools/call create_carousel {"brandId":"if_b1","title":"How to Become an AI-Native Dev — Part 2"}
-tools/call list_carousels {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","query":"part 1"}
-  -> {"ok":true,"carousels":[{"id":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","conversionId":"sc_a5797303-fe9e-4f20-8f1a-3d706b1ad66a","brandId":"if_b1","status":"draft","attempt":1,"errorCode":null,"title":"How to Become an AI-Native Dev — Part 1","revision":4,"model":null,"createdAt":"2026-12-18T16:15:39.000Z","updatedAt":"2026-12-18T16:15:39.884Z","slideCount":3,"cover":{"aspect":"4:5","slide":{"id":"sl
+  -> {"ok":true,"conversionId":"sc_4c1d93a5-ecf1-4be6-a30d-b96b717713b1","carousel":{"id":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","conversionId":"sc_4c1d93a5-ecf1-4be6-a30d-b96b717713b1","brandId":"if_b1","status":"draft","attempt":1,"errorCode":null,"title":"How to Become an AI-Native Dev — Part 2","revision":1,"model":null,"progress":null,"createdAt":"2026-12-18T17:26:35.000Z","updatedAt":"2026-12-18T
+tools/call create_carousel {"brandId":"if_b2","title":"Other brand"}
+  -> {"ok":true,"conversionId":"sc_12bc3f69-ca7c-4214-b60e-b4ded48fea77","carousel":{"id":"12bc3f69-ca7c-4214-b60e-b4ded48fea77","conversionId":"sc_12bc3f69-ca7c-4214-b60e-b4ded48fea77","brandId":"if_b2","status":"draft","attempt":1,"errorCode":null,"title":"Other brand","revision":1,"model":null,"progress":null,"createdAt":"2026-12-18T17:26:35.000Z","updatedAt":"2026-12-18T17:26:35.000Z"}}
+tools/call update_frame {"carouselId":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","frameId":"sl_29124e33683b","background":"#18181b","layers":[{"type":"text","text":"Part 2: agents that ship","x":0.08,"y":0.4,"w":0.84,"rotation":0,"opacity":1,"background":null,"font":"Inter","size":0.08,"weight":800,"color":"#ffffff","align":"c
+  -> {"ok":true,"frameId":"sl_29124e33683b","revision":2}
+tools/call list_carousels {"carouselId":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","query":"part 1"}
+  -> {"ok":true,"carousels":[{"id":"b335670e-a29e-453a-a2cc-838cbbb727d2","conversionId":"sc_b335670e-a29e-453a-a2cc-838cbbb727d2","brandId":"if_b1","status":"draft","attempt":1,"errorCode":null,"title":"How to Become an AI-Native Dev — Part 1","revision":4,"model":null,"createdAt":"2026-12-18T17:26:35.000Z","updatedAt":"2026-12-18T17:26:35.747Z","slideCount":3,"cover":{"aspect":"4:5","slide":{"id":"sl
 PASS list_carousels by carouselId and query finds Part 1 in the brand
-tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","batchId":"7be6a446-b584-4d58-90c7-e2fe9033cb2d","sourceCarouselId":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","slides":[3],"addToCarousel":true}
-  -> {"ok":true,"revision":3,"frameIds":["sl_cf610879a9a7"],"copiedPhotos":0}
+tools/call import_frames {"carouselId":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","batchId":"322f5e61-7c0b-4b3a-aef9-a102855f593f","sourceCarouselId":"b335670e-a29e-453a-a2cc-838cbbb727d2","slides":[3],"addToCarousel":true}
+  -> {"ok":true,"revision":3,"frameIds":["sl_ea61621232bf"],"copiedPhotos":0}
 PASS import_frames adds the CTA as the last slide with fresh slide and layer ids
 PASS the CTA html (inline SVG) is identical to the source
-tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","batchId":"7be6a446-b584-4d58-90c7-e2fe9033cb2d","sourceCarouselId":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","slides":[3],"addToCarousel":true}
-  -> {"ok":true,"revision":3,"frameIds":["sl_cf610879a9a7"],"copiedPhotos":0}
+tools/call import_frames {"carouselId":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","batchId":"322f5e61-7c0b-4b3a-aef9-a102855f593f","sourceCarouselId":"b335670e-a29e-453a-a2cc-838cbbb727d2","slides":[3],"addToCarousel":true}
+  -> {"ok":true,"revision":3,"frameIds":["sl_ea61621232bf"],"copiedPhotos":0}
 PASS a retried batchId imports once
-tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","sourceCarouselId":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","frameIds":["sl_bb04b7290f58"]}
-  -> {"ok":true,"revision":4,"frameIds":["sl_2ef37f92d4ff"],"copiedPhotos":0}
-PASS the photo layer points at Part 2's own copy (ph_f2663fbe3883 -> ph_ed84d0996226)
+tools/call import_frames {"carouselId":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","sourceCarouselId":"b335670e-a29e-453a-a2cc-838cbbb727d2","frameIds":["sl_dcbf9d064527"]}
+  -> {"ok":true,"revision":4,"frameIds":["sl_f170db2ade7f"],"copiedPhotos":0}
+PASS the photo layer points at Part 2's own copy (ph_90cad37d257d -> ph_da44b2ebe139)
 PASS get_frame renders the imported photo frame
-tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","sourceCarouselId":"746d720f-b7a2-4b77-b80a-92b6a5123bb4","slides":[1]}
+tools/call import_frames {"carouselId":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","sourceCarouselId":"12bc3f69-ca7c-4214-b60e-b4ded48fea77","slides":[1]}
   -> {"ok":false,"error":"source_not_found"}
 PASS a carousel of another brand is refused: source_not_found
-tools/call undo_carousel {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","revision":4}
+tools/call undo_carousel {"carouselId":"4c1d93a5-ecf1-4be6-a30d-b96b717713b1","revision":4}
+  -> {"ok":true,"revision":5,"doc":{"v":1,"title":"How to Become an AI-Native Dev — Part 2","aspect":"4:5","slides":[{"id":"sl_29124e33683b","background":"#18181b","layers":[{"type":"text","id":"ly_3c8891acb364","x":0.08,"y":0.4,"w":0.84,"rotation":0,"opacity":1,"text":"Part 2: agents that ship","font":"Inter","size":0.08,"weight":800,"color":"#ffffff","align":"center","outline":null,"background":null}
 PASS undo_carousel takes the photo import back in one step
 PASS the panel lists Part 1, not this carousel or another brand
-screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-1-carousels-panel.png
+screenshot <media>/ui-1-carousels-panel.png
 PASS picked slides are numbered in click order
-screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-2-slides-picked.png
+screenshot <media>/ui-2-slides-picked.png
 PASS Import 2 slides adds the CTA then the hook to the end of the Final Carousel, in pick order
 PASS the panel stays open after the import
-screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-3-imported-with-undo.png
+screenshot <media>/ui-3-imported-with-undo.png
 PASS Undo on the toast takes both slides back
 PASS dragging a slide onto the board adds it as a board frame with its photo
-screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-4-dragged-frame.png
-ALL PASS (media in ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames)
+screenshot <media>/ui-4-dragged-frame.png
+screenshot <media>/ui-5-phone-sheet.png
+ALL PASS (media in <media>)
