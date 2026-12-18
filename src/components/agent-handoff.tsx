@@ -89,9 +89,12 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
   const picked = styles.find((s) => s.id === chosen)
   const prompt = carouselPrompt({ video: post.caption || 'my video', carouselId, style: picked ? { id: picked.id, title: picked.title } : null })
 
-  /** The first use of the prompt saves the blank board it names. The same board again changes nothing. */
-  async function begin() {
-    setPhase('wait')
+  /**
+   * The first use of the prompt saves the blank board it names. The same board again changes nothing. A creator still
+   * connecting their agent stays on the connect step.
+   */
+  async function begin(wait = true) {
+    if (wait) setPhase('wait')
     setError(null)
     const result = await start({ data: { brandId, postId: post.id, blankBoardId: carouselId } }).catch(() => null)
     if (!result?.ok) return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
@@ -149,7 +152,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
             </div>
           </div>
           {!agent.isConnected && <ConnectStep agent={agent.agent} endpoint={agent.endpoint} />}
-          <PromptCard prompt={prompt} full={full} onFull={setFull} onCopy={() => void begin()} />
+          <PromptCard prompt={prompt} full={full} onFull={setFull} onCopy={() => void begin(agent.isConnected)} />
           {agent.isConnected && <MainAction agent={agent.agent} prompt={prompt} onUse={() => void begin()} />}
         </div>
       ) : (
@@ -369,7 +372,7 @@ function Waiting({
             {name}
           </span>
           <p role="status" className="mt-3 text-lg font-semibold">
-            {name === 'your agent' ? 'Your agent is' : name} is on the board
+            {name === 'your agent' ? 'Your agent' : name} is on the board
           </p>
           <p className="text-sm text-zinc-700">Watch it build, or close this. It keeps going.</p>
         </div>
