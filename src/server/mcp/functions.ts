@@ -15,16 +15,24 @@ import { getMcpUsage } from './quota'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
+const endpointOf = () => {
+  try {
+    return mcpResource()
+  } catch {
+    return '/api/mcp' // BETTER_AUTH_URL unset
+  }
+}
+
 export const fetchMcpPage = createServerFn({ method: 'GET' }).handler(async () => {
   const who = await actor()
   const [{ agents }, usage] = await Promise.all([listConnectedAgents(who), getMcpUsage(who)])
-  let endpoint = '/api/mcp'
-  try {
-    endpoint = mcpResource()
-  } catch {
-    // fallback if BETTER_AUTH_URL unset
-  }
-  return { agents, endpoint, usage }
+  return { agents, endpoint: endpointOf(), usage }
+})
+
+/** The agents with a live grant and the MCP URL, for the hand-off sheet to poll while it waits for a sign-in. */
+export const fetchConnectedAgents = createServerFn({ method: 'GET' }).handler(async () => {
+  const { agents } = await listConnectedAgents(await actor())
+  return { clientNames: agents.map((a) => a.clientName), endpoint: endpointOf() }
 })
 
 export const disconnectMcpAgent = createServerFn({ method: 'POST' })
