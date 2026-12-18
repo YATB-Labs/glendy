@@ -17,7 +17,7 @@ import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import type { MediaView } from '#/server/publish/media'
 import type { PublishTarget } from '#/server/publish/jobs'
 import { ERROR_MESSAGE } from './publish'
-import { Field, Picker, SWITCH } from './ui'
+import { CHECKBOX, Field, Picker, SWITCH } from './ui'
 
 const BRANDED_AUDIENCE = 'Branded content is limited to Everyone or Friends.'
 const BRANDED_PRIVATE = 'Branded content visibility cannot be set to private.'
@@ -46,7 +46,7 @@ function Check({
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className="size-4 rounded accent-brand-600"
+        className={CHECKBOX}
       />
       {label}
     </label>

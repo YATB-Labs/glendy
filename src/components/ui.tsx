@@ -50,6 +50,9 @@ export const TEXTAREA = `${CONTROL} rounded-3xl py-3`
 /** An on/off switch: a checkbox with `role="switch"` and an `aria-label`. */
 export const SWITCH =
   'relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-zinc-300 transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform checked:bg-brand-600 checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none'
+/** A checkbox for a choice that applies when the form or action is submitted: a soft square whose tick pops in. For a setting that takes effect at once, use SWITCH. */
+export const CHECKBOX =
+  'checkbox-tick size-5 shrink-0 cursor-pointer appearance-none rounded-[7px] border-[1.5px] border-zinc-300 bg-white bg-[length:0] bg-center bg-no-repeat transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:border-brand-500 checked:border-transparent checked:bg-brand-600 checked:bg-[length:12px] checked:shadow-sm checked:shadow-brand-600/30 focus-visible:ring-4 focus-visible:ring-brand-100 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 motion-safe:not-disabled:active:scale-90 motion-reduce:transition-none'
 /** A soft raised panel. Callers add padding. */
 export const CARD = 'rounded-3xl border border-zinc-100 bg-white shadow-soft'
 

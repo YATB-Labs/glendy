@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ago } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { Button, FormError, INPUT } from '#/components/ui'
+import { Button, CHECKBOX, FormError, INPUT } from '#/components/ui'
 import type { CarouselDoc, Slide } from '#/lib/carousel-doc'
 import { plural } from '#/lib/format'
 import { siteConfig } from '#/lib/site'
@@ -184,7 +184,7 @@ function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem
       {doc && (
         <div className="sticky bottom-0 -mx-4 mt-4 border-t border-zinc-100 bg-white px-4 pt-3 pb-1">
           <label className="mb-3 flex cursor-pointer items-center gap-2 text-sm text-zinc-700">
-            <input type="checkbox" checked={toCarousel} onChange={(e) => setToCarousel(e.target.checked)} className="size-4 accent-brand-600" />
+            <input type="checkbox" checked={toCarousel} onChange={(e) => setToCarousel(e.target.checked)} className={CHECKBOX} />
             Also add to the end of Final Carousel
           </label>
           <FormError message={error} />

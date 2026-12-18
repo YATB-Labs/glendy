@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CONNECT_ERRORS, CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
-import { Button, buttonClass } from './ui'
+import { Button, buttonClass, CHECKBOX } from './ui'
 import { siteConfig } from '#/lib/site'
 
 export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
@@ -103,7 +103,7 @@ export function ConnectPicker({
                 <>
                   {/* A disabled checkbox isn't submitted, so the feature goes in a hidden field. */}
                   <input type="hidden" name="feature" value={feature} />
-                  <input type="checkbox" checked disabled className="mt-0.5 size-4 shrink-0 accent-brand-600" />
+                  <input type="checkbox" checked disabled className={CHECKBOX} />
                 </>
               ) : (
                 <input
@@ -112,7 +112,7 @@ export function ConnectPicker({
                   value={feature}
                   checked={picked.includes(feature)}
                   onChange={(e) => toggle(feature, e.target.checked)}
-                  className="mt-0.5 size-4 shrink-0 accent-brand-600"
+                  className={CHECKBOX}
                 />
               )}
               <span>
