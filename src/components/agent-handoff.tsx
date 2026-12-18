@@ -136,7 +136,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
                 </p>
               )}
             </div>
-            <div role="tablist" aria-label="Your agent" className="flex gap-1 overflow-x-auto rounded-full bg-zinc-100 p-1 text-sm">
+            <div role="tablist" aria-label="Your agent" className="grid grid-cols-3 gap-1 rounded-3xl bg-zinc-100 p-1 text-sm">
               {HANDOFF_AGENT_IDS.map((id) => (
                 <button
                   key={id}
@@ -144,7 +144,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
                   role="tab"
                   aria-selected={id === agent.agent}
                   onClick={() => agent.setAgent(id)}
-                  className="h-9 shrink-0 cursor-pointer rounded-full px-3.5 text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
+                  className="h-9 cursor-pointer truncate rounded-full px-2 text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
                 >
                   {HANDOFF_AGENTS[id].label}
                 </button>
@@ -182,7 +182,7 @@ export function PromptCard({ prompt, full, onFull, onCopy, compact = false }: { 
           <CopyButton text={prompt} label="Copy prompt" onCopy={onCopy} className="-mr-2" />
         </div>
       )}
-      <pre className="mt-1 max-h-64 overflow-y-auto font-mono text-xs/5 whitespace-pre-wrap text-zinc-700">{full ? prompt : preview}</pre>
+      <pre className={`mt-1 max-h-64 overflow-y-auto font-mono text-xs/5 whitespace-pre-wrap text-zinc-700 ${compact && !full ? 'line-clamp-2' : ''}`}>{full ? prompt : preview}</pre>
       {cut && (
         <button type="button" onClick={() => onFull(!full)} className="mt-1 cursor-pointer text-xs font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
           {full ? 'Show less' : `Show all ${prompt.length} characters`}
@@ -237,7 +237,7 @@ function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; prompt: s
 
 const copyRow = (text: string, label: string, mono = true) => (
   <div className={`flex items-center gap-2 rounded-2xl bg-white py-1 pr-1 pl-4 text-xs ${mono ? 'font-mono' : ''}`}>
-    <span className="min-w-0 flex-1 py-2 break-all">{text}</span>
+    <span className="min-w-0 flex-1 py-2 break-all whitespace-pre-wrap">{text}</span>
     <CopyButton text={text} label={label} />
   </div>
 )
@@ -256,7 +256,7 @@ function ConnectStep({ agent, endpoint }: { agent: HandoffAgentId; endpoint: str
     )
   } else if (connect.kind === 'install-link') {
     body = (
-      <a href={connect.url(absolute)} className={`w-full bg-zinc-900 text-white hover:bg-zinc-800 ${buttonClass('secondary')}`}>
+      <a href={connect.url(absolute)} className={`w-full ${buttonClass()}`}>
         Add to {label}
       </a>
     )

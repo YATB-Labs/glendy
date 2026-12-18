@@ -18,7 +18,7 @@ const PRESETS = {
 } as const
 type Preset = keyof typeof PRESETS
 
-const BAR = 'absolute inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white p-3 shadow-soft lg:inset-x-4 lg:bottom-4 lg:mx-auto lg:max-w-2xl lg:rounded-3xl lg:border lg:p-4'
+const BAR = 'absolute inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white p-3 shadow-soft lg:inset-x-4 lg:bottom-4 lg:mx-auto lg:max-w-xl lg:rounded-3xl lg:border lg:p-4'
 
 export function AgentBar({
   carouselId,
