@@ -21,6 +21,7 @@ const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
 const liveEvents: CarouselLiveEvent[] = []
 Object.assign(env, {
+  BETTER_AUTH_URL: 'https://glendy.test',
   MEDIA: { put: async () => undefined, get: async () => null },
   CAROUSEL_LIVE: { getByName: () => ({ publish: async (event: CarouselLiveEvent) => void liveEvents.push(event), closeAll: async () => undefined }) },
 })
@@ -114,6 +115,12 @@ describe('the tool registry', () => {
     const generating = await runTool(dana, 'get_carousel', { carouselId: 'c2' })
     expect(generating).toMatchObject({ ok: true, status: 'generating', videoId: 'v1', title: 'Soon' })
     expect(generating).not.toHaveProperty('slides')
+  })
+
+  it("tells the agent whether the video is ready, and gives the editor's url", async () => {
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({ videoStatus: 'ready', videoErrorCode: null, url: 'https://glendy.test/carousels/vc1/c1' })
+    harness.current.sqlite.exec(`UPDATE video_conversion SET status = 'failed', error_code = 'too_long'`)
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({ videoStatus: 'failed', videoErrorCode: 'too_long' })
   })
 
   it('makes a retried call once, and refuses bad input, an unknown or retired tool, and another creator', async () => {

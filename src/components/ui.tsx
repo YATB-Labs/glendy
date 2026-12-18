@@ -310,3 +310,45 @@ export function Divider({ label }: { label: string }) {
     </div>
   )
 }
+
+/**
+ * An icon-only copy button: the usual two-squares glyph, a check for a moment after. `label` names what it copies for
+ * screen readers. `text` is written inside the click, so Safari allows it.
+ */
+export function CopyButton({ text, label, onCopy, className = '' }: { text: string; label: string; onCopy?: () => void; className?: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  function copy() {
+    void navigator.clipboard.writeText(text)
+    onCopy?.()
+    setCopied(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setCopied(false), 1600)
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      title="Copy"
+      aria-label={copied ? 'Copied' : label}
+      className={`grid size-11 flex-none cursor-pointer place-items-center rounded-full text-zinc-600 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9 ${copied ? 'text-brand-700' : ''} ${className}`}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden className="size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+        {copied ? (
+          <path d="M20 6 9 17l-5-5" />
+        ) : (
+          <>
+            <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+          </>
+        )}
+      </svg>
+      <span role="status" className="sr-only">
+        {copied ? 'Copied' : ''}
+      </span>
+    </button>
+  )
+}

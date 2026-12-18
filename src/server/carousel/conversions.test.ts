@@ -244,6 +244,38 @@ describe('convertPost', () => {
   })
 })
 
+describe('convertPost with blankBoardId', () => {
+  const board = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+
+  it("saves one blank draft board named for the post and no Glendy draft, once for a doubled submit", async () => {
+    const first = await convertPost(dana, { postId: 'p1', blankBoardId: board })
+    await convertPost(dana, { postId: 'p1', blankBoardId: board })
+    expect(first).toMatchObject({ ok: true, created: true, carouselId: board })
+    expect(rows(`SELECT id, status, title, revision FROM carousel`)).toEqual([{ id: board, status: 'draft', title: 'Week in the Bay', revision: 1 }])
+    expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 1 }])
+    expect(rows(`SELECT count(*) AS n FROM carousel_conversation`)).toEqual([{ n: 1 }])
+    expect(created).toHaveLength(1)
+  })
+
+  it('gives a conversion that already exists a new board, and lets the Workflow finish without drafting either', async () => {
+    stubNetwork()
+    const glendy = await convertPost(dana, { postId: 'p1' })
+    if (!glendy.ok) throw new Error('expected ok')
+    harness.current.sqlite.exec(`DELETE FROM carousel`)
+    expect(await convertPost(dana, { postId: 'p1', blankBoardId: board })).toMatchObject({ ok: true, created: false, carouselId: board })
+    expect(await runWorkflow(glendy.conversion.id)).toEqual({ status: 'ready' })
+    expect(rows(`SELECT id, status FROM carousel`)).toEqual([{ id: board, status: 'draft' }])
+    expect(carouselRuns).toEqual([])
+  })
+
+  it("refuses a board id that is another conversion's", async () => {
+    await convertPost(dana, { postId: 'p1', blankBoardId: board })
+    expect(await convertPost(dana, { postId: 'p2', blankBoardId: board })).toEqual({ ok: false, error: 'already_carousel' })
+    harness.current.sqlite.exec(`UPDATE post SET media_type = 'video', duration_ms = 1000 WHERE id = 'p2'`)
+    expect(await convertPost(dana, { postId: 'p2', blankBoardId: board })).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
 describe('ConversionWorkflow', () => {
   async function converted() {
     const result = await convertPost(dana, { postId: 'p1' })

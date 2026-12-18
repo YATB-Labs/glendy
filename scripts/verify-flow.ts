@@ -39,6 +39,8 @@ if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) {
 if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLISH_ENABLED=true in .dev.vars, as in .dev.vars.example')
 if (devVars.TIKTOK_DIRECT_POST_AUDITED !== 'true') throw new Error('Set TIKTOK_DIRECT_POST_AUDITED=true for the fake TikTok server')
 if (devVars.COMMENT_AUTO_REPLY_ENABLED !== 'true') throw new Error('Set COMMENT_AUTO_REPLY_ENABLED=true in .dev.vars, as in .dev.vars.example')
+// The carousel checks drive Glendy's own draft and chat, which are off in wrangler.jsonc.
+if (devVars.GLENDY_AGENT_ENABLED !== 'true') throw new Error('Set GLENDY_AGENT_ENABLED=true in .dev.vars, as in .dev.vars.example')
 if (!devVars.META_WEBHOOK_VERIFY_TOKEN) throw new Error('Set META_WEBHOOK_VERIFY_TOKEN in .dev.vars, as in .dev.vars.example')
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) {
   throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')

@@ -11,7 +11,7 @@ import { brand, carousel, post, postAsset, socialAccount, socialConnection, stor
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { hasWalletFunds } from '#/server/billing/wallet'
-import { coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
+import { blankCarouselWrites, coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
@@ -296,6 +296,11 @@ export const convertPostInput = z.object({
    * style, Cozy.". Absent is the default request, or on a retry the message the conversion has.
    */
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
+  /**
+   * The creator's own agent writes the carousel: save a blank board with this id for the video instead of Glendy's
+   * first draft. No Glendy model runs, so it costs nothing.
+   */
+  blankBoardId: z.uuid().optional(),
 })
 
 type ConvertPostResult =
@@ -312,7 +317,7 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   const owned = await ownedBrand(actor.userId, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const target = await db
-    .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs })
+    .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs, title: post.title, caption: post.caption })
     .from(post)
     .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id))))
     .get()
@@ -322,7 +327,7 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
 
   // With an empty wallet while billing is on, refuse before a conversion exists.
   // A conversion of the post that already exists is a retry.
-  if (!(await hasWalletFunds(actor))) {
+  if (!input.blankBoardId && !(await hasWalletFunds(actor))) {
     const existing = await db.select({ id: videoConversion.id }).from(videoConversion).where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id))).get()
     if (!existing) return { ok: false, error: 'insufficient_funds' }
   }
@@ -342,14 +347,20 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
     .get()
   if (!row) return { ok: false, error: 'not_found' }
   const created = row.id === id
-  // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
-  if (created) {
+  if (input.blankBoardId) {
+    // A board id that names another conversion's carousel is not the actor's to write.
+    const taken = await db.select({ conversionId: carousel.conversionId }).from(carousel).where(eq(carousel.id, input.blankBoardId)).get()
+    if (taken && taken.conversionId !== row.id) return { ok: false, error: 'not_found' }
+    const title = target.title?.trim() || target.caption?.trim().split('\n')[0]?.slice(0, 80) || 'Untitled carousel'
+    await db.batch(blankCarouselWrites({ id: input.blankBoardId, conversionId: row.id, brandId: owned.id, userId: actor.userId, via: 'web', title, aspect: '4:5' }))
+  } else if (created) {
+    // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
     await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: id, brandId: owned.id, userId: actor.userId }, input.message ?? carouselRequest(null)))
   }
   // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
   if (row.status !== 'ready') await startWorkflow(row.id, row.attempt)
   const first = await firstCarousel(row.id)
-  return { ok: true, conversion: toView(row), created, carouselId: first?.id ?? null }
+  return { ok: true, conversion: toView(row), created, carouselId: input.blankBoardId ?? first?.id ?? null }
 }
 
 const startWorkflow = (conversionId: string, attempt: number) => startOnce(env.CONVERT, instanceId(conversionId, attempt), { conversionId, attempt })

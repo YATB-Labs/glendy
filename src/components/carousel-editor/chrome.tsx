@@ -20,8 +20,8 @@ export type RailItem = { label: string; icon: ReactNode; title?: string; disable
 )
 
 type EditorPageProps = {
-  /** What Glendy says in its panel. */
-  panel: ReactNode
+  /** What Glendy says in its panel. Without it, the rail has no Glendy item. */
+  panel?: ReactNode
   mood: 'thinking' | 'happy' | 'idle'
   /** Rail items after Glendy's. */
   tools?: RailItem[]
@@ -45,11 +45,14 @@ const RAIL_ITEM =
  */
 export function EditorPage({ panel, mood, tools = [], phonePanel = false, floatingTools = false, onGlendyClick, open: controlled, onOpen, children }: EditorPageProps) {
   const { navShown, showNav, hideNav } = useNavSlot()
-  const [uncontrolled, setUncontrolled] = useState<string | null>(floatingTools ? null : siteConfig.name)
+  const [uncontrolled, setUncontrolled] = useState<string | null>(floatingTools || panel === undefined ? null : siteConfig.name)
   const open = controlled === undefined ? uncontrolled : controlled
   const setOpen = onOpen ?? setUncontrolled
   const mark = { label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} /> }
-  const items: RailItem[] = [floatingTools ? { ...mark, onClick: () => { if (navShown) hideNav(); setOpen(null); onGlendyClick?.() } } : { ...mark, panel }, ...tools]
+  const glendy: RailItem[] = floatingTools
+    ? [{ ...mark, onClick: () => { if (navShown) hideNav(); setOpen(null); onGlendyClick?.() } }]
+    : panel === undefined ? [] : [{ ...mark, panel }]
+  const items: RailItem[] = [...glendy, ...tools]
   const current = navShown ? undefined : items.find((item) => item.onClick === undefined && item.label === open)
   const railRef = useRef<HTMLElement>(null)
   const flyoutRef = useRef<HTMLElement>(null)

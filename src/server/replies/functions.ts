@@ -1,6 +1,7 @@
 // Server functions for auto replies: thin adapters over the operations in this folder, kept in their own module so
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
+import { glendyAgentEnabled } from '#/server/glendy-agent'
 import { walletBalanceForNav } from '#/server/billing/wallet'
 import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
@@ -36,7 +37,7 @@ export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
     user ? walletBalanceForNav({ userId: user.id }) : null,
   ])
   // Null while billing is off: no Billing item.
-  return { autoReplies, walletBalanceMicros }
+  return { autoReplies, walletBalanceMicros, glendyAgent: glendyAgentEnabled() }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })

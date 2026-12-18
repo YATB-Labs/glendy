@@ -50,6 +50,9 @@ META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID=fake-instagram-view-publish-comme
 # Comment auto-replies (the /replies page, the Instagram webhook and its sends). "false" in wrangler.jsonc until Meta
 # approves the comment and message permissions; "true" here so dev and verify:flow cover the feature.
 COMMENT_AUTO_REPLY_ENABLED=true
+# Glendy's built-in agent (the first draft at Convert, the editor chat). "false" in wrangler.jsonc: Convert hands the video
+# to the creator's own agent. "true" here so dev and verify:flow cover the built-in flow.
+GLENDY_AGENT_ENABLED=true
 # Meta's webhook verification (GET /api/webhooks/instagram): the value you type as the callback's verify token in the
 # Meta app. Any value locally. Deliveries are signed with META_APP_SECRET; the fake Meta server signs with it too.
 META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token

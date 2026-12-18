@@ -664,6 +664,35 @@ const fullBleed = (photoId: string, aspect: Aspect): PhotoLayer => ({
 })
 
 /**
+ * The writes that save a blank draft carousel for a conversion: revision 1 with one empty slide, its revision row and
+ * its draft conversation, for one batch. Writing them again changes nothing.
+ */
+export const blankCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; via: ActorVia; runId?: string; title: string; aspect: Aspect }) =>
+  [
+    db
+      .insert(carousel)
+      .values({
+        id: c.id,
+        conversionId: c.conversionId,
+        brandId: c.brandId,
+        createdByUserId: c.userId,
+        status: 'draft',
+        title: c.title,
+        revision: 1,
+        doc: { v: 1, title: c.title, aspect: c.aspect, slides: [{ id: newId('sl'), layers: [] }] } satisfies CarouselDoc,
+      })
+      .onConflictDoNothing(),
+    db
+      .insert(carouselRevision)
+      .values({ carouselId: c.id, revision: 1, batchId: `scratch-${c.id}`, actorVia: c.via, actorUserId: c.userId, runId: c.runId ?? null, ops: [], inverse: [] })
+      .onConflictDoNothing(),
+    db
+      .insert(carouselConversation)
+      .values({ id: draftConversationId(c.id), carouselId: c.id, title: 'New carousel', createdByUserId: c.userId })
+      .onConflictDoNothing(),
+  ] as const
+
+/**
  * Creates a blank carousel directly in draft state with no source video and no starting prompt, so the creator opens
  * straight onto an empty freeform board and can build manually or prompt Glendy from scratch. With `uploadIds`, its
  * slides start as one full-bleed photo per upload; every upload is checked before anything is written.
@@ -688,7 +717,6 @@ export async function createScratchCarousel(
   const postId = `sp_${id}`
   const title = rawTitle || 'Untitled carousel'
   const now = new Date()
-  const doc: CarouselDoc = { v: 1, title, aspect, slides: [{ id: newId('sl'), layers: [] }] }
   await db.batch([
     db
       .insert(post)
@@ -712,27 +740,7 @@ export async function createScratchCarousel(
         finishedAt: now,
       })
       .onConflictDoNothing(),
-    db
-      .insert(carousel)
-      .values({
-        id,
-        conversionId,
-        brandId: mine.id,
-        createdByUserId: actor.userId,
-        status: 'draft',
-        title,
-        revision: 1,
-        doc,
-      })
-      .onConflictDoNothing(),
-    db
-      .insert(carouselRevision)
-      .values({ carouselId: id, revision: 1, batchId: `scratch-${id}`, actorVia: actor.via ?? 'web', actorUserId: actor.userId, runId: actor.runId ?? null, ops: [], inverse: [] })
-      .onConflictDoNothing(),
-    db
-      .insert(carouselConversation)
-      .values({ id: draftConversationId(id), carouselId: id, title: 'New carousel', createdByUserId: actor.userId })
-      .onConflictDoNothing(),
+    ...blankCarouselWrites({ id, conversionId, brandId: mine.id, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect }),
   ])
   if (uploadIds) {
     const placed = await placeUploads(actor, id, aspect, uploadIds)

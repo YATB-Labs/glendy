@@ -46,6 +46,8 @@
 		"META_PAGES_CONFIG_ID": "2085548838749913",
 		// Local override for the PostHog comment-auto-reply flag. Production uses PostHog.
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
+		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat). Off, Convert hands the video to the creator's own agent.
+		"GLENDY_AGENT_ENABLED": "false",
 		// "true" makes each new carousel cost one prepaid carousel and shows the Billing page (src/server/billing/). Off
 		// for self-hosted builds, which make carousels without limit.
 		"BILLING_ENABLED": "false",
