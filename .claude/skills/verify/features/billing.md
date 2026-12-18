@@ -1,29 +1,36 @@
 ---
 paths:
   - 'src/server/billing/**'
+  - 'src/components/billing/**'
   - 'src/lib/billing.ts'
+  - 'src/lib/feature-flags.ts'
   - 'src/routes/_app/billing.tsx'
+  - 'src/routes/_app.tsx'
   - 'src/routes/api/webhooks/stripe.ts'
   - 'scripts/verify-billing.ts'
 run:
+  - npx vitest run src/server/billing src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts
   - npm run verify:billing
 ---
 
-# Billing: prepaid carousels
+# Billing: brand-scoped prepaid external agent calls
 
-With `BILLING_ENABLED=true`, each new carousel costs one prepaid carousel, and `/billing` (Billing in the sidebar, with a "12 left" badge) sells more on the lifetime ladder: carousels #1–10 at $5, #11–20 at $4, #21 on at $3. Retrying a failed draft, edits and new versions are free; deleting a carousel never gives one back. Design: Thomas's pick on the canvas `glendy carousel purchase` (direction A, B's tier lines, the Levels ladder), then refined in the app: the ladder folds behind See pricing, and the amount can be typed.
+With `BILLING_ENABLED=true` (and default-off `AI_WALLET_ENABLED` and `BYOM_ENABLED`), external agent calls are prepaid per brand at $1 per 1,000 calls ($5 minimum = 5,000 calls, never expire). Each user receives 1,000 one-time free external agent calls on the first brand they create. Legacy Dec 16 AI-token wallet and BYOM subscription code remains intact behind `AI_WALLET_ENABLED` and `BYOM_ENABLED`.
 
 ## Sub-features
 
-- The ladder: `carouselLines` in `src/lib/billing.ts`, shared by the page and the server.
-- The balance: paid `carousel_purchase` quantities minus `carousel_charge` rows. `chargeWrite` adds the charge to `newCarouselWrites`' batch, and the `carousel_charge_needs_balance` trigger (`drizzle/0057_carousel_billing.sql`) aborts the whole batch with `no_carousels_left` when none are left; `carousel_id_not_reused` stops a deleted carousel's request id from making a free one. `generateCarousel`, `duplicateCarousel` and `convertPost` return that code; the UI shows "You're out of carousels. Buy more, then try again." with a Buy carousels link (`StartError` in `src/components/carousel.tsx`).
-- Buying: `startCarouselPurchase` saves an `open` purchase, then a Checkout Session (one line per tier, automatic tax, invoice, card saved for later) through `src/server/billing/stripe.ts`. The order is priced after paid and still-clearing purchases. Prices are looked up by `glendy_carousel_tier_{1,2,3}` and refused when they differ from the ladder or aren't tax-exclusive USD.
-- The webhook `POST /api/webhooks/stripe` (`receiveStripeWebhook` in `src/server/billing/webhook-route.ts`): verifies `Stripe-Signature`, then `applyCheckoutEvent` moves the purchase whose id and Checkout session both match `open → paid | processing | expired`, `processing → paid | failed`, and saves the receipt link and card. Idempotent; a failed Stripe read answers 500 so Stripe delivers again.
-- The page: three Levels behind a See pricing toggle, at rest with +1/+5/+10/+20 and Other, the buy row with a typed amount (0 goes back to rest) with tier lines and Buy N · $X, the return states (adding, added, bank confirming, bank failed), a canceled Checkout with the same amount picked again, the saved card and receipts.
-- Billing off: no charge, no sidebar item, `/billing` is not found.
+- Feature flags (`src/server/billing/flags.ts`): `billingEnabled()`, `aiWalletEnabled()`, `byomEnabled()`, `agentCallsEnabled()`. Self-hosted builds leave `BILLING_ENABLED="false"`: no metering, no gating, no Billing nav link, `/billing` returns 404.
+- Brand-scoped balance and ledger (`drizzle/0066_agent_calls.sql`, `src/server/billing/agent-calls.ts`):
+  - `user.starter_grant_claimed_at` and `user.starter_grant_brand_id` record the one-time 1,000-call starter grant per user without a foreign key, so deleting/recreating brands never mints another grant and additional brands start at 0.
+  - `agent_call_balance` holds the materialized non-negative balance per brand, mutated strictly by `agent_call_ledger` triggers (`agent_call_ledger_no_update`, `agent_call_ledger_no_delete`, `agent_call_ledger_sign`, `agent_call_ledger_guard`, `agent_call_ledger_apply`).
+  - `consumeBrandAgentCall` atomically decrements by 1 or returns `out_of_calls`.
+- Stripe test-mode pack purchases (`src/server/billing/agent-calls-checkout.ts`, `src/server/billing/webhook-route.ts`):
+  - `startAgentCallPurchase` validates brand ownership and whole-dollar amount >= $5, persists an `open` `agent_call_purchase`, and creates a test-mode Checkout Session (`metadata.kind = 'agent_call_purchase'`). Live Stripe keys and live webhook events are refused.
+  - `applyAgentCallCheckoutEvent` settles `open -> processing | paid | failed | expired` and credits `agent_call_ledger` idempotently via `purchase:<id>`, enriching receipt URL and saved card.
+- UI (`src/routes/_app/billing.tsx`, `src/routes/_app/mcp.tsx`, `src/routes/_app.tsx`):
+  - `/billing` shows a brand `Picker` when a user owns 2+ brands, the selected brand's remaining external agent calls, preset packs ($5/5k, $10/10k, $25/25k) + Custom whole-dollar >= $5, Checkout return polling, saved card, and activity (starter grant, purchases with receipts, daily grouped call usage).
+  - Sidebar shows `Billing` with a compact count badge for single-brand accounts and omits the badge for multi-brand accounts.
 
 ## How to verify
 
-`npm run verify:billing`. It runs against the Glendy Stripe sandbox; there is no fake Stripe. It starts its own `vite dev` with `BILLING_ENABLED=true` on a fresh state (`scripts/verify-state.ts`), and `stripe listen` (the Stripe CLI) with the sandbox key, whose deliveries go through a gate in the script that signs them again with `.dev.vars`' webhook secret and holds them until the page has shown "Adding your 15 carousels". It signs up a new user and drives the journey above in headless Chrome: it cancels one sandbox Checkout, then pays one with card 4242, checking D1 after each step. It then restarts the server with billing off and checks the sidebar and `/billing`. Needs `.dev.vars` with the sandbox keys from Infisical dev (`npm run env:pull`), and the `stripe` CLI. Pass looks like `verify-billing passed: 25 checks`. `VERIFY_MEDIA=<dir>` keeps the screenshots and `billing.webm` there.
-
-Not covered by the script: a bank payment that clears or fails, and tax (the sandbox has no tax registrations, so Stripe Tax adds $0). The unit tests (`src/server/billing/carousels.test.ts`) cover bank payments, the signature check, redelivery and out-of-order events against a stubbed Stripe API. A local user who bought through the old fake Stripe keeps a `cus_fake_*` customer that Stripe rejects: delete its `billing_customer` row.
+`npm run verify:billing`. Runs against the Glendy Stripe sandbox on a fresh local state with `BILLING_ENABLED=true` and `stripe listen` forwarding webhooks through a gate. Exercises signup + 1,000 starter calls, real JSON-RPC MCP calls (`list_brands` unmetered, `create_carousel` decrements), exhaustion + `out_of_calls` error pointing to `/billing`, canceled Checkout, paid $5 / 5,000 test Checkout with card 4242, second brand starting at 0 on `/billing` and `/mcp`, and `BILLING_ENABLED=false` (404 + unmetered MCP). Needs `.dev.vars` (`npm run env:pull`) and the `stripe` CLI. `VERIFY_MEDIA=<dir>` saves screenshots and `billing.webm`.
