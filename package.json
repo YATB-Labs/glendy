@@ -31,6 +31,7 @@
     "verify:affected": "node scripts/verify-affected.ts",
     "verify:styles": "node scripts/verify-styles.ts",
     "verify:mcp-images": "node scripts/verify-mcp-images.ts",
+    "verify:mcp-styles": "node scripts/verify-mcp-styles.ts",
     "verify:mcp-frames": "node scripts/verify-mcp-frames.ts",
     "verify:mcp-parallel-frames": "node scripts/verify-mcp-parallel-frames.ts",
     "verify:mcp-caption": "node scripts/verify-mcp-caption.ts",
