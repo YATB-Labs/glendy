@@ -1,0 +1,56 @@
+✓ desktop: / renders
+✓ desktop: headline reads "Your AI agent makes the posts. You hit publish."
+✓ desktop: every section heading from landingCopy is on the page
+✓ desktop: no placeholder cards are left
+✓ desktop: every image loads
+✓ desktop: the founder letter and the hero's proof line show /site/founder/thomas.jpg from R2, cached as immutable (2 on the page)
+✓ desktop: the agent board has a text alternative
+✓ desktop: the agent board fits the screen
+✓ desktop: Claude, ChatGPT and Cursor each have a pointer on the board (chatgpt, claude, cursor)
+✓ desktop: the agents' pointers move from layer to layer as they draw (Slide 1:4,Slide 3:4,Slide 5:4 → Slide 1:5,Slide 3:7,Slide 5:4)
+✓ desktop: the hero says who builds it
+✓ desktop: the header's "Join the waitlist" goes to the hero's form
+✓ desktop: the hero and the closing section each have a waitlist form
+✓ desktop: nothing scrolls sideways
+✓ desktop: "See how it works" links to the steps
+✓ desktop: step 1 shows the app's connect card with https://glendy.ai/api/mcp
+✓ desktop: Copy URL in the connect card copies the server URL and says Copied
+✓ desktop: Next scrolls the swipe demo's slides
+✓ desktop: step 3 shows the calendar week with posts out and scheduled (0 1 1 1 1 1 1)
+✓ desktop: the header's "Pricing" goes to the pricing
+✓ desktop: pricing shows 1,000 free, $1 per 1,000 calls after that and its points
+✓ desktop: comment auto-replies show only as Coming soon
+✓ desktop: joining the waitlist from the hero shows "You're on the list! We just sent you a hello from glendy."
+✓ desktop: /privacy still renders
+✓ desktop: /terms still renders
+✓ mobile: / renders
+✓ mobile: headline reads "Your AI agent makes the posts. You hit publish."
+✓ mobile: every section heading from landingCopy is on the page
+✓ mobile: no placeholder cards are left
+✓ mobile: every image loads
+✓ mobile: the founder letter and the hero's proof line show /site/founder/thomas.jpg from R2, cached as immutable (2 on the page)
+✓ mobile: the agent board has a text alternative
+✓ mobile: the agent board fits the screen
+✓ mobile: Claude, ChatGPT and Cursor each have a pointer on the board (chatgpt, claude, cursor)
+✓ mobile: the agents' pointers move from layer to layer as they draw (Slide 1:4,Slide 3:4,Slide 5:4 → Slide 1:5,Slide 3:7,Slide 5:4)
+✓ mobile: the hero says who builds it
+✓ mobile: the header's "Join the waitlist" goes to the hero's form
+✓ mobile: the hero and the closing section each have a waitlist form
+✓ mobile: nothing scrolls sideways
+✓ mobile: "See how it works" links to the steps
+✓ mobile: step 1 shows the app's connect card with https://glendy.ai/api/mcp
+✓ mobile: Copy URL in the connect card copies the server URL and says Copied
+✓ mobile: Next scrolls the swipe demo's slides
+✓ mobile: step 3 shows the calendar week with posts out and scheduled (1 1 1 0)
+✓ mobile: the header's "Pricing" goes to the pricing
+✓ mobile: pricing shows 1,000 free, $1 per 1,000 calls after that and its points
+✓ mobile: comment auto-replies show only as Coming soon
+✓ mobile: joining the waitlist from the hero shows "You're on the list! We just sent you a hello from glendy."
+✓ mobile: /privacy still renders
+✓ mobile: /terms still renders
+✓ CSS animations play by default (1 running)
+✓ the 3 how-it-works panels pin as you scroll (3 pinned)
+✓ CSS animations are off under reduced motion (0 running)
+✓ the 3 how-it-works panels stack plainly under reduced motion (0 pinned)
+✓ the agent board holds still under reduced motion, its slides whole and three pointers resting (38 layers)
+✓ no page errors
