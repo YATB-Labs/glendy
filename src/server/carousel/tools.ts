@@ -11,7 +11,7 @@ import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { getBrandKit, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
-import { brand, carouselRevision, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
+import { brand, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
 import type { ModelImage } from '#/server/images'
 import { deleteBrandAssets, deleteBrandAssetsInput, getUploadImage, listBrandAssets, listBrandAssetsInput, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, renameUpload, renameUploadInput, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
@@ -23,7 +23,8 @@ import { cursor as keysetCursor } from './cursor'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { draftCaption } from './caption'
-import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, listCarouselRevisions, listCarouselRevisionsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, landedFrames, listCarouselRevisions, listCarouselRevisionsInput, listCarousels, listCarouselsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { importFrames, importFramesInput } from './import-frames'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
 import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { conversionPhotos, getCarouselPhotoImage, sourceVideo } from './photos'
@@ -250,18 +251,6 @@ async function getTranscript(actor: Actor, videoId: string) {
 
 const layout = layoutId.optional().describe(`Optional starting layout: ${SLIDE_LAYOUTS.map((l) => l.id).join(', ')}. Its text layers come first, in the carousel's own colors.`)
 
-/** The frames a batch already added (a retry of the same batchId), with the revision it landed in. */
-async function landedFrames(carouselId: string, batchId: string) {
-  const row = await db
-    .select({ revision: carouselRevision.revision, ops: carouselRevision.ops })
-    .from(carouselRevision)
-    .where(and(eq(carouselRevision.carouselId, carouselId), eq(carouselRevision.batchId, batchId)))
-    .get()
-  if (!row) return null
-  const frameIds = row.ops.flatMap((o) => (o.op === 'pool.add' || o.op === 'slide.add' ? [o.slide.id] : []))
-  return { revision: row.revision, ...(frameIds.length ? { frameIds } : {}) }
-}
-
 type PoolAdd = Extract<Op, { op: 'pool.add' }>
 const optionalId = Id.optional().describe('Optional layer id ("ly_..."). Auto-generated when omitted.')
 const BoardTextLayer = TextLayer.extend({ id: optionalId })
@@ -341,6 +330,20 @@ export const TOOLS: CarouselTool[] = [
       if (!row.doc) return { ...head, title: row.title }
       const kit = await getBrandKit(actor, { brandId: row.brandId })
       return { ...head, ...(await agentView(row, row.doc)), brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : { colors: [], fonts: [] } }
+    },
+  ),
+  tool(
+    'list_carousels',
+    "Lists a brand's carousels newest first (or one conversion's), with each one's id, status, title, revision and slideCount. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. With a query, only titles holding it.",
+    listCarouselsInput.omit({ previews: true }).extend({
+      carouselId: carouselId.optional().describe("A carousel; list its brand's carousels. Give this or brandId, not both."),
+      query: listCarouselsInput.shape.query.describe('Words the title holds, case ignored. Omit for every carousel.'),
+    }),
+    async (actor, { carouselId: id, ...input }) => {
+      if (id === undefined) return listCarousels(actor, input)
+      if (input.brandId !== undefined) return { ok: false, error: 'invalid_input' }
+      const row = await owned(actor, id)
+      return row ? listCarousels(actor, { ...input, brandId: row.brandId }) : { ok: false, error: 'not_found' }
     },
   ),
   tool('get_brand_kit', "Reads a brand's kit: its colors (#rrggbb) and fonts.", BrandTarget, async (actor, input) => {
@@ -561,6 +564,17 @@ export const TOOLS: CarouselTool[] = [
       if (!expanded.ok) return expanded
       const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: expanded.ops })
       return result.ok ? { ok: true, revision: result.revision, ...(expanded.frameIds.length ? { frameIds: expanded.frameIds } : {}) } : result
+    },
+  ),
+  tool(
+    'import_frames',
+    'Copies frames or slides from another carousel of the same brand into this one, as they are, in one revision that one undo_carousel takes back. The copies have new ids and keep their layers, html and photos; editing or deleting the source never changes them. A different aspect ratio is not adjusted. They land on the board as frames, or with addToCarousel also as Final Carousel slides (at the end, or after afterSlideId). Find the source with list_carousels and read it with get_carousel. Returns frameIds in the order given.',
+    importFramesInput.extend({ batchId }),
+    async (actor, { batchId: batch, ...input }) => {
+      const result = await importFrames(actor, { ...input, batchId: batch ?? crypto.randomUUID() })
+      if (!result.ok) return result
+      const { doc: _doc, ...rest } = result
+      return rest
     },
   ),
   tool(

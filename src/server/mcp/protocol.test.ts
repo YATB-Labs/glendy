@@ -25,7 +25,7 @@ const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, regist
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
 const { CAROUSEL_TOOL_META, executeMcpTool, MCP_ONLY_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
-const { CHAT_TOOLS, FILLED } = await import('#/server/carousel/ask-agent')
+const { CHAT_TOOLS, FILLED, READS_ANY_CAROUSEL } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS, toolInputSchema } = await import('#/server/carousel/tools')
 const { PageArgs } = await import('#/server/paging')
 const { createStyle } = await import('#/server/styles/styles')
@@ -321,7 +321,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
     // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
-    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask'])
+    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import'])
     for (const name of new Set([...mcpNames, ...chatNames])) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // The signed upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
@@ -389,11 +389,23 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
       properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => !FILLED.has(key))),
       required: (schema.required ?? []).filter((key) => !FILLED.has(key)),
     })
-    for (const name of registryNames) {
+    for (const name of registryNames.filter((n) => !READS_ANY_CAROUSEL.has(n))) {
       const mcp = listMcpTools().find((t) => t.name === name)
       const chat = CHAT_TOOLS.find((t) => t.name === name)
       expect({ name, description: chat?.description, inputSchema: chat?.inputSchema }).toEqual({ name, description: mcp?.description, inputSchema: less(mcp?.inputSchema ?? {}) })
     }
+    // The reads that may name another carousel of the brand keep carouselId in the chat, optional there.
+    for (const name of READS_ANY_CAROUSEL) {
+      const mcp = listMcpTools().find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown>; required: string[] }
+      const chat = CHAT_TOOLS.find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown>; required: string[] }
+      expect(mcp.required).toContain('carouselId')
+      expect(Object.keys(chat.properties).sort()).toEqual(Object.keys(mcp.properties).filter((k) => k !== 'batchId').sort())
+      expect(chat.required).not.toContain('carouselId')
+    }
+    // Writes never take another carousel in the chat: import_frames names its source as sourceCarouselId.
+    const chatImport = CHAT_TOOLS.find((t) => t.name === 'import_frames')?.inputSchema as { properties: Record<string, unknown> }
+    expect(Object.keys(chatImport.properties)).not.toContain('carouselId')
+    expect(Object.keys(chatImport.properties)).toContain('sourceCarouselId')
     expect((CHAT_TOOLS.find((t) => t.name === 'create_frame')?.inputSchema as { properties: { frames: { items: { required?: string[] } } } }).properties.frames.items.required ?? []).not.toContain('layers')
 
     // The paged tools take the one paging contract, limit and cursor, on both surfaces.

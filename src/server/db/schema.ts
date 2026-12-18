@@ -184,7 +184,7 @@ export const ACTOR_VIAS = ['web', 'system', 'mcp'] as const
 export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 
 // Where a slide photo came from. `upload` and `generated` come later.
-export const PHOTO_ORIGINS = ['frame', 'edit', 'library'] as const
+export const PHOTO_ORIGINS = ['frame', 'edit', 'library', 'import'] as const
 export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
 
 // Who said a carousel conversation message: the creator, or Glendy (with its tool calls).
@@ -914,6 +914,8 @@ export const carouselPhoto = sqliteTable(
   (t) => [
     uniqueIndex('carousel_photo_frame_unique').on(t.conversionId, t.timeMs).where(sql`${t.origin} = 'frame'`),
     uniqueIndex('carousel_photo_library_unique').on(t.conversionId, t.assetId).where(sql`${t.origin} = 'library'`),
+    // A photo another conversion's carousel brought in with an imported frame (import-frames.ts), copied once.
+    uniqueIndex('carousel_photo_import_unique').on(t.conversionId, t.fromPhotoId).where(sql`${t.origin} = 'import'`),
     // Finds the carousels that use an upload (library/assets.ts usesPhoto) without scanning every photo.
     index('carousel_photo_asset_idx').on(t.assetId),
   ],

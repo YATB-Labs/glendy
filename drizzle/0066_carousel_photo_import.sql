@@ -1,0 +1,2 @@
+INSERT INTO `photo_origin` (`code`) VALUES ('import');--> statement-breakpoint
+CREATE UNIQUE INDEX `carousel_photo_import_unique` ON `carousel_photo` (`conversion_id`,`from_photo_id`) WHERE "carousel_photo"."origin" = 'import';
