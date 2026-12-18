@@ -288,6 +288,7 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 | `saveCarouselToStyles` (`made-carousels.ts`) | `carouselId`, `slides?` (0-based; all when omitted), `add`: `{ kind: 'new', styleId, title }` or `{ kind: 'existing', styleId }` each, `remove`: style ids | `results`: per style `{ styleId, title, outcome: 'saved', carousel: MadeCarouselView }`, `{ …, outcome: 'removed' }` or `{ …, error }` | `not_found`, `not_draft`, `bad_slides` for the call; per style `not_found`, `too_many_styles`, `too_long`, `too_many_carousels` |
 | `carouselStyleLinks` | `carouselId` | `links`: `{ styleId, addedAt, slideOrdinals }` of the brand's styles that hold the carousel | `not_found`, `not_draft` |
 | `removeMadeCarousel` | `styleId`, `carouselId` | `{ ok: true }` | none (idempotent) |
+| `editStyle` (`edit.ts`) | `styleId`, `title?`, `instructions?`, `addUploadIds`, `removeImageIds`, `imageOrder?`, `addInspirationUrls`, `removeInspirationPostIds`, `retryInspirationPostIds`, `addCarousels` (`{ carouselId, slides? }`, slides 1-based as `get_carousel` numbers them), `removeCarouselIds` | `StyleView` and `failed`: `{ field, id, error }` for each step that did not apply | `not_found`, `too_long` for the call |
 
 - **Idempotent creates.** `createStyle` and `addStyleImage` take client-made ids, so a double submit or a retried upload returns the existing row with `created: false`.
 - **Partial updates.** `updateStyle` writes only the fields it is given, so a title save never overwrites instructions typed in another tab.
@@ -298,6 +299,8 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 - **Try again** on a failed card calls `exportCarousel`, not a re-save, so the slides picked for the style stay.
 - `carouselStyleLinks` is the read behind the Share list: when the carousel was added to each style and its slides, so Save can stay disabled when nothing would change.
 - `madeCarousels(styleId)` (in `made-carousel-view.ts`, so `styles.ts` doesn't import the export code) returns `MadeCarouselView[]`: `{ carouselId, conversionId, title, exportId, state, slides: { ordinal, url }[], addedAt }`. The slides are listed only when `ready`.
+
+- **MCP** (`src/server/mcp/tools.ts`): `create_style` (`createStyle`, `batchId` as its id), `create_starter_styles` (`restoreStarters`), `update_style` (`editStyle`) and `delete_style` (`deleteStyle`). `editStyle` runs the operations above in turn: the title and instructions first (a `too_long` stops the call before anything else changes), then removals, then adds, then `imageOrder`. An added upload is copied into the style through `addStyleImage` with an id hashed from the style and upload, so adding it again is one image.
 
 `StyleView` is `{ id, brandId, title, instructions, starter, images: { id, width, height, ordinal }[], inspirationCarousels, madeCarousels, isEmpty, createdAt, updatedAt }`. `StyleListItem` counts the made carousels in `carouselCount`, lists their ids in `madeCarouselIds`, and its fan can show the first picked slide of a ready one (`{ kind: 'made', id: exportId, ordinal }`).
 
