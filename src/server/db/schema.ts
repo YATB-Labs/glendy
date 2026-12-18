@@ -9,7 +9,7 @@ import type { FontName } from '#/lib/brand-kit'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
-import { BYOM_INTERVALS, BYOM_SUBSCRIPTION_STATUSES, TOPUP_STATUSES, WALLET_ENTRY_TYPES, type WalletEntryMetadata } from '#/lib/billing'
+import { AGENT_CALL_ENTRY_KINDS, BYOM_INTERVALS, BYOM_SUBSCRIPTION_STATUSES, TOPUP_STATUSES, WALLET_ENTRY_TYPES, type WalletEntryMetadata } from '#/lib/billing'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -39,6 +39,9 @@ export const user = sqliteTable('user', {
     .notNull()
     .default(false),
   image: text('image'),
+  // One-time 1,000 free external agent calls starter grant claim; brand id has no FK so deleting the brand preserves the claim.
+  starterGrantClaimedAt: integer('starter_grant_claimed_at', { mode: 'timestamp_ms' }),
+  starterGrantBrandId: text('starter_grant_brand_id'),
   ...timestamps,
 })
 
@@ -221,6 +224,7 @@ export const walletEntryType = lookupTable('wallet_entry_type', WALLET_ENTRY_TYP
 export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUSES)
 export const byomInterval = lookupTable('byom_interval', BYOM_INTERVALS)
 export const byomSubscriptionStatus = lookupTable('byom_subscription_status', BYOM_SUBSCRIPTION_STATUSES)
+export const agentCallEntryKind = lookupTable('agent_call_entry_kind', AGENT_CALL_ENTRY_KINDS)
 
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
@@ -265,6 +269,7 @@ export const LOOKUP_TABLES = [
   [walletTopupStatus, TOPUP_STATUSES],
   [byomInterval, BYOM_INTERVALS],
   [byomSubscriptionStatus, BYOM_SUBSCRIPTION_STATUSES],
+  [agentCallEntryKind, AGENT_CALL_ENTRY_KINDS],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1606,5 +1611,71 @@ export const byomSubscription = sqliteTable(
   (t) => [
     index('byom_subscription_user_idx').on(t.userId, t.status, t.currentPeriodEnd),
     check('byom_subscription_amount_valid', sql`${t.amountCents} > 0`),
+  ],
+)
+
+// Brand-scoped prepaid external agent calls (src/server/billing/agent-calls.ts).
+// Materialized non-negative balance per brand, mutated only by agent_call_ledger's AFTER INSERT trigger.
+export const agentCallBalance = sqliteTable(
+  'agent_call_balance',
+  {
+    brandId: text('brand_id')
+      .primaryKey()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    calls: integer('calls').notNull().default(0),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [check('agent_call_balance_nonneg', sql`${t.calls} >= 0`)],
+)
+
+// Append-only audit ledger for brand external agent calls (UPDATE/DELETE blocked by triggers in 0066).
+// No FK on brand_id or user_id so brand/user deletion never hits the no-delete trigger or erases financial history.
+export const agentCallLedger = sqliteTable(
+  'agent_call_ledger',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id').notNull(),
+    userId: text('user_id'),
+    kind: text('kind', { enum: AGENT_CALL_ENTRY_KINDS })
+      .notNull()
+      .references(() => agentCallEntryKind.code),
+    calls: integer('calls').notNull(),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    referenceId: text('reference_id'),
+    tool: text('tool'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index('agent_call_ledger_brand_time_idx').on(t.brandId, t.createdAt, t.id),
+    check('agent_call_ledger_calls_nonzero', sql`${t.calls} <> 0`),
+  ],
+)
+
+// Mutable Stripe Checkout lifecycle for brand external agent call packs ($1/1,000 calls, $5 minimum = 5,000 calls).
+// No FK on brand_id so payment records survive brand deletion for reconciliation.
+export const agentCallPurchase = sqliteTable(
+  'agent_call_purchase',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    amountCents: integer('amount_cents').notNull(),
+    calls: integer('calls').notNull(),
+    status: text('status', { enum: TOPUP_STATUSES })
+      .notNull()
+      .references(() => walletTopupStatus.code),
+    checkoutSessionId: text('checkout_session_id').unique(),
+    checkoutUrl: text('checkout_url'),
+    totalCents: integer('total_cents'),
+    taxCents: integer('tax_cents'),
+    receiptUrl: text('receipt_url'),
+    paidAt: ms('paid_at'),
+    ...timestamps,
+  },
+  (t) => [
+    index('agent_call_purchase_brand_time_idx').on(t.brandId, t.createdAt),
+    check('agent_call_purchase_valid', sql`${t.amountCents} >= 500 AND ${t.amountCents} % 100 = 0 AND ${t.calls} = ${t.amountCents} * 10`),
   ],
 )
