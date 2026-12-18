@@ -1,0 +1,25 @@
+[90m2026-12-18T09:53:34-05:00[0m [32mINF[0m Injecting 19 Infisical secrets into your application process
+
+> verify:mcp-styles
+> node scripts/verify-mcp-styles.ts
+
+local state: .wrangler/verify/run-1797605614819
+proof dir:   /private/tmp/claude-501/-Users-agent2--t3-worktrees-glendy-feat-mcp-style-editing-e3462f460a7396f5/b094ab60-aecc-40a1-bf0e-19fb647ac841/scratchpad/live-tiktok
+✓ tools/list has the four style writes; delete_style and update_style are destructive
+✓ before: YATB has 1 inspiration carousel and no Glendy-made carousel
+✓ update_style saves the carousel, unlinks the inspiration carousel and copies the upload in
+✓ get_style shows the copied upload and slide 2 of the saved carousel as JPEGs, and no inspiration slide
+✓ repeating the same update_style changes nothing
+✓ bad steps come back in failed with typed errors
+✓ another account's update_style answers not_found
+✓ create_style with a repeated batchId makes one style
+✓ update_style renames, deletes the image and takes the carousel out
+✓ the carousel taken out of the style still exists
+✓ delete_style deletes the style; get_style then answers not_found
+✓ create_starter_styles adds 5 starters once
+✓ update_style links the live post once, even when sent twice
+✓ Apify scraped https://www.tiktok.com/@emily.growth/photo/7656551842981104929 into a ready carousel of 2 slides
+✓ get_style returns all 2 scraped slides as images
+✓ update_style unlinks the scraped carousel
+PASS: verify-mcp-styles (16 checks)
+transcript:  /private/tmp/claude-501/-Users-agent2--t3-worktrees-glendy-feat-mcp-style-editing-e3462f460a7396f5/b094ab60-aecc-40a1-bf0e-19fb647ac841/scratchpad/live-tiktok/transcript.json
