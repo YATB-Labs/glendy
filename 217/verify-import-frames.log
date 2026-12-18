@@ -1,0 +1,34 @@
+PASS tools/list: list_carousels and import_frames
+tools/call create_carousel {"brandId":"if_b1","title":"How to Become an AI-Native Dev — Part 1"}
+PASS Part 1 has 3 slides, the CTA last
+tools/call create_carousel {"brandId":"if_b1","title":"How to Become an AI-Native Dev — Part 2"}
+tools/call list_carousels {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","query":"part 1"}
+  -> {"ok":true,"carousels":[{"id":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","conversionId":"sc_a5797303-fe9e-4f20-8f1a-3d706b1ad66a","brandId":"if_b1","status":"draft","attempt":1,"errorCode":null,"title":"How to Become an AI-Native Dev — Part 1","revision":4,"model":null,"createdAt":"2026-12-18T16:15:39.000Z","updatedAt":"2026-12-18T16:15:39.884Z","slideCount":3,"cover":{"aspect":"4:5","slide":{"id":"sl
+PASS list_carousels by carouselId and query finds Part 1 in the brand
+tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","batchId":"7be6a446-b584-4d58-90c7-e2fe9033cb2d","sourceCarouselId":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","slides":[3],"addToCarousel":true}
+  -> {"ok":true,"revision":3,"frameIds":["sl_cf610879a9a7"],"copiedPhotos":0}
+PASS import_frames adds the CTA as the last slide with fresh slide and layer ids
+PASS the CTA html (inline SVG) is identical to the source
+tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","batchId":"7be6a446-b584-4d58-90c7-e2fe9033cb2d","sourceCarouselId":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","slides":[3],"addToCarousel":true}
+  -> {"ok":true,"revision":3,"frameIds":["sl_cf610879a9a7"],"copiedPhotos":0}
+PASS a retried batchId imports once
+tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","sourceCarouselId":"a5797303-fe9e-4f20-8f1a-3d706b1ad66a","frameIds":["sl_bb04b7290f58"]}
+  -> {"ok":true,"revision":4,"frameIds":["sl_2ef37f92d4ff"],"copiedPhotos":0}
+PASS the photo layer points at Part 2's own copy (ph_f2663fbe3883 -> ph_ed84d0996226)
+PASS get_frame renders the imported photo frame
+tools/call import_frames {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","sourceCarouselId":"746d720f-b7a2-4b77-b80a-92b6a5123bb4","slides":[1]}
+  -> {"ok":false,"error":"source_not_found"}
+PASS a carousel of another brand is refused: source_not_found
+tools/call undo_carousel {"carouselId":"677fa14a-fe58-47dd-bfcf-59cd19053924","revision":4}
+PASS undo_carousel takes the photo import back in one step
+PASS the panel lists Part 1, not this carousel or another brand
+screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-1-carousels-panel.png
+PASS picked slides are numbered in click order
+screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-2-slides-picked.png
+PASS Import 2 slides adds the CTA then the hook to the end of the Final Carousel, in pick order
+PASS the panel stays open after the import
+screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-3-imported-with-undo.png
+PASS Undo on the toast takes both slides back
+PASS dragging a slide onto the board adds it as a board frame with its photo
+screenshot ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames/ui-4-dragged-frame.png
+ALL PASS (media in ~/.t3/worktrees/glendy/feat-import-frames-f7b7377799239c64/.pr-artifacts/feat-import-frames/import-frames)
