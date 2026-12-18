@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AllowButton } from '#/components/access'
+import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
 import { AccountsHeaderButton, AccountsSheet } from '#/components/accounts-sheet'
 import { BLOCK_SHORT } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
@@ -195,7 +196,7 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
       ) : (
         <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {account.posts.map((p) => (
-            <PostCard key={p.id} post={p} account={account} />
+            <PostCard key={p.id} post={p} account={account} brandId={brandId} />
           ))}
         </ul>
       )}
@@ -203,7 +204,7 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
   )
 }
 
-function PostCard({ post, account }: { post: Post; account: Account }) {
+function PostCard({ post, account, brandId }: { post: Post; account: Account; brandId: string }) {
   const { platform } = account
   const metrics = [
     ['views', post.views],
@@ -233,14 +234,19 @@ function PostCard({ post, account }: { post: Post; account: Account }) {
           ))}
         </dl>
         {post.postedAt && <p className="text-xs text-zinc-400">{day.format(post.postedAt)}</p>}
-        <ConvertAction accountId={account.id} post={post} />
+        <ConvertAction accountId={account.id} post={post} brandId={brandId} />
       </div>
     </li>
   )
 }
 
-/** Converting happens on the /carousels/new picker, where the creator also picks a style; this opens it on the post. */
-function ConvertAction({ accountId, post }: { accountId: string; post: Post }) {
+/**
+ * Converting happens on the /carousels/new picker, where the creator also picks a style; this opens it on the post.
+ * While Glendy's own agent is off, it opens the hand-off sheet right here instead.
+ */
+function ConvertAction({ accountId, post, brandId }: { accountId: string; post: Post; brandId: string }) {
+  const glendyAgent = useGlendyAgentEnabled()
+  const [handoff, setHandoff] = useState(false)
 
   if (post.conversionId) {
     return (
@@ -265,6 +271,17 @@ function ConvertAction({ accountId, post }: { accountId: string; post: Post }) {
           {BLOCK_SHORT[post.blocked]}
         </p>
       </div>
+    )
+  }
+
+  if (!glendyAgent) {
+    return (
+      <>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setHandoff(true)}>
+          Convert to carousel
+        </Button>
+        {handoff && <HandoffSheet brandId={brandId} post={post} onClose={() => setHandoff(false)} />}
+      </>
     )
   }
 

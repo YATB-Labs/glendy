@@ -315,13 +315,14 @@ export function Divider({ label }: { label: string }) {
  * An icon-only copy button: the usual two-squares glyph, a check for a moment after. `label` names what it copies for
  * screen readers. `text` is written inside the click, so Safari allows it.
  */
-export function CopyButton({ text, label, className = '' }: { text: string; label: string; className?: string }) {
+export function CopyButton({ text, label, onCopy, className = '' }: { text: string; label: string; onCopy?: () => void; className?: string }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<number>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   function copy() {
     void navigator.clipboard.writeText(text)
+    onCopy?.()
     setCopied(true)
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setCopied(false), 1600)

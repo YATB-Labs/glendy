@@ -103,3 +103,6 @@ export function remixPrompt(p: { carouselId: string; title: string; ask: string 
 ${p.ask}
 Start with get_carousel. Change slides with update_frame and check each with get_frame. Pass a batchId, and tell me the revision number so I can undo it.`
 }
+
+/** What a terminal agent runs to start with the prompt. */
+export const agentCommand = (bin: 'claude' | 'codex', prompt: string) => `${bin} ${shellQuote(prompt)}`

@@ -1,6 +1,7 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState, type ReactNode } from 'react'
+import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
 import { BLOCK_COPY, Cover, StartScratchButton, ago, day, duration, kindLabel, sourceLabel } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { PhonePreview, PostCard } from '#/components/post-card'
@@ -152,6 +153,8 @@ function Picker({
 /** The selected post with its Convert button: a phone preview beside the grid, a bottom sheet on phones. */
 function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost | null }) {
   const carousels = useCarousels(post?.conversionId ?? null)
+  const glendyAgent = useGlendyAgentEnabled()
+  const [handoff, setHandoff] = useState(false)
   const meta = post && [kindLabel(post), post.postedAt && day.format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
   return (
     <aside
@@ -176,14 +179,21 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
         </p>
       )}
       {post?.conversionId && carousels.length > 0 && <FromThisVideo conversionId={post.conversionId} carousels={carousels} />}
-      {post && !post.blocked ? (
+      {post && !post.blocked && glendyAgent ? (
         <ConvertWithStyle brandId={brandId} postId={post.id} conversionId={post.conversionId} />
+      ) : post && !post.blocked ? (
+        <>
+          <Button type="button" onClick={() => setHandoff(true)}>
+            Convert to carousel
+          </Button>
+          {handoff && <HandoffSheet brandId={brandId} post={post} onClose={() => setHandoff(false)} />}
+        </>
       ) : (
         <Button type="button" disabled aria-describedby={post?.blocked ? 'convert-reason' : undefined}>
           Convert to carousel
         </Button>
       )}
-      {post && !post.blocked && !post.conversionId && (
+      {post && !post.blocked && !post.conversionId && glendyAgent && (
         <p className="hidden text-center text-xs text-zinc-500 lg:block">{siteConfig.name} downloads the video and gets it ready for slides. About a minute.</p>
       )}
     </aside>
