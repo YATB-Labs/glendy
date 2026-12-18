@@ -1,0 +1,6 @@
+ok   1. get_carousel: videoStatus ready, videoId 11ea4a9b-5015-4038-bef9-41ee26bcc59c, url http://localhost:3000/carousels/d9198636-6936-4678-841c-51842837a443/8f723479-17c9-452a-b528-b1a56e96f947, 1 slide(s)
+ok   2. get_transcript: 3 lines, first “Hi, I'm Dana. I spent a week in the bay talking to founders. Here are three things I learned.”
+ok   3. cut_frame ph_1ae061a50a6e at 1000ms, create_frame: sl_587663143e74, sl_dc8a1970888b, sl_2d249bb28ed6
+ok   4. update_carousel: Final Carousel is sl_587663143e74, sl_dc8a1970888b, sl_2d249bb28ed6 (revision 3)
+ok   5. get_frame on each of the 3 slides returned an image
+url: http://localhost:3000/carousels/d9198636-6936-4678-841c-51842837a443/8f723479-17c9-452a-b528-b1a56e96f947

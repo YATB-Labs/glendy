@@ -1,0 +1,12 @@
+(node:83011) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   the prompt shows a preview (196 chars)
+ok   Show all reveals the board id 8f723479-17c9-452a-b528-b1a56e96f947
+ok   Claude link carries the prompt: https://claude.ai/new?q=Make%20an%20Instagram%20…
+ok   Open in Claude opens a new tab
+ok   the copy icon copies the whole prompt (927 chars)
+ok   Convert saved the blank board {"conversionId":"d9198636-6936-4678-841c-51842837a443","status":"draft","revision":1,"title":"Video 1 #fake"}
+ok   no Glendy draft is being written
+ok   the editor shows the agent bar
+ok   one remix input
+{"carouselId":"8f723479-17c9-452a-b528-b1a56e96f947","conversionId":"d9198636-6936-4678-841c-51842837a443"}

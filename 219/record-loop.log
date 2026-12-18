@@ -1,0 +1,8 @@
+ok   the sheet says the agent is on the board once it makes its first change
+ok   1. get_carousel: videoStatus transcribing → ready, videoId 5ab66abd-ed24-432c-8ce9-936819289aa2, url http://localhost:3000/carousels/ea08efd8-eed9-40bd-b23b-4287b26bec12/3da97d48-8499-4ed2-8c89-5e52c81d8a61, 1 slide(s)
+ok   2. get_transcript: 3 lines, first “Hi, I'm Dana. I spent a week in the bay talking to founders. Here are three things I learned.”
+ok   3. cut_frame ph_e2d036a9f4ca at 1000ms, create_frame: sl_944670c5ec03, sl_ee2a14423bd2, sl_bd1774c69f31
+ok   4. update_carousel: Final Carousel is sl_944670c5ec03, sl_ee2a14423bd2, sl_bd1774c69f31 (revision 3)
+ok   5. get_frame on each of the 3 slides returned an image
+url: http://localhost:3000/carousels/ea08efd8-eed9-40bd-b23b-4287b26bec12/3da97d48-8499-4ed2-8c89-5e52c81d8a61
+ok   the board shows the agent's slides (11 slide labels)

@@ -1,0 +1,32 @@
+// The sheet when the video can't be prepared: a conversion marked failed while the sheet waits shows the error and Try again.
+// Usage: node error-state.mjs <base> <state.json> <d1.sqlite> <outDir>
+import { chromium } from 'playwright-core'
+import { DatabaseSync } from 'node:sqlite'
+const [base, state, sqlite, out] = process.argv.slice(2)
+const check = (ok, what) => console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)
+const browser = await chromium.launch({ channel: 'chrome' })
+const ctx = await browser.newContext({ storageState: state, viewport: { width: 1440, height: 900 } })
+await ctx.route(/claude\.ai|chatgpt\.com|cursor\.com/, (r) => r.abort())
+const page = await ctx.newPage()
+await page.goto(`${base}/posts`, { waitUntil: 'networkidle' })
+await page.waitForTimeout(2000)
+await page.getByRole('button', { name: 'Convert to carousel' }).first().click()
+const sheet = page.getByRole('dialog')
+await sheet.getByRole('button', { name: /Show all \d+ characters/ }).click()
+const id = /"carouselId":"([0-9a-f-]{36})"/.exec(await sheet.locator('pre').first().innerText())?.[1]
+const popup = ctx.waitForEvent('page')
+await sheet.getByRole('link', { name: /Open in Claude/ }).click()
+await (await popup).close()
+await page.waitForTimeout(2000)
+const db = new DatabaseSync(sqlite)
+const { conversion_id: conversionId } = db.prepare('SELECT conversion_id FROM carousel WHERE id = ?').get(id)
+db.prepare("UPDATE video_conversion SET status = 'failed', error_code = 'not_a_video' WHERE id = ?").run(conversionId)
+await sheet.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 15000 })
+check(true, 'a failed video shows its error and Try again in the sheet')
+await page.screenshot({ path: `${out}/error-sheet-failed.png` })
+await page.goto(`${base}/carousels/${conversionId}/${id}`)
+await page.waitForTimeout(4000)
+await page.screenshot({ path: `${out}/error-editor-failed.png` })
+check((await page.getByRole('status').filter({ hasText: /video/i }).count()) >= 1, 'the editor bar says the video failed instead of offering a prompt')
+db.close()
+await browser.close()
