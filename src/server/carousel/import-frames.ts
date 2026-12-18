@@ -159,12 +159,13 @@ export async function importFrames(actor: Actor, input: z.input<typeof importFra
   }
   const target = await ownedDraft(actor, carouselId)
   if (!target.ok) return target
-  const source = await ownedDraft(actor, sourceCarouselId)
-  if (!source.ok || source.row.brandId !== target.row.brandId) return { ok: false, error: !source.ok && source.error === 'not_draft' && (await owned(actor, sourceCarouselId))?.brandId === target.row.brandId ? 'source_not_draft' : 'source_not_found' }
+  const source = await owned(actor, sourceCarouselId)
+  if (!source || source.brandId !== target.row.brandId) return { ok: false, error: 'source_not_found' }
+  if (source.status !== 'draft' || !source.doc) return { ok: false, error: 'source_not_draft' }
   if (place.afterSlideId && !target.row.doc.slides.some((s) => s.id === place.afterSlideId)) return { ok: false, error: 'slide_not_found' }
-  const picked = pickFrames(source.row.doc, { frameIds, slides })
+  const picked = pickFrames(source.doc, { frameIds, slides })
   if (!picked) return { ok: false, error: 'frame_not_found' }
-  const photos = await importPhotos(actor, source.row, target.row, [...new Set(picked.flatMap(slidePhotos))])
+  const photos = await importPhotos(actor, source, target.row, [...new Set(picked.flatMap(slidePhotos))])
   if (!photos.ok) return photos
   const copies = picked.map((s) => copySlide(s, photos.ids))
   const result = await applyPlannedCarouselOps(actor, carouselId, batchId, (doc) => {
