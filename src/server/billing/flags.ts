@@ -1,0 +1,19 @@
+// Feature flags for glendy billing.
+// Self-hosted builds leave BILLING_ENABLED off: no metering, no gating, no /billing.
+// Launch uses brand-scoped prepaid external agent calls when BILLING_ENABLED=true.
+// The Dec 16 AI-token wallet (#138-#140) and BYOM subscription (#137) stay intact behind default-off flags.
+import { env } from 'cloudflare:workers'
+
+const isTrue = (value: unknown) => String(value) === 'true'
+
+/** Master switch for hosted billing. Self-hosted builds keep this false. */
+export const billingEnabled = () => isTrue(env.BILLING_ENABLED)
+
+/** Dec 16 hosted AI-token wallet (#138-#140). Off by default for initial launch. */
+export const aiWalletEnabled = () => billingEnabled() && isTrue(env.AI_WALLET_ENABLED)
+
+/** Dec 16 BYOM flat subscription and weekly MCP quota (#137). Off by default for initial launch. */
+export const byomEnabled = () => billingEnabled() && isTrue(env.BYOM_ENABLED)
+
+/** Brand-scoped prepaid external agent calls. Active whenever billing is enabled and legacy BYOM is off. */
+export const agentCallsEnabled = () => billingEnabled() && !byomEnabled()

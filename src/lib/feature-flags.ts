@@ -5,4 +5,7 @@ export const FEATURE_FLAGS = {
   // Off at launch: Convert hands the video to the creator's own agent. On: Glendy's built-in agent drafts and chats.
   glendyAgent: { workerVar: 'GLENDY_AGENT_ENABLED' },
   commentAutoReply: { posthogKey: 'comment-auto-reply', workerVar: 'COMMENT_AUTO_REPLY_ENABLED' },
+  billing: { workerVar: 'BILLING_ENABLED' },
+  aiWallet: { workerVar: 'AI_WALLET_ENABLED' },
+  byom: { workerVar: 'BYOM_ENABLED' },
 } as const

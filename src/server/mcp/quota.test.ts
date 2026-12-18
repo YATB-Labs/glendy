@@ -18,6 +18,7 @@ beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BILLING_ENABLED = 'true'
+  testEnv.BYOM_ENABLED = 'true'
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES
       ('u1', 'Ada', 'ada@example.com', 1),

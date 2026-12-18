@@ -48,9 +48,13 @@
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
 		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat). Off, Convert hands the video to the creator's own agent.
 		"GLENDY_AGENT_ENABLED": "false",
-		// "true" makes each new carousel cost one prepaid carousel and shows the Billing page (src/server/billing/). Off
-		// for self-hosted builds, which make carousels without limit.
+		// "true" enables hosted billing (brand-scoped prepaid external agent calls) and shows /billing.
+		// Off for self-hosted builds: no metering, no gating, /billing returns 404.
 		"BILLING_ENABLED": "false",
+		// Dec 16 hosted AI-token wallet (#138-#140). Kept disabled behind a flag for initial launch.
+		"AI_WALLET_ENABLED": "false",
+		// Dec 16 BYOM subscription & weekly MCP quota (#137). Kept disabled behind a flag for initial launch.
+		"BYOM_ENABLED": "false",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
 		// Cloudflare AI Gateway that carries every model call (src/server/carousel/ai.ts). It holds the Anthropic and
