@@ -1,11 +1,14 @@
 Refreshing posts: the Refresh posts button and the 3x/day cron (fake TikTok and Meta servers)
   ✓ before a refresh, /posts lacks the TikTok video posted since the last sync
   ✓ a sync that fails shows Couldn’t refresh well before the 90 s poll ends
+  ✓ the failed sync is in the ledger as a refresh row, failed, with an error code
   ✓ Refresh posts syncs the filtered account and shows its new video without a reload
+  ✓ the button sync is a complete refresh row in the ledger
   ✓ a second Refresh within 5 minutes starts no new sync
   ✓ the 3x/day cron re-syncs every stale Instagram and Facebook account and skips a TikTok one synced minutes ago
+  ✓ the cron leaves the recently failed @dana.cooks and the recent @dana.kim without a cron row
 
-   6.3    5    0.0 ( 20)    0.2    0.0  Refreshing posts: the Refresh posts button and the 3x/day cron (fake TikTok and Meta servers)
-   3.9   21    0.0 (  7)    0.3    0.0  Managing connected accounts on /posts
+   6.3    8    0.0 ( 27)    0.3    0.0  Refreshing posts: the Refresh posts button and the 3x/day cron (fake TikTok and Meta servers)
+   4.2   21    0.0 (  7)    0.3    0.0  Managing connected accounts on /posts
    0.4    4    0.0 (  0)    0.0    0.0  App sidebar
-PASS: 473 checks
+PASS: 476 checks

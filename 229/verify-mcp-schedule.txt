@@ -1,12 +1,12 @@
 ✓ tools/list has sync_posts
-  sync_posts({"brandId":"sch_b3"}) -> {"ok":true,"requestedAt":"2026-12-19T20:43:48.858Z","accounts":[{"accountId":"sch_tt1","outcome":"started","syncId":"sync-sch_tt1-5992376","lastSyncedAt":null},{"accountId":"sch_tt2","outcome":"recent","syncId":null,"lastSyncedAt":"2026-12-19T20:43:40.149Z"}]}
+  sync_posts({"brandId":"sch_b3"}) -> {"ok":true,"requestedAt":"2026-12-19T21:42:40.879Z","accounts":[{"accountId":"sch_tt1","outcome":"started","syncId":"sync-afc9254b-a297-4fe1-8b9d-638474aad007","lastSyncedAt":null},{"accountId":"sch_tt2","outcome":"recent","syncId":"sch_sync_tt2","lastSyncedAt":"2026-12-19T21:42:30.814Z"}]}
 ✓ sync_posts: starts the stale account, and one synced just now is recent
-  sync_posts({"brandId":"sch_b3","accountId":"sch_tt1"}) -> {"ok":true,"requestedAt":"2026-12-19T20:43:48.881Z","accounts":[{"accountId":"sch_tt1","outcome":"failed","syncId":"sync-sch_tt1-5992376","lastSyncedAt":null}]}
-✓ sync_posts again in the same 5 minutes joins that window's sync
+  sync_posts({"brandId":"sch_b3","accountId":"sch_tt1"}) -> {"ok":true,"requestedAt":"2026-12-19T21:42:40.907Z","accounts":[{"accountId":"sch_tt1","outcome":"failed","syncId":"sync-afc9254b-a297-4fe1-8b9d-638474aad007","lastSyncedAt":null}]}
+✓ sync_posts again within 5 minutes returns the same ledger row, running or failed
   sync_posts({"brandId":"sch_b3"}) -> {"ok":false,"error":"not_found"}
 ✓ another user's sync_posts: not_found
-  list_post_syncs({"syncIds":["sync-sch_tt1-5992376"]}) -> {"ok":true,"syncs":[{"syncId":"sync-sch_tt1-5992376","accountId":"sch_tt1","status":"failed","lastSyncedAt":null}]}
-✓ list_post_syncs: the sync of an account without a token ends failed
-  list_post_syncs({"syncIds":["sync-sch_tt1-5992376"]}) -> {"ok":true,"syncs":[]}
+  list_post_syncs({"syncIds":["sync-afc9254b-a297-4fe1-8b9d-638474aad007"]}) -> {"ok":true,"syncs":[{"syncId":"sync-afc9254b-a297-4fe1-8b9d-638474aad007","accountId":"sch_tt1","status":"failed","error":"unknown","trigger":"refresh","startedAt":"2026-12-19T21:42:40.879Z","finishedAt":"2026-12-19T21:42:40.897Z","lastSyncedAt":null}]}
+✓ list_post_syncs: the sync of an account without a token ends failed, with an error code from the ledger
+  list_post_syncs({"syncIds":["sync-afc9254b-a297-4fe1-8b9d-638474aad007"]}) -> {"ok":true,"syncs":[]}
 ✓ list_post_syncs leaves out another user's sync
 PASS: 17 checks
