@@ -13,13 +13,22 @@ type Ids = { page: Page; base: string; brandId: unknown; studioId: unknown; dana
 const todayLabel = (page: Page) => page.evaluate(() => new Intl.DateTimeFormat('en', { weekday: 'long', month: 'short', day: 'numeric' }).format(new Date()))
 const search = (page: Page) => Object.fromEntries([...new URL(page.url()).searchParams].map(([k, v]) => [k, v.startsWith('[') ? JSON.parse(v) : v]))
 
-/** Before any post: today's cell holds the mascot and New post. */
+/** Before any post: today's cell holds the mascot and New post, each later day a + to schedule one, earlier days nothing. */
 export async function verifyCalendarEmpty(page: Page, base: string) {
   await page.goto(`${base}/calendar`)
   await hydrated(page, 'main a')
-  const today = page.getByRole('region', { name: await todayLabel(page) })
-  await today.getByRole('button', { name: '+ New post' }).waitFor()
-  expectEqual('with no posts yet, the month is empty and today holds the mascot and New post', await page.getByRole('region').getByRole('button').count(), 1)
+  const label = await todayLabel(page)
+  await page.getByRole('region', { name: label }).getByRole('button', { name: '+ New post' }).waitFor()
+  const cells = await page.getByRole('region').evaluateAll((els, today) => {
+    const at = els.findIndex((e) => e.getAttribute('aria-label') === today)
+    const buttons = (e: Element) => [...e.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent!.replace(/\s+/g, ' ').trim()).join('|')
+    return els.map((e, i) => `${i < at ? 'past' : i === at ? 'today' : 'future'}:${buttons(e)}`)
+  }, label)
+  expectEqual(
+    'with no posts yet, the month is empty: today holds the mascot and New post, each later day a +, earlier days nothing',
+    cells.filter((c) => !['past:', 'today:+ New post', 'future:New post on this day'].includes(c)).join(', '),
+    '',
+  )
   await shots(page, 'calendar-empty')
 }
 

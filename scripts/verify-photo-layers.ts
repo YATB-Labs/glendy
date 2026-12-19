@@ -124,29 +124,19 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   await page.keyboard.press('Escape')
   await page.getByRole('region', { name: 'Inspector' }).waitFor({ state: 'detached' })
   await tile('Add', 'cyan').click()
-  const ask = page.getByRole('dialog', { name: 'Add this photo to which slide?' })
-  await ask.waitFor()
-  await ask.getByRole('button', { name: 'Slide 2', exact: true }).hover()
-  expectEqual(
-    'with no slide selected a click asks which slide, one number per slide, and hovering a number outlines that slide',
-    `${await ask.getByRole('button', { name: /^Slide \d+$/ }).count()} ${await page.locator('[data-slide="2"] .outline-brand-500').count()}`,
-    `${doc().slides.length} 1`,
-  )
-  await shot(page, 'photo-layer-which-slide')
-  await ask.getByRole('button', { name: 'Cancel' }).click()
-  await ask.waitFor({ state: 'detached' })
-  expectEqual('Cancel closes it and changes nothing', Number(row().revision), revision)
-  await tile('Add', 'cyan').click()
-  await ask.getByRole('button', { name: 'Slide 3', exact: true }).click()
   ops = await landed(++revision)
   const [cyanCopy] = copyOf(cyan)
+  const loose = doc().board?.loose.layers.at(-1)
   expectEqual(
-    'picking a number adds the photo to that slide, and selects the slide and the new layer',
-    `${ops[0].op} ${photos().at(-1)?.photoId === cyanCopy} ${await inspector.getByRole('button', { name: 'Photo · verify-cyan', exact: true }).getAttribute('aria-current')}`,
+    'with no slide selected a click puts the photo on the board, outside every slide, and selects it',
+    `${ops.map((o) => o.op).join(',')} ${loose?.type === 'photo' && loose.photoId === cyanCopy} ${await inspector.getByRole('button', { name: 'Photo · verify-cyan', exact: true }).getAttribute('aria-current')}`,
     'layer.add true true',
   )
+  await shot(page, 'photo-layer-on-board')
   await page.keyboard.press('Delete')
   await landed(++revision)
+  await page.locator('[data-workspace]').getByRole('button', { name: 'Slide 3', exact: true }).click()
+  await inspector.getByRole('heading', { name: 'Slide 3', exact: true }).waitFor()
 
   await uploads.getByRole('button', { name: /^Pick a moment/ }).click()
   ops = await landed(++revision)
@@ -257,6 +247,9 @@ async function verifyResizeTurnCrop(
   { landed, revision, photo }: { landed: (revision: number) => Promise<{ op: string; patch?: object }[]>; revision: number; photo: () => PhotoLayer },
 ) {
   const slide = page.locator('[data-slide="3"]')
+  // Fit zooms to the current frame: a small box hides its side handles.
+  await page.getByRole('group', { name: 'Zoom' }).getByRole('button', { name: 'Fit' }).click()
+  await until('slide 3 to fill the view', async () => (((await slide.boundingBox())?.width ?? 0) > 200 ? true : null))
   const center = async (selector: string) => {
     const b = (await slide.locator(selector).first().boundingBox())!
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }

@@ -43,7 +43,12 @@ export function usePhotoEdits({ carouselId, slide, layer, sync }: { carouselId: 
       const { photoId } = result
       setVersions((all) => ({ ...all, [versionsKey(target.layerId, photoId)]: { original: result.original, noCaptions: result.noCaptions } }))
       // An edit started here on this photo is at least as new as the read, and a read for a photo the layer left is stale.
-      setEdits((all) => (photoOf(target) !== photoId || all[target.layerId]?.sourcePhotoId === photoId ? all : { ...all, [target.layerId]: result.edit }))
+      // A working edit stays for the poll to settle: a live resync can put its result in the layer first, and the poll
+      // raises the toast with Undo.
+      setEdits((all) => {
+        const mine = all[target.layerId]
+        return photoOf(target) !== photoId || mine?.sourcePhotoId === photoId || mine?.status === 'working' ? all : { ...all, [target.layerId]: result.edit }
+      })
     }, () => {})
   }
   const readCurrent = useEffectEvent(() => layer && readVersions({ slideId: slide.id, layerId: layer.id }))

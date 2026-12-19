@@ -340,7 +340,7 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 ## Verification plan
 
 - Unit tests for the zod parsers of each Apify dataset item and Graph response (using recorded fixtures), the state-machine guards, and the `listConvertiblePosts` block reasons.
-- `scripts/fake-apify.ts` serves the run, poll and dataset endpoints and a fixture MP4 with speech, so `npm run verify:flow` drives TikTok and Instagram conversions end to end against local D1 and R2. The ffmpeg container runs locally in Docker; Workers AI runs remotely even in dev, so that journey makes real, cheap Whisper calls.
+- `scripts/fake-apify.ts` serves the run, poll and dataset endpoints and a fixture MP4 with speech, so `npm run verify:flow` drives TikTok and Instagram conversions end to end against local D1 and R2. The ffmpeg container runs locally in Docker, and Whisper answers from `scripts/fake-ai.ts`, so the journey calls no paid service.
 - A live run with a real connected post through the `dev.glendy.ai` tunnel needs a person and the Apify token.
 - Screenshots of every screen at 1280px and 390px in the UI PR.
 

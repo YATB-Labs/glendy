@@ -5,7 +5,8 @@
 // trims, a render of slide 0, a fix of slide 0 and slide 1, slide 2, a render of the whole carousel, then finish. It answers with the transcript's lines, and
 // reports cache reads the way the API would: a request whose prefix up to a block matches an earlier request's cache
 // breakpoint reads that much. OpenAI image edits (Remove captions) answer the input photo with the fixture video's
-// burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added.
+// burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added. Whisper (an /ai/run with `audio`) answers
+// the fixture video's words, so a local conversion never calls the paid remote AI binding.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
 // POST /__fake/hold-edits holds each image edit until POST /__fake/release-edits, which answers once every held edit
@@ -76,6 +77,15 @@ const headline = (words: string, top: number) => ({
   height: 300,
   html: `<p style="margin:0;font-family:'Anton';font-size:84px;line-height:1.05;color:#fff">${words}</p>`,
 })
+
+// Whisper's answer for every audio chunk: the words of scripts/fixtures/talking.mp4 (17 s, one chunk), in its shape.
+const said = (start: number, end: number, text: string) => {
+  const words = text.split(' ')
+  const step = (end - start) / words.length
+  return { start, end, text: ` ${text}`, words: words.map((word, i) => ({ word: ` ${word}`, start: start + i * step, end: start + (i + 1) * step })) }
+}
+const FIXTURE_SEGMENTS = [said(0.2, 4, 'This was my week in the Bay.'), said(4.2, 9, 'I met three founders building tools for creators.'), said(9.2, 13, 'Here is what I learned.'), said(13.2, 16.5, 'Ship small and ship often.')]
+const FIXTURE_TRANSCRIPT = { text: FIXTURE_SEGMENTS.map((s) => s.text).join(''), transcription_info: { language: 'en' }, segments: FIXTURE_SEGMENTS }
 
 const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
 const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check', write_caption: 'caption' } as const
@@ -609,7 +619,8 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return void res.end(event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: outTokens } }) + event('message_stop', {}))
       }
       if (req.method === 'POST' && url.pathname === '/ai/run') {
-        const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[] } }
+        const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[]; audio?: string } }
+        if (input.audio !== undefined) return input.audio ? json(200, FIXTURE_TRANSCRIPT) : json(400, { error: { message: 'audio is required' } })
         const image = input.images?.[0]
         if (!image) return json(400, { error: { message: 'images is required' } })
         const bytes = new Uint8Array(Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64'))
