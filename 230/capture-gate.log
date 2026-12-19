@@ -1,0 +1,30 @@
+chips [
+ {
+  "name": "TikTok @dana.kimin review",
+  "disabled": true,
+  "describedBy": "tiktok-review"
+ },
+ {
+  "name": "TikTok @dana.cooksin review",
+  "disabled": true,
+  "describedBy": "tiktok-review"
+ },
+ {
+  "name": "Instagram @dana.studiophoto",
+  "disabled": false,
+  "describedBy": null
+ },
+ {
+  "name": "Instagram @dana.makesreconnect",
+  "disabled": true,
+  "describedBy": "reason-7a130b4c-6a8c-4da3-bbc7-3df690ca0c4e"
+ },
+ {
+  "name": "Facebook Dana's Bakeryphoto",
+  "disabled": false,
+  "describedBy": null
+ }
+]
+tiktok pressed after click: false
+publishPost (tiktok + instagram): {"ok":true,"postId":"d4ff3de5-f032-44ec-aaf6-4e7d28ee96ae","results":[{"accountId":"31d4b319-4085-4955-aee5-a12a1b446a3e","ok":false,"error":"pending_review"},{"accountId":"4ff40aa5-3732-4a45-999e-ff5730050104","ok":true,"job":{"platform":"instagram","status":"queued"}}],"first":false}
+scratch carousel {"ok":true,"conversionId":"sc_da217632-3a5b-4f90-a57a-ced7c2b9c36c","carousel":{"id":"da217632-3a5b-4f90-a57a-ced7c2b9c36c","conversionId":"sc_da217632-3a5b-4f90-a57a-ced7c2b9c36c","brandId":"cf7bad8c
