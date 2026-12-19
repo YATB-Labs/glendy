@@ -11,7 +11,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { completeConnect, connectOptions, startConnect } = await import('./connect')
+const { completeConnect, connectOptions, startConnect, startSync } = await import('./connect')
 const { listAccounts, setFeature, startReconnect } = await import('./accounts')
 const { listPublishTargets } = await import('#/server/publish/jobs')
 
@@ -406,5 +406,36 @@ describe('the access switches', () => {
     const list = await listAccounts(dana, { brandId: 'b1' })
     expect(list.ok && list.accounts[0].access).toBeNull()
     expect(await set('publish', false)).toEqual(notFound)
+  })
+})
+
+describe('startSync', () => {
+  const ledger = () => rows(`SELECT trigger, status, error FROM account_sync ORDER BY started_at, rowid`)
+  beforeEach(() => {
+    harness.current.sqlite.exec(`INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'tiktok', 'u-a1', 'ada')`)
+  })
+
+  it('records a connect row and starts the instance under its id', async () => {
+    const created: { id: string }[] = []
+    Object.assign(env, { ACCOUNT_SYNC: { create: async (o: { id: string }) => created.push(o) } })
+    await startSync('a1' as never)
+    expect(ledger()).toEqual([{ trigger: 'connect', status: 'running', error: null }])
+    expect(created.map((c) => c.id)).toEqual(rows(`SELECT id FROM account_sync`).map((r) => r.id))
+  })
+
+  it('supersedes a sync already running, so a fresh one starts with the new scopes', async () => {
+    harness.current.sqlite.exec(`INSERT INTO account_sync (id, social_account_id, trigger, status, started_at) VALUES ('old', 'a1', 'cron', 'running', 1)`)
+    await startSync('a1' as never)
+    expect(ledger()).toEqual([
+      { trigger: 'cron', status: 'failed', error: 'superseded' },
+      { trigger: 'connect', status: 'running', error: null },
+    ])
+  })
+
+  it('marks the row failed when the instance cannot start, and does not throw', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    Object.assign(env, { ACCOUNT_SYNC: { create: async () => Promise.reject(new Error('down')) } })
+    await startSync('a1' as never)
+    expect(ledger()).toEqual([{ trigger: 'connect', status: 'failed', error: 'start_failed' }])
   })
 })

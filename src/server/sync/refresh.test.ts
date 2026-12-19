@@ -9,20 +9,17 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { SYNC_COOLDOWN_MS, listPostSyncs, syncConnectedAccounts, syncInstanceId, syncPosts } = await import('./refresh')
+const { SYNC_COOLDOWN_MS, listPostSyncs, requestSyncs, syncConnectedAccounts, syncPosts } = await import('./refresh')
 
 type Instance = { id: string; params: { accountId: string } }
 const calls: Instance[][] = []
-/** Instance ids the fake Workflow already has, as the real one refuses a second create. */
-const existing = new Set<string>()
-/** Workflow status per instance id; `get` throws for ids not in here, as the real binding does. */
-const statuses = new Map<string, string>()
-let failFor: (id: string) => string | null = () => null
+let failFor: (accountId: string) => string | null = () => null
 let throwOnCall: (n: number) => boolean = () => false
 
 const now = new Date('2026-12-19T13:00:00Z')
 const TT = 'user.info.basic user.info.profile user.info.stats video.list'
 const sql = (query: string) => harness.current.sqlite.exec(query)
+const sqlIds = () => harness.current.sqlite.prepare(`SELECT id FROM account_sync ORDER BY social_account_id`).all().map((r) => (r as { id: string }).id)
 
 function account(id: string, { brand = 'b1', status = 'active', scopes = TT, syncedAt = 'NULL' } = {}) {
   sql(`
@@ -37,8 +34,6 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
   calls.length = 0
-  existing.clear()
-  statuses.clear()
   failFor = () => null
   throwOnCall = () => false
   harness.current = migratedDrizzle()
@@ -48,19 +43,12 @@ beforeEach(() => {
   `)
   Object.assign(env, {
     ACCOUNT_SYNC: {
-      get: async (id: string) => {
-        const status = statuses.get(id)
-        if (!status) throw new Error('instance.not_found')
-        return { status: async () => ({ status }) }
-      },
       createBatch: async ({ instances }: { instances: Instance[] }) => {
         calls.push(instances)
         if (throwOnCall(calls.length)) throw new Error('workflows is down')
-        const errors: { index: number; id: string; code: number; message: string }[] = []
-        instances.forEach((instance, index) => {
-          const message = existing.has(instance.id) ? 'instance.already_exists' : failFor(instance.id)
-          if (message) errors.push({ index, id: instance.id, code: 1, message })
-          else existing.add(instance.id)
+        const errors = instances.flatMap((instance, index) => {
+          const message = failFor(instance.params.accountId)
+          return message ? [{ index, id: instance.id, code: 1, message }] : []
         })
         return { created: [], errors }
       },
@@ -72,13 +60,24 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers())
 
+const ledger = () =>
+  harness.current.sqlite
+    .prepare(`SELECT social_account_id AS account, trigger, status, error FROM account_sync ORDER BY social_account_id, started_at`)
+    .all()
+/** A ledger row for an account, `msAgo` before now. */
+function row(id: string, accountId: string, status: string, { trigger = 'cron', msAgo = 0, error = 'NULL' } = {}) {
+  const at = now.getTime() - msAgo
+  sql(`INSERT INTO account_sync (id, social_account_id, trigger, status, error, started_at, finished_at)
+    VALUES ('${id}', '${accountId}', '${trigger}', '${status}', ${error}, ${at}, ${status === 'running' ? 'NULL' : at})`)
+}
+
 const outcomes = (result: { ok: true; accounts: { accountId: string; outcome: string }[] } | { ok: false }) =>
   result.ok ? Object.fromEntries(result.accounts.map((a) => [a.accountId, a.outcome])) : result
 
 describe('syncPosts', () => {
   const dana = { userId: 'u1' }
 
-  it('starts one windowed instance per account that is active and may view posts', async () => {
+  it('starts one instance and one running row per account that is active and may view posts', async () => {
     account('a1')
     account('a2')
     account('revoked', { status: 'revoked' })
@@ -87,34 +86,76 @@ describe('syncPosts', () => {
     const result = await syncPosts(dana, { brandId: 'b1' })
     expect(outcomes(result)).toEqual({ a1: 'started', a2: 'started' })
     expect(calls.flat().map((i) => i.params.accountId)).toEqual(['a1', 'a2'])
-    expect(calls.flat().map((i) => i.id)).toEqual([syncInstanceId('a1', now.getTime()), syncInstanceId('a2', now.getTime())])
+    expect(ledger()).toEqual([
+      { account: 'a1', trigger: 'refresh', status: 'running', error: null },
+      { account: 'a2', trigger: 'refresh', status: 'running', error: null },
+    ])
+    expect(calls.flat().map((i) => i.id)).toEqual(sqlIds())
   })
 
-  it('shares one instance across calls in a window, and starts a new one after it', async () => {
+  it('joins a running sync, whoever started it, and creates no instance', async () => {
     account('a1')
-    const first = await syncPosts(dana, {})
-    const again = await syncPosts(dana, {})
-    expect(outcomes(first)).toEqual({ a1: 'started' })
-    expect(outcomes(again)).toEqual({ a1: 'started' })
-    expect(existing.size).toBe(1)
-    expect(syncInstanceId('a1', 0)).toBe(syncInstanceId('a1', SYNC_COOLDOWN_MS - 1))
-    expect(syncInstanceId('a1', 0)).not.toBe(syncInstanceId('a1', SYNC_COOLDOWN_MS))
+    account('a2')
+    row('s-connect', 'a1', 'running', { trigger: 'connect', msAgo: 60_000 })
+    row('s-cron', 'a2', 'running', { trigger: 'cron', msAgo: 30 * 60_000 })
+    const result = await syncPosts(dana, {})
+    expect(result).toMatchObject({
+      ok: true,
+      accounts: [
+        { accountId: 'a1', outcome: 'started', syncId: 's-connect' },
+        { accountId: 'a2', outcome: 'started', syncId: 's-cron' },
+      ],
+    })
+    expect(calls).toHaveLength(0)
+    expect(ledger()).toHaveLength(2)
   })
 
-  it('reports an account synced within the cooldown as recent and starts nothing', async () => {
-    const at = (msAgo: number) => String(now.getTime() - msAgo)
-    account('fresh', { syncedAt: at(60_000) })
-    account('stale', { syncedAt: at(SYNC_COOLDOWN_MS + 60_000) })
+  it('reports a complete sync within the cooldown as recent, a failed one as failed, and starts again after it', async () => {
+    account('fresh')
+    account('broke')
+    account('stale')
+    row('s-fresh', 'fresh', 'complete', { msAgo: 60_000 })
+    row('s-broke', 'broke', 'failed', { msAgo: 60_000, error: `'auth_invalid'` })
+    row('s-stale', 'stale', 'complete', { msAgo: SYNC_COOLDOWN_MS + 60_000 })
     const result = await syncPosts(dana, {})
-    expect(outcomes(result)).toEqual({ fresh: 'recent', stale: 'started' })
+    expect(outcomes(result)).toEqual({ fresh: 'recent', broke: 'failed', stale: 'started' })
+    expect(result).toMatchObject({ accounts: [{ syncId: 's-broke' }, { syncId: 's-fresh' }, {}] })
     expect(calls.flat().map((i) => i.params.accountId)).toEqual(['stale'])
+  })
+
+  it('fails a running row older than an hour as stale, then starts a new sync', async () => {
+    account('a1')
+    row('s-crashed', 'a1', 'running', { msAgo: 61 * 60_000 })
+    expect(outcomes(await syncPosts(dana, {}))).toEqual({ a1: 'started' })
+    expect(ledger()).toEqual([
+      { account: 'a1', trigger: 'cron', status: 'failed', error: 'stale' },
+      { account: 'a1', trigger: 'refresh', status: 'running', error: null },
+    ])
   })
 
   it('marks an account whose instance errors as failed and still starts the others', async () => {
     account('a1')
     account('a2')
-    failFor = (id) => (id.startsWith('sync-a1-') ? 'internal error' : null)
+    failFor = (accountId) => (accountId === 'a1' ? 'internal error' : null)
     expect(outcomes(await syncPosts(dana, {}))).toEqual({ a1: 'failed', a2: 'started' })
+    expect(ledger()).toMatchObject([
+      { account: 'a1', status: 'failed', error: 'start_failed' },
+      { account: 'a2', status: 'running' },
+    ])
+    // The failed row frees the lock, but the cooldown still holds the account for 5 minutes.
+    expect(outcomes(await syncPosts(dana, {}))).toEqual({ a1: 'failed', a2: 'started' })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('starts one instance when two requests race for the same account', async () => {
+    account('a1')
+    const [x, y] = await Promise.all([syncPosts(dana, {}), syncPosts(dana, {})])
+    expect(outcomes(x)).toEqual({ a1: 'started' })
+    expect(outcomes(y)).toEqual({ a1: 'started' })
+    expect(calls.flat()).toHaveLength(1)
+    expect(ledger()).toHaveLength(1)
+    const ids = [x, y].map((r) => (r.ok ? r.accounts[0]!.syncId : null))
+    expect(ids[0]).toBe(ids[1])
   })
 
   it('narrows to one account, and says not_found for an account the brand cannot sync or someone else owns', async () => {
@@ -136,61 +177,27 @@ describe('syncPosts', () => {
   })
 })
 
-describe('sync status', () => {
+describe('listPostSyncs', () => {
   const dana = { userId: 'u1' }
-  const id = (account: string, msAgo = 0) => syncInstanceId(account, now.getTime() - msAgo)
 
-  it('reports an account whose current instance already failed as failed', async () => {
-    account('a1')
-    existing.add(id('a1'))
-    statuses.set(id('a1'), 'errored')
-    const result = await syncPosts(dana, {})
-    expect(result).toMatchObject({ ok: true, accounts: [{ accountId: 'a1', outcome: 'failed', syncId: id('a1') }] })
-  })
-
-  it('joins a previous-window sync that is still running instead of creating another', async () => {
-    account('a1')
-    account('a2')
-    statuses.set(id('a1', SYNC_COOLDOWN_MS), 'running')
-    statuses.set(id('a2', SYNC_COOLDOWN_MS), 'complete')
-    const result = await syncPosts(dana, {})
-    expect(result).toMatchObject({
-      ok: true,
-      accounts: [
-        { accountId: 'a1', outcome: 'started', syncId: id('a1', SYNC_COOLDOWN_MS) },
-        { accountId: 'a2', outcome: 'started', syncId: id('a2') },
-      ],
-    })
-    expect(calls.flat().map((i) => i.id)).toEqual([id('a2')])
-  })
-
-  it('carries a syncId on every started request, and none on a recent one', async () => {
-    account('fresh', { syncedAt: String(now.getTime() - 60_000) })
-    account('stale')
-    const result = await syncPosts(dana, {})
-    expect(result).toMatchObject({ accounts: [{ accountId: 'fresh', outcome: 'recent', syncId: null }, { accountId: 'stale', outcome: 'started', syncId: id('stale') }] })
-  })
-
-  it('lists the status and lastSyncedAt of the actor\'s own syncs only', async () => {
+  it('reads the ledger for the actor\'s own syncs only, in the order asked', async () => {
     account('a1', { syncedAt: '1000' })
     account('other', { brand: 'b3' })
-    for (const a of ['a1', 'other']) statuses.set(id(a), 'running')
-    statuses.set(id('a1', SYNC_COOLDOWN_MS), 'complete')
-    const syncIds = [id('a1'), id('a1', SYNC_COOLDOWN_MS), id('other'), 'not-a-sync-id', 'sync-a1-x', id('a1', 10 * SYNC_COOLDOWN_MS)]
-    const result = await listPostSyncs(dana, { syncIds })
+    row('s1', 'a1', 'running', { trigger: 'refresh', msAgo: 1000 })
+    row('s0', 'a1', 'failed', { trigger: 'connect', msAgo: 10 * 60_000, error: `'transient'` })
+    row('s-other', 'other', 'running')
+    const result = await listPostSyncs(dana, { syncIds: ['s1', 's-other', 'nope', 's0', 's1'] })
     expect(result.syncs).toEqual([
-      { syncId: id('a1'), accountId: 'a1', status: 'running', lastSyncedAt: new Date(1000) },
-      { syncId: id('a1', SYNC_COOLDOWN_MS), accountId: 'a1', status: 'complete', lastSyncedAt: new Date(1000) },
+      { syncId: 's1', accountId: 'a1', status: 'running', error: null, trigger: 'refresh', startedAt: new Date(now.getTime() - 1000), finishedAt: null, lastSyncedAt: new Date(1000) },
+      { syncId: 's0', accountId: 'a1', status: 'failed', error: 'transient', trigger: 'connect', startedAt: new Date(now.getTime() - 10 * 60_000), finishedAt: new Date(now.getTime() - 10 * 60_000), lastSyncedAt: new Date(1000) },
     ])
   })
 
-  it('maps terminated and unknown to failed and a paused instance to running', async () => {
-    for (const a of ['a1', 'a2', 'a3']) account(a)
-    statuses.set(id('a1'), 'terminated')
-    statuses.set(id('a2'), 'unknown')
-    statuses.set(id('a3'), 'paused')
-    const { syncs } = await listPostSyncs(dana, { syncIds: ['a1', 'a2', 'a3'].map((a) => id(a)) })
-    expect(syncs.map((s) => s.status)).toEqual(['failed', 'failed', 'running'])
+  it('omits a disconnected account\'s syncs, and takes 100 ids', async () => {
+    account('a1', { status: 'disconnected' })
+    row('s1', 'a1', 'complete')
+    const ids = ['s1', ...Array.from({ length: 99 }, (_, n) => `x${n}`)]
+    expect((await listPostSyncs(dana, { syncIds: ids })).syncs).toEqual([])
   })
 })
 
@@ -202,13 +209,30 @@ describe('syncConnectedAccounts', () => {
     expect(result).toHaveLength(150)
     expect(calls.map((c) => c.length)).toEqual([100, 50])
     expect(new Set(calls.flat().map((i) => i.id)).size).toBe(150)
+    expect(new Set(ledger().map((r) => (r as { trigger: string }).trigger))).toEqual(new Set(['cron']))
   })
 
-  it('keeps going when one chunk throws', async () => {
+  it('keeps going when one chunk throws, failing only its rows', async () => {
     for (let n = 0; n < 150; n++) account(`a${String(n).padStart(3, '0')}`)
     throwOnCall = (n) => n === 1
     const result = await syncConnectedAccounts(now)
     expect(result.filter((r) => r.outcome === 'failed')).toHaveLength(100)
     expect(result.filter((r) => r.outcome === 'started')).toHaveLength(50)
+    expect(ledger().filter((r) => (r as { error: string | null }).error === 'start_failed')).toHaveLength(100)
+  })
+
+  it('leaves a recently failed account alone and reports it failed', async () => {
+    account('a1')
+    row('s1', 'a1', 'failed', { msAgo: 60_000, error: `'auth_invalid'` })
+    expect((await syncConnectedAccounts(now)).map((r) => r.outcome)).toEqual(['failed'])
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('requestSyncs', () => {
+  it('takes any account list and records the trigger it was given', async () => {
+    account('a1')
+    await requestSyncs([{ id: 'a1', lastSyncedAt: null }], 'cron', now)
+    expect(ledger()).toMatchObject([{ trigger: 'cron', status: 'running' }])
   })
 })

@@ -1132,7 +1132,6 @@ describe('sync_posts tool', () => {
     const batches: { id: string }[][] = []
     Object.assign(env, {
       ACCOUNT_SYNC: {
-        get: async () => ({ status: async () => ({ status: 'complete' }) }),
         createBatch: async ({ instances }: { instances: { id: string }[] }) => (batches.push(instances), { created: [], errors: [] }),
       },
     })
@@ -1165,9 +1164,13 @@ describe('sync_posts tool', () => {
       if (r.kind !== 'result') throw new Error('unknown tool')
       return r
     }
+    expect(batches[0]!.map((i) => i.id)).toEqual(syncIds)
     const polled = await poll(actor)
     expect(polled.cost).toBe('free')
-    expect(polled.result).toMatchObject({ ok: true, syncs: [{ syncId: syncIds[0], accountId: 't1', status: 'complete' }] })
+    expect(polled.result).toMatchObject({ ok: true, syncs: [{ syncId: syncIds[0], accountId: 't1', status: 'running', trigger: 'refresh', error: null }] })
+    // The Workflow ends the ledger row; the poll reads it back from the ledger.
+    sqlite.exec(`UPDATE account_sync SET status = 'failed', error = 'auth_invalid', finished_at = 1 WHERE id = '${syncIds[0]}'`)
+    expect((await poll(actor)).result).toMatchObject({ syncs: [{ status: 'failed', error: 'auth_invalid' }] })
     expect((await poll(other)).result).toEqual({ ok: true, syncs: [] })
   })
 })

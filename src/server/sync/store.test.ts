@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { savePostPage, saveProfile, syncTarget } = await import('./store')
+const { markSyncFailed, markSynced, savePostPage, saveProfile, syncTarget } = await import('./store')
 
 const account = 'a1' as SocialAccountId
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
@@ -123,5 +123,32 @@ describe('saveProfile', () => {
       { at: first.getTime(), followers: 11 },
       { at: second.getTime(), followers: 15 },
     ])
+  })
+})
+
+describe('the sync ledger row', () => {
+  const ledger = () => rows(`SELECT status, error, posts, finished_at AS at FROM account_sync`)
+  beforeEach(() => {
+    harness.current.sqlite.exec(`
+      INSERT INTO account_sync (id, social_account_id, trigger, status, started_at) VALUES ('s1', 'a1', 'refresh', 'running', 1);
+    `)
+  })
+
+  it('markSynced completes the row with its post count and moves last_synced_at', async () => {
+    await markSynced(account, 's1', 7, second)
+    expect(ledger()).toEqual([{ status: 'complete', error: null, posts: 7, at: second.getTime() }])
+    expect(rows(`SELECT last_synced_at AS at FROM social_account`)).toEqual([{ at: second.getTime() }])
+  })
+
+  it('markSyncFailed records the code, and a finished row keeps its outcome', async () => {
+    await markSyncFailed('s1', 'auth_invalid', second)
+    await markSynced(account, 's1', 7, first)
+    expect(ledger()).toEqual([{ status: 'failed', error: 'auth_invalid', posts: null, at: second.getTime() }])
+  })
+
+  it('matches nothing for an instance older than the ledger', async () => {
+    await markSynced(account, 'old-instance', 3, second)
+    await markSyncFailed('old-instance', 'unknown')
+    expect(ledger()).toEqual([{ status: 'running', error: null, posts: null, at: null }])
   })
 })
