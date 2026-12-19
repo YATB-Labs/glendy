@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { scratchStyleRequest } from '#/lib/carousel'
 import { Aspect } from '#/lib/carousel-doc'
+import { hostedAiEnabled } from '#/server/billing/flags'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -31,9 +32,10 @@ export async function createStyledScratchCarousel(
   input: z.input<typeof createStyledScratchCarouselInput>,
 ): Promise<
   | { ok: true; conversionId: string; carousel: CarouselView; askId: string }
-  | { ok: false; error: 'not_found' | 'style_empty' | 'insufficient_funds' | 'upload_not_found' }
+  | { ok: false; error: 'not_found' | 'style_empty' | 'insufficient_funds' | 'upload_not_found' | 'hosted_ai_disabled' }
 > {
   const { brandId, styleId, topic, title: rawTitle, aspect, requestId, uploadIds } = createStyledScratchCarouselInput.parse(input)
+  if (!hostedAiEnabled()) return { ok: false, error: 'hosted_ai_disabled' }
   const owned = await ownedBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
 
@@ -62,7 +64,10 @@ export async function createStyledScratchCarousel(
     requestKey: id,
     text: scratchStyleRequest(style.title, cleanTopic),
   })
-  if (!asked.ok) return { ok: false, error: asked.error === 'insufficient_funds' ? 'insufficient_funds' : 'not_found' }
+  if (!asked.ok) {
+    if (asked.error === 'insufficient_funds' || asked.error === 'hosted_ai_disabled') return { ok: false, error: asked.error }
+    return { ok: false, error: 'not_found' }
+  }
 
   return { ok: true, conversionId: created.conversionId, carousel: created.carousel, askId: asked.askId }
 }

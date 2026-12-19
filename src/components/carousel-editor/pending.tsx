@@ -4,7 +4,7 @@
 // and the layers of the slide Glendy is on.
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { useNavSlot } from '#/components/app-nav'
+import { useGlendyAgentEnabled, useNavSlot } from '#/components/app-nav'
 import { CarouselFailedCard, ConversionFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal, type CarouselProgress, type ConversationMessageView, type ConversionError, type ConversionStatus } from '#/lib/carousel'
@@ -91,6 +91,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
   const videoFailed = conversion.status === 'failed'
   const failed = videoFailed || carousel.status === 'failed'
   const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
+  const glendyAgent = useGlendyAgentEnabled()
   const { navShown } = useNavSlot()
   const asked = useQuestions(carousel.id, live.questions, () => {})
   const waiting = asked.open ? undefined : live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
@@ -104,7 +105,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
     </div>
   )
   return (
-    <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed ? null : panel}>
+    <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed || !glendyAgent ? undefined : panel}>
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>
         {!failed && (
           <>

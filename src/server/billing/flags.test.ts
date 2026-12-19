@@ -13,7 +13,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled, glendyAgentEnabled, hostedMcpAiEnabled } = await import('./flags')
+const { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled, glendyAgentEnabled, hostedAiEnabled, hostedMcpAiEnabled } = await import('./flags')
 const { chargeAiCall } = await import('./ai-charges')
 const { getByomSubscription, hasActiveByomSubscription, startByomCheckout } = await import('./subscription')
 const { ensureWelcomeCredit, getWalletOverview, hasWalletFunds, startWalletTopup, walletBalanceForNav } = await import('./wallet')
@@ -163,21 +163,36 @@ describe('billing feature flags', () => {
     testEnv.AI_WALLET_ENABLED = 'false'
     testEnv.GLENDY_AGENT_ENABLED = 'false'
     expect(glendyAgentEnabled()).toBe(false)
+    expect(hostedAiEnabled()).toBe(false)
     expect(hostedMcpAiEnabled()).toBe(false)
 
     testEnv.AI_WALLET_ENABLED = 'true'
     testEnv.GLENDY_AGENT_ENABLED = 'false'
     expect(glendyAgentEnabled()).toBe(false)
+    expect(hostedAiEnabled()).toBe(false)
     expect(hostedMcpAiEnabled()).toBe(false)
 
     testEnv.AI_WALLET_ENABLED = 'false'
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     expect(glendyAgentEnabled()).toBe(true)
+    expect(hostedAiEnabled()).toBe(false)
     expect(hostedMcpAiEnabled()).toBe(false)
 
     testEnv.AI_WALLET_ENABLED = 'true'
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     expect(glendyAgentEnabled()).toBe(true)
+    expect(hostedAiEnabled()).toBe(true)
     expect(hostedMcpAiEnabled()).toBe(true)
+
+    // Self-hosted (BILLING_ENABLED=false): board chat follows GLENDY_AGENT_ENABLED while MCP hosted AI stays gated on both.
+    testEnv.BILLING_ENABLED = 'false'
+    testEnv.AI_WALLET_ENABLED = 'false'
+    testEnv.GLENDY_AGENT_ENABLED = 'false'
+    expect(hostedAiEnabled()).toBe(false)
+    expect(hostedMcpAiEnabled()).toBe(false)
+
+    testEnv.GLENDY_AGENT_ENABLED = 'true'
+    expect(hostedAiEnabled()).toBe(true)
+    expect(hostedMcpAiEnabled()).toBe(false)
   })
 })

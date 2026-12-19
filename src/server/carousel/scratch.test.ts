@@ -38,14 +38,12 @@ function seedUsers() {
 beforeEach(() => {
   harness.current = migratedDrizzle()
   startedAsks.length = 0
-  env.BILLING_ENABLED = 'false'
-  env.AI_WALLET_ENABLED = 'false'
+  Object.assign(env, { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'true' })
   seedUsers()
 })
 
 afterEach(() => {
-  env.BILLING_ENABLED = 'false'
-  env.AI_WALLET_ENABLED = 'false'
+  Object.assign(env, { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' })
 })
 
 describe('createStyledScratchCarousel', () => {
@@ -153,5 +151,29 @@ describe('createStyledScratchCarousel', () => {
     expect(second.askId).toBe(first.askId)
     expect(rows(`select id from carousel`)).toHaveLength(1)
     expect(rows(`select id from carousel_ask`)).toHaveLength(1)
+  })
+
+  it('blocks styled scratch drafting when hosted AI is disabled without creating a carousel, while blank start still works', async () => {
+    const [starterId] = await addStarterStyles('b1', dana.userId, ['clean-breakdown'])
+    for (const flags of [
+      { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'true' },
+    ]) {
+      Object.assign(env, flags)
+      expect(await createStyledScratchCarousel(dana, { brandId: 'b1', styleId: starterId })).toEqual({
+        ok: false,
+        error: 'hosted_ai_disabled',
+      })
+    }
+    Object.assign(env, { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' })
+    expect(rows(`select id from carousel`)).toHaveLength(0)
+    expect(rows(`select id from carousel_ask`)).toHaveLength(0)
+    expect(startedAsks).toHaveLength(0)
+
+    const blank = await createScratchCarousel(dana, { brandId: 'b1' })
+    expect(blank.ok).toBe(true)
+    expect(rows(`select id from carousel`)).toHaveLength(1)
   })
 })
