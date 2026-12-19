@@ -1,0 +1,22 @@
+
+> verify:mcp-analytics
+> node scripts/verify-mcp-analytics.ts
+
+local state: .wrangler/verify/run-1797696601157
+proof dir:   /private/tmp/claude-501/-Users-yatb--t3-worktrees-glendy-t3-posthog-mcp-analytic-8b1e172587b2d462/922ab85f-1ab8-4cd0-a6fe-39ef1245c78c/scratchpad/proof
+✓ the Worker sent 7 capture requests to the local receiver only
+✓ tools/list adds a required context argument to every tool
+✓ $mcp_initialize has the client name, version and protocol version
+✓ every event is the Glendy user id, with no person properties
+✓ every event shares the session ses_164d6a89050621fe696d60425704f0f2 (SHA-256 of the Mcp-Session-Id)
+✓ $mcp_tools_list lists the tool names
+✓ one $mcp_tool_call per known tool call, batch items included, the unknown tool left out
+✓ the unknown tool is $mcp_unknown_tool
+✓ the call has its intent and model, and context is out of $mcp_parameters
+✓ failed calls are errors with a type, each with an $exception
+✓ no upload signature, OAuth token or session header reached PostHog
+✓ verification query: {"calls":5,"missing_tool_name":0,"missing_server_name":0,"missing_session_id":0,"bad_is_error":0,"bad_duration":0,"with_intent":2}
+✓ with PostHog unset, nothing reaches the receiver
+✓ with PostHog unset, tools/list has no context argument
+✓ tool results are byte-identical with analytics on and off
+PASS: verify-mcp-analytics (15 checks)

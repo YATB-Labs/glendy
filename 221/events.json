@@ -1,0 +1,459 @@
+[
+  {
+    "event": "$mcp_initialize",
+    "uuid": "01a28f11-5d06-71a4-bebc-1318695ac897",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.541Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$mcp_tools_list",
+    "uuid": "01a28f11-5d17-768a-a0b3-1dd7c8124a44",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.559Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_listed_tool_names": [
+        "list_brands",
+        "create_carousel",
+        "delete_carousel",
+        "list_styles",
+        "create_style",
+        "create_starter_styles",
+        "update_style",
+        "delete_style",
+        "list_convertible_posts",
+        "list_conversions",
+        "get_conversion",
+        "convert_post",
+        "generate_carousel",
+        "retry_carousel",
+        "export_carousel",
+        "get_export",
+        "request_media_upload",
+        "finalize_media_upload",
+        "get_carousel",
+        "list_carousels",
+        "get_brand_kit",
+        "update_brand_kit",
+        "get_style",
+        "get_transcript",
+        "list_uploads",
+        "get_photo",
+        "update_upload",
+        "delete_uploads",
+        "get_frame",
+        "create_frame",
+        "update_frame",
+        "update_carousel",
+        "import_frames",
+        "duplicate_carousel",
+        "undo_carousel",
+        "redo_carousel",
+        "remove_captions",
+        "get_photo_edit",
+        "list_carousel_photos",
+        "cut_frame",
+        "list_carousel_revisions",
+        "upload_media",
+        "draft_caption",
+        "list_post_targets",
+        "schedule_post",
+        "list_posts",
+        "reschedule_post",
+        "cancel_scheduled_post"
+      ],
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$mcp_tool_call",
+    "uuid": "01a28f11-5d22-7942-9d1e-72a89e6b1615",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.568Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_resource_name": "list_brands",
+      "$mcp_tool_name": "list_brands",
+      "$mcp_duration_ms": 1,
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_intent": "finding the brand for a new carousel",
+      "$mcp_intent_source": "context_parameter",
+      "$mcp_llm_model": "claude-opus-5-5",
+      "$mcp_llm_model_source": "client_metadata",
+      "$mcp_is_error": false,
+      "$mcp_parameters": {},
+      "$mcp_response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"ok\":true,\"brands\":[{\"id\":\"mca_b1\",\"name\":\"Ada Studio\",\"colors\":[],\"fonts\":[],\"createdAt\":\"2026-12-19T16:10:01.000Z\",\"updatedAt\":\"2026-12-19T16:10:01.000Z\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "ok": true,
+          "brands": [
+            {
+              "id": "mca_b1",
+              "name": "Ada Studio",
+              "colors": [],
+              "fonts": [],
+              "createdAt": "2026-12-19T16:10:01.000Z",
+              "updatedAt": "2026-12-19T16:10:01.000Z"
+            }
+          ]
+        },
+        "isError": false
+      },
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$mcp_tool_call",
+    "uuid": "01a28f11-5d2b-7912-a6d9-7f0e8be33f14",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.578Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_resource_name": "list_styles",
+      "$mcp_tool_name": "list_styles",
+      "$mcp_duration_ms": 1,
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_intent": "checking the styles",
+      "$mcp_intent_source": "context_parameter",
+      "$mcp_is_error": true,
+      "$mcp_error_type": "validation",
+      "$mcp_error_message": "invalid_input",
+      "$mcp_parameters": {
+        "brandId": 42
+      },
+      "$mcp_response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"ok\":false,\"error\":\"invalid_input\",\"issues\":[\"brandId: Invalid input: expected string, received number\"]}"
+          }
+        ],
+        "structuredContent": {
+          "ok": false,
+          "error": "invalid_input",
+          "issues": [
+            "brandId: Invalid input: expected string, received number"
+          ]
+        },
+        "isError": true
+      },
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$exception",
+    "uuid": "01a28f11-5d2b-7912-a6d9-7f10da546ce6",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.578Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$exception_list": [
+        {
+          "type": "Error",
+          "value": "invalid_input",
+          "mechanism": {
+            "type": "generic",
+            "handled": true,
+            "synthetic": true,
+            "exception_id": 0
+          }
+        }
+      ],
+      "$exception_level": "error",
+      "$mcp_resource_name": "list_styles",
+      "$mcp_tool_name": "list_styles",
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$mcp_unknown_tool",
+    "uuid": "01a28f11-5d37-7173-8333-55d3483b0051",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.591Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_resource_name": "drop_tables",
+      "$mcp_tool_name": "drop_tables",
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$mcp_tool_call",
+    "uuid": "01a28f11-5d40-7b43-829b-68158eb84007",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.599Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_resource_name": "list_brands",
+      "$mcp_tool_name": "list_brands",
+      "$mcp_duration_ms": 0,
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_is_error": false,
+      "$mcp_parameters": {},
+      "$mcp_response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"ok\":true,\"brands\":[{\"id\":\"mca_b1\",\"name\":\"Ada Studio\",\"colors\":[],\"fonts\":[],\"createdAt\":\"2026-12-19T16:10:01.000Z\",\"updatedAt\":\"2026-12-19T16:10:01.000Z\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "ok": true,
+          "brands": [
+            {
+              "id": "mca_b1",
+              "name": "Ada Studio",
+              "colors": [],
+              "fonts": [],
+              "createdAt": "2026-12-19T16:10:01.000Z",
+              "updatedAt": "2026-12-19T16:10:01.000Z"
+            }
+          ]
+        },
+        "isError": false
+      },
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$mcp_tool_call",
+    "uuid": "01a28f11-5d40-7b43-829b-6817820d0a96",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.599Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_resource_name": "get_style",
+      "$mcp_tool_name": "get_style",
+      "$mcp_duration_ms": 0,
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_is_error": true,
+      "$mcp_error_type": "not_found",
+      "$mcp_error_message": "not_found",
+      "$mcp_parameters": {
+        "styleId": "missing"
+      },
+      "$mcp_response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"ok\":false,\"error\":\"not_found\"}"
+          }
+        ],
+        "structuredContent": {
+          "ok": false,
+          "error": "not_found"
+        },
+        "isError": true
+      },
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$exception",
+    "uuid": "01a28f11-5d40-7b43-829b-6819a001710f",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.599Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$exception_list": [
+        {
+          "type": "Error",
+          "value": "not_found",
+          "mechanism": {
+            "type": "generic",
+            "handled": true,
+            "synthetic": true,
+            "exception_id": 0
+          }
+        }
+      ],
+      "$exception_level": "error",
+      "$mcp_resource_name": "get_style",
+      "$mcp_tool_name": "get_style",
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  },
+  {
+    "event": "$mcp_tool_call",
+    "uuid": "01a28f11-5d4a-7c60-9c1d-72902a2333c0",
+    "distinct_id": "mca_u1",
+    "timestamp": "2026-12-19T16:10:09.606Z",
+    "session_id": "ses_164d6a89050621fe696d60425704f0f2",
+    "options": {},
+    "properties": {
+      "$mcp_interface": "mcp",
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_resource_name": "request_media_upload",
+      "$mcp_tool_name": "request_media_upload",
+      "$mcp_duration_ms": 3,
+      "$mcp_client_user_agent": "verify-mcp-analytics/1.0",
+      "$mcp_protocol_version": "2025-11-25",
+      "$mcp_is_error": false,
+      "$mcp_parameters": {
+        "files": [
+          {
+            "fileName": "a.png",
+            "contentType": "image/png",
+            "size": 10
+          }
+        ]
+      },
+      "$mcp_response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"ok\":true,\"brandId\":\"mca_b1\",\"uploads\":[{\"fileName\":\"a.png\",\"uploadToken\":\"as_93737f1951a6\",\"uploadUrl\":\"http://localhost:3145/api/media-uploads/as_93737f1951a6?expires=1797697509&sig=%5Bredacted%5D\",\"method\":\"PUT\",\"headers\":{\"content-type\":\"image/png\",\"content-length\":\"10\"},\"expiresAt\":\"2026-12-19T16:25:09.000Z\"}],\"curlExample\":\"curl -sS -f -X PUT -H 'content-type: image/png' -H 'content-length: 10' --upload-file 'a.png' 'http://localhost:3145/api/media-uploads/as_93737f1951a6?expires=1797697509&sig=%5Bredacted%5D\"}"
+          }
+        ],
+        "structuredContent": {
+          "ok": true,
+          "brandId": "mca_b1",
+          "uploads": [
+            {
+              "fileName": "a.png",
+              "uploadToken": "as_93737f1951a6",
+              "uploadUrl": "http://localhost:3145/api/media-uploads/as_93737f1951a6?expires=1797697509&sig=%5Bredacted%5D",
+              "method": "PUT",
+              "headers": {
+                "content-type": "image/png",
+                "content-length": "10"
+              },
+              "expiresAt": "2026-12-19T16:25:09.000Z"
+            }
+          ],
+          "curlExample": "curl -sS -f -X PUT -H 'content-type: image/png' -H 'content-length: 10' --upload-file 'a.png' 'http://localhost:3145/api/media-uploads/as_93737f1951a6?expires=1797697509&sig=%5Bredacted%5D"
+        },
+        "isError": false
+      },
+      "$mcp_server_name": "glendy",
+      "$mcp_server_version": "0.1.0",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$is_server": true,
+      "$geoip_disable": true,
+      "$lib": "posthog-node-mcp",
+      "$lib_version": "1.16.2",
+      "$session_id": "ses_164d6a89050621fe696d60425704f0f2"
+    }
+  }
+]

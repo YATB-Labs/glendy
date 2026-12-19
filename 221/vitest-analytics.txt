@@ -1,0 +1,8 @@
+ ✓ src/server/mcp/analytics.test.ts > MCP analytics > captures initialize, tools/list and tool calls for the user, in one hashed session 78ms
+ ✓ src/server/mcp/analytics.test.ts > MCP analytics > strips context from the arguments and records failed results as errors with a type 41ms
+ ✓ src/server/mcp/analytics.test.ts > MCP analytics > records an unknown tool without counting it as a tool call 37ms
+ ✓ src/server/mcp/analytics.test.ts > MCP analytics > captures each call in a batch 40ms
+ ✓ src/server/mcp/analytics.test.ts > MCP analytics > keeps the upload signature, OAuth token and session header out of PostHog 41ms
+ ✓ src/server/mcp/analytics.test.ts > MCP analytics > answers the same when analytics fails, and sends nothing when PostHog is not configured 42ms
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
