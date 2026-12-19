@@ -734,8 +734,24 @@ async function main() {
         expectEqual('before a refresh, /posts lacks the TikTok video posted since the last sync', await newestCaption(), 'Video 1 #fake')
         const studioBefore = syncedAt('dana.studio')
 
-        const kimFilter = page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: '@dana.kim' })
         await hydrated(page, 'button[aria-pressed]')
+        // First, before anything gives @dana.cooks a sync in this 5-minute window: a sync that fails (its sealed token
+        // can't be opened) says so at once, not after the 90 s poll.
+        const cooksToken = `connection_id in (select id from social_connection where social_account_id = ${accountOf('dana.cooks')})`
+        const sealed = d1Rows(`select access_token as token from connection_token where ${cooksToken}`)[0]?.token as string
+        d1Rows(`update connection_token set access_token = 'not-a-sealed-token' where ${cooksToken}`)
+        d1Rows(`update social_account set last_synced_at = ${hourAgo} where id = ${accountOf('dana.cooks')}`)
+        await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: '@dana.cooks' }).click()
+        await page.locator('button[aria-pressed="true"]', { hasText: '@dana.cooks' }).waitFor()
+        const startedAt = Date.now()
+        await page.getByRole('button', { name: 'Refresh posts' }).click()
+        await page.getByRole('status').filter({ hasText: "Couldn't refresh. Try again in a minute." }).waitFor({ timeout: 30_000 })
+        expectEqual('a sync that fails shows Couldn’t refresh well before the 90 s poll ends', Date.now() - startedAt < 30_000, true)
+        await shots(page, 'posts-refresh-failed')
+        d1Rows(`update connection_token set access_token = '${sealed}' where ${cooksToken}`)
+        await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: /^All/ }).click()
+
+        const kimFilter = page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: '@dana.kim' })
         await kimFilter.click()
         await page.locator('button[aria-pressed="true"]', { hasText: '@dana.kim' }).waitFor()
         await page.getByRole('button', { name: 'Refresh posts' }).click()
@@ -757,12 +773,13 @@ async function main() {
         await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: /^All/ }).click()
 
         // The 3x/day cron re-syncs every account the brand can view that wasn't synced in the last 5 minutes: @dana.kim was.
-        const stale = ['dana.cooks', 'dana.studio', 'dana.makes', "Dana's Bakery"]
+        // (@dana.cooks' failed sync holds this window, so it is left out.)
+        const stale = ['dana.studio', 'dana.makes', "Dana's Bakery"]
         for (const name of stale) d1Rows(`update social_account set last_synced_at = ${hourAgo} where id = ${accountOf(name)}`)
         const cron = await fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('0 13,18,23 * * *')}`).then((r) => r.status)
         await until('the cron to re-sync every stale account', () => (stale.every((name) => syncedAt(name) > hourAgo) ? true : null), 90_000)
         expectEqual(
-          'the 3x/day cron re-syncs every stale TikTok, Instagram and Facebook account and skips one synced minutes ago',
+          'the 3x/day cron re-syncs every stale Instagram and Facebook account and skips a TikTok one synced minutes ago',
           JSON.stringify([cron, syncedAt('dana.kim')]),
           JSON.stringify([200, kimSynced]),
         )

@@ -178,8 +178,17 @@ try {
   const outcomes = (r: typeof synced) => JSON.stringify(Object.fromEntries((r.structuredContent.accounts as { accountId: string; outcome: string }[]).map((a) => [a.accountId, a.outcome])))
   expect(!synced.isError && outcomes(synced) === JSON.stringify({ sch_tt1: 'started', sch_tt2: 'recent' }), 'sync_posts: starts the stale account, and one synced just now is recent')
   const resynced = await call(tok1, 'sync_posts', { brandId: 'sch_b3', accountId: 'sch_tt1' })
-  expect(outcomes(resynced) === JSON.stringify({ sch_tt1: 'started' }), "sync_posts again in the same 5 minutes joins that window's sync")
+  // The token-less sync fails at once, so the second call may already see it failed; either way it is the same instance.
+  const [first, second] = [synced, resynced].map((r) => r.structuredContent.accounts.find((a: { accountId: string }) => a.accountId === 'sch_tt1'))
+  expect(second.syncId === first.syncId && ['started', 'failed'].includes(second.outcome), "sync_posts again in the same 5 minutes joins that window's sync")
   expect((await call(tok2, 'sync_posts', { brandId: 'sch_b3' })).structuredContent.error === 'not_found', "another user's sync_posts: not_found")
+  // The seeded account has no token, so its sync fails, and list_post_syncs says so instead of running forever.
+  const syncId = first.syncId as string
+  const settled = async () => (await call(tok1, 'list_post_syncs', { syncIds: [syncId] })).structuredContent.syncs[0]?.status as string | undefined
+  let status = await settled()
+  for (let tries = 0; status === 'running' && tries < 30; tries++) status = (await new Promise((r) => setTimeout(r, 1000)), await settled())
+  expect(status === 'failed', 'list_post_syncs: the sync of an account without a token ends failed')
+  expect((await call(tok2, 'list_post_syncs', { syncIds: [syncId] })).structuredContent.syncs.length === 0, "list_post_syncs leaves out another user's sync")
   console.log(`PASS: ${checks} checks`)
   if (KEEP) {
     console.log(`kept: ${BASE} (user dana-schedule@example.com, sign in by email code; see ${logFile}); Ctrl-C to stop`)
