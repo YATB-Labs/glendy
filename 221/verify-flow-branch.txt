@@ -1,0 +1,5 @@
+FAIL after 73 passing checks:
+  with no posts yet, the month is empty and today holds the mascot and New post
+    expected: 1
+    actual:   15
+

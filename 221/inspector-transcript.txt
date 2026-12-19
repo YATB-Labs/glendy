@@ -1,0 +1,4545 @@
+$ mcp-inspector-cli http://localhost:3146/api/mcp --transport http --header Authorization: Bearer <token> --method tools/list
+{
+  "tools": [
+    {
+      "name": "list_brands",
+      "description": "Lists the user's brands (id and name). Use a brandId in list_carousels, create_carousel, or list_styles, or omit it to default to the first brand.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_carousel",
+      "description": "Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead. With styleId (and optionally topic), Glendy also starts designing it in that style, which uses AI credits and returns an askId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "description": "Brand id. Omit to use the account's first brand.",
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "description": "Carousel title. Defaults to \"Untitled carousel\".",
+            "type": "string",
+            "maxLength": 120
+          },
+          "aspect": {
+            "default": "4:5",
+            "description": "Aspect ratio: \"4:5\", \"1:1\", or \"9:16\".",
+            "type": "string",
+            "enum": [
+              "4:5",
+              "1:1",
+              "9:16"
+            ]
+          },
+          "requestId": {
+            "description": "Optional UUID idempotency key so retries return the same carousel.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "styleId": {
+            "description": "A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel.",
+            "type": "string",
+            "minLength": 1
+          },
+          "topic": {
+            "description": "What the carousel is about. Used with styleId.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "uploadIds": {
+            "description": "Uploads (ids from list_uploads) to start from: one slide per upload in this order, each filled with its photo.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "delete_carousel",
+      "description": "Permanently deletes a carousel and its revisions/exports. Idempotent.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_styles",
+      "description": "Lists the brand's carousel styles (id, title, instructions preview).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_style",
+      "description": "Creates an empty carousel style in a brand with an optional title and instructions, and returns it. Fill it with update_style. Sending the same batchId again returns the same style.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "description": "Brand id. Omit to use the account's first brand.",
+            "type": "string",
+            "minLength": 1
+          },
+          "batchId": {
+            "description": "Your id for this change. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "description": "How carousels in this style look and read.",
+            "type": "string"
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_starter_styles",
+      "description": "Adds Glendy's starter styles to a brand: the slugs list_styles gives under starters, or omit slugs for every one the brand is missing. A starter the brand already has is skipped.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "description": "Brand id. Omit to use the account's first brand.",
+            "type": "string",
+            "minLength": 1
+          },
+          "slugs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "split-dialogue",
+                "editorial-guide",
+                "editorial-spotlight",
+                "scrapbook-editorial",
+                "clean-breakdown"
+              ]
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_style",
+      "description": "Edits a carousel style in one call, as the style screen does: its title and instructions, its reference images (add from uploads, delete, reorder), its inspiration carousels (add by post link, unlink, retry a failed download) and the carousels made in Glendy it holds (save a carousel or some of its slides into it, take one out). Removals run first, then adds, then imageOrder. Removing an image deletes it from the style for good; unlinking a carousel keeps the carousel. Returns the style as get_style gives it, without images, and failed: each step that did not apply, with its field, id and error. Every step is safe to repeat.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "styleId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The style, by id (from list_styles)."
+          },
+          "title": {
+            "description": "A new title. Omit to keep it.",
+            "type": "string"
+          },
+          "instructions": {
+            "description": "New instructions, replacing the old. Omit to keep them.",
+            "type": "string"
+          },
+          "addUploadIds": {
+            "default": [],
+            "description": "Uploads to add as reference images, at the end (ids \"as_…\" from list_uploads or finalize_media_upload; JPEG, PNG or WebP). An upload the style already has is not added twice.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "removeImageIds": {
+            "default": [],
+            "description": "Reference images to delete from the style, by id (get_style().style.images[].id). The image's file is deleted with it; the upload it came from stays.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "imageOrder": {
+            "description": "Every image id of the style, after this call's adds and removes, in the new order, cover first.",
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "addInspirationUrls": {
+            "default": [],
+            "description": "Links to public TikTok or Instagram carousel posts to learn from. Glendy downloads each in the background; get_style shows its state.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "removeInspirationPostIds": {
+            "default": [],
+            "description": "Inspiration carousels to unlink, by postId (get_style().style.inspirationCarousels[].postId).",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "retryInspirationPostIds": {
+            "default": [],
+            "description": "Inspiration carousels whose download failed, by postId, to download again.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "addCarousels": {
+            "default": [],
+            "description": "Carousels made in Glendy to save into the style, or to save other slides of. Glendy exports each that has no export yet.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "carouselId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A draft carousel of the same brand."
+                },
+                "slides": {
+                  "description": "Slide numbers as get_carousel shows them. Omit for every slide.",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              "required": [
+                "carouselId"
+              ]
+            }
+          },
+          "removeCarouselIds": {
+            "default": [],
+            "description": "Carousels made in Glendy to take out of the style. The carousel itself stays.",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "styleId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "delete_style",
+      "description": "Permanently deletes a carousel style with its reference images and its links to inspiration and Glendy-made carousels. The carousels and uploads themselves stay. This cannot be undone. Deleting a style that is already gone returns ok.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "styleId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The style, by id (from list_styles)."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "styleId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_convertible_posts",
+      "description": "Lists the brand's synced social posts that can be converted into carousels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accountId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "before": {
+            "type": "string",
+            "pattern": "^\\d+:.+$"
+          },
+          "limit": {
+            "default": 24,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 48
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_conversions",
+      "description": "Lists the brand's video conversions newest first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "before": {
+            "type": "string",
+            "pattern": "^\\d+:.+$"
+          },
+          "limit": {
+            "default": 30,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_conversion",
+      "description": "Reads a video conversion: its processing status, its source post's assets, its storyboard sheets, and videoId (for get_transcript).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "conversionId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "convert_post",
+      "description": "Starts converting a synced post or pasted TikTok/Instagram video URL into a carousel (runs server-side transcription and AI drafting). Poll get_conversion and get_carousel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "postId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "blankBoardId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "postId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "generate_carousel",
+      "description": "Starts AI carousel draft generation from an already-ready video conversion. Poll get_carousel until status leaves \"generating\".",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Prepared video conversion id."
+          },
+          "aspect": {
+            "description": "Aspect ratio: \"4:5\", \"1:1\", or \"9:16\".",
+            "type": "string",
+            "enum": [
+              "4:5",
+              "1:1",
+              "9:16"
+            ]
+          },
+          "requestId": {
+            "description": "Optional UUID idempotency key.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "message": {
+            "description": "Optional prompt/direction for the draft.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "conversionId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "retry_carousel",
+      "description": "Retries a failed AI carousel draft generation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Failed carousel id to retry generating."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "export_carousel",
+      "description": "Starts rendering finalized carousel slides to 1080px JPEGs and a zip archive. Poll get_export until status leaves \"rendering\". Download URLs accept the same Bearer token.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_export",
+      "description": "Reads an export job status and, once ready, its absolute JPEG image URLs and zip URL (downloadable with your Bearer token).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "exportId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "exportId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "request_media_upload",
+      "description": "Starts uploading JPEG, PNG, WebP, GIF, or AVIF files from your local disk into the brand's Uploads library (max 10 MiB each, 20 per call). Returns one signed PUT URL per file: PUT the file right away, since the URLs expire in 15 minutes, and send the returned headers exactly as given, because each URL takes only its file's declared type and exact size. curlExample is the real command for the first file. The file goes straight to storage and never passes through the MCP. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "description": "Brand id. Omit to use the account's first brand.",
+            "type": "string",
+            "minLength": 1
+          },
+          "files": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fileName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The local path of the file, or its name. curlExample uses it as the path to upload."
+                },
+                "contentType": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                    "image/gif",
+                    "image/avif"
+                  ],
+                  "description": "The file's image type."
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10485760,
+                  "description": "The file's exact size in bytes (max 10 MiB)."
+                },
+                "name": {
+                  "description": "Optional display name for the upload. Omit to let Glendy name it automatically.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "fileName",
+                "contentType",
+                "size"
+              ]
+            }
+          },
+          "carouselId": {
+            "description": "A carousel; upload into its brand. Give this or brandId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "files",
+          "context"
+        ]
+      },
+      "annotations": {
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "finalize_media_upload",
+      "description": "Adds files you PUT with request_media_upload's URLs to the brand's Uploads library. Glendy checks each file's real bytes and gives each token its own result: an uploadId, usable at once as a photoId in create_frame and update_frame, or an error (not_uploaded, expired, size_mismatch, invalid_image, not_found). Glendy names and indexes each upload for list_uploads in the background. Finalizing a token again returns the same uploadId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uploadTokens": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "The uploadTokens request_media_upload returned, for files you have PUT."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "uploadTokens",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_carousel",
+      "description": "Reads the carousel: its status (\"generating\", \"draft\" or \"failed\"; poll while generating), its source videoId (for get_transcript), its videoStatus (\"ready\" once the video is downloaded and transcribed; until then wait a few seconds and read again; \"failed\" comes with videoErrorCode), its editor url (give it to the creator when you are done), and once it is a draft its slides, board frames and loose elements with their layers, back to front, each box in px. An html layer gives its full markup (photos in it are <img src=\"photo:ph_…\">). A photo layer says its video moment and the words said then.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_carousels",
+      "description": "Lists a brand's carousels newest first (or one conversion's), with each one's id, status, title, revision and slideCount. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. With a query, only titles holding it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "brandId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "query": {
+            "description": "Words the title holds, case ignored. Omit for every carousel.",
+            "type": "string",
+            "maxLength": 120
+          },
+          "before": {
+            "type": "string",
+            "pattern": "^\\d+:.+$"
+          },
+          "limit": {
+            "default": 30,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "carouselId": {
+            "description": "A carousel; list its brand's carousels. Give this or brandId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_brand_kit",
+      "description": "Reads a brand's kit: its colors (#rrggbb) and fonts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "description": "A carousel; its brand. Give this or brandId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "brandId": {
+            "description": "A brand, by id. Give this or carouselId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_brand_kit",
+      "description": "Replaces a brand's kit colors and/or fonts with the lists you give, and returns the saved kit. A list you omit is left as it is. To add or remove one color, call get_brand_kit and send the full list.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "description": "A carousel; its brand. Give this or brandId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "brandId": {
+            "description": "A brand, by id. Give this or carouselId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "colors": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^#[0-9a-f]{6}$"
+            }
+          },
+          "fonts": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "TikTok Sans",
+                "Inter",
+                "Archivo",
+                "Archivo Black",
+                "Anton",
+                "Bebas Neue",
+                "Oswald",
+                "Montserrat",
+                "Poppins",
+                "Space Grotesk",
+                "DM Sans",
+                "Instrument Serif",
+                "Newsreader",
+                "Playfair Display",
+                "DM Serif Display",
+                "Caveat"
+              ]
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_style",
+      "description": "Reads one carousel style: its title, its instructions, and every reference image (its uploaded images and each slide of its inspiration and Glendy-made carousels) as resized JPEGs, in order. Each entry of references says which image it is and whether it is shown.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "styleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "description": "The most items to return. Omit for all of them: a response that would get too big stops early, with nextCursor set.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "cursor": {
+            "description": "The nextCursor of the page before, to continue after it. Omit for the first page.",
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "styleId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_transcript",
+      "description": "Reads a video's transcript: its language, whether it has speech, and each line with the ms it starts and ends at, for finding the frame to show. videoId comes from get_carousel or get_conversion.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "videoId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The video, by id."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "videoId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_uploads",
+      "description": "Lists photos in the creator's Uploads, or with a query the ones that show it, best match first (at most 50). Each result has its size and carouselCount, the number of carousels that use it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "description": "A carousel; its brand. Give this or brandId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "brandId": {
+            "description": "A brand, by id. Give this or carouselId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "query": {
+            "description": "Words for what the photo shows. Omit to list every upload.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sort": {
+            "default": "newest",
+            "description": "Order of a listing: newest or oldest first. A query is always best match first.",
+            "type": "string",
+            "enum": [
+              "newest",
+              "oldest"
+            ]
+          },
+          "used": {
+            "default": "any",
+            "description": "used: only uploads in a carousel. unused: only uploads in none.",
+            "type": "string",
+            "enum": [
+              "any",
+              "used",
+              "unused"
+            ]
+          },
+          "limit": {
+            "description": "The most items to return. Omit for all of them: a response that would get too big stops early, with nextCursor set.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "cursor": {
+            "description": "The nextCursor of the page before, to continue after it. Omit for the first page.",
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_photo",
+      "description": "Reads one photo whole, by id, and returns the resized image with its details. An upload (\"as_…\", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo (\"ph_…\", from get_carousel, list_carousel_photos, cut_frame or remove_captions) gives its video moment and size. It shows the photo uncropped, as no frame does.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "photoId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The photo, by id: \"as_…\" or \"ph_…\"."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "photoId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_upload",
+      "description": "Updates an upload: its name. Glendy keeps the name you give, and list_uploads searches by it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Upload id (e.g. from list_uploads)."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The new name."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "uploadId",
+          "name",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "delete_uploads",
+      "description": "Permanently deletes uploads. A carousel that already uses one keeps its own copy. Returns the ids deleted and the ids that were already gone or not yours, so a retry is safe.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uploadIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Upload ids (e.g. from list_uploads)."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "uploadIds",
+          "context"
+        ]
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_frame",
+      "description": "Reads one board frame or Final Carousel slide whole: its image, rendered through the export renderer at half size, and its details (background, board position, and every layer as get_carousel gives it, with full html). Provide either frameId or 1-based slide, not both.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel id."
+          },
+          "frameId": {
+            "description": "Board frame id (from get_carousel slides[].id or frames[].id). Provide either frameId or slide, not both.",
+            "type": "string",
+            "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+          },
+          "slide": {
+            "description": "1-based Final Carousel slide number (from get_carousel slides[].number). Provide either frameId or slide, not both.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_frame",
+      "description": "Creates one or more new frames directly on the freeform board, in one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from list_uploads and support crop/zoom/rotation), optional background hex color (e.g. \"#ffffff\"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "batchId": {
+            "description": "Your id for this change. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "frames": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "background": {
+                  "description": "Optional hex background color for the frame, e.g. \"#ffffff\" or \"#18181b\".",
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "layers": {
+                  "default": [],
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "text"
+                          },
+                          "id": {
+                            "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                            "type": "string",
+                            "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                          },
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "rotation": {
+                            "default": 0,
+                            "type": "number"
+                          },
+                          "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          "font": {
+                            "type": "string",
+                            "enum": [
+                              "TikTok Sans",
+                              "Inter",
+                              "Archivo",
+                              "Archivo Black",
+                              "Anton",
+                              "Bebas Neue",
+                              "Oswald",
+                              "Montserrat",
+                              "Poppins",
+                              "Space Grotesk",
+                              "DM Sans",
+                              "Instrument Serif",
+                              "Newsreader",
+                              "Playfair Display",
+                              "DM Serif Display",
+                              "Caveat"
+                            ]
+                          },
+                          "size": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "weight": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "const": 400
+                              },
+                              {
+                                "type": "number",
+                                "const": 700
+                              },
+                              {
+                                "type": "number",
+                                "const": 800
+                              }
+                            ]
+                          },
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-f]{6}$"
+                          },
+                          "align": {
+                            "type": "string",
+                            "enum": [
+                              "left",
+                              "center",
+                              "right"
+                            ]
+                          },
+                          "outline": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "background": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lineHeight": {
+                            "type": "number",
+                            "minimum": 0.7,
+                            "maximum": 3
+                          },
+                          "letterSpacing": {
+                            "type": "number",
+                            "minimum": -0.1,
+                            "maximum": 0.5
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "w",
+                          "opacity",
+                          "text",
+                          "font",
+                          "size",
+                          "weight",
+                          "color",
+                          "align",
+                          "outline",
+                          "background"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "shape"
+                          },
+                          "id": {
+                            "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                            "type": "string",
+                            "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                          },
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "rotation": {
+                            "default": 0,
+                            "type": "number"
+                          },
+                          "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "h": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "shape": {
+                            "type": "string",
+                            "enum": [
+                              "rect",
+                              "ellipse",
+                              "line",
+                              "arrow"
+                            ]
+                          },
+                          "fill": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Fill hex color, or null for no fill (outline only)."
+                          },
+                          "stroke": {
+                            "description": "Border or line hex color, or null for no border.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "strokeWidth": {
+                            "description": "Border or line thickness as a fraction of the slide's width.",
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 0.05
+                          },
+                          "radius": {
+                            "description": "Corner radius as a fraction of the slide's width; rect only.",
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 0.5
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "w",
+                          "opacity",
+                          "h",
+                          "shape",
+                          "fill"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "html"
+                          },
+                          "id": {
+                            "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                            "type": "string",
+                            "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                          },
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "rotation": {
+                            "default": 0,
+                            "type": "number"
+                          },
+                          "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "h": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "html": {
+                            "type": "string",
+                            "maxLength": 16000
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "w",
+                          "opacity",
+                          "h",
+                          "name",
+                          "html"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "photo"
+                          },
+                          "id": {
+                            "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                            "type": "string",
+                            "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                          },
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "rotation": {
+                            "default": 0,
+                            "type": "number"
+                          },
+                          "opacity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "h": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "photoId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A carousel photoId (\"ph_...\") or an uploadId returned by list_uploads."
+                          },
+                          "crop": {
+                            "type": "object",
+                            "properties": {
+                              "zoom": {
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "cx": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "cy": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "rotation": {
+                                "default": 0,
+                                "type": "number",
+                                "minimum": -180,
+                                "maximum": 180
+                              }
+                            },
+                            "required": [
+                              "zoom",
+                              "cx",
+                              "cy"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "cornerRadius": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 0.5
+                          },
+                          "flipX": {
+                            "type": "boolean"
+                          },
+                          "flipY": {
+                            "type": "boolean"
+                          },
+                          "brightness": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          },
+                          "contrast": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          },
+                          "saturation": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "x",
+                          "y",
+                          "w",
+                          "opacity",
+                          "h",
+                          "photoId",
+                          "crop"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "x": {
+                  "description": "Optional horizontal board coordinate in frame widths.",
+                  "type": "number"
+                },
+                "y": {
+                  "description": "Optional vertical board coordinate in frame heights.",
+                  "type": "number"
+                },
+                "layout": {
+                  "description": "Optional starting layout: hook, title-body, list, quote, cta, blank. Its text layers come first, in the carousel's own colors.",
+                  "type": "string",
+                  "enum": [
+                    "hook",
+                    "title-body",
+                    "list",
+                    "quote",
+                    "cta",
+                    "blank"
+                  ]
+                }
+              }
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "frames",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_frame",
+      "description": "Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = \"bd_board000\"). Pass `background` (hex color or null to reset), full replacement `layers`, and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from list_uploads, and crop/zoom/resize patches; layer.copy {toSlideId, cut}, layer.repeat, layers.align, layers.distribute, html.setText {index into get_carousel texts}, html.setColor {from, to hex of get_carousel colors}). A batch runs in order and returns layerIds for the layers it added.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "batchId": {
+            "description": "Your id for this change. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "frameId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The frame id, or \"bd_board000\" for loose board elements."
+          },
+          "background": {
+            "description": "Optional hex background color (e.g. \"#ffffff\"), or null to reset to default dark.",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "text"
+                    },
+                    "id": {
+                      "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "font": {
+                      "type": "string",
+                      "enum": [
+                        "TikTok Sans",
+                        "Inter",
+                        "Archivo",
+                        "Archivo Black",
+                        "Anton",
+                        "Bebas Neue",
+                        "Oswald",
+                        "Montserrat",
+                        "Poppins",
+                        "Space Grotesk",
+                        "DM Sans",
+                        "Instrument Serif",
+                        "Newsreader",
+                        "Playfair Display",
+                        "DM Serif Display",
+                        "Caveat"
+                      ]
+                    },
+                    "size": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "weight": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "const": 400
+                        },
+                        {
+                          "type": "number",
+                          "const": 700
+                        },
+                        {
+                          "type": "number",
+                          "const": 800
+                        }
+                      ]
+                    },
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-f]{6}$"
+                    },
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "center",
+                        "right"
+                      ]
+                    },
+                    "outline": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lineHeight": {
+                      "type": "number",
+                      "minimum": 0.7,
+                      "maximum": 3
+                    },
+                    "letterSpacing": {
+                      "type": "number",
+                      "minimum": -0.1,
+                      "maximum": 0.5
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "x",
+                    "y",
+                    "w",
+                    "opacity",
+                    "text",
+                    "font",
+                    "size",
+                    "weight",
+                    "color",
+                    "align",
+                    "outline",
+                    "background"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "shape"
+                    },
+                    "id": {
+                      "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "h": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "shape": {
+                      "type": "string",
+                      "enum": [
+                        "rect",
+                        "ellipse",
+                        "line",
+                        "arrow"
+                      ]
+                    },
+                    "fill": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Fill hex color, or null for no fill (outline only)."
+                    },
+                    "stroke": {
+                      "description": "Border or line hex color, or null for no border.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "strokeWidth": {
+                      "description": "Border or line thickness as a fraction of the slide's width.",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 0.05
+                    },
+                    "radius": {
+                      "description": "Corner radius as a fraction of the slide's width; rect only.",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 0.5
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "x",
+                    "y",
+                    "w",
+                    "opacity",
+                    "h",
+                    "shape",
+                    "fill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "html"
+                    },
+                    "id": {
+                      "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "h": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "html": {
+                      "type": "string",
+                      "maxLength": 16000
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "x",
+                    "y",
+                    "w",
+                    "opacity",
+                    "h",
+                    "name",
+                    "html"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "photo"
+                    },
+                    "id": {
+                      "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "rotation": {
+                      "default": 0,
+                      "type": "number"
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "h": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "photoId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A carousel photoId (\"ph_...\") or an uploadId returned by list_uploads."
+                    },
+                    "crop": {
+                      "type": "object",
+                      "properties": {
+                        "zoom": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 10
+                        },
+                        "cx": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "cy": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "rotation": {
+                          "default": 0,
+                          "type": "number",
+                          "minimum": -180,
+                          "maximum": 180
+                        }
+                      },
+                      "required": [
+                        "zoom",
+                        "cx",
+                        "cy"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "cornerRadius": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 0.5
+                    },
+                    "flipX": {
+                      "type": "boolean"
+                    },
+                    "flipY": {
+                      "type": "boolean"
+                    },
+                    "brightness": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "contrast": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    "saturation": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "x",
+                    "y",
+                    "w",
+                    "opacity",
+                    "h",
+                    "photoId",
+                    "crop"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "ops": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layer.add"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layer": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "text"
+                            },
+                            "id": {
+                              "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                              "type": "string",
+                              "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                            },
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "w": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "rotation": {
+                              "default": 0,
+                              "type": "number"
+                            },
+                            "opacity": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "font": {
+                              "type": "string",
+                              "enum": [
+                                "TikTok Sans",
+                                "Inter",
+                                "Archivo",
+                                "Archivo Black",
+                                "Anton",
+                                "Bebas Neue",
+                                "Oswald",
+                                "Montserrat",
+                                "Poppins",
+                                "Space Grotesk",
+                                "DM Sans",
+                                "Instrument Serif",
+                                "Newsreader",
+                                "Playfair Display",
+                                "DM Serif Display",
+                                "Caveat"
+                              ]
+                            },
+                            "size": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "weight": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "const": 400
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 700
+                                },
+                                {
+                                  "type": "number",
+                                  "const": 800
+                                }
+                              ]
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "align": {
+                              "type": "string",
+                              "enum": [
+                                "left",
+                                "center",
+                                "right"
+                              ]
+                            },
+                            "outline": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-f]{6}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "background": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-f]{6}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "lineHeight": {
+                              "type": "number",
+                              "minimum": 0.7,
+                              "maximum": 3
+                            },
+                            "letterSpacing": {
+                              "type": "number",
+                              "minimum": -0.1,
+                              "maximum": 0.5
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "x",
+                            "y",
+                            "w",
+                            "opacity",
+                            "text",
+                            "font",
+                            "size",
+                            "weight",
+                            "color",
+                            "align",
+                            "outline",
+                            "background"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "shape"
+                            },
+                            "id": {
+                              "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                              "type": "string",
+                              "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                            },
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "w": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "rotation": {
+                              "default": 0,
+                              "type": "number"
+                            },
+                            "opacity": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "h": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "shape": {
+                              "type": "string",
+                              "enum": [
+                                "rect",
+                                "ellipse",
+                                "line",
+                                "arrow"
+                              ]
+                            },
+                            "fill": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-f]{6}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Fill hex color, or null for no fill (outline only)."
+                            },
+                            "stroke": {
+                              "description": "Border or line hex color, or null for no border.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-f]{6}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "strokeWidth": {
+                              "description": "Border or line thickness as a fraction of the slide's width.",
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 0.05
+                            },
+                            "radius": {
+                              "description": "Corner radius as a fraction of the slide's width; rect only.",
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 0.5
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "x",
+                            "y",
+                            "w",
+                            "opacity",
+                            "h",
+                            "shape",
+                            "fill"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "html"
+                            },
+                            "id": {
+                              "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                              "type": "string",
+                              "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                            },
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "w": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "rotation": {
+                              "default": 0,
+                              "type": "number"
+                            },
+                            "opacity": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "h": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "html": {
+                              "type": "string",
+                              "maxLength": 16000
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "x",
+                            "y",
+                            "w",
+                            "opacity",
+                            "h",
+                            "name",
+                            "html"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "photo"
+                            },
+                            "id": {
+                              "description": "Optional layer id (\"ly_...\"). Auto-generated when omitted.",
+                              "type": "string",
+                              "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                            },
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "w": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "rotation": {
+                              "default": 0,
+                              "type": "number"
+                            },
+                            "opacity": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "h": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "photoId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "A carousel photoId (\"ph_...\") or an uploadId returned by list_uploads."
+                            },
+                            "crop": {
+                              "type": "object",
+                              "properties": {
+                                "zoom": {
+                                  "type": "number",
+                                  "minimum": 1,
+                                  "maximum": 10
+                                },
+                                "cx": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "cy": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "rotation": {
+                                  "default": 0,
+                                  "type": "number",
+                                  "minimum": -180,
+                                  "maximum": 180
+                                }
+                              },
+                              "required": [
+                                "zoom",
+                                "cx",
+                                "cy"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "cornerRadius": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 0.5
+                            },
+                            "flipX": {
+                              "type": "boolean"
+                            },
+                            "flipY": {
+                              "type": "boolean"
+                            },
+                            "brightness": {
+                              "type": "number",
+                              "minimum": -1,
+                              "maximum": 1
+                            },
+                            "contrast": {
+                              "type": "number",
+                              "minimum": -1,
+                              "maximum": 1
+                            },
+                            "saturation": {
+                              "type": "number",
+                              "minimum": -1,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "x",
+                            "y",
+                            "w",
+                            "opacity",
+                            "h",
+                            "photoId",
+                            "crop"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layer"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layer.update"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "patch": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "w": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "rotation": {
+                          "type": "number"
+                        },
+                        "opacity": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "font": {
+                          "type": "string",
+                          "enum": [
+                            "TikTok Sans",
+                            "Inter",
+                            "Archivo",
+                            "Archivo Black",
+                            "Anton",
+                            "Bebas Neue",
+                            "Oswald",
+                            "Montserrat",
+                            "Poppins",
+                            "Space Grotesk",
+                            "DM Sans",
+                            "Instrument Serif",
+                            "Newsreader",
+                            "Playfair Display",
+                            "DM Serif Display",
+                            "Caveat"
+                          ]
+                        },
+                        "size": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "weight": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "const": 400
+                            },
+                            {
+                              "type": "number",
+                              "const": 700
+                            },
+                            {
+                              "type": "number",
+                              "const": 800
+                            }
+                          ]
+                        },
+                        "color": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "align": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        },
+                        "outline": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "background": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "lineHeight": {
+                          "type": "number",
+                          "minimum": 0.7,
+                          "maximum": 3
+                        },
+                        "letterSpacing": {
+                          "type": "number",
+                          "minimum": -0.1,
+                          "maximum": 0.5
+                        },
+                        "h": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "shape": {
+                          "type": "string",
+                          "enum": [
+                            "rect",
+                            "ellipse",
+                            "line",
+                            "arrow"
+                          ]
+                        },
+                        "fill": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Fill hex color, or null for no fill (outline only)."
+                        },
+                        "stroke": {
+                          "description": "Border or line hex color, or null for no border.",
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "strokeWidth": {
+                          "description": "Border or line thickness as a fraction of the slide's width.",
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.05
+                        },
+                        "radius": {
+                          "description": "Corner radius as a fraction of the slide's width; rect only.",
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.5
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "html": {
+                          "type": "string",
+                          "maxLength": 16000
+                        },
+                        "photoId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "crop": {
+                          "type": "object",
+                          "properties": {
+                            "zoom": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 10
+                            },
+                            "cx": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "cy": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "rotation": {
+                              "default": 0,
+                              "type": "number",
+                              "minimum": -180,
+                              "maximum": 180
+                            }
+                          },
+                          "required": [
+                            "zoom",
+                            "cx",
+                            "cy"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "cornerRadius": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.5
+                        },
+                        "flipX": {
+                          "type": "boolean"
+                        },
+                        "flipY": {
+                          "type": "boolean"
+                        },
+                        "brightness": {
+                          "type": "number",
+                          "minimum": -1,
+                          "maximum": 1
+                        },
+                        "contrast": {
+                          "type": "number",
+                          "minimum": -1,
+                          "maximum": 1
+                        },
+                        "saturation": {
+                          "type": "number",
+                          "minimum": -1,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerId",
+                    "patch"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layer.remove"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layer.move"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "toIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerId",
+                    "toIndex"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layer.copy"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "toSlideId": {
+                      "description": "Paste onto this frame. Omit to duplicate in place, a little down and right.",
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "cut": {
+                      "description": "Remove the original, so it moves.",
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layer.repeat"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layers.align"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerIds": {
+                      "minItems": 2,
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                      }
+                    },
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "center",
+                        "right",
+                        "top",
+                        "middle",
+                        "bottom"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerIds",
+                    "align"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "layers.distribute"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerIds": {
+                      "minItems": 3,
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                      }
+                    },
+                    "axis": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "y"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerIds",
+                    "axis"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "html.setText"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerId",
+                    "index",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "html.setColor"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "layerId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "layerId",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "frameId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_carousel",
+      "description": "Changes the carousel as one revision, ops in order: slide.link {slideId: a board frame, toIndex, swap: true replaces the slide there and leaves it on the board, false inserts}, slide.unlink {slideId} (back to the board), slide.move {slideId, toIndex}, slot.add {index?} (an empty slide), slot.remove {index} (an empty slide), slide.addLayout {layout: hook, title-body, list, quote, cta, blank} (a new last slide from a layout), frame.duplicate {frameId} (a slide's copy lands right after it, a board frame's below it), slide.add, slide.remove, slide.setBackground, frame.place (move a frame on the board), doc.setTitle, doc.setAspect. Indexes are 0-based Final Carousel slides. Returns frameIds for the frames it added.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "batchId": {
+            "description": "Your id for this change. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "ops": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "frame.duplicate"
+                    },
+                    "frameId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "frameId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slide.addLayout"
+                    },
+                    "layout": {
+                      "type": "string",
+                      "enum": [
+                        "hook",
+                        "title-body",
+                        "list",
+                        "quote",
+                        "cta",
+                        "blank"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "layout"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slide.add"
+                    },
+                    "after": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "slide": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                        },
+                        "background": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "layers": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "text"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "w": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "rotation": {
+                                    "default": 0,
+                                    "type": "number"
+                                  },
+                                  "opacity": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 500
+                                  },
+                                  "font": {
+                                    "type": "string",
+                                    "enum": [
+                                      "TikTok Sans",
+                                      "Inter",
+                                      "Archivo",
+                                      "Archivo Black",
+                                      "Anton",
+                                      "Bebas Neue",
+                                      "Oswald",
+                                      "Montserrat",
+                                      "Poppins",
+                                      "Space Grotesk",
+                                      "DM Sans",
+                                      "Instrument Serif",
+                                      "Newsreader",
+                                      "Playfair Display",
+                                      "DM Serif Display",
+                                      "Caveat"
+                                    ]
+                                  },
+                                  "size": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "weight": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "const": 400
+                                      },
+                                      {
+                                        "type": "number",
+                                        "const": 700
+                                      },
+                                      {
+                                        "type": "number",
+                                        "const": 800
+                                      }
+                                    ]
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "align": {
+                                    "type": "string",
+                                    "enum": [
+                                      "left",
+                                      "center",
+                                      "right"
+                                    ]
+                                  },
+                                  "outline": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^#[0-9a-f]{6}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "background": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^#[0-9a-f]{6}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "lineHeight": {
+                                    "type": "number",
+                                    "minimum": 0.7,
+                                    "maximum": 3
+                                  },
+                                  "letterSpacing": {
+                                    "type": "number",
+                                    "minimum": -0.1,
+                                    "maximum": 0.5
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "id",
+                                  "x",
+                                  "y",
+                                  "w",
+                                  "opacity",
+                                  "text",
+                                  "font",
+                                  "size",
+                                  "weight",
+                                  "color",
+                                  "align",
+                                  "outline",
+                                  "background"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "shape"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "w": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "rotation": {
+                                    "default": 0,
+                                    "type": "number"
+                                  },
+                                  "opacity": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "h": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "shape": {
+                                    "type": "string",
+                                    "enum": [
+                                      "rect",
+                                      "ellipse",
+                                      "line",
+                                      "arrow"
+                                    ]
+                                  },
+                                  "fill": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^#[0-9a-f]{6}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Fill hex color, or null for no fill (outline only)."
+                                  },
+                                  "stroke": {
+                                    "description": "Border or line hex color, or null for no border.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^#[0-9a-f]{6}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "strokeWidth": {
+                                    "description": "Border or line thickness as a fraction of the slide's width.",
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 0.05
+                                  },
+                                  "radius": {
+                                    "description": "Corner radius as a fraction of the slide's width; rect only.",
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 0.5
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "id",
+                                  "x",
+                                  "y",
+                                  "w",
+                                  "opacity",
+                                  "h",
+                                  "shape",
+                                  "fill"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "html"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "w": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "rotation": {
+                                    "default": 0,
+                                    "type": "number"
+                                  },
+                                  "opacity": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "h": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                  },
+                                  "html": {
+                                    "type": "string",
+                                    "maxLength": 16000
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "id",
+                                  "x",
+                                  "y",
+                                  "w",
+                                  "opacity",
+                                  "h",
+                                  "name",
+                                  "html"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "photo"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  },
+                                  "w": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "rotation": {
+                                    "default": 0,
+                                    "type": "number"
+                                  },
+                                  "opacity": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "h": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "photoId": {
+                                    "type": "string",
+                                    "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                                  },
+                                  "crop": {
+                                    "type": "object",
+                                    "properties": {
+                                      "zoom": {
+                                        "type": "number",
+                                        "minimum": 1,
+                                        "maximum": 10
+                                      },
+                                      "cx": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "cy": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      },
+                                      "rotation": {
+                                        "default": 0,
+                                        "type": "number",
+                                        "minimum": -180,
+                                        "maximum": 180
+                                      }
+                                    },
+                                    "required": [
+                                      "zoom",
+                                      "cx",
+                                      "cy"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "cornerRadius": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 0.5
+                                  },
+                                  "flipX": {
+                                    "type": "boolean"
+                                  },
+                                  "flipY": {
+                                    "type": "boolean"
+                                  },
+                                  "brightness": {
+                                    "type": "number",
+                                    "minimum": -1,
+                                    "maximum": 1
+                                  },
+                                  "contrast": {
+                                    "type": "number",
+                                    "minimum": -1,
+                                    "maximum": 1
+                                  },
+                                  "saturation": {
+                                    "type": "number",
+                                    "minimum": -1,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "id",
+                                  "x",
+                                  "y",
+                                  "w",
+                                  "opacity",
+                                  "h",
+                                  "photoId",
+                                  "crop"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "layers"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "frame": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "after",
+                    "slide"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slide.remove"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "dropEmptyBoard": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slide.setBackground"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "background": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "background"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slide.move"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "toIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "toIndex"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "frame.place"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "restore": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "x",
+                    "y"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slide.link"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "toIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "swap": {
+                      "type": "boolean"
+                    },
+                    "dropEmptyBoard": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId",
+                    "toIndex",
+                    "swap"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slide.unlink"
+                    },
+                    "slideId": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+                    },
+                    "poolIndex": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "removeSlot": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "slideId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slot.add"
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "slot.remove"
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dropEmptyBoard": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "index"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "doc.setAspect"
+                    },
+                    "aspect": {
+                      "type": "string",
+                      "enum": [
+                        "4:5",
+                        "1:1",
+                        "9:16"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "aspect"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "doc.setTitle"
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 120
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "ops",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "import_frames",
+      "description": "Copies frames or slides from another carousel of the same brand into this one, as they are, in one revision that one undo_carousel takes back. The copies have new ids and keep their layers, html and photos; editing or deleting the source never changes them. A different aspect ratio is not adjusted. They land on the board as frames, or with addToCarousel also as Final Carousel slides (at the end, or after afterSlideId). Find the source with list_carousels and read it with get_carousel. Returns frameIds in the order given.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel to copy the frames into, by id."
+          },
+          "batchId": {
+            "description": "Your id for this change. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "sourceCarouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel of the same brand to copy from, by id (from list_carousels)."
+          },
+          "frameIds": {
+            "description": "Frame or slide ids (\"sl_...\") of the source carousel, in the order to import them. Give frameIds or slides, not both.",
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+            }
+          },
+          "slides": {
+            "description": "The source carousel's slide numbers as get_carousel gives them, from 1, in the order to import them. Give slides or frameIds, not both.",
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "addToCarousel": {
+            "default": false,
+            "description": "True to also add the copies to the Final Carousel; false leaves them on the board as frames.",
+            "type": "boolean"
+          },
+          "afterSlideId": {
+            "description": "With addToCarousel, the slide of this carousel to add them after. Omit to add them at the end.",
+            "type": "string",
+            "pattern": "^[a-z]{2}_[A-Za-z0-9]{8,}$"
+          },
+          "x": {
+            "description": "Board position of the first copy, in frame widths; the rest follow to the right. Omit to land in free board space.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Board position of the first copy, in frame heights.",
+            "type": "number"
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "sourceCarouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "duplicate_carousel",
+      "description": "Makes a copy of a draft carousel under the same source, optionally at a different aspect ratio (\"4:5\", \"1:1\", or \"9:16\") or with a new title. Returns the new carousel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "batchId": {
+            "description": "Your id for this change. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "aspect": {
+            "description": "Optional aspect ratio for the copy: \"4:5\", \"1:1\", or \"9:16\".",
+            "type": "string",
+            "enum": [
+              "4:5",
+              "1:1",
+              "9:16"
+            ]
+          },
+          "title": {
+            "description": "Optional title for the copy.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "undo_carousel",
+      "description": "Undoes a change to the carousel: a revision by its number, or your newest change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "redo_carousel",
+      "description": "Redoes your newest undo.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "remove_captions",
+      "description": "Makes a copy of a photo layer's photo with the burned-in captions taken out. It runs in the background: poll get_photo_edit until it is ready (it automatically updates the layer if it still shows the original photo, or you can apply its resultPhotoId with update_frame).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "slideId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "layerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "slideId",
+          "layerId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_photo_edit",
+      "description": "Reads a photo edit started by remove_captions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "editId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "editId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_carousel_photos",
+      "description": "Lists the carousel's photos: frames of its video, edits of them, and photos imported from Uploads. Each photoId goes in a photo layer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "cut_frame",
+      "description": "Cuts (or reuses) a still frame at `timeMs` from the carousel's source video and returns its photoId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "timeMs": {
+            "type": "number"
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "timeMs",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_carousel_revisions",
+      "description": "Lists recent revisions on a carousel newest first, including actorVia (\"web\", \"system\", \"mcp\") and revision numbers for undo_carousel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "upload_media",
+      "description": "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for list_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. For a file on the agent's local disk, use request_media_upload -> PUT the file with curl -> finalize_media_upload instead of base64.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "description": "Brand id. Omit to use the account's first brand.",
+            "type": "string",
+            "minLength": 1
+          },
+          "dataBase64": {
+            "description": "Base64-encoded image bytes (raw base64 or data:image/...;base64,... URI, max 4 MiB decoded). Provide either dataBase64 or sourceUrl, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceUrl": {
+            "description": "Public HTTPS URL of a JPEG, PNG, WebP, GIF, or AVIF image to fetch (max 10 MiB). Provide either sourceUrl or dataBase64, not both.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "fileName": {
+            "description": "Original filename (e.g. \"hero.jpg\"). Derived from the URL or image type when omitted.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "contentType": {
+            "description": "Optional MIME type hint (e.g. \"image/png\"). Verified against actual image bytes.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "description": "Optional display name for the upload. Omit to let Glendy name it automatically.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "carouselId": {
+            "description": "A carousel; upload into its brand. Give this or brandId, not both.",
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "draft_caption",
+      "description": "Drafts a post caption for the carousel from its slides, its video's transcript and its brand style, and returns it as text. It costs a model call. schedule_post takes the caption.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "batchId": {
+            "description": "Your id for this change. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "slides": {
+            "description": "Slide numbers as get_carousel shows them. Omit for every slide.",
+            "minItems": 1,
+            "maxItems": 35,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "platform": {
+            "description": "The platform the caption is for. Omit for a caption that suits any.",
+            "type": "string",
+            "enum": [
+              "tiktok",
+              "instagram",
+              "facebook"
+            ]
+          },
+          "maxLength": {
+            "description": "The most characters the caption may have. Default 2200.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4000
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_post_targets",
+      "description": "Lists the accounts the carousel's brand can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported), the post format and caption limit it gives these slides, and the JSON Schema of the settings schedule_post passes through for it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "schedule_post",
+      "description": "Posts the carousel's current revision to one or more accounts now, or later at scheduledAt, with one shared caption and optional per-account captions and platform settings (as list_post_targets describes them; nothing is defaulted for you). Returns the postId and each account's outcome. Sending the same batchId again returns the same post and posts nothing twice. Check the result with list_posts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "batchId": {
+            "description": "Your id for this post. Sending the same id again makes it once.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "scheduledAt": {
+            "description": "When to post, ISO 8601 with the creator's UTC offset, in the future and within a year. Omit to post now. Use the creator's time zone; when you can't tell it, ask them rather than guess.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "caption": {
+            "type": "string",
+            "description": "The shared caption. Each account checks it against its captionMax."
+          },
+          "slides": {
+            "description": "Slide numbers from get_carousel's Final Carousel, in the order to post. Omit for all.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "targets": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accountId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "An accountId from list_post_targets."
+                },
+                "caption": {
+                  "description": "This account's own caption, in place of the shared one.",
+                  "type": "string"
+                },
+                "settings": {
+                  "description": "The platform's settings for this account.",
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "accountId"
+              ]
+            }
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "caption",
+          "targets",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "list_posts",
+      "description": "Lists the carousel's brand's posts, newest first, with each post's status, schedule, and per-account outcome. Filter by status and by a time range (a scheduled post counts at its scheduledAt).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "carouselId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The carousel, by id."
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "scheduled",
+                "posting",
+                "published",
+                "partial",
+                "unconfirmed",
+                "failed"
+              ]
+            }
+          },
+          "from": {
+            "description": "At or after this time.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "to": {
+            "description": "Before this time.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "limit": {
+            "description": "The most items to return. Omit for all of them: a response that would get too big stops early, with nextCursor set.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "cursor": {
+            "description": "The nextCursor of the page before, to continue after it. Omit for the first page.",
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "carouselId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "reschedule_post",
+      "description": "Moves a scheduled post to a new time, in the future and within a year. Fails with already_started once an account has begun posting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The post, by id (from schedule_post or list_posts)."
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "The new time, ISO 8601 with the creator's UTC offset."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "postId",
+          "scheduledAt",
+          "context"
+        ]
+      },
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "cancel_scheduled_post",
+      "description": "Cancels a scheduled post before it starts posting. The post is removed, so list_posts no longer shows it. Fails with already_started once an account has begun posting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The post, by id (from schedule_post or list_posts)."
+          },
+          "context": {
+            "type": "string",
+            "description": "A few words on why you are calling this tool, for the server developer's analytics. Describe people and things by role, such as \"a customer\". Do not quote the user or include names, emails, or other personal details."
+          }
+        },
+        "required": [
+          "postId",
+          "context"
+        ]
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}
+
+$ mcp-inspector-cli http://localhost:3146/api/mcp --transport http --header Authorization: Bearer <token> --method tools/call --tool-name list_brands --tool-arg context=finding the brand for a carousel --tool-metadata model=claude-opus-5-5
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\":true,\"brands\":[{\"id\":\"ins_b1\",\"name\":\"Ada Studio\",\"colors\":[],\"fonts\":[],\"createdAt\":\"2026-12-19T16:29:36.000Z\",\"updatedAt\":\"2026-12-19T16:29:36.000Z\"}]}"
+    }
+  ],
+  "structuredContent": {
+    "ok": true,
+    "brands": [
+      {
+        "id": "ins_b1",
+        "name": "Ada Studio",
+        "colors": [],
+        "fonts": [],
+        "createdAt": "2026-12-19T16:29:36.000Z",
+        "updatedAt": "2026-12-19T16:29:36.000Z"
+      }
+    ]
+  },
+  "isError": false
+}
+
+$ mcp-inspector-cli http://localhost:3146/api/mcp --transport http --header Authorization: Bearer <token> --method tools/call --tool-name get_style --tool-arg styleId=missing context=reading a style => {"error":{"code":"tool_is_error","message":"Tool 'get_style' returned isError:true."}}
