@@ -27,6 +27,7 @@ const ERRORS: Record<string, string> = {
   invalid_op: `${siteConfig.name} couldn't put that version in. The slide may have changed.`,
   nothing_to_undo: 'Nothing to undo.',
   conflict: `The slide changed since, so ${siteConfig.name} can't undo it.`,
+  hosted_ai_disabled: `Built-in ${siteConfig.name} chat is off. Connect your own agent in MCP to edit this board.`,
   unreachable: `${siteConfig.name} couldn't reach the server. Try again.`,
 }
 

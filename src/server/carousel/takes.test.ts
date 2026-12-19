@@ -156,6 +156,7 @@ const room = async () => {
 const brief = (name: string) => ({ name, direction: `Do ${name}` })
 
 beforeEach(async () => {
+  Object.assign(env, { AI_WALLET_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'true' })
   Object.assign(fake, { chat: [], chatRequests: [], photo: false, plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [], previews: [] })
   runs.length = 0
   ran = 0
@@ -703,6 +704,34 @@ describe('AI billing across TakeRequestWorkflow, TakeWorkflow, and CarouselAskWo
     } finally {
       ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
       ;(env as unknown as Record<string, unknown>).AI_WALLET_ENABLED = 'false'
+      ;(env as unknown as Record<string, unknown>).GLENDY_AGENT_ENABLED = 'false'
     }
+  })
+
+  it('blocks askGlendy, askForTakes, and retryTake when hosted AI is disabled without writing rows or starting workflows', async () => {
+    for (const flags of [
+      { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'true' },
+    ]) {
+      Object.assign(env, flags)
+      expect(await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'Brighter' })).toEqual({
+        ok: false,
+        error: 'hosted_ai_disabled',
+      })
+      expect(await askForTakes(dana, { carouselId: 'c1', slideId: 'sl_slide0001', requestKey: crypto.randomUUID(), text: 'Shorter' })).toEqual({
+        ok: false,
+        error: 'hosted_ai_disabled',
+      })
+      expect(await retryTake(dana, { takeId: 'tk_any' })).toEqual({
+        ok: false,
+        error: 'hosted_ai_disabled',
+      })
+    }
+    Object.assign(env, { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' })
+    expect(rows('SELECT count(*) AS n FROM carousel_ask')).toEqual([{ n: 0 }])
+    expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 0 }])
+    expect(runs).toHaveLength(0)
   })
 })

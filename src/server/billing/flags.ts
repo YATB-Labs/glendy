@@ -3,6 +3,7 @@
 // Launch uses brand-scoped prepaid external agent calls when BILLING_ENABLED=true.
 // The Dec 16 AI-token wallet (#138-#140) and BYOM subscription (#137) stay intact behind default-off flags.
 import { env } from 'cloudflare:workers'
+import { glendyAgentEnabled } from '#/server/glendy-agent'
 
 const isTrue = (value: unknown) => String(value) === 'true'
 
@@ -19,7 +20,14 @@ export const byomEnabled = () => billingEnabled() && isTrue(env.BYOM_ENABLED)
 export const agentCallsEnabled = () => billingEnabled() && !byomEnabled()
 
 /** Built-in Glendy AI agent (PR #219 on main). Off unless GLENDY_AGENT_ENABLED is "true". */
-export const glendyAgentEnabled = () => isTrue((env as { GLENDY_AGENT_ENABLED?: unknown }).GLENDY_AGENT_ENABLED)
+export { glendyAgentEnabled }
+
+/**
+ * Whether glendy's built-in board chat and drafting agent are active.
+ * Requires GLENDY_AGENT_ENABLED="true", and when hosted billing is on also requires AI_WALLET_ENABLED="true"
+ * so pure external-agent launches never expose unbilled hosted chat.
+ */
+export const hostedAiEnabled = () => glendyAgentEnabled() && (!billingEnabled() || isTrue(env.AI_WALLET_ENABLED))
 
 /**
  * Whether MCP tools that invoke glendy's own hosted AI models may run.

@@ -1,10 +1,9 @@
 // Server functions for auto replies: thin adapters over the operations in this folder, kept in their own module so
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
-import { glendyAgentEnabled } from '#/server/glendy-agent'
 import { formatBalance, formatCallsCompact } from '#/lib/billing'
 import { listBrandCallBalances } from '#/server/billing/agent-calls'
-import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from '#/server/billing/flags'
+import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { walletBalanceForNav } from '#/server/billing/wallet'
 import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
@@ -55,8 +54,8 @@ export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
     commentAutoReplyEnabledForUser(user?.id),
     user ? billingNavForUser(user.id) : null,
   ])
-  // Null while billing is off: no Billing item.
-  return { autoReplies, billingNav, glendyAgent: glendyAgentEnabled() }
+  // Null while billing is off: no Billing item. glendyAgent gates built-in board chat.
+  return { autoReplies, billingNav, glendyAgent: hostedAiEnabled() }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })
