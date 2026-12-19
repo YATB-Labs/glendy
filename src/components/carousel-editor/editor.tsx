@@ -49,7 +49,6 @@ import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { CarouselSlotPicker, FinalStrip } from './final-strip'
 import { useGlendyAgentEnabled } from '#/components/agent-handoff'
-import { AgentBar } from './agent-bar'
 import { GlendyChat } from './glendy-chat'
 import { GlendyMark } from '#/components/glendy-mark'
 import { useCarouselLive } from './use-carousel-live'
@@ -169,8 +168,8 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
 const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }) =>
   [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
 
-function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conversion, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
-  // Glendy's own agent is off at launch: its chat gives way to a bar that hands changes to the creator's agent.
+function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
+  // Glendy's own agent is off at launch, and its chat with it.
   const glendyAgent = useGlendyAgentEnabled()
   const { conversionId, videoUrl, durationMs } = useSource()
   // A carousel made from scratch has no video to cut a frame from.
@@ -902,7 +901,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
                 </button>
               </p>
             )}
-            {!glendyAgent && (desktop || !sheet) && <AgentBar carouselId={carousel.id} brandId={carousel.brandId} title={doc.title} conversion={conversion} />}
             {!notice && !added && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
             {notice && (
               <p role="alert" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
