@@ -13,9 +13,10 @@ type Props = {
   onPickEmptySlot: (index: number) => void
   onRemoveSlot: (index: number) => void
   onAddSlot: () => void
+  onPreview: () => void
 }
 
-export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, onPickEmptySlot, onRemoveSlot, onAddSlot }: Props) {
+export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, onPickEmptySlot, onRemoveSlot, onAddSlot, onPreview }: Props) {
   const { conversionId } = useSource()
   const [collapsed, setCollapsed] = useState(false)
   const slots = finalSlots(doc)
@@ -43,16 +44,34 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium tabular-nums text-zinc-600">
           {doc.slides.length} / {slots.length}
         </span>
-        <button
-          type="button"
-          className={`${buttonClass('secondary', 'sm')} ml-auto h-8 px-3 text-xs sm:h-8`}
-          onClick={() => {
-            if (collapsed) setCollapsed(false)
-            onAddSlot()
-          }}
-        >
-          + Add slide
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            disabled={doc.slides.length === 0}
+            onClick={onPreview}
+            className={`${buttonClass('secondary', 'sm')} h-8 gap-1.5 px-3 text-xs sm:h-8`}
+          >
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              className="size-3.5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"
+            >
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            Preview
+          </button>
+          <button
+            type="button"
+            className={`${buttonClass('secondary', 'sm')} h-8 px-3 text-xs sm:h-8`}
+            onClick={() => {
+              if (collapsed) setCollapsed(false)
+              onAddSlot()
+            }}
+          >
+            + Add slide
+          </button>
+        </div>
       </div>
       {!collapsed && (
         <ol className="flex gap-2 overflow-x-auto px-3 py-2.5 sm:px-4">

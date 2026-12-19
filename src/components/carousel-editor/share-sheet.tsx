@@ -88,12 +88,14 @@ export function ShareSheet({
   brandId,
   doc,
   sync,
+  initialPreview,
   onClose,
 }: {
   carouselId: string
   brandId: string
   doc: CarouselDoc
   sync: CarouselSync
+  initialPreview?: boolean
   onClose: () => void
 }) {
   const { conversionId } = useSource()
@@ -105,7 +107,7 @@ export function ShareSheet({
   const count = `${total} ${total === 1 ? 'slide' : 'slides'}`
   const rendering = step.at === 'rendering'
   const [tab, setTab] = useState<Tab>('download')
-  const [previewing, setPreviewing] = useState(false)
+  const [previewing, setPreviewing] = useState(() => Boolean(initialPreview && all.length > 0))
   // Post: the creator's choices live here so they survive a switch to Download. `off` holds the accounts turned off, so
   // every postable account is picked until then. Until the creator acts, the sheet follows this carousel's posts that
   // are still going, from an earlier opening.
