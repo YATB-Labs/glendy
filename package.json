@@ -32,6 +32,7 @@
     "verify:styles": "node scripts/verify-styles.ts",
     "verify:mcp-images": "node scripts/verify-mcp-images.ts",
     "verify:mcp-styles": "node scripts/verify-mcp-styles.ts",
+    "verify:mcp-analytics": "node scripts/verify-mcp-analytics.ts",
     "verify:mcp-frames": "node scripts/verify-mcp-frames.ts",
     "verify:import-frames": "node scripts/verify-import-frames.ts",
     "verify:mcp-parallel-frames": "node scripts/verify-mcp-parallel-frames.ts",
@@ -52,6 +53,7 @@
   },
   "dependencies": {
     "@cloudflare/containers": "0.3.7",
+    "@posthog/mcp": "^1.16.2",
     "@posthog/react": "^1.11.3",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/ai": "1.5.0",

@@ -16,6 +16,7 @@ import {
   revokeOAuthToken,
   type McpActor,
 } from './oauth'
+import { createMcpAnalytics } from './analytics'
 import { handleMcpPayload, LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from './protocol'
 
 const MCP_SESSION_PURPOSE = 'mcp-session'
@@ -203,15 +204,24 @@ export async function receiveMcpRequest(request: Request): Promise<Response> {
   const sessionClient = await decodeMcpSession(actor.grantId, request.headers.get('mcp-session-id'))
   const effectiveActor: McpActor = sessionClient ? { ...actor, client: sessionClient } : actor
 
+  const analytics = createMcpAnalytics({
+    userId: actor.userId,
+    client: effectiveActor.client,
+    protocolVersion: protocolHeader ?? undefined,
+    userAgent: request.headers.get('user-agent') ?? undefined,
+  })
   let initializedClient: McpClientInfo | undefined
   const response = await handleMcpPayload(effectiveActor, payload, {
     onClientInfo: async (client) => {
       initializedClient = client
       await recordMcpClientInfo(actor.grantId, client)
     },
+    analytics,
   })
   const version = protocolHeader ?? LATEST_PROTOCOL_VERSION
   const sessionHeader = initializedClient ? await encodeMcpSession(actor.grantId, initializedClient) : null
+  // The session header a client sends back on every call after initialize; the grant when it has none.
+  if (analytics) waitUntil(analytics.send(sessionHeader ?? request.headers.get('mcp-session-id') ?? actor.grantId))
   if (response === null) {
     return withCors(
       new Response(null, {
