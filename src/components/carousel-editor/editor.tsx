@@ -131,6 +131,7 @@ export function CarouselEditor(props: CarouselEditorProps) {
 }
 
 type Sheet = 'chat' | 'elements' | 'uploads' | 'carousels' | 'frame' | 'layers' | 'edit'
+type ShareMode = 'share' | 'preview'
 
 const DESKTOP = '(min-width: 1024px)'
 /** Desktop docks the timeline and the inspector beside the canvas. Phones put them in bottom sheets. */
@@ -198,7 +199,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
-  const [sharing, setSharing] = useState(false)
+  const [shareMode, setShareMode] = useState<ShareMode | null>(null)
   const [layoutTarget, setLayoutTarget] = useState<SlideLayoutTarget | null>(null)
   // The rail's open panel, starting with Glendy's chat on the left when Glendy's built-in agent is enabled.
   const [rail, setRail] = useState<string | null>(glendyAgent ? siteConfig.name : null)
@@ -570,7 +571,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (sharing || layoutTarget || e.defaultPrevented) return
+    if (shareMode !== null || layoutTarget || e.defaultPrevented) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
@@ -792,7 +793,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
           onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
           onUndo={undo}
           onRedo={redo}
-          onShare={() => setSharing(true)}
+          onShare={() => setShareMode('share')}
         />
       </TopBar>
       <div className="flex min-h-0 flex-1">
@@ -806,6 +807,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
             onPickEmptySlot={pickEmptySlot}
             onRemoveSlot={removeSlot}
             onAddSlot={() => setLayoutTarget('final')}
+            onPreview={() => setShareMode('preview')}
           />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Workspace
@@ -991,7 +993,16 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
         {announcement}
       </p>
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
-      {sharing && <ShareSheet carouselId={carousel.id} brandId={carousel.brandId} doc={doc} sync={sync} onClose={() => setSharing(false)} />}
+      {shareMode !== null && (
+        <ShareSheet
+          carouselId={carousel.id}
+          brandId={carousel.brandId}
+          doc={doc}
+          sync={sync}
+          initialPreview={shareMode === 'preview'}
+          onClose={() => setShareMode(null)}
+        />
+      )}
       {layoutTarget && (
         <SlideLayoutDialog
           target={layoutTarget}
