@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -31,6 +31,9 @@ function account(id: string, { brand = 'b1', status = 'active', scopes = TT, syn
 }
 
 beforeEach(() => {
+  // Fixed, so an instance id never straddles a cooldown window mid-test.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(now)
   calls.length = 0
   existing.clear()
   failFor = () => null
@@ -59,6 +62,8 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
 
+afterEach(() => vi.useRealTimers())
+
 const outcomes = (result: { ok: true; accounts: { accountId: string; outcome: string }[] } | { ok: false }) =>
   result.ok ? Object.fromEntries(result.accounts.map((a) => [a.accountId, a.outcome])) : result
 
@@ -74,7 +79,7 @@ describe('syncPosts', () => {
     const result = await syncPosts(dana, { brandId: 'b1' })
     expect(outcomes(result)).toEqual({ a1: 'started', a2: 'started' })
     expect(calls.flat().map((i) => i.params.accountId)).toEqual(['a1', 'a2'])
-    expect(calls.flat().map((i) => i.id)).toEqual([`sync-a1-${Math.floor(Date.now() / SYNC_COOLDOWN_MS)}`, `sync-a2-${Math.floor(Date.now() / SYNC_COOLDOWN_MS)}`])
+    expect(calls.flat().map((i) => i.id)).toEqual([syncInstanceId('a1', now.getTime()), syncInstanceId('a2', now.getTime())])
   })
 
   it('shares one instance across calls in a window, and starts a new one after it', async () => {
@@ -89,7 +94,7 @@ describe('syncPosts', () => {
   })
 
   it('reports an account synced within the cooldown as recent and starts nothing', async () => {
-    const at = (msAgo: number) => String(Date.now() - msAgo)
+    const at = (msAgo: number) => String(now.getTime() - msAgo)
     account('fresh', { syncedAt: at(60_000) })
     account('stale', { syncedAt: at(SYNC_COOLDOWN_MS + 60_000) })
     const result = await syncPosts(dana, {})
