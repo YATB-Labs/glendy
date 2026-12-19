@@ -9,12 +9,14 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { SYNC_COOLDOWN_MS, syncConnectedAccounts, syncInstanceId, syncPosts } = await import('./refresh')
+const { SYNC_COOLDOWN_MS, listPostSyncs, syncConnectedAccounts, syncInstanceId, syncPosts } = await import('./refresh')
 
 type Instance = { id: string; params: { accountId: string } }
 const calls: Instance[][] = []
 /** Instance ids the fake Workflow already has, as the real one refuses a second create. */
 const existing = new Set<string>()
+/** Workflow status per instance id; `get` throws for ids not in here, as the real binding does. */
+const statuses = new Map<string, string>()
 let failFor: (id: string) => string | null = () => null
 let throwOnCall: (n: number) => boolean = () => false
 
@@ -36,6 +38,7 @@ beforeEach(() => {
   vi.setSystemTime(now)
   calls.length = 0
   existing.clear()
+  statuses.clear()
   failFor = () => null
   throwOnCall = () => false
   harness.current = migratedDrizzle()
@@ -45,6 +48,11 @@ beforeEach(() => {
   `)
   Object.assign(env, {
     ACCOUNT_SYNC: {
+      get: async (id: string) => {
+        const status = statuses.get(id)
+        if (!status) throw new Error('instance.not_found')
+        return { status: async () => ({ status }) }
+      },
       createBatch: async ({ instances }: { instances: Instance[] }) => {
         calls.push(instances)
         if (throwOnCall(calls.length)) throw new Error('workflows is down')
@@ -125,6 +133,64 @@ describe('syncPosts', () => {
   it('has nothing to do without eligible accounts', async () => {
     expect(await syncPosts(dana, {})).toMatchObject({ ok: true, accounts: [] })
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('sync status', () => {
+  const dana = { userId: 'u1' }
+  const id = (account: string, msAgo = 0) => syncInstanceId(account, now.getTime() - msAgo)
+
+  it('reports an account whose current instance already failed as failed', async () => {
+    account('a1')
+    existing.add(id('a1'))
+    statuses.set(id('a1'), 'errored')
+    const result = await syncPosts(dana, {})
+    expect(result).toMatchObject({ ok: true, accounts: [{ accountId: 'a1', outcome: 'failed', syncId: id('a1') }] })
+  })
+
+  it('joins a previous-window sync that is still running instead of creating another', async () => {
+    account('a1')
+    account('a2')
+    statuses.set(id('a1', SYNC_COOLDOWN_MS), 'running')
+    statuses.set(id('a2', SYNC_COOLDOWN_MS), 'complete')
+    const result = await syncPosts(dana, {})
+    expect(result).toMatchObject({
+      ok: true,
+      accounts: [
+        { accountId: 'a1', outcome: 'started', syncId: id('a1', SYNC_COOLDOWN_MS) },
+        { accountId: 'a2', outcome: 'started', syncId: id('a2') },
+      ],
+    })
+    expect(calls.flat().map((i) => i.id)).toEqual([id('a2')])
+  })
+
+  it('carries a syncId on every started request, and none on a recent one', async () => {
+    account('fresh', { syncedAt: String(now.getTime() - 60_000) })
+    account('stale')
+    const result = await syncPosts(dana, {})
+    expect(result).toMatchObject({ accounts: [{ accountId: 'fresh', outcome: 'recent', syncId: null }, { accountId: 'stale', outcome: 'started', syncId: id('stale') }] })
+  })
+
+  it('lists the status and lastSyncedAt of the actor\'s own syncs only', async () => {
+    account('a1', { syncedAt: '1000' })
+    account('other', { brand: 'b3' })
+    for (const a of ['a1', 'other']) statuses.set(id(a), 'running')
+    statuses.set(id('a1', SYNC_COOLDOWN_MS), 'complete')
+    const syncIds = [id('a1'), id('a1', SYNC_COOLDOWN_MS), id('other'), 'not-a-sync-id', 'sync-a1-x', id('a1', 10 * SYNC_COOLDOWN_MS)]
+    const result = await listPostSyncs(dana, { syncIds })
+    expect(result.syncs).toEqual([
+      { syncId: id('a1'), accountId: 'a1', status: 'running', lastSyncedAt: new Date(1000) },
+      { syncId: id('a1', SYNC_COOLDOWN_MS), accountId: 'a1', status: 'complete', lastSyncedAt: new Date(1000) },
+    ])
+  })
+
+  it('maps terminated and unknown to failed and a paused instance to running', async () => {
+    for (const a of ['a1', 'a2', 'a3']) account(a)
+    statuses.set(id('a1'), 'terminated')
+    statuses.set(id('a2'), 'unknown')
+    statuses.set(id('a3'), 'paused')
+    const { syncs } = await listPostSyncs(dana, { syncIds: ['a1', 'a2', 'a3'].map((a) => id(a)) })
+    expect(syncs.map((s) => s.status)).toEqual(['failed', 'failed', 'running'])
   })
 })
 

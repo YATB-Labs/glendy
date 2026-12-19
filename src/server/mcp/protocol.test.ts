@@ -1130,7 +1130,12 @@ describe('sync_posts tool', () => {
     expect(CHAT_TOOLS.map((t) => t.name)).not.toContain('sync_posts')
 
     const batches: { id: string }[][] = []
-    Object.assign(env, { ACCOUNT_SYNC: { createBatch: async ({ instances }: { instances: { id: string }[] }) => (batches.push(instances), { created: [], errors: [] }) } })
+    Object.assign(env, {
+      ACCOUNT_SYNC: {
+        get: async () => ({ status: async () => ({ status: 'complete' }) }),
+        createBatch: async ({ instances }: { instances: { id: string }[] }) => (batches.push(instances), { created: [], errors: [] }),
+      },
+    })
     sqlite.exec(`
       INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('t1', 'tiktok', 'union-t1', 'ada');
       INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
@@ -1150,5 +1155,19 @@ describe('sync_posts tool', () => {
     expect(batches).toHaveLength(1)
     expect((await run(other, { brandId: 'b1' })).result).toEqual({ ok: false, error: 'not_found' })
     expect(batches).toHaveLength(1)
+
+    expect(MCP_ONLY_TOOLS.map((t) => t.tool.name)).toContain('list_post_syncs')
+    expect(listMcpTools().map((t) => t.name)).toContain('list_post_syncs')
+    expect(CHAT_TOOLS.map((t) => t.name)).not.toContain('list_post_syncs')
+    const syncIds = (started.result as { accounts: { syncId: string }[] }).accounts.map((a) => a.syncId)
+    const poll = async (who: typeof actor) => {
+      const r = await executeMcpTool(who, 'list_post_syncs', { syncIds })
+      if (r.kind !== 'result') throw new Error('unknown tool')
+      return r
+    }
+    const polled = await poll(actor)
+    expect(polled.cost).toBe('free')
+    expect(polled.result).toMatchObject({ ok: true, syncs: [{ syncId: syncIds[0], accountId: 't1', status: 'complete' }] })
+    expect((await poll(other)).result).toEqual({ ok: true, syncs: [] })
   })
 })
