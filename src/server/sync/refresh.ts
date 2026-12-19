@@ -40,8 +40,9 @@ export async function requestSyncs(accounts: Target[], now = new Date()): Promis
       for (const error of errors) {
         // The window's sync already started: that is the dedupe working.
         if (/already.exists/i.test(error.message)) continue
-        results.set(chunk[error.index]!.id, 'failed')
-        console.error('Could not start an account sync', { accountId: chunk[error.index]!.id, code: error.code, message: error.message })
+        const accountId = chunk[error.index]!.id
+        results.set(accountId, 'failed')
+        console.error('Could not start an account sync', { accountId, code: error.code, message: error.message })
       }
     } catch (error) {
       for (const a of chunk) results.set(a.id, 'failed')

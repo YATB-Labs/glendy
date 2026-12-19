@@ -9,6 +9,7 @@ paths:
   - 'src/server/workflows.ts'
   - 'src/server/r2-response.ts'
   - 'src/server.ts'
+  - 'src/server/cron.ts'
   - 'src/start.ts'
   - 'src/router.tsx'
   - 'src/routes/__root.tsx'

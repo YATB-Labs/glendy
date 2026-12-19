@@ -717,6 +717,56 @@ async function main() {
         true,
       )
       await pickerTab.close()
+
+      if (wants('analytics')) {
+        section('Refreshing posts: the Refresh posts button and the 3x/day cron (fake TikTok and Meta servers)')
+        // A handle, or a Page's name.
+        const accountOf = (name: string) => `(select id from social_account where '${name.replace(/'/g, "''")}' in (handle, display_name))`
+        const syncedAt = (name: string) => Number(d1Rows(`select last_synced_at as at from social_account where id = ${accountOf(name)}`)[0]?.at)
+        const kim = page.getByRole('region', { name: 'TikTok @dana.kim' })
+        const newestCaption = () => kim.locator('li').first().locator('p').first().textContent()
+        const hourAgo = Date.now() - 3_600_000
+        // As if @dana.kim posted after its last sync, an hour ago: its newest video isn't in glendy yet.
+        d1Rows(`delete from post where social_account_id = ${accountOf('dana.kim')} and platform_post_id = 'dana.kim-video-0'`)
+        // @dana.studio is stale too, so a refresh that ignored the filter would sync it.
+        for (const name of ['dana.kim', 'dana.studio']) d1Rows(`update social_account set last_synced_at = ${hourAgo} where id = ${accountOf(name)}`)
+        await page.reload()
+        expectEqual('before a refresh, /posts lacks the TikTok video posted since the last sync', await newestCaption(), 'Video 1 #fake')
+        const studioBefore = syncedAt('dana.studio')
+
+        const kimFilter = page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: '@dana.kim' })
+        await hydrated(page, 'button[aria-pressed]')
+        await kimFilter.click()
+        await page.locator('button[aria-pressed="true"]', { hasText: '@dana.kim' }).waitFor()
+        await page.getByRole('button', { name: 'Refresh posts' }).click()
+        await page.getByRole('button', { name: 'Syncing…' }).waitFor({ timeout: 5_000 })
+        await shots(page, 'posts-refresh-syncing')
+        await page.getByRole('button', { name: 'Refresh posts' }).waitFor({ timeout: 90_000 })
+        expectEqual(
+          'Refresh posts syncs the filtered account and shows its new video without a reload',
+          JSON.stringify([await newestCaption(), syncedAt('dana.kim') > hourAgo, syncedAt('dana.studio') === studioBefore]),
+          JSON.stringify(['Video 0 #fake', true, true]),
+        )
+        await page.getByRole('status').filter({ hasText: /^Updated / }).waitFor()
+        await shots(page, 'posts-refreshed')
+
+        const kimSynced = syncedAt('dana.kim')
+        await page.getByRole('button', { name: 'Refresh posts' }).click()
+        await page.getByRole('button', { name: 'Refresh posts' }).waitFor({ timeout: 10_000 })
+        expectEqual('a second Refresh within 5 minutes starts no new sync', syncedAt('dana.kim'), kimSynced)
+        await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: /^All/ }).click()
+
+        // The 3x/day cron re-syncs every account the brand can view that wasn't synced in the last 5 minutes: @dana.kim was.
+        const stale = ['dana.cooks', 'dana.studio', 'dana.makes', "Dana's Bakery"]
+        for (const name of stale) d1Rows(`update social_account set last_synced_at = ${hourAgo} where id = ${accountOf(name)}`)
+        const cron = await fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('0 13,18,23 * * *')}`).then((r) => r.status)
+        await until('the cron to re-sync every stale account', () => (stale.every((name) => syncedAt(name) > hourAgo) ? true : null), 90_000)
+        expectEqual(
+          'the 3x/day cron re-syncs every stale TikTok, Instagram and Facebook account and skips one synced minutes ago',
+          JSON.stringify([cron, syncedAt('dana.kim')]),
+          JSON.stringify([200, kimSynced]),
+        )
+      }
     }
 
     if (new URL(page.url()).pathname === '/onboarding/connect') {
@@ -819,7 +869,7 @@ async function main() {
       )
       section('Scheduling: a due post publishes on the cron sweep (fake Meta server)')
       const later = carouselRequest(studioId)
-      const sweep = () => fetch(`${BASE}/cdn-cgi/local/scheduled`).then((r) => r.status)
+      const sweep = () => fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`).then((r) => r.status)
       const laterStatus = () => d1Rows(`select status from publish_job where id = '${later.jobId}'`)[0]?.status
       const scheduled = await publishFn<Posted>('publishPost', { ...later.request, scheduledAt: new Date(Date.now() + 40 * 86_400_000) })
       expectEqual('a post scheduled 40 days out waits as scheduled through a cron sweep', JSON.stringify([scheduled.ok, await sweep(), laterStatus()]), JSON.stringify([true, 200, 'scheduled']))

@@ -1,6 +1,8 @@
 ---
 paths:
   - 'src/server/analytics/**'
+  - 'src/server/sync/refresh.ts'
+  - 'src/server/sync/functions.ts'
   - 'src/routes/_app/posts.tsx'
   - 'src/routes/api/posts/**'
   - 'src/components/accounts-sheet.tsx'
@@ -16,6 +18,6 @@ run:
 
 `/analytics`: each connected account with its newest posts and metrics, and managing connected accounts.
 
-Proof: Accounts and posts render with covers from local R2. Disconnect revokes the token, the last TikTok can't be disconnected, and reconnect works, at desktop and phone widths.
+Proof: Accounts and posts render with covers from local R2. Refresh posts brings back a post missing since the last sync without a reload, a second click within 5 minutes starts nothing, and the 3x/day cron re-syncs every account. Disconnect revokes the token, the last TikTok can't be disconnected, and reconnect works, at desktop and phone widths.
 
 Details: [docs/verify/analytics.md](../../../../docs/verify/analytics.md)
