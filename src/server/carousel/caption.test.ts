@@ -73,6 +73,7 @@ beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BILLING_ENABLED = 'true'
+  testEnv.AI_WALLET_ENABLED = 'true'
   testEnv.AI_GATEWAY_BASE_URL = fakeAiOrigin
   testEnv.AI_GATEWAY_TOKEN = ''
 

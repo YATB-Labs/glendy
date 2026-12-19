@@ -13,6 +13,7 @@ import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
 import { chargeAiCall } from '#/server/billing/ai-charges'
+import { hostedAiEnabled } from '#/server/billing/flags'
 import { GLENDY_ACTOR } from '#/lib/agent-actor'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
@@ -84,8 +85,9 @@ export const askForTakesInput = z.object({
 export async function askForTakes(
   actor: Actor,
   input: z.input<typeof askForTakesInput>,
-): Promise<{ ok: true; requestId: string; parentTakeIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' | 'take_not_ready' | 'insufficient_funds' }> {
+): Promise<{ ok: true; requestId: string; parentTakeIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' | 'take_not_ready' | 'insufficient_funds' | 'hosted_ai_disabled' }> {
   const { carouselId, slideId, requestKey, text, parentTakeIds } = askForTakesInput.parse(input)
+  if (!hostedAiEnabled()) return { ok: false, error: 'hosted_ai_disabled' }
   const draft = await ownedDraft(actor, carouselId)
   if (!draft.ok) return draft
   const slide = draft.row.doc.slides.find((s) => s.id === slideId)
@@ -131,8 +133,9 @@ export const askGlendyInput = z.object({
 export async function askGlendy(
   actor: Actor,
   input: z.input<typeof askGlendyInput>,
-): Promise<{ ok: true; askId: string; status: TakeRequestStatus; slideIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' | 'insufficient_funds' }> {
+): Promise<{ ok: true; askId: string; status: TakeRequestStatus; slideIds: string[] } | { ok: false; error: 'not_found' | 'not_draft' | 'insufficient_funds' | 'hosted_ai_disabled' }> {
   const { carouselId, requestKey, text } = askGlendyInput.parse(input)
+  if (!hostedAiEnabled()) return { ok: false, error: 'hosted_ai_disabled' }
   const draft = await ownedDraft(actor, carouselId)
   if (!draft.ok) return draft
   const byKey = () => db.select().from(carouselAsk).where(and(eq(carouselAsk.carouselId, carouselId), eq(carouselAsk.requestKey, requestKey))).get()
@@ -259,7 +262,8 @@ export const retryTakeInput = z.object({ takeId: z.string().min(1) })
 export async function retryTake(
   actor: Actor,
   input: z.infer<typeof retryTakeInput>,
-): Promise<{ ok: true; take: TakeView } | { ok: false; error: 'not_found' | 'not_draft' | 'not_failed' | 'insufficient_funds' }> {
+): Promise<{ ok: true; take: TakeView } | { ok: false; error: 'not_found' | 'not_draft' | 'not_failed' | 'insufficient_funds' | 'hosted_ai_disabled' }> {
+  if (!hostedAiEnabled()) return { ok: false, error: 'hosted_ai_disabled' }
   const take = await ownedTake(actor, input.takeId)
   if (!take) return { ok: false, error: 'not_found' }
   if (take.carouselStatus !== 'draft') return { ok: false, error: 'not_draft' }

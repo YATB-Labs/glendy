@@ -1,0 +1,205 @@
+// Ownership-aware brand resolution for every brand-scoped MCP tool.
+// Runs before metering in executeMcpTool so unowned/missing targets never get charged,
+// and mixed-brand multi-item batches are rejected cleanly before mutating anything.
+import { and, eq, inArray } from 'drizzle-orm'
+import { ownedBrand, requireBrand } from '#/server/brands'
+import { db } from '#/server/db/client'
+import {
+  brand,
+  brandAsset,
+  carousel,
+  carouselExport,
+  carouselPhoto,
+  carouselStyle,
+  photoEdit,
+  postAsset,
+  publishPost,
+  videoConversion,
+} from '#/server/db/schema'
+import type { McpActor } from './oauth'
+
+export type ResolvedToolBrand =
+  | { kind: 'brand'; brandId: string }
+  | { kind: 'unowned' }
+  | { kind: 'error'; result: Record<string, unknown> }
+
+export type ToolBrandResolver<I = never> = 'none' | ((actor: McpActor, input: I) => Promise<ResolvedToolBrand>)
+
+const found = (brandId: string | null | undefined): ResolvedToolBrand => (brandId ? { kind: 'brand', brandId } : { kind: 'unowned' })
+
+const D1_ID_CHUNK = 50
+
+function chunkIds(ids: readonly string[]): string[][] {
+  const unique = [...new Set(ids)]
+  const chunks: string[][] = []
+  for (let i = 0; i < unique.length; i += D1_ID_CHUNK) chunks.push(unique.slice(i, i + D1_ID_CHUNK))
+  return chunks
+}
+
+/** Explicit owned `brandId`, or the actor's oldest owned brand when omitted. */
+export async function byOptionalBrand(actor: McpActor, input: { brandId?: string }): Promise<ResolvedToolBrand> {
+  const row = await ownedBrand(actor.userId, input.brandId)
+  return found(row?.id)
+}
+
+/** `carouselId` -> owned `carousel.brand_id`. */
+export async function byCarouselId(actor: McpActor, input: { carouselId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: carousel.brandId })
+    .from(carousel)
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(and(eq(carousel.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `conversionId` -> owned `video_conversion.brand_id`. */
+export async function byConversionId(actor: McpActor, input: { conversionId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: videoConversion.brandId })
+    .from(videoConversion)
+    .innerJoin(brand, eq(brand.id, videoConversion.brandId))
+    .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `list_carousels`: owned `conversionId` if provided, otherwise optional `brandId`. Rejects contradictory pair. */
+export async function byListCarousels(actor: McpActor, input: { brandId?: string; conversionId?: string }): Promise<ResolvedToolBrand> {
+  if (!input.conversionId) return byOptionalBrand(actor, input)
+  const conv = await byConversionId(actor, { conversionId: input.conversionId })
+  if (conv.kind !== 'brand') return conv
+  if (input.brandId && input.brandId !== conv.brandId) return { kind: 'unowned' }
+  return conv
+}
+
+/** Exactly one of `carouselId` or `brandId` (BrandTarget tools: get_brand_kit, update_brand_kit, list_uploads). */
+export async function byBrandTarget(actor: McpActor, input: { carouselId?: string; brandId?: string }): Promise<ResolvedToolBrand> {
+  if ((input.carouselId === undefined) === (input.brandId === undefined)) return { kind: 'unowned' }
+  if (input.carouselId) return byCarouselId(actor, { carouselId: input.carouselId })
+  const row = await requireBrand(actor.userId, input.brandId as string)
+  return found(row?.id)
+}
+
+/** `upload_media` / `request_media_upload`: `carouselId` xor optional `brandId`, defaulting to oldest brand. */
+export async function byUploadTarget(actor: McpActor, input: { carouselId?: string; brandId?: string }): Promise<ResolvedToolBrand> {
+  if (input.carouselId !== undefined && input.brandId !== undefined) return { kind: 'unowned' }
+  if (input.carouselId !== undefined) return byCarouselId(actor, { carouselId: input.carouselId })
+  return byOptionalBrand(actor, input)
+}
+
+/** `styleId` -> owned `carousel_style.brand_id`. */
+export async function byStyleId(actor: McpActor, input: { styleId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: carouselStyle.brandId })
+    .from(carouselStyle)
+    .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
+    .where(and(eq(carouselStyle.id, input.styleId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `exportId` -> `carousel_export` -> owned `carousel.brand_id`. */
+export async function byExportId(actor: McpActor, input: { exportId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: carousel.brandId })
+    .from(carouselExport)
+    .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(and(eq(carouselExport.id, input.exportId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `editId` -> `photo_edit` -> owned `carousel.brand_id`. */
+export async function byPhotoEditId(actor: McpActor, input: { editId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: carousel.brandId })
+    .from(photoEdit)
+    .innerJoin(carousel, eq(carousel.id, photoEdit.carouselId))
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(and(eq(photoEdit.id, input.editId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `videoId` -> `post_asset` (video) -> owned `video_conversion.brand_id`. */
+export async function byVideoId(actor: McpActor, input: { videoId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: videoConversion.brandId })
+    .from(postAsset)
+    .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
+    .innerJoin(brand, eq(brand.id, videoConversion.brandId))
+    .where(and(eq(postAsset.id, input.videoId), eq(postAsset.role, 'video'), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `photoId`: `ph_...` resolves through `carousel_photo`; otherwise `brand_asset`. */
+export async function byPhotoId(actor: McpActor, input: { photoId: string }): Promise<ResolvedToolBrand> {
+  if (input.photoId.startsWith('ph_')) {
+    const row = await db
+      .select({ brandId: carouselPhoto.brandId })
+      .from(carouselPhoto)
+      .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
+      .where(and(eq(carouselPhoto.id, input.photoId), eq(brand.ownerUserId, actor.userId)))
+      .get()
+    return found(row?.brandId)
+  }
+  const row = await db
+    .select({ brandId: brandAsset.brandId })
+    .from(brandAsset)
+    .innerJoin(brand, eq(brand.id, brandAsset.brandId))
+    .where(and(eq(brandAsset.id, input.photoId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `uploadId` -> owned `brand_asset.brand_id`. */
+export async function byUploadId(actor: McpActor, input: { uploadId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: brandAsset.brandId })
+    .from(brandAsset)
+    .innerJoin(brand, eq(brand.id, brandAsset.brandId))
+    .where(and(eq(brandAsset.id, input.uploadId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** Resolves a batch of `brand_asset` IDs in D1-safe chunks; rejects multi-brand batches cleanly. */
+async function byAssetIdList(actor: McpActor, ids: readonly string[], fieldName: string): Promise<ResolvedToolBrand> {
+  const brandIds = new Set<string>()
+  for (const chunk of chunkIds(ids)) {
+    const rows = await db
+      .select({ brandId: brandAsset.brandId })
+      .from(brandAsset)
+      .innerJoin(brand, eq(brand.id, brandAsset.brandId))
+      .where(and(inArray(brandAsset.id, chunk), eq(brand.ownerUserId, actor.userId)))
+    for (const r of rows) brandIds.add(r.brandId)
+  }
+  if (brandIds.size === 0) return { kind: 'unowned' }
+  if (brandIds.size > 1) {
+    return {
+      kind: 'error',
+      result: { ok: false, error: 'invalid_input', message: `All ${fieldName} must belong to the same brand.` },
+    }
+  }
+  return { kind: 'brand', brandId: [...brandIds][0] }
+}
+
+/** `delete_uploads`: all owned `uploadIds` must belong to one brand; empty owned set stays uncharged. */
+export const byUploadIds = (actor: McpActor, input: { uploadIds: string[] }) => byAssetIdList(actor, input.uploadIds, 'uploadIds')
+
+/** `finalize_media_upload`: tokens are `brand_asset.id`; all owned tokens must belong to one brand. */
+export const byUploadTokens = (actor: McpActor, input: { uploadTokens: string[] }) => byAssetIdList(actor, input.uploadTokens, 'uploadTokens')
+
+/** `postId` -> owned `publish_post.brand_id`. */
+export async function byPublishPostId(actor: McpActor, input: { postId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: publishPost.brandId })
+    .from(publishPost)
+    .innerJoin(brand, eq(brand.id, publishPost.brandId))
+    .where(and(eq(publishPost.id, input.postId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}

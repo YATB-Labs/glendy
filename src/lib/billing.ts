@@ -9,6 +9,34 @@ export const FREE_WEEKLY_MCP_LIMIT = 100
 export const AI_MARGIN_BPS = 2000 // +20% margin on hosted AI API costs
 export const AI_PRICING_VERSION = '2026-12'
 
+// Brand-scoped prepaid external agent calls ($1 per 1,000 calls, $5 minimum = 5,000 calls, never expire).
+export const STARTER_GRANT_CALLS = 1_000
+export const CALLS_PER_DOLLAR = 1_000
+export const CALLS_PER_CENT = 10
+export const CALL_PACK_PRESET_CENTS = [500, 1000, 2500] as const
+export const MIN_CALL_PACK_CENTS = 500
+export const MAX_CALL_PACK_CENTS = 50_000
+
+export const AGENT_CALL_ENTRY_KINDS = ['starter_grant', 'purchase', 'call', 'adjustment'] as const
+export type AgentCallEntryKind = (typeof AGENT_CALL_ENTRY_KINDS)[number]
+
+export const centsToAgentCalls = (cents: number) => cents * CALLS_PER_CENT
+
+export const formatCalls = (calls: number) => calls.toLocaleString('en-US')
+
+export function formatCallsCompact(calls: number): string {
+  const abs = Math.abs(calls)
+  const sign = calls < 0 ? '-' : ''
+  if (abs < 1_000) return `${sign}${abs}`
+  if (abs < 1_000_000) {
+    const k = abs / 1_000
+    const formatted = k % 1 === 0 ? String(k) : k.toFixed(1).replace(/\.0$/, '')
+    return `${sign}${formatted}k`
+  }
+  const m = abs / 1_000_000
+  return `${sign}${m.toFixed(1).replace(/\.0$/, '')}m`
+}
+
 export const WALLET_ENTRY_TYPES = ['topup', 'free_grant', 'ai_charge', 'adjustment'] as const
 export type WalletEntryType = (typeof WALLET_ENTRY_TYPES)[number]
 

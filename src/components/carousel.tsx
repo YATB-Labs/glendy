@@ -3,6 +3,7 @@
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useRef, useState } from 'react'
+import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
@@ -123,17 +124,43 @@ export function StartScratchButton({
   variant?: 'primary' | 'secondary'
   label?: string
 }) {
+  const glendyAgent = useGlendyAgentEnabled()
+  const createBlank = useServerFn(startScratchCarousel)
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const requestId = useRef(crypto.randomUUID())
+
+  async function startBlankDirectly() {
+    setPending(true)
+    setError(null)
+    const result = await createBlank({ data: { brandId, requestId: requestId.current } }).catch(() => null)
+    if (result?.ok) {
+      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
+    }
+    setPending(false)
+    setError(`${siteConfig.name} couldn't start a blank carousel. Try again.`)
+  }
 
   return (
     <div className="inline-flex flex-col items-start gap-2">
-      <Button type="button" variant={variant} onClick={() => setOpen(true)}>
+      <Button
+        type="button"
+        variant={variant}
+        disabled={pending}
+        onClick={() => {
+          if (glendyAgent) setOpen(true)
+          else void startBlankDirectly()
+        }}
+      >
         <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
           <path d="M8 3v10M3 8h10" />
         </svg>
-        {label}
+        {pending ? 'Opening board…' : label}
       </Button>
-      {open && <StartScratchDialog brandId={brandId} onClose={() => setOpen(false)} />}
+      <FormError message={error} />
+      {glendyAgent && open && <StartScratchDialog brandId={brandId} onClose={() => setOpen(false)} />}
     </div>
   )
 }

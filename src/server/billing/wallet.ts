@@ -18,11 +18,12 @@ import {
 import { siteConfig } from '#/lib/site'
 import { db } from '#/server/db/client'
 import { billingCustomer, user, walletLedger, walletTopup } from '#/server/db/schema'
+import { aiWalletEnabled, billingEnabled } from './flags'
 import { createCheckoutSession, createCustomer, invoiceUrl, paymentCard, type CheckoutSession } from './stripe'
 
-export type BillingActor = { userId: string }
+export { billingEnabled }
 
-export const billingEnabled = () => String(env.BILLING_ENABLED) === 'true'
+export type BillingActor = { userId: string }
 
 export type LedgerEntryInput = {
   userId: string
@@ -65,9 +66,9 @@ export async function walletBalanceMicros(userId: string): Promise<number> {
 
 export const welcomeCreditKey = (userId: string) => `free_grant:welcome:${userId}`
 
-/** Grants the one-time $1.00 hosted welcome credit once per user. No-op while billing is off. */
+/** Grants the one-time $1.00 hosted welcome credit once per user. No-op while the AI wallet flag is off. */
 export async function ensureWelcomeCredit(userId: string): Promise<{ granted: boolean }> {
-  if (!billingEnabled()) return { granted: false }
+  if (!aiWalletEnabled()) return { granted: false }
   const key = welcomeCreditKey(userId)
   const existing = await db.select({ id: walletLedger.id }).from(walletLedger).where(eq(walletLedger.idempotencyKey, key)).get()
   if (existing) return { granted: false }
@@ -97,14 +98,14 @@ async function readBalanceEnsuringWelcome(userId: string): Promise<number> {
   return walletBalanceMicros(userId)
 }
 
-/** Balance in microdollars for the sidebar badge, or null while billing is off. */
+/** Balance in microdollars for the sidebar badge, or null while the AI wallet flag is off. */
 export async function walletBalanceForNav(actor: BillingActor): Promise<number | null> {
-  return billingEnabled() ? readBalanceEnsuringWelcome(actor.userId) : null
+  return aiWalletEnabled() ? readBalanceEnsuringWelcome(actor.userId) : null
 }
 
-/** Pre-flight gate for hosted AI operations: always true while billing is off, else requires positive balance. */
+/** Pre-flight gate for hosted AI operations: always true while the AI wallet flag is off, else requires positive balance. */
 export async function hasWalletFunds(actor: BillingActor): Promise<boolean> {
-  if (!billingEnabled()) return true
+  if (!aiWalletEnabled()) return true
   return (await readBalanceEnsuringWelcome(actor.userId)) > 0
 }
 
@@ -213,7 +214,7 @@ const toTopupView = (row: {
 
 /** Full Billing page data: wallet balance, saved card, append-only activity (with top-up receipts), and pending/failed topups. */
 export async function getWalletOverview(actor: BillingActor): Promise<WalletOverview | { ok: false; error: 'billing_off' }> {
-  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
+  if (!aiWalletEnabled()) return { ok: false, error: 'billing_off' }
   // Ensure the welcome credit exists before listing ledger rows so a user's first visit immediately sees it.
   const balanceMicros = await readBalanceEnsuringWelcome(actor.userId)
   const [customer, ledgerRows, topups] = await Promise.all([
@@ -286,7 +287,7 @@ export async function startWalletTopup(
   actor: BillingActor,
   input: z.infer<typeof startWalletTopupInput>,
 ): Promise<{ ok: true; topupId: string; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'checkout_failed' }> {
-  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
+  if (!aiWalletEnabled()) return { ok: false, error: 'billing_off' }
   const { amountCents } = startWalletTopupInput.parse(input)
   const amountMicros = centsToMicros(amountCents)
   const id = crypto.randomUUID()
@@ -414,6 +415,7 @@ async function creditTopup(session: CheckoutSession, topupId: string) {
  * Every transition is state-guarded and ledger writes are idempotent via `topup:<id>`, so redeliveries converge.
  */
 export async function applyWalletCheckoutEvent(type: string, session: CheckoutSession) {
+  if (!aiWalletEnabled()) return
   if (session.livemode === true) return
   const topupId = session.metadata?.topup_id ?? session.client_reference_id
   if (!topupId) return

@@ -21,10 +21,17 @@ const allFrames = (doc: CarouselDoc) => (doc.board ? [...doc.slides, ...doc.boar
  * Subscribes to the carousel's Durable Object room for instant push nudges, falls back to polling only while
  * disconnected, and suppresses echoes of this tab's own edits.
  */
-export function useCarouselLive(carouselId: string, sync: CarouselSync, initial: ChatView, onDeleted?: () => void) {
+export function useCarouselLive(
+  carouselId: string,
+  sync: CarouselSync,
+  initial: ChatView,
+  onDeleted?: () => void,
+  options?: { chatEnabled?: boolean },
+) {
+  const chatEnabled = options?.chatEnabled ?? true
   const still = useReducedMotion()
   const [chat, setChat] = useState(initial)
-  const [live, setLive] = useState(() => (initial.busy ? liveSlots({}, { type: 'chat', writing: initial.writing, slides: allFrames(sync.getState().doc) }) : {}))
+  const [live, setLive] = useState(() => (chatEnabled && initial.busy ? liveSlots({}, { type: 'chat', writing: initial.writing, slides: allFrames(sync.getState().doc) }) : {}))
   const [connected, setConnected] = useState(false)
 
   const docFlight = useRef<{ running: boolean; dirty: boolean }>({ running: false, dirty: false })
@@ -88,6 +95,7 @@ export function useCarouselLive(carouselId: string, sync: CarouselSync, initial:
   }
 
   const readChat = async () => {
+    if (!chatEnabled) return
     if (chatFlight.current.running) {
       chatFlight.current.dirty = true
       return
@@ -114,7 +122,7 @@ export function useCarouselLive(carouselId: string, sync: CarouselSync, initial:
 
   const onSocketOpen = useEffectEvent(() => {
     void readDoc()
-    void readChat()
+    if (chatEnabled) void readChat()
   })
 
   const onSocketEvent = useEffectEvent((event: CarouselLiveEvent) => {
@@ -123,7 +131,7 @@ export function useCarouselLive(carouselId: string, sync: CarouselSync, initial:
       return
     }
     if (event.type === 'chat') {
-      void readChat()
+      if (chatEnabled) void readChat()
       return
     }
     if (event.revision <= sync.getState().revision || sync.isOwnBatch(event.batchId)) return
@@ -155,13 +163,13 @@ export function useCarouselLive(carouselId: string, sync: CarouselSync, initial:
   const tick = useEffectEvent(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     void readDoc()
-    if (chat.busy) void readChat()
+    if (chatEnabled && chat.busy) void readChat()
   })
   useEffect(() => {
     if (connected) return
-    const timer = setInterval(tick, chat.busy ? LIVE_MS : FALLBACK_IDLE_MS)
+    const timer = setInterval(tick, chatEnabled && chat.busy ? LIVE_MS : FALLBACK_IDLE_MS)
     return () => clearInterval(timer)
-  }, [connected, chat.busy])
+  }, [connected, chatEnabled, chat.busy])
 
   const drawn = (key: string) => setLive((slots) => liveSlots(slots, { type: 'drawn', key }))
 

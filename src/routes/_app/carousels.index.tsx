@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { ERROR_COPY, STEPS, STEP_OF, StartScratchButton, StatusPill, Cover, ago, day, duration, isScratchPost, sourceLabel, useRefreshWhile } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -33,6 +34,7 @@ function ConvertLink({ variant = 'secondary' }: { variant?: 'primary' | 'seconda
 }
 
 function ConversionsPage() {
+  const glendyAgent = useGlendyAgentEnabled()
   const { brandId, conversions, carousels } = Route.useLoaderData()
   const byConversion = new Map<string, CarouselListItem[]>()
   for (const item of carousels) {
@@ -61,7 +63,7 @@ function ConversionsPage() {
           <GlendyMark size={72} className="mx-auto" />
           <h2 className="mt-4 text-lg font-semibold tracking-tight">Build from scratch or convert a video</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            Open an empty board and prompt {siteConfig.name} yourself, or pick a video you already posted.
+            {glendyAgent ? `Open an empty board and prompt ${siteConfig.name} yourself, or pick a video you already posted.` : 'Open an empty board for your slides, or pick a video you already posted.'}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <StartScratchButton brandId={brandId} />

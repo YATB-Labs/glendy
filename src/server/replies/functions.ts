@@ -1,7 +1,9 @@
 // Server functions for auto replies: thin adapters over the operations in this folder, kept in their own module so
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
-import { glendyAgentEnabled } from '#/server/glendy-agent'
+import { formatBalance, formatCallsCompact } from '#/lib/billing'
+import { listBrandCallBalances } from '#/server/billing/agent-calls'
+import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { walletBalanceForNav } from '#/server/billing/wallet'
 import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
@@ -29,15 +31,31 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
     return getRepliesOverview({ userId: user.id }, data)
   })
 
+async function billingNavForUser(userId: string): Promise<{ show: true; badge: string | null } | null> {
+  if (!billingEnabled()) return null
+  if (agentCallsEnabled()) {
+    const brands = await listBrandCallBalances({ userId })
+    // Show a compact badge for single-brand accounts; omit for multi-brand so it never implies a pooled balance.
+    const badge = brands && brands.length === 1 ? formatCallsCompact(brands[0].calls) : null
+    return { show: true, badge }
+  }
+  if (aiWalletEnabled()) {
+    const micros = await walletBalanceForNav({ userId })
+    return { show: true, badge: micros === null ? null : formatBalance(micros) }
+  }
+  if (byomEnabled()) return { show: true, badge: null }
+  return null
+}
+
 /** What the app shell shows for the signed-in user. */
 export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
   const user = await verifiedUser()
-  const [autoReplies, walletBalanceMicros] = await Promise.all([
+  const [autoReplies, billingNav] = await Promise.all([
     commentAutoReplyEnabledForUser(user?.id),
-    user ? walletBalanceForNav({ userId: user.id }) : null,
+    user ? billingNavForUser(user.id) : null,
   ])
-  // Null while billing is off: no Billing item.
-  return { autoReplies, walletBalanceMicros, glendyAgent: glendyAgentEnabled() }
+  // Null while billing is off: no Billing item. glendyAgent gates built-in board chat.
+  return { autoReplies, billingNav, glendyAgent: hostedAiEnabled() }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })
