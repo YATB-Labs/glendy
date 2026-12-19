@@ -29,6 +29,7 @@ import {
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
+import { syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
 import {
@@ -228,6 +229,16 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     listConvertiblePostsInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
     (actor, input) => listConvertiblePosts(actor, input),
+  ),
+  makeTool(
+    'sync_posts',
+    'Starts a fresh import of posts and metrics from the brand\'s connected Instagram, TikTok and Facebook accounts, in the background. Each account comes back as started, or recent when it was synced in the last 5 minutes (nothing starts then), or failed. Poll list_convertible_posts afterwards.',
+    syncPostsInput.extend({
+      brandId: syncPostsInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
+      accountId: syncPostsInput.shape.accountId.describe('One account, by accountId from list_convertible_posts. Omit to sync every connected account with View posts.'),
+    }),
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true }, brand: byOptionalBrand },
+    (actor, input) => syncPosts(actor, input),
   ),
   makeTool(
     'list_conversions',

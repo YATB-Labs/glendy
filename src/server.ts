@@ -2,12 +2,8 @@
 // (docs/design/creator-profile-onboarding.md 5.6) are added here as named exports.
 import handler from '@tanstack/react-start/server-entry'
 import { handleCarouselLiveRequest, matchCarouselLivePath } from '#/server/carousel/live'
-import { pruneMediaUploads } from '#/server/library/media-upload'
-import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
-import { pruneOldMcpUsage } from '#/server/mcp/quota'
+import { runScheduled } from '#/server/cron'
 import { captureServerException } from '#/server/posthog'
-import { dispatchDuePosts } from '#/server/publish/schedule'
-import { recoverReplies } from '#/server/replies/recover'
 
 // The containers package routes a container's outbound requests (MediaProcessor's r2.internal) through this export.
 export { ContainerProxy } from '@cloudflare/containers'
@@ -43,7 +39,6 @@ export default {
       throw error
     }
   },
-  // Every five minutes (triggers.crons in wrangler.jsonc).
-  scheduled: (_controller, _env, ctx) =>
-    ctx.waitUntil(Promise.all([dispatchDuePosts(), recoverReplies(), pruneExpiredOAuthRows(), pruneOldMcpUsage(), pruneMediaUploads()]).then(() => undefined)),
+  // One job per cron in triggers.crons (src/server/cron.ts).
+  scheduled: (controller, _env, ctx) => ctx.waitUntil(runScheduled(controller.cron)),
 } satisfies ExportedHandler<Env>
