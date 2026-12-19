@@ -29,7 +29,7 @@ export default defineConfig(({ command }) => ({
       config: () => {
         if (command !== 'serve') return undefined
         const vars: Record<string, string> = {}
-        for (const name of ['BILLING_ENABLED', 'AI_WALLET_ENABLED', 'BYOM_ENABLED'] as const) {
+        for (const name of ['BILLING_ENABLED', 'AI_WALLET_ENABLED', 'BYOM_ENABLED', 'GLENDY_AGENT_ENABLED'] as const) {
           if (process.env[name]) vars[name] = process.env[name]
         }
         return {

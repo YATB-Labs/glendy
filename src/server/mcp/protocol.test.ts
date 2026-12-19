@@ -76,6 +76,7 @@ beforeEach(() => {
   testEnv.BILLING_ENABLED = 'false'
   testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'false'
+  testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.MCP_LIMITER = undefined
   testEnv.AUTH_LIMITER = undefined
   testEnv.ASSET_ANALYZE = {
@@ -297,6 +298,10 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
   })
 
   it('matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools', async () => {
+    // Full registry parity check runs with hosted AI enabled so every shared tool is advertised.
+    const testEnv = env as unknown as Record<string, unknown>
+    testEnv.AI_WALLET_ENABLED = 'true'
+    testEnv.GLENDY_AGENT_ENABLED = 'true'
     const mcpNames = listMcpTools().map((t) => t.name)
     const chatNames = CHAT_TOOLS.map((t) => t.name)
     const registryNames = CAROUSEL_TOOLS.map((t) => t.name)
@@ -847,6 +852,133 @@ describe('Brand-scoped prepaid external agent call metering', () => {
   })
 })
 
+describe('Hosted AI MCP tool gating', () => {
+  const PURE_AI_TOOLS = ['convert_post', 'generate_carousel', 'retry_carousel', 'draft_caption', 'remove_captions'] as const
+
+  it('omits pure hosted-AI tools and strips create_carousel styleId/topic from tools/list unless both AI_WALLET_ENABLED and GLENDY_AGENT_ENABLED are true', async () => {
+    const testEnv = env as unknown as Record<string, unknown>
+    const { actor } = await issueGrant('u1')
+
+    const listNamesAndCreateProps = async () => {
+      const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
+      const tools = (res as { result: { tools: Array<{ name: string; inputSchema: { properties?: Record<string, unknown> } }> } }).result.tools
+      const createCarousel = tools.find((t) => t.name === 'create_carousel')
+      return {
+        names: tools.map((t) => t.name),
+        createProps: Object.keys(createCarousel?.inputSchema.properties ?? {}),
+      }
+    }
+
+    for (const [wallet, agent] of [
+      ['false', 'false'],
+      ['true', 'false'],
+      ['false', 'true'],
+    ] as const) {
+      testEnv.AI_WALLET_ENABLED = wallet
+      testEnv.GLENDY_AGENT_ENABLED = agent
+      const { names, createProps } = await listNamesAndCreateProps()
+      for (const tool of PURE_AI_TOOLS) expect(names, `${tool} with wallet=${wallet} agent=${agent}`).not.toContain(tool)
+      expect(names).toContain('create_carousel')
+      expect(createProps).not.toContain('styleId')
+      expect(createProps).not.toContain('topic')
+    }
+
+    testEnv.AI_WALLET_ENABLED = 'true'
+    testEnv.GLENDY_AGENT_ENABLED = 'true'
+    const enabled = await listNamesAndCreateProps()
+    for (const tool of PURE_AI_TOOLS) expect(enabled.names).toContain(tool)
+    expect(enabled.createProps).toContain('styleId')
+    expect(enabled.createProps).toContain('topic')
+  })
+
+  it('blocks all 6 hosted-AI MCP cases with hosted_ai_disabled and zero external agent call debit when disabled, while keeping blank create_carousel working', async () => {
+    const testEnv = env as unknown as Record<string, unknown>
+    testEnv.BILLING_ENABLED = 'true'
+    testEnv.BYOM_ENABLED = 'false'
+
+    const { actor } = await issueGrant('u1')
+    const style = await createStyle(actor, { id: crypto.randomUUID(), brandId: 'b1', title: 'Warm Notes', instructions: 'Serif headings.' })
+    if (!style.ok) throw new Error('style failed')
+
+    // Seed a blank carousel + conversion so every tool receives realistic valid arguments.
+    sqlite.exec(`
+      INSERT INTO post (id, platform, platform_post_id, permalink, media_type) VALUES ('po_ai', 'tiktok', 'tt_ai', 'https://tiktok.com/ai', 'video');
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc_ai', 'b1', 'po_ai', 'u1', 'ready');
+    `)
+
+    const callRpc = async (id: number, name: string, args: Record<string, unknown>) => {
+      const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
+      return (res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
+    }
+    const callLedgerCount = () =>
+      (sqlite.prepare(`SELECT count(*) AS n FROM agent_call_ledger WHERE kind = 'call'`).get() as { n: number }).n
+    const balanceOf = (brandId: string) =>
+      Number((sqlite.prepare(`SELECT coalesce(calls, 0) AS n FROM agent_call_balance WHERE brand_id = ?`).get(brandId) as { n: number } | undefined)?.n ?? 0)
+
+    // Blank create_carousel works and consumes 1 external agent call (1,000 starter -> 999).
+    testEnv.AI_WALLET_ENABLED = 'false'
+    testEnv.GLENDY_AGENT_ENABLED = 'false'
+    const blank = await callRpc(1, 'create_carousel', { brandId: 'b1', title: 'External Agent Deck' })
+    expect(blank.isError).toBe(false)
+    const carouselId = (blank.structuredContent.carousel as { id: string }).id
+    expect(balanceOf('b1')).toBe(999)
+    expect(callLedgerCount()).toBe(1)
+
+    const blockedCases: Array<[string, Record<string, unknown>]> = [
+      ['convert_post', { brandId: 'b1', postId: 'po_ai' }],
+      ['generate_carousel', { conversionId: 'vc_ai' }],
+      ['retry_carousel', { carouselId }],
+      ['draft_caption', { carouselId }],
+      ['remove_captions', { carouselId, slideId: 'sl_1', layerId: 'ly_1' }],
+      ['create_carousel', { brandId: 'b1', styleId: style.style.id, topic: '5 habits' }],
+    ]
+
+    for (const [wallet, agent] of [
+      ['false', 'false'],
+      ['true', 'false'],
+      ['false', 'true'],
+    ] as const) {
+      testEnv.AI_WALLET_ENABLED = wallet
+      testEnv.GLENDY_AGENT_ENABLED = agent
+      let id = 10
+      for (const [toolName, args] of blockedCases) {
+        const res = await callRpc(id++, toolName, args)
+        expect(res.isError, `${toolName} (${wallet}/${agent})`).toBe(true)
+        expect(res.structuredContent, `${toolName} (${wallet}/${agent})`).toMatchObject({
+          ok: false,
+          error: 'hosted_ai_disabled',
+          tool: toolName,
+          message: expect.any(String),
+        })
+      }
+    }
+
+    // Zero additional external agent calls were debited and zero extra carousels or asks were created.
+    expect(balanceOf('b1')).toBe(999)
+    expect(callLedgerCount()).toBe(1)
+    expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel`).get() as { n: number }).n).toBe(1)
+    expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel_ask`).get() as { n: number }).n).toBe(0)
+
+    // When both AI_WALLET_ENABLED and GLENDY_AGENT_ENABLED are true, styled create_carousel and pure-AI tools are no longer blocked by hosted_ai_disabled.
+    testEnv.AI_WALLET_ENABLED = 'true'
+    testEnv.GLENDY_AGENT_ENABLED = 'true'
+    testEnv.BILLING_ENABLED = 'false'
+    const startedAsks: string[] = []
+    testEnv.CAROUSEL_ASK = {
+      get: async () => ({ status: async () => ({ status: 'running' }) }),
+      create: async ({ id }: { id: string }) => void startedAsks.push(id),
+    }
+
+    const styledEnabled = await callRpc(100, 'create_carousel', { brandId: 'b1', styleId: style.style.id, topic: 'Enabled' })
+    expect(styledEnabled.isError).toBe(false)
+    expect(startedAsks).toHaveLength(1)
+
+    // Pure-AI tool passes the gate when enabled (returns underlying domain error for missing layer, not hosted_ai_disabled).
+    const removeEnabled = await callRpc(101, 'remove_captions', { carouselId, slideId: 'sl_missing', layerId: 'ly_missing' })
+    expect(removeEnabled.structuredContent.error).not.toBe('hosted_ai_disabled')
+  })
+})
+
 describe('brand kit and styled create_carousel tools', () => {
   const run = async (who: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) => {
     const r = await executeMcpTool(who, name, args)
@@ -887,7 +1019,11 @@ describe('brand kit and styled create_carousel tools', () => {
 
   it('create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free', async () => {
     const started: string[] = []
-    Object.assign(env, { CAROUSEL_ASK: { get: async () => ({ status: async () => ({ status: 'running' }) }), create: async ({ id }: { id: string }) => void started.push(id) } })
+    Object.assign(env, {
+      AI_WALLET_ENABLED: 'true',
+      GLENDY_AGENT_ENABLED: 'true',
+      CAROUSEL_ASK: { get: async () => ({ status: async () => ({ status: 'running' }) }), create: async ({ id }: { id: string }) => void started.push(id) },
+    })
     const { actor } = await issueGrant('u1')
     const { actor: other } = await issueGrant('u2')
     const style = await createStyle(actor, { id: crypto.randomUUID(), brandId: 'b1', title: 'Warm Notes', instructions: 'Warm paper with serif headings.' })
