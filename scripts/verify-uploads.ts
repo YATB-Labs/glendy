@@ -18,7 +18,6 @@ export async function verifyUploadsPage({ page, base, brandSql }: { page: Page; 
   await (await chooser).setFiles(files.map((name) => ({ name, mimeType: 'image/png', buffer: PICTURE })))
   const grid = page.getByRole('list', { name: 'Your uploads' })
   await until('Glendy to name both camera-named uploads', async () => ((await grid.getByRole('button', { name: 'Open Blue mascot on white' }).count()) === 2 ? true : null), 60_000)
-  await shots(page, 'uploads-named')
   expectEqual(
     'Glendy names IMG_ files from the picture and keeps a file name that says what it shows',
     JSON.stringify(files.map((f) => asset(brandSql, f)).map((a) => [a?.name ?? null, a?.source ?? null])),
@@ -30,6 +29,8 @@ export async function verifyUploadsPage({ page, base, brandSql }: { page: Page; 
   await grid.getByRole('button', { name: 'Open Blue mascot on white' }).first().click()
   const detail = page.locator('aside').filter({ has: page.getByLabel('Name') })
   const name = detail.getByLabel('Name')
+  // The tiles stay "analyzing" locally (indexing needs Vectorize), so the open sidebar shows the name Glendy gave.
+  await shots(page, 'uploads-named')
   await name.fill('Mascot hero')
   await name.press('Enter')
   await until('the rename to save', () => (d1Rows(`select name_source from brand_asset where brand_id in (${brandSql}) and name = 'Mascot hero'`)[0]?.name_source === 'user' ? true : null))
