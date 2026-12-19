@@ -849,6 +849,7 @@ describe('framePhotos', () => {
 describe('CarouselWorkflow between-turn wallet exhaustion stop', () => {
   it('starts when balance > 0, finishes turn 1 even if dipping < 0, stops before turn 2, and blocks new carousels', async () => {
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
+    ;(env as unknown as Record<string, unknown>).AI_WALLET_ENABLED = 'true'
     try {
       harness.current.sqlite.exec(`
         INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, idempotency_key)
@@ -867,6 +868,7 @@ describe('CarouselWorkflow between-turn wallet exhaustion stop', () => {
       expect(await generateCarousel(dana, { conversionId: 'vc1' })).toEqual({ ok: false, error: 'insufficient_funds' })
     } finally {
       ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
+      ;(env as unknown as Record<string, unknown>).AI_WALLET_ENABLED = 'false'
     }
   })
 })

@@ -3,9 +3,10 @@
 // in `wallet_ledger` keyed by a deterministic step idempotency_key so Cloudflare Workflow retries never double-charge.
 // Self-hosted builds (BILLING_ENABLED=false) return immediately with zero database calls.
 import type { AiChargeOperation, WalletEntryMetadata } from '#/lib/billing'
+import { aiWalletEnabled } from './flags'
 import { resolveGatewayLogCost } from './gateway-cost'
 import { computeGatewayAiCharge, computeImageEditAiCharge, computeTokenAiCharge, type AiUsage } from './pricing'
-import { billingEnabled, debitWallet } from './wallet'
+import { debitWallet } from './wallet'
 
 export type ChargeAiCallInput = {
   userId: string
@@ -32,7 +33,7 @@ export type ChargeAiCallResult = {
  * Never throws on unpriced models or missing usage, and skips all DB writes while `BILLING_ENABLED` is off.
  */
 export async function chargeAiCall(input: ChargeAiCallInput): Promise<ChargeAiCallResult> {
-  if (!billingEnabled()) return { chargedMicros: 0, applied: false, balanceMicros: null }
+  if (!aiWalletEnabled()) return { chargedMicros: 0, applied: false, balanceMicros: null }
 
   const gateway = input.gatewayLogId ? await resolveGatewayLogCost(input.gatewayLogId) : null
   if (gateway?.cached && (gateway.costUsd === null || gateway.costUsd === 0)) {

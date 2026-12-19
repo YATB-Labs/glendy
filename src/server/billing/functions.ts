@@ -1,6 +1,14 @@
-// The web app's adapter for billing: server functions that resolve the signed-in user and call wallet & BYOM operations.
+// The web app's adapter for billing: server functions that resolve the signed-in user and call billing operations.
 import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
+import { getBrandCallsOverview, getBrandCallsOverviewInput } from './agent-calls'
+import {
+  getAgentCallPurchase,
+  getAgentCallPurchaseInput,
+  startAgentCallPurchase,
+  startAgentCallPurchaseInput,
+} from './agent-calls-checkout'
+import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from './flags'
 import {
   createByomPortalSession,
   getByomSubscription,
@@ -13,12 +21,31 @@ import { getWalletOverview, getWalletTopup, getWalletTopupInput, startWalletTopu
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
-export const fetchWalletBilling = createServerFn({ method: 'GET' }).handler(async () => {
-  const who = await actor()
-  const [wallet, byom] = await Promise.all([getWalletOverview(who), getByomSubscription(who)])
-  if (!wallet.ok) return wallet
-  return { ...wallet, byom: byom.ok ? byom.subscription : null }
-})
+export const fetchBillingPage = createServerFn({ method: 'GET' })
+  .validator(getBrandCallsOverviewInput)
+  .handler(async ({ data }) => {
+    if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
+    const who = await actor()
+    const [calls, wallet, byom] = await Promise.all([
+      agentCallsEnabled() ? getBrandCallsOverview(who, data) : Promise.resolve(null),
+      aiWalletEnabled() ? getWalletOverview(who) : Promise.resolve(null),
+      byomEnabled() ? getByomSubscription(who) : Promise.resolve(null),
+    ])
+    if (calls && !calls.ok && calls.error === 'not_found') return { ok: false as const, error: 'not_found' as const }
+    const callsOk = calls && calls.ok ? calls : null
+    const walletOk = wallet && wallet.ok ? wallet : null
+    const byomOk = byom && byom.ok ? { subscription: byom.subscription } : null
+    if (!callsOk && !walletOk && !byomOk) return { ok: false as const, error: 'billing_off' as const }
+    return { ok: true as const, calls: callsOk, wallet: walletOk, byom: byomOk }
+  })
+
+export const fetchAgentCallPurchase = createServerFn({ method: 'GET' })
+  .validator(getAgentCallPurchaseInput)
+  .handler(async ({ data }) => getAgentCallPurchase(await actor(), data))
+
+export const buyAgentCallPack = createServerFn({ method: 'POST' })
+  .validator(startAgentCallPurchaseInput)
+  .handler(async ({ data }) => startAgentCallPurchase(await actor(), data))
 
 export const fetchWalletTopup = createServerFn({ method: 'GET' })
   .validator(getWalletTopupInput)

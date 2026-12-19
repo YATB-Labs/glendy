@@ -1,6 +1,7 @@
 // The web app's adapter for video to carousel: server functions that resolve the signed-in user and call the
 // operations. A headless client calls the same operations.
 import { createServerFn } from '@tanstack/react-start'
+import { hostedAiEnabled } from '#/server/billing/flags'
 import { requireVerifiedUser } from '#/server/session'
 import {
   applyCarouselOps,
@@ -188,7 +189,7 @@ export const fetchSlideTakes = createServerFn({ method: 'GET' })
 
 export const fetchCarouselChat = createServerFn({ method: 'GET' })
   .validator(getCarouselChatInput)
-  .handler(async ({ data }) => getCarouselChat(await actor(), data))
+  .handler(async ({ data }) => (hostedAiEnabled() ? getCarouselChat(await actor(), data) : { ok: false as const, error: 'hosted_ai_disabled' as const }))
 
 export const askGlendyInChat = createServerFn({ method: 'POST' })
   .validator(askGlendyInput)

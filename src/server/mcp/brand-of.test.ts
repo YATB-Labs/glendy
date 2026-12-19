@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { migratedDrizzle } from '#/server/db/test-db'
+import type { McpActor } from './oauth'
+
+let mockDb: ReturnType<typeof migratedDrizzle>['db']
+let sqlite: ReturnType<typeof migratedDrizzle>['sqlite']
+
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return mockDb
+  },
+}))
+vi.mock('#/server/carousel/processor', () => ({
+  processorFetch: () => Promise.reject(new Error('not used')),
+}))
+
+const { MCP_TOOLS } = await import('./tools')
+const {
+  byBrandTarget,
+  byCarouselId,
+  byConversionId,
+  byExportId,
+  byListCarousels,
+  byOptionalBrand,
+  byPhotoEditId,
+  byPhotoId,
+  byPublishPostId,
+  byStyleId,
+  byUploadId,
+  byUploadIds,
+  byUploadTarget,
+  byUploadTokens,
+  byVideoId,
+} = await import('./brand-of')
+
+const ada: McpActor = { userId: 'u1', grantId: 'g1', via: 'mcp', runId: 'g1' }
+const ben: McpActor = { userId: 'u2', grantId: 'g2', via: 'mcp', runId: 'g2' }
+
+beforeEach(() => {
+  ;({ sqlite, db: mockDb } = migratedDrizzle())
+  sqlite.exec(`
+    INSERT INTO user (id, name, email, email_verified) VALUES
+      ('u1', 'Ada', 'ada@example.com', 1),
+      ('u2', 'Ben', 'ben@example.com', 1);
+    INSERT INTO brand (id, owner_user_id, name, created_at) VALUES
+      ('b1', 'u1', 'Ada One', 1000),
+      ('b2', 'u1', 'Ada Two', 2000),
+      ('b3', 'u2', 'Ben Brand', 3000);
+    INSERT INTO post (id, platform, platform_post_id, permalink, media_type) VALUES
+      ('po1', 'tiktok', 'tt1', 'https://tiktok.com/1', 'video');
+    INSERT INTO post_asset (id, post_id, role, ordinal, r2_key, content_type, size_bytes, source) VALUES
+      ('pa1', 'po1', 'video', 0, 'videos/1.mp4', 'video/mp4', 100, 'apify');
+    INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES
+      ('vc1', 'b2', 'po1', 'u1', 'ready');
+    INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES
+      ('car1', 'vc1', 'b2', 'u1', 'draft');
+    INSERT INTO carousel_export (id, carousel_id, revision, aspect, status) VALUES
+      ('ex1', 'car1', 1, '4:5', 'ready');
+    INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, r2_key, width, height) VALUES
+      ('ph_1', 'vc1', 'b2', 'frame', 'photos/1.jpg', 1080, 1350);
+    INSERT INTO photo_edit (id, carousel_id, slide_id, layer_id, source_photo_id, edit, status) VALUES
+      ('pe1', 'car1', 'sl_1', 'ly_1', 'ph_1', 'remove_captions', 'working');
+    INSERT INTO carousel_style (id, brand_id, created_by_user_id, title) VALUES
+      ('st1', 'b2', 'u1', 'Bold');
+    INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key) VALUES
+      ('as_b1', 'b1', 'u1', 'photo', 'upload', 'ready', 'a.jpg', 'image/jpeg', 100, 'r2/a'),
+      ('as_b2', 'b2', 'u1', 'photo', 'upload', 'ready', 'b.jpg', 'image/jpeg', 100, 'r2/b'),
+      ('as_b3', 'b3', 'u2', 'photo', 'upload', 'ready', 'c.jpg', 'image/jpeg', 100, 'r2/c');
+    INSERT INTO publish_post (id, brand_id, source, caption, created_by_user_id) VALUES
+      ('pp1', 'b2', 'carousel', 'hi', 'u1');
+  `)
+})
+
+describe('MCP tool brand resolution coverage', () => {
+  it('declares an explicit brand resolver on every registered MCP tool with only list_brands unmetered', () => {
+    expect(MCP_TOOLS.length).toBeGreaterThanOrEqual(45)
+    for (const entry of MCP_TOOLS) {
+      if (entry.tool.name === 'list_brands') {
+        expect(entry.brand).toBe('none')
+      } else {
+        expect(typeof entry.brand, `${entry.tool.name} must declare a brand resolver`).toBe('function')
+      }
+    }
+  })
+
+  it('resolves brand ownership across every resource kind and returns unowned for foreign or missing ids', async () => {
+    expect(await byOptionalBrand(ada, {})).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byOptionalBrand(ada, { brandId: 'b2' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byOptionalBrand(ada, { brandId: 'b3' })).toEqual({ kind: 'unowned' })
+
+    expect(await byCarouselId(ada, { carouselId: 'car1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byCarouselId(ben, { carouselId: 'car1' })).toEqual({ kind: 'unowned' })
+
+    expect(await byConversionId(ada, { conversionId: 'vc1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byListCarousels(ada, { conversionId: 'vc1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byListCarousels(ada, { conversionId: 'vc1', brandId: 'b1' })).toEqual({ kind: 'unowned' })
+
+    expect(await byBrandTarget(ada, { carouselId: 'car1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byBrandTarget(ada, { brandId: 'b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byBrandTarget(ada, {})).toEqual({ kind: 'unowned' })
+    expect(await byBrandTarget(ada, { brandId: 'b1', carouselId: 'car1' })).toEqual({ kind: 'unowned' })
+
+    expect(await byUploadTarget(ada, {})).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byUploadTarget(ada, { carouselId: 'car1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byUploadTarget(ada, { brandId: 'b1', carouselId: 'car1' })).toEqual({ kind: 'unowned' })
+
+    expect(await byStyleId(ada, { styleId: 'st1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byExportId(ada, { exportId: 'ex1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byPhotoEditId(ada, { editId: 'pe1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byVideoId(ada, { videoId: 'pa1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byPhotoId(ada, { photoId: 'ph_1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byPhotoId(ada, { photoId: 'as_b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byUploadId(ada, { uploadId: 'as_b2' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byPublishPostId(ada, { postId: 'pp1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byPublishPostId(ben, { postId: 'pp1' })).toEqual({ kind: 'unowned' })
+  })
+
+  it('handles single-brand, unowned, chunked (>50 ids), and mixed-brand upload batches', async () => {
+    expect(await byUploadIds(ada, { uploadIds: ['as_b1', 'as_b3'] })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byUploadIds(ada, { uploadIds: ['as_b3', 'missing'] })).toEqual({ kind: 'unowned' })
+    expect(await byUploadIds(ada, { uploadIds: ['as_b1', 'as_b2'] })).toEqual({
+      kind: 'error',
+      result: { ok: false, error: 'invalid_input', message: 'All uploadIds must belong to the same brand.' },
+    })
+    expect(await byUploadTokens(ada, { uploadTokens: ['as_b1', 'as_b2'] })).toEqual({
+      kind: 'error',
+      result: { ok: false, error: 'invalid_input', message: 'All uploadTokens must belong to the same brand.' },
+    })
+
+    // 75 IDs exceed a single 50-item chunk and still resolve cleanly within D1's parameter ceiling.
+    const manyIds = ['as_b1', ...Array.from({ length: 74 }, (_, i) => `missing_${i}`)]
+    expect(await byUploadIds(ada, { uploadIds: manyIds })).toEqual({ kind: 'brand', brandId: 'b1' })
+  })
+})

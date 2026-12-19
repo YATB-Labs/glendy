@@ -1,6 +1,7 @@
 ---
 paths:
   - 'src/server/mcp/**'
+  - 'src/routes/_app/mcp.tsx'
   - 'src/server/carousel/preview.ts'
   - 'src/routes/api/mcp.ts'
   - 'src/routes/api/oauth/**'
@@ -31,7 +32,7 @@ run:
 
 # MCP Server
 
-The MCP server at `/api/mcp`: OAuth, quotas, `upload_media`, `get_frame` and the board tools.
+The MCP server at `/api/mcp`: OAuth, brand-scoped call metering, hosted-AI tool gating, `upload_media`, `get_frame` and the board tools.
 
 Proof: `verify:mcp` and the `verify:mcp-*` scripts drive it over real JSON-RPC on fresh local Workers, each ending in `PASS`.
 

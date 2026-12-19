@@ -1,13 +1,18 @@
-// Drives prepaid carousels in headless Chrome against the Glendy Stripe sandbox, on a fresh local state with
-// BILLING_ENABLED=true: the Billing page at rest, buying 15 through Checkout with card 4242, the return before and after
-// the webhook, a canceled Checkout, a new carousel taking one, running out, and billing off. `stripe listen` delivers the
-// sandbox's webhooks through a gate that holds them until the page has shown the purchase still adding.
-// Screenshots and a recording land in VERIFY_MEDIA (default: a temp folder). Usage: npm run verify:billing
+// Drives brand-scoped prepaid external agent calls in headless Chrome + real JSON-RPC MCP against the Glendy Stripe
+// sandbox on a fresh local state with BILLING_ENABLED=true:
+// 1. New user signup -> first brand receives 1,000 one-time free external agent calls.
+// 2. Real MCP calls: list_brands is unmetered; create_carousel decrements Brand 1 to 999.
+// 3. Exhaust Brand 1 -> MCP returns out_of_calls pointing to /billing while list_brands keeps working; /mcp shows banner.
+// 4. Cancel one test Checkout, then pay $5 (5,000 external agent calls) with card 4242 through `stripe listen` gate.
+// 5. Balance jumps to 5,000, receipt & saved card appear, and MCP calls against Brand 1 work again (4,999 left).
+// 6. Second brand created by the same user starts at 0 calls on /billing and /mcp and is blocked on MCP.
+// 7. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP on Brand 2 succeeds unmetered.
+// Usage: npm run verify:billing
 import { spawn, type ChildProcess } from 'node:child_process'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -15,26 +20,41 @@ import { chromium, type Page } from 'playwright-core'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
-const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
-const authUrl = devVars.BETTER_AUTH_URL?.trim()
-if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
-const stripeKey = devVars.STRIPE_SECRET_KEY ?? ''
-const webhookSecret = devVars.STRIPE_WEBHOOK_SECRET ?? ''
-if (!stripeKey.startsWith('sk_test_') || !webhookSecret) throw new Error('Put the Glendy Stripe sandbox keys in .dev.vars (npm run env:pull): an sk_test_ key and a webhook secret')
-const BASE = new URL(authUrl).origin
-const PORT = new URL(authUrl).port || '80'
+const origDevVars = readFileSync('.dev.vars', 'utf8')
+const parsedDevVars = parseEnv(origDevVars) as Record<string, string | undefined>
+const stripeKey = parsedDevVars.STRIPE_SECRET_KEY ?? ''
+const webhookSecret = parsedDevVars.STRIPE_WEBHOOK_SECRET ?? ''
+if (!/^(sk|rk)_test_/.test(stripeKey) || !webhookSecret) {
+  throw new Error('Put the Glendy Stripe sandbox keys in .dev.vars (npm run env:pull): a test key and a webhook secret')
+}
+
+const rawAuthUrl = parsedDevVars.BETTER_AUTH_URL?.trim() || 'http://localhost:3145'
+const needsLocalOverride = !rawAuthUrl.startsWith('http://localhost:') && !rawAuthUrl.startsWith('http://127.0.0.1:')
+const BASE = needsLocalOverride ? `http://localhost:${process.env.VERIFY_PORT ?? '3145'}` : new URL(rawAuthUrl).origin
+const PORT = new URL(BASE).port || '80'
+if (needsLocalOverride) {
+  writeFileSync('.dev.vars', origDevVars.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`), { mode: 0o600 })
+}
+
 const run = Date.now()
 const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `billing-${run}`)
 const user = { email: `billing+${run}@example.com`, password: 'verify-password-123', name: 'Bill Payer' }
 rmSync(MEDIA, { recursive: true, force: true })
 mkdirSync(MEDIA, { recursive: true })
-process.env.VERIFY_STATE = freshState(run)
+const stateDir = freshState(run)
+process.env.VERIFY_STATE = stateDir
 
 let serverLog = ''
 let server: ChildProcess | undefined
 async function startServer(billing: boolean) {
-  // vite.config.ts turns billing on for this dev server when BILLING_ENABLED is set; empty leaves wrangler.jsonc's off.
-  const childEnv = { ...process.env, BILLING_ENABLED: billing ? 'true' : '' } as unknown as NodeJS.ProcessEnv
+  const childEnv = {
+    ...process.env,
+    GLENDY_LOCAL_BINDINGS: '1',
+    VERIFY_STATE: stateDir,
+    BILLING_ENABLED: billing ? 'true' : 'false',
+    AI_WALLET_ENABLED: 'false',
+    BYOM_ENABLED: 'false',
+  } as unknown as NodeJS.ProcessEnv
   const child = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: childEnv })
   child.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
   child.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -44,7 +64,11 @@ async function startServer(billing: boolean) {
 async function stopServer() {
   if (!server?.pid) return
   const exited = new Promise((r) => server!.once('exit', r))
-  process.kill(-server.pid)
+  try {
+    process.kill(-server.pid, 'SIGTERM')
+  } catch {
+    // already exited
+  }
   await exited
   server = undefined
 }
@@ -56,10 +80,21 @@ async function shot(page: Page, name: string) {
 }
 
 const sql = (value: string) => `'${value.replaceAll("'", "''")}'`
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 const userId = () => String(d1Rows(`select id from user where email = ${sql(user.email)}`)[0].id)
-const purchases = () => d1Rows(`select quantity, status, subtotal_cents as subtotal, total_cents as total, tax_cents as tax from carousel_purchase where user_id = ${sql(userId())} order by created_at`)
-const left = (page: Page) => page.getByTestId('carousels-left').innerText()
-const navBadge = (page: Page) => page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ }).innerText()
+const balanceText = (page: Page) => page.getByTestId('agent-calls-balance').innerText()
+const navBilling = (page: Page) => page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ })
+
+async function mcpCall(token: string, id: number, name: string, args: Record<string, unknown>) {
+  const res = await fetch(`${BASE}/api/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+  })
+  if (!res.ok) throw new Error(`MCP HTTP ${res.status}: ${await res.text()}`)
+  const body = (await res.json()) as { result: { isError: boolean; structuredContent: Record<string, unknown> } }
+  return body.result
+}
 
 async function signUp(page: Page) {
   await page.goto(`${BASE}/signup`)
@@ -85,26 +120,17 @@ async function signUp(page: Page) {
   ok(`signed up ${user.email} and finished onboarding`)
 }
 
-/** Two ready videos on the brand with no carousel yet, as if converted earlier, so Make slides can start one. */
-function seedConversions() {
-  const brand = String(d1Rows(`select id from brand where owner_user_id = ${sql(userId())}`)[0].id)
-  const now = Date.now()
-  d1Rows(`insert into social_account (id, platform, platform_account_id, handle) values ('sa-${run}', 'tiktok', 'bill-${run}', 'bill.payer')`)
+function seedMcpToken() {
+  const accessToken = `glendy_at_${randomBytes(24).toString('hex')}`
+  const refreshToken = `glendy_rt_${randomBytes(24).toString('hex')}`
+  const future = Date.now() + 3600_000
+  d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('cli-billing', 'Billing Verify Agent', '["http://localhost/cb"]')`)
   d1Rows(
-    `insert into social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) values ('sc-${run}', ${sql(brand)}, 'sa-${run}', 'tiktok', 'active', 'user.info.basic video.list', ${sql(userId())}, ${now})`,
+    `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) values ('gr-billing', ${sql(userId())}, 'cli-billing', 'localhost', 'mcp', ${sql(`${BASE}/api/mcp`)}, ${sql(sha256(accessToken))}, ${future}, ${sql(sha256(refreshToken))}, ${future})`,
   )
-  for (const n of [1, 2]) {
-    d1Rows(
-      `insert into post (id, platform, social_account_id, platform_post_id, permalink, media_type, caption, duration_ms, posted_at) values ('p${n}-${run}', 'tiktok', 'sa-${run}', 'v${n}-${run}', 'https://www.tiktok.com/@bill.payer/video/${n}', 'video', 'Video ${n}', 17000, ${now})`,
-    )
-    d1Rows(`insert into video_conversion (id, brand_id, post_id, created_by_user_id, status) values ('vc${n}-${run}', ${sql(brand)}, 'p${n}-${run}', ${sql(userId())}, 'ready')`)
-  }
+  return accessToken
 }
 
-/**
- * Forwards what `stripe listen` delivers to the local Worker, signed again with .dev.vars' secret (the CLI signs with its
- * own), and holds deliveries while `held` so the page can be caught before the webhook lands.
- */
 async function startWebhookGate() {
   const queue: string[] = []
   let held = true
@@ -113,7 +139,7 @@ async function startWebhookGate() {
     const v1 = createHmac('sha256', webhookSecret).update(`${t}.${body}`).digest('hex')
     await fetch(`${BASE}/api/webhooks/stripe`, { method: 'POST', body, headers: { 'content-type': 'application/json', 'stripe-signature': `t=${t},v1=${v1}` } })
   }
-  const server = createServer((req, res) => {
+  const srv = createServer((req, res) => {
     let body = ''
     req.on('data', (d: Buffer) => (body += d.toString()))
     req.on('end', () => {
@@ -122,11 +148,13 @@ async function startWebhookGate() {
       res.end()
     })
   })
-  await new Promise<void>((r) => server.listen(0, r))
-  const port = (server.address() as AddressInfo).port
+  await new Promise<void>((r) => srv.listen(0, r))
+  const port = (srv.address() as AddressInfo).port
   let listenLog = ''
   const events = 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired'
-  const listen = spawn('stripe', ['listen', '--api-key', stripeKey, '--events', events, '--forward-to', `http://localhost:${port}/`], { stdio: ['ignore', 'pipe', 'pipe'] })
+  const listen = spawn('stripe', ['listen', '--api-key', stripeKey, '--events', events, '--forward-to', `http://localhost:${port}/`], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
   listen.stdout.on('data', (d: Buffer) => (listenLog += d.toString()))
   listen.stderr.on('data', (d: Buffer) => (listenLog += d.toString()))
   await until('stripe listen', async () => listenLog.includes('Ready!') || null, 30_000)
@@ -137,7 +165,7 @@ async function startWebhookGate() {
     },
     close: () => {
       listen.kill()
-      server.close()
+      srv.close()
     },
   }
 }
@@ -145,19 +173,22 @@ let gate: Awaited<ReturnType<typeof startWebhookGate>>
 
 async function payWithCard(page: Page) {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
-  // Stripe's hosted Checkout keeps its payment form in an embedded frame.
   const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
   await form.getByText('Card', { exact: true }).first().click()
   await form.locator('#payment-numberInput').fill('4242424242424242')
   await form.locator('#payment-expiryInput').fill('12 / 34')
   await form.locator('#payment-cvcInput').fill('123')
-  await form.locator('#payment-nameInput').fill(user.name)
-  await form.locator('#payment-addressLine1Input').fill('1 Verify St')
-  await page.keyboard.press('Escape')
-  await form.locator('#payment-localityInput').fill('Chicago')
-  await form.locator('#payment-administrativeAreaInput').selectOption('IL')
-  await form.locator('#payment-postalCodeInput').fill('60614')
-  // Link's "save my information" would ask for a phone number.
+  const nameInput = form.locator('#payment-nameInput')
+  if (await nameInput.isVisible()) await nameInput.fill(user.name)
+  const addr1 = form.locator('#payment-addressLine1Input')
+  if (await addr1.isVisible()) {
+    await addr1.fill('1 Verify St')
+    await page.keyboard.press('Escape')
+    await form.locator('#payment-localityInput').fill('Chicago')
+    await form.locator('#payment-administrativeAreaInput').selectOption('IL')
+  }
+  const zip = form.locator('#payment-postalCodeInput')
+  if (await zip.isVisible()) await zip.fill('60614')
   const link = form.locator('#payment-linkOptInInput')
   if ((await link.count()) && (await link.isChecked())) await link.uncheck()
   await form.getByTestId('payment-form-submit-button').click()
@@ -172,107 +203,95 @@ async function cancelCheckout(page: Page) {
 
 async function journey(page: Page) {
   await signUp(page)
-  seedConversions()
+  const brand1Id = String(d1Rows(`select id from brand where owner_user_id = ${sql(userId())}`)[0].id)
+  const token = seedMcpToken()
 
-  console.log('\nFirst visit: nothing bought, nothing picked')
+  console.log('\n1. First visit: 1,000 starter external agent calls on first brand')
   await page.goto(`${BASE}/calendar`)
-  expectEqual('the sidebar has Billing with the balance', (await navBadge(page)).replace(/\s+/g, ' '), 'Billing 0 left')
-  await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ }).click()
+  expectEqual('sidebar shows Billing with 1k badge', (await navBilling(page).innerText()).replace(/\s+/g, ' '), 'Billing 1k')
+  await navBilling(page).click()
   await page.waitForURL(`${BASE}/billing`)
   await page.getByRole('heading', { name: 'Billing', level: 1 }).waitFor()
   await hydrated(page, 'button')
-  expectEqual('nothing left', await left(page), '0 left')
-  expectEqual('at rest, the price ladder is folded away', await page.getByText('Start here').count(), 0)
-  await shot(page, 'first-visit')
-  await page.getByRole('button', { name: 'See pricing' }).click()
-  await page.getByText('Start here').waitFor()
-  await page.getByRole('button', { name: 'Hide pricing' }).click()
-  expectEqual('Hide pricing folds the ladder again', await page.getByText('Start here').count(), 0)
-  await page.getByRole('button', { name: 'See pricing' }).click()
-  await page.getByText('No receipts yet').waitFor()
-  expectEqual('no saved card before a first purchase', await page.getByRole('region', { name: 'Saved card' }).count(), 0)
-  expectEqual('at rest, no Buy button', await page.getByRole('button', { name: /^Buy \d/ }).count(), 0)
-  await shot(page, 'pricing-open')
+  expectEqual('first brand starts with 1,000 calls', await balanceText(page), '1,000')
+  await page.getByText('Starter grant').waitFor()
+  await page.getByRole('button', { name: 'Buy 5,000 external agent calls · $5' }).waitFor()
+  await shot(page, 'first-visit-1000')
 
-  console.log('\nPicking 15 crosses into the second level')
-  await page.getByRole('button', { name: '+10', exact: true }).click()
-  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'One more' }).click()
-  await page.getByText('#1–10 · 10 × $5.00').waitFor()
-  await page.getByText('#11–15 · 5 × $4.00').waitFor()
-  await page.getByText('this order adds 5').waitFor()
-  await page.getByRole('button', { name: 'Buy 15 · $70' }).waitFor()
-  ok('15 is priced $70 in two tier lines, and the open ladder shows what the order adds')
-  await shot(page, 'picked-15')
+  console.log('\n2. Real MCP calls: list_brands free, create_carousel decrements to 999')
+  const listRes = await mcpCall(token, 1, 'list_brands', {})
+  expectEqual('list_brands succeeds unmetered', listRes.isError, false)
+  expectEqual('balance still 1000 after list_brands', Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brand1Id)}`)[0].calls), 1000)
 
-  console.log('\nCanceling Checkout keeps the pick')
-  await page.getByRole('button', { name: 'Buy 15 · $70' }).click()
+  const createRes = await mcpCall(token, 2, 'create_carousel', { brandId: brand1Id, title: 'Metered Carousel' })
+  expectEqual('create_carousel succeeds on Brand 1', createRes.isError, false)
+  expectEqual('balance decrements to 999', Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brand1Id)}`)[0].calls), 999)
+
+  console.log('\n3. Exhaust Brand 1 -> MCP returns out_of_calls pointing to /billing')
+  d1Rows(`insert into agent_call_ledger (id, brand_id, kind, calls, idempotency_key) values ('drain-${run}', ${sql(brand1Id)}, 'adjustment', -999, 'adj:drain-${run}')`)
+  const blocked = await mcpCall(token, 3, 'create_carousel', { brandId: brand1Id, title: 'Should Block' })
+  expectEqual('exhausted MCP call isError', blocked.isError, true)
+  expectEqual('exhausted MCP call returns out_of_calls', blocked.structuredContent.error, 'out_of_calls')
+  expectEqual('exhausted MCP call points to /billing', blocked.structuredContent.billingUrl, `${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`)
+  expectEqual('list_brands still succeeds at 0 balance', (await mcpCall(token, 4, 'list_brands', {})).isError, false)
+
+  await page.goto(`${BASE}/mcp`)
+  await page.getByTestId('mcp-out-of-calls-banner').waitFor()
+  await shot(page, 'mcp-exhausted')
+  await page.getByRole('link', { name: 'Buy calls' }).click()
+  await page.waitForURL(new RegExp(`/billing\\?brand=`))
+  await hydrated(page, 'button')
+  expectEqual('/billing shows 0 calls left', await balanceText(page), '0')
+
+  console.log('\n4. Custom input validation and canceled Checkout keeps the pick')
+  await page.getByRole('button', { name: 'Custom', exact: true }).click()
+  await page.getByLabel('Custom dollar amount').fill('3')
+  await page.getByRole('button', { name: 'Choose at least $5 (5,000 calls)' }).waitFor()
+  await page.getByRole('button', { name: '$5 · 5,000' }).click()
+  await page.getByRole('button', { name: 'Buy 5,000 external agent calls · $5' }).click()
   await cancelCheckout(page)
-  await page.getByText('No charge. Your 15 carousels are still picked.').waitFor()
-  await page.getByRole('button', { name: 'Buy 15 · $70' }).waitFor()
-  expectEqual('still nothing left after a cancel', await left(page), '0 left')
+  await page.getByText('No charge. 5,000 external agent calls ($5) is still selected below.').waitFor()
+  expectEqual('balance still 0 after cancel', await balanceText(page), '0')
   await shot(page, 'canceled')
 
-  console.log('\nPaying: back before the webhook, then credited')
-  await page.getByRole('button', { name: 'Buy 15 · $70' }).click()
+  console.log('\n5. Real Stripe test-mode top-up: $5 / 5,000 external agent calls with card 4242')
+  await page.getByRole('button', { name: 'Buy 5,000 external agent calls · $5' }).click()
   await payWithCard(page)
-  await page.getByText('Adding your 15 carousels').waitFor()
-  await shot(page, 'adding')
-  ok('back from Checkout before the webhook: "Adding your 15 carousels"')
+  await page.getByText('Adding 5,000 external agent calls').waitFor()
+  await shot(page, 'adding-before-webhook')
+  ok('back from Stripe Checkout before webhook: "Adding 5,000 external agent calls"')
+
   await gate.release()
-  await page.getByText('15 carousels added').waitFor({ timeout: 15_000 })
-  expectEqual('15 left once the webhook lands', await left(page), '15 left')
-  expectEqual('the sidebar badge follows', (await navBadge(page)).replace(/\s+/g, ' '), 'Billing 15 left')
+  await page.getByText('5,000 external agent calls added.').waitFor({ timeout: 20_000 })
+  expectEqual('balance credited to 5,000', await balanceText(page), '5,000')
+  expectEqual('sidebar badge updates to 5k', (await navBilling(page).innerText()).replace(/\s+/g, ' '), 'Billing 5k')
   await page.getByText('Visa •••• 4242').waitFor()
-  // The sandbox has no tax registrations, so Stripe Tax adds nothing.
-  await page.getByText('incl. $0.00 tax').waitFor()
-  await page.getByRole('button', { name: 'See pricing' }).click()
-  await page.getByText("You're here · 5 of 10 bought").waitFor()
-  const paid = purchases().find((p) => p.status === 'paid')
-  expectEqual('D1: the purchase is paid at $70 with no tax', JSON.stringify(paid), JSON.stringify({ quantity: 15, status: 'paid', subtotal: 7000, total: 7000, tax: 0 }))
-  await shot(page, 'credited')
+  await page.getByRole('link', { name: 'Receipt' }).waitFor()
+  await shot(page, 'credited-5000')
 
-  console.log('\nThe next 5 are priced from 15 bought')
-  await page.getByRole('button', { name: '+5', exact: true }).click()
-  await page.getByText('#16–20 · 5 × $4.00').waitFor()
-  await page.getByRole('button', { name: 'Buy 5 · $20' }).waitFor()
-  ok('5 more at #16–20 cost $20')
+  const afterTopup = await mcpCall(token, 5, 'create_carousel', { brandId: brand1Id, title: 'After Topup' })
+  expectEqual('MCP call succeeds again after top-up', afterTopup.isError, false)
+  expectEqual('Brand 1 balance decrements to 4999', Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brand1Id)}`)[0].calls), 4999)
 
-  console.log('\nTyping an amount, and 0 to put it back')
-  await page.getByLabel('How many carousels').fill('7')
-  await page.getByText('#21–22 · 2 × $3.00').waitFor()
-  await page.getByRole('button', { name: 'Buy 7 · $26' }).waitFor()
-  ok('typed 7 crosses into the third level at $26')
-  await page.getByLabel('How many carousels').fill('0')
-  await page.getByRole('button', { name: '+1', exact: true }).waitFor()
-  expectEqual('0 puts the card back at rest', await page.getByRole('button', { name: /^Buy \d/ }).count(), 0)
-  await page.getByRole('button', { name: 'Other' }).click()
-  await page.getByLabel('How many carousels').fill('3')
-  await page.getByRole('button', { name: 'Buy 3 · $12' }).waitFor()
-  ok('Other opens the amount field, and a typed 3 costs $12')
-  await page.getByLabel('How many carousels').fill('0')
-  await page.getByRole('button', { name: '+1', exact: true }).waitFor()
+  console.log('\n6. Second brand created by the same user starts at 0 calls')
+  const brand2Id = `b2-${run}`
+  d1Rows(`insert into brand (id, owner_user_id, name, created_at, updated_at) values (${sql(brand2Id)}, ${sql(userId())}, 'Second Studio', ${Date.now() + 5000}, ${Date.now() + 5000})`)
+  const b2Blocked = await mcpCall(token, 6, 'create_carousel', { brandId: brand2Id, title: 'Second Brand Blocked' })
+  expectEqual('second brand starts at 0 and is blocked on MCP', b2Blocked.structuredContent.error, 'out_of_calls')
 
-  console.log('\nA new carousel takes one; running out stops the next')
-  await page.goto(`${BASE}/carousels/vc1-${run}`)
-  await hydrated(page, 'main button')
-  await page.getByRole('button', { name: 'Make slides' }).click()
-  await page.waitForURL(new RegExp(`/carousels/vc1-${run}/[\\w-]+$`))
-  expectEqual('D1: one charge for the new carousel', Number(d1Rows(`select count(*) as n from carousel_charge where user_id = ${sql(userId())}`)[0].n), 1)
-  // A client navigation, as a creator would: page.goto would cut off the editor's loader mid-fetch.
-  await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ }).click()
-  await page.waitForURL(`${BASE}/billing`)
-  expectEqual('14 left after making one', await left(page), '14 left')
-  // Use up the rest as if 14 more were made.
-  for (let i = 0; i < 14; i++) d1Rows(`insert into carousel_charge (carousel_id, user_id) values ('used-${run}-${i}', ${sql(userId())})`)
-  await page.goto(`${BASE}/carousels/vc2-${run}`)
-  await hydrated(page, 'main button')
-  await page.getByRole('button', { name: 'Make slides' }).click()
-  await page.getByText("You're out of carousels. Buy more, then try again.").waitFor()
-  expectEqual('no carousel saved without a balance', Number(d1Rows(`select count(*) as n from carousel where conversion_id = 'vc2-${run}'`)[0].n), 0)
-  await shot(page, 'out-of-carousels')
-  await page.getByRole('link', { name: 'Buy carousels' }).click()
-  await page.waitForURL(`${BASE}/billing`)
-  expectEqual('Buy carousels opens Billing, at 0 left', await left(page), '0 left')
+  await page.goto(`${BASE}/billing?brand=${encodeURIComponent(brand2Id)}`)
+  await hydrated(page, 'button')
+  expectEqual('second brand displays 0 calls on /billing', await balanceText(page), '0')
+  expectEqual('sidebar omits single-brand badge for 2+ brands', (await navBilling(page).innerText()).trim(), 'Billing')
+  await shot(page, 'second-brand-0')
+
+  await page.goto(`${BASE}/mcp`)
+  await page.getByTestId('mcp-brand-balances').waitFor()
+  expectEqual('/mcp shows Brand 1 at 4,999 left', await page.getByTestId(`mcp-brand-balance-${brand1Id}`).innerText(), '4,999 left')
+  expectEqual('/mcp shows Brand 2 at 0 left', await page.getByTestId(`mcp-brand-balance-${brand2Id}`).innerText(), '0 left')
+  await shot(page, 'mcp-two-brands')
+
+  return { token, brand2Id }
 }
 
 let errorsFrom = 0
@@ -288,15 +307,16 @@ async function main() {
   gate = await startWebhookGate()
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   let storageState: Awaited<ReturnType<import('playwright-core').BrowserContext['storageState']>> | undefined
+  let journeyResult: { token: string; brand2Id: string }
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, recordVideo: { dir: join(MEDIA, 'video'), size: { width: 1280, height: 900 } } })
     const page = await context.newPage()
     try {
-      await journey(page)
+      journeyResult = await journey(page)
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${BASE}/billing`)
-      await page.getByRole('button', { name: '+5', exact: true }).click()
-      await shot(page, 'phone-picked-5')
+      await hydrated(page, 'button')
+      await shot(page, 'phone-billing')
     } finally {
       storageState = await context.storageState()
       const video = page.video()
@@ -305,16 +325,20 @@ async function main() {
     }
 
     expectNoErrors('the dev server logged no errors with billing on')
-    console.log('\nBilling off (self-hosted)')
+    console.log('\n7. Billing off (self-hosted)')
     await stopServer()
     await startServer(false)
-    const page2 = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState })).newPage()
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState })
+    const page2 = await ctx2.newPage()
     await page2.goto(`${BASE}/calendar`)
     await page2.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).waitFor()
-    expectEqual('no Billing in the sidebar', await page2.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ }).count(), 0)
+    expectEqual('no Billing in the sidebar when billing off', await navBilling(page2).count(), 0)
     const response = await page2.goto(`${BASE}/billing`)
-    expectEqual('/billing is not found', response?.status(), 404)
+    expectEqual('/billing is 404 when billing off', response?.status(), 404)
+    const selfHostedMcp = await mcpCall(journeyResult.token, 7, 'create_carousel', { brandId: journeyResult.brand2Id, title: 'Self Hosted Free' })
+    expectEqual('MCP succeeds unmetered on Brand 2 when billing off', selfHostedMcp.isError, false)
     await shot(page2, 'billing-off')
+    await ctx2.close()
   } finally {
     await browser.close()
     gate.close()
@@ -331,4 +355,6 @@ try {
   process.exitCode = 1
 } finally {
   await stopServer()
+  if (needsLocalOverride) writeFileSync('.dev.vars', origDevVars, { mode: 0o600 })
+  rmSync(stateDir, { recursive: true, force: true })
 }

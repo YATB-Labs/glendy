@@ -27,7 +27,8 @@ import {
   type StripeSubscription,
   type VerifiedStripeEvent,
 } from './stripe'
-import { billingEnabled, stripeCustomer, type BillingActor } from './wallet'
+import { byomEnabled } from './flags'
+import { stripeCustomer, type BillingActor } from './wallet'
 
 const BYOM_KIND = 'byom_subscription'
 const PERIOD_GRACE_MS = 48 * 60 * 60 * 1000
@@ -63,9 +64,9 @@ function toView(row: typeof byomSubscription.$inferSelect, nowMs = Date.now()): 
   }
 }
 
-/** True when hosted billing is on and `userId` has an entitled BYOM subscription (active or trialing). */
+/** True when the BYOM flag is on and `userId` has an entitled BYOM subscription (active or trialing). */
 export async function hasActiveByomSubscription(userId: string, nowMs = Date.now()): Promise<boolean> {
-  if (!billingEnabled()) return false
+  if (!byomEnabled()) return false
   const rows = await db
     .select({ status: byomSubscription.status, currentPeriodEnd: byomSubscription.currentPeriodEnd })
     .from(byomSubscription)
@@ -77,7 +78,7 @@ export async function hasActiveByomSubscription(userId: string, nowMs = Date.now
 export async function getByomSubscription(
   actor: BillingActor,
 ): Promise<{ ok: true; subscription: ByomSubscriptionView | null } | { ok: false; error: 'billing_off' }> {
-  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
+  if (!byomEnabled()) return { ok: false, error: 'billing_off' }
   const rows = await db
     .select()
     .from(byomSubscription)
@@ -102,7 +103,7 @@ export async function startByomCheckout(
   actor: BillingActor,
   input: z.infer<typeof startByomCheckoutInput>,
 ): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'already_subscribed' | 'checkout_failed' }> {
-  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
+  if (!byomEnabled()) return { ok: false, error: 'billing_off' }
   const { interval } = startByomCheckoutInput.parse(input)
 
   const existing = await db
@@ -154,7 +155,7 @@ export async function setByomCancelAtPeriodEnd(
   actor: BillingActor,
   input: z.infer<typeof setByomCancelInput>,
 ): Promise<{ ok: true; subscription: ByomSubscriptionView } | { ok: false; error: 'billing_off' | 'not_found' | 'update_failed' }> {
-  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
+  if (!byomEnabled()) return { ok: false, error: 'billing_off' }
   const { cancelAtPeriodEnd } = setByomCancelInput.parse(input)
 
   const rows = await db
@@ -180,7 +181,7 @@ export async function setByomCancelAtPeriodEnd(
 export async function createByomPortalSession(
   actor: BillingActor,
 ): Promise<{ ok: true; portalUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'portal_failed' }> {
-  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
+  if (!byomEnabled()) return { ok: false, error: 'billing_off' }
   const customer = await db
     .select({ stripeCustomerId: billingCustomer.stripeCustomerId })
     .from(billingCustomer)
@@ -308,6 +309,7 @@ export async function syncStripeSubscription(
  *   Subscription from Stripe (`GET /v1/subscriptions/{id}`) and apply the same upsert.
  */
 export async function applyByomStripeEvent(event: VerifiedStripeEvent): Promise<void> {
+  if (!byomEnabled()) return
   if (event.livemode === true) return
   const syncedAtMs = event.created ? event.created * 1000 : Date.now()
 

@@ -3,8 +3,8 @@
 // PR 4 extends `isMcpQuotaExempt` to exempt active BYOM subscribers.
 import { and, eq, lt, sql } from 'drizzle-orm'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { byomEnabled } from '#/server/billing/flags'
 import { hasActiveByomSubscription } from '#/server/billing/subscription'
-import { billingEnabled } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
 import { mcpWeeklyUsage } from '#/server/db/schema'
 
@@ -20,11 +20,11 @@ export function mcpWeekWindow(now = new Date()): { startMs: number; resetsAt: st
 }
 
 /**
- * Whether `userId` bypasses the free-tier 100/week MCP call limit.
- * Self-hosted builds and active BYOM subscribers bypass the weekly cap.
+ * Whether `userId` bypasses the legacy free-tier 100/week MCP call limit.
+ * Bypassed unless legacy BYOM mode is enabled, and for active BYOM subscribers.
  */
 export async function isMcpQuotaExempt(userId: string): Promise<boolean> {
-  if (!billingEnabled()) return true
+  if (!byomEnabled()) return true
   return hasActiveByomSubscription(userId)
 }
 
@@ -77,9 +77,9 @@ export type McpUsageView =
   | { unlimited: true }
   | { unlimited: false; used: number; limit: number; resetsAt: string }
 
-/** Weekly MCP usage for `/mcp` UI and headless callers. Returns null while billing is off (self-hosted). */
+/** Weekly MCP usage for `/mcp` UI and headless callers. Returns null unless legacy BYOM mode is enabled. */
 export async function getMcpUsage(actor: { userId: string }, now = new Date()): Promise<McpUsageView | null> {
-  if (!billingEnabled()) return null
+  if (!byomEnabled()) return null
   if (await isMcpQuotaExempt(actor.userId)) return { unlimited: true }
   const { startMs, resetsAt } = mcpWeekWindow(now)
   const row = await db

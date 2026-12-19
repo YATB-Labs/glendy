@@ -182,6 +182,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
     sync,
     chat ?? { messages, turns: [], writing: [], questions: [], busy: false },
     () => setFlash({ text: PROBLEM_COPY.not_found }),
+    { chatEnabled: glendyAgent },
   )
   const editBase = useRef<number | null>(null)
   const titleBase = useRef<number | null>(null)
@@ -199,7 +200,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
   const [announcement, setAnnouncement] = useState('')
   const [sharing, setSharing] = useState(false)
   const [layoutTarget, setLayoutTarget] = useState<SlideLayoutTarget | null>(null)
-  // The rail's open panel, starting with Glendy's chat on the left, so Replace can switch to Uploads.
+  // The rail's open panel, starting with Glendy's chat on the left when Glendy's built-in agent is enabled.
   const [rail, setRail] = useState<string | null>(glendyAgent ? siteConfig.name : null)
   const board = useRef<BoardView>(null)
   const clipboard = useRef<LayerClipboard | null>(null)
@@ -727,9 +728,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
   const withLive = (shown: Slide): Slide =>
     live ? { ...shown, layers: shown.layers.map((l) => l.id === live.id ? { ...l, ...live.patch } as Layer : l) } : shown
 
-  const chatPanel = (
+  const chatPanel = glendyAgent ? (
     <EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} whenSaved={sync.whenSaved} />
-  )
+  ) : undefined
   const uploadsPanel = (
     <UploadsPanel
       brandId={carousel.brandId}
@@ -758,7 +759,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, conver
         if (tool !== 'Uploads') setSwapTarget(null)
       }}
       mood="happy"
-      panel={glendyAgent ? chatPanel : undefined}
+      panel={chatPanel}
       tools={[
         { label: 'Text', icon: <TextIcon />, panel: <TextPanel onAdd={(patch) => onToolAdd(defaultTextLayer(patch))} /> },
         { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel onAdd={(shape) => onToolAdd(defaultShapeLayer(shape, doc.aspect))} /> },

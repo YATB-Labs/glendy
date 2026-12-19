@@ -1,9 +1,10 @@
 // Handing a video to the creator's own agent. While Glendy's own agent is off, Convert opens this sheet: a ready
 // prompt, a way into the creator's agent, and a wait for it to join the blank board Convert saved. The hook and the
 // pieces are shared with the editor's remix bar.
-import { Link, useMatch } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { ERROR_COPY, Cover, START_ERROR_COPY, STEP_OF, STEPS, StartError } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
@@ -22,7 +23,7 @@ const POLL_MS = 3000
 const LAST_AGENT = `${siteConfig.name}:handoff-agent`
 
 /** Whether Glendy's own agent is on. Off, Convert hands the video to the creator's agent. Read once, in the app shell. */
-export const useGlendyAgentEnabled = () => useMatch({ from: '/_app', select: (m) => m.loaderData?.glendyAgent ?? false })
+export { useGlendyAgentEnabled }
 
 // The last agent used, in localStorage; a write tells every reader on the page.
 const lastListeners = new Set<() => void>()
