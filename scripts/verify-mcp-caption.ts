@@ -1,22 +1,16 @@
 // Drives draft_caption over real JSON-RPC against a fresh local Worker (`vite dev`, port 3143): a two-slide carousel,
-// and a caption for slide 2. Calls the AI gateway .dev.vars names, real or fake.
+// and a caption for slide 2, written by the fake AI server (scripts/fake-ai.ts).
 // Prints each call and the slice of the result that proves it; exits non-zero when an expectation fails.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { startFakeAi } from './fake-ai.ts'
+import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { freshState } from './verify-state.ts'
 
 const PORT = process.env.VERIFY_PORT ?? '3143'
 const BASE = `http://localhost:${PORT}`
 const MCP_URL = `${BASE}/api/mcp`
-const createdDevVars = !existsSync('.dev.vars')
-if (createdDevVars) {
-  const content = readFileSync('.dev.vars.example', 'utf8')
-    .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${randomBytes(32).toString('base64')}`)
-    .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}`)
-    .replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`)
-  writeFileSync('.dev.vars', content, { mode: 0o600 })
-}
+installFakeDevVarsForVerify(BASE)
 const stateDir = (process.env.VERIFY_STATE ??= freshState(Date.now()))
 const token = `glendy_at_${randomBytes(24).toString('hex')}`
 const hash = createHash('sha256').update(token).digest('hex')
@@ -28,6 +22,7 @@ INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('cp_client', 'Ver
 INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES
   ('cp_g1', 'cp_u1', 'cp_client', '127.0.0.1:9999', 'mcp', '${MCP_URL}', '${hash}', ${future}, '${hash}r', ${future});`
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--command', seed], { stdio: 'ignore' })
+const fakeAi = await startFakeAi()
 const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: 'ignore', detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir } })
 
 const call = async (name: string, args: Record<string, unknown>) => {
@@ -58,5 +53,6 @@ try {
   console.log('ALL PASS')
 } finally {
   if (server.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
-  if (createdDevVars) rmSync('.dev.vars', { force: true })
+  fakeAi.close()
+  restoreDevVarsAfterVerify()
 }

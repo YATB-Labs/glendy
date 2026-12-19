@@ -1,12 +1,32 @@
 // Drives /dev/mascot in installed Chrome: checks that each mood moves, holds still when asked or under reduced
 // motion, and that the error shake plays once. With an output dir it also records each mood as a 25 fps GIF and
 // mp4 from a fake clock, so every frame lands exactly 40 ms apart. Recording needs ffmpeg.
-// Usage: start `npm run dev`, then `npm run verify:mascot [-- <out-dir>]`. MASCOT_URL overrides the dev server origin.
-import { mkdirSync, rmSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+// Usage: `npm run verify:mascot [-- <out-dir>]` starts its own `vite dev` on port 3148 (VERIFY_PORT) on a fresh state;
+// MASCOT_URL drives a server that is already up instead.
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
 import { chromium, type Page } from 'playwright-core'
+import { freshState } from './verify-state.ts'
 
-const BASE = process.env.MASCOT_URL ?? 'http://localhost:3000'
+const own = !process.env.MASCOT_URL
+const BASE = process.env.MASCOT_URL ?? `http://localhost:${process.env.VERIFY_PORT ?? '3148'}`
+// /dev/mascot reads no data, so the example's values with fresh secrets serve it.
+const createdDevVars = own && !existsSync('.dev.vars')
+if (createdDevVars) {
+  const content = readFileSync('.dev.vars.example', 'utf8')
+    .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${randomBytes(32).toString('base64')}`)
+    .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}`)
+  writeFileSync('.dev.vars', content, { mode: 0o600 })
+}
+const server = own
+  ? spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], { stdio: 'ignore', detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: freshState(Date.now()) } })
+  : null
+const stop = () => {
+  if (server?.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
+  if (createdDevVars) rmSync('.dev.vars', { force: true })
+}
+for (let i = 0; i < 200 && !(await fetch(`${BASE}/dev/mascot`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 300))
 const OUT = process.argv[2]
 const errors: string[] = []
 let failed = 0
@@ -60,6 +80,7 @@ try {
   check(errors.length === 0, `no page errors ${errors.join(' | ')}`)
 } finally {
   await browser.close()
+  stop()
 }
 if (failed) process.exit(1)
 

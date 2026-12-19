@@ -13,11 +13,17 @@ paths:
   - 'scripts/verify-mcp-parallel-frames.ts'
   - 'scripts/verify-mcp-uploads.ts'
   - 'scripts/verify-mcp-styles.ts'
+  - 'scripts/verify-mcp-board-ops.ts'
+  - 'scripts/verify-mcp-caption.ts'
   - 'src/server/styles/edit.ts'
 run:
   - npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
   - npm run verify:mcp-parallel-frames
   - npm run verify:mcp-styles
+  - npm run verify:mcp-frames
+  - npm run verify:mcp-board-ops
+  - npm run verify:mcp-schedule
+  - npm run verify:mcp-caption
 ---
 
 # MCP Server
