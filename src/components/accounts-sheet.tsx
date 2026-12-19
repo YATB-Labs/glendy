@@ -22,7 +22,7 @@ const nameOf = (a: Account) => (a.handle ? `@${a.handle}` : (a.displayName ?? LA
 const startUrl = (platform: Platform, brandId: string, connectionId?: string) =>
   `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: 'app', ...(connectionId ? { connection: connectionId } : {}) })}`
 
-function ago(date: Date) {
+export function ago(date: Date) {
   const minutes = Math.round((date.getTime() - Date.now()) / 60_000)
   if (minutes > -60) return relative.format(Math.min(minutes, 0), 'minute')
   if (minutes > -24 * 60) return relative.format(Math.round(minutes / 60), 'hour')

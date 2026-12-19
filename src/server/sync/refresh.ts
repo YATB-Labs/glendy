@@ -7,6 +7,7 @@ import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { socialAccount, socialConnection } from '#/server/db/schema'
 import { viewGranted } from '#/server/social/features'
+import type { SocialAccountId } from '#/server/social/types'
 
 export const SYNC_COOLDOWN_MS = 5 * 60_000
 /** The most instances one `createBatch` call takes. */
@@ -33,7 +34,7 @@ export async function requestSyncs(accounts: Target[], now = new Date()): Promis
     const chunk = due.slice(from, from + BATCH_LIMIT)
     try {
       const { errors } = await env.ACCOUNT_SYNC.createBatch({
-        instances: chunk.map((a) => ({ id: syncInstanceId(a.id, now.getTime()), params: { accountId: a.id } })),
+        instances: chunk.map((a) => ({ id: syncInstanceId(a.id, now.getTime()), params: { accountId: a.id as SocialAccountId } })),
       })
       for (const a of chunk) results.set(a.id, 'started')
       for (const error of errors) {

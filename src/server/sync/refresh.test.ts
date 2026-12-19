@@ -16,7 +16,7 @@ const calls: Instance[][] = []
 /** Instance ids the fake Workflow already has, as the real one refuses a second create. */
 const existing = new Set<string>()
 let failFor: (id: string) => string | null = () => null
-let throwOnCall = (_n: number) => false
+let throwOnCall: (n: number) => boolean = () => false
 
 const now = new Date('2026-12-19T13:00:00Z')
 const TT = 'user.info.basic user.info.profile user.info.stats video.list'
