@@ -232,7 +232,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'sync_posts',
-    'Starts a fresh import of posts and metrics from the brand\'s connected Instagram, TikTok and Facebook accounts, in the background. Each account comes back as started, or recent when it was synced in the last 5 minutes (nothing starts then), or failed. Poll list_post_syncs with the returned syncIds until each is complete or failed, then read posts with list_convertible_posts.',
+    'Starts a fresh import of posts and metrics from the brand\'s connected Instagram, TikTok and Facebook accounts, in the background. Each account comes back as started, joins the sync already running, or recent when it was synced in the last 5 minutes (nothing starts then), or failed when its last sync failed in the last 5 minutes or could not start. Poll list_post_syncs with the returned syncIds until each is complete or failed, then read posts with list_convertible_posts.',
     syncPostsInput.extend({
       brandId: syncPostsInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
       accountId: syncPostsInput.shape.accountId.describe('One account, by accountId from list_convertible_posts. Omit to sync every connected account with View posts.'),
@@ -242,7 +242,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'list_post_syncs',
-    'Reads where each post sync stands: running, complete or failed, with the account\'s lastSyncedAt. Accounts you cannot see are left out.',
+    'Reads where each post sync stands from the ledger: running, complete or failed (with a short error code), its trigger, start and finish times, and the account\'s lastSyncedAt. Accounts you cannot see are left out.',
     listPostSyncsInput.extend({ syncIds: listPostSyncsInput.shape.syncIds.describe('syncId values sync_posts returned.') }),
     // Only list_brands may be unmetered, so this resolves the first owned brand; the read itself is scoped by account ownership.
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: (actor) => byOptionalBrand(actor, {}) },
