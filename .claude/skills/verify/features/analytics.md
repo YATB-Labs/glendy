@@ -2,6 +2,7 @@
 paths:
   - 'src/server/analytics/**'
   - 'src/routes/_app/posts.tsx'
+  - 'src/routes/api/accounts/**'
   - 'src/routes/api/posts/**'
   - 'src/components/accounts-sheet.tsx'
   - 'src/components/post-card.tsx'

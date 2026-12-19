@@ -14,6 +14,7 @@ import {
   type SocialAccountId,
   type TokenSet,
 } from '#/server/social/types'
+import { storeAvatar } from './avatars'
 import { storeCovers } from './covers'
 import { markSynced, savePostPage, saveProfile, syncTarget } from './store'
 
@@ -68,9 +69,11 @@ export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncPara
     const token = () => getAccessToken(accountId, (_, tokens) => client.refresh(tokens), Date.now, need, views ? 'view' : undefined)
 
     await step.do('profile', RETRY, () =>
-      platformCall(async () =>
-        saveProfile(accountId, await client.profile(await token(), target.platformAccountId, need), capturedAt, views),
-      ),
+      platformCall(async () => {
+        const profile = await client.profile(await token(), target.platformAccountId, need)
+        await saveProfile(accountId, profile, capturedAt, views)
+        await storeAvatar(accountId, profile.avatarUrl, capturedAt)
+      }),
     )
     let cursor: string | null = null
     let posts = 0

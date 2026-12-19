@@ -8,6 +8,7 @@ import { blockReason } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { viewGranted } from '#/server/social/features'
+import { accountAvatarUrl } from '#/server/sync/avatars'
 import { brand, post, postMetricSnapshot, socialAccount, socialConnection, videoConversion } from '#/server/db/schema'
 
 type Actor = { userId: string }
@@ -32,7 +33,8 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
       platform: socialAccount.platform,
       handle: socialAccount.handle,
       displayName: socialAccount.displayName,
-      avatarUrl: socialAccount.avatarUrl,
+      avatarKey: socialAccount.avatarKey,
+      avatarUpdatedAt: socialAccount.avatarUpdatedAt,
       profileUrl: socialAccount.profileUrl,
       followerCount: socialAccount.followerCount,
       postCount: socialAccount.postCount,
@@ -52,7 +54,8 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
     .as('latest')
 
   const withPosts = await Promise.all(
-    accounts.map(async ({ views, ...account }) => {
+    accounts.map(async ({ views, avatarKey, avatarUpdatedAt, ...rest }) => {
+      const account = { ...rest, avatarUrl: accountAvatarUrl(rest.id, avatarKey, avatarUpdatedAt) }
       // Without "View posts" the brand sees the account, not its posts.
       if (!views) return { ...account, views, posts: [] }
       const posts = await db

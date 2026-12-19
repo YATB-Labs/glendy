@@ -10,6 +10,7 @@ import { db } from '#/server/db/client'
 import { brand, carousel, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import type { Platform, SocialAccountId } from '#/server/social/types'
+import { accountAvatarUrl } from '#/server/sync/avatars'
 import { startPreparedJobs } from './carousel-post'
 import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import { MEDIA_VIEW, type MediaView } from './media'
@@ -108,7 +109,8 @@ const jobsOf = (postIds: string[]) =>
       platform: publishJob.platform,
       handle: socialAccount.handle,
       displayName: socialAccount.displayName,
-      avatarUrl: socialAccount.avatarUrl,
+      avatarKey: socialAccount.avatarKey,
+      avatarUpdatedAt: socialAccount.avatarUpdatedAt,
       status: publishJob.status,
       permalink: publishJob.permalink,
       errorCode: publishJob.errorCode,
@@ -150,7 +152,7 @@ function toPost(row: PostRow, jobs: JobRow[]) {
       accountId: job.accountId as SocialAccountId,
       platform: job.platform,
       accountName: job.handle ?? job.displayName,
-      avatarUrl: job.avatarUrl,
+      avatarUrl: accountAvatarUrl(job.accountId, job.avatarKey, job.avatarUpdatedAt),
       status: job.status,
       format: formatOf(job.platform, kindsOf(job)),
       permalink: job.permalink,

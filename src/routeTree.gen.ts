@@ -58,6 +58,7 @@ import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/str
 import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
 import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known/oauth-protected-resource_.api.mcp'
 import { Route as AppCarouselsConversionIdCarouselIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId'
+import { Route as ApiAccountsAccountIdAvatarRouteImport } from './routes/api/accounts/$accountId.avatar'
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
@@ -329,6 +330,12 @@ const AppCarouselsConversionIdCarouselIdRoute =
     path: '/carousels/$conversionId/$carouselId',
     getParentRoute: () => AppRoute,
   } as any)
+const ApiAccountsAccountIdAvatarRoute =
+  ApiAccountsAccountIdAvatarRouteImport.update({
+    id: '/api/accounts/$accountId/avatar',
+    path: '/api/accounts/$accountId/avatar',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAuthFacebookCallbackRoute = ApiAuthFacebookCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
@@ -496,6 +503,7 @@ export interface FileRoutesByFullPath {
   '/styles/': typeof AppStylesIndexRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
+  '/api/accounts/$accountId/avatar': typeof ApiAccountsAccountIdAvatarRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
@@ -565,6 +573,7 @@ export interface FileRoutesByTo {
   '/styles': typeof AppStylesIndexRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
+  '/api/accounts/$accountId/avatar': typeof ApiAccountsAccountIdAvatarRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
@@ -638,6 +647,7 @@ export interface FileRoutesById {
   '/_app/styles/': typeof AppStylesIndexRoute
   '/.well-known/oauth-protected-resource_/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/_app/carousels/$conversionId_/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
+  '/api/accounts/$accountId/avatar': typeof ApiAccountsAccountIdAvatarRoute
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
@@ -710,6 +720,7 @@ export interface FileRouteTypes {
     | '/styles/'
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/carousels/$conversionId/$carouselId'
+    | '/api/accounts/$accountId/avatar'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
@@ -779,6 +790,7 @@ export interface FileRouteTypes {
     | '/styles'
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/carousels/$conversionId/$carouselId'
+    | '/api/accounts/$accountId/avatar'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
@@ -851,6 +863,7 @@ export interface FileRouteTypes {
     | '/_app/styles/'
     | '/.well-known/oauth-protected-resource_/api/mcp'
     | '/_app/carousels/$conversionId_/$carouselId'
+    | '/api/accounts/$accountId/avatar'
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
@@ -900,6 +913,7 @@ export interface RootRouteChildren {
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
   DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
+  ApiAccountsAccountIdAvatarRoute: typeof ApiAccountsAccountIdAvatarRoute
   ApiBrandsBrandIdAssetsRoute: typeof ApiBrandsBrandIdAssetsRouteWithChildren
   ApiBrandsBrandIdPublishPostsRoute: typeof ApiBrandsBrandIdPublishPostsRoute
   ApiExportsExportIdZipRoute: typeof ApiExportsExportIdZipRoute
@@ -1262,6 +1276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCarouselsConversionIdCarouselIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/accounts/$accountId/avatar': {
+      id: '/api/accounts/$accountId/avatar'
+      path: '/api/accounts/$accountId/avatar'
+      fullPath: '/api/accounts/$accountId/avatar'
+      preLoaderRoute: typeof ApiAccountsAccountIdAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/facebook/callback': {
       id: '/api/auth/facebook/callback'
       path: '/callback'
@@ -1584,6 +1605,7 @@ const rootRouteChildren: RootRouteChildren = {
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
   DotwellKnownOauthProtectedResourceApiMcpRoute:
     DotwellKnownOauthProtectedResourceApiMcpRoute,
+  ApiAccountsAccountIdAvatarRoute: ApiAccountsAccountIdAvatarRoute,
   ApiBrandsBrandIdAssetsRoute: ApiBrandsBrandIdAssetsRouteWithChildren,
   ApiBrandsBrandIdPublishPostsRoute: ApiBrandsBrandIdPublishPostsRoute,
   ApiExportsExportIdZipRoute: ApiExportsExportIdZipRoute,

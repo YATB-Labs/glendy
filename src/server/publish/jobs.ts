@@ -13,6 +13,7 @@ import { keptFeatures } from '#/server/social/accounts'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
+import { accountAvatarUrl } from '#/server/sync/avatars'
 import type { ConnectionId, Platform, SocialAccountId } from '#/server/social/types'
 import { MEDIA_VIEW, type MediaView } from './media'
 import { errorFor, publishToken, type JobForRun, type Published } from './platforms'
@@ -52,14 +53,15 @@ export async function listPublishTargets(
       scopes: socialConnection.scopes,
       handle: socialAccount.handle,
       displayName: socialAccount.displayName,
-      avatarUrl: socialAccount.avatarUrl,
+      avatarKey: socialAccount.avatarKey,
+      avatarUpdatedAt: socialAccount.avatarUpdatedAt,
     })
     .from(socialConnection)
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth'])))
     .orderBy(socialConnection.createdAt)
   const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
-  const targets = rows.map(({ status, scopes, ...row }): PublishTarget => {
+  const targets = rows.map(({ status, scopes, avatarKey, avatarUpdatedAt, ...row }): PublishTarget => {
     const publisher = PUBLISHERS[row.platform]
     const blocked =
       status !== 'active'
@@ -74,6 +76,7 @@ export async function listPublishTargets(
     const wanted = repliesEnabled ? [...new Set([...keptFeatures(row.platform, own, true), 'publish' as const])] : (defaultCombo(row.platform) ?? [])
     return {
       ...row,
+      avatarUrl: accountAvatarUrl(row.accountId, avatarKey, avatarUpdatedAt),
       connectionId: row.connectionId as ConnectionId,
       accountId: row.accountId as SocialAccountId,
       blocked,

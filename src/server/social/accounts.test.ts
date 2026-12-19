@@ -21,7 +21,7 @@ const revoke = async (token: string) => {
 vi.mock('./tiktok', async (original) => ({ ...(await original<object>()), tiktokRevoke: revoke }))
 vi.mock('./meta', async (original) => ({ ...(await original<object>()), metaRevoke: revoke }))
 
-const { disconnectAccount, listAccounts, startReconnect } = await import('./accounts')
+const { accountAvatar, disconnectAccount, listAccounts, startReconnect } = await import('./accounts')
 const { finishConnect, markNeedsReauth } = await import('./connections')
 
 Object.assign(env, {
@@ -234,5 +234,33 @@ describe('startReconnect', () => {
       ok: false,
       error: 'not_found',
     })
+  })
+})
+
+describe('accountAvatar', () => {
+  it('serves the stored R2 avatar to a brand owner with a live connection or past publish job, and denies others', async () => {
+    const stored = { body: new ReadableStream(), httpMetadata: { contentType: 'image/png' }, httpEtag: '"v1"' }
+    Object.assign(env, {
+      MEDIA: { get: async (key: string) => (key === 'accounts/a1/avatar' ? stored : null) },
+    })
+    sql(`INSERT INTO social_account (id, platform, platform_account_id, handle, avatar_url, avatar_key, avatar_updated_at)
+         VALUES ('a1', 'tiktok', 'union-a1', 'dana.kim', 'https://cdn.tiktok.test/expired.jpg', 'accounts/a1/avatar', 5000)`)
+    sql(`INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+         VALUES ('c1', 'b1', 'a1', 'tiktok', 'active', 'user.info.basic video.publish', 'u1', 0)`)
+
+    // Publish-only connections (without view scope) still get their avatar URL and image.
+    const list = await listAccounts(dana, {})
+    expect(list.ok && list.accounts[0].avatarUrl).toBe('/api/accounts/a1/avatar?v=5000')
+    expect(await accountAvatar(dana, 'a1')).toEqual({ ok: true, object: stored })
+    expect(await accountAvatar({ userId: 'u2' }, 'a1')).toEqual({ ok: false, error: 'not_found' })
+
+    // Disconnecting hides the avatar unless the brand has a historical publish_job for the account.
+    sql(`UPDATE social_connection SET status = 'disconnected' WHERE id = 'c1'`)
+    expect(await accountAvatar(dana, 'a1')).toEqual({ ok: false, error: 'not_found' })
+
+    sql(`INSERT INTO publish_job (id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status)
+         VALUES ('j1', 'b1', 'a1', 'tiktok', 'u1', 'hi', '{}', 'published')`)
+    expect(await accountAvatar(dana, 'a1')).toEqual({ ok: true, object: stored })
+    expect(await accountAvatar({ userId: 'u2' }, 'a1')).toEqual({ ok: false, error: 'not_found' })
   })
 })

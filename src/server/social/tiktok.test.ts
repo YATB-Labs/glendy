@@ -54,7 +54,7 @@ describe('tiktokProfile', () => {
       appUserId: 'open-dana',
       handle: 'dana.kim',
       displayName: 'Dana Kim',
-      avatarUrl: null,
+      avatarUrl: `${origin}/__fake/avatar/dana.png`,
       bio: 'Dana Kim makes videos',
       profileUrl: 'https://vm.tiktok.com/fake-dana.kim/',
       isVerified: false,

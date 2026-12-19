@@ -1,12 +1,14 @@
 // Managing a brand's connected accounts (docs/design/connected-accounts.md): list them with their health,
 // reconnect one, disconnect one. functions.ts and the /api/auth/{platform}?connection= route are the adapters.
-import { and, asc, eq, exists, inArray, ne, sql } from 'drizzle-orm'
+import { env } from 'cloudflare:workers'
+import { and, asc, eq, exists, inArray, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { ownedBrand, requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
-import { OAUTH_RETURN_TOS, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
+import { brand, OAUTH_RETURN_TOS, publishJob, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
+import { accountAvatarUrl } from '#/server/sync/avatars'
 import { connectOptions, startConnect, startSync, type Actor } from './connect'
 import { accessOf, availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
@@ -55,7 +57,8 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
       scopes: socialConnection.scopes,
       handle: socialAccount.handle,
       displayName: socialAccount.displayName,
-      avatarUrl: socialAccount.avatarUrl,
+      avatarKey: socialAccount.avatarKey,
+      avatarUpdatedAt: socialAccount.avatarUpdatedAt,
       profileUrl: socialAccount.profileUrl,
       followerCount: socialAccount.followerCount,
       lastSyncedAt: socialAccount.lastSyncedAt,
@@ -65,7 +68,7 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
     .where(and(eq(socialConnection.brandId, brand.id), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
   const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
-  const accounts = rows.map(({ scopes, ...row }) => {
+  const accounts = rows.map(({ scopes, avatarKey, avatarUpdatedAt, ...row }) => {
     const granted = scopes.split(' ')
     const features = featuresOf.get(row.connectionId) ?? ['view']
     // Replies have their own state on /replies: a partial grant there turns replies off, not the account.
@@ -74,6 +77,7 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
     const missingScopes = neededScopes(row.platform, checked).filter((s) => !granted.includes(s))
     return {
       ...row,
+      avatarUrl: accountAvatarUrl(row.accountId, avatarKey, avatarUpdatedAt),
       connectionId: row.connectionId as ConnectionId,
       features,
       /** Each feature's switch while the picker is on (COMMENT_AUTO_REPLY_ENABLED) and the connection active; else null. */
@@ -93,6 +97,43 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
 }
 
 export type AccountList = Extract<Awaited<ReturnType<typeof listAccounts>>, { ok: true }>
+
+/** An account's stored profile picture, if the actor owns a brand with a live connection or past publish job for it. */
+export async function accountAvatar(actor: Actor, accountId: string) {
+  const row = await db
+    .select({ key: socialAccount.avatarKey })
+    .from(socialAccount)
+    .where(
+      and(
+        eq(socialAccount.id, accountId),
+        or(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(socialConnection)
+              .innerJoin(brand, eq(brand.id, socialConnection.brandId))
+              .where(
+                and(
+                  eq(socialConnection.socialAccountId, socialAccount.id),
+                  eq(brand.ownerUserId, actor.userId),
+                  ne(socialConnection.status, 'disconnected'),
+                ),
+              ),
+          ),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(publishJob)
+              .innerJoin(brand, eq(brand.id, publishJob.brandId))
+              .where(and(eq(publishJob.socialAccountId, socialAccount.id), eq(brand.ownerUserId, actor.userId))),
+          ),
+        ),
+      ),
+    )
+    .get()
+  const object = row?.key ? await env.MEDIA.get(row.key) : null
+  return object ? { ok: true as const, object } : { ok: false as const, error: 'not_found' as const }
+}
 
 const connectionInput = z.object({ brandId: z.string().min(1), connectionId: z.string().min(1) })
 
