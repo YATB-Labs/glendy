@@ -50,6 +50,7 @@ run:
 | MCP image tools: `get_photo` and `get_style` returning resized MCP `image` blocks | [mcp-images.md](mcp-images.md) | `npm run verify:mcp-images` |
 | Frame import across carousels: `import_frames`, `list_carousels`, the board chat's same-brand reads, and the editor's Carousels panel | [frame-import.md](frame-import.md) | `npm run verify:import-frames` (local Worker) |
 | Carousel Styles: library, create and edit, inspiration carousels and the viewer, reference slide upload, reorder and delete | [styles.md](styles.md) | `npm run verify:styles` |
+| MCP Analytics in PostHog: tool calls, errors, intent, model, sessions, tool listings, and handshakes from `/api/mcp` | [mcp-analytics.md](mcp-analytics.md) | `npm run verify:mcp-analytics` (local Worker and capture receiver) |
 | MCP local file uploads: `request_media_upload` -> curl PUT to a signed Glendy URL -> `finalize_media_upload` (MCP only) | [mcp-local-uploads.md](mcp-local-uploads.md) | `npm run verify:mcp-local-uploads` (local Worker) |
 | MCP Server: Streamable HTTP `/api/mcp`, OAuth 2.1, quotas, `upload_media`, `get_frame`, and board-chat tool parity | [mcp.md](mcp.md) | `npx vitest run src/server/mcp src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts` + live `/api/mcp` HTTP calls |
 | Env sync with Infisical (`env:pull`, `env:pull:prod`, `env:push:prod`, `env:check`) | [env-cli.md](env-cli.md) | shell |

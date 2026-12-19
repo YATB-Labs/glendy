@@ -1,0 +1,208 @@
+import { createHash } from 'node:crypto'
+import { gunzipSync } from 'node:zlib'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { PostHogMCP } from '@posthog/mcp'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+let mockDb: ReturnType<typeof migratedDrizzle>['db']
+const pending: Promise<unknown>[] = []
+
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return mockDb
+  },
+}))
+vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
+vi.mock('cloudflare:workers', async (original) => ({
+  ...(await original<typeof import('cloudflare:workers')>()),
+  waitUntil: (promise: Promise<unknown>) => void pending.push(promise),
+}))
+
+const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
+const { receiveMcpRequest } = await import('./http')
+const { listMcpTools } = await import('./tools')
+
+type Event = { event: string; distinct_id: string; session_id?: string; properties: Record<string, unknown> }
+const events: Event[] = []
+
+async function issueToken(userId: string) {
+  const reg = await registerOAuthClient({ client_name: 'Test Agent', redirect_uris: ['http://127.0.0.1:9999/cb'] })
+  if (!reg.ok) throw new Error('register failed')
+  const verifier = 'analytics_test_pkce_verifier_secret_value_1234567890'
+  const challenge = createHash('sha256').update(verifier).digest('base64url')
+  const params = { client_id: reg.client.client_id, redirect_uri: 'http://127.0.0.1:9999/cb', resource: 'http://localhost:3000/api/mcp' }
+  const approved = await approveAuthorization({ userId }, { ...params, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256' })
+  if (!approved.ok) throw new Error('approve failed')
+  const code = new URL(approved.redirectTo).searchParams.get('code')!
+  const exchanged = await exchangeOAuthToken({ ...params, grant_type: 'authorization_code', code, code_verifier: verifier })
+  if (!exchanged.ok || !(await authenticateOAuthToken(exchanged.tokens.access_token))) throw new Error('exchange failed')
+  return exchanged.tokens.access_token
+}
+
+type Tool = { name: string; inputSchema: { properties: Record<string, unknown>; required?: string[] } }
+type Rpc = {
+  result: { tools: Tool[]; isError: boolean; structuredContent: { error?: string; issues?: string[]; uploads: { uploadUrl: string }[]; curlExample: string } }
+  error: { code: number }
+}
+
+let token = ''
+let sessionHeader: string | null = null
+
+/** Posts JSON-RPC to /api/mcp like an agent does, then waits for the analytics flush the request scheduled. */
+async function mcp(body: unknown) {
+  const res = await receiveMcpRequest(
+    new Request('http://localhost:3000/api/mcp', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'user-agent': 'claude-code/2.1.0',
+        'mcp-protocol-version': '2025-11-25',
+        ...(sessionHeader && { 'mcp-session-id': sessionHeader }),
+      },
+      body: JSON.stringify(body),
+    }),
+  )
+  sessionHeader = res.headers.get('mcp-session-id') ?? sessionHeader
+  await Promise.all(pending.splice(0))
+  return (await res.json()) as Rpc
+}
+
+const call = (id: number, name: string, args: Record<string, unknown>, meta?: Record<string, unknown>) => ({
+  jsonrpc: '2.0',
+  id,
+  method: 'tools/call',
+  params: { name, arguments: args, ...(meta && { _meta: meta }) },
+})
+const named = (name: string) => events.filter((e) => e.event === name)
+const initialize = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', clientInfo: { name: 'claude-code', version: '2.1.0' } } }
+
+beforeEach(async () => {
+  events.length = 0
+  sessionHeader = null
+  const { sqlite, db } = migratedDrizzle()
+  mockDb = db
+  Object.assign(env, { BETTER_AUTH_URL: 'http://localhost:3000', TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64'), BILLING_ENABLED: 'false' })
+  sqlite.exec(`
+    INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Ada', 'ada@example.com', 1);
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Ada Studio');
+  `)
+  token = await issueToken('u1')
+  vi.stubEnv('VITE_PUBLIC_POSTHOG_PROJECT_TOKEN', 'phc_test_project_token')
+  vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', 'https://ph.test')
+  vi.stubGlobal('fetch', async (url: string, init: { body: string | Uint8Array; headers?: Record<string, string> }) => {
+    if (!String(url).startsWith('https://ph.test/')) throw new Error(`unexpected fetch ${url}`)
+    const raw = typeof init.body === 'string' ? init.body : gunzipSync(init.body).toString('utf8')
+    // Capture v1 sends $session_id as a top-level field; ingestion folds it back into the properties.
+    for (const e of (JSON.parse(raw) as { batch: Event[] }).batch) events.push({ ...e, properties: { ...e.properties, $session_id: e.session_id } })
+    return Response.json({ results: {} })
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('MCP analytics', () => {
+  it('captures initialize, tools/list and tool calls for the user, in one hashed session', async () => {
+    await mcp(initialize)
+    const [init] = named('$mcp_initialize')
+    expect(init.distinct_id).toBe('u1')
+    expect(init.properties).toMatchObject({
+      $lib: 'posthog-node-mcp',
+      $mcp_source: 'posthog_mcp_analytics',
+      $mcp_client_name: 'claude-code',
+      $mcp_client_version: '2.1.0',
+      $mcp_protocol_version: '2025-11-25',
+      $mcp_server_name: 'glendy',
+      $mcp_client_user_agent: 'claude-code/2.1.0',
+    })
+    const session = `ses_${createHash('sha256').update(sessionHeader!).digest('hex').slice(0, 32)}`
+    expect(init.properties.$session_id).toBe(session)
+
+    const list = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    for (const tool of list.result.tools) {
+      expect(tool.inputSchema.properties.context, tool.name).toMatchObject({ type: 'string' })
+      expect(tool.inputSchema.required, tool.name).toContain('context')
+    }
+    expect(named('$mcp_tools_list')[0].properties.$mcp_listed_tool_names).toEqual(listMcpTools().map((t) => t.name))
+
+    await mcp(call(3, 'list_brands', { context: 'finding the brand to make a carousel in' }, { model: 'claude-opus-5-5' }))
+    const [ok] = named('$mcp_tool_call')
+    expect(ok.distinct_id).toBe('u1')
+    expect(ok.properties).toMatchObject({
+      $session_id: session,
+      $mcp_tool_name: 'list_brands',
+      $mcp_is_error: false,
+      $mcp_intent: 'finding the brand to make a carousel in',
+      $mcp_intent_source: 'context_parameter',
+      $mcp_llm_model: 'claude-opus-5-5',
+      $mcp_client_name: 'claude-code',
+      $mcp_parameters: {},
+    })
+    expect(typeof ok.properties.$mcp_duration_ms).toBe('number')
+    expect(ok.properties.$set).toBeUndefined()
+    expect(named('$mcp_tool_call').every((e) => e.properties.$session_id === session)).toBe(true)
+  })
+
+  it('strips context from the arguments and records failed results as errors with a type', async () => {
+    const res = await mcp(call(1, 'list_styles', { brandId: 42, context: 'checking styles' }))
+    expect(res.result.isError).toBe(true)
+    expect(res.result.structuredContent.error).toBe('invalid_input')
+    expect(res.result.structuredContent.issues).toEqual(['brandId: Invalid input: expected string, received number'])
+    const [failed] = named('$mcp_tool_call')
+    expect(failed.properties).toMatchObject({ $mcp_is_error: true, $mcp_error_type: 'validation', $mcp_intent: 'checking styles', $mcp_parameters: { brandId: 42 } })
+
+    await mcp(call(2, 'get_style', { styleId: 'missing' }))
+    expect(named('$mcp_tool_call')[1].properties).toMatchObject({ $mcp_is_error: true, $mcp_error_type: 'not_found' })
+  })
+
+  it('records an unknown tool without counting it as a tool call', async () => {
+    const res = await mcp(call(1, 'drop_tables', { context: 'x' }))
+    expect(res.error.code).toBe(-32602)
+    expect(named('$mcp_tool_call')).toEqual([])
+    expect(named('$mcp_unknown_tool')[0].properties.$mcp_tool_name).toBe('drop_tables')
+  })
+
+  it('captures each call in a batch', async () => {
+    await mcp([call(1, 'list_brands', {}), call(2, 'list_styles', {}), { jsonrpc: '2.0', id: 3, method: 'tools/list' }])
+    expect(named('$mcp_tool_call').map((e) => e.properties.$mcp_tool_name)).toEqual(['list_brands', 'list_styles'])
+    expect(named('$mcp_tools_list')).toHaveLength(1)
+  })
+
+  it('keeps the upload signature, OAuth token and session header out of PostHog', async () => {
+    await mcp(initialize)
+    const res = await mcp(call(2, 'request_media_upload', { files: [{ fileName: 'a.png', contentType: 'image/png', size: 10 }] }))
+    const sig = new URL(res.result.structuredContent.uploads[0].uploadUrl).searchParams.get('sig')!
+    expect(res.result.structuredContent.curlExample).toContain(sig)
+    const sent = JSON.stringify(events)
+    expect(named('$mcp_tool_call')).toHaveLength(1)
+    for (const secret of [sig, token, sessionHeader!]) expect(sent).not.toContain(secret)
+  })
+
+  it('answers the same when analytics fails, and sends nothing when PostHog is not configured', async () => {
+    const withAnalytics = (await mcp(call(1, 'list_brands', { context: 'x' }))).result
+
+    const down = vi.fn(() => Promise.reject(new Error('PostHog is down')))
+    vi.stubGlobal('fetch', down)
+    expect((await mcp(call(2, 'list_brands', { context: 'x' }))).result).toEqual(withAnalytics)
+    expect(down).toHaveBeenCalled()
+    vi.spyOn(PostHogMCP.prototype, 'captureToolCall').mockImplementation(() => {
+      throw new Error('boom')
+    })
+    expect((await mcp(call(2, 'list_brands', { context: 'x' }))).result).toEqual(withAnalytics)
+
+    events.length = 0
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', '')
+    expect((await mcp(call(3, 'list_brands', {}))).result).toEqual(withAnalytics)
+    const { tools } = (await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/list' })).result
+    expect(tools.filter((t) => 'context' in t.inputSchema.properties)).toEqual([])
+    expect(fetch).not.toHaveBeenCalled()
+    expect(pending).toEqual([])
+  })
+})

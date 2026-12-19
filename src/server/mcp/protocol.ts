@@ -2,6 +2,7 @@
 import { Buffer } from 'node:buffer'
 import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
+import type { McpAnalytics } from './analytics'
 import type { McpActor } from './oauth'
 import { executeMcpTool, listMcpTools } from './tools'
 
@@ -48,6 +49,7 @@ export function toolContent(result: Record<string, unknown>, extra: readonly Mcp
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
+export const SERVER_VERSION = '0.1.0'
 
 const SERVER_INSTRUCTIONS = [
   'glendy carousel board & creation server.',
@@ -111,6 +113,7 @@ export function parseInitializeClientInfo(params: Record<string, unknown>): McpC
 
 export type McpHandleOptions = {
   onClientInfo?: (client: McpClientInfo) => void | Promise<void>
+  analytics?: McpAnalytics
 }
 
 /** Handles one JSON-RPC 2.0 message. Returns null for notifications (which expect no JSON-RPC response body). */
@@ -133,17 +136,21 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
     case 'initialize': {
       const clientInfo = parseInitializeClientInfo(params)
       if (clientInfo) await options.onClientInfo?.(clientInfo)
+      const protocolVersion = negotiateVersion(params.protocolVersion)
+      options.analytics?.initialize(clientInfo, protocolVersion)
       return rpcOk(id, {
-        protocolVersion: negotiateVersion(params.protocolVersion),
+        protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: siteConfig.name, version: '0.1.0', icons: SERVER_ICONS },
+        serverInfo: { name: siteConfig.name, version: SERVER_VERSION, icons: SERVER_ICONS },
         instructions: SERVER_INSTRUCTIONS,
       })
     }
     case 'ping':
       return rpcOk(id, {})
-    case 'tools/list':
-      return rpcOk(id, { tools: listMcpTools() })
+    case 'tools/list': {
+      const tools = listMcpTools()
+      return rpcOk(id, { tools: options.analytics?.listTools(tools) ?? tools })
+    }
     case 'tools/call': {
       const name = typeof params.name === 'string' ? params.name : ''
       if (!name) return rpcErr(id, -32602, 'Invalid params: tool name is required')
@@ -158,13 +165,21 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
           : callModel
             ? { ...actor, client: { name: 'MCP', model: callModel } }
             : actor
-      const executed = await executeMcpTool(effectiveActor, name, params.arguments ?? {})
-      if (executed.kind === 'unknown_tool') return rpcErr(id, -32602, `Unknown tool: ${name}`)
-      return rpcOk(id, {
+      const args = params.arguments as Record<string, unknown> | undefined
+      // Takes out the `context` argument the analytics tools/list adds, before the tool validates its input.
+      const call = options.analytics?.startToolCall(name, args, meta)
+      const executed = await executeMcpTool(effectiveActor, name, (call ? call.args : args) ?? {})
+      if (executed.kind === 'unknown_tool') {
+        call?.unknown()
+        return rpcErr(id, -32602, `Unknown tool: ${name}`)
+      }
+      const response = {
         content: toolContent(executed.result, executed.content),
         structuredContent: executed.result,
         isError: executed.isError,
-      })
+      }
+      call?.finish(response, effectiveActor.client?.model)
+      return rpcOk(id, response)
     }
     default:
       return rpcErr(id, -32601, `Method not found: ${raw.method}`)
