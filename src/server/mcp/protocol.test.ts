@@ -74,6 +74,8 @@ beforeEach(() => {
   testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
   testEnv.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64')
   testEnv.BILLING_ENABLED = 'false'
+  testEnv.AI_WALLET_ENABLED = 'false'
+  testEnv.BYOM_ENABLED = 'false'
   testEnv.MCP_LIMITER = undefined
   testEnv.AUTH_LIMITER = undefined
   testEnv.ASSET_ANALYZE = {
@@ -672,6 +674,7 @@ describe('MCP HTTP adapter (OAuth 2.1 discovery + CORS)', () => {
 describe('Free-tier weekly MCP quota enforcement', () => {
   it('excludes protocol/discovery/invalid calls, counts batches across grants, and blocks at 100 without side effects', async () => {
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
+    ;(env as unknown as Record<string, unknown>).BYOM_ENABLED = 'true'
     const { actor: grantA } = await issueGrant('u1')
     const { actor: grantB } = await issueGrant('u1')
 
@@ -732,6 +735,7 @@ describe('Free-tier weekly MCP quota enforcement', () => {
 
     // Self-hosted (BILLING_ENABLED=false) bypasses the limit even when row is at 100.
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
+    ;(env as unknown as Record<string, unknown>).BYOM_ENABLED = 'false'
     const unblocked = await handleMcpMessage(grantB, {
       jsonrpc: '2.0',
       id: 8,

@@ -25,9 +25,18 @@ export default defineConfig(({ command }) => ({
       persistState: process.env.VERIFY_STATE ? { path: process.env.VERIFY_STATE } : true,
       // The plugin appends this to wrangler.jsonc's list (its merge concatenates arrays).
       // `BILLING_ENABLED=true npm run dev` turns billing on for a local run (verify:billing does); off by default, as
-      // in wrangler.jsonc, so a local carousel needs no purchase.
-      config: () =>
-        command === 'serve' ? { secrets: { required: OPTIONAL_SECRETS }, ...(process.env.BILLING_ENABLED && { vars: { BILLING_ENABLED: process.env.BILLING_ENABLED } }) } : undefined,
+      // in wrangler.jsonc, so self-hosted/local runs stay unmetered. Legacy flags can also be toggled locally.
+      config: () => {
+        if (command !== 'serve') return undefined
+        const vars: Record<string, string> = {}
+        for (const name of ['BILLING_ENABLED', 'AI_WALLET_ENABLED', 'BYOM_ENABLED'] as const) {
+          if (process.env[name]) vars[name] = process.env[name]
+        }
+        return {
+          secrets: { required: OPTIONAL_SECRETS },
+          ...(Object.keys(vars).length ? { vars } : {}),
+        }
+      },
     }),
     tailwindcss(),
     tanstackStart(),

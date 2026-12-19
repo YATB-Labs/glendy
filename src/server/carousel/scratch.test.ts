@@ -39,11 +39,13 @@ beforeEach(() => {
   harness.current = migratedDrizzle()
   startedAsks.length = 0
   env.BILLING_ENABLED = 'false'
+  env.AI_WALLET_ENABLED = 'false'
   seedUsers()
 })
 
 afterEach(() => {
   env.BILLING_ENABLED = 'false'
+  env.AI_WALLET_ENABLED = 'false'
 })
 
 describe('createStyledScratchCarousel', () => {
@@ -116,7 +118,7 @@ describe('createStyledScratchCarousel', () => {
   })
 
   it('checks wallet funds before creating a carousel when billing is enabled, while keeping blank start free', async () => {
-    Object.assign(env, { BILLING_ENABLED: 'true' })
+    Object.assign(env, { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'true' })
     const [starterId] = await addStarterStyles('b1', dana.userId, ['clean-breakdown'])
     // Spend the welcome credit so balance is 0.
     await ensureWelcomeCredit(dana.userId)
@@ -133,7 +135,7 @@ describe('createStyledScratchCarousel', () => {
   })
 
   it('is idempotent on requestId and returns the existing carousel and ask even if the wallet later empties', async () => {
-    Object.assign(env, { BILLING_ENABLED: 'true' })
+    Object.assign(env, { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'true' })
     const [starterId] = await addStarterStyles('b1', dana.userId, ['clean-breakdown'])
     const requestId = crypto.randomUUID()
 
