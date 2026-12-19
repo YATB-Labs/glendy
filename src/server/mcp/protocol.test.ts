@@ -746,6 +746,107 @@ describe('Free-tier weekly MCP quota enforcement', () => {
   })
 })
 
+describe('Brand-scoped prepaid external agent call metering', () => {
+  it('leaves list_brands unmetered, meters brand calls atomically, blocks exhausted brands with billingUrl, and starts second brand at 0', async () => {
+    const testEnv = env as unknown as Record<string, unknown>
+    testEnv.BILLING_ENABLED = 'true'
+    testEnv.AI_WALLET_ENABLED = 'false'
+    testEnv.BYOM_ENABLED = 'false'
+
+    // Create a second brand for u1 so we can verify brand isolation and the 0 starting balance.
+    sqlite.exec(`INSERT INTO brand (id, owner_user_id, name, created_at) VALUES ('b1_second', 'u1', 'Ada Second', ${Date.now() + 5000})`)
+
+    const { actor } = await issueGrant('u1')
+    const balanceOf = (brandId: string) =>
+      Number((sqlite.prepare(`SELECT coalesce(calls, 0) AS n FROM agent_call_balance WHERE brand_id = ?`).get(brandId) as { n: number } | undefined)?.n ?? 0)
+
+    // Discovery call list_brands is unmetered and does not trigger a debit.
+    const brandsRes = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'list_brands', arguments: {} },
+    })
+    expect((brandsRes as { result: { isError: boolean } }).result.isError).toBe(false)
+    expect((sqlite.prepare(`SELECT count(*) AS n FROM agent_call_ledger WHERE kind = 'call'`).get() as { n: number }).n).toBe(0)
+
+    // Brand-scoped call against b1 lazily claims the 1,000 starter grant and debits 1 -> 999 left.
+    const created = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'create_carousel', arguments: { brandId: 'b1', title: 'Metered' } },
+    })
+    expect((created as { result: { isError: boolean } }).result.isError).toBe(false)
+    expect(balanceOf('b1')).toBe(999)
+    expect(balanceOf('b1_second')).toBe(0)
+
+    // Unowned / not_found target does not consume calls.
+    const notOwned = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'get_carousel', arguments: { carouselId: 'does_not_exist' } },
+    })
+    expect((notOwned as { result: { isError: boolean; structuredContent: { error: string } } }).result.structuredContent.error).toBe('not_found')
+    expect(balanceOf('b1')).toBe(999)
+
+    // Second brand starts at 0 and returns out_of_calls with billingUrl without creating a carousel.
+    const secondBlocked = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'create_carousel', arguments: { brandId: 'b1_second', title: 'Blocked' } },
+    })
+    const secondResult = (secondBlocked as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
+    expect(secondResult.isError).toBe(true)
+    expect(secondResult.structuredContent).toEqual({
+      ok: false,
+      error: 'out_of_calls',
+      brandId: 'b1_second',
+      remaining: 0,
+      billingUrl: 'http://localhost:3000/billing?brand=b1_second',
+      message: 'This brand is out of external agent calls. Buy more at http://localhost:3000/billing?brand=b1_second',
+    })
+    expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel WHERE brand_id = 'b1_second'`).get() as { n: number }).n).toBe(0)
+
+    // Exhaust b1 via an adjustment debit -> next call to b1 is blocked, while list_brands still succeeds.
+    sqlite.exec(`INSERT INTO agent_call_ledger (id, brand_id, kind, calls, idempotency_key) VALUES ('drain_b1', 'b1', 'adjustment', -999, 'adj:drain_b1')`)
+    expect(balanceOf('b1')).toBe(0)
+
+    const b1Blocked = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'list_styles', arguments: { brandId: 'b1' } },
+    })
+    expect((b1Blocked as { result: { isError: boolean; structuredContent: { error: string; brandId: string } } }).result.structuredContent).toMatchObject({
+      ok: false,
+      error: 'out_of_calls',
+      brandId: 'b1',
+      remaining: 0,
+    })
+
+    const stillDiscoverable = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: { name: 'list_brands', arguments: {} },
+    })
+    expect((stillDiscoverable as { result: { isError: boolean } }).result.isError).toBe(false)
+
+    // Self-hosted (BILLING_ENABLED=false) bypasses metering completely even at balance 0.
+    testEnv.BILLING_ENABLED = 'false'
+    const selfHosted = await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'create_carousel', arguments: { brandId: 'b1_second', title: 'Self Hosted' } },
+    })
+    expect((selfHosted as { result: { isError: boolean } }).result.isError).toBe(false)
+  })
+})
+
 describe('brand kit and styled create_carousel tools', () => {
   const run = async (who: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) => {
     const r = await executeMcpTool(who, name, args)

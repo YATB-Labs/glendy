@@ -11,6 +11,7 @@ import { fetchWalletBilling, fetchWalletTopup } from '#/server/billing/functions
 export const Route = createFileRoute('/_app/billing')({
   head: () => ({ meta: [{ title: 'Billing' }] }),
   validateSearch: z.object({
+    brand: z.string().optional().catch(undefined),
     topup: z.string().optional().catch(undefined),
     canceled: z.string().optional().catch(undefined),
     byom: z.enum(['success', 'canceled']).optional().catch(undefined),
