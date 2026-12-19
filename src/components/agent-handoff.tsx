@@ -1,6 +1,5 @@
 // Handing a video to the creator's own agent. While Glendy's own agent is off, Convert opens this sheet: a ready
-// prompt, a way into the creator's agent, and a wait for it to join the blank board Convert saved. The hook and the
-// pieces are shared with the editor's remix bar.
+// prompt, a way into the creator's agent, and a wait for it to join the blank board Convert saved.
 import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -33,7 +32,7 @@ const subscribeLast = (listener: () => void) => (lastListeners.add(listener), ()
  * The agent a hand-off is for: the one the creator last used, else the first with a live grant, else Claude. While
  * `poll` is on, it reads the grants again every few seconds, for a creator who is connecting an agent right now.
  */
-export function useHandoffAgent(poll: boolean) {
+function useHandoffAgent(poll: boolean) {
   const read = useServerFn(fetchConnectedAgents)
   const [grants, setGrants] = useState<{ connected: HandoffAgentId[]; endpoint: string } | null>(null)
   const last = useSyncExternalStore(subscribeLast, () => localStorage.getItem(LAST_AGENT), () => null)
@@ -171,19 +170,17 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
   )
 }
 
-/** The prompt's first lines, with the rest behind Show all, and a copy icon (not in the compact bar, which has its own). Always shown: it is what the agent gets. */
-export function PromptCard({ prompt, full, onFull, onCopy, compact = false }: { prompt: string; full: boolean; onFull: (full: boolean) => void; onCopy?: () => void; compact?: boolean }) {
-  const preview = previewOf(prompt, compact ? 120 : 220)
+/** The prompt's first lines, with the rest behind Show all, and a copy icon. Always shown: it is what the agent gets. */
+function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: boolean; onFull: (full: boolean) => void; onCopy?: () => void }) {
+  const preview = previewOf(prompt)
   const cut = preview !== prompt
   return (
-    <div className={`bg-zinc-50 ${compact ? 'rounded-2xl px-3 py-2' : 'rounded-3xl p-4'}`}>
-      {!compact && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-medium">Prompt</p>
-          <CopyButton text={prompt} label="Copy prompt" onCopy={onCopy} className="-mr-2" />
-        </div>
-      )}
-      <pre className={`mt-1 max-h-64 overflow-y-auto font-mono text-xs/5 whitespace-pre-wrap text-zinc-700 ${compact && !full ? 'line-clamp-2' : ''}`}>{full ? prompt : preview}</pre>
+    <div className="rounded-3xl bg-zinc-50 p-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium">Prompt</p>
+        <CopyButton text={prompt} label="Copy prompt" onCopy={onCopy} className="-mr-2" />
+      </div>
+      <pre className="mt-1 max-h-64 overflow-y-auto font-mono text-xs/5 whitespace-pre-wrap text-zinc-700">{full ? prompt : preview}</pre>
       {cut && (
         <button type="button" onClick={() => onFull(!full)} className="mt-1 cursor-pointer text-xs font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
           {full ? 'Show less' : `Show all ${prompt.length} characters`}

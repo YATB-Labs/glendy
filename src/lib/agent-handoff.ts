@@ -1,5 +1,5 @@
 // Handing a video to the creator's own agent: which agents we know how to open, how each connects, and the prompts.
-// Pure, so the hand-off sheet and the editor's remix bar share it. Which clients have a live grant comes from the server.
+// Which clients have a live grant comes from the server.
 import { shellQuote } from './format'
 import { siteConfig } from './site'
 
@@ -95,12 +95,6 @@ Use the ${name} tools:
 5. get_frame each slide and fix any text that overflows.
 Write the slides yourself. Don't call generate_carousel.
 When you're done, send me the url from get_carousel.`
-}
-
-export function remixPrompt(p: { carouselId: string; title: string; ask: string }): string {
-  return `In ${name}, carousel ${p.carouselId} (“${oneLine(p.title, 80)}”):
-${p.ask}
-Start with get_carousel. Change slides with update_frame and check each with get_frame. Pass a batchId, and tell me the revision number so I can undo it.`
 }
 
 /** What a terminal agent runs to start with the prompt. */

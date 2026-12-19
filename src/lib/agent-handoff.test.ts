@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentFor, carouselPrompt, HANDOFF_AGENTS, previewOf, remixPrompt } from './agent-handoff'
+import { agentFor, carouselPrompt, HANDOFF_AGENTS, previewOf } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -17,14 +17,6 @@ describe('carouselPrompt', () => {
     const prompt = carouselPrompt({ ...base, video: `${'word '.repeat(60)}\nsecond line`, style: null })
     expect(prompt).toContain('in a look that fits the video. list_styles')
     expect(prompt.split('\n')[0].length).toBeLessThan(220)
-  })
-})
-
-describe('remixPrompt', () => {
-  it('starts from the carousel and asks for the revision to undo', () => {
-    expect(remixPrompt({ carouselId: 'c1', title: 'Salt', ask: 'Make it punchier.' })).toBe(
-      'In glendy, carousel c1 (“Salt”):\nMake it punchier.\nStart with get_carousel. Change slides with update_frame and check each with get_frame. Pass a batchId, and tell me the revision number so I can undo it.',
-    )
   })
 })
 
