@@ -1,6 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { BrandKitSchema, dedupe, type FontName } from '#/lib/brand-kit'
+import { ensureStarterGrant } from './billing/agent-calls'
 import { db } from './db/client'
 import { brand } from './db/schema'
 import { addStarterStyles } from './styles/starters'
@@ -18,7 +19,7 @@ export function requireBrand(userId: string, brandId: string) {
 export function ownedBrand(userId: string, brandId?: string) {
   return brandId
     ? requireBrand(userId, brandId)
-    : db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt)).get()
+    : db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt), asc(brand.id)).get()
 }
 
 /** Every brand the actor owns, oldest first. */
@@ -27,7 +28,7 @@ export async function listBrands(actor: { userId: string }) {
     .select({ id: brand.id, name: brand.name, colors: brand.colors, fonts: brand.fonts, createdAt: brand.createdAt, updatedAt: brand.updatedAt })
     .from(brand)
     .where(eq(brand.ownerUserId, actor.userId))
-    .orderBy(asc(brand.createdAt))
+    .orderBy(asc(brand.createdAt), asc(brand.id))
   return { ok: true as const, brands }
 }
 
@@ -36,6 +37,30 @@ function isUniqueViolation(error: unknown) {
 }
 
 export const saveBrandInput = z.object({ name: z.string().trim().min(1).max(80) })
+
+export const createBrandInput = z.object({ name: z.string().trim().min(1).max(80) })
+
+/**
+ * Creates a new brand for the actor, seeds Glendy's starter styles, and applies the one-time 1,000 external
+ * agent calls starter grant if this is the user's first brand (subsequent brands start at 0).
+ */
+export async function createBrand(
+  actor: { userId: string },
+  input: z.infer<typeof createBrandInput>,
+): Promise<{ ok: true; brandId: string } | { ok: false; error: 'name_taken' }> {
+  const { name } = createBrandInput.parse(input)
+  const brandId = crypto.randomUUID()
+  const now = new Date()
+  try {
+    await db.insert(brand).values({ id: brandId, ownerUserId: actor.userId, name, createdAt: now, updatedAt: now })
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: 'name_taken' }
+    throw error
+  }
+  await ensureStarterGrant(actor.userId).catch((error) => console.error('Starter grant failed', { brandId, error: String(error) }))
+  await addStarterStyles(brandId, actor.userId).catch((error) => console.error('Starter styles failed', { brandId, error: String(error) }))
+  return { ok: true, brandId }
+}
 
 /**
  * Creates the actor's brand on first save, with Glendy's starter styles, and renames it after that. Onboarding never
@@ -50,8 +75,11 @@ export async function saveBrand(actor: { userId: string }, input: z.infer<typeof
     }
     const brandId = crypto.randomUUID()
     const inserted = await db.insert(brand).values({ id: brandId, ownerUserId: actor.userId, name: input.name }).onConflictDoNothing().returning({ id: brand.id })
-    // Not worth failing onboarding over: Carousel Styles offers every missing starter.
-    if (inserted.length > 0) await addStarterStyles(brandId, actor.userId).catch((error) => console.error('Starter styles failed', { brandId, error: String(error) }))
+    if (inserted.length > 0) {
+      await ensureStarterGrant(actor.userId).catch((error) => console.error('Starter grant failed', { brandId, error: String(error) }))
+      // Not worth failing onboarding over: Carousel Styles offers every missing starter.
+      await addStarterStyles(brandId, actor.userId).catch((error) => console.error('Starter styles failed', { brandId, error: String(error) }))
+    }
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, error: 'name_taken' }
     throw error
