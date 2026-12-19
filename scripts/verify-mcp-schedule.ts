@@ -68,6 +68,13 @@ INSERT INTO brand (id, owner_user_id, name) VALUES ('sch_b1', 'sch_u1', 'Dana St
 INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('sch_ig1', 'instagram', '17841400000009999', 'fake.dana.studio');
 INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
   ('sch_c1', 'sch_b1', 'sch_ig1', 'instagram', 'active', 'instagram_basic instagram_content_publish', 'sch_u1', 0);
+INSERT INTO brand (id, owner_user_id, name) VALUES ('sch_b3', 'sch_u1', 'Dana Sync');
+INSERT INTO social_account (id, platform, platform_account_id, handle, last_synced_at) VALUES
+  ('sch_tt1', 'tiktok', 'union-sch-stale', 'fake.dana.stale', NULL), ('sch_tt2', 'tiktok', 'union-sch-fresh', 'fake.dana.fresh', ${Date.now()});
+INSERT INTO account_sync (id, social_account_id, trigger, status, posts, started_at, finished_at) VALUES ('sch_sync_tt2', 'sch_tt2', 'refresh', 'complete', 0, ${Date.now()}, ${Date.now()});
+INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+  ('sch_c3', 'sch_b3', 'sch_tt1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'sch_u1', 0),
+  ('sch_c4', 'sch_b3', 'sch_tt2', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'sch_u1', 0);
 INSERT INTO post (id, platform, platform_post_id, permalink, media_type, process_status) VALUES ('sch_po1', 'tiktok', 'sch_v1', 'https://www.tiktok.com/@x/video/sch_v1', 'video', 'ready');
 INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('sch_cv1', 'sch_b1', 'sch_po1', 'sch_u1', 'ready');
 INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc) VALUES
@@ -165,6 +172,24 @@ try {
   expect(canceled.structuredContent.ok === true, 'cancel_scheduled_post: ok')
   const after = await call(tok1, 'list_posts', { carouselId: 'sch_cr1' })
   expect(after.structuredContent.posts.length === 0, 'list_posts after cancel: none left')
+
+  // sync_posts: the same operation and cooldown as Refresh posts on /posts.
+  expect(names.includes('sync_posts'), 'tools/list has sync_posts')
+  const synced = await call(tok1, 'sync_posts', { brandId: 'sch_b3' })
+  const outcomes = (r: typeof synced) => JSON.stringify(Object.fromEntries((r.structuredContent.accounts as { accountId: string; outcome: string }[]).map((a) => [a.accountId, a.outcome])))
+  expect(!synced.isError && outcomes(synced) === JSON.stringify({ sch_tt1: 'started', sch_tt2: 'recent' }), 'sync_posts: starts the stale account, and one synced just now is recent')
+  const resynced = await call(tok1, 'sync_posts', { brandId: 'sch_b3', accountId: 'sch_tt1' })
+  // The token-less sync fails at once, so the second call may already see it failed; either way it is the same instance.
+  const [first, second] = [synced, resynced].map((r) => r.structuredContent.accounts.find((a: { accountId: string }) => a.accountId === 'sch_tt1'))
+  expect(second.syncId === first.syncId && ['started', 'failed'].includes(second.outcome), "sync_posts again within 5 minutes returns the same ledger row, running or failed")
+  expect((await call(tok2, 'sync_posts', { brandId: 'sch_b3' })).structuredContent.error === 'not_found', "another user's sync_posts: not_found")
+  // The seeded account has no token, so its sync fails, and list_post_syncs says so instead of running forever.
+  const syncId = first.syncId as string
+  const settled = async () => (await call(tok1, 'list_post_syncs', { syncIds: [syncId] })).structuredContent.syncs[0] as { status: string; error: string | null } | undefined
+  let sync = await settled()
+  for (let tries = 0; sync?.status === 'running' && tries < 30; tries++) sync = (await new Promise((r) => setTimeout(r, 1000)), await settled())
+  expect(sync?.status === 'failed' && !!sync.error, 'list_post_syncs: the sync of an account without a token ends failed, with an error code from the ledger')
+  expect((await call(tok2, 'list_post_syncs', { syncIds: [syncId] })).structuredContent.syncs.length === 0, "list_post_syncs leaves out another user's sync")
   console.log(`PASS: ${checks} checks`)
   if (KEEP) {
     console.log(`kept: ${BASE} (user dana-schedule@example.com, sign in by email code; see ${logFile}); Ctrl-C to stop`)

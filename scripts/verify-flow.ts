@@ -736,6 +736,96 @@ async function main() {
         true,
       )
       await pickerTab.close()
+
+      if (wants('analytics')) {
+        section('Refreshing posts: the Refresh posts button and the 3x/day cron (fake TikTok and Meta servers)')
+        // A handle, or a Page's name.
+        const accountOf = (name: string) => `(select id from social_account where '${name.replace(/'/g, "''")}' in (handle, display_name))`
+        const syncedAt = (name: string) => Number(d1Rows(`select last_synced_at as at from social_account where id = ${accountOf(name)}`)[0]?.at)
+        const kim = page.getByRole('region', { name: 'TikTok @dana.kim' })
+        const newestCaption = () => kim.locator('li').first().locator('p').first().textContent()
+        const hourAgo = Date.now() - 3_600_000
+        // The ledger (account_sync) decides what is due, so an account goes stale by backdating its sync rows.
+        const makeStale = (name: string) =>
+          d1Rows(`update account_sync set started_at = ${hourAgo}, finished_at = ${hourAgo} where social_account_id = ${accountOf(name)}`)
+        const syncRows = (name: string, where: string) =>
+          Number(d1Rows(`select count(*) as n from account_sync where social_account_id = ${accountOf(name)} and ${where}`)[0]?.n)
+        // As if @dana.kim posted after its last sync, an hour ago: its newest video isn't in glendy yet.
+        d1Rows(`delete from post where social_account_id = ${accountOf('dana.kim')} and platform_post_id = 'dana.kim-video-0'`)
+        // @dana.studio is stale too, so a refresh that ignored the filter would sync it.
+        for (const name of ['dana.kim', 'dana.studio']) {
+          makeStale(name)
+          d1Rows(`update social_account set last_synced_at = ${hourAgo} where id = ${accountOf(name)}`)
+        }
+        await page.reload()
+        expectEqual('before a refresh, /posts lacks the TikTok video posted since the last sync', await newestCaption(), 'Video 1 #fake')
+        const studioBefore = syncedAt('dana.studio')
+
+        await hydrated(page, 'button[aria-pressed]')
+        // First, before anything gives @dana.cooks a sync in this 5-minute window: a sync that fails (its sealed token
+        // can't be opened) says so at once, not after the 90 s poll.
+        const cooksToken = `connection_id in (select id from social_connection where social_account_id = ${accountOf('dana.cooks')})`
+        const sealed = d1Rows(`select access_token as token from connection_token where ${cooksToken}`)[0]?.token as string
+        d1Rows(`update connection_token set access_token = 'not-a-sealed-token' where ${cooksToken}`)
+        makeStale('dana.cooks')
+        await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: '@dana.cooks' }).click()
+        await page.locator('button[aria-pressed="true"]', { hasText: '@dana.cooks' }).waitFor()
+        const startedAt = Date.now()
+        await page.getByRole('button', { name: 'Refresh posts' }).click()
+        await page.getByRole('status').filter({ hasText: "Couldn't refresh. Try again in a minute." }).waitFor({ timeout: 30_000 })
+        expectEqual('a sync that fails shows Couldn’t refresh well before the 90 s poll ends', Date.now() - startedAt < 30_000, true)
+        await shots(page, 'posts-refresh-failed')
+        expectEqual(
+          'the failed sync is in the ledger as a refresh row, failed, with an error code',
+          JSON.stringify(d1Rows(`select trigger, status, error is not null as hasError from account_sync where social_account_id = ${accountOf('dana.cooks')} and trigger = 'refresh'`)),
+          JSON.stringify([{ trigger: 'refresh', status: 'failed', hasError: 1 }]),
+        )
+        d1Rows(`update connection_token set access_token = '${sealed}' where ${cooksToken}`)
+        await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: /^All/ }).click()
+
+        const kimFilter = page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: '@dana.kim' })
+        await kimFilter.click()
+        await page.locator('button[aria-pressed="true"]', { hasText: '@dana.kim' }).waitFor()
+        await page.getByRole('button', { name: 'Refresh posts' }).click()
+        await page.getByRole('button', { name: 'Syncing…' }).waitFor({ timeout: 5_000 })
+        await shots(page, 'posts-refresh-syncing')
+        await page.getByRole('button', { name: 'Refresh posts' }).waitFor({ timeout: 90_000 })
+        expectEqual(
+          'Refresh posts syncs the filtered account and shows its new video without a reload',
+          JSON.stringify([await newestCaption(), syncedAt('dana.kim') > hourAgo, syncedAt('dana.studio') === studioBefore]),
+          JSON.stringify(['Video 0 #fake', true, true]),
+        )
+        await page.getByRole('status').filter({ hasText: /^Updated / }).waitFor()
+        expectEqual('the button sync is a complete refresh row in the ledger', syncRows('dana.kim', `trigger = 'refresh' and status = 'complete'`), 1)
+        await shots(page, 'posts-refreshed')
+
+        const kimSynced = syncedAt('dana.kim')
+        await page.getByRole('button', { name: 'Refresh posts' }).click()
+        await page.getByRole('button', { name: 'Refresh posts' }).waitFor({ timeout: 10_000 })
+        expectEqual(
+          'a second Refresh within 5 minutes starts no new sync',
+          JSON.stringify([syncedAt('dana.kim'), syncRows('dana.kim', `trigger = 'refresh'`)]),
+          JSON.stringify([kimSynced, 1]),
+        )
+        await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: /^All/ }).click()
+
+        // The 3x/day cron re-syncs every account the brand can view that wasn't synced in the last 5 minutes: @dana.kim was.
+        // @dana.cooks has a failed row within 5 minutes, so the cron leaves it alone and reports it failed.
+        const stale = ['dana.studio', 'dana.makes', "Dana's Bakery"]
+        for (const name of stale) makeStale(name)
+        const cron = await fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('0 13,18,23 * * *')}`).then((r) => r.status)
+        await until('the cron to re-sync every stale account', () => (stale.every((name) => syncRows(name, `trigger = 'cron' and status = 'complete'`) === 1) ? true : null), 90_000)
+        expectEqual(
+          'the 3x/day cron re-syncs every stale Instagram and Facebook account and skips a TikTok one synced minutes ago',
+          JSON.stringify([cron, syncedAt('dana.kim')]),
+          JSON.stringify([200, kimSynced]),
+        )
+        expectEqual(
+          'the cron leaves the recently failed @dana.cooks and the recent @dana.kim without a cron row',
+          JSON.stringify([syncRows('dana.cooks', `trigger = 'cron'`), syncRows('dana.kim', `trigger = 'cron'`)]),
+          JSON.stringify([0, 0]),
+        )
+      }
     }
 
     if (new URL(page.url()).pathname === '/onboarding/connect') {
@@ -838,7 +928,7 @@ async function main() {
       )
       section('Scheduling: a due post publishes on the cron sweep (fake Meta server)')
       const later = carouselRequest(studioId)
-      const sweep = () => fetch(`${BASE}/cdn-cgi/local/scheduled`).then((r) => r.status)
+      const sweep = () => fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`).then((r) => r.status)
       const laterStatus = () => d1Rows(`select status from publish_job where id = '${later.jobId}'`)[0]?.status
       const scheduled = await publishFn<Posted>('publishPost', { ...later.request, scheduledAt: new Date(Date.now() + 40 * 86_400_000) })
       expectEqual('a post scheduled 40 days out waits as scheduled through a cron sweep', JSON.stringify([scheduled.ok, await sweep(), laterStatus()]), JSON.stringify([true, 200, 'scheduled']))

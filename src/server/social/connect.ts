@@ -4,7 +4,9 @@ import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import { requireBrand } from '#/server/brands'
-import { OAUTH_RETURN_TOS } from '#/server/db/schema'
+import { and, eq } from 'drizzle-orm'
+import { db } from '#/server/db/client'
+import { accountSync, OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { storeAvatar } from '#/server/sync/avatars'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
@@ -125,12 +127,32 @@ function errorFor(error: unknown): ConnectError {
 }
 
 /** Imports the profile and every post in the background. The connection is already saved, so a failure here
- *  is logged and the account still counts as connected. */
+ *  is logged and the account still counts as connected. It always starts fresh (the grant may have new scopes), so a sync
+ *  already running for the account is marked `superseded` first, keeping the one-running-sync-per-account index. */
 export async function startSync(accountId: SocialAccountId) {
+  const id = `sync-${crypto.randomUUID()}`
+  const now = new Date()
   try {
-    await env.ACCOUNT_SYNC.create({ params: { accountId } })
+    await db.batch([
+      db
+        .update(accountSync)
+        .set({ status: 'failed', error: 'superseded', finishedAt: now })
+        .where(and(eq(accountSync.socialAccountId, accountId), eq(accountSync.status, 'running'))),
+      db.insert(accountSync).values({ id, socialAccountId: accountId, trigger: 'connect', status: 'running', startedAt: now }),
+    ])
+  } catch (error) {
+    console.error('Could not record the account sync', String(error))
+    return
+  }
+  try {
+    await env.ACCOUNT_SYNC.create({ id, params: { accountId } })
   } catch (error) {
     console.error('Could not start the account sync', String(error))
+    await db
+      .update(accountSync)
+      .set({ status: 'failed', error: 'start_failed', finishedAt: new Date() })
+      .where(eq(accountSync.id, id))
+      .catch(() => {})
   }
 }
 

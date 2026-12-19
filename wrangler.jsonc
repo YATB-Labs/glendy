@@ -11,8 +11,9 @@
 	"workers_dev": false,
 	"preview_urls": false,
 	"observability": { "enabled": true },
-	// Every five minutes: comment auto-replies' recovery sweep and 30-day prune (src/server/replies/recover.ts).
-	"triggers": { "crons": ["*/5 * * * *"] },
+	// Every five minutes: due posts, comment auto-replies' recovery sweep and the prunes. 13, 18 and 23 UTC (8 AM, 1 PM and
+	// 6 PM EST; 9 AM, 2 PM and 7 PM EDT): refresh every connected account's posts. src/server/cron.ts maps each to its job.
+	"triggers": { "crons": ["*/5 * * * *", "0 13,18,23 * * *"] },
 	"upload_source_maps": true,
 	"d1_databases": [
 		{

@@ -1,8 +1,8 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AllowButton } from '#/components/access'
 import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
-import { AccountsHeaderButton, AccountsSheet } from '#/components/accounts-sheet'
+import { AccountsHeaderButton, AccountsSheet, ago } from '#/components/accounts-sheet'
 import { BLOCK_SHORT } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -13,6 +13,7 @@ import type { BrandOverview } from '#/server/analytics/overview'
 import { siteConfig } from '#/lib/site'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
+import { pollPostSyncs, refreshPosts } from '#/server/sync/functions'
 
 export const Route = createFileRoute('/_app/posts')({
   validateSearch: parseConnectReturn,
@@ -32,6 +33,63 @@ const PLATFORM: Record<Account['platform'], string> = { tiktok: 'TikTok', instag
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' })
 
+type Refresh = { kind: 'idle' } | { kind: 'syncing' } | { kind: 'slow' } | { kind: 'failed' }
+const REFRESH_MESSAGE = {
+  slow: 'Still syncing. New posts will show up soon.',
+  failed: "Couldn't refresh. Try again in a minute.",
+} as const
+const POLL_MS = 2_000
+const POLL_MAX_MS = 90_000
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Starts a sync for the filtered account, or every syncable one, and reloads the posts once each has finished. */
+function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accounts: Account[]; accountId: string | null }) {
+  const router = useRouter()
+  const [state, setState] = useState<Refresh>({ kind: 'idle' })
+  const syncable = accounts.filter((a) => a.views && a.status === 'active' && (!accountId || a.id === accountId))
+  if (syncable.length === 0) return null
+  // The oldest, so one stale account isn't hidden behind a fresh one.
+  const syncedAt = Math.min(Infinity, ...syncable.flatMap((a) => (a.lastSyncedAt ? [a.lastSyncedAt.getTime()] : [])))
+  const syncing = state.kind === 'syncing'
+
+  async function refresh() {
+    setState({ kind: 'syncing' })
+    try {
+      const { accounts: requested } = await refreshPosts({ data: { brandId, accountId: accountId ?? undefined } })
+      let failed = requested.some((a) => a.outcome === 'failed')
+      let running = requested.flatMap((a) => (a.outcome === 'started' && a.syncId ? [a.syncId] : []))
+      for (const deadline = Date.now() + POLL_MAX_MS; running.length > 0 && Date.now() < deadline; ) {
+        await wait(POLL_MS)
+        const { syncs } = await pollPostSyncs({ data: { syncIds: running } })
+        failed ||= syncs.some((s) => s.status === 'failed')
+        running = syncs.filter((s) => s.status === 'running').map((s) => s.syncId)
+      }
+      await router.invalidate()
+      setState(failed ? { kind: 'failed' } : running.length > 0 ? { kind: 'slow' } : { kind: 'idle' })
+    } catch {
+      setState({ kind: 'failed' })
+    }
+  }
+
+  return (
+    <>
+      <span role="status" className="text-sm text-zinc-500">
+        {state.kind === 'slow' || state.kind === 'failed' ? REFRESH_MESSAGE[state.kind] : Number.isFinite(syncedAt) ? `Updated ${ago(new Date(syncedAt))}` : ''}
+      </span>
+      <Button variant="secondary" size="sm" className="w-auto!" disabled={syncing} aria-busy={syncing} onClick={() => void refresh()}>
+        {syncing ? (
+          <>
+            <GlendyMark size={18} mood="thinking" />
+            Syncing…
+          </>
+        ) : (
+          'Refresh posts'
+        )}
+      </Button>
+    </>
+  )
+}
+
 function AppHome() {
   const { brand, accounts, accountList } = Route.useLoaderData()
   const result = Route.useSearch()
@@ -48,7 +106,10 @@ function AppHome() {
           <h1 className="text-2xl font-semibold tracking-tight">Posts</h1>
           <p className="mt-0.5 text-sm text-zinc-500">{brand.name}</p>
         </div>
-        <AccountsHeaderButton list={accountList} onClick={() => setSheetOpen(true)} />
+        <div className="flex flex-wrap items-center gap-3">
+          <RefreshPosts brandId={accountList.brand.id} accounts={accounts} accountId={activeFilter} />
+          <AccountsHeaderButton list={accountList} onClick={() => setSheetOpen(true)} />
+        </div>
       </div>
 
       {accounts.length > 0 && (

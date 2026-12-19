@@ -328,7 +328,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
     // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
-    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import'])
+    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync'])
     for (const name of new Set([...mcpNames, ...chatNames])) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // The signed upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
@@ -1120,5 +1120,57 @@ describe('style editing tools', () => {
     expect(added).toMatchObject({ ok: true })
     expect(added.styleIds.length).toBeGreaterThan(0)
     expect(await run(actor, 'create_starter_styles', {})).toEqual({ ok: true, styleIds: [] })
+  })
+})
+
+describe('sync_posts tool', () => {
+  it('is MCP-only, and refreshes through the same operation as the /posts button', async () => {
+    expect(MCP_ONLY_TOOLS.map((t) => t.tool.name)).toContain('sync_posts')
+    expect(listMcpTools().map((t) => t.name)).toContain('sync_posts')
+    expect(CHAT_TOOLS.map((t) => t.name)).not.toContain('sync_posts')
+
+    const batches: { id: string }[][] = []
+    Object.assign(env, {
+      ACCOUNT_SYNC: {
+        createBatch: async ({ instances }: { instances: { id: string }[] }) => (batches.push(instances), { created: [], errors: [] }),
+      },
+    })
+    sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('t1', 'tiktok', 'union-t1', 'ada');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('ct', 'b1', 't1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u1', 0);
+    `)
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    const run = async (who: typeof actor, args: Record<string, unknown>) => {
+      const r = await executeMcpTool(who, 'sync_posts', args)
+      if (r.kind !== 'result') throw new Error('unknown tool')
+      return r
+    }
+
+    const started = await run(actor, {})
+    expect(started.cost).toBe('free')
+    expect(started.result).toMatchObject({ ok: true, accounts: [{ accountId: 't1', outcome: 'started' }] })
+    expect(batches).toHaveLength(1)
+    expect((await run(other, { brandId: 'b1' })).result).toEqual({ ok: false, error: 'not_found' })
+    expect(batches).toHaveLength(1)
+
+    expect(MCP_ONLY_TOOLS.map((t) => t.tool.name)).toContain('list_post_syncs')
+    expect(listMcpTools().map((t) => t.name)).toContain('list_post_syncs')
+    expect(CHAT_TOOLS.map((t) => t.name)).not.toContain('list_post_syncs')
+    const syncIds = (started.result as { accounts: { syncId: string }[] }).accounts.map((a) => a.syncId)
+    const poll = async (who: typeof actor) => {
+      const r = await executeMcpTool(who, 'list_post_syncs', { syncIds })
+      if (r.kind !== 'result') throw new Error('unknown tool')
+      return r
+    }
+    expect(batches[0]!.map((i) => i.id)).toEqual(syncIds)
+    const polled = await poll(actor)
+    expect(polled.cost).toBe('free')
+    expect(polled.result).toMatchObject({ ok: true, syncs: [{ syncId: syncIds[0], accountId: 't1', status: 'running', trigger: 'refresh', error: null }] })
+    // The Workflow ends the ledger row; the poll reads it back from the ledger.
+    sqlite.exec(`UPDATE account_sync SET status = 'failed', error = 'auth_invalid', finished_at = 1 WHERE id = '${syncIds[0]}'`)
+    expect((await poll(actor)).result).toMatchObject({ syncs: [{ status: 'failed', error: 'auth_invalid' }] })
+    expect((await poll(other)).result).toEqual({ ok: true, syncs: [] })
   })
 })

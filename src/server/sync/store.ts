@@ -2,7 +2,7 @@
 // (docs/design/creator-profile-onboarding.md 5.2). Every write is an upsert, so a retried step changes nothing.
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
-import { accountMetricSnapshot, post, postMetricSnapshot, socialAccount, socialConnection } from '#/server/db/schema'
+import { accountMetricSnapshot, accountSync, post, postMetricSnapshot, socialAccount, socialConnection } from '#/server/db/schema'
 import { profileColumns } from '#/server/social/connections'
 import { connectionFeatures, effectiveScopes } from '#/server/social/features'
 import type { Platform, PlatformPost, PlatformProfile, SocialAccountId } from '#/server/social/types'
@@ -82,8 +82,24 @@ export async function savePostPage(accountId: SocialAccountId, platform: Platfor
   if (first) await db.batch([first, ...rest])
 }
 
-export async function markSynced(accountId: SocialAccountId, at = new Date()) {
-  await db.update(socialAccount).set({ lastSyncedAt: at }).where(eq(socialAccount.id, accountId))
+/** Ends a sync that succeeded: the account's `last_synced_at` and the ledger row, together. A row that is no longer
+ *  running (superseded, marked stale) keeps its outcome, and a missing row (an instance older than the ledger) matches nothing. */
+export async function markSynced(accountId: SocialAccountId, syncId: string, posts: number, at = new Date()) {
+  await db.batch([
+    db.update(socialAccount).set({ lastSyncedAt: at }).where(eq(socialAccount.id, accountId)),
+    db
+      .update(accountSync)
+      .set({ status: 'complete', posts, finishedAt: at })
+      .where(and(eq(accountSync.id, syncId), eq(accountSync.status, 'running'))),
+  ])
+}
+
+/** Ends a sync that failed. `error` is a short machine code, never platform text. */
+export async function markSyncFailed(syncId: string, error: string, at = new Date()) {
+  await db
+    .update(accountSync)
+    .set({ status: 'failed', error, finishedAt: at })
+    .where(and(eq(accountSync.id, syncId), eq(accountSync.status, 'running')))
 }
 
 /** The account to sync, and each of its active connections' grants as its features may use them (effectiveScopes): what

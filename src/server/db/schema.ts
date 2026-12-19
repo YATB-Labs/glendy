@@ -393,6 +393,41 @@ export const socialConnection = sqliteTable(
   ],
 )
 
+export const SYNC_STATUSES = ['running', 'complete', 'failed'] as const
+export type SyncStatus = (typeof SYNC_STATUSES)[number]
+export const syncStatus = lookupTable('sync_status', SYNC_STATUSES)
+
+export const SYNC_TRIGGERS = ['connect', 'refresh', 'cron'] as const
+export type SyncTrigger = (typeof SYNC_TRIGGERS)[number]
+export const syncTrigger = lookupTable('sync_trigger', SYNC_TRIGGERS)
+
+// The ledger of account syncs, and the dedupe lock: `id` is also the AccountSyncWorkflow instance id, and the partial
+// unique index allows one running sync per account. `error` is a short machine code (a PlatformError kind, `stale`,
+// `start_failed`, `superseded`), never platform text.
+export const accountSync = sqliteTable(
+  'account_sync',
+  {
+    id: text('id').primaryKey(),
+    socialAccountId: text('social_account_id')
+      .notNull()
+      .references(() => socialAccount.id, { onDelete: 'cascade' }),
+    trigger: text('trigger', { enum: SYNC_TRIGGERS })
+      .notNull()
+      .references(() => syncTrigger.code),
+    status: text('status', { enum: SYNC_STATUSES })
+      .notNull()
+      .references(() => syncStatus.code),
+    error: text('error'),
+    posts: integer('posts'),
+    startedAt: ms('started_at').notNull(),
+    finishedAt: ms('finished_at'),
+  },
+  (t) => [
+    index('account_sync_account_started_idx').on(t.socialAccountId, t.startedAt),
+    uniqueIndex('account_sync_running_unique').on(t.socialAccountId).where(sql`${t.status} = 'running'`),
+  ],
+)
+
 // Sealed OAuth tokens. A row exists only while its connection is active (triggers in migration 0002).
 // Read and written only by src/server/social/tokens.ts.
 export const connectionToken = sqliteTable(
