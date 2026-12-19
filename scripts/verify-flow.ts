@@ -13,6 +13,7 @@ import { heldInR2, verifyDraftAgent, verifyEditor, verifyR2Cleared } from './ver
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifySharePost } from './verify-share-post.ts'
 import { verifyComposer } from './verify-composer.ts'
+import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
@@ -816,6 +817,19 @@ async function main() {
         JSON.stringify([listed.status, listed.body.posts.some((p: { id: string }) => p.id === carouselJob.request.postId)]),
         JSON.stringify([200, true]),
       )
+      section('Scheduling: a due post publishes on the cron sweep (fake Meta server)')
+      const later = carouselRequest(studioId)
+      const sweep = () => fetch(`${BASE}/cdn-cgi/local/scheduled`).then((r) => r.status)
+      const laterStatus = () => d1Rows(`select status from publish_job where id = '${later.jobId}'`)[0]?.status
+      const scheduled = await publishFn<Posted>('publishPost', { ...later.request, scheduledAt: new Date(Date.now() + 40 * 86_400_000) })
+      expectEqual('a post scheduled 40 days out waits as scheduled through a cron sweep', JSON.stringify([scheduled.ok, await sweep(), laterStatus()]), JSON.stringify([true, 200, 'scheduled']))
+      const sweptBefore = carousels()
+      d1Rows(`update publish_post set scheduled_at = ${Date.now() - 60_000} where id = '${later.request.postId}'`)
+      await sweep()
+      await until('the due job to publish', () => (laterStatus() === 'published' ? true : null), 60_000)
+      expectEqual('marked due, the next cron sweep publishes it once to Instagram', carousels() - sweptBefore, 1)
+      await sweep()
+      expectEqual('another sweep leaves the published job alone', JSON.stringify([laterStatus(), carousels() - sweptBefore]), JSON.stringify(['published', 1]))
       const unsigned = await statusAndLocation(`/api/media/${videoId}/file?expires=${Math.floor(Date.now() / 1000) + 600}&sig=AAAA`)
       expectEqual('a media URL without a valid signature is a 404', unsigned.status, 404)
       const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ')
@@ -1256,6 +1270,9 @@ async function main() {
         await page.waitForURL(`${BASE}/posts`)
       }
     }
+
+    // After the carousel journey, which starts on an empty Carousels page and ends by deleting every carousel.
+    if (block('Uploads page: upload, naming, rename, download and the tray (fake AI server)', ['media-library'])) await verifyUploadsPage({ page, base: BASE, brandSql: thisBrand })
 
     if (block('Managing connected accounts on /posts', ['analytics'])) {
       // The blocks before it may be skipped (--features), so start from /posts.
