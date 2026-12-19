@@ -1,0 +1,17 @@
+   account     trigger   status    error   posts
+-------------  -------  --------  -------  -----
+Dana's Bakery  connect  complete               4
+dana.cooks     connect  complete               3
+dana.makes     connect  complete               3
+dana.makes     connect  complete               3
+dana.kim       connect  complete              45
+dana.kim       connect  complete              45
+dana.studio    connect  complete              30
+dana.studio    connect  complete              30
+dana.cooks     refresh  failed    unknown
+dana.kim       refresh  complete              45
+Dana's Bakery  cron     complete               4
+dana.makes     cron     complete               3
+dana.studio    cron     complete              30
+dana.studio    connect  complete              30
+dana.kim       connect  complete              45
