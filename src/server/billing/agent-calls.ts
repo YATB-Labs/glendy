@@ -1,5 +1,5 @@
 // Brand-scoped prepaid external agent call balances, append-only ledger, and one-time starter grants.
-// Balance mutations happen exclusively through agent_call_ledger inserts + SQLite triggers (0066_agent_calls.sql),
+// Balance mutations happen exclusively through agent_call_ledger inserts + SQLite triggers (0067_agent_calls.sql),
 // guaranteeing atomic non-negative decrements and idempotent credits.
 // Self-hosted builds (BILLING_ENABLED=false) bypass metering and write zero rows.
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'

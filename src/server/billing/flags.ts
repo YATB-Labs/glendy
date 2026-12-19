@@ -17,3 +17,13 @@ export const byomEnabled = () => billingEnabled() && isTrue(env.BYOM_ENABLED)
 
 /** Brand-scoped prepaid external agent calls. Active whenever billing is enabled and legacy BYOM is off. */
 export const agentCallsEnabled = () => billingEnabled() && !byomEnabled()
+
+/** Built-in Glendy AI agent (PR #219 on main). Off unless GLENDY_AGENT_ENABLED is "true". */
+export const glendyAgentEnabled = () => isTrue((env as { GLENDY_AGENT_ENABLED?: unknown }).GLENDY_AGENT_ENABLED)
+
+/**
+ * Whether MCP tools that invoke glendy's own hosted AI models may run.
+ * Gated off whenever AI_WALLET_ENABLED or GLENDY_AGENT_ENABLED is not "true" so pure external-agent
+ * launches cannot invoke hosted model calls at $0.001 per external agent call.
+ */
+export const hostedMcpAiEnabled = () => isTrue(env.AI_WALLET_ENABLED) && glendyAgentEnabled()

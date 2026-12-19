@@ -20,7 +20,7 @@ With `BILLING_ENABLED=true` (and default-off `AI_WALLET_ENABLED` and `BYOM_ENABL
 ## Sub-features
 
 - Feature flags (`src/server/billing/flags.ts`): `billingEnabled()`, `aiWalletEnabled()`, `byomEnabled()`, `agentCallsEnabled()`. Self-hosted builds leave `BILLING_ENABLED="false"`: no metering, no gating, no Billing nav link, `/billing` returns 404.
-- Brand-scoped balance and ledger (`drizzle/0066_agent_calls.sql`, `src/server/billing/agent-calls.ts`):
+- Brand-scoped balance and ledger (`drizzle/0067_agent_calls.sql`, `src/server/billing/agent-calls.ts`):
   - `user.starter_grant_claimed_at` and `user.starter_grant_brand_id` record the one-time 1,000-call starter grant per user without a foreign key, so deleting/recreating brands never mints another grant and additional brands start at 0.
   - `agent_call_balance` holds the materialized non-negative balance per brand, mutated strictly by `agent_call_ledger` triggers (`agent_call_ledger_no_update`, `agent_call_ledger_no_delete`, `agent_call_ledger_sign`, `agent_call_ledger_guard`, `agent_call_ledger_apply`).
   - `consumeBrandAgentCall` atomically decrements by 1 or returns `out_of_calls`.

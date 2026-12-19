@@ -13,7 +13,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } = await import('./flags')
+const { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled, glendyAgentEnabled, hostedMcpAiEnabled } = await import('./flags')
 const { chargeAiCall } = await import('./ai-charges')
 const { getByomSubscription, hasActiveByomSubscription, startByomCheckout } = await import('./subscription')
 const { ensureWelcomeCredit, getWalletOverview, hasWalletFunds, startWalletTopup, walletBalanceForNav } = await import('./wallet')
@@ -39,6 +39,7 @@ beforeEach(() => {
   testEnv.BILLING_ENABLED = 'false'
   testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'false'
+  testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.STRIPE_SECRET_KEY = 'sk_test_flags_123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
@@ -153,5 +154,30 @@ describe('billing feature flags', () => {
     expect(ledgerCount.n).toBe(0)
     expect(subCount.n).toBe(0)
     expect(quotaCount.n).toBe(0)
+  })
+
+  it('enables hosted MCP AI tools only when both AI_WALLET_ENABLED and GLENDY_AGENT_ENABLED are true', () => {
+    const testEnv = env as unknown as Record<string, unknown>
+
+    testEnv.BILLING_ENABLED = 'true'
+    testEnv.AI_WALLET_ENABLED = 'false'
+    testEnv.GLENDY_AGENT_ENABLED = 'false'
+    expect(glendyAgentEnabled()).toBe(false)
+    expect(hostedMcpAiEnabled()).toBe(false)
+
+    testEnv.AI_WALLET_ENABLED = 'true'
+    testEnv.GLENDY_AGENT_ENABLED = 'false'
+    expect(glendyAgentEnabled()).toBe(false)
+    expect(hostedMcpAiEnabled()).toBe(false)
+
+    testEnv.AI_WALLET_ENABLED = 'false'
+    testEnv.GLENDY_AGENT_ENABLED = 'true'
+    expect(glendyAgentEnabled()).toBe(true)
+    expect(hostedMcpAiEnabled()).toBe(false)
+
+    testEnv.AI_WALLET_ENABLED = 'true'
+    testEnv.GLENDY_AGENT_ENABLED = 'true'
+    expect(glendyAgentEnabled()).toBe(true)
+    expect(hostedMcpAiEnabled()).toBe(true)
   })
 })

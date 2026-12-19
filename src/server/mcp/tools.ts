@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { consumeBrandAgentCall } from '#/server/billing/agent-calls'
-import { agentCallsEnabled, byomEnabled } from '#/server/billing/flags'
+import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -323,16 +323,61 @@ export type McpToolDescriptor = {
   annotations: McpToolAnnotations
 }
 
-let cachedDescriptors: McpToolDescriptor[] | undefined
+const CREATE_CAROUSEL_EXTERNAL_ONLY_DESCRIPTION =
+  'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead.'
+const CREATE_CAROUSEL_HOSTED_AI_FIELDS = new Set(['styleId', 'topic'])
 
-/** Tool definitions formatted for MCP `tools/list`, with the input schemas the board chat reads too. */
+let cachedAllDescriptors: McpToolDescriptor[] | undefined
+let cachedExternalOnlyDescriptors: McpToolDescriptor[] | undefined
+
+/** Tool definitions formatted for MCP `tools/list`, with hosted AI tools omitted while hosted AI is disabled. */
 export function listMcpTools(): McpToolDescriptor[] {
-  if (!cachedDescriptors) {
-    cachedDescriptors = MCP_TOOLS.map(({ tool, annotations }) => {
-      return { name: tool.name, description: tool.description, inputSchema: toolInputSchema(tool.input), annotations }
-    })
+  if (hostedMcpAiEnabled()) {
+    if (!cachedAllDescriptors) {
+      cachedAllDescriptors = MCP_TOOLS.map(({ tool, annotations }) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: toolInputSchema(tool.input),
+        annotations,
+      }))
+    }
+    return cachedAllDescriptors
   }
-  return cachedDescriptors
+  if (!cachedExternalOnlyDescriptors) {
+    cachedExternalOnlyDescriptors = MCP_TOOLS.filter((entry) => entry.cost !== 'model').map(({ tool, annotations }) =>
+      tool.name === 'create_carousel'
+        ? {
+            name: tool.name,
+            description: CREATE_CAROUSEL_EXTERNAL_ONLY_DESCRIPTION,
+            inputSchema: toolInputSchema(tool.input, CREATE_CAROUSEL_HOSTED_AI_FIELDS),
+            annotations,
+          }
+        : {
+            name: tool.name,
+            description: tool.description,
+            inputSchema: toolInputSchema(tool.input),
+            annotations,
+          },
+    )
+  }
+  return cachedExternalOnlyDescriptors
+}
+
+function hostedAiDisabledResult(name: string): McpToolDispatchResult {
+  return {
+    kind: 'result',
+    cost: 'model',
+    isError: true,
+    result: {
+      ok: false,
+      error: 'hosted_ai_disabled',
+      tool: name,
+      message:
+        name === 'create_carousel'
+          ? 'Creating a carousel with styleId uses glendy hosted AI and is disabled. Call create_carousel without styleId and build slides with your own agent.'
+          : `${name} uses glendy hosted AI and is currently disabled. Build and edit slides directly with your own agent instead.`,
+    },
+  }
 }
 
 export type McpToolDispatchResult =
@@ -341,11 +386,14 @@ export type McpToolDispatchResult =
 
 /**
  * Single execution choke point for every MCP `tools/call`.
- * Later PRs hook weekly MCP call quotas (PR 3) and BYOM gating (PR 4) right here.
+ * Gates hosted-AI tools before metering, then enforces brand-scoped prepaid external agent calls (or legacy BYOM).
  */
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
   if (!entry) return { kind: 'unknown_tool' }
+  if (entry.cost === 'model' && !hostedMcpAiEnabled()) {
+    return hostedAiDisabledResult(name)
+  }
   const parsed = entry.tool.input.safeParse(rawArgs ?? {})
   if (!parsed.success) {
     return {
@@ -360,6 +408,9 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
     }
   }
   const cost = typeof entry.cost === 'string' ? entry.cost : entry.cost(parsed.data as never)
+  if (cost === 'model' && !hostedMcpAiEnabled()) {
+    return hostedAiDisabledResult(name)
+  }
   if (agentCallsEnabled()) {
     if (entry.brand !== 'none') {
       const resolved = await entry.brand(actor, parsed.data as never)

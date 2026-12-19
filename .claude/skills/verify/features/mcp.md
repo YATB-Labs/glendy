@@ -34,6 +34,7 @@ Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, brand-
 - `src/server/mcp/http.ts` & `src/routes/api/mcp.ts`: OAuth 2.1 Bearer token validation, `WWW-Authenticate` discovery challenges, CORS headers, `MAX_MCP_BODY_BYTES = 6 MiB` stream-bounded body reader (post-auth/rate-limit), and 405 on authenticated `GET`.
 - `src/server/mcp/oauth.ts`: Dynamic client registration, PKCE authorization code exchange, and Bearer token authentication.
 - `src/server/mcp/brand-of.ts`: Ownership-aware brand resolution for all 46 brand-scoped MCP tools (`list_brands` is unmetered discovery); unowned targets stay uncharged and mixed-brand upload batches are rejected before mutation. Exhausted brands return `out_of_calls` pointing to `/billing?brand=<id>`.
+- Hosted AI tool gating (`hostedMcpAiEnabled()` in `src/server/billing/flags.ts`): When `AI_WALLET_ENABLED` or `GLENDY_AGENT_ENABLED` is not `"true"`, `tools/list` omits the 5 pure hosted-AI tools (`convert_post`, `generate_carousel`, `retry_carousel`, `draft_caption`, `remove_captions`) and strips `styleId`/`topic` from `create_carousel`; `tools/call` blocks all 6 cases with `hosted_ai_disabled` before metering (zero external agent calls charged) while blank `create_carousel` continues working normally.
 - `src/server/mcp/quota.ts`: Legacy weekly free-tier quota kept behind `BYOM_ENABLED=true` (bypassed when `BILLING_ENABLED=false` or in launch prepaid mode).
 
 ## Automated verification
