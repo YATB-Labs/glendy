@@ -24,7 +24,7 @@ const when = z.iso.datetime({ offset: true })
 export const PUBLISH_TOOLS: CarouselTool[] = [
   tool(
     'list_post_targets',
-    "Lists the accounts the carousel's brand can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported), the post format and caption limit it gives these slides, and the JSON Schema of the settings schedule_post passes through for it.",
+    "Lists the accounts the carousel's brand can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported, pending_review: TikTok is still reviewing glendy's posting access, so post to the other accounts for now), the post format and caption limit it gives these slides, and the JSON Schema of the settings schedule_post passes through for it.",
     z.object({ carouselId }),
     async (actor, { carouselId: id }) => {
       const draft = await ownedDraft(actor, id)

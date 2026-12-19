@@ -49,6 +49,8 @@ export type Publisher = {
   /** Whether a reconnect would ask for `scope` now. When it wouldn't, an account without it shows as unsupported
    *  rather than asking the creator to reconnect. */
   scopeRequested?: () => boolean
+  /** The platform is still reviewing Glendy's app, so nothing may post to it yet. */
+  inReview?: () => boolean
   /** Checks a request with the platform before the job exists, so the creator hears about a problem at once. What the
    *  platform takes of the files is checked before, by whatAccountGets (src/lib/publish-rules.ts). */
   check?: (token: string, request: { media: MediaView[]; caption: string; settings: unknown }) => Promise<PublishError | null>

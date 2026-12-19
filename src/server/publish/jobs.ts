@@ -26,7 +26,7 @@ export type PublishTarget = {
   displayName: string | null
   avatarUrl: string | null
   /** Why the account can't be posted to, or null when it can. */
-  blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | null
+  blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | 'pending_review' | null
   connectionId: ConnectionId
   /** What Reconnect asks for: the connection's own features plus posting, so reconnecting to post never drops comment
    *  replies. Null when glendy can't ask for exactly that selection now; the person picks under Accounts on /posts. */
@@ -63,8 +63,9 @@ export async function listPublishTargets(
   const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
   const targets = rows.map(({ status, scopes, avatarKey, avatarUpdatedAt, ...row }): PublishTarget => {
     const publisher = PUBLISHERS[row.platform]
-    const blocked =
-      status !== 'active'
+    const blocked = publisher.inReview?.()
+      ? 'pending_review'
+      : status !== 'active'
         ? 'needs_reauth'
         : effectiveScopes(row.platform, scopes.split(' '), featuresOf.get(row.connectionId) ?? []).includes(publisher.scope)
           ? null
@@ -242,6 +243,7 @@ export async function checkAccount(request: {
     .get()
   if (!connection) return { ok: false, error: 'not_found' }
   const publisher = PUBLISHERS[connection.platform]
+  if (publisher.inReview?.()) return { ok: false, error: 'pending_review' }
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
   if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
   const { files } = request

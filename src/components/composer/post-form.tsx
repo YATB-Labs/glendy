@@ -8,7 +8,7 @@ import { StartError, WALLET_EMPTY } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
 import { tiktokSettings } from '#/lib/tiktok-publish'
-import { TiktokConsent, TiktokSettingsForm } from '#/components/publish-tiktok'
+import { LockGlyph, TiktokConsent, TiktokReviewNpc, TiktokSettingsForm } from '#/components/publish-tiktok'
 import { buttonClass, Field, SWITCH, TEXTAREA } from '#/components/ui'
 import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
@@ -62,6 +62,8 @@ function shortReason(platform: Platform, block: PostBlock) {
       return 'reconnect'
     case 'unsupported':
       return 'coming soon'
+    case 'pending_review':
+      return 'in review'
     default:
       return "can't post this"
   }
@@ -199,8 +201,9 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
     )
   }
   // An account blocked for good (reconnect) says why even when it isn't picked, as on a Post again.
-  const stopped = choices.filter((c) => c.block && (c.target.blocked || !state.off.includes(c.target.accountId)))
+  const stopped = choices.filter((c) => c.block && c.block !== 'pending_review' && (c.target.blocked || !state.off.includes(c.target.accountId)))
   const active = choices.filter((c) => c.active)
+  const inReview = choices.some((c) => c.block === 'pending_review')
   const tab = shownTab(state, choices)
   // TikTok's forms stay mounted while their accounts are picked, so a tab switch or a greyed spell keeps their choices.
   const tiktoks = choices.filter((c) => c.target.platform === 'tiktok' && !c.target.blocked && !state.off.includes(c.target.accountId))
@@ -212,7 +215,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
             key={target.accountId}
             type="button"
             aria-pressed={on}
-            aria-describedby={stopped.some((c) => c.target === target) ? `reason-${target.accountId}` : undefined}
+            aria-describedby={block === 'pending_review' ? 'tiktok-review' : stopped.some((c) => c.target === target) ? `reason-${target.accountId}` : undefined}
             disabled={block !== null}
             onClick={() => dispatch({ type: 'toggle', accountId: target.accountId })}
             className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pr-4 pl-1.5 text-left text-sm text-zinc-900 transition-colors not-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
@@ -225,6 +228,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
               </span>
               {(format || block) && (
                 <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
+                  {block === 'pending_review' && <LockGlyph />}
                   {block ? shortReason(target.platform, block) : trial ? 'trial reel' : FORMAT_LABEL[format!]}
                 </span>
               )}
@@ -238,6 +242,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
           + Connect
         </a>
       </div>
+      {inReview && <TiktokReviewNpc id="tiktok-review" />}
       {stopped.length > 0 && (
         <ul className="mt-3 space-y-1 text-xs text-zinc-600">
           {stopped.map(({ target, block }) => (

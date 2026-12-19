@@ -38,6 +38,7 @@ const workflow = (name: keyof typeof started) => ({
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
   BETTER_AUTH_URL: 'https://glendy.test',
+  TIKTOK_DIRECT_POST_AUDITED: 'false',
   EXPORT: workflow('EXPORT'),
   PUBLISH: workflow('PUBLISH'),
   CAROUSEL: { get: async () => ({ terminate: async () => {} }) },
@@ -112,7 +113,7 @@ describe('scheduling tools', () => {
     expect(result.result.targets.map((t) => [t.accountId, t.blocked, t.format, t.captionMax])).toEqual([
       ['ig1', null, 'carousel', 2200],
       ['fb1', null, 'multi_photo', 2200],
-      ['tt1', 'needs_reauth', 'photo_post', 4000],
+      ['tt1', 'pending_review', 'photo_post', 4000],
     ])
     expect(result.result.targets.every((t) => typeof t.settings === 'object')).toBe(true)
     expect(await runTool(eve, 'list_post_targets', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
@@ -170,7 +171,10 @@ describe('scheduling tools', () => {
   })
 
   it("passes settings to the platform's own check and reports each account's error, never inventing defaults", async () => {
-    expect(await schedule({ targets: [{ accountId: 'tt1' }] })).toMatchObject({ ok: false, error: 'no_target_accepted', posts: [{ accountId: 'tt1', ok: false, error: 'needs_reauth' }] })
+    expect(await schedule({ targets: [{ accountId: 'tt1' }] })).toMatchObject({ ok: false, error: 'no_target_accepted', posts: [{ accountId: 'tt1', ok: false, error: 'pending_review' }] })
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'true' })
+    expect(await schedule({ targets: [{ accountId: 'tt1' }] })).toMatchObject({ posts: [{ accountId: 'tt1', ok: false, error: 'needs_reauth' }] })
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'false' })
     expect(await schedule({ targets: [{ accountId: 'ig1', settings: { cover: 'nope' } }, { accountId: 'fb1', caption: 'x'.repeat(2201) }] })).toMatchObject({
       ok: false,
       error: 'no_target_accepted',

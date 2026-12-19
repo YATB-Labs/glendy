@@ -31,6 +31,7 @@ export const ERROR_MESSAGE: Record<PublishError, string> = {
   caption_too_long: "The caption is longer than this account takes. Shorten it and try again.",
   invalid_settings: 'Some settings are missing or not allowed. Check them and try again.',
   cannot_post_now: "TikTok says this account can't post right now. Try again later.",
+  pending_review: `TikTok is still reviewing ${siteConfig.name}'s posting access. Post to Instagram or Facebook for now.`,
   account_must_be_private:
     `Until TikTok approves ${siteConfig.name}, it can only post to private accounts. Set the account to private in TikTok, then post again.`,
   privacy_not_allowed: "That audience isn't available for this account any more. Pick who can view it again.",
@@ -55,6 +56,7 @@ export const BLOCKED: Record<NonNullable<PublishTarget['blocked']>, string> = {
   needs_reauth: 'Reconnect to post',
   missing_scope: 'Reconnect and allow posting',
   unsupported: 'Posting coming soon',
+  pending_review: 'TikTok is still reviewing our posting access',
 }
 
 /** Where Reconnect goes: the platform's consent for the features that include posting, or Posts when glendy can't ask

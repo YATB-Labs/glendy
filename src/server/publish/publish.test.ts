@@ -605,6 +605,17 @@ describe('TikTok Direct Post', () => {
 
   beforeEach(() => {
     PUBLISHERS.tiktok = tiktokPublisher
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'true' })
+  })
+
+  it('refuses every TikTok post and lists the account as pending_review until TikTok approves the app', async () => {
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'false' })
+    expect(await postOne(dana, tiktok())).toEqual({ ok: false, error: 'pending_review' })
+    expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+    expect(await listPublishTargets(dana, { brandId: 'b1' })).toMatchObject({ ok: true, targets: [{ accountId: 'a1', blocked: 'pending_review' }] })
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'true' })
+    expect(await listPublishTargets(dana, { brandId: 'b1' })).toMatchObject({ ok: true, targets: [{ accountId: 'a1', blocked: null }] })
+    expect(await postOne(dana, tiktok())).toMatchObject({ ok: true })
   })
 
   it('leaves a video unconfirmed if TikTok may have accepted its signed URL', async () => {

@@ -16,6 +16,8 @@ import {
 import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import type { MediaView } from '#/server/publish/media'
 import type { PublishTarget } from '#/server/publish/jobs'
+import { siteConfig } from '#/lib/site'
+import { GlendyMark } from './glendy-mark'
 import { ERROR_MESSAGE } from './publish'
 import { CHECKBOX, Field, Picker, SWITCH } from './ui'
 
@@ -255,5 +257,31 @@ export function TiktokConsent({ branded }: { branded: boolean }) {
       </a>
       .
     </p>
+  )
+}
+
+/** The lock on a TikTok chip while TikTok reviews the app. */
+export const LockGlyph = () => (
+  <svg aria-hidden viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mr-1 inline-block align-[-1px]">
+    <rect x="3" y="7" width="10" height="7" rx="2" />
+    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+  </svg>
+)
+
+/** An NPC's dialogue box, with glendy as the NPC, for the TikTok gate: shown once however many accounts are locked. */
+export function TiktokReviewNpc({ id }: { id: string }) {
+  return (
+    <div id={id} className="mt-3 flex items-start gap-3">
+      <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-brand-50 ring-1 ring-brand-100">
+        <GlendyMark size={40} mood="idle" />
+      </div>
+      <div className="relative min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-white px-3.5 pt-4 pb-3">
+        <span className="absolute -top-2.5 left-3 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white">{siteConfig.name}</span>
+        <p className="pr-4 text-sm text-zinc-700">
+          hey traveler. tiktok's still reviewing our app, so posting there is locked rn. i checked, no key drops. instagram &amp; facebook are wide open tho, and this gate opens the second tiktok stamps us.
+        </p>
+        <span aria-hidden className="absolute right-3 bottom-2 text-[10px] leading-none text-brand-500 motion-safe:animate-bounce">▼</span>
+      </div>
+    </div>
   )
 }
