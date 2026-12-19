@@ -15,7 +15,7 @@ import {
   type TokenSet,
 } from '#/server/social/types'
 import { storeCovers } from './covers'
-import { markSynced, savePostPage, saveProfile, syncTarget } from './store'
+import { markSyncFailed, markSynced, savePostPage, saveProfile, syncTarget } from './store'
 
 export type AccountSyncParams = { accountId: SocialAccountId }
 
@@ -53,8 +53,23 @@ async function platformCall<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The ledger's short code for what ended a sync. PlatformError's message is its kind, and a retried step's error keeps
+ *  only that message, so a lowercase_snake message is a kind; anything else is `unknown`, never free text. */
+const errorCode = (error: unknown) =>
+  error instanceof PlatformError ? error.kind : error instanceof Error && /^[a-z_]+$/.test(error.message) ? error.message : 'unknown'
+
 export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncParams> {
+  /** The instance id is the account_sync row's id: the row records how the run ended, and the instance still ends errored. */
   async run(event: WorkflowEvent<AccountSyncParams>, step: WorkflowStep) {
+    try {
+      return await this.sync(event, step)
+    } catch (error) {
+      await step.do('failed', () => markSyncFailed(event.instanceId, errorCode(error)))
+      throw error
+    }
+  }
+
+  private async sync(event: WorkflowEvent<AccountSyncParams>, step: WorkflowStep) {
     const { accountId } = event.payload
     // The instance's start time, the same on every retry, so a retried step rewrites its snapshots.
     const capturedAt = event.timestamp
@@ -86,7 +101,7 @@ export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncPara
       cursor = page.next
       posts += page.count
     }
-    await step.do('finish', () => markSynced(accountId))
+    await step.do('finish', () => markSynced(accountId, event.instanceId, posts))
     return { posts }
   }
 }
