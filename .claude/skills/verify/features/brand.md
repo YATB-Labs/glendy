@@ -8,8 +8,10 @@ paths:
   - 'src/routes/privacy.tsx'
   - 'src/routes/terms.tsx'
   - 'scripts/brand-assets.ts'
+  - 'scripts/verify-mascot.ts'
 run:
   - npm run verify:flow -- --features brand
+  - npm run verify:mascot
 ---
 
 # Brand assets and social tags

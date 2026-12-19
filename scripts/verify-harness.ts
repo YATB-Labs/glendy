@@ -1,5 +1,6 @@
 // What the verify scripts share: check reporting, polling, signing in, D1 and local R2 reads, screenshots.
 import { readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Locator, Page } from 'playwright-core'
@@ -143,6 +144,16 @@ export function r2Keys(prefix: string) {
 /** With VERIFY_SHOTS=<dir>, saves a full-page screenshot there, for PR descriptions and review. */
 export async function shot(page: Page, name: string) {
   if (process.env.VERIFY_SHOTS) await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/${name}.png`, fullPage: true })
+}
+
+/** After a failure: the page as it was, in VERIFY_SHOTS or the temp folder, and its path printed for the run's summary. */
+export async function failureShot(page: Page | undefined) {
+  if (!page || page.isClosed()) return
+  const path = join(process.env.VERIFY_SHOTS ?? tmpdir(), `verify-failure-${Date.now()}.png`)
+  await page.screenshot({ path, fullPage: true }).then(
+    () => console.error(`failure screenshot to ${path}`),
+    () => {},
+  )
 }
 
 /** shot() at 1280px, and the 390x844 phone screen (`<name>-390`): a full-page capture tiles a fixed bottom sheet. */

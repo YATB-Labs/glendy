@@ -13,7 +13,7 @@ paths:
   - 'scripts/verify-photo-layers.ts'
 run:
   - npm run verify:flow -- --features media-library
-  - npm run verify:mcp-uploads
+  - 'manual: npm run verify:mcp-uploads: delete_uploads needs Vectorize, which is remote-only, so it needs a Wrangler login and a .dev.vars with a localhost BETTER_AUTH_URL'
   - 'manual: the Uploads page and the panel: upload, naming, search, rename, download, delete and the tray (below); verify:flow covers only photo layers from seeded uploads'
 ---
 

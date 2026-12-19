@@ -198,7 +198,7 @@ export async function removeCaptionsWithMeta(jpeg: Uint8Array): Promise<{ bytes:
     if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
     const input = { prompt: REMOVE_CAPTIONS_PROMPT, images: [`data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`], output_format: 'jpeg' }
     if (fake) {
-      const { result, gatewayLogId } = await runFake(fake, input)
+      const { result, gatewayLogId } = await runFake(fake, IMAGE_MODEL, input)
       return { bytes: await imageBytes(result), gatewayLogId }
     }
     const result = await env.AI.run(IMAGE_MODEL as never, input as never, { gateway: { id: env.AI_GATEWAY_ID } })
@@ -215,8 +215,8 @@ export async function removeCaptions(jpeg: Uint8Array): Promise<Uint8Array> {
 }
 
 /** The fake AI server's stand-in for env.AI.run, which a dev server can't point anywhere else. */
-async function runFake(base: string, input: object): Promise<{ result: unknown; gatewayLogId: string | null }> {
-  const response = await fetch(`${base.replace(/\/$/, '')}/ai/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: IMAGE_MODEL, input }) })
+export async function runFake(base: string, model: string, input: object): Promise<{ result: unknown; gatewayLogId: string | null }> {
+  const response = await fetch(`${base.replace(/\/$/, '')}/ai/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, input }) })
   if (!response.ok) throw Object.assign(new Error(`${response.status} ${await response.text()}`), { status: response.status })
   return { result: await response.json(), gatewayLogId: response.headers.get('cf-aig-log-id') }
 }

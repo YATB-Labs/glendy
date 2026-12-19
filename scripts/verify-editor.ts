@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
-import { type Doc, d1Rows, expectEqual, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
+import { type Doc, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
 
 /** Glendy's replies in its panel, in order: each note as its text, each step as its tone and text, a fix's note after a colon. */
 const transcript = async (panel: Locator) =>
@@ -14,7 +14,7 @@ const transcript = async (panel: Locator) =>
     els.map((el) => `${el.getAttribute('data-step') ?? 'text'} ${(el as HTMLElement).innerText.replace(/\n/g, ': ')}`),
   ))
 
-export async function verifyEditor({ page, base, conversionId }: { page: Page; base: string; conversionId: string }) {
+export async function verifyEditor({ page, conversionId }: { page: Page; conversionId: string }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
   const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
   const doc = () => JSON.parse(String(row().doc)) as Doc
@@ -92,13 +92,13 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     "Glendy's panel takes the nav's place with the creator's message and the draft's note, and no app nav",
     [
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
-      await glendy.getByText(`Your draft is ready: ${designed.slides.length} slides`).count(),
+      await glendy.getByText(`Your draft is ready with ${designed.slides.length} slides.`).count(),
       await page.getByRole('navigation', { name: 'App' }).isVisible(),
     ].join(' '),
     '1 1 false',
   )
   expectEqual(
-    "and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, ending with its summary",
+    "and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, its summary, then the draft's note",
     (await transcript(glendy)).join(' | '),
     [
       'text Looking for your style, Verify voice.',
@@ -116,6 +116,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
       'text Checking the slides side by side.',
       'done Looked at the whole carousel',
       'text Three slides: a hook, the point, and a closer. Big Anton type on dark.',
+      `text Your draft is ready with ${designed.slides.length} slides.`,
     ].join(' | '),
   )
   await shots(page, 'editor')
@@ -144,7 +145,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   const box = (await layer('Ship it').boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
-  for (let i = 1; i <= 8; i++) await page.mouse.move(box.x + box.width / 2 - i * 4, box.y + box.height / 2 - i * 12)
+  // Stays inside the layer's own box: a drop outside the slide's frame moves the layer onto the board instead.
+  for (let i = 1; i <= 8; i++) await page.mouse.move(box.x + box.width / 2 - i * 2, box.y + box.height / 2 - (i * box.height) / 20)
   await page.mouse.up()
   edit = await landed(++revision)
   const moved = edit.doc.slides[0].layers.at(-1)!
@@ -157,35 +159,37 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
 
   const zoom = page.getByRole('group', { name: 'Zoom' })
   for (let i = 0; i < 5; i++) await zoom.getByRole('button', { name: 'Zoom out' }).click()
-  await page.getByRole('button', { name: 'Add slide' }).click()
+  // Moving a slide re-pins the frames that would shift on the board (frame.place); the checks read the slide ops.
+  const slideOps = (ops: string) => ops.split(',').filter((op) => op !== 'frame.place').join(',')
+  await page.getByRole('region', { name: 'Final Carousel' }).getByRole('button', { name: '+ Add slide' }).click()
+  await page.getByRole('dialog', { name: 'Add slide' }).getByRole('button', { name: 'Hook' }).click()
   edit = await landed(++revision)
-  const [a, fresh] = edit.doc.slides
+  const fresh = edit.doc.slides.at(-1)!
   expectEqual(
-    'Add slide puts a slide after the current one with just "Your words here"',
-    `${edit.ops} ${edit.doc.slides.length} ${fresh.layers.length} ${fresh.layers[0]?.text}`,
-    `slide.add ${start.slides.length + 1} 1 Your words here`,
+    '+ Add slide picks a layout and puts that slide at the end of the Final Carousel',
+    `${slideOps(edit.ops)} ${edit.doc.slides.length} ${fresh.layers.map((l) => l.text).join(' / ')}`,
+    `slide.add ${start.slides.length + 1} Your hook\ngoes here / Swipe to see why →`,
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
   const inspector = page.getByRole('region', { name: 'Inspector' })
-  await inspector.getByRole('button', { name: 'Duplicate slide', exact: true }).click()
+  await inspector.getByRole('button', { name: 'Duplicate frame', exact: true }).click()
   edit = await landed(++revision)
-  const copy = edit.doc.slides[2]
-  expectEqual('Duplicate puts a copy with new ids after it', `${edit.ops} ${edit.doc.slides.length} ${copy.id !== fresh.id} ${copy.layers[0]?.text}`, `slide.add ${start.slides.length + 2} true Your words here`)
+  const copy = edit.doc.slides.at(-1)!
+  expectEqual('Duplicate frame puts a copy with new ids after it', `${slideOps(edit.ops)} ${edit.doc.slides.length} ${copy.id !== fresh.id} ${copy.layers[0]?.text}`, `slide.add ${start.slides.length + 2} true ${fresh.layers[0].text}`)
   await page.keyboard.press('Alt+ArrowLeft')
   edit = await landed(++revision)
-  expectEqual('⌥← moves the slide left', `${edit.ops} ${edit.doc.slides.slice(0, 3).map((s) => s.id).join()}`, `slide.move ${[a.id, copy.id, fresh.id].join()}`)
+  expectEqual('⌥← moves the slide left', `${slideOps(edit.ops)} ${edit.doc.slides.slice(-2).map((s) => s.id).join()}`, `slide.move ${[copy.id, fresh.id].join()}`)
   if (process.env.VERIFY_SHOTS) await inspector.screenshot({ path: `${process.env.VERIFY_SHOTS}/editor-inspector.png` })
-  await inspector.getByRole('button', { name: 'Delete slide', exact: true }).click()
+  await inspector.getByRole('button', { name: 'Delete frame', exact: true }).click()
   edit = await landed(++revision)
-  expectEqual('Delete removes it', `${edit.ops} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.remove ${[a.id, fresh.id, ...start.slides.slice(1).map((s) => s.id)].join()}`)
+  expectEqual('Delete frame takes it out of the carousel and off the board', `${slideOps(edit.ops)} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.unlink,slide.remove ${[...start.slides.map((s) => s.id), fresh.id].join()}`)
 
   await pickOption(page, 'Slide shape', '1:1')
   edit = await landed(++revision)
   expectEqual('the slide shape control sets the aspect', `${edit.ops} ${edit.doc.aspect}`, 'doc.setAspect 1:1')
 
-  // Slide 1 is off screen to the left by now; Page Up makes it current and pans it into view.
-  await page.locator('body').click({ position: { x: 1, y: 1 } })
-  await page.keyboard.press('PageUp')
+  // Delete leaves no slide current, and a layer takes clicks only on the current slide: pick slide 1's frame first.
+  await page.locator('[data-workspace]').getByRole('button', { name: 'Slide 1', exact: true }).click()
   await layer('Ship it').click()
   const textField = page.getByRole('region', { name: 'Inspector' }).getByRole('textbox', { name: 'Text', exact: true })
   expectEqual("one click on slide 1's text opens its words in the layer panel", await textField.inputValue(), 'Ship it')
@@ -208,6 +212,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
 
   await page.getByRole('button', { name: 'Undo' }).click()
   edit = await landed(++revision)
+  // D1 can hold the revision before the page draws it.
+  await layer('Ship it').waitFor()
   const undone = d1Rows(`select undoes from carousel_revision where carousel_id = '${carouselId}' and revision = ${revision}`)[0].undoes
   expectEqual(
     'Undo asks the server: a new revision that undoes the text edit, and the page shows the old words',
@@ -216,6 +222,7 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   await page.getByRole('button', { name: 'Redo' }).click()
   edit = await landed(++revision)
+  await layer('Rewritten in the panel').waitFor()
   expectEqual(
     'Redo undoes the undo: the words come back',
     `${edit.doc.slides[0].layers.find((l) => l.id === added.id)?.text} ${await layer('Rewritten in the panel').count()}`,
@@ -261,6 +268,56 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   const outlined = edit.doc.slides[0].layers.find((l) => l.id === added.id)!
   expectEqual('and the Outline preset puts the black outline back with no pill', `${edit.ops} ${outlined.background} ${outlined.outline}`, 'layer.update null #000000')
 
+  const size = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const tools = page.getByRole('toolbar', { name: 'Tools' })
+  await tools.waitFor()
+  expectEqual('at 390px the bottom tool bar has no Frame tool with no photo from the video selected', await tools.getByRole('button', { name: 'Frame' }).count(), 0)
+  await tools.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' }).waitFor()
+  ok('and its Edit tool opens the Edit sheet with the inspector')
+  await shots(page, 'editor-phone-edit')
+  await tools.getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('region', { name: 'Edit' }).waitFor({ state: 'detached' })
+  // The text added above covers the sticker's middle, so tap its lower left corner.
+  const sticker = page.locator('[data-canvas]').getByRole('button', { name: 'Sticker' })
+  await sticker.click({ position: { x: 8, y: (await sticker.boundingBox())!.height - 8 } })
+  const layersSheet = page.getByRole('region', { name: 'Layers' })
+  const stickerRow = layersSheet.getByRole('button', { name: 'Sticker', exact: true })
+  await stickerRow.waitFor()
+  const [rowBox, sheetBox] = [(await stickerRow.boundingBox())!, (await layersSheet.boundingBox())!]
+  expectEqual(
+    "at 390px a tap on a canvas layer with no sheet open opens the Layers sheet, with that layer's row current and visible in it",
+    `${await stickerRow.getAttribute('aria-current')} ${rowBox.y >= sheetBox.y && rowBox.y + rowBox.height <= sheetBox.y + sheetBox.height}`,
+    'true true',
+  )
+  await shots(page, 'editor-phone-layers')
+  await stickerRow.click()
+  const editor = page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' })
+  expectEqual("picking the row opens the Edit sheet on that layer's properties", await editor.getByRole('heading', { name: 'Sticker', exact: true }).count(), 1)
+  await editor.getByRole('button', { name: 'Layers', exact: true }).click()
+  await page.getByRole('region', { name: 'Layers' }).waitFor()
+  ok("the Edit sheet's Layers button goes back to the Layers sheet")
+  await tools.getByRole('button', { name: 'Layers' }).click()
+  await page.getByRole('region', { name: 'Layers' }).waitFor({ state: 'detached' })
+  ok('and the Layers tool closes the sheet')
+  await tools.getByRole('button', { name: 'Uploads' }).click()
+  const uploadsSheet = page.getByRole('region', { name: 'Uploads' })
+  await uploadsSheet.getByRole('button', { name: 'Upload files' }).waitFor()
+  expectEqual('at 390px the Uploads tool opens the Uploads sheet with Upload files and Pick a moment, with no horizontal overflow', `${await uploadsSheet.getByRole('button', { name: /^Pick a moment/ }).count()} ${await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)}`, '1 true')
+  await uploadsSheet.getByRole('button', { name: 'Close' }).click()
+  await uploadsSheet.waitFor({ state: 'detached' })
+  ok('and × closes the Uploads sheet on a phone')
+  if (size) await page.setViewportSize(size)
+  return { carouselId }
+}
+
+/**
+ * Glendy's own draft, which only the built-in agent writes (GLENDY_AGENT_ENABLED; off for launch): a failed draft and
+ * Try again built live, a draft that asks first, and the chat sheet on a phone. verify:flow runs it under --features takes.
+ */
+export async function verifyDraftAgent({ page, base, conversionId, carouselId }: { page: Page; base: string; conversionId: string; carouselId: string }) {
+  const canvas = page.locator('[data-canvas]')
   // A second carousel whose draft failed: the state a CAROUSEL run leaves when the model call fails. The UI has no way to
   // start a second carousel, so it goes straight into D1, newer than the first.
   const versionId = crypto.randomUUID()
@@ -278,6 +335,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   // Each turn's write_slide inputs stream over 6 s, so the loading screen shows the slides built layer by layer: slide 1,
   // then a fix of slide 1 and slide 2 in one turn, then slide 3.
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=6000`, { method: 'POST' })
+  // A click before hydration is lost.
+  await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Try again' }).click()
   // With VERIFY_SHOTS, a frame every 300 ms while the slides are built, for a recording of it.
   let filming = Boolean(process.env.VERIFY_SHOTS)
@@ -370,6 +429,8 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
   )
   await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/draft-questions`, { method: 'POST' })
   await page.goto(`${base}/carousels/${conversionId}/${askingId}`)
+  // A click before hydration is lost.
+  await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Try again' }).click()
   const questions = page.getByRole('complementary', { name: 'Glendy' }).getByRole('region', { name: "glendy's questions" })
   await questions.getByText('What should the carousel do?').waitFor({ timeout: 30_000 })
@@ -389,55 +450,17 @@ export async function verifyEditor({ page, base, conversionId }: { page: Page; b
     '[{"status":"answered","answers":"[{\\"picked\\":[1],\\"text\\":\\"\\"},{\\"picked\\":[1,2],\\"text\\":\\"\\"}]"}] Tell the story,Save this, Link in bio',
   )
   await shots(page, 'draft-questions-answered')
-  await page.goto(`${base}/carousels/${conversionId}/${versionId}`)
-  await canvas.waitFor()
 
   const size = page.viewportSize()
   await page.setViewportSize({ width: 390, height: 844 })
   const tools = page.getByRole('toolbar', { name: 'Tools' })
-  await tools.waitFor()
-  expectEqual('at 390px the bottom tool bar has no Frame tool with no photo from the video selected', await tools.getByRole('button', { name: 'Frame' }).count(), 0)
-  await tools.getByRole('button', { name: 'Edit' }).click()
-  await page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' }).waitFor()
-  ok('and its Edit tool opens the Edit sheet with the inspector')
-  await shots(page, 'editor-phone-edit')
-  await tools.getByRole('button', { name: 'Edit' }).click()
-  await page.getByRole('region', { name: 'Edit' }).waitFor({ state: 'detached' })
-  await page.locator('[data-canvas]').getByRole('button', { name: 'Sticker' }).click()
-  const layersSheet = page.getByRole('region', { name: 'Layers' })
-  const stickerRow = layersSheet.getByRole('button', { name: 'Sticker', exact: true })
-  await stickerRow.waitFor()
-  const [rowBox, sheetBox] = [(await stickerRow.boundingBox())!, (await layersSheet.boundingBox())!]
-  expectEqual(
-    "at 390px a tap on a canvas layer with no sheet open opens the Layers sheet, with that layer's row current and visible in it",
-    `${await stickerRow.getAttribute('aria-current')} ${rowBox.y >= sheetBox.y && rowBox.y + rowBox.height <= sheetBox.y + sheetBox.height}`,
-    'true true',
-  )
-  await shots(page, 'editor-phone-layers')
-  await stickerRow.click()
-  const editor = page.getByRole('region', { name: 'Edit' }).getByRole('region', { name: 'Inspector' })
-  expectEqual("picking the row opens the Edit sheet on that layer's properties", await editor.getByRole('heading', { name: 'Sticker', exact: true }).count(), 1)
-  await editor.getByRole('button', { name: 'Layers', exact: true }).click()
-  await page.getByRole('region', { name: 'Layers' }).waitFor()
-  ok("the Edit sheet's Layers button goes back to the Layers sheet")
-  await tools.getByRole('button', { name: 'Layers' }).click()
-  await page.getByRole('region', { name: 'Layers' }).waitFor({ state: 'detached' })
-  ok('and the Layers tool closes the sheet')
   await tools.getByRole('button', { name: 'Glendy' }).click()
   const chatSheet = page.getByRole('region', { name: 'Glendy' })
   await chatSheet.getByRole('textbox', { name: 'Message Glendy' }).waitFor()
   expectEqual('at 390px the Glendy tool opens the chat sheet with a single Message Glendy composer and Send button', `${await page.getByRole('textbox', { name: 'Message Glendy' }).count()} ${await chatSheet.getByRole('button', { name: 'Send' }).count()}`, '1 1')
   await chatSheet.getByRole('button', { name: 'Close' }).click()
   await chatSheet.waitFor({ state: 'detached' })
-  await tools.getByRole('button', { name: 'Uploads' }).click()
-  const uploadsSheet = page.getByRole('region', { name: 'Uploads' })
-  await uploadsSheet.getByRole('button', { name: 'Upload files' }).waitFor()
-  expectEqual('at 390px the Uploads tool opens the Uploads sheet with Upload files and Pick a moment, with no horizontal overflow', `${await uploadsSheet.getByRole('button', { name: /^Pick a moment/ }).count()} ${await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)}`, '1 true')
-  await uploadsSheet.getByRole('button', { name: 'Close' }).click()
-  await uploadsSheet.waitFor({ state: 'detached' })
-  ok('and × closes both the Glendy and Uploads sheets on a phone')
   if (size) await page.setViewportSize(size)
-  return { carouselId, versionId }
 }
 
 /** The conversion's slide photos and its carousels' R2 prefixes, taken before Delete removes the rows that name them. */

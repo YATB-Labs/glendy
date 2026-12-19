@@ -1,5 +1,5 @@
 ---
-# A change to any of these paths runs the whole of verify:flow (scripts/verify-affected.ts).
+# A change to any of these paths runs the whole of verify:flow (scripts/verify.ts).
 paths:
   - 'drizzle/**'
   - 'src/server/db/**'
@@ -21,6 +21,7 @@ paths:
   - 'scripts/verify-flow.ts'
   - 'scripts/verify-harness.ts'
   - 'scripts/verify-state.ts'
+  - 'scripts/verify-fake-dev-vars.ts'
   - 'scripts/starter-styles-r2.ts'
   - 'worker-configuration.d.ts'
 run:

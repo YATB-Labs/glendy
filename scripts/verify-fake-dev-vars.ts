@@ -1,4 +1,4 @@
-// verify:flow must use fake TikTok/Meta/Apify/AI origins so it stays deterministic and unpaid.
+// verify:flow and the verify scripts must use fake TikTok/Meta/Apify/AI origins so it stays deterministic and unpaid.
 // When .dev.vars is Infisical cloud-real, copy it aside and write the example fakes for the run.
 import { randomBytes } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,12 +12,14 @@ const DEV_VARS = '.dev.vars'
 const BACKUP = '.dev.vars.verify-backup'
 const EXAMPLE = '.dev.vars.example'
 
-function isFakeDevVars(vars: Record<string, string | undefined>) {
+function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string | undefined) {
   return (
+    (!authUrl || vars.BETTER_AUTH_URL === authUrl) &&
     vars.TIKTOK_AUTH_ORIGIN === `http://localhost:${FAKE_TIKTOK_PORT}` &&
     vars.META_AUTH_ORIGIN === `http://localhost:${FAKE_META_PORT}` &&
     vars.APIFY_API_ORIGIN === `http://localhost:${FAKE_APIFY_PORT}` &&
-    vars.AI_GATEWAY_BASE_URL === `http://localhost:${FAKE_AI_PORT}`
+    vars.AI_GATEWAY_BASE_URL === `http://localhost:${FAKE_AI_PORT}` &&
+    vars.AI_WALLET_ENABLED === 'true'
   )
 }
 
@@ -25,34 +27,44 @@ function writeMode600(path: string, content: string) {
   writeFileSync(path, content, { mode: 0o600 })
 }
 
+// Set when the run wrote .dev.vars where there was none, so cleanup removes it instead of restoring a backup.
+let created = false
+
 export function restoreDevVarsAfterVerify() {
+  if (created) {
+    rmSync(DEV_VARS, { force: true })
+    created = false
+    console.log('verify: removed the fake .dev.vars it wrote')
+  }
   if (!existsSync(BACKUP)) return
   copyFileSync(BACKUP, DEV_VARS)
   chmodSync(DEV_VARS, 0o600)
   rmSync(BACKUP)
-  console.log('verify:flow: restored the previous .dev.vars after the fake copy')
+  console.log('verify: restored the previous .dev.vars after the fake copy')
 }
 
-export function installFakeDevVarsForVerify() {
+/** `authUrl` serves the Worker on a port of its own: Better Auth and the MCP resource URL follow BETTER_AUTH_URL. */
+export function installFakeDevVarsForVerify(authUrl?: string) {
   if (existsSync(BACKUP)) restoreDevVarsAfterVerify()
-  if (!existsSync(DEV_VARS)) {
-    throw new Error('verify:flow needs .dev.vars (Infisical cloud pull, or a copy of .dev.vars.example)')
-  }
-  const current = parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>
-  if (isFakeDevVars(current)) return
-
-  copyFileSync(DEV_VARS, BACKUP)
-  chmodSync(BACKUP, 0o600)
+  if (existsSync(DEV_VARS)) {
+    const current = parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>
+    if (isFakeDevVars(current, authUrl)) return
+    copyFileSync(DEV_VARS, BACKUP)
+    chmodSync(BACKUP, 0o600)
+  } else created = true
 
   const secret = process.env.VERIFY_FAKE_AUTH_SECRET ?? 'verify-flow-fake-better-auth-secret-32b'
   // src/server/social/seal.ts opens only a base64-encoded 32-byte key.
   const tokenKey = randomBytes(32).toString('base64')
-  const s = readFileSync(EXAMPLE, 'utf8')
+  let s = readFileSync(EXAMPLE, 'utf8')
     .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`)
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
     .replace(/^AI_GATEWAY_BASE_URL=.*$/m, `AI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}`)
+  if (authUrl) s = s.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${authUrl}`)
+  // The hosted-AI MCP tools (draft_caption and the rest) run only with the wallet flag on; here they hit the fake AI server.
+  s = `${s.replace(/^AI_WALLET_ENABLED=.*\n?/m, '').trimEnd()}\nAI_WALLET_ENABLED=true\n`
   writeMode600(DEV_VARS, s)
   console.log(
-    'verify:flow: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.',
+    'verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.',
   )
 }

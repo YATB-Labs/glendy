@@ -9,15 +9,14 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
-import { heldInR2, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
-import { verifyTakes } from './verify-takes.ts'
+import { heldInR2, verifyDraftAgent, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifySharePost } from './verify-share-post.ts'
 import { verifyComposer } from './verify-composer.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
+import { type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
@@ -275,11 +274,13 @@ async function main() {
   }
 
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  let failing: Page | undefined
   try {
     // VERIFY_VIDEO=<dir>: records the main page there as webm, and stamps each line of output with the video's time,
     // so a PR can cut the clip of the flow it changed.
     const recording = process.env.VERIFY_VIDEO
     const page = await (await browser.newContext(recording ? { recordVideo: { dir: recording, size: { width: 1280, height: 720 } } } : {})).newPage()
+    failing = page
     if (recording) {
       const start = Date.now()
       const log = console.log
@@ -998,8 +999,8 @@ async function main() {
       await shots(page, 'editor-prep')
       await chip.filter({ hasNotText: PREP[0] }).waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
       await shots(page, 'editor-prep-later')
-      // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-      // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes. Then the CAROUSEL
+      // Storyboards run in the local ffmpeg container and Whisper answers from the fake AI server; a real video
+      // (VERIFY_APIFY_URL) takes longer, so allow minutes. Then the CAROUSEL
       // Workflow writes the draft through the fake AI server and cuts its photos in the local ffmpeg container.
       await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
       ok('the editor polls through the prep and the draft, then opens on it, on the same URL')
@@ -1009,13 +1010,12 @@ async function main() {
         await lastDraftStyle(),
         'guidance + 1 image',
       )
-      const { carouselId } = await verifyEditor({ page, base: BASE, conversionId })
+      const { carouselId } = await verifyEditor({ page, conversionId })
+      if (block("Glendy's own draft: Try again built live, questions, the chat sheet (fake AI server)", ['takes'])) await verifyDraftAgent({ page, base: BASE, conversionId, carouselId })
       if (block('Photo layers (Uploads seeded in D1 and local R2)', ['carousels', 'media-library'])) await verifyPhotoLayers({ page, base: BASE, conversionId, carouselId })
       if (block('Export and Remove captions (a local Chrome as Browser Run, fake AI server)', ['carousels'])) await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
-      // Before Slide takes and the assets block, which carry the check that fails on main (Try again retries the same conversion).
       if (block('Share: Post to connected accounts (a local Chrome as Browser Run, fake Meta server)', ['carousels'])) await verifySharePost({ page, base: BASE, conversionId, carouselId })
       if (block('Share: Save as style, and Add a carousel on the style page (a local Chrome as Browser Run)', ['carousels'])) await verifyShareStyle({ page, base: BASE, conversionId, carouselId })
-      if (block('Slide takes (a local Chrome as Browser Run, fake AI server)', ['takes'])) await verifyTakes({ page, base: BASE, conversionId, carouselId })
       if (block('Carousel assets, transcript, list and delete', ['carousels'])) {
         const [converted] = d1Rows(
           `select c.status, p.process_status as postStatus, p.scrape_run_id as runId, p.scrape_cost_usd as cost, a.id as assetId, a.r2_key as key,
@@ -1060,7 +1060,7 @@ async function main() {
         if (LIVE_APIFY_URL) expectEqual('Whisper saved a transcript of the real video', transcript !== undefined, true)
         else {
           expectEqual(
-            'Whisper transcribed the fixture: English speech with its words',
+            'Whisper (the fake AI server) transcribed the fixture: English speech with its words',
             `${transcript?.language} ${transcript?.speech} ${/week in the bay/i.test(String(transcript?.text))} ${/founders/i.test(String(transcript?.text))}`,
             'en 1 true true',
           )
@@ -1133,6 +1133,9 @@ async function main() {
         d1Rows(
           `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at, updated_at) select '${waitingId}', conversion_id, brand_id, created_by_user_id, 'generating', 0, 0 from carousel where id = '${carouselId}'`,
         )
+        // How many carousels the video has depends on which blocks ran; Try again adds none.
+        const carouselCount = () => d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`)[0]
+        const carousels = carouselCount()
         const failedCopy = 'The post looks private or deleted, so the download failed. Make it public, then try again.'
         await page.goto(`${BASE}/carousels/${conversionId}`)
         await page.getByRole('alert').getByText(failedCopy).waitFor()
@@ -1161,26 +1164,27 @@ async function main() {
         await slidesArea.getByRole('button', { name: 'Try again' }).click()
         await chip.waitFor()
         ok('Try again retries the video, and the editor goes back to Glendy at work')
-        // Transcription and storyboards call the real Media, Images and Workers AI services (no local simulation).
-        // A real video goes from local R2 to the remote Media binding once per sheet, so allow minutes.
         await page.locator('[data-canvas]').waitFor({ timeout: LIVE_APIFY_URL ? 900_000 : 180_000 })
         expectEqual(
-          'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor',
+          'Try again retries the same conversion under a new attempt, ends ready, and writes the waiting carousel in its editor, adding none',
           JSON.stringify([
             ...d1Rows(`select status, attempt, error_code as error from video_conversion where id = '${conversionId}'`),
-            ...d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`),
+            carouselCount(),
             ...d1Rows(`select status from carousel where id = '${waitingId}'`),
           ]),
-          JSON.stringify([{ status: 'ready', attempt: 2, error: null }, { n: 3 }, { status: 'draft' }]),
+          JSON.stringify([{ status: 'ready', attempt: 2, error: null }, carousels, { status: 'draft' }]),
         )
         await page.goto(`${BASE}/carousels`)
         await rows.first().getByText('Ready', { exact: true }).waitFor()
         ok('the list shows the ready conversion')
         await rows.first().locator('[data-layer-box]').first().waitFor({ timeout: 15_000 })
+        // Which carousel is newest, and how many there are, depends on the blocks that ran before.
+        const [cover] = (JSON.parse(String(d1Rows(`select doc from carousel where conversion_id = '${conversionId}' and doc is not null order by created_at desc limit 1`)[0].doc)) as Doc).slides
+        const listed = Number(d1Rows(`select count(*) as n from carousel where conversion_id = '${conversionId}'`)[0].n)
         expectEqual(
-          'its cover is the first slide of its newest carousel, drawn from its layers with no photo, and its detail line counts the carousels',
-          `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${/3 carousels/.test((await rows.first().textContent()) ?? '')}`,
-          '3 0 true',
+          'its cover is the first slide of its newest carousel, drawn from its layers, and its detail line counts the carousels',
+          `${await rows.first().locator('[data-layer-box]').count()} ${await rows.first().locator('img[data-slide-photo]').count()} ${(await rows.first().textContent())?.includes(`${listed} carousels`)}`,
+          `${cover.layers.length} ${(cover.layers as { type: string }[]).filter((l) => l.type === 'photo').length} true`,
         )
         await shots(page, 'carousels-list')
 
@@ -1214,9 +1218,9 @@ async function main() {
         await stranger.close()
 
         const held = heldInR2(conversionId)
-        // The prepped video's own page (with Delete) shows once it has no carousel, so delete both from the title menu.
+        // The prepped video's own page (with Delete) shows once it has no carousel, so delete each from the title menu.
         await page.goto(`${BASE}/carousels/${conversionId}`)
-        for (let left = 3; left > 0; left--) {
+        for (let left = Number(carouselCount().n); left > 0; left--) {
           await page.waitForURL(editorUrl)
           const before = page.url()
           await page.locator('[data-canvas]').waitFor()
@@ -1429,7 +1433,7 @@ async function main() {
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
       expectEqual(
-        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles and Auto replies (the flag is on)',
+        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles, Uploads, Brand kit, MCP and Auto replies (the flag is on)',
         await nav.locator('li > *').evaluateAll((items) =>
           items
             .map((el) =>
@@ -1437,7 +1441,7 @@ async function main() {
             )
             .join(', '),
         ),
-        '/calendar idle, /posts page, /carousels idle, /styles idle, /replies idle',
+        '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /brand idle, /mcp idle, /replies idle',
       )
       await page.getByRole('complementary').getByText(user.email).waitFor()
       ok('the sidebar shows the signed-in account')
@@ -1796,8 +1800,11 @@ async function main() {
       await page.getByRole('button', { name: '+ New post' }).first().click()
       const composer = page.getByRole('dialog')
       await composer.getByLabel('Photos or videos').setInputFiles({ name: 'reply.png', mimeType: 'image/png', buffer: await samplePng(page) })
+      // @dana.studio alone: the accounts block before this one disconnects some of the others, so turn off what is on.
       const chips = composer.getByRole('group', { name: 'Accounts' })
-      for (const name of [/Dana's Bakery/, /dana\.kim/]) await chips.getByRole('button', { name }).click()
+      await chips.getByRole('button', { name: /dana\.studio/, pressed: true }).waitFor()
+      const others = chips.getByRole('button', { pressed: true }).filter({ hasNotText: 'dana.studio' })
+      while ((await others.count()) > 0) await others.first().click()
       await composer.getByLabel('Caption', { exact: true }).fill('A photo to reply on')
       await composer.getByRole('button', { name: 'Post to Instagram' }).click()
       await composer.getByRole('link', { name: 'Reply to comments' }).click({ timeout: 60_000 })
@@ -1945,6 +1952,9 @@ async function main() {
       await page.getByText('No accounts connected yet.').waitFor()
       ok('Posts is back to its no-accounts empty state')
     }
+  } catch (error) {
+    await failureShot(failing)
+    throw error
   } finally {
     await browser.close()
   }
