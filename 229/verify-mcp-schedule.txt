@@ -1,0 +1,12 @@
+✓ tools/list has sync_posts
+  sync_posts({"brandId":"sch_b3"}) -> {"ok":true,"requestedAt":"2026-12-19T20:43:48.858Z","accounts":[{"accountId":"sch_tt1","outcome":"started","syncId":"sync-sch_tt1-5992376","lastSyncedAt":null},{"accountId":"sch_tt2","outcome":"recent","syncId":null,"lastSyncedAt":"2026-12-19T20:43:40.149Z"}]}
+✓ sync_posts: starts the stale account, and one synced just now is recent
+  sync_posts({"brandId":"sch_b3","accountId":"sch_tt1"}) -> {"ok":true,"requestedAt":"2026-12-19T20:43:48.881Z","accounts":[{"accountId":"sch_tt1","outcome":"failed","syncId":"sync-sch_tt1-5992376","lastSyncedAt":null}]}
+✓ sync_posts again in the same 5 minutes joins that window's sync
+  sync_posts({"brandId":"sch_b3"}) -> {"ok":false,"error":"not_found"}
+✓ another user's sync_posts: not_found
+  list_post_syncs({"syncIds":["sync-sch_tt1-5992376"]}) -> {"ok":true,"syncs":[{"syncId":"sync-sch_tt1-5992376","accountId":"sch_tt1","status":"failed","lastSyncedAt":null}]}
+✓ list_post_syncs: the sync of an account without a token ends failed
+  list_post_syncs({"syncIds":["sync-sch_tt1-5992376"]}) -> {"ok":true,"syncs":[]}
+✓ list_post_syncs leaves out another user's sync
+PASS: 17 checks
