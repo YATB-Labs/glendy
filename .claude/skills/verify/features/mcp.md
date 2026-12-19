@@ -1,6 +1,7 @@
 ---
 paths:
   - 'src/server/mcp/**'
+  - 'src/routes/_app/mcp.tsx'
   - 'src/server/carousel/preview.ts'
   - 'src/routes/api/mcp.ts'
   - 'src/routes/api/oauth/**'
@@ -22,7 +23,7 @@ run:
 
 # MCP Server
 
-Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, weekly free-tier quotas, `upload_media` into Uploads, single-frame `get_frame` image rendering, and board-editing tool parity with Glendy's built-in board chat (`CHAT_TOOLS`).
+Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, brand-scoped prepaid external agent call metering (`src/server/mcp/brand-of.ts`), `upload_media` into Uploads, single-frame `get_frame` image rendering, and board-editing tool parity with Glendy's built-in board chat (`CHAT_TOOLS`).
 
 ## Sub-features
 
@@ -32,7 +33,8 @@ Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, weekly
 - `src/server/mcp/protocol.ts`: JSON-RPC 2.0 handler (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) with structured content and `withContent` / `imageContent` image blocks. `initialize` returns `serverInfo.icons`: the transparent favicon and Android PNGs from `npm run brand:assets`, as absolute `siteConfig.url` links, so MCP clients draw the mascot with no white box.
 - `src/server/mcp/http.ts` & `src/routes/api/mcp.ts`: OAuth 2.1 Bearer token validation, `WWW-Authenticate` discovery challenges, CORS headers, `MAX_MCP_BODY_BYTES = 6 MiB` stream-bounded body reader (post-auth/rate-limit), and 405 on authenticated `GET`.
 - `src/server/mcp/oauth.ts`: Dynamic client registration, PKCE authorization code exchange, and Bearer token authentication.
-- `src/server/mcp/quota.ts`: Weekly free-tier call quota enforcement (skipped for discovery/invalid calls and when `BILLING_ENABLED=false`).
+- `src/server/mcp/brand-of.ts`: Ownership-aware brand resolution for all 46 brand-scoped MCP tools (`list_brands` is unmetered discovery); unowned targets stay uncharged and mixed-brand upload batches are rejected before mutation. Exhausted brands return `out_of_calls` pointing to `/billing?brand=<id>`.
+- `src/server/mcp/quota.ts`: Legacy weekly free-tier quota kept behind `BYOM_ENABLED=true` (bypassed when `BILLING_ENABLED=false` or in launch prepaid mode).
 
 ## Automated verification
 

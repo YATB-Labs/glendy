@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { NavSlotContext } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, GlendyLogo } from '#/components/ui'
-import { formatBalance } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
@@ -36,11 +35,11 @@ const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm fo
 function AppShell() {
   const { viewer } = Route.useRouteContext()
   usePostHogIdentity(viewer.status === 'ready' ? viewer.userId : undefined)
-  const { autoReplies, walletBalanceMicros } = Route.useLoaderData()
+  const { autoReplies, billingNav } = Route.useLoaderData()
   const nav: NavItem[] = [
     ...NAV,
     ...(autoReplies ? [AUTO_REPLIES] : []),
-    ...(walletBalanceMicros === null ? [] : [{ label: 'Billing', to: '/billing' as const, badge: formatBalance(walletBalanceMicros) }]),
+    ...(billingNav ? [{ label: 'Billing', to: '/billing' as const, ...(billingNav.badge ? { badge: billingNav.badge } : {}) }] : []),
   ]
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
