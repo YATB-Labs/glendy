@@ -1,0 +1,84 @@
+
+ RUN  v5.1.0 /Users/yatb/.t3/worktrees/glendy/t3-ea1a46f1-893c9bc2c2289dcf
+
+ ❯ scripts/verify-plan.test.ts (5 tests | 1 failed) 10ms
+   × reaches every standalone verify script from some feature file’s run: list 8ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  scripts/verify-plan.test.ts > reaches every standalone verify script from some feature file’s run: list
+AssertionError: add each to the run: list of the feature it verifies in .claude/skills/verify/features/: expected [ 'scripts/verify-affected.ts', …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scripts/verify-affected.ts",
++   "scripts/verify-mascot.ts",
++   "scripts/verify-mcp-board-ops.ts",
++   "scripts/verify-mcp-caption.ts",
++   "scripts/verify-mcp-frames.ts",
++   "scripts/verify-mcp-schedule.ts",
++ ]
+
+ ❯ scripts/verify-plan.test.ts:23:141
+     21|     .map((f) => `scripts/${f}`)
+     22|   const reached = new Set(runs.flatMap(({ run }) => scriptsRunBy(run)))
+     23|   expect(entries.filter((e) => !reached.has(e)), 'add each to the run:…
+       |                                                                                                                                             ^
+     24| })
+     25|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  12:08:29
+   Duration  99ms (tests 49%, import 30%, transform 13%, worker 8%)
+
+
+ RUN  v5.1.0 /Users/yatb/.t3/worktrees/glendy/t3-ea1a46f1-893c9bc2c2289dcf
+
+ ❯ scripts/verify-plan.test.ts (5 tests | 1 failed) 10ms
+   × reaches every standalone verify script from some feature file’s run: list 8ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  scripts/verify-plan.test.ts > reaches every standalone verify script from some feature file’s run: list
+AssertionError: add each to the run: list of the feature it verifies in .claude/skills/verify/features/: expected [ 'scripts/verify-mascot.ts' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scripts/verify-mascot.ts",
++ ]
+
+ ❯ scripts/verify-plan.test.ts:23:141
+     21|     .map((f) => `scripts/${f}`)
+     22|   const reached = new Set(runs.flatMap(({ run }) => scriptsRunBy(run)))
+     23|   expect(entries.filter((e) => !reached.has(e)), 'add each to the run:…
+       |                                                                                                                                             ^
+     24| })
+     25|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  13:02:27
+   Duration  103ms (tests 50%, import 29%, transform 14%, worker 8%)
+
+
+ RUN  v5.1.0 /Users/yatb/.t3/worktrees/glendy/t3-ea1a46f1-893c9bc2c2289dcf
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  13:02:28
+   Duration  100ms (import 41%, tests 37%, transform 14%, worker 8%)
+

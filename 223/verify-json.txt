@@ -1,0 +1,43 @@
+Changed since ec92eb4c7e73, leaving out docs and unit tests: 15 files
+  shared (runs all of verify:flow): package.json, scripts/verify-fake-dev-vars.ts, scripts/verify-flow.ts, scripts/verify-harness.ts
+  brand: scripts/verify-mascot.ts
+  calendar: scripts/verify-calendar.ts
+  carousels: scripts/fake-ai.ts, scripts/verify-editor.ts, src/components/carousel-editor/captions.tsx, src/server/carousel/ai.ts, src/server/carousel/media.ts
+  mcp: scripts/verify-mcp-caption.ts
+  media-library: scripts/verify-photo-layers.ts
+  takes: scripts/fake-ai.ts, scripts/verify-editor.ts
+
+Plan:
+  npm run verify:flow
+  npm run verify:mascot
+  npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
+  npm run verify:mcp-parallel-frames
+  npm run verify:mcp-styles
+  npm run verify:mcp-frames
+  npm run verify:mcp-board-ops
+  npm run verify:mcp-schedule
+  npm run verify:mcp-caption
+  media-library: manual: npm run verify:mcp-uploads: delete_uploads needs Vectorize, which is remote-only, so it needs a Wrangler login and a .dev.vars with a localhost BETTER_AUTH_URL
+  media-library: manual: the Uploads page and the panel: upload, naming, search, rename, download, delete and the tray (below); verify:flow covers only photo layers from seeded uploads
+PASS all: npm run verify:flow (459 checks, 230.1s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-flow.log
+PASS brand: npm run verify:mascot (17 checks, 15.8s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-mascot.log
+PASS mcp: npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts (84 checks, 1.9s)
+  log: $SCRATCH/ev/verify-final/npx-vitest-run-src-server-mcp-src-server-paging.test.ts-src-server-library-uploa.log
+PASS mcp: npm run verify:mcp-parallel-frames (7 checks, 18.3s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-mcp-parallel-frames.log
+PASS mcp: npm run verify:mcp-styles (12 checks, 12.2s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-mcp-styles.log
+PASS mcp: npm run verify:mcp-frames (27 checks, 19.2s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-mcp-frames.log
+PASS mcp: npm run verify:mcp-board-ops (9 checks, 8.6s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-mcp-board-ops.log
+PASS mcp: npm run verify:mcp-schedule (11 checks, 10.1s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-mcp-schedule.log
+PASS mcp: npm run verify:mcp-caption (3 checks, 8.9s)
+  log: $SCRATCH/ev/verify-final/npm-run-verify-mcp-caption.log
+MANUAL media-library: npm run verify:mcp-uploads: delete_uploads needs Vectorize, which is remote-only, so it needs a Wrangler login and a .dev.vars with a localhost BETTER_AUTH_URL (.claude/skills/verify/features/media-library.md)
+MANUAL media-library: the Uploads page and the panel: upload, naming, search, rename, download, delete and the tray (below); verify:flow covers only photo layers from seeded uploads (.claude/skills/verify/features/media-library.md)
+summary: $SCRATCH/ev/verify-final/summary.json
+PASS: 9/9 steps

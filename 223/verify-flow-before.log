@@ -1,0 +1,138 @@
+verify:flow: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+(node:42085) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+building the verify state template .wrangler/verify/template-43f042c50069 (migrations and starter slides; once per change to either)
+local state: .wrangler/verify/run-1797699691651
+
+Dev server start
+dev server up on http://localhost:3000
+
+Server-side guards and auth hardening
+  ✓ landing renders
+  ✓ landing has the waitlist form
+  ✓ anonymous /posts redirects to /login
+  ✓ anonymous /onboarding redirects to /login
+  ✓ direct password sign-up endpoint is disabled
+  ✓ unused code-sending endpoint /send-verification-email is disabled
+  ✓ unused code-sending endpoint /email-otp/verify-email is disabled
+  ✓ unused code-sending endpoint /email-otp/request-password-reset is disabled
+  ✓ unused code-sending endpoint /forget-password/email-otp is disabled
+  ✓ sending a code without a Turnstile token is rejected
+  ✓ cross-site server function call is blocked by CSRF middleware
+  ✓ Google button hidden to match .dev.vars
+
+Brand assets and social tags
+  ✓ landing head has icon, manifest, theme, OG and Twitter tags
+  ✓ landing shows the Glendy mascot
+  ✓ /favicon.ico serves image/x-icon
+  ✓ /favicon-32.png serves image/png
+  ✓ /apple-touch-icon.png serves image/png
+  ✓ /android-chrome-512x512.png serves image/png
+  ✓ /site.webmanifest serves application/manifest+json
+  ✓ /og-image.png serves image/png
+  ✓ /brand/glendy-1024.png serves image/png
+
+Waitlist: join from the landing page, twice
+  ✓ joining the waitlist shows the joined message
+  ✓ the waitlist keeps one row, lowercased, from the hero form
+  ✓ joining again sends no second confirmation email
+
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 001189)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on /onboarding/you after entering the code
+  ✓ unfinished user is sent from /posts to step 1
+  ✓ unfinished user is sent from /login to step 1
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+
+Connecting TikTok (fake TikTok server)
+  ✓ with no account connected yet, the connect step offers Skip for now
+  ✓ the TikTok picker offers viewing and posting, both on, and no comment replies
+  ✓ an empty selection turns Continue off
+  ✓ turning posting off asks TikTok for the viewing scopes only
+  ✓ cancelling on TikTok shows the neutral message
+  ✓ posting only asks TikTok for posting and the basic profile, nothing to read videos
+  ✓ unticking the basic profile, which says which account it is, is refused with the missing-scope message
+  ✓ connecting @dana.kim lists it with its follower count
+  ✓ D1 holds an active connection keyed on union_id, with sealed tokens
+  ✓ the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each
+  ✓ the cover is stored in the local R2 bucket under the post's key
+  ✓ connecting the same account again keeps one connection
+  ✓ unticking video.publish still connects, because posting is optional
+  ✓ a second TikTok account becomes a second connection
+  ✓ replaying a used callback URL is refused as expired
+  ✓ D1 still has exactly two live TikTok connections
+
+Connecting Instagram and Facebook Pages (fake Meta server)
+  ✓ view only asks Meta for the view configuration, without posting
+  ✓ cancelling on Meta shows the neutral message
+  ✓ picking all three asks for their own configuration, the only kind that holds the comment and message permissions
+  ✓ on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices
+  ✓ a login that shares no Instagram account says so
+  ✓ one Meta login connects both shared Instagram accounts
+  ✓ D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token
+  ✓ sharing the same Instagram account again keeps one connection
+  ✓ a reconnect that leaves out a picked feature says so on return
+  ✓ a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features
+  ✓ connecting a Facebook Page lists it with its follower count
+  ✓ connecting imports all 30 @dana.studio posts with covers and insight snapshots
+  ✓ the second shared Instagram account is imported too
+  ✓ connecting a Page imports its posts with their media types, and covers where the post has a picture
+  ✓ finishing onboarding lands on /posts for the brand
+  ✓ the analytics page lists every connected account with its newest posts, 24 at most
+  ✓ every post cover on the page is served from R2 to its owner
+  ✓ a cover is not served without a session
+  ✓ a video post card on /posts offers Convert to carousel
+  ✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
+  ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+
+Publishing: the composer (fake TikTok and Meta servers)
+
+FAIL after 73 passing checks:
+  with no posts yet, the month is empty and today holds the mascot and New post
+    expected: 1
+    actual:   15
+
+--- last dev server output ---
+: Your sign-in code: 001189
+
+Text: /Users/yatb/.t3/worktrees/glendy/t3-ea1a46f1-893c9bc2c2289dcf/.wrangler/tmp/email/miniflare-70731aec13ea1705957420aa44e7aebf/email-text/0lDy21G19GunJLY0dEvddys437qR5afPvzsy@example.com.txt
+HTML: /Users/yatb/.t3/worktrees/glendy/t3-ea1a46f1-893c9bc2c2289dcf/.wrangler/tmp/email/miniflare-70731aec13ea1705957420aa44e7aebf/email-html/0lDy21G19GunJLY0dEvddys437qR5afPvzsy@example.com.html
+12:02:32 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:32 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:32 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:32 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:32 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:33 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:34 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:34 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:34 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:34 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:35 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:35 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:35 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:35 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:35 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:36 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:36 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:36 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:37 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+12:02:37 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+
+
+  wall checks  d1/r2(calls)  poll  sleep  section
+   9.8    0    0.0 (  0)    9.8    0.0  Dev server start
+   0.1   12    0.0 (  0)    0.0    0.0  Server-side guards and auth hardening
+   0.6    9    0.0 (  0)    0.0    0.0  Brand assets and social tags
+   4.9    3    0.0 (  1)    4.3    0.0  Waitlist: join from the landing page, twice
+   3.2   12    0.0 (  1)    1.8    0.0  New user: sign up -> verify email -> onboarding -> app
+   1.8   16    0.0 (  5)    0.0    0.0  Connecting TikTok (fake TikTok server)
+   2.5   21    0.0 (  5)    0.0    0.0  Connecting Instagram and Facebook Pages (fake Meta server)
+   0.4    0    0.0 (  0)    0.0    0.0  Publishing: the composer (fake TikTok and Meta servers)
+verify:flow: restored the previous .dev.vars after the fake copy
