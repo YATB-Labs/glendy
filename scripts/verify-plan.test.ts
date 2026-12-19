@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
+import { matchesGlob } from 'node:path'
 import { expect, it } from 'vitest'
 import { countChecks, failedCheck, loadMap, plan, type Feature } from './verify-plan.ts'
 
@@ -58,4 +60,14 @@ it('reads a check count and the failing check out of each script’s own output'
   )
   expect(failedCheck('PASS a\nFAIL get_frame answers an image\n')).toBe('FAIL get_frame answers an image')
   expect(failedCheck('file:///x.ts:3\n    throw new Error(x)\n          ^\n\nError: timed out waiting for the export\n    at y (file:///x.ts:3:9)\n')).toBe('Error: timed out waiting for the export')
+})
+
+it('gives every feature a run: list and paths: that each match a tracked file', () => {
+  const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\n')
+  const stale = features.flatMap((f) => [
+    ...(f.run.length ? [] : [`${f.id}: no run:`]),
+    ...(f.paths.length ? [] : [`${f.id}: no paths:`]),
+    ...f.paths.filter((p) => !p.startsWith('!') && !tracked.some((t) => matchesGlob(t, p))).map((p) => `${f.id}: ${p}`),
+  ])
+  expect(stale, 'fix or drop each in .claude/skills/verify/features/').toEqual([])
 })
