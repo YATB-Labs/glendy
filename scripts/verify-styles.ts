@@ -1,17 +1,18 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseEnv } from 'node:util'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
-import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
+import { startFakeApify } from './fake-apify.ts'
+import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, submitWhenTurnstileReady, pickOption, until } from './verify-harness.ts'
+import { freshState } from './verify-state.ts'
 
-const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
-const authUrl = devVars.BETTER_AUTH_URL?.trim()
-if (!authUrl) throw new Error('BETTER_AUTH_URL missing from .dev.vars')
-const BASE = new URL(authUrl).origin
-const PORT = new URL(authUrl).port || '80'
+// Its own port and a fresh copy of the migrated, seeded state (starter slides included), on the fake .dev.vars.
+const PORT = process.env.VERIFY_PORT ?? '3151'
+const BASE = `http://localhost:${PORT}`
+installFakeDevVarsForVerify(BASE)
+process.env.VERIFY_STATE ??= freshState(Date.now())
 const run = Date.now()
 const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `styles-${run}`)
 const user = { email: `styles+${run}@example.com`, password: 'verify-password-123', name: 'Style Person' }
@@ -21,7 +22,7 @@ mkdirSync(join(MEDIA, 'fixtures'), { recursive: true })
 
 let serverLog = ''
 const config = process.env.VERIFY_VITE_CONFIG ? ['--config', process.env.VERIFY_VITE_CONFIG] : []
-const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort', ...config], { stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort', ...config], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1' } })
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
 
@@ -506,7 +507,6 @@ type Carousel = { postId: string; state: string; author: string | null; caption:
 /** Inspiration carousels through their server functions, as a headless client would: the real Worker, the PROCESS
  *  Workflow, local D1 and R2, and the fake Apify server. */
 async function inspiration(browser: Browser, storageState: Awaited<ReturnType<BrowserContext['storageState']>>) {
-  if (devVars.APIFY_API_ORIGIN !== `http://localhost:${FAKE_APIFY_PORT}`) throw new Error(`point APIFY_API_ORIGIN at http://localhost:${FAKE_APIFY_PORT}`)
   const apify = await startFakeApify()
   const context = await browser.newContext({ storageState })
   const page = await context.newPage()
@@ -689,4 +689,5 @@ try {
   process.exitCode = 1
 } finally {
   if (server.pid) process.kill(-server.pid)
+  restoreDevVarsAfterVerify()
 }

@@ -6,7 +6,7 @@ paths:
   - 'scripts/verify-mcp-local-uploads.ts'
 run:
   - npx vitest run src/server/library/media-upload.test.ts src/server/mcp/protocol.test.ts
-  - npm run verify:mcp-local-uploads
+  - 'manual: npm run verify:mcp-local-uploads: runs on remote bindings, since list_uploads search needs Vectorize; needs a Wrangler login and env:pull'
 ---
 
 # MCP local file uploads (signed Glendy PUT)

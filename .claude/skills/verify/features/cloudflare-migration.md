@@ -7,7 +7,7 @@ paths:
   - 'scripts/order-d1-export.py'
   - '.claude/skills/verify/scripts/cloudflare-migration-fixture.sh'
 run:
-  - .claude/skills/verify/scripts/cloudflare-migration-fixture.sh
+  - bash .claude/skills/verify/scripts/cloudflare-migration-fixture.sh
 ---
 
 # Cloudflare migration CLI
