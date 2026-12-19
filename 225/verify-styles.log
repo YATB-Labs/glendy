@@ -1,0 +1,148 @@
+
+> verify:styles
+> node scripts/verify-styles.ts
+
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+(node:12389) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+dev server up on http://localhost:3151
+  ✓ fixture WebP is a real WebP
+  ✓ signed up styles+1797707578257@example.com and finished onboarding
+
+Starter styles
+  ✓ D1 seeded the five starters, each with its slug and slides
+  ✓ the library shows them in catalog order
+  ✓ every card fans three starter slides
+  ✓ an untouched starter says it came from glendy
+  ✓ nothing is offered while the brand has every starter
+  ✓ R2 holds the shared copy of every starter slide the draft model reads (npm run starters:r2)
+  ✓ a starter slide redirects to its static file
+  ✓ the confirmation says a starter can be added back
+  ✓ the shelf offers just the deleted starter
+  ✓ no Add all for a single starter
+  ✓ D1 dropped the style and its slides
+  ✓ it comes back first in the library
+  ✓ D1 restored it with its slug and all 10 slides
+
+Delete from the card menu
+  ✓ the confirmation takes focus on Keep it
+  ✓ Escape closes it and keeps the style
+  ✓ the card is gone without leaving the library, and the shelf offers it back
+  ✓ D1 dropped it
+  ✓ adding a starter the brand has is a no-op
+  ✓ an empty library offers all five starters
+
+Empty state
+  ✓ the sidebar marks Carousel Styles as the current page
+  ✓ D1 has no styles for the brand
+
+Create
+  ✓ opening New style creates nothing
+  ✓ the first keystroke creates the style and the URL becomes /styles/86f22cff-fb5b-401f-9aaf-7907b8a7a2d2
+  ✓ every keystroke made it into the field across the URL change
+  ✓ D1 holds one style with the typed title
+  ✓ Back skips /styles/new, which the style replaced in history
+
+Upload
+  ✓ a dropped file gets its tile right away, with a progress bar
+  ✓ 3 tiles are shown
+  ✓ the count reads 3 of 20
+  ✓ D1 holds the three images in upload order
+  ✓ D1 reads each size and type from the file header
+  ✓ R2 holds the three objects under the style prefix
+  ✓ R2 holds the PNG byte for byte
+  ✓ the Cover pill is on the first tile
+
+Reorder
+  ✓ dragging the third tile to the front shows it first
+  ✓ D1 saved the dragged order
+  ✓ there are no Earlier or Later buttons
+  ✓ dragging the cover to the end shows it last
+  ✓ D1 saved the second drag
+  ✓ ArrowLeft on a focused slide moves it one place back
+  ✓ D1 saved the arrow-key order
+  ✓ focus follows the moved slide
+
+Instructions
+  ✓ D1 saved the instructions with their line breaks
+  ✓ the title was left alone
+
+Reload
+  ✓ the title persisted
+  ✓ the instructions persisted
+  ✓ the slides persisted in order
+  ✓ every slide image loads from /api/styles/$styleId/images/$imageId at 1080px
+  ✓ the image route serves the owner a private, cached image
+  ✓ the image route refuses a signed-out request
+
+Refusals
+  ✓ the alert lists each refused file in the design copy
+  ✓ nothing refused reached D1
+  ✓ the upload route refuses a GIF the client did not stop
+  ✓ the upload route refuses a body over 10 MB
+  ✓ R2 still holds three objects
+
+Remove
+  ✓ the tile is gone
+  ✓ D1 removed it and closed the gap
+  ✓ R2 deleted its object
+
+Library
+  ✓ the card shows the count and when it was edited
+  ✓ the card starts the instructions
+  ✓ the card fans its two slides
+
+Delete
+  ✓ the confirmation counts the slides
+  ✓ Keep it closes the confirmation and keeps the style
+  ✓ Delete style returns to the empty library
+  ✓ D1 has no style and no images left
+  ✓ R2 has nothing under the style prefix
+  ✓ the deleted style’s URL says it was deleted
+
+Leaving /styles/new untouched
+  ✓ an untouched /styles/new leaves no row behind
+
+Phone (390x844)
+  ✓ no sideways scroll at 390px
+  ✓ adding files first creates an untitled style
+  ✓ D1 names it Untitled style and holds both images
+  ✓ the title field stays empty with its placeholder
+  ✓ the remove buttons are 44px touch targets
+  ✓ D1 saved the phone edits
+  ✓ no sideways scroll on the editor
+  ✓ D1 and R2 are empty again
+  ✓ Add all brings back every starter, in catalog order
+  ✓ Add all outlines none of them
+  ✓ D1 holds the five starters again
+  ✓ no sideways scroll with the starters
+
+Inspiration carousels (server functions, fake Apify)
+  ✓ adding a TikTok photo link links it and starts its download
+  ✓ it turns ready with both slides and the scraped caption
+  ✓ D1 holds one hub post, processed as a carousel through one Apify run
+  ✓ R2 holds its 2 slides and cover under posts/
+  ✓ the slide route serves the slide to the style owner
+  ✓ and not without a session
+  ✓ the same link again is one link, and another style gets it ready at once
+  ✓ no second scrape: the hub post kept its one run and attempt
+  ✓ a video shows as not a carousel, without a download error
+  ✓ a private post fails with post_unavailable
+  ✓ Try again starts a second attempt
+  ✓ an Instagram carousel turns ready with 3 slides and its author
+  ✓ a link to a profile is refused as unsupported
+  ✓ Remove unlinks the post from this style only, and the hub keeps it
+
+Inspiration carousels on the style page (fake Apify)
+  ✓ a link pasted on a new style creates the style first
+  ✓ the card polls to "2 slides" and shows both slides from the slide route
+  ✓ clicking the card opens the viewer with every slide
+  ✓ a video link says it is not a carousel, with what to link instead
+  ✓ Try again downloads the post again under a new attempt
+  ✓ a profile link is refused with what to paste instead
+  ✓ Remove takes the card away; 2 links and 1 ready remain
+  ✓ no sideways scroll at 390 px
+  ✓ the dev server logged no errors
+
+verify-styles passed: 105 checks. Media in /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/styles-1797707578257
+verify: removed the fake .dev.vars it wrote

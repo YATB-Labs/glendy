@@ -1,0 +1,27 @@
+
+> verify:env-cli
+> node scripts/verify-env-cli.ts
+
+✓ env pull: prints no secret value
+✓ pull writes .dev.vars with mode 600
+✓ pull writes and names all 33 keys
+✓ env pull:prod: prints no secret value
+✓ pull:prod answered "no" aborts and leaves .dev.vars alone
+✓ env pull:prod: prints no secret value
+✓ pull:prod answered "prod" marks the first line
+✓ env pull: prints no secret value
+✓ pull after prod says it switched back to dev
+✓ env push:prod --dry-run: prints no secret value
+✓ push:prod --dry-run lists names and never calls secret bulk
+✓ env push:prod --dryrun: prints no secret value
+✓ push:prod --dryrun (a typo) is rejected
+✓ env push:prod --dry-run: prints no secret value
+✓ push:prod with another CLOUDFLARE_ACCOUNT_ID aborts
+✓ env push:prod --yatb --dry-run: prints no secret value
+✓ push:prod --yatb without the generated config aborts
+✓ no run called wrangler secret bulk
+✓ env pull: prints no secret value
+✓ pull with no Infisical login names `infisical login`
+✓ env check --skip=worker --json: prints no secret value
+✓ check --skip=worker --json answers a report
+PASS: 22 checks

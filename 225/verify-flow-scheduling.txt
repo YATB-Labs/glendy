@@ -1,0 +1,5 @@
+Scheduling: a due post publishes on the cron sweep (fake Meta server)
+  ✓ a post scheduled 40 days out waits as scheduled through a cron sweep
+  ✓ marked due, the next cron sweep publishes it once to Instagram
+  ✓ another sweep leaves the published job alone
+   1.4    5    0.0 (  9)    1.3    0.0  Scheduling: a due post publishes on the cron sweep (fake Meta server)

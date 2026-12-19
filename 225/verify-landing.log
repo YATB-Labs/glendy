@@ -1,0 +1,58 @@
+
+> verify:landing
+> node scripts/verify-landing.ts
+
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+(node:6652) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✓ desktop: / renders
+✓ desktop: headline reads "Double the amount of views for zero additional work."
+✓ desktop: every section heading from landingCopy is on the page
+✓ desktop: no placeholder cards are left
+✓ desktop: every image loads
+✓ desktop: the founder letter, the hero's proof line and its feed avatar show /site/founder/thomas.jpg from R2, cached as immutable (3 on the page)
+✓ desktop: the video-to-carousel art has a text alternative
+✓ desktop: all three hero panels fit the screen
+✓ desktop: the hero's 6 carousel slides scroll sideways
+✓ desktop: the hero says who builds it
+✓ desktop: the header's "Join the waitlist" goes to the hero's form
+✓ desktop: the hero and the closing section each have a waitlist form
+✓ desktop: nothing scrolls sideways
+✓ desktop: "See how it works" links to the steps
+  (desktop: picker shows the made-up posts)
+✓ desktop: picking "Sunday meal prep in 20 minutes" in the picker demo shows it in the phone preview
+✓ desktop: Convert in the picker demo scrolls to step 2
+✓ desktop: the build demo draws more layers as it plays (6, then 7)
+✓ desktop: Next scrolls the swipe demo's slides
+✓ desktop: joining the waitlist from the hero shows "You're on the list! We just sent you a hello from glendy."
+✓ desktop: /privacy still renders
+✓ desktop: /terms still renders
+✓ mobile: / renders
+✓ mobile: headline reads "Double the amount of views for zero additional work."
+✓ mobile: every section heading from landingCopy is on the page
+✓ mobile: no placeholder cards are left
+✓ mobile: every image loads
+✓ mobile: the founder letter, the hero's proof line and its feed avatar show /site/founder/thomas.jpg from R2, cached as immutable (3 on the page)
+✓ mobile: the video-to-carousel art has a text alternative
+✓ mobile: all three hero panels fit the screen
+✓ mobile: the hero's 6 carousel slides scroll sideways
+✓ mobile: the hero says who builds it
+✓ mobile: the header's "Join the waitlist" goes to the hero's form
+✓ mobile: the hero and the closing section each have a waitlist form
+✓ mobile: nothing scrolls sideways
+✓ mobile: "See how it works" links to the steps
+  (mobile: picker shows the made-up posts)
+✓ mobile: picking "Sunday meal prep in 20 minutes" in the picker demo shows it in the phone preview
+✓ mobile: Convert in the picker demo scrolls to step 2
+✓ mobile: the build demo draws more layers as it plays (6, then 7)
+✓ mobile: Next scrolls the swipe demo's slides
+✓ mobile: joining the waitlist from the hero shows "You're on the list! We just sent you a hello from glendy."
+✓ mobile: /privacy still renders
+✓ mobile: /terms still renders
+✓ CSS animations play by default (5 running)
+✓ the 3 how-it-works panels pin as you scroll (3 pinned)
+✓ CSS animations are off under reduced motion (0 running)
+✓ the 3 how-it-works panels stack plainly under reduced motion (0 pinned)
+✓ the build demo shows the finished 6 slides, still, under reduced motion (6 shown)
+✓ no page errors
+verify: removed the fake .dev.vars it wrote

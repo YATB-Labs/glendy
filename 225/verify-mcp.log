@@ -1,0 +1,40 @@
+
+> verify:mcp
+> node scripts/verify-mcp.ts
+
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+✓ no token: 401 with a Bearer resource_metadata challenge
+✓ initialize answers protocol 2025-06-18
+✓ tools/list has the board and upload tools (48 tools)
+✓ tools/list has no retired tool
+tools/call upload_media -> {"ok":true,"uploadId":"as_85cfd66098de","brandId":"vm_b1","name":"glendy","kind":"photo","contentType":"image/png","sizeBytes":319056,"width":1024,"height":1024,"analysis":"queued","isError":false,"images":0}
+✓ upload_media inline PNG: an as_ id, 1024×1024, analysis queued
+tools/call upload_media -> {"ok":false,"error":"blocked_url","isError":true,"images":0}
+✓ upload_media from localhost: isError blocked_url
+tools/call create_carousel -> {"ok":true,"conversionId":"sc_f2f57023-e198-49fb-9911-47f0ca868325","carousel":{"id":"f2f57023-e198-49fb-9911-47f0ca868325","conversionId":"sc_f2f57023-e198-49fb-9911-47f0ca868325","brandId":"vm_b1","status":"draft","attempt":1,"errorCode":null,"title":"Verify MCP","revision":1,"model":null,"progres
+tools/call list_uploads -> {"ok":true,"uploads":[{"uploadId":"as_85cfd66098de","name":"glendy","width":1024,"height":1024,"carouselCount":0,"createdAt":"2026-12-19T19:11:01.000Z"}],"nextCursor":null,"isError":false,"images":0}
+✓ list_uploads lists the upload
+tools/call create_frame -> {"ok":true,"frameIds":["sl_c458f03bc259"],"revision":2,"isError":false,"images":0}
+tools/call get_frame -> {"ok":true,"carouselId":"f2f57023-e198-49fb-9911-47f0ca868325","frameId":"sl_c458f03bc259","slide":null,"revision":2,"aspect":"4:5","width":540,"height":675,"mimeType":"image/jpeg","background":"#18181b","pos":{"x":0,"y":1.28},"layers":[{"id":"ly_dfec4792fba8","type":"photo","left":0,"top":0,"width"
+✓ get_frame: a JPEG, and the upload resolved to a ph_ carousel photo
+tools/call update_frame -> {"ok":true,"frameId":"sl_c458f03bc259","revision":3,"isError":false,"images":0}
+✓ update_frame sets the background
+tools/call update_carousel -> {"ok":true,"revision":4,"isError":false,"images":0}
+✓ update_carousel links the frame as slide 1
+tools/call get_frame -> {"ok":true,"carouselId":"f2f57023-e198-49fb-9911-47f0ca868325","frameId":"sl_c458f03bc259","slide":1,"revision":4,"aspect":"4:5","width":540,"height":675,"mimeType":"image/jpeg","background":"#18181b","pos":{"x":0,"y":1.28},"layers":[{"id":"ly_dfec4792fba8","type":"photo","left":0,"top":0,"width":10
+✓ get_frame slide 1 is that frame, a 540×675 JPEG
+tools/call get_carousel -> {"ok":true,"status":"draft","errorCode":null,"progress":null,"revision":4,"videoId":null,"videoStatus":"ready","videoErrorCode":null,"url":"http://localhost:3149/carousels/sc_f2f57023-e198-49fb-9911-47f0ca868325/f2f57023-e198-49fb-9911-47f0ca868325","title":"Verify MCP","aspect":"4:5","canvas":{"wid
+✓ get_carousel shows the edited slide and its photo
+tools/call update_brand_kit -> {"ok":true,"brandId":"vm_b1","name":"Brand 1","colors":["#548cff","#18181b"],"fonts":["Inter"],"isError":false,"images":0}
+✓ update_brand_kit saves the colors
+tools/call get_brand_kit -> {"ok":true,"brandId":"vm_b1","name":"Brand 1","colors":["#548cff","#18181b"],"fonts":["Inter"],"isError":false,"images":0}
+✓ get_brand_kit reads them back
+tools/call get_carousel -> {"ok":true,"status":"draft","errorCode":null,"progress":null,"revision":4,"videoId":null,"videoStatus":"ready","videoErrorCode":null,"url":"http://localhost:3149/carousels/sc_f2f57023-e198-49fb-9911-47f0ca868325/f2f57023-e198-49fb-9911-47f0ca868325","title":"Verify MCP","aspect":"4:5","canvas":{"wid
+✓ get_carousel carries the brand kit
+tools/call get_brand_kit -> {"ok":false,"error":"not_found","isError":true,"images":0}
+✓ another account reads the kit: not_found
+tools/call update_brand_kit -> {"ok":false,"error":"not_found","isError":true,"images":0}
+✓ another account writes the kit: not_found
+✓ a retired tool (edit_slide) is JSON-RPC -32602
+PASS: 18 checks
+verify: removed the fake .dev.vars it wrote

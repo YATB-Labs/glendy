@@ -1,0 +1,17 @@
+
+> verify:posthog
+> node scripts/verify-posthog.ts
+
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+(node:11732) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✓ $pageview of /privacy without its query and fragment
+✓ one $pageview per route: /privacy, then /terms
+✓ a thrown browser error is a $exception
+✓ bad waitlist input: a Worker $exception (server_function) with stack frames and without the input
+✓ joining the waitlist captures waitlist_form_succeeded from the hero form
+✓ sign-up identifies the browser as the user's Glendy id
+✓ Log out goes back to an anonymous id
+✓ with the PostHog variables blank, nothing reaches the receiver
+PASS: 8 checks
+verify: removed the fake .dev.vars it wrote

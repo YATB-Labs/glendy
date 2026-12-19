@@ -1,0 +1,83 @@
+
+> verify
+> node scripts/verify.ts --all --json
+
+
+Plan:
+  npm run verify:flow
+  npm run verify:mascot
+  bash .claude/skills/verify/scripts/cloudflare-migration-fixture.sh
+  npm run verify:env-cli
+  npx vitest run src/server/carousel/import-frames.test.ts src/server/carousel/takes.test.ts src/server/mcp/protocol.test.ts
+  npm run verify:import-frames
+  npm run verify:landing
+  npx vitest run src/server/mcp/analytics.test.ts
+  npm run verify:mcp-analytics
+  npm run verify:mcp-images
+  npx vitest run src/server/library/media-upload.test.ts src/server/mcp/protocol.test.ts
+  npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
+  npm run verify:mcp
+  npm run verify:mcp-parallel-frames
+  npm run verify:mcp-styles
+  npm run verify:mcp-frames
+  npm run verify:mcp-board-ops
+  npm run verify:mcp-schedule
+  npm run verify:mcp-caption
+  npm run verify:posthog
+  npm run verify:styles
+  billing: manual: npm run verify:billing: runs against the Glendy Stripe sandbox, so it needs the sandbox keys in .dev.vars and stripe listen
+  env-cli: manual: npm run -s env:check: reads the real Infisical dev and prod and the Worker, so it needs an Infisical login and a Wrangler login
+  mcp-local-uploads: manual: npm run verify:mcp-local-uploads: runs on remote bindings, since list_uploads search needs Vectorize; needs a Wrangler login and env:pull
+  media-library: manual: npm run verify:mcp-uploads: delete_uploads needs Vectorize, which is remote-only, so it needs a Wrangler login and a .dev.vars with a localhost BETTER_AUTH_URL
+  media-library: manual: search and Delete on /uploads and in the editor panel: both call Vectorize, which runs only remotely
+  posthog: manual: onboarding_completed fires on the Connect step after a real account connects; check it in a live run
+PASS all: npm run verify:flow (468 checks, 191.7s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-flow.log
+PASS brand: npm run verify:mascot (17 checks, 13.8s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mascot.log
+PASS cloudflare-migration: bash .claude/skills/verify/scripts/cloudflare-migration-fixture.sh (0 checks, 2.9s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/bash-.claude-skills-verify-scripts-cloudflare-migration-fixture.sh.log
+PASS env-cli: npm run verify:env-cli (22 checks, 1.3s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-env-cli.log
+PASS frame-import: npx vitest run src/server/carousel/import-frames.test.ts src/server/carousel/takes.test.ts src/server/mcp/protocol.test.ts (47 checks, 1.8s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npx-vitest-run-src-server-carousel-import-frames.test.ts-src-server-carousel-tak.log
+PASS frame-import: npm run verify:import-frames (16 checks, 18.7s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-import-frames.log
+PASS landing: npm run verify:landing (48 checks, 29.2s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-landing.log
+PASS mcp-analytics: npx vitest run src/server/mcp/analytics.test.ts (6 checks, 1.3s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npx-vitest-run-src-server-mcp-analytics.test.ts.log
+PASS mcp-analytics: npm run verify:mcp-analytics (15 checks, 19.3s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-analytics.log
+PASS mcp-images: npm run verify:mcp-images (14 checks, 12.7s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-images.log
+PASS mcp-local-uploads: npx vitest run src/server/library/media-upload.test.ts src/server/mcp/protocol.test.ts (32 checks, 1.6s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npx-vitest-run-src-server-library-media-upload.test.ts-src-server-mcp-protocol.t.log
+PASS mcp: npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts (84 checks, 1.9s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npx-vitest-run-src-server-mcp-src-server-paging.test.ts-src-server-library-uploa.log
+PASS mcp: npm run verify:mcp (18 checks, 10.6s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp.log
+PASS mcp: npm run verify:mcp-parallel-frames (7 checks, 17.9s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-parallel-frames.log
+PASS mcp: npm run verify:mcp-styles (12 checks, 12.3s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-styles.log
+PASS mcp: npm run verify:mcp-frames (27 checks, 19.1s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-frames.log
+PASS mcp: npm run verify:mcp-board-ops (9 checks, 8.6s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-board-ops.log
+PASS mcp: npm run verify:mcp-schedule (11 checks, 9.8s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-schedule.log
+PASS mcp: npm run verify:mcp-caption (3 checks, 8.3s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-mcp-caption.log
+PASS posthog: npm run verify:posthog (8 checks, 38.2s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-posthog.log
+PASS styles: npm run verify:styles (105 checks, 39.8s)
+  log: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/npm-run-verify-styles.log
+MANUAL billing: npm run verify:billing: runs against the Glendy Stripe sandbox, so it needs the sandbox keys in .dev.vars and stripe listen (.claude/skills/verify/features/billing.md)
+MANUAL env-cli: npm run -s env:check: reads the real Infisical dev and prod and the Worker, so it needs an Infisical login and a Wrangler login (.claude/skills/verify/features/env-cli.md)
+MANUAL mcp-local-uploads: npm run verify:mcp-local-uploads: runs on remote bindings, since list_uploads search needs Vectorize; needs a Wrangler login and env:pull (.claude/skills/verify/features/mcp-local-uploads.md)
+MANUAL media-library: npm run verify:mcp-uploads: delete_uploads needs Vectorize, which is remote-only, so it needs a Wrangler login and a .dev.vars with a localhost BETTER_AUTH_URL (.claude/skills/verify/features/media-library.md)
+MANUAL media-library: search and Delete on /uploads and in the editor panel: both call Vectorize, which runs only remotely (.claude/skills/verify/features/media-library.md)
+MANUAL posthog: onboarding_completed fires on the Connect step after a real account connects; check it in a live run (.claude/skills/verify/features/posthog.md)
+summary: /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/glendy-verify/2026-12-19T19-05-57-108Z/summary.json
+PASS: 21/21 steps
