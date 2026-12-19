@@ -13,7 +13,7 @@ import type { BrandOverview } from '#/server/analytics/overview'
 import { siteConfig } from '#/lib/site'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
-import { refreshPosts } from '#/server/sync/functions'
+import { pollPostSyncs, refreshPosts } from '#/server/sync/functions'
 
 export const Route = createFileRoute('/_app/posts')({
   validateSearch: parseConnectReturn,
@@ -48,21 +48,24 @@ function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accou
   const [state, setState] = useState<Refresh>({ kind: 'idle' })
   const syncable = accounts.filter((a) => a.views && a.status === 'active' && (!accountId || a.id === accountId))
   if (syncable.length === 0) return null
-  const syncedAt = Math.max(0, ...syncable.map((a) => a.lastSyncedAt?.getTime() ?? 0))
+  // The oldest, so one stale account isn't hidden behind a fresh one.
+  const syncedAt = Math.min(Infinity, ...syncable.flatMap((a) => (a.lastSyncedAt ? [a.lastSyncedAt.getTime()] : [])))
   const syncing = state.kind === 'syncing'
 
   async function refresh() {
     setState({ kind: 'syncing' })
     try {
-      const { requestedAt, accounts: requested } = await refreshPosts({ data: { brandId, accountId: accountId ?? undefined } })
-      let pending = requested.filter((a) => a.outcome === 'started').map((a) => a.accountId)
-      for (const deadline = Date.now() + POLL_MAX_MS; pending.length > 0 && Date.now() < deadline; ) {
+      const { accounts: requested } = await refreshPosts({ data: { brandId, accountId: accountId ?? undefined } })
+      let failed = requested.some((a) => a.outcome === 'failed')
+      let running = requested.flatMap((a) => (a.outcome === 'started' && a.syncId ? [a.syncId] : []))
+      for (const deadline = Date.now() + POLL_MAX_MS; running.length > 0 && Date.now() < deadline; ) {
         await wait(POLL_MS)
-        const { accounts: current } = await getAccounts({ data: { brandId } })
-        pending = pending.filter((id) => !current.some((a) => a.accountId === id && a.lastSyncedAt && a.lastSyncedAt > requestedAt))
+        const { syncs } = await pollPostSyncs({ data: { syncIds: running } })
+        failed ||= syncs.some((s) => s.status === 'failed')
+        running = syncs.filter((s) => s.status === 'running').map((s) => s.syncId)
       }
       await router.invalidate()
-      setState(requested.some((a) => a.outcome === 'failed') ? { kind: 'failed' } : pending.length > 0 ? { kind: 'slow' } : { kind: 'idle' })
+      setState(failed ? { kind: 'failed' } : running.length > 0 ? { kind: 'slow' } : { kind: 'idle' })
     } catch {
       setState({ kind: 'failed' })
     }
@@ -71,7 +74,7 @@ function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accou
   return (
     <>
       <span role="status" className="text-sm text-zinc-500">
-        {state.kind === 'slow' || state.kind === 'failed' ? REFRESH_MESSAGE[state.kind] : syncedAt > 0 ? `Updated ${ago(new Date(syncedAt))}` : ''}
+        {state.kind === 'slow' || state.kind === 'failed' ? REFRESH_MESSAGE[state.kind] : Number.isFinite(syncedAt) ? `Updated ${ago(new Date(syncedAt))}` : ''}
       </span>
       <Button variant="secondary" size="sm" className="w-auto!" disabled={syncing} aria-busy={syncing} onClick={() => void refresh()}>
         {syncing ? (
