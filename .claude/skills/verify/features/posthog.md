@@ -2,14 +2,28 @@
 paths:
   - 'src/server/posthog.ts'
   - 'src/lib/posthog.ts'
+  - 'src/start.ts'
+  - 'scripts/verify-posthog.ts'
 run:
-  - manual: this file
+  - npm run verify:posthog
+  - 'manual: onboarding_completed fires on the Connect step after a real account connects; check it in a live run'
 ---
 
-# Verify PostHog
+# PostHog
 
-Set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` in `.env.local` for a test project or local capture endpoint. Start the local Worker and open `/privacy?test=discard#technical` in Chrome. In Network, confirm the PostHog flags request succeeds. Open the Terms of Service link and confirm you see one `$pageview` for each route, with the query and fragment removed from `$current_url`.
+`npm run verify:posthog` (port 3150) points `VITE_PUBLIC_POSTHOG_*` at a local capture receiver and drives headless Chrome. It checks:
 
-Run the sign-up and waitlist journeys with test accounts. Check for `waitlist_form_succeeded` and `onboarding_completed`. Confirm signed-in events use the test account's Glendy ID and that logging out restores an anonymous ID.
+- a `$pageview` per route with no query or fragment in `$current_url`
+- a browser `$exception`
+- a Worker `$exception` (`source: server_function`) from bad waitlist input, with frames and without the input
+- `waitlist_form_succeeded`
+- `$identify` with the new user's id on sign-up, and an anonymous id after Log out
+- nothing sent with both variables blank
 
-With ingestion pointed at a local receiver, throw a test browser error and submit invalid input to the waitlist server function. Confirm the receiver sees a browser `$exception` and a Worker `$exception` with `source: server_function`. The Worker report should contain stack frames without the raw input. Run the app with both PostHog variables blank to check that telemetry can stay disabled.
+Pass ends `PASS: 8 checks`.
+
+## Gotchas
+
+- posthog-js drops headless Chrome as a bot. The script sets a desktop user agent and launches Chrome with `--disable-blink-features=AutomationControlled`.
+- posthog-js lazy-loads `exception-autocapture.js` from `<api_host>/static/`. The receiver serves it from `node_modules/posthog-js/dist`.
+- posthog-node answers need `{"results":{}}`, or the SDK logs "unreadable response".

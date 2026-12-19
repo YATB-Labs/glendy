@@ -2,13 +2,27 @@
 // every section from src/lib/site.ts render, nothing scrolls sideways, the CTAs and footer links go where they
 // should, and the art holds still under reduced motion. With an output dir it also saves full-page screenshots
 // and a scroll-through recording per width as mp4 and GIF (recording needs ffmpeg).
-// Usage: start `npm run dev`, then `npm run verify:landing [-- <out-dir>]`. LANDING_URL overrides the dev server origin.
-import { execFileSync } from 'node:child_process'
+// Usage: `npm run verify:landing [-- <out-dir>]` starts its own `vite dev` on port 3152 (VERIFY_PORT) on a fresh state and the
+// fake .dev.vars. LANDING_URL drives a server that is already running instead.
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { chromium, type Page } from 'playwright-core'
 import { founderPhoto, landingCopy as copy } from '../src/lib/site.ts'
+import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
+import { until } from './verify-harness.ts'
+import { freshState } from './verify-state.ts'
 
-const BASE = process.env.LANDING_URL ?? 'http://localhost:3000'
+const BASE = process.env.LANDING_URL ?? `http://localhost:${process.env.VERIFY_PORT ?? '3152'}`
+let server: ReturnType<typeof spawn> | undefined
+if (!process.env.LANDING_URL) {
+  installFakeDevVarsForVerify(BASE)
+  const env = { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) }
+  // The founder photo is not in the repo; the mascot stands in for it in this run's local R2.
+  const put = ['r2', 'object', 'put', `glendy-media${founderPhoto}`, '--file', 'public/brand/glendy-1024.png', '--content-type', 'image/png', '--local', '--persist-to', env.VERIFY_STATE]
+  execFileSync('npx', ['wrangler', ...put], { stdio: 'ignore' })
+  server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], { stdio: 'ignore', detached: true, env })
+  await until('the local Worker', () => fetch(BASE).then((r) => (r.ok ? true : null), () => null), 60_000)
+}
 const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
 const WIDTHS = [
@@ -93,8 +107,12 @@ try {
     // The replay starts with the request and Glendy's first notes; wait for its first layer, then for more.
     await builder.locator('[data-layer-box]').first().waitFor({ state: 'attached', timeout: 30000 }).catch(() => {})
     const before = await builder.locator('[data-layer-box]').count()
-    await page.waitForTimeout(3000)
-    const after = await builder.locator('[data-layer-box]').count()
+    // Between slides it reads a reply and checks the slide, so the next layers can take several seconds.
+    let after = before
+    for (let i = 0; i < 40 && after <= before; i++) {
+      await page.waitForTimeout(500)
+      after = await builder.locator('[data-layer-box]').count()
+    }
     check(before > 0 && after > before, `${name}: the build demo draws more layers as it plays (${before}, then ${after})`)
     const swiper = page.getByRole('region', { name: swipeStep.demo })
     await swiper.scrollIntoViewIfNeeded()
@@ -144,5 +162,7 @@ try {
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join('; ')}` : ''}`)
 } finally {
   await browser.close()
+  if (server?.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
+  if (server) restoreDevVarsAfterVerify()
 }
 process.exit(failed ? 1 : 0)

@@ -6,7 +6,8 @@
 // reports cache reads the way the API would: a request whose prefix up to a block matches an earlier request's cache
 // breakpoint reads that much. OpenAI image edits (Remove captions) answer the input photo with the fixture video's
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added. Whisper (an /ai/run with `audio`) answers
-// the fixture video's words, so a local conversion never calls the paid remote AI binding.
+// the fixture video's words, so a local conversion never calls the paid remote AI binding. describe_image names a
+// library picture "Blue mascot on white".
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
 // POST /__fake/hold-edits holds each image edit until POST /__fake/release-edits, which answers once every held edit
@@ -60,7 +61,7 @@ export type FakeAiRequest =
       maxTokens: number
     }
   | { provider: 'openai'; model: string; prompt: string; imageBytes: number }
-  | { provider: 'anthropic-tool'; kind: 'ask' | 'plan' | 'take' | 'check' | 'caption'; model: string; failed: boolean }
+  | { provider: 'anthropic-tool'; kind: 'ask' | 'plan' | 'take' | 'check' | 'caption' | 'describe'; model: string; failed: boolean }
 
 type Line = { startMs: number; endMs: number; text: string }
 type Block = { type: string; text?: string; content?: Block[]; cache_control?: unknown; name?: string; input?: unknown; id?: string; source?: unknown }
@@ -88,7 +89,14 @@ const FIXTURE_SEGMENTS = [said(0.2, 4, 'This was my week in the Bay.'), said(4.2
 const FIXTURE_TRANSCRIPT = { text: FIXTURE_SEGMENTS.map((s) => s.text).join(''), transcription_info: { language: 'en' }, segments: FIXTURE_SEGMENTS }
 
 const TAKE_NAMES = ['Big number', 'Myth vs fact', 'Checklist', 'Bold quote', 'Quiet list', 'Split screen']
-const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check', write_caption: 'caption' } as const
+const TAKE_KIND = { plan_takes: 'plan', write_take: 'take', check_take: 'check', write_caption: 'caption', describe_image: 'describe' } as const
+
+/** A library picture's description: named "Blue mascot on white", and its file name kept when it already says something. */
+function fakeDescribe(said: string) {
+  const fileName = said.match(/The file name is "(.*)"\./)?.[1] ?? ''
+  const nameIsDescriptive = !/^(img|image|screenshot|dsc|photo)[\s_(-]|^[0-9a-f-]{16,}\./i.test(fileName)
+  return { title: 'Blue mascot on white', nameIsDescriptive, description: 'A blue bean mascot with two dark eyes and a tilted smile on a white background.', tags: ['mascot', 'blue', 'logo'], colors: ['#548cff', '#ffffff'], visibleText: '' }
+}
 
 function fakeCaption(said: string): { caption: string } {
   const firstSlide = said.match(/^1\.\s*(.+)$/m)?.[1]?.trim()
@@ -472,14 +480,14 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
       if (req.method === 'POST' && url.pathname === '/anthropic/v1/messages') {
         const body = JSON.parse(await text(req)) as { model: string; max_tokens: number; stream?: boolean; tools?: { name?: string; strict?: boolean }[]; tool_choice?: { name?: string }; system?: unknown; messages: Message[] }
         const forced = body.tool_choice?.name
-        if (forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take' || forced === 'write_caption') {
+        if (forced === 'plan_takes' || forced === 'write_take' || forced === 'check_take' || forced === 'write_caption' || forced === 'describe_image') {
           const kind = TAKE_KIND[forced]
           const said = (typeof body.messages[0]?.content === 'string' ? [{ type: 'text', text: body.messages[0].content }] : (body.messages[0]?.content ?? [])).map((b) => b.text ?? '').join('\n')
           const failed = kind === 'take' && failNextTake
           if (failed) failNextTake = false
           requests.push({ provider: 'anthropic-tool', kind, model: body.model, failed })
           if (failed) return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'fake AI: the model refused this take' } })
-          const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : kind === 'caption' ? fakeCaption(said) : { problem: null, layers: null }
+          const input = kind === 'plan' ? fakePlan(said) : kind === 'take' ? fakeTakeSlide(said) : kind === 'caption' ? fakeCaption(said) : kind === 'describe' ? fakeDescribe(said) : { problem: null, layers: null }
           const id = `msg_fake_${requests.length}`
           const toolUse = { type: 'tool_use', id: `toolu_fake${requests.length}`, name: forced }
           const inputTokens = Math.max(120, Math.ceil(said.length / 4))
