@@ -50,8 +50,8 @@ beforeEach(() => {
   exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
-    INSERT INTO social_account (id, platform, platform_account_id, handle, avatar_url) VALUES
-      ('ig1', 'instagram', '17841400000000001', 'dana.studio', 'https://x.co/ig.jpg'), ('fb1', 'facebook', '61550000000001', NULL, NULL);
+    INSERT INTO social_account (id, platform, platform_account_id, handle, avatar_url, avatar_key, avatar_updated_at) VALUES
+      ('ig1', 'instagram', '17841400000000001', 'dana.studio', 'https://x.co/ig.jpg', 'accounts/ig1/avatar', 1000), ('fb1', 'facebook', '61550000000001', NULL, 'https://x.co/expired.jpg', NULL, NULL);
     UPDATE social_account SET display_name = 'Dana Bakes' WHERE id = 'fb1';
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
       ('c-ig', 'b1', 'ig1', 'instagram', 'active', 'instagram_basic instagram_content_publish', 'u1', 0),
@@ -171,7 +171,7 @@ describe('reading posts', () => {
       ['P1', 'upload', 'partial', 1, { mediaId: 'v1', kind: 'video', exportId: null }, null, null],
     ])
     expect(posts[2].accounts).toEqual([
-      { jobId: 'j1', accountId: 'ig1', platform: 'instagram', accountName: 'dana.studio', avatarUrl: 'https://x.co/ig.jpg', status: 'published', format: 'reel', permalink: 'https://instagram.com/p/1', errorCode: null },
+      { jobId: 'j1', accountId: 'ig1', platform: 'instagram', accountName: 'dana.studio', avatarUrl: '/api/accounts/ig1/avatar?v=1000', status: 'published', format: 'reel', permalink: 'https://instagram.com/p/1', errorCode: null },
       { jobId: 'j2', accountId: 'fb1', platform: 'facebook', accountName: 'Dana Bakes', avatarUrl: null, status: 'failed', format: 'reel', permalink: null, errorCode: null },
     ])
     expect([posts[0].accounts[0].format, posts[1].accounts[0].format]).toEqual(['multi_photo', 'carousel'])

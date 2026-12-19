@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "95b5a37b-c05c-4a1b-88dd-43847b02611e",
+  "id": "f468211a-b26f-428b-bbfd-9e71421134e6",
   "prevId": "09a4893c-0949-4bad-bf22-0028b15a9e29",
   "tables": {
     "account": {
@@ -200,129 +200,6 @@
           "name": "account_metric_snapshot_social_account_id_captured_at_pk"
         }
       },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "account_sync": {
-      "name": "account_sync",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "social_account_id": {
-          "name": "social_account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "trigger": {
-          "name": "trigger",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "posts": {
-          "name": "posts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "account_sync_account_started_idx": {
-          "name": "account_sync_account_started_idx",
-          "columns": [
-            "social_account_id",
-            "started_at"
-          ],
-          "isUnique": false
-        },
-        "account_sync_running_unique": {
-          "name": "account_sync_running_unique",
-          "columns": [
-            "social_account_id"
-          ],
-          "isUnique": true,
-          "where": "\"account_sync\".\"status\" = 'running'"
-        }
-      },
-      "foreignKeys": {
-        "account_sync_social_account_id_social_account_id_fk": {
-          "name": "account_sync_social_account_id_social_account_id_fk",
-          "tableFrom": "account_sync",
-          "tableTo": "social_account",
-          "columnsFrom": [
-            "social_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "account_sync_trigger_sync_trigger_code_fk": {
-          "name": "account_sync_trigger_sync_trigger_code_fk",
-          "tableFrom": "account_sync",
-          "tableTo": "sync_trigger",
-          "columnsFrom": [
-            "trigger"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "account_sync_status_sync_status_code_fk": {
-          "name": "account_sync_status_sync_status_code_fk",
-          "tableFrom": "account_sync",
-          "tableTo": "sync_status",
-          "columnsFrom": [
-            "status"
-          ],
-          "columnsTo": [
-            "code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -6907,6 +6784,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "avatar_key": {
+          "name": "avatar_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "avatar_updated_at": {
+          "name": "avatar_updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "bio": {
           "name": "bio",
           "type": "text",
@@ -7362,40 +7253,6 @@
           "name": "storyboard_sheet_asset_id_sheet_pk"
         }
       },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "sync_status": {
-      "name": "sync_status",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "sync_trigger": {
-      "name": "sync_trigger",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

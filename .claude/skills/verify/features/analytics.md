@@ -4,6 +4,7 @@ paths:
   - 'src/server/sync/refresh.ts'
   - 'src/server/sync/functions.ts'
   - 'src/routes/_app/posts.tsx'
+  - 'src/routes/api/accounts/**'
   - 'src/routes/api/posts/**'
   - 'src/components/accounts-sheet.tsx'
   - 'src/components/post-card.tsx'

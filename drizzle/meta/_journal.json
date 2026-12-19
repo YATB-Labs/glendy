@@ -481,8 +481,15 @@
     {
       "idx": 68,
       "version": "6",
-      "when": 1797716096785,
-      "tag": "0068_sync_ledger",
+      "when": 1797711839419,
+      "tag": "0068_social_account_avatar",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1797717067959,
+      "tag": "0069_sync_ledger",
       "breakpoints": true
     }
   ]

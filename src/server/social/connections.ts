@@ -11,6 +11,7 @@ import {
   type OAUTH_RETURN_TOS,
 } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
+import { accountAvatarUrl } from '#/server/sync/avatars'
 import { FEATURE_SCOPES, connectionFeatures, hasFeature } from './features'
 import { tokenUpsert } from './tokens'
 import type { ConnectionId, Grant, Platform, PlatformProfile, SocialAccountId } from './types'
@@ -185,19 +186,25 @@ export async function markDisconnected(brandId: string, connectionId: Connection
 }
 
 /** The brand's connections that still show in the UI: everything except disconnected ones. */
-export function listLiveConnections(brandId: string) {
-  return db
+export async function listLiveConnections(brandId: string) {
+  const rows = await db
     .select({
       id: socialConnection.id,
+      accountId: socialAccount.id,
       platform: socialConnection.platform,
       status: socialConnection.status,
       handle: socialAccount.handle,
       displayName: socialAccount.displayName,
-      avatarUrl: socialAccount.avatarUrl,
+      avatarKey: socialAccount.avatarKey,
+      avatarUpdatedAt: socialAccount.avatarUpdatedAt,
       followerCount: socialAccount.followerCount,
     })
     .from(socialConnection)
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, brandId), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
+  return rows.map(({ accountId, avatarKey, avatarUpdatedAt, ...row }) => ({
+    ...row,
+    avatarUrl: accountAvatarUrl(accountId, avatarKey, avatarUpdatedAt),
+  }))
 }

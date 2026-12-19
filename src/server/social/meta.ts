@@ -224,7 +224,7 @@ export async function metaInstagramAccounts(accessToken: string): Promise<Platfo
   return Promise.all(shared.data.map(({ id }) => metaInstagramAccount(accessToken, id)))
 }
 
-const PAGE_FIELDS = 'id,name,username,link,about,picture{url},followers_count,fan_count'
+const PAGE_FIELDS = 'id,name,username,link,about,picture.type(large){url},followers_count,fan_count'
 const fbPage = z.object({
   id: z.string().min(1),
   name: z.string().nullish(),
