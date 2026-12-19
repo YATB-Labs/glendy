@@ -129,11 +129,12 @@ export function TiktokSettingsForm({
   ]
   const off = interactions.filter((i) => i.disabled).map((i) => i.name)
   const offNote = (name: string) => `${name} is off for this account in TikTok.`
+  const avatar = target.avatarUrl ?? creator.avatarUrl
   return (
     <section aria-label="TikTok settings" className="space-y-6">
       <div className="flex items-center gap-2.5 text-sm">
-        {creator.avatarUrl ? (
-          <img src={creator.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-6 rounded-full bg-zinc-100 object-cover" />
+        {avatar ? (
+          <img src={avatar} alt="" referrerPolicy="no-referrer" className="size-6 rounded-full bg-zinc-100 object-cover" />
         ) : (
           <span className="flex size-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
             {creator.nickname.charAt(0)}

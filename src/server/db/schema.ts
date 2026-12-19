@@ -328,7 +328,12 @@ export const socialAccount = sqliteTable(
     appUserId: text('app_user_id'),
     handle: text('handle'),
     displayName: text('display_name'),
+    // Platform CDN URL (signed and short-lived), kept as source metadata.
     avatarUrl: text('avatar_url'),
+    // Glendy's copy of the profile picture in the MEDIA bucket, overwritten on connect and every sync.
+    avatarKey: text('avatar_key'),
+    // When avatarKey was last written, used to cache-bust the avatar URL when a profile picture changes.
+    avatarUpdatedAt: ms('avatar_updated_at'),
     bio: text('bio'),
     profileUrl: text('profile_url'),
     isVerified: integer('is_verified', { mode: 'boolean' }),

@@ -35,6 +35,7 @@ beforeEach(() => {
     BETTER_AUTH_URL: 'https://glendy.test',
     AUTH_LIMITER: { limit: async () => ({ success: true }) },
     ACCOUNT_SYNC: { create: async () => ({}) },
+    MEDIA: { put: async () => {}, delete: async () => {} },
     TIKTOK_CLIENT_KEY: 'key',
     TIKTOK_CLIENT_SECRET: 'secret',
     TIKTOK_AUTH_ORIGIN: 'https://tiktok.test',

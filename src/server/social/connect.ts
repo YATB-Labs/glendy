@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import { requireBrand } from '#/server/brands'
 import { OAUTH_RETURN_TOS } from '#/server/db/schema'
+import { storeAvatar } from '#/server/sync/avatars'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
@@ -169,6 +170,7 @@ export async function completeConnect(
     for (const profile of profiles) {
       const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features, repliesEnabled })
       for (const f of saved.turnedOn) turnedOn.add(f)
+      await storeAvatar(saved.accountId, profile.avatarUrl)
       await startSync(saved.accountId)
       // A failure leaves the marker set and the account connected; /replies offers Try again.
       if (platform === 'instagram' && hasFeature('instagram', 'replies', grant.scopes)) await confirmRepliesSubscription(saved.connectionId).catch(() => false)

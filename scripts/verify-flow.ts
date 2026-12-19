@@ -684,6 +684,25 @@ async function main() {
         (await fetch(`${BASE}${covers[0]}`)).status,
         404,
       )
+      const avatars = await page.locator('main [aria-label="Filter by account"] img').evaluateAll((imgs) =>
+        imgs.map((img) => ({ src: img.getAttribute('src') ?? '', ok: (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0 })),
+      )
+      const avatarStatuses = await Promise.all(avatars.map(({ src }) => page.request.get(`${BASE}${src}`).then((r) => r.status())))
+      const avatarKeys = d1Rows(`select avatar_key as key from social_account where avatar_key is not null`)
+      expectEqual(
+        'every connected TikTok, Instagram and Facebook account has its avatar stored in R2 and rendered from /api/accounts/*/avatar',
+        avatars.length === 5 &&
+          avatarKeys.length === 5 &&
+          avatarKeys.every((row) => r2Object(String(row.key)).equals(FAKE_COVER)) &&
+          avatars.every((a) => /^\/api\/accounts\/[^/]+\/avatar\?v=\d+$/.test(a.src) && a.ok) &&
+          avatarStatuses.every((s) => s === 200),
+        true,
+      )
+      expectEqual(
+        'an account avatar is not served without a session',
+        (await fetch(`${BASE}${avatars[0].src}`)).status,
+        404,
+      )
 
       const convertState = (region: string) =>
         page.getByRole('region', { name: region }).locator('li').evaluateAll((cards) =>

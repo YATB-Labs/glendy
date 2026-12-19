@@ -442,7 +442,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       }
     }
 
-    if (req.method === 'GET' && path.startsWith('/__fake/cover/')) {
+    if (req.method === 'GET' && (path.startsWith('/__fake/cover/') || path.startsWith('/__fake/avatar/'))) {
       return { status: 200, type: 'image/png', body: FAKE_COVER }
     }
 
@@ -745,7 +745,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     const pageNode = /^\/(\d+)$/.exec(path)
     if (req.method === 'GET' && pageNode && sharedPage(pageNode[1])) {
       const p = sharedPage(pageNode[1])![1]
-      return json(200, pick({ ...p, access_token: `PAGEfake.${p.id}`, picture: { data: { url: null } } }))
+      const picture = { data: { url: `http://${req.headers.host}/__fake/avatar/${p.id}.png` } }
+      return json(200, { ...pick({ ...p, access_token: `PAGEfake.${p.id}` }), ...(fields.some((f) => f.startsWith('picture')) ? { picture } : {}) })
     }
     if (req.method === 'GET' && path === '/me/assigned_instagram_accounts') {
       if (!assets) return graphError()
@@ -757,14 +758,14 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const data = assets.flatMap((a) => {
         if (a.kind !== 'page') return []
         const p = FAKE_PAGES[a.key]
-        return [{ ...p, picture: { data: { url: null } } }]
+        return [{ ...p, picture: { data: { url: `http://${req.headers.host}/__fake/avatar/${p.id}.png` } } }]
       })
       return json(200, { data, paging: { cursors: { before: 'b', after: 'a' } } })
     }
     const account = Object.values(FAKE_INSTAGRAM_ACCOUNTS).find((a) => path === `/${a.id}`)
     if (req.method === 'GET' && account) {
       if (!assets?.some((a) => a.kind === 'instagram' && FAKE_INSTAGRAM_ACCOUNTS[a.key].id === account.id)) return graphError()
-      const all: Record<string, unknown> = { ...account, profile_picture_url: null }
+      const all: Record<string, unknown> = { ...account, profile_picture_url: `http://${req.headers.host}/__fake/avatar/${account.id}.png` }
       const fields = (q.get('fields') ?? '').split(',')
       return json(200, Object.fromEntries(fields.filter((f) => f in all).map((f) => [f, all[f]])))
     }
