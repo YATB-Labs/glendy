@@ -1,0 +1,13 @@
+SEO: canonicals, structured data, noindex and crawler files
+  ✓ / canonical
+  ✓ /privacy canonical
+  ✓ /terms canonical
+  ✓ landing JSON-LD parses into Organization, WebSite and SoftwareApplication
+  ✓ landing JSON-LD claims no offers, ratings or reviews
+  ✓ /login is noindex
+  ✓ the 404 page is noindex
+  ✓ /robots.txt serves text/plain; charset=utf-8 with Sitemap: https://glendy.ai/sitemap.xml
+  ✓ /sitemap.xml serves application/xml; charset=utf-8 with <loc>https://glendy.ai/terms</loc>
+  ✓ /llms.txt serves text/plain; charset=utf-8 with [privacy policy](https://glendy.ai/privacy)
+
+[203.2s] PASS: 488 checks

@@ -1,0 +1,177 @@
+
+=== GET / : <title>, og:title, twitter:title, canonical, robots meta
+<title>glendy | Turn TikTok and Instagram videos into carousels</title>
+<meta property="og:title" content="glendy | Turn TikTok and Instagram videos into carousels"/>
+<meta name="twitter:title" content="glendy | Turn TikTok and Instagram videos into carousels"/>
+<link rel="canonical" href="https://glendy.ai/"/>
+
+=== GET / : JSON-LD block, parsed with json.loads
+1 ld+json block(s)
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://glendy.ai/#organization",
+      "name": "glendy",
+      "legalName": "YK Labs LLC",
+      "url": "https://glendy.ai/",
+      "logo": "https://glendy.ai/android-chrome-512x512.png",
+      "email": "support@yorby.ai"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://glendy.ai/#website",
+      "name": "glendy",
+      "url": "https://glendy.ai/",
+      "description": "glendy turns every TikTok or Instagram video you post into a carousel. Two posts for the price of one, reaching two different crowds.",
+      "inLanguage": "en",
+      "publisher": {
+        "@id": "https://glendy.ai/#organization"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://glendy.ai/#app",
+      "name": "glendy",
+      "url": "https://glendy.ai/",
+      "description": "glendy turns every TikTok or Instagram video you post into a carousel. Two posts for the price of one, reaching two different crowds.",
+      "applicationCategory": "DesignApplication",
+      "operatingSystem": "Web",
+      "publisher": {
+        "@id": "https://glendy.ai/#organization"
+      }
+    }
+  ]
+}
+types: ['Organization', 'WebSite', 'SoftwareApplication']
+keys: ['@id', '@type', 'applicationCategory', 'description', 'email', 'inLanguage', 'legalName', 'logo', 'name', 'operatingSystem', 'publisher', 'url']
+forbidden keys: none
+
+=== GET /privacy : <title>, canonical, robots meta
+<title>Privacy Policy | glendy</title>
+<link rel="canonical" href="https://glendy.ai/privacy"/>
+
+=== GET /terms : <title>, canonical, robots meta
+<title>Terms of Service | glendy</title>
+<link rel="canonical" href="https://glendy.ai/terms"/>
+
+=== GET /login : status, <title>, robots meta, canonical (none expected)
+HTTP 200
+<title>Log in</title>
+<meta name="robots" content="noindex, nofollow"/>
+
+=== GET /no-such-page : status, robots meta in <head>
+HTTP 404
+<title>glendy</title>
+<meta name="robots" content="noindex, nofollow"/>
+
+=== GET /robots.txt
+HTTP/1.1 200 OK
+cache-control: public, max-age=3600
+content-length: 807
+content-type: text/plain; charset=utf-8
+
+# Public pages only: the signed-in app and its APIs are off limits.
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: DuckDuckBot
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Google-Extended
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: *
+Allow: /
+Allow: /api/showcase/
+Disallow: /api/
+Disallow: /login
+Disallow: /signup
+Disallow: /onboarding
+Disallow: /oauth/
+Disallow: /render/
+Disallow: /dev/
+Disallow: /billing
+Disallow: /brand
+Disallow: /calendar
+Disallow: /carousels
+Disallow: /mcp
+Disallow: /posts
+Disallow: /publish
+Disallow: /replies
+Disallow: /styles
+Disallow: /uploads
+
+Sitemap: https://glendy.ai/sitemap.xml
+
+=== GET /sitemap.xml
+HTTP/1.1 200 OK
+cache-control: public, max-age=3600
+content-length: 251
+content-type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://glendy.ai/</loc></url>
+  <url><loc>https://glendy.ai/privacy</loc></url>
+  <url><loc>https://glendy.ai/terms</loc></url>
+</urlset>
+
+=== GET /llms.txt
+HTTP/1.1 200 OK
+cache-control: public, max-age=3600
+content-length: 1323
+content-type: text/plain; charset=utf-8
+
+# glendy
+
+> glendy turns every TikTok or Instagram video you post into a carousel. two posts for the price of one, reaching two different crowds.
+
+glendy is for creators. you post a video like always, and glendy designs a carousel from it, so the same idea goes out again as a swipeable post and reaches a whole new crowd.
+
+## how it works
+
+- pick a video: connect TikTok or Instagram and your posts are already there. pick one, new or an old banger, and a style for the slides.
+- watch glendy design it: glendy listens to what you said, plans the story, then designs the slides one by one. it checks each slide and fixes what looks off.
+- tweak it, then post: change any word or layer in the editor, then export the slides at 1080×1350, sized for TikTok and Instagram.
+
+## who's building it
+
+glendy is built by Thomas, the tech creator YourAverageTechBro, who has made over 1,000 videos across TikTok, Instagram, and YouTube. it's run by YK Labs LLC and is being built fully open source, so you can own your data and run everything yourself.
+
+## status
+
+glendy hasn't launched yet. join the waitlist at https://glendy.ai/.
+
+## pages
+
+- [home](https://glendy.ai/): what glendy does, and the waitlist
+- [privacy policy](https://glendy.ai/privacy)
+- [terms of service](https://glendy.ai/terms)
+
+## contact
+
+support@yorby.ai
+
+=== sitemap.xml parses as XML
+['https://glendy.ai/', 'https://glendy.ai/privacy', 'https://glendy.ai/terms']
+
+=== http->https: Host glendy.ai over http (path + query kept)
+HTTP/1.1 301 Moved Permanently
+location: https://glendy.ai/privacy?utm_source=x&a=1
+
+=== https on glendy.ai (X-Forwarded-Proto: https): no redirect, HSTS set
+HTTP/1.1 200 
+strict-transport-security: max-age=31536000
+
+=== dev tunnel host dev.glendy.ai over http: never redirected, no HSTS
+HTTP/1.1 200 OK
+
+=== localhost is never redirected and gets no HSTS
+HTTP/1.1 200 OK

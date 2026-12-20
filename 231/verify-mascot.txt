@@ -1,0 +1,18 @@
+✓ mood-idle moves while animated
+✓ mood-idle with animated={false} stays still
+✓ mood-thinking moves while animated
+✓ mood-thinking with animated={false} stays still
+✓ mood-happy moves while animated
+✓ mood-happy with animated={false} stays still
+✓ mood-error settles after its one-time shake
+✓ mood-error with animated={false} stays still
+✓ mood-idle holds still under reduced motion
+✓ mood-idle with animated={false} stays still
+✓ mood-thinking holds still under reduced motion
+✓ mood-thinking with animated={false} stays still
+✓ mood-happy holds still under reduced motion
+✓ mood-happy with animated={false} stays still
+✓ mood-error holds still under reduced motion
+✓ mood-error with animated={false} stays still
+✓ no page errors 
+exit=0
