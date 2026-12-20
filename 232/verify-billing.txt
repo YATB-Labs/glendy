@@ -33,21 +33,28 @@
   ✓ weekly monitor counted 3 Unlimited calls
 6b. Weekly Slack alerts: 100k milestone, then exceeded 1M, once each
   ✓ exactly two Slack alerts
+  ✓ each is chat.postMessage with the bot token, JSON and the alerts channel
   ✓ 100k alert names the milestone, brand, plan and week
   ✓ escalation is marked exceeded 1M
+  ✓ blocks carry the same text
   ✓ alert log holds one sent row per threshold
+  slack> POST /api/chat.postMessage channel=C0CU8GFTRV4 authorization=Bearer xoxb-…
   slack> :chart_with_upwards_trend: *Reached 100,000 external agent calls this week*
-  slack> Brand: Bill Payer Studio (24f62d51-48d8-475c-a638-0c0a7841d824)
+  slack> Brand: Bill Payer Studio (3bd4aca2-c73e-4a56-afb9-ade2a7448fed)
   slack> Week (UTC): Mon 2026-12-14 – Sun 2026-12-20
   slack> Calls this week: 100,000
   slack> Plan: unlimited
   slack> Alert: milestone
+  slack> POST /api/chat.postMessage channel=C0CU8GFTRV4 authorization=Bearer xoxb-…
   slack> :rotating_light: *Exceeded 1,000,000 external agent calls this week*
-  slack> Brand: Bill Payer Studio (24f62d51-48d8-475c-a638-0c0a7841d824)
+  slack> Brand: Bill Payer Studio (3bd4aca2-c73e-4a56-afb9-ade2a7448fed)
   slack> Week (UTC): Mon 2026-12-14 – Sun 2026-12-20
   slack> Calls this week: 1,000,001
   slack> Plan: unlimited
   slack> Alert: exceeded_1m (over 1M/week)
+  ✓ MCP call succeeds while Slack refuses
+  ✓ the server log names the Slack error, not the token
+  ✓ ok:false leaves the 1.1M claim unsent
 6c. Cancel at period end, resume, and the Stripe portal
   ✓ still Unlimited while canceling: call succeeds
   ✓ balance untouched while canceling
@@ -69,4 +76,4 @@
   ✓ MCP succeeds unmetered on Brand 2 when billing off
   ✓ self-hosted MCP call writes no weekly count
   ✓ the dev server logged no errors with billing off
-verify-billing passed: 48 checks. Media in /Users/yatb/.t3/worktrees/glendy/t3-fc419a1d-4f4ff41b654b0a21/.pr-artifacts/brand-unlimited
+verify-billing passed: 53 checks. Media in /Users/yatb/.t3/worktrees/glendy/t3-fc419a1d-4f4ff41b654b0a21/.pr-artifacts/brand-unlimited
