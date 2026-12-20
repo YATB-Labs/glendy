@@ -4,11 +4,12 @@
 import { env, waitUntil } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
+import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls, MIN_CALL_PACK_CENTS } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { consumeBrandAgentCall } from '#/server/billing/agent-calls'
 import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
-import { hasUnlimitedAgentCalls } from '#/server/billing/unlimited'
-import { recordAgentCall } from '#/server/billing/weekly-usage'
+import { admitPlanCall, sendCallLimitAlert } from '#/server/billing/call-plan'
+import { recordAgentCall, type AgentCallPlan } from '#/server/billing/weekly-usage'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -407,8 +408,6 @@ export type McpToolDispatchResult =
 
 /**
  * Single execution choke point for every MCP `tools/call`.
- * Gates hosted-AI tools before metering, then enforces brand-scoped external agent calls (Unlimited plan, else the
- * prepaid balance) or legacy BYOM, and counts each admitted brand call toward the weekly usage monitor.
  */
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
@@ -440,26 +439,49 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         return { kind: 'result', cost, isError: true, result: resolved.result }
       }
       if (resolved.kind === 'brand') {
-        // An entitled Unlimited plan admits the call without spending the prepaid balance.
-        const unlimited = await hasUnlimitedAgentCalls(resolved.brandId)
-        const debit = unlimited ? null : await consumeBrandAgentCall(actor, { brandId: resolved.brandId, tool: name })
-        if (debit && !debit.ok) {
-          const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(debit.brandId)}`)
-          return {
-            kind: 'result',
-            cost,
-            isError: true,
-            result: {
-              ok: false,
-              error: 'out_of_calls',
-              brandId: debit.brandId,
-              remaining: 0,
-              billingUrl,
-              message: `This brand is out of external agent calls. Buy more at ${billingUrl}`,
-            },
+        const plan = await admitPlanCall(resolved.brandId)
+        let admittedAs: AgentCallPlan = { kind: 'payg' }
+        if (plan.kind === 'admitted') {
+          admittedAs = { kind: 'subscription', units: plan.limit / CALLS_PER_PLAN_UNIT }
+        } else {
+          const debit = await consumeBrandAgentCall(actor, { brandId: resolved.brandId, tool: name })
+          if (!debit.ok) {
+            const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
+            if (plan.kind === 'none') {
+              return {
+                kind: 'result',
+                cost,
+                isError: true,
+                result: {
+                  ok: false,
+                  error: 'out_of_calls',
+                  brandId: debit.brandId,
+                  remaining: 0,
+                  billingUrl,
+                  message: `This brand is out of external agent calls. Buy more at ${billingUrl}`,
+                },
+              }
+            }
+            waitUntil(sendCallLimitAlert({ brandId: resolved.brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
+            return {
+              kind: 'result',
+              cost,
+              isError: true,
+              result: {
+                ok: false,
+                error: 'monthly_limit_reached',
+                brandId: resolved.brandId,
+                used: plan.used,
+                limit: plan.limit,
+                remaining: 0,
+                billingUrl,
+                message: `This brand used all ${formatCalls(plan.limit)} monthly MCP calls (${formatCalls(plan.used)} / ${formatCalls(plan.limit)}) and has no pay-as-you-go calls left. Add a monthly unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per 1M calls) or buy a pay-as-you-go pack (from $${MIN_CALL_PACK_CENTS / 100}) at ${billingUrl}.`,
+              },
+            }
           }
+          if (plan.kind === 'at_limit') admittedAs = { kind: 'spillover', units: plan.limit / CALLS_PER_PLAN_UNIT }
         }
-        waitUntil(recordAgentCall(resolved.brandId, unlimited ? 'unlimited' : 'payg'))
+        waitUntil(recordAgentCall(resolved.brandId, admittedAs))
       }
     }
   } else if (byomEnabled()) {

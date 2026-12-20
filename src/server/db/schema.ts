@@ -1724,7 +1724,6 @@ export const agentCallPurchase = sqliteTable(
   ],
 )
 
-// Unlimited external agent calls ($20/month per brand, Stripe test mode only; src/server/billing/unlimited.ts).
 // One row per Stripe subscription, so a brand keeps its history. Checkout refuses a second live one per brand.
 // Statuses reuse Stripe's set in byom_subscription_status. No FK on brand_id so payment records survive brand deletion.
 export const agentCallSubscription = sqliteTable(
@@ -1740,7 +1739,9 @@ export const agentCallSubscription = sqliteTable(
     status: text('status', { enum: BYOM_SUBSCRIPTION_STATUSES })
       .notNull()
       .references(() => byomSubscriptionStatus.code),
+    quantity: integer('quantity').notNull().default(1),
     cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
+    currentPeriodStart: ms('current_period_start'),
     currentPeriodEnd: ms('current_period_end'),
     canceledAt: ms('canceled_at'),
     endedAt: ms('ended_at'),
@@ -1748,6 +1749,29 @@ export const agentCallSubscription = sqliteTable(
     ...timestamps,
   },
   (t) => [index('agent_call_subscription_brand_idx').on(t.brandId, t.status, t.currentPeriodEnd)],
+)
+
+export const agentCallPeriodUsage = sqliteTable(
+  'agent_call_period_usage',
+  {
+    brandId: text('brand_id').notNull(),
+    periodStartMs: integer('period_start_ms').notNull(),
+    callCount: integer('call_count').notNull(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs] })],
+)
+
+export const agentCallLimitAlert = sqliteTable(
+  'agent_call_limit_alert',
+  {
+    brandId: text('brand_id').notNull(),
+    periodStartMs: integer('period_start_ms').notNull(),
+    limitCalls: integer('limit_calls').notNull(),
+    createdAt: timestamps.createdAt,
+    sentAt: ms('sent_at'),
+  },
+  (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs, t.limitCalls] })],
 )
 
 // Every admitted metered MCP call per brand per Monday 00:00 UTC week, on either plan (src/server/billing/weekly-usage.ts).

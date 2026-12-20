@@ -5,10 +5,17 @@
 // 3. Exhaust Brand 1 -> MCP returns out_of_calls pointing to /billing while list_brands keeps working; /mcp shows banner.
 // 4. Cancel one test Checkout, then pay $5 (5,000 external agent calls) with card 4242 through `stripe listen` gate.
 // 5. Balance jumps to 5,000, receipt & saved card appear, and MCP calls against Brand 1 work again (4,999 left).
-// 6. Unlimited ($20/month): subscribe Brand 1 with card 4242, MCP calls skip the prepaid balance and count toward the
-//    weekly monitor, 100k and >1M Slack alerts land once each on a local mock of Slack's chat.postMessage (bot token,
-//    channel), a Slack ok:false leaves the MCP call unharmed, cancel at period end and
-//    resume, the Stripe portal opens, and canceling in Stripe hands Brand 1 back to its saved prepaid balance.
+// 6. Monthly plan ($20/month per 1M MCP calls): pick units with the stepper, subscribe Brand 1 at quantity 1 with card
+//    4242, MCP calls skip the prepaid balance and count toward the period limit and the weekly monitor, 100k and >1M
+//    Slack alerts land once each on a local mock of Slack's chat.postMessage (bot token, channel), a Slack ok:false
+//    leaves the MCP call unharmed. The call that reaches 1M is admitted from the plan; the next spills into the prepaid
+//    balance (no block, no email, /billing shows the spillover notice). With the prepaid balance spent too, the call is
+//    refused with monthly_limit_reached, the owner is emailed once, and /billing shows the banner offering a unit or a
+//    pack. Buying a $5 pack unblocks MCP at once. Raising the quantity to 2 charges Stripe's proration with the saved
+//    card, the plan takes calls first again and the prepaid balance stays put; reaching 2M and spending the prepaid
+//    balance blocks and emails again; a decrease below usage is refused. A Stripe billing-cycle reset starts a fresh
+//    period count. Then cancel at period end and resume, the Stripe portal opens, and canceling in Stripe hands
+//    Brand 1 back to its prepaid balance.
 // 7. Second brand created by the same user starts at 0 calls on /billing and /mcp and is blocked on MCP.
 // 8. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP on Brand 2 succeeds unmetered.
 // Usage: npm run verify:billing
@@ -309,7 +316,7 @@ async function journey(page: Page) {
   expectEqual('MCP call succeeds again after top-up', afterTopup.isError, false)
   expectEqual('Brand 1 balance decrements to 4999', Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brand1Id)}`)[0].calls), 4999)
 
-  await unlimitedJourney(page, token, brand1Id)
+  await planJourney(page, token, brand1Id)
 
   console.log('\n7. Second brand created by the same user starts at 0 calls')
   const brand2Id = `b2-${run}`
@@ -325,7 +332,7 @@ async function journey(page: Page) {
 
   await page.goto(`${BASE}/mcp`)
   await page.getByTestId('mcp-brand-balances').waitFor()
-  expectEqual('/mcp shows Brand 1 at 4,998 left', await page.getByTestId(`mcp-brand-balance-${brand1Id}`).innerText(), '4,998 left')
+  expectEqual('/mcp shows Brand 1 at 4,996 left', await page.getByTestId(`mcp-brand-balance-${brand1Id}`).innerText(), '4,996 left')
   expectEqual('/mcp shows Brand 2 at 0 left', await page.getByTestId(`mcp-brand-balance-${brand2Id}`).innerText(), '0 left')
   await shot(page, 'mcp-two-brands')
 
@@ -335,35 +342,59 @@ async function journey(page: Page) {
 const balanceOf = (brandId: string) => Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brandId)}`)[0].calls)
 const weekCount = (brandId: string) => Number(d1Rows(`select coalesce(sum(call_count), 0) as n from agent_call_weekly_usage where brand_id = ${sql(brandId)}`)[0].n)
 const subStatus = (brandId: string) => d1Rows(`select status from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]?.status
+const planRow = (brandId: string) => d1Rows(`select quantity, current_period_start from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
+const periodUsed = (brandId: string, periodStartMs?: number) =>
+  Number(
+    d1Rows(
+      `select call_count as n from agent_call_period_usage where brand_id = ${sql(brandId)} ${periodStartMs === undefined ? '' : `and period_start_ms = ${periodStartMs}`} order by period_start_ms desc limit 1`,
+    )[0]?.n ?? 0,
+  )
+const limitAlerts = (brandId: string) =>
+  d1Rows(`select limit_calls, sent_at is not null as sent from agent_call_limit_alert where brand_id = ${sql(brandId)} order by limit_calls`)
+    .map((r) => `${r.limit_calls}:${r.sent}`)
+    .join(',')
 
-async function unlimitedJourney(page: Page, token: string, brand1Id: string) {
-  console.log('\n6. Unlimited: $20/month per brand with card 4242')
+async function planJourney(page: Page, token: string, brand1Id: string) {
+  console.log('\n6. Monthly plan: $20/month per 1M calls with card 4242')
   const week = weekCount(brand1Id)
   expectEqual('weekly monitor counted the 2 admitted pay-as-you-go calls (not out_of_calls or list_brands)', week, 2)
   await page.goto(`${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`)
   await hydrated(page, 'button')
   await page.getByRole('heading', { name: 'Pay-as-you-go' }).waitFor()
   await page.getByText('$1 per 1,000 external agent calls · $5 minimum').waitFor()
-  await page.getByText('$20/month per brand').waitFor()
-  await shot(page, 'plans')
+  await page.getByText('$20/mo per 1M MCP calls').waitFor()
+  await page.getByText('$20 × 1/mo · 1 million calls/mo').waitFor()
+  await page.getByRole('button', { name: 'Subscribe · $20/mo' }).waitFor()
 
-  await page.getByRole('button', { name: 'Go Unlimited · $20/month' }).click()
+  await page.getByRole('button', { name: 'More units' }).click()
+  await page.getByRole('button', { name: 'More units' }).click()
+  await page.getByText('$20 × 3/mo · 3 million calls/mo').waitFor()
+  await page.getByRole('button', { name: 'Subscribe · $60/mo' }).waitFor()
+  await page.getByLabel('Units of 1M calls').fill('25')
+  await page.getByText('$20 × 25/mo · 25 million calls/mo').waitFor()
+  await shot(page, 'plan-picker')
+  await page.getByLabel('Units of 1M calls').fill('2')
+  await page.getByRole('button', { name: 'Fewer units' }).click()
+  await page.getByRole('button', { name: 'Subscribe · $20/mo' }).click()
   await payWithCard(page)
-  await page.getByText(/Unlimited is on for|Turning on Unlimited/).first().waitFor()
-  await shot(page, 'unlimited-returned')
-  await page.getByText(/Unlimited is on for/).waitFor({ timeout: 30_000 })
-  expectEqual('Unlimited card shows Active', await page.getByTestId('unlimited-status').innerText(), 'Active')
-  expectEqual('subscription row is active', subStatus(brand1Id), 'active')
-  expectEqual('prepaid balance kept while Unlimited', await balanceText(page), '4,999')
-  await page.getByText('calls saved').waitFor()
-  await shot(page, 'unlimited-active')
+  await page.getByText(/The monthly plan is on for|Turning on the monthly plan/).first().waitFor()
+  await shot(page, 'plan-returned')
+  await page.getByText(/The monthly plan is on for/).waitFor({ timeout: 30_000 })
+  expectEqual('plan card shows Active', await page.getByTestId('call-plan-status').innerText(), 'Active')
+  expectEqual('subscription row is active at quantity 1', `${subStatus(brand1Id)}:${planRow(brand1Id).quantity}`, 'active:1')
+  expectEqual('subscription row holds the Stripe period start', typeof planRow(brand1Id).current_period_start, 'number')
+  expectEqual('usage starts at 0 of 1M', await page.getByTestId('call-plan-usage').innerText(), '0 / 1,000,000 calls')
+  expectEqual('prepaid balance kept while subscribed', await balanceText(page), '4,999')
+  await page.getByText('backup calls').waitFor()
+  await shot(page, 'plan-active')
 
   for (let i = 0; i < 3; i++) {
-    expectEqual(`Unlimited MCP call ${i + 1} succeeds`, (await mcpCall(token, 50 + i, 'list_styles', { brandId: brand1Id })).isError, false)
+    expectEqual(`subscribed MCP call ${i + 1} succeeds`, (await mcpCall(token, 50 + i, 'list_styles', { brandId: brand1Id })).isError, false)
   }
-  expectEqual('Unlimited calls leave the prepaid balance at 4,999', balanceOf(brand1Id), 4999)
+  expectEqual('subscribed calls leave the prepaid balance at 4,999', balanceOf(brand1Id), 4999)
   await until('weekly count', async () => weekCount(brand1Id) === week + 3 || null, 10_000)
-  ok('weekly monitor counted 3 Unlimited calls')
+  expectEqual('period usage counted the 3 calls', periodUsed(brand1Id), 3)
+  ok('weekly monitor counted 3 subscribed calls')
 
   console.log('\n6b. Weekly Slack alerts: 100k milestone, then exceeded 1M, once each')
   d1Rows(`update agent_call_weekly_usage set call_count = 99999 where brand_id = ${sql(brand1Id)}`)
@@ -379,7 +410,7 @@ async function unlimitedJourney(page: Page, token: string, brand1Id: string) {
     slackPosts.filter((p) => p.path === '/api/chat.postMessage' && p.authorization === `Bearer ${SLACK_TOKEN}` && p.contentType === 'application/json; charset=utf-8' && p.channel === SLACK_CHANNEL).length,
     2,
   )
-  const named = ['Reached 100,000 external agent calls this week', `(${brand1Id})`, 'Plan: unlimited', 'Week (UTC): Mon ']
+  const named = ['Reached 100,000 external agent calls this week', `(${brand1Id})`, 'Plan: subscription (1 × 1M/mo)', 'Week (UTC): Mon ']
   expectEqual('100k alert names the milestone, brand, plan and week', named.filter((part) => !slackPosts[0].text.includes(part)).join(', '), '')
   expectEqual('escalation is marked exceeded 1M', slackPosts[1].text.includes('Exceeded 1,000,000') && slackPosts[1].text.includes('Alert: exceeded_1m'), true)
   expectEqual('blocks carry the same text', JSON.stringify(slackPosts[1].blocks), JSON.stringify([{ type: 'section', text: { type: 'mrkdwn', text: slackPosts[1].text } }]))
@@ -401,36 +432,161 @@ async function unlimitedJourney(page: Page, token: string, brand1Id: string) {
   expectEqual('ok:false leaves the 1.1M claim unsent', d1Rows(`select sent_at from agent_call_weekly_alert where threshold = 1100000`)[0].sent_at, null)
   slackAnswer = { ok: true }
 
-  console.log('\n6c. Cancel at period end, resume, and the Stripe portal')
+  console.log('\n6c. The 1M limit: the last plan call is admitted, then calls spill into the prepaid balance without a block or an email')
+  const periodStart = Number(planRow(brand1Id).current_period_start)
+  const mail = new RegExp(`To: ${user.email.replace(/[.+]/g, '\\$&')}\\s+Subject: ${user.name} Studio reached its monthly MCP call limit`)
+  const mailsSent = () => serverLog.match(new RegExp(mail.source, 'g'))?.length ?? 0
+  d1Rows(`update agent_call_period_usage set call_count = 999999 where brand_id = ${sql(brand1Id)} and period_start_ms = ${periodStart}`)
+  const weekBefore = weekCount(brand1Id)
+  expectEqual('the call that reaches 1M is admitted from the plan', (await mcpCall(token, 100, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('it leaves the prepaid balance at 4,999', balanceOf(brand1Id), 4999)
+  await until('weekly monitor counts the plan call', async () => weekCount(brand1Id) === weekBefore + 1 || null, 10_000)
+  const spilled = await mcpCall(token, 101, 'list_styles', { brandId: brand1Id })
+  expectEqual('the next call is admitted through the prepaid balance', spilled.isError, false)
+  expectEqual('it spends one prepaid call: 4,998', balanceOf(brand1Id), 4998)
+  expectEqual('the plan count stays at 1M', periodUsed(brand1Id), 1_000_000)
+  await until('weekly monitor counts the spillover call', async () => weekCount(brand1Id) === weekBefore + 2 || null, 10_000)
+  await new Promise((r) => setTimeout(r, 1000))
+  expectEqual('reaching the limit and spilling over send no email or alert row', `${limitAlerts(brand1Id) || 'none'}:${mailsSent()}`, 'none:0')
   await page.reload()
   await hydrated(page, 'button')
+  await page.getByTestId('call-plan-spillover').waitFor()
+  expectEqual(
+    'notice says calls now use the pay-as-you-go balance',
+    (await page.getByTestId('call-plan-spillover').innerText()).replace(/\s+/g, ' '),
+    'Monthly calls used up. MCP calls now use your 4,998 pay-as-you-go calls. Add a unit below or buy more calls above.',
+  )
+  expectEqual('no blocked banner while prepaid calls remain', await page.getByTestId('call-plan-blocked').count(), 0)
+  expectEqual('usage shows the full limit', await page.getByTestId('call-plan-usage').innerText(), '1,000,000 / 1,000,000 calls')
+  expectEqual('the balance is labeled as backup calls', `${await balanceText(page)} ${await page.getByText('backup calls').count()}`, '4,998 1')
+  await shot(page, 'plan-spillover')
+
+  console.log('\n6c2. Prepaid balance spent too: blocked, emailed once, banner offers both ways out')
+  d1Rows(`insert into agent_call_ledger (id, brand_id, kind, calls, idempotency_key) values ('drain-plan-${run}', ${sql(brand1Id)}, 'adjustment', -4998, 'adj:drain-plan-${run}')`)
+  expectEqual('prepaid balance is 0', balanceOf(brand1Id), 0)
+  const limited = await mcpCall(token, 102, 'list_styles', { brandId: brand1Id })
+  expectEqual('the next call is refused', limited.isError, true)
+  expectEqual('with monthly_limit_reached', limited.structuredContent.error, 'monthly_limit_reached')
+  expectEqual('naming used and limit', `${limited.structuredContent.used}/${limited.structuredContent.limit}`, '1000000/1000000')
+  expectEqual('and pointing to /billing', limited.structuredContent.billingUrl, `${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`)
+  expectEqual(
+    'the message offers a monthly unit or a pay-as-you-go pack',
+    ['no pay-as-you-go calls left', '+$20/mo per 1M calls', 'pay-as-you-go pack (from $5)'].filter((part) => !String(limited.structuredContent.message).includes(part)).join(', '),
+    '',
+  )
+  expectEqual('prepaid balance stays at 0', balanceOf(brand1Id), 0)
+  expectEqual('brand-less list_brands still works when blocked', (await mcpCall(token, 103, 'list_brands', {})).isError, false)
+  await until('limit alert claimed and sent', async () => limitAlerts(brand1Id) === '1000000:1' || null, 15_000)
+  expectEqual('another blocked call', (await mcpCall(token, 104, 'list_styles', { brandId: brand1Id })).structuredContent.error, 'monthly_limit_reached')
+  await new Promise((r) => setTimeout(r, 1000))
+  expectEqual('blocked calls do not alert again', limitAlerts(brand1Id), '1000000:1')
+  expectEqual('the owner was emailed once about the block', mailsSent(), 1)
+  await page.reload()
+  await hydrated(page, 'button')
+  await page.getByTestId('call-plan-blocked').waitFor()
+  expectEqual(
+    'banner offers a unit or a pack',
+    (await page.getByTestId('call-plan-blocked').innerText()).replace(/\s+/g, ' '),
+    `${user.name} Studio used all 1,000,000 monthly MCP calls and has no pay-as-you-go calls left. Add a unit (+$20/mo per 1M) or buy a pack (from $5).`,
+  )
+  expectEqual('no spillover notice while blocked', await page.getByTestId('call-plan-spillover').count(), 0)
+  await shot(page, 'plan-blocked')
+
+  console.log('\n6c3. Buying a pay-as-you-go pack unblocks MCP at once')
+  await page.getByRole('button', { name: 'Buy 5,000 external agent calls · $5' }).click()
+  await payWithCard(page)
+  await page.getByText('5,000 external agent calls added.').waitFor({ timeout: 30_000 })
+  expectEqual('pack credited to the prepaid balance', await balanceText(page), '5,000')
+  await page.getByTestId('call-plan-spillover').waitFor()
+  expectEqual('the blocked banner is gone', await page.getByTestId('call-plan-blocked').count(), 0)
+  expectEqual('the very next MCP call is admitted from the pack', (await mcpCall(token, 105, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('the pack pays for it: 4,999', balanceOf(brand1Id), 4999)
+  expectEqual('the next MCP call is admitted too', (await mcpCall(token, 106, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('and the pack pays for it: 4,998', balanceOf(brand1Id), 4998)
+  expectEqual('the plan count stays at 1M', periodUsed(brand1Id), 1_000_000)
+  await new Promise((r) => setTimeout(r, 1000))
+  expectEqual('no second email for the same limit', `${limitAlerts(brand1Id)}:${mailsSent()}`, '1000000:1:1')
+
+  console.log('\n6d. Adding a unit: Stripe charges the proration, the plan takes calls first, prepaid calls stay put')
+  const subId = String(d1Rows(`select stripe_subscription_id as id from agent_call_subscription where brand_id = ${sql(brand1Id)}`)[0].id)
+  await page.getByRole('button', { name: 'More units' }).click()
+  await page.getByRole('button', { name: 'Update · $40/mo' }).click()
+  await page.getByText('1,000,000 / 2,000,000 calls').waitFor({ timeout: 30_000 })
+  await page.getByTestId('call-plan-spillover').waitFor({ state: 'detached' })
+  expectEqual('quantity is 2 in D1', planRow(brand1Id).quantity, 2)
+  const invoices = (await (await fetch(`https://api.stripe.com/v1/invoices?subscription=${subId}&limit=1`, { headers: { authorization: `Bearer ${stripeKey}` } })).json()) as {
+    data: { status: string; amount_paid: number; billing_reason: string }[]
+  }
+  expectEqual('Stripe invoiced the proration and the saved card paid it', `${invoices.data[0].billing_reason}:${invoices.data[0].status}:${invoices.data[0].amount_paid > 0}`, 'subscription_update:paid:true')
+  expectEqual('the very next MCP call is admitted', (await mcpCall(token, 107, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('it counts against the expanded plan past 1M', periodUsed(brand1Id), 1_000_001)
+  expectEqual('prepaid calls are untouched: 4,998', balanceOf(brand1Id), 4998)
+  await page.reload()
+  await hydrated(page, 'button')
+  expectEqual('/billing shows the plan with room again and the same backup calls', `${await page.getByTestId('call-plan-usage').innerText()}, ${await balanceText(page)}`, '1,000,001 / 2,000,000 calls, 4,998')
+  await shot(page, 'plan-upgraded')
+
+  d1Rows(`update agent_call_period_usage set call_count = 1999999 where brand_id = ${sql(brand1Id)} and period_start_ms = ${periodStart}`)
+  expectEqual('the call that reaches 2M is admitted from the plan', (await mcpCall(token, 108, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('the next call spills into the prepaid balance', (await mcpCall(token, 109, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('it spends one prepaid call: 4,997', balanceOf(brand1Id), 4997)
+  d1Rows(`insert into agent_call_ledger (id, brand_id, kind, calls, idempotency_key) values ('drain-2m-${run}', ${sql(brand1Id)}, 'adjustment', -4997, 'adj:drain-2m-${run}')`)
+  expectEqual('with both spent, the call is refused again', (await mcpCall(token, 110, 'list_styles', { brandId: brand1Id })).structuredContent.error, 'monthly_limit_reached')
+  await until('2M alert claimed and sent', async () => limitAlerts(brand1Id) === '1000000:1,2000000:1' || null, 15_000)
+  d1Rows(`insert into agent_call_ledger (id, brand_id, kind, calls, idempotency_key) values ('restore-${run}', ${sql(brand1Id)}, 'adjustment', 4997, 'adj:restore-${run}')`)
+
+  await page.reload()
+  await hydrated(page, 'button')
+  await page.getByRole('button', { name: 'Fewer units' }).click()
+  await page.getByRole('button', { name: 'Update · $20/mo' }).click()
+  await page.getByText("You've used 2,000,000 calls this month, so the minimum is 2 units.").waitFor()
+  expectEqual('a decrease below usage changes nothing', planRow(brand1Id).quantity, 2)
+  await shot(page, 'plan-below-usage')
+
+  console.log('\n6e. Renewal: a new Stripe billing period starts a fresh count')
+  const renew = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${stripeKey}`, 'content-type': 'application/x-www-form-urlencoded' },
+    // This account's API version takes billing_cycle_anchor as an object.
+    body: new URLSearchParams({ 'billing_cycle_anchor[type]': 'now', proration_behavior: 'none' }),
+  })
+  expectEqual('Stripe sandbox resets the billing cycle', renew.ok, true)
+  await until('webhook moves the period start', async () => Number(planRow(brand1Id).current_period_start) > periodStart || null, 30_000)
+  const newStart = Number(planRow(brand1Id).current_period_start)
+  expectEqual('the first call of the new period is admitted', (await mcpCall(token, 106, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('the new period counts from 1', periodUsed(brand1Id, newStart), 1)
+  expectEqual('the old period keeps its 2M history', periodUsed(brand1Id, periodStart), 2_000_000)
+  await page.reload()
+  await hydrated(page, 'button')
+  expectEqual('/billing shows the new period', await page.getByTestId('call-plan-usage').innerText(), '1 / 2,000,000 calls')
+
+  console.log('\n6f. Cancel at period end, resume, and the Stripe portal')
   await page.getByRole('button', { name: 'Cancel plan' }).click()
-  await page.getByTestId('unlimited-status').getByText(/^Cancels /).waitFor()
+  await page.getByTestId('call-plan-status').getByText(/^Cancels /).waitFor()
   await page.getByText('Prepaid calls take over after that').waitFor()
-  await shot(page, 'unlimited-canceling')
-  expectEqual('still Unlimited while canceling: call succeeds', (await mcpCall(token, 80, 'list_styles', { brandId: brand1Id })).isError, false)
-  expectEqual('balance untouched while canceling', balanceOf(brand1Id), 4999)
-  await page.getByRole('button', { name: 'Keep Unlimited' }).click()
-  await page.getByTestId('unlimited-status').getByText('Active').waitFor()
+  await shot(page, 'plan-canceling')
+  expectEqual('still subscribed while canceling: call succeeds', (await mcpCall(token, 80, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('balance untouched while canceling', balanceOf(brand1Id), 4997)
+  await page.getByRole('button', { name: 'Keep plan' }).click()
+  await page.getByTestId('call-plan-status').getByText('Active').waitFor()
   await page.getByRole('button', { name: 'Manage subscription' }).click()
   await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
-  await page.getByText(/Unlimited external agent calls/).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/MCP calls · 1M per month/).first().waitFor({ timeout: 30_000 })
   await shot(page, 'stripe-portal')
   await page.goto(`${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`)
   await hydrated(page, 'button')
 
-  console.log('\n6d. Plan ends in Stripe: prepaid balance is spent again')
-  const subId = String(d1Rows(`select stripe_subscription_id as id from agent_call_subscription where brand_id = ${sql(brand1Id)}`)[0].id)
+  console.log('\n6g. Plan ends in Stripe: prepaid balance is spent again')
   const del = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, { method: 'DELETE', headers: { authorization: `Bearer ${stripeKey}` } })
   expectEqual('Stripe sandbox cancels the subscription', del.ok, true)
   await until('subscription.deleted webhook', async () => subStatus(brand1Id) === 'canceled' || null, 30_000)
-  expectEqual('MCP call after the plan ends succeeds', (await mcpCall(token, 90, 'create_carousel', { brandId: brand1Id, title: 'After Unlimited' })).isError, false)
-  expectEqual('prepaid balance spent again: 4,998', balanceOf(brand1Id), 4998)
+  expectEqual('MCP call after the plan ends succeeds', (await mcpCall(token, 90, 'create_carousel', { brandId: brand1Id, title: 'After Plan' })).isError, false)
+  expectEqual('prepaid balance spent again: 4,996', balanceOf(brand1Id), 4996)
   await page.reload()
   await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Go Unlimited · $20/month' }).waitFor()
-  expectEqual('/billing shows 4,998 calls left', await balanceText(page), '4,998')
-  await shot(page, 'unlimited-ended')
+  await page.getByRole('button', { name: 'Subscribe · $20/mo' }).waitFor()
+  expectEqual('/billing shows 4,996 calls left', await balanceText(page), '4,996')
+  await shot(page, 'plan-ended')
 }
 
 let errorsFrom = 0

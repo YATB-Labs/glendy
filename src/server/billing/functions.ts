@@ -8,6 +8,17 @@ import {
   startAgentCallPurchase,
   startAgentCallPurchaseInput,
 } from './agent-calls-checkout'
+import {
+  callPlanBrandInput,
+  getCallPlan,
+  openCallPlanPortal,
+  setCallPlanCancelAtPeriodEnd,
+  setCallPlanCancelInput,
+  setCallPlanQuantity,
+  setCallPlanQuantityInput,
+  startCallPlanCheckout,
+  startCallPlanCheckoutInput,
+} from './call-plan'
 import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from './flags'
 import {
   createByomPortalSession,
@@ -17,14 +28,6 @@ import {
   startByomCheckout,
   startByomCheckoutInput,
 } from './subscription'
-import {
-  getUnlimitedPlan,
-  openUnlimitedPortal,
-  setUnlimitedCancelAtPeriodEnd,
-  setUnlimitedCancelInput,
-  startUnlimitedCheckout,
-  unlimitedBrandInput,
-} from './unlimited'
 import { getWalletOverview, getWalletTopup, getWalletTopupInput, startWalletTopup, startWalletTopupInput } from './wallet'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
@@ -44,8 +47,8 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
     const walletOk = wallet && wallet.ok ? wallet : null
     const byomOk = byom && byom.ok ? { subscription: byom.subscription } : null
     if (!callsOk && !walletOk && !byomOk) return { ok: false as const, error: 'billing_off' as const }
-    const unlimited = callsOk ? await getUnlimitedPlan(who, { brandId: callsOk.selectedBrandId }) : null
-    return { ok: true as const, calls: callsOk, unlimited: unlimited?.ok ? unlimited.plan : null, wallet: walletOk, byom: byomOk }
+    const plan = callsOk ? await getCallPlan(who, { brandId: callsOk.selectedBrandId }) : null
+    return { ok: true as const, calls: callsOk, plan: plan?.ok ? plan.plan : null, wallet: walletOk, byom: byomOk }
   })
 
 export const fetchAgentCallPurchase = createServerFn({ method: 'GET' })
@@ -74,14 +77,18 @@ export const toggleByomCancel = createServerFn({ method: 'POST' })
 
 export const openByomPortal = createServerFn({ method: 'POST' }).handler(async () => createByomPortalSession(await actor()))
 
-export const subscribeUnlimited = createServerFn({ method: 'POST' })
-  .validator(unlimitedBrandInput)
-  .handler(async ({ data }) => startUnlimitedCheckout(await actor(), data))
+export const subscribeCallPlan = createServerFn({ method: 'POST' })
+  .validator(startCallPlanCheckoutInput)
+  .handler(async ({ data }) => startCallPlanCheckout(await actor(), data))
 
-export const toggleUnlimitedCancel = createServerFn({ method: 'POST' })
-  .validator(setUnlimitedCancelInput)
-  .handler(async ({ data }) => setUnlimitedCancelAtPeriodEnd(await actor(), data))
+export const changeCallPlanQuantity = createServerFn({ method: 'POST' })
+  .validator(setCallPlanQuantityInput)
+  .handler(async ({ data }) => setCallPlanQuantity(await actor(), data))
 
-export const manageUnlimited = createServerFn({ method: 'POST' })
-  .validator(unlimitedBrandInput)
-  .handler(async ({ data }) => openUnlimitedPortal(await actor(), data))
+export const toggleCallPlanCancel = createServerFn({ method: 'POST' })
+  .validator(setCallPlanCancelInput)
+  .handler(async ({ data }) => setCallPlanCancelAtPeriodEnd(await actor(), data))
+
+export const manageCallPlan = createServerFn({ method: 'POST' })
+  .validator(callPlanBrandInput)
+  .handler(async ({ data }) => openCallPlanPortal(await actor(), data))
