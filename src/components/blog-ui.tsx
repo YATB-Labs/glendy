@@ -34,7 +34,7 @@ export function BlogCta() {
       <div className="flex items-center gap-4">
         <GlendyMark size={56} mood="happy" />
         <p className="font-display text-2xl font-extrabold tracking-tight text-balance text-zinc-950">
-          Turn your next video into a carousel
+          Post more. Grow faster. Work less.
         </p>
       </div>
       <a href="/#waitlist" className={buttonClass('primary')}>
