@@ -1,0 +1,252 @@
+// Release notes from src/lib/changelog.ts: the pieces /changelog and the app's What's new drawer share, and the drawer.
+import { Link } from '@tanstack/react-router'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { formatReleaseDate, releases, videoEmbed, type Block, type Release, type Span } from '#/lib/changelog'
+import { siteConfig } from '#/lib/site'
+import { GlendyMark } from './glendy-mark'
+
+const PILL_SHAPE =
+  'inline-flex cursor-pointer items-center justify-center rounded-full border px-3.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500'
+const PILL_TOGGLE = `${PILL_SHAPE} border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 aria-pressed:border-transparent aria-pressed:bg-zinc-950 aria-pressed:text-white aria-pressed:hover:bg-zinc-800`
+/** A small pill: white with a hairline, black when pressed. */
+export const PILL = `${PILL_TOGGLE} h-8 text-[13px]`
+/** A small black pill, for the main link of a row. */
+export const PILL_PRIMARY = `${PILL_SHAPE} h-8 border-transparent bg-zinc-950 text-[13px] text-white hover:bg-zinc-800`
+
+function Spans({ spans }: { spans: Span[] }) {
+  return spans.map((span, i) =>
+    span.style === 'code' ? (
+      <code key={i} className="rounded-md bg-zinc-100 px-1 py-0.5 font-mono text-[0.88em] text-zinc-800">
+        {span.text}
+      </code>
+    ) : span.style === 'bold' ? (
+      <strong key={i} className="font-semibold text-zinc-900">
+        {span.text}
+      </strong>
+    ) : (
+      span.text
+    ),
+  )
+}
+
+export function ReleaseBody({ body, className }: { body: Block[]; className: string }) {
+  return (
+    <div className={`space-y-3 text-zinc-700 ${className}`}>
+      {body.map((block, i) =>
+        block.kind === 'list' ? (
+          <ul key={i} className="list-disc space-y-1 pl-5 marker:text-zinc-300">
+            {block.items.map((item, j) => (
+              <li key={j}>
+                <Spans spans={item} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i}>
+            <Spans spans={block.spans} />
+          </p>
+        ),
+      )}
+    </div>
+  )
+}
+
+type Format = 'long' | 'short'
+const FORMATS: { format: Format; field: 'longVideoUrl' | 'shortVideoUrl'; label: string }[] = [
+  { format: 'long', field: 'longVideoUrl', label: 'Long-form · YouTube' },
+  { format: 'short', field: 'shortVideoUrl', label: 'Short-form · 9:16' },
+]
+const videosOf = (release: Release) =>
+  FORMATS.flatMap(({ format, field, label }) => {
+    const url = release[field]
+    return url ? [{ format, label, url }] : []
+  })
+
+export function VideoPlayer({ url, format, title }: { url: string; format: Format; title: string }) {
+  const embed = videoEmbed(url)
+  return (
+    <div className={`overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 ${format === 'long' ? 'aspect-video w-full max-w-[560px]' : 'aspect-[9/16] w-[150px]'}`}>
+      {embed.kind === 'iframe' ? (
+        <iframe
+          src={embed.src}
+          title={title}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+          className="size-full"
+        />
+      ) : (
+        <video src={embed.src} title={title} controls playsInline preload="metadata" className="size-full bg-black object-contain" />
+      )}
+    </div>
+  )
+}
+
+/** A release's videos: a long or short tab when it has both, one player when it has one, nothing when it has none. */
+export function ReleaseVideos({ release }: { release: Release }) {
+  const videos = videosOf(release)
+  const [picked, setPicked] = useState<Format>(videos[0]?.format ?? 'long')
+  const shown = videos.find((v) => v.format === picked)
+  if (!shown) return null
+  return (
+    <div className="space-y-3">
+      {videos.length > 1 && (
+        <div role="group" aria-label="Video format" className="flex gap-2">
+          {videos.map((v) => (
+            <button key={v.format} type="button" aria-pressed={v.format === picked} onClick={() => setPicked(v.format)} className={`${PILL_TOGGLE} h-7 text-xs`}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <VideoPlayer url={shown.url} format={shown.format} title={`${release.title} (${shown.label})`} />
+    </div>
+  )
+}
+
+// The drawer's releases, newest first. The pill's dot shows until the newest of them has been seen in this browser.
+const IN_APP = releases.filter((r) => r.inApp).slice(0, 4)
+const SEEN_KEY = 'glendy:whats-new-seen'
+const latest = IN_APP[0]?.slug
+
+const subscribeStorage = (onChange: () => void) => {
+  addEventListener('storage', onChange)
+  return () => removeEventListener('storage', onChange)
+}
+// Blocked storage counts as seen, so the dot never sticks.
+function readSeen() {
+  try {
+    return localStorage.getItem(SEEN_KEY)
+  } catch {
+    return latest
+  }
+}
+function markSeen() {
+  try {
+    if (latest) localStorage.setItem(SEEN_KEY, latest)
+  } catch {
+    // Storage is blocked; the dot clears for this page only.
+  }
+}
+
+/** The sidebar's What's new pill and the drawer it opens over the workspace. */
+export function WhatsNew() {
+  const pill = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [cleared, setCleared] = useState(false)
+  // The server renders no dot; the browser reads what it has seen once hydrated.
+  const seen = useSyncExternalStore(subscribeStorage, readSeen, () => latest)
+  const unread = !cleared && seen !== latest
+
+  return (
+    <>
+      <button
+        ref={pill}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          markSeen()
+          setCleared(true)
+          setOpen((o) => !o)
+        }}
+        className="group flex h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
+      >
+        <GlendyMark size={20} animated={false} />
+        What's new
+        {unread && <span role="img" aria-label="Unread" className="ml-auto size-2 flex-none rounded-full bg-brand-500" />}
+      </button>
+      {open && <WhatsNewDrawer pill={pill} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function WhatsNewDrawer({ pill, onClose }: { pill: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const [expanded, setExpanded] = useState<string | undefined>(latest)
+  function dismiss(refocus: boolean) {
+    onClose()
+    if (refocus) pill.current?.focus()
+  }
+  const close = useEffectEvent(dismiss)
+
+  // No backdrop: the workspace stays usable. Escape or a press outside the drawer and its pill closes it.
+  useEffect(() => {
+    closeButton.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close(true)
+    }
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (!panel.current?.contains(target) && !pill.current?.contains(target)) close(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [pill])
+
+  return createPortal(
+    <div
+      ref={panel}
+      role="dialog"
+      aria-label="What's new"
+      className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-zinc-200 bg-white shadow-[-16px_0_40px_-24px_rgb(9_9_11/0.35)] sm:w-[380px] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:starting:translate-x-full"
+    >
+      <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-2">
+        <div>
+          <h2 className="font-display text-xl font-[650] tracking-tight text-zinc-950">What's new</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">Latest releases in {siteConfig.name}</p>
+        </div>
+        <button
+          ref={closeButton}
+          type="button"
+          aria-label="Close"
+          onClick={() => dismiss(true)}
+          className="grid size-8 flex-none cursor-pointer place-items-center rounded-full border border-zinc-200 text-lg leading-none text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
+        >
+          ×
+        </button>
+      </div>
+      <ol className="min-h-0 flex-1 overflow-y-auto px-5">
+        {IN_APP.map((release) => {
+          const isOpen = expanded === release.slug
+          const video = videosOf(release)[0]
+          return (
+            <li key={release.slug} className="border-b border-zinc-200 last:border-b-0">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setExpanded(isOpen ? undefined : release.slug)}
+                className="w-full cursor-pointer py-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500"
+              >
+                <span className="block text-xs text-zinc-500">
+                  {formatReleaseDate(release.date)} · {release.version}
+                </span>
+                <span className="mt-0.5 block text-base font-semibold text-zinc-950">{release.title}</span>
+              </button>
+              {isOpen && (
+                <div className="space-y-3 pb-4">
+                  <p className="text-sm leading-[1.55] text-zinc-600">{release.summary}</p>
+                  {video && <VideoPlayer url={video.url} format={video.format} title={release.title} />}
+                  <ReleaseBody body={release.body} className="text-[13.5px] leading-[1.6]" />
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      <div className="border-t border-zinc-200 p-4">
+        <Link to="/changelog" className="flex h-10 w-full items-center justify-center rounded-full bg-zinc-950 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+          See full changelog
+        </Link>
+      </div>
+    </div>,
+    document.body,
+  )
+}
