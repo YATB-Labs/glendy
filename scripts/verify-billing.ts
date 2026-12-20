@@ -6,7 +6,8 @@
 // 4. Cancel one test Checkout, then pay $5 (5,000 external agent calls) with card 4242 through `stripe listen` gate.
 // 5. Balance jumps to 5,000, receipt & saved card appear, and MCP calls against Brand 1 work again (4,999 left).
 // 6. Unlimited ($20/month): subscribe Brand 1 with card 4242, MCP calls skip the prepaid balance and count toward the
-//    weekly monitor, 100k and >1M Slack alerts land once each on a local capture server, cancel at period end and
+//    weekly monitor, 100k and >1M Slack alerts land once each on a local mock of Slack's chat.postMessage (bot token,
+//    channel), a Slack ok:false leaves the MCP call unharmed, cancel at period end and
 //    resume, the Stripe portal opens, and canceling in Stripe hands Brand 1 back to its saved prepaid balance.
 // 7. Second brand created by the same user starts at 0 calls on /billing and /mcp and is blocked on MCP.
 // 8. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP on Brand 2 succeeds unmetered.
@@ -35,22 +36,28 @@ const rawAuthUrl = parsedDevVars.BETTER_AUTH_URL?.trim() || 'http://localhost:31
 const needsLocalOverride = !rawAuthUrl.startsWith('http://localhost:') && !rawAuthUrl.startsWith('http://127.0.0.1:')
 const BASE = needsLocalOverride ? `http://localhost:${process.env.VERIFY_PORT ?? '3145'}` : new URL(rawAuthUrl).origin
 const PORT = new URL(BASE).port || '80'
-// Internal Slack alerts go to a local capture server instead of Slack.
-const slackPosts: string[] = []
+// The internal Slack bot posts to a local mock of Slack's Web API, never to Slack.
+const SLACK_TOKEN = `xoxb-verify-${randomBytes(8).toString('hex')}`
+const SLACK_CHANNEL = 'C0CU8GFTRV4'
+type SlackPost = { path: string; authorization: string; contentType: string; channel: string; text: string; blocks: unknown[] }
+const slackPosts: SlackPost[] = []
+let slackAnswer: Record<string, unknown> = { ok: true }
 const slack = createServer((req, res) => {
   let body = ''
   req.on('data', (d: Buffer) => (body += d.toString()))
   req.on('end', () => {
-    slackPosts.push(JSON.parse(body).text)
-    res.end('ok')
+    const sent = JSON.parse(body) as { channel: string; text: string; blocks: unknown[] }
+    slackPosts.push({ path: req.url ?? '', authorization: req.headers.authorization ?? '', contentType: req.headers['content-type'] ?? '', ...sent })
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify(slackAnswer.ok ? { ok: true, channel: sent.channel, ts: `${Date.now() / 1000}` } : slackAnswer))
   })
 })
 await new Promise<void>((r) => slack.listen(0, r))
-const SLACK_URL = `http://localhost:${(slack.address() as AddressInfo).port}/services/verify`
-const withoutSlack = origDevVars.replace(/^SLACK_ALERTS_WEBHOOK_URL=.*\n?/m, '')
+const SLACK_API = `http://localhost:${(slack.address() as AddressInfo).port}/api`
+const withoutSlack = origDevVars.replace(/^(SLACK_BOT_TOKEN|SLACK_ALERTS_CHANNEL_ID|SLACK_API_BASE_URL)=.*\n?/gm, '')
 writeFileSync(
   '.dev.vars',
-  `${needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack}\nSLACK_ALERTS_WEBHOOK_URL=${SLACK_URL}\n`,
+  `${needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack}\nSLACK_BOT_TOKEN=${SLACK_TOKEN}\nSLACK_ALERTS_CHANNEL_ID=${SLACK_CHANNEL}\nSLACK_API_BASE_URL=${SLACK_API}\n`,
   { mode: 0o600 },
 )
 
@@ -365,12 +372,32 @@ async function unlimitedJourney(page: Page, token: string, brand1Id: string) {
   await until('1M escalation', async () => slackPosts.length >= 2 || null, 10_000)
   await new Promise((r) => setTimeout(r, 1000))
   expectEqual('exactly two Slack alerts', slackPosts.length, 2)
+  expectEqual(
+    'each is chat.postMessage with the bot token, JSON and the alerts channel',
+    slackPosts.filter((p) => p.path === '/api/chat.postMessage' && p.authorization === `Bearer ${SLACK_TOKEN}` && p.contentType === 'application/json; charset=utf-8' && p.channel === SLACK_CHANNEL).length,
+    2,
+  )
   const named = ['Reached 100,000 external agent calls this week', `(${brand1Id})`, 'Plan: unlimited', 'Week (UTC): Mon ']
-  expectEqual('100k alert names the milestone, brand, plan and week', named.filter((part) => !slackPosts[0].includes(part)).join(', '), '')
-  expectEqual('escalation is marked exceeded 1M', slackPosts[1].includes('Exceeded 1,000,000') && slackPosts[1].includes('Alert: exceeded_1m'), true)
+  expectEqual('100k alert names the milestone, brand, plan and week', named.filter((part) => !slackPosts[0].text.includes(part)).join(', '), '')
+  expectEqual('escalation is marked exceeded 1M', slackPosts[1].text.includes('Exceeded 1,000,000') && slackPosts[1].text.includes('Alert: exceeded_1m'), true)
+  expectEqual('blocks carry the same text', JSON.stringify(slackPosts[1].blocks), JSON.stringify([{ type: 'section', text: { type: 'mrkdwn', text: slackPosts[1].text } }]))
   const alertRows = d1Rows(`select threshold, kind, sent_at is not null as sent from agent_call_weekly_alert where brand_id = ${sql(brand1Id)} order by threshold`)
   expectEqual('alert log holds one sent row per threshold', alertRows.map((r) => `${r.threshold}:${r.kind}:${r.sent}`).join(','), '100000:milestone:1,1000001:exceeded_1m:1')
-  console.log(slackPosts.map((p) => `  slack> ${p.replaceAll('\n', '\n  slack> ')}`).join('\n'))
+  console.log(
+    slackPosts
+      .map((p) => `  slack> POST ${p.path} channel=${p.channel} authorization=Bearer xoxb-…\n  slack> ${p.text.replaceAll('\n', '\n  slack> ')}`)
+      .join('\n'),
+  )
+
+  // Slack answers HTTP 200 with ok:false when the bot is not in the channel: the MCP call is unharmed, the claim stays unsent.
+  slackAnswer = { ok: false, error: 'not_in_channel' }
+  d1Rows(`update agent_call_weekly_usage set call_count = 1099999 where brand_id = ${sql(brand1Id)}`)
+  expectEqual('MCP call succeeds while Slack refuses', (await mcpCall(token, 75, 'list_styles', { brandId: brand1Id })).isError, false)
+  await until('1.1M attempt', async () => slackPosts.length >= 3 || null, 10_000)
+  await until('Slack error logged', async () => serverLog.includes('not_in_channel') || null, 10_000)
+  expectEqual('the server log names the Slack error, not the token', serverLog.includes(SLACK_TOKEN), false)
+  expectEqual('ok:false leaves the 1.1M claim unsent', d1Rows(`select sent_at from agent_call_weekly_alert where threshold = 1100000`)[0].sent_at, null)
+  slackAnswer = { ok: true }
 
   console.log('\n6c. Cancel at period end, resume, and the Stripe portal')
   await page.reload()

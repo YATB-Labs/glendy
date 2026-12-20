@@ -62,9 +62,10 @@ META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token
 # wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and every new carousel then needs one bought first.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
-# Internal Slack incoming webhook for the weekly external agent call monitor (every 100k calls per brand per week, and
-# past 1M). Optional: empty sends nothing. Leave it empty locally unless you are testing the alert itself.
-SLACK_ALERTS_WEBHOOK_URL=
+# The internal Slack bot's token (xoxb-...), for the weekly external agent call alerts and other internal messages.
+# Optional: empty sends nothing, as does an empty SLACK_ALERTS_CHANNEL_ID. Leave it empty locally; verify:billing points
+# SLACK_API_BASE_URL at a local mock and never reaches Slack.
+SLACK_BOT_TOKEN=
 
 # Apify scrapes TikTok and Instagram posts for video to carousel. Locally it points at the fake Apify server
 # (npm run fake:apify, started by verify:flow), which accepts any token.

@@ -108,7 +108,7 @@ beforeEach(() => {
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
   testEnv.STRIPE_SECRET_KEY = 'sk_test_unlimited_123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
-  testEnv.SLACK_ALERTS_WEBHOOK_URL = undefined
+  testEnv.SLACK_BOT_TOKEN = undefined
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1), ('u2', 'Eli', 'eli@example.com', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana Studio'), ('b2', 'u2', 'Eli Studio');

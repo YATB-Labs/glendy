@@ -13,7 +13,8 @@ vi.mock('#/server/db/client', () => ({
 
 const { agentCallWeek, recordAgentCall, weeklyAlertsCrossed } = await import('./weekly-usage')
 
-const SLACK = 'https://hooks.slack.com/services/T000/B000/secret-token'
+const TOKEN = 'xoxb-weekly-secret-token'
+const CHANNEL = 'C0CU8GFTRV4'
 const testEnv = env as unknown as Record<string, unknown>
 const WEDNESDAY = new Date('2026-12-16T12:00:00Z')
 const WEEK_START = Date.UTC(2026, 11, 14)
@@ -27,11 +28,16 @@ const seed = (n: number, brandId = 'b1') =>
 const alerts = () =>
   sqlite.prepare(`SELECT threshold, kind, sent_at FROM agent_call_weekly_alert ORDER BY threshold`).all() as { threshold: number; kind: string; sent_at: number | null }[]
 
-function stubSlack(status = 200) {
+/** Stands in for chat.postMessage: records each message text and answers with `body`. */
+function stubSlack(body: Record<string, unknown> = { ok: true }, status = 200) {
   const posts: string[] = []
-  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-    posts.push(JSON.parse(String(init?.body)).text)
-    return new Response('ok', { status })
+  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const sent = JSON.parse(String(init?.body))
+    expect(String(url)).toBe('https://slack.com/api/chat.postMessage')
+    expect(sent.channel).toBe(CHANNEL)
+    expect(sent.blocks[0].text.text).toBe(sent.text)
+    posts.push(sent.text)
+    return new Response(JSON.stringify(body), { status })
   })
   return { posts, spy }
 }
@@ -40,7 +46,9 @@ beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   testEnv.BILLING_ENABLED = 'true'
   testEnv.BYOM_ENABLED = 'false'
-  testEnv.SLACK_ALERTS_WEBHOOK_URL = SLACK
+  testEnv.SLACK_BOT_TOKEN = TOKEN
+  testEnv.SLACK_ALERTS_CHANNEL_ID = CHANNEL
+  testEnv.SLACK_API_BASE_URL = ''
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana Studio'), ('b2', 'u1', 'Side Project');
@@ -150,8 +158,11 @@ describe('recordAgentCall', () => {
     expect(posts).toHaveLength(0)
   })
 
-  it('is a no-op for alerts while SLACK_ALERTS_WEBHOOK_URL is unset', async () => {
-    testEnv.SLACK_ALERTS_WEBHOOK_URL = undefined
+  it.each([
+    ['SLACK_BOT_TOKEN', 'SLACK_BOT_TOKEN', undefined],
+    ['SLACK_ALERTS_CHANNEL_ID', 'SLACK_ALERTS_CHANNEL_ID', ''],
+  ])('is a no-op for alerts while %s is unset', async (_name, key, value) => {
+    testEnv[key] = value
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     seed(99_999)
     await recordAgentCall('b1', 'payg', WEDNESDAY)
@@ -160,16 +171,20 @@ describe('recordAgentCall', () => {
     expect(alerts()).toEqual([])
   })
 
-  it('swallows a Slack failure, keeps the claim unsent, and never logs the webhook URL', async () => {
+  it.each([
+    ['ok:false', { ok: false, error: 'not_in_channel' }, 200],
+    ['an HTTP error', { ok: false, error: 'ratelimited' }, 429],
+  ])('swallows a Slack %s, keeps the claim unsent, and never logs the token', async (_name, body, status) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError(`Fetch API cannot load: ${SLACK}`))
+    stubSlack(body, status)
     seed(99_999)
     await expect(recordAgentCall('b1', 'payg', WEDNESDAY)).resolves.toBeUndefined()
     expect(alerts()).toEqual([{ threshold: 100_000, kind: 'milestone', sent_at: null }])
-    expect(JSON.stringify(errors.mock.calls)).not.toContain('secret-token')
+    expect(JSON.stringify(errors.mock.calls)).toContain(body.error)
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(TOKEN)
 
     // Later calls neither throw nor resend.
-    const { posts } = stubSlack(500)
+    const { posts } = stubSlack()
     await recordAgentCall('b1', 'payg', WEDNESDAY)
     expect(posts).toHaveLength(0)
   })

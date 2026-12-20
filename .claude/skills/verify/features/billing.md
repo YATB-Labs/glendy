@@ -8,9 +8,10 @@ paths:
   - 'src/routes/_app.tsx'
   - 'src/routes/api/webhooks/stripe.ts'
   - 'src/server/mcp/tools.ts'
+  - 'src/server/slack.ts'
   - 'scripts/verify-billing.ts'
 run:
-  - npx vitest run src/server/billing src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts src/server/db/schema.test.ts
+  - npx vitest run src/server/billing src/server/slack.test.ts src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts src/server/db/schema.test.ts
   - 'manual: npm run verify:billing: runs against the Glendy Stripe sandbox, so it needs the sandbox keys in .dev.vars and stripe listen'
 ---
 

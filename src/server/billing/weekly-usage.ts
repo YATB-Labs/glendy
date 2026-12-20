@@ -1,13 +1,15 @@
 // Internal monitor: counts every admitted metered MCP call per brand per Monday–Sunday UTC week, on either plan, and
 // posts an internal Slack alert at each 100k milestone and once when a week passes 1M. executeMcpTool runs it inside
 // waitUntil, and it swallows its own errors, so it never slows or fails an MCP response.
-// Writes nothing while prepaid billing is off (self-hosted). Sends nothing while SLACK_ALERTS_WEBHOOK_URL is unset.
+// Writes nothing while prepaid billing is off (self-hosted). Sends nothing while SLACK_BOT_TOKEN or
+// SLACK_ALERTS_CHANNEL_ID is blank (src/server/slack.ts).
 import { env } from 'cloudflare:workers'
 import { and, eq, sql } from 'drizzle-orm'
 import { formatCalls } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallWeeklyAlert, agentCallWeeklyUsage, brand, type AGENT_CALL_ALERT_KINDS } from '#/server/db/schema'
 import { mcpWeekWindow } from '#/server/mcp/quota'
+import { postSlackMessage, slackReady } from '#/server/slack'
 import { agentCallsEnabled } from './flags'
 
 export const WEEKLY_MILESTONE_CALLS = 100_000
@@ -36,7 +38,7 @@ export function weeklyAlertsCrossed(before: number, after: number): WeeklyAlert[
   return alerts
 }
 
-const slackUrl = () => (env as { SLACK_ALERTS_WEBHOOK_URL?: string }).SLACK_ALERTS_WEBHOOK_URL || null
+const alertsChannel = () => (env as { SLACK_ALERTS_CHANNEL_ID?: string }).SLACK_ALERTS_CHANNEL_ID
 
 /** Adds one admitted call to `brandId`'s weekly count and sends any alert it makes due. Never throws. */
 export async function recordAgentCall(brandId: string, plan: AgentCallPlan, now = new Date()): Promise<void> {
@@ -62,8 +64,8 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 /** Claims the alert in agent_call_weekly_alert (the primary key lets one claimant win) and posts it to Slack. */
 async function sendWeeklyAlert(input: { brandId: string; weekStartMs: number; callCount: number; plan: AgentCallPlan; alert: WeeklyAlert; now: Date }) {
-  const url = slackUrl()
-  if (!url) return
+  const channel = alertsChannel()
+  if (!slackReady(channel)) return
   const { brandId, weekStartMs, callCount, plan, alert, now } = input
   const claimed = await db
     .insert(agentCallWeeklyAlert)
@@ -85,23 +87,17 @@ async function sendWeeklyAlert(input: { brandId: string; weekStartMs: number; ca
     `Alert: ${exceeded ? 'exceeded_1m (over 1M/week)' : 'milestone'}`,
   ].join('\n')
 
-  try {
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })
-    if (!response.ok) throw new Error(`Slack answered ${response.status}`)
-    await db
-      .update(agentCallWeeklyAlert)
-      .set({ sentAt: new Date() })
-      .where(
-        and(
-          eq(agentCallWeeklyAlert.brandId, brandId),
-          eq(agentCallWeeklyAlert.weekStartMs, weekStartMs),
-          eq(agentCallWeeklyAlert.threshold, alert.threshold),
-        ),
-      )
-  } catch (error) {
-    // The claim stays with sent_at null: a record of the miss, and no duplicate from a later call.
-    // A fetch error can quote the URL, which is a secret.
-    const reason = String(error).replaceAll(url, '[SLACK_ALERTS_WEBHOOK_URL]')
-    console.error('Weekly usage Slack alert failed', { brandId, weekStartMs, threshold: alert.threshold, error: reason })
-  }
+  const sent = await postSlackMessage({ channel, text, blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }] })
+  // A failed post keeps its claim with sent_at null: a record of the miss, and no duplicate from a later call.
+  if (!sent.ok) return
+  await db
+    .update(agentCallWeeklyAlert)
+    .set({ sentAt: new Date() })
+    .where(
+      and(
+        eq(agentCallWeeklyAlert.brandId, brandId),
+        eq(agentCallWeeklyAlert.weekStartMs, weekStartMs),
+        eq(agentCallWeeklyAlert.threshold, alert.threshold),
+      ),
+    )
 }
