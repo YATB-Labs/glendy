@@ -7,7 +7,6 @@ import { Button, buttonClass, CARD, FormError } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
-import type { McpUsageView } from '#/server/mcp/quota'
 
 export const Route = createFileRoute('/_app/mcp')({
   head: () => ({ meta: [{ title: 'MCP' }] }),
@@ -21,6 +20,7 @@ const shortDateFmt = new Intl.DateTimeFormat('en', { month: 'short', day: 'numer
 
 function McpPage() {
   const { agents, endpoint, usage } = Route.useLoaderData()
+  const planBrands = usage ? planBrandsOf(usage) : 'none'
   const router = useRouter()
   const disconnect = useServerFn(disconnectMcpAgent)
 
@@ -60,13 +60,16 @@ function McpPage() {
           {usage && <UsagePill usage={usage} />}
         </div>
 
-        {usage && !usage.unlimited && usage.used >= usage.limit && (
+        {usage && !usage.unlimited && planBrands !== 'all' && usage.used >= usage.limit && (
           <div
             role="status"
             data-testid="mcp-quota-exhausted-banner"
             className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900"
           >
-            <p>All {usage.limit} free MCP calls used this week.</p>
+            <p>
+              All {usage.limit} free MCP calls used this week.
+              {planBrands === 'some' && ' Brands on a monthly plan keep working.'}
+            </p>
             <Link to="/billing" className={buttonClass('primary', 'sm')}>
               Subscribe
             </Link>
@@ -122,7 +125,22 @@ function McpPage() {
   )
 }
 
-function UsagePill({ usage }: { usage: McpUsageView }) {
+type Usage = NonNullable<Awaited<ReturnType<typeof fetchMcpPage>>['usage']>
+
+const planBrandsOf = (usage: Usage) => ('planBrands' in usage ? usage.planBrands : 'none')
+
+function UsagePill({ usage }: { usage: Usage }) {
+  if (!usage.unlimited && planBrandsOf(usage) === 'all') {
+    return (
+      <Link
+        to="/billing"
+        data-testid="mcp-usage-pill"
+        className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100"
+      >
+        Monthly plan
+      </Link>
+    )
+  }
   if (usage.unlimited) {
     return (
       <span data-testid="mcp-usage-pill" className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">

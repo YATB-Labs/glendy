@@ -1,11 +1,13 @@
 // Drives external agent (MCP) call billing in headless Chrome + real JSON-RPC MCP against the Glendy Stripe sandbox on a
 // fresh local state with BILLING_ENABLED=true:
 // 1. Free tier: a new user's /billing shows 0 / 100 free MCP calls this week. list_brands and unowned targets are
-//    unmetered; 100 brand calls are admitted, the 101st is refused with weekly_free_limit_reached (100 / 100, the Monday
-//    00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
+//    unmetered; a brand call that fails inside the tool still counts; 100 brand calls are admitted, the 101st is refused
+//    with weekly_free_limit_reached (100 / 100, the Monday 00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
 //    show the block. Moving the count into last week's row (a new UTC week) admits calls again from 0.
 // 2. Monthly plan ($20/month per 1M MCP calls): pick units with the stepper, subscribe Brand 1 at quantity 1 with card
 //    4242. With the free allowance spent, subscribed calls are admitted from the plan and never touch the free count.
+//    /mcp says the plan brands keep working while Brand 2 has no plan, and shows no free-limit banner once every brand
+//    has one.
 //    100k and >1M weekly Slack alerts land once each on a local mock of Slack's chat.postMessage; a Slack ok:false leaves
 //    the MCP call unharmed. The call that reaches 1M is admitted; the next is refused with monthly_limit_reached, the
 //    owner is emailed once, and /billing shows the blocked banner. Raising the quantity to 2 charges Stripe's proration
@@ -252,6 +254,13 @@ const freeUsed = () =>
   Number(d1Rows(`select call_count as n from agent_call_free_weekly_usage where user_id = ${sql(userId())} and week_start_ms = ${weekStartMs()}`)[0]?.n ?? 0)
 const weekCount = (brandId: string) => Number(d1Rows(`select coalesce(sum(call_count), 0) as n from agent_call_weekly_usage where brand_id = ${sql(brandId)}`)[0].n)
 const subStatus = (brandId: string) => d1Rows(`select status from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]?.status
+const copyPlanRow = (fromBrandId: string, toBrandId: string) => {
+  const id = `sub_verify_copy_${toBrandId}`
+  d1Rows(
+    `insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at) select ${sql(id)}, ${sql(toBrandId)}, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at from agent_call_subscription where brand_id = ${sql(fromBrandId)}`,
+  )
+  return () => d1Rows(`delete from agent_call_subscription where stripe_subscription_id = ${sql(id)}`)
+}
 const planRow = (brandId: string) => d1Rows(`select quantity, current_period_start from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
 const periodUsed = (brandId: string, periodStartMs?: number) =>
   Number(
@@ -289,13 +298,17 @@ async function journey(page: Page) {
   const notOwned = await mcpCall(token, 2, 'get_carousel', { carouselId: 'does_not_exist' })
   expectEqual('unowned target answers not_found', notOwned.structuredContent.error, 'not_found')
   expectEqual('neither counts against the free allowance', freeUsed(), 0)
-  expectEqual('create_carousel succeeds on Brand 1', (await mcpCall(token, 3, 'create_carousel', { brandId: brand1Id, title: 'Free Carousel' })).isError, false)
+  const created = await mcpCall(token, 3, 'create_carousel', { brandId: brand1Id, title: 'Free Carousel' })
+  expectEqual('create_carousel succeeds on Brand 1', created.isError, false)
   expectEqual('it counts 1 free call', freeUsed(), 1)
-  for (let i = 0; i < 99; i++) {
+  const failedRun = await mcpCall(token, 4, 'get_frame', { carouselId: (created.structuredContent.carousel as { id: string }).id, slide: 99 })
+  expectEqual('get_frame of a missing slide fails inside the tool', `${failedRun.isError}:${failedRun.structuredContent.error !== 'invalid_input'}`, 'true:true')
+  expectEqual('the failed run still counts a free call', freeUsed(), 2)
+  for (let i = 0; i < 98; i++) {
     const res = await mcpCall(token, 100 + i, 'list_styles', { brandId: brand1Id })
-    if (res.isError) throw new Error(`free call ${i + 2} refused: ${JSON.stringify(res.structuredContent)}`)
+    if (res.isError) throw new Error(`free call ${i + 3} refused: ${JSON.stringify(res.structuredContent)}`)
   }
-  ok('free calls 2 to 100 admitted')
+  ok('free calls 3 to 100 admitted')
   expectEqual('100 free calls counted', freeUsed(), 100)
   await page.reload()
   await hydrated(page, 'button')
@@ -396,6 +409,23 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('the unsubscribed second brand is still blocked', (await mcpCall(token, 53, 'list_styles', { brandId: brand2Id })).structuredContent.error, 'weekly_free_limit_reached')
   await until('weekly count', async () => weekCount(brand1Id) === 104 || null, 10_000)
   ok('weekly monitor counted 3 subscribed calls')
+
+  await page.goto(`${BASE}/mcp`)
+  await page.getByTestId('mcp-quota-exhausted-banner').waitFor()
+  expectEqual(
+    '/mcp says plan brands keep working while Brand 2 has no plan',
+    await text(page, 'mcp-quota-exhausted-banner'),
+    'All 100 free MCP calls used this week. Brands on a monthly plan keep working. Subscribe',
+  )
+  await shot(page, 'mcp-some-brands-on-plan')
+  const removeCopiedPlan = copyPlanRow(brand1Id, brand2Id)
+  await page.reload()
+  await page.getByTestId('mcp-usage-pill').waitFor()
+  expectEqual('with every brand on a plan, /mcp shows the plan pill', await text(page, 'mcp-usage-pill'), 'Monthly plan')
+  expectEqual('and no free-limit banner at 100 / 100 free calls', await page.getByTestId('mcp-quota-exhausted-banner').count(), 0)
+  expectEqual('the free count is still spent', freeUsed(), 100)
+  await shot(page, 'mcp-all-brands-on-plan')
+  removeCopiedPlan()
 
   console.log('\n2b. Weekly Slack alerts: 100k milestone, then exceeded 1M, once each')
   d1Rows(`update agent_call_weekly_usage set call_count = 99999 where brand_id = ${sql(brand1Id)}`)

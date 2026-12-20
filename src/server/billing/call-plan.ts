@@ -102,6 +102,12 @@ async function currentRow(brandId: string, nowMs = Date.now()) {
   return rows.find((r) => isCallPlanEntitled(r, nowMs)) ?? rows.find((r) => NEEDS_PAYMENT.includes(r.status)) ?? null
 }
 
+/** The plan a brand's MCP calls draw on, from its subscription rows newest first; null sends them to the free allowance. */
+function pickPlanRow<R extends Pick<SubscriptionRow, 'status' | 'currentPeriodStart' | 'currentPeriodEnd'>>(rows: R[], nowMs: number): R | null {
+  const row = rows.find((r) => isCallPlanEntitled(r, nowMs))
+  return row?.currentPeriodStart ? row : null
+}
+
 export type PlanAdmission =
   | { kind: 'none' }
   | { kind: 'admitted'; used: number; limit: number; periodStartMs: number }
@@ -114,7 +120,7 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
     .from(agentCallSubscription)
     .where(and(eq(agentCallSubscription.brandId, brandId), inArray(agentCallSubscription.status, [...BYOM_ENTITLED_STATUSES])))
     .orderBy(desc(agentCallSubscription.updatedAt))
-  const row = rows.find((r) => isCallPlanEntitled(r, nowMs))
+  const row = pickPlanRow(rows, nowMs)
   if (!row?.currentPeriodStart) return { kind: 'none' }
   const periodStartMs = row.currentPeriodStart.getTime()
   const limit = planLimit(row.quantity)
@@ -130,6 +136,23 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
     .returning({ callCount: agentCallPeriodUsage.callCount })
   if (counted) return { kind: 'admitted', used: counted.callCount, limit, periodStartMs }
   return { kind: 'at_limit', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs }
+}
+
+export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<Set<string>> {
+  if (!agentCallsEnabled()) return new Set()
+  const rows = await db
+    .select({
+      brandId: agentCallSubscription.brandId,
+      status: agentCallSubscription.status,
+      currentPeriodStart: agentCallSubscription.currentPeriodStart,
+      currentPeriodEnd: agentCallSubscription.currentPeriodEnd,
+    })
+    .from(agentCallSubscription)
+    .innerJoin(brand, eq(brand.id, agentCallSubscription.brandId))
+    .where(and(eq(brand.ownerUserId, userId), inArray(agentCallSubscription.status, [...BYOM_ENTITLED_STATUSES])))
+    .orderBy(desc(agentCallSubscription.updatedAt))
+  const brandIds = new Set(rows.map((row) => row.brandId))
+  return new Set([...brandIds].filter((id) => pickPlanRow(rows.filter((row) => row.brandId === id), nowMs)))
 }
 
 const billingUrl = (brandId: string) => `${env.BETTER_AUTH_URL}/billing?brand=${encodeURIComponent(brandId)}`

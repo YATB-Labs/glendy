@@ -6,7 +6,7 @@ import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } fr
 import { listBrands } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallFreeWeeklyUsage } from '#/server/db/schema'
-import { admitPlanCall, sendCallLimitAlert } from './call-plan'
+import { admitPlanCall, planBrandIds, sendCallLimitAlert } from './call-plan'
 import { agentCallsEnabled } from './flags'
 import { recordAgentCall } from './weekly-usage'
 
@@ -41,6 +41,14 @@ export async function getFreeWeeklyUsage(actor: AgentCallsActor, now = new Date(
     .where(and(eq(agentCallFreeWeeklyUsage.userId, actor.userId), eq(agentCallFreeWeeklyUsage.weekStartMs, startMs)))
     .get()
   return { used: row?.callCount ?? 0, limit: FREE_WEEKLY_MCP_LIMIT, resetsAt }
+}
+
+export type PlanBrands = 'none' | 'some' | 'all'
+
+export async function getMcpCallsStatus(actor: AgentCallsActor, now = new Date()): Promise<FreeWeeklyUsage & { planBrands: PlanBrands }> {
+  const [free, { brands }, planned] = await Promise.all([getFreeWeeklyUsage(actor, now), listBrands(actor), planBrandIds(actor.userId, now.getTime())])
+  const planBrands = planned.size === 0 ? 'none' : planned.size < brands.length ? 'some' : 'all'
+  return { ...free, planBrands }
 }
 
 export type AgentCallAdmission =

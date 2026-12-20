@@ -11,7 +11,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { admitFreeCall, getBrandCallsOverview, getFreeWeeklyUsage, pruneOldFreeCallUsage } = await import('./agent-calls')
+const { admitFreeCall, getBrandCallsOverview, getFreeWeeklyUsage, getMcpCallsStatus, pruneOldFreeCallUsage } = await import('./agent-calls')
 
 const SUNDAY_END = new Date('2026-12-20T23:59:59.999Z')
 const MONDAY_START = new Date('2026-12-21T00:00:00.000Z')
@@ -90,6 +90,29 @@ describe('getBrandCallsOverview', () => {
     expect(await getBrandCallsOverview({ userId: 'u1' }, { brandId: 'b3' })).toEqual({ ok: false, error: 'not_found' })
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
     expect(await getBrandCallsOverview({ userId: 'u1' })).toEqual({ ok: false, error: 'billing_off' })
+  })
+})
+
+describe('getMcpCallsStatus', () => {
+  let updatedAt = Date.now() - 60_000
+  const subscribe = (id: string, brandId: string, status = 'active', periodStartMs: number | null = Date.now() - 86_400_000) =>
+    sqlite
+      .prepare(
+        `INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, current_period_start, current_period_end, stripe_synced_at, updated_at)
+         VALUES (?, ?, 'u1', 'cus_dana', ?, ?, ?, ?, ?)`,
+      )
+      .run(id, brandId, status, periodStartMs, Date.now() + 20 * 86_400_000, Date.now(), ++updatedAt)
+
+  it('says whether none, some, or all of the actor brands are on a monthly plan', async () => {
+    for (let i = 0; i < 100; i++) await admitFreeCall('u1')
+    expect(await getMcpCallsStatus({ userId: 'u1' })).toMatchObject({ used: 100, limit: 100, planBrands: 'none' })
+    subscribe('sub_b1', 'b1')
+    subscribe('sub_b2_unpaid', 'b2', 'past_due')
+    subscribe('sub_b2_no_period', 'b2', 'active', null)
+    expect((await getMcpCallsStatus({ userId: 'u1' })).planBrands).toBe('some')
+    subscribe('sub_b2', 'b2')
+    expect((await getMcpCallsStatus({ userId: 'u1' })).planBrands).toBe('all')
+    expect((await getMcpCallsStatus({ userId: 'u2' })).planBrands).toBe('none')
   })
 })
 
