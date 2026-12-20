@@ -1,0 +1,33 @@
+
+> verify:changelog
+> node scripts/verify-changelog.ts
+
+(node:64887) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+✓ the feed is served as application/rss+xml
+✓ the feed is well-formed XML (xmllint: ok)
+✓ the feed has an item per entry (13 of 13)
+✓ items link to https://glendy.ai/changelog#<slug>, newest first
+✓ sitemap.xml lists /changelog
+✓ signed out, /changelog renders with its canonical and og:url
+✓ an entry with both videos gets Long-form and Short-form tabs
+✓ Long-form is the default, a lazy YouTube embed
+✓ an entry with no videos has no tabs and no player
+✓ Short-form plays the mp4 in a 9:16 <video controls>
+✓ the MCP & Agents filter shows only its 4 entries
+✓ All shows every entry again
+✓ a new user sees the Unread dot on the What's new pill
+✓ the drawer opens over /posts with the 4 newest in-app releases
+✓ the newest is expanded, with its long-form video
+✓ opening the drawer clears the dot
+✓ tapping another release expands it instead
+✓ Escape closes the drawer and focus returns to the pill
+✓ the dot stays cleared after a reload
+✓ a click on the workspace closes the drawer
+✓ See full changelog opens /changelog
+✓ on a phone, /changelog does not scroll sideways
+✓ on a phone the drawer is full width
+verify: removed the fake .dev.vars it wrote
+
+All changelog checks passed

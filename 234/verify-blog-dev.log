@@ -2,9 +2,10 @@
 > verify:blog
 > node scripts/verify-blog.ts /Users/yatb/.t3/worktrees/glendy/t3-29195469-f3379fdc3e69ec91/.pr-artifacts/blog
 
-(node:57357) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:60286) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+building the verify state template .wrangler/verify/template-5d670b22fd6a (migrations and starter slides; once per change to either)
 ✓ /blog renders
 ✓ /blog has one canonical, https://glendy.ai/blog (https://glendy.ai/blog)
 ✓ /blog has one <title> (Blog | glendy) and og:url points at it
@@ -41,6 +42,7 @@ verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (T
 ✓ /blog/sample-draft-post: FAQPage has 2 questions, each answered
 ✓ at least one post emits FAQPage JSON-LD
 ✓ an unknown slug is a 404
+✓ sitemap.xml lists /blog and every published post
 ✓ /blog/instagram-carousel-size-specs-2026: the server's HTML already has the imported AspectRatios graphic
 ✓ a missing /blog-media key is a 404
 ✓ /blog-media/samples/sample-clip.mp4 streams from the blog bucket as video/mp4, cached as immutable

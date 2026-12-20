@@ -1,4 +1,4 @@
-(node:18226) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:64581) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 ✓ /blog renders
 ✓ /blog has one canonical, https://glendy.ai/blog (https://glendy.ai/blog)
@@ -30,6 +30,7 @@
 ✓ at least one post emits FAQPage JSON-LD
 ✓ an unknown slug is a 404
 ✓ the draft sample is a 404 in production
+✓ sitemap.xml lists /blog and every published post, not the draft
 ✓ /blog/instagram-carousel-size-specs-2026: the server's HTML already has the imported AspectRatios graphic
 ✓ a missing /blog-media key is a 404
 ✓ desktop: /blog has one h1
