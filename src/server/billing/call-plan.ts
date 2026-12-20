@@ -1,6 +1,7 @@
 // Monthly external agent calls: a Stripe test-mode subscription per brand at $20/month per 1M calls (quantity N buys
 // N million calls per billing period). While a brand's plan is entitled, executeMcpTool (src/server/mcp/tools.ts)
-// admits its calls against that limit without touching the prepaid balance, which stays put for when the plan ends.
+// admits its calls against that limit without touching the prepaid balance. Once the limit is spent, calls spill into
+// the prepaid pay-as-you-go balance, and only a brand with both spent is blocked.
 // Separate from legacy BYOM (subscription.ts, user-scoped).
 // Self-hosted builds (BILLING_ENABLED=false) and legacy BYOM mode return `billing_off` and write nothing.
 import { env } from 'cloudflare:workers'
@@ -19,7 +20,7 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
 import { sendCallLimitEmail } from '#/server/email'
-import type { AgentCallsActor } from './agent-calls'
+import { getBrandCallBalance, type AgentCallsActor } from './agent-calls'
 import { agentCallsEnabled } from './flags'
 import {
   createBillingPortalSession,
@@ -50,7 +51,11 @@ export type CallPlanView = {
   limit: number
   /** Calls admitted so far in the current billing period. */
   used: number
-  /** True when an entitled plan has used its whole limit, so MCP calls are refused until the quantity goes up. */
+  /** True when an entitled plan has used its whole limit: calls now draw from `prepaidCalls`. */
+  atLimit: boolean
+  /** The brand's prepaid pay-as-you-go balance, which backs up the plan once the limit is spent. */
+  prepaidCalls: number
+  /** True when the limit is spent and no prepaid calls are left, so MCP calls are refused. */
   blocked: boolean
   /** The fewest units that still cover `used`: the floor for a decrease. */
   minQuantity: number
@@ -80,6 +85,8 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
   const entitled = isCallPlanEntitled(row, nowMs)
   const used = await periodUsage(row.brandId, row.currentPeriodStart)
   const limit = planLimit(row.quantity)
+  const atLimit = entitled && used >= limit
+  const prepaidCalls = await getBrandCallBalance(row.brandId)
   return {
     status: row.status,
     entitled,
@@ -87,7 +94,9 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
     quantity: row.quantity,
     limit,
     used,
-    blocked: entitled && used >= limit,
+    atLimit,
+    prepaidCalls,
+    blocked: atLimit && prepaidCalls === 0,
     minQuantity: minQuantityFor(used),
     currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd: row.currentPeriodEnd,
@@ -111,13 +120,13 @@ async function currentRow(brandId: string, nowMs = Date.now()) {
 export type PlanAdmission =
   /** No entitled plan (or billing is off): the caller falls through to the prepaid balance. */
   | { kind: 'none' }
-  | { kind: 'admitted'; used: number; limit: number; periodStartMs: number; reachedLimit: boolean }
+  | { kind: 'admitted'; used: number; limit: number; periodStartMs: number }
   | { kind: 'blocked'; used: number; limit: number; periodStartMs: number }
 
 /**
  * Metering hot path. For a brand with an entitled plan, counts one call against the current billing period in a single
  * statement: the upsert only increments while the count is below the limit, so concurrent calls can never push it past.
- * No row back means the limit is spent. A blocked call does not fall back to prepaid calls: the brand chose the plan.
+ * No row back means the limit is spent: the caller then tries the prepaid balance before refusing the call.
  */
 export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promise<PlanAdmission> {
   if (!agentCallsEnabled()) return { kind: 'none' }
@@ -141,14 +150,15 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
       setWhere: sql`${agentCallPeriodUsage.callCount} < ${limit}`,
     })
     .returning({ callCount: agentCallPeriodUsage.callCount })
-  if (counted) return { kind: 'admitted', used: counted.callCount, limit, periodStartMs, reachedLimit: counted.callCount >= limit }
+  if (counted) return { kind: 'admitted', used: counted.callCount, limit, periodStartMs }
   return { kind: 'blocked', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs }
 }
 
 const billingUrl = (brandId: string) => `${env.BETTER_AUTH_URL}/billing?brand=${encodeURIComponent(brandId)}`
 
 /**
- * Emails the brand owner once per (brand, period, limit) that the monthly limit is spent, with a link to add units.
+ * Emails the brand owner once per (brand, period, limit) that the brand is blocked: the monthly limit and the prepaid
+ * balance are both spent. The email links to /billing for both ways out.
  * Never throws. A no-op while billing is off or email is not configured (dev, self-hosted). The primary key lets one
  * claimant win; sent_at stays null when the send fails, as a record of the miss with no duplicate from a later call.
  */

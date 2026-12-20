@@ -128,6 +128,15 @@ describe('recordAgentCall', () => {
     expect(alerts()).toEqual([{ threshold: 100_000, kind: 'milestone', sent_at: expect.any(Number) }])
   })
 
+  it('counts calls admitted by prepaid spillover under a subscription, and tags them in the alert', async () => {
+    const { posts } = stubSlack()
+    seed(99_999)
+    await recordAgentCall('b1', { kind: 'spillover', units: 2 }, WEDNESDAY)
+    expect(usage()).toBe(100_000)
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toContain('Plan: subscription (2 × 1M/mo), pay-as-you-go spillover')
+  })
+
   it('sends the 1M milestone, then one escalation past 1M, then normal milestones', async () => {
     const { posts } = stubSlack()
     seed(999_999)

@@ -14,7 +14,7 @@ vi.mock('#/server/db/client', () => ({
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] }))
 
-const { getBrandCallBalance } = await import('./agent-calls')
+const { creditBrandAgentCalls, getBrandCallBalance } = await import('./agent-calls')
 const {
   admitPlanCall,
   CALL_PLAN_KIND,
@@ -145,6 +145,7 @@ beforeEach(() => {
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1), ('u2', 'Eli', 'eli@example.com', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana Studio'), ('b2', 'u2', 'Eli Studio');
+    UPDATE user SET starter_grant_claimed_at = 1;
   `)
 })
 
@@ -271,7 +272,7 @@ describe('Call plan webhooks and sync', () => {
     expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1', stripe_checkout_session_id: 'cs_unl_1', quantity: 2, current_period_start: PERIOD_START_MS })
     expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({
       ok: true,
-      plan: { status: 'active', entitled: true, quantity: 2, limit: 2 * UNIT, used: 0, blocked: false, minQuantity: 1 },
+      plan: { status: 'active', entitled: true, quantity: 2, limit: 2 * UNIT, used: 0, atLimit: false, prepaidCalls: 0, blocked: false, minQuantity: 1 },
     })
 
     subs.sub_unl_1 = makeSub({ status: 'past_due' })
@@ -417,42 +418,102 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(weekCount('b2')).toBe(0)
   })
 
-  it('admits calls up to exactly quantity x 1M, then blocks with monthly_limit_reached and keeps the prepaid balance', async () => {
-    sqlite.exec(`
-      INSERT INTO agent_call_balance (brand_id, calls) VALUES ('b1', 0);
-      INSERT INTO agent_call_ledger (id, brand_id, kind, calls, idempotency_key) VALUES ('l1', 'b1', 'adjustment', 50, 'adj:l1');
-    `)
-    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
-    setUsed(UNIT - 1)
+  const credit = (calls: number, key: string) => creditBrandAgentCalls({ brandId: 'b1', kind: 'purchase', calls, idempotencyKey: key })
+  const email = () => {
+    const send = vi.fn(async () => ({}))
+    testEnv.EMAIL = { send }
+    testEnv.EMAIL_FROM = 'hello@glendy.ai'
+    return send
+  }
 
-    expect(await admitPlanCall('b1')).toEqual({ kind: 'admitted', used: UNIT, limit: UNIT, periodStartMs: PERIOD_START_MS, reachedLimit: true })
-    const blocked = await callTool()
-    expect(blocked).toMatchObject({
-      kind: 'result',
-      isError: true,
-      result: {
-        ok: false,
-        error: 'monthly_limit_reached',
-        brandId: 'b1',
-        used: UNIT,
-        limit: UNIT,
-        billingUrl: 'https://glendy.ai/billing?brand=b1',
-        message: expect.stringContaining('1,000,000 / 1,000,000'),
-      },
-    })
-    expect(usedNow()).toBe(UNIT)
-    expect(await getBrandCallBalance('b1')).toBe(50)
+  it('admits calls up to exactly quantity x 1M from the plan, then spills into prepaid calls, then blocks with monthly_limit_reached', async () => {
+    const send = email()
+    await credit(2, 'p1')
+    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+    setUsed(UNIT - 2)
+
+    expect(await admitPlanCall('b1')).toEqual({ kind: 'admitted', used: UNIT - 1, limit: UNIT, periodStartMs: PERIOD_START_MS })
+    // The call that reaches the limit is still the plan's: no debit, no email.
+    expect(await callTool()).toMatchObject({ isError: false })
+    expect([usedNow(), await getBrandCallBalance('b1')]).toEqual([UNIT, 2])
+
+    // Spillover: the plan stays at its limit, the prepaid balance pays, nobody is emailed.
+    expect(await callTool()).toMatchObject({ isError: false })
+    expect(await callTool()).toMatchObject({ isError: false })
+    expect([usedNow(), await getBrandCallBalance('b1')]).toEqual([UNIT, 0])
+    await settle(3)
+    expect(send).not.toHaveBeenCalled()
+    expect(alertRows()).toEqual([])
+
+    // Both spent: blocked, and the owner hears about it once.
+    for (let i = 0; i < 3; i++) {
+      expect(await callTool()).toMatchObject({
+        kind: 'result',
+        isError: true,
+        result: {
+          ok: false,
+          error: 'monthly_limit_reached',
+          brandId: 'b1',
+          used: UNIT,
+          limit: UNIT,
+          remaining: 0,
+          billingUrl: 'https://glendy.ai/billing?brand=b1',
+          message: expect.stringMatching(/1,000,000 \/ 1,000,000.*no pay-as-you-go calls left.*\+\$20\/mo per 1M calls.*pay-as-you-go pack \(from \$5\)/),
+        },
+      })
+    }
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
     await new Promise((r) => setTimeout(r, 20))
-    expect(weekCount()).toBe(0)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(alertRows()).toHaveLength(1)
+    expect(usedNow()).toBe(UNIT)
+    expect(await getBrandCallBalance('b1')).toBe(0)
+    expect(weekCount()).toBe(3)
+
+    // Buying a pack unblocks at once, and the calls it admits come out of the pack.
+    await credit(5000, 'pack')
+    expect(await callTool()).toMatchObject({ isError: false })
+    expect([usedNow(), await getBrandCallBalance('b1')]).toEqual([UNIT, 4999])
+    await settle(4)
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
-  it('never admits more than the limit under concurrent calls', async () => {
+  it('draws from the expanded plan first after an upgrade, and leaves the prepaid balance untouched', async () => {
+    await credit(40, 'p1')
+    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
+    stubStripe(subs)
+    await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 1000 })
+    setUsed(UNIT)
+    expect(await callTool()).toMatchObject({ isError: false })
+    expect(await getBrandCallBalance('b1')).toBe(39)
+
+    expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })).toMatchObject({ ok: true, plan: { limit: 2 * UNIT, atLimit: false, prepaidCalls: 39 } })
+    for (let i = 0; i < 3; i++) expect(await callTool()).toMatchObject({ isError: false })
+    expect(usedNow()).toBe(UNIT + 3)
+    expect(await getBrandCallBalance('b1')).toBe(39)
+    await settle(4)
+  })
+
+  it('spends a prepaid balance exactly once per call under concurrency, never below zero', async () => {
+    const send = email()
+    await credit(2, 'p1')
+    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+    setUsed(UNIT)
+    const results = await Promise.all(Array.from({ length: 8 }, callTool))
+    expect(results.filter((r) => r.kind === 'result' && !r.isError)).toHaveLength(2)
+    expect(results.filter((r) => r.kind === 'result' && r.result.error === 'monthly_limit_reached')).toHaveLength(6)
+    expect(await getBrandCallBalance('b1')).toBe(0)
+    expect((sqlite.prepare(`SELECT coalesce(sum(calls), 0) AS n FROM agent_call_ledger WHERE brand_id = 'b1'`).get() as { n: number }).n).toBe(0)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await settle(2)
+  })
+
+  it('never admits more than the limit from the plan under concurrent calls', async () => {
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
     setUsed(UNIT - 2)
     const results = await Promise.all(Array.from({ length: 8 }, () => admitPlanCall('b1')))
     expect(results.filter((r) => r.kind === 'admitted')).toHaveLength(2)
     expect(results.filter((r) => r.kind === 'blocked')).toHaveLength(6)
-    expect(results.filter((r) => r.kind === 'admitted' && r.reachedLimit)).toHaveLength(1)
     expect(usedNow()).toBe(UNIT)
   })
 
@@ -466,7 +527,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     await syncCallPlanSubscription(makeSub({ current_period_start: nextStartS, items: { data: [makeItem({ current_period_end: nextStartS + 30 * 86_400 })] } }) as never, {
       syncedAtMs: Date.now() - 1000,
     })
-    expect(await admitPlanCall('b1')).toMatchObject({ kind: 'admitted', used: 1, periodStartMs: nextStartS * 1000, reachedLimit: false })
+    expect(await admitPlanCall('b1')).toMatchObject({ kind: 'admitted', used: 1, periodStartMs: nextStartS * 1000 })
     expect(usedNow()).toBe(UNIT) // the old period's row is kept as history
     expect(usedNow('b1', nextStartS * 1000)).toBe(1)
   })
@@ -543,6 +604,18 @@ describe('Changing the quantity', () => {
   })
 })
 
+describe('Plan view at the limit', () => {
+  it('reports atLimit, the prepaid balance, and blocked only when both are spent', async () => {
+    await syncCallPlanSubscription(makeSub() as never, { syncedAtMs: Date.now() })
+    setUsed(UNIT)
+    expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { atLimit: true, prepaidCalls: 0, blocked: true } })
+    await creditBrandAgentCalls({ brandId: 'b1', kind: 'purchase', calls: 5000, idempotencyKey: 'pack' })
+    expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { atLimit: true, prepaidCalls: 5000, blocked: false } })
+    setUsed(5)
+    expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { atLimit: false, prepaidCalls: 5000, blocked: false } })
+  })
+})
+
 describe('Limit reached alert', () => {
   const email = () => {
     const send = vi.fn(async () => ({}))
@@ -561,7 +634,7 @@ describe('Limit reached alert', () => {
       expect.objectContaining({
         to: 'dana@example.com',
         subject: 'Dana Studio reached its monthly MCP call limit',
-        text: expect.stringContaining('https://glendy.ai/billing?brand=b1'),
+        text: expect.stringMatching(/no pay-as-you-go calls left.*\+\$20\/mo per 1M calls.*from \$5.*https:\/\/glendy\.ai\/billing\?brand=b1/),
       }),
     )
     expect(alertRows()).toEqual([{ brand_id: 'b1', period_start_ms: PERIOD_START_MS, limit_calls: UNIT, sent_at: expect.any(Number) }])
@@ -574,13 +647,15 @@ describe('Limit reached alert', () => {
     expect(send).toHaveBeenCalledTimes(3)
   })
 
-  it('is sent by the call that reaches the limit, and not repeated by blocked calls', async () => {
+  it('is sent only when the brand is blocked, not by the call that reaches the limit, and not repeated by blocked calls', async () => {
     const send = email()
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
     setUsed(UNIT - 1)
     expect(await executeMcpTool(mcpActor, 'list_styles', { brandId: 'b1' })).toMatchObject({ isError: false })
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(send).not.toHaveBeenCalled()
     for (let i = 0; i < 3; i++) expect(await executeMcpTool(mcpActor, 'list_styles', { brandId: 'b1' })).toMatchObject({ isError: true })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
     await new Promise((r) => setTimeout(r, 20))
     expect(send).toHaveBeenCalledTimes(1)
     expect(alertRows()).toHaveLength(1)

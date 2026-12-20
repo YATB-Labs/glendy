@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { formatCalls } from '#/lib/billing'
+import { CALL_PLAN_UNIT_CENTS, formatCalls, MIN_CALL_PACK_CENTS } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 
 type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email'
@@ -44,17 +44,17 @@ export async function sendWaitlistEmail(to: string) {
   })
 }
 
-/** Tells a brand owner that the brand spent its monthly MCP calls, with a link to add 1M-call units. */
+/** Tells a brand owner that the brand has no monthly or pay-as-you-go MCP calls left, with both ways to add more. */
 export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {
   const { brandName, limit, billingUrl } = input
-  const calls = formatCalls(limit)
   const safeName = brandName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
-  const text = `${brandName} used all ${calls} MCP calls in this month's plan, so new MCP calls are paused. Add 1M-call units to keep going: ${billingUrl}`
+  const spent = `used all ${formatCalls(limit)} monthly MCP calls and has no pay-as-you-go calls left, so MCP calls are paused`
+  const options = `add a monthly unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per 1M calls) or buy a pay-as-you-go pack (from $${MIN_CALL_PACK_CENTS / 100})`
   await env.EMAIL.send({
     from: { email: env.EMAIL_FROM, name: siteConfig.name },
     to,
     subject: `${brandName} reached its monthly MCP call limit`,
-    text,
-    html: `<p>${safeName} used all ${calls} MCP calls in this month's plan, so new MCP calls are paused.</p><p><a href="${billingUrl}">Add 1M-call units</a> to keep going.</p>`,
+    text: `${brandName} ${spent}. To keep going, ${options}: ${billingUrl}`,
+    html: `<p>${safeName} ${spent}.</p><p>To keep going, ${options} on <a href="${billingUrl}">your billing page</a>.</p>`,
   })
 }
