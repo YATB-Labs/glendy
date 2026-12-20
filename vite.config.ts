@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { blogMdx } from './mdx.config.ts'
 
 // Secrets the Worker reads only when they are set, so they stay out of wrangler.jsonc's secrets.required (a required
 // secret the deployed Worker lacks fails the deploy). Declared for `vite dev` alone: with secrets.required set, wrangler
@@ -39,7 +40,9 @@ export default defineConfig(({ command }) => ({
       },
     }),
     tailwindcss(),
+    // Blog posts: Markdown that can import React components.
+    blogMdx(),
     tanstackStart(),
-    viteReact(),
+    viteReact({ include: /\.(mdx|[jt]sx?)$/ }),
   ],
 }))

@@ -119,6 +119,7 @@ TikTok/Meta OAuth in Infisical `dev` does not redirect to localhost. Stripe is `
 | Sign-up, email code and onboarding | [auth-onboarding.md](../../.claude/skills/verify/features/auth-onboarding.md) | `npm run verify:flow` |
 | Login (password and email code) and route guards | [login-guards.md](../../.claude/skills/verify/features/login-guards.md) | `npm run verify:flow` |
 | Landing page at `/`: hero, how it works demos, the showcase, founder letter, CTAs | [landing.md](../../.claude/skills/verify/features/landing.md) | `npm run verify:landing` |
+| Blog at `/blog`: MDX posts with React components, R2 media at `/blog-media`, index filters, post pages, head tags and JSON-LD, drafts in dev only | [blog.md](../../.claude/skills/verify/features/blog.md) | `npm run verify:blog` |
 | Favicon, manifest, OG/Twitter tags, mascot logo | [brand.md](../../.claude/skills/verify/features/brand.md) | `npm run verify:flow` |
 | Canonicals, JSON-LD, noindex, robots.txt, sitemap.xml, llms.txt, http to https | [seo.md](../../.claude/skills/verify/features/seo.md) | `npm run verify:flow -- --features seo` |
 | TikTok connect, background import of profile and posts, covers in R2 | [tiktok.md](../../.claude/skills/verify/features/tiktok.md) | `npm run verify:flow` (fake TikTok), manual live run through `dev.glendy.ai` |
