@@ -281,7 +281,7 @@ export function TiktokReviewBubble({ id, open }: { id: string; open: boolean }) 
       </span>
       <span className="min-w-0 text-sm text-zinc-700">
         <span aria-hidden className="block text-xs font-semibold text-brand-700">{siteConfig.name}</span>
-        tiktok's still reviewing our app, so this one's locked rn. ig &amp; fb are good to go.
+        Posting to TikTok is unavailable while TikTok reviews our app. You can still post to Instagram and Facebook.
       </span>
       <span aria-hidden className="absolute top-full left-6 size-3 -translate-y-1/2 rotate-45 border-r border-b border-zinc-200 bg-white" />
     </span>
