@@ -1767,7 +1767,7 @@ export const agentCallPeriodUsage = sqliteTable(
 )
 
 // Claim log for the limit-reached email: one row per (brand, period, limit), so each tier alerts once and a higher tier
-// alerts again. sent_at stays null when no email was sent (email not configured, or the send failed).
+// alerts again. sent_at stays null when the send failed.
 export const agentCallLimitAlert = sqliteTable(
   'agent_call_limit_alert',
   {
