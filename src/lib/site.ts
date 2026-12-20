@@ -10,7 +10,7 @@ export const siteConfig = {
   contactEmail: 'support@yorby.ai',
   tagline: 'Double your views for zero additional work.',
   description: `${name} turns every TikTok or Instagram video you post into a carousel. Two posts for the price of one, reaching two different crowds.`,
-  title: `${name} | Turn TikTok and Instagram videos into carousels`,
+  title: `${name} | Make beautiful carousels for social media`,
 } as const
 
 /** Thomas's headshot, in R2 (src/routes/site.$.ts). Its bytes are cached as immutable, so a new photo needs a new key. */
