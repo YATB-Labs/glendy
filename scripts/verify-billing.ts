@@ -426,6 +426,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('the free count is still spent', freeUsed(), 100)
   await shot(page, 'mcp-all-brands-on-plan')
   removeCopiedPlan()
+  await page.goto(billingUrl1)
 
   console.log('\n2b. Weekly Slack alerts: 100k milestone, then exceeded 1M, once each')
   d1Rows(`update agent_call_weekly_usage set call_count = 99999 where brand_id = ${sql(brand1Id)}`)
