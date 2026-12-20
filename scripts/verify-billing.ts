@@ -55,11 +55,13 @@ const slack = createServer((req, res) => {
 await new Promise<void>((r) => slack.listen(0, r))
 const SLACK_API = `http://localhost:${(slack.address() as AddressInfo).port}/api`
 const withoutSlack = origDevVars.replace(/^(SLACK_BOT_TOKEN|SLACK_ALERTS_CHANNEL_ID|SLACK_API_BASE_URL)=.*\n?/gm, '')
-writeFileSync(
-  '.dev.vars',
-  `${needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack}\nSLACK_BOT_TOKEN=${SLACK_TOKEN}\nSLACK_ALERTS_CHANNEL_ID=${SLACK_CHANNEL}\nSLACK_API_BASE_URL=${SLACK_API}\n`,
-  { mode: 0o600 },
-)
+// SLACK_ALERTS_CHANNEL_ID is an optional secret: vite.config.ts passes it from .dev.vars, and a missing one sends nothing.
+function writeDevVars(channel: boolean) {
+  const base = needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack
+  const slackLines = [`SLACK_BOT_TOKEN=${SLACK_TOKEN}`, ...(channel ? [`SLACK_ALERTS_CHANNEL_ID=${SLACK_CHANNEL}`] : []), `SLACK_API_BASE_URL=${SLACK_API}`]
+  writeFileSync('.dev.vars', `${base}\n${slackLines.join('\n')}\n`, { mode: 0o600 })
+}
+writeDevVars(true)
 
 const run = Date.now()
 const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `billing-${run}`)
@@ -327,7 +329,7 @@ async function journey(page: Page) {
   expectEqual('/mcp shows Brand 2 at 0 left', await page.getByTestId(`mcp-brand-balance-${brand2Id}`).innerText(), '0 left')
   await shot(page, 'mcp-two-brands')
 
-  return { token, brand2Id }
+  return { token, brand1Id, brand2Id }
 }
 
 const balanceOf = (brandId: string) => Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brandId)}`)[0].calls)
@@ -444,7 +446,7 @@ async function main() {
   gate = await startWebhookGate()
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   let storageState: Awaited<ReturnType<import('playwright-core').BrowserContext['storageState']>> | undefined
-  let journeyResult: { token: string; brand2Id: string }
+  let journeyResult: { token: string; brand1Id: string; brand2Id: string }
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, recordVideo: { dir: join(MEDIA, 'video'), size: { width: 1280, height: 900 } } })
     const page = await context.newPage()
@@ -462,6 +464,20 @@ async function main() {
     }
 
     expectNoErrors('the dev server logged no errors with billing on')
+    console.log('\n7b. No SLACK_ALERTS_CHANNEL_ID secret: counted, never posted')
+    await stopServer()
+    writeDevVars(false)
+    await startServer(true)
+    const postsBefore = slackPosts.length
+    const { token, brand1Id } = journeyResult
+    d1Rows(`update agent_call_weekly_usage set call_count = 1199999 where brand_id = ${sql(brand1Id)}`)
+    expectEqual('MCP call succeeds without an alerts channel', (await mcpCall(token, 95, 'list_styles', { brandId: brand1Id })).isError, false)
+    await until('weekly count reaches 1.2M', async () => weekCount(brand1Id) === 1200000 || null, 10_000)
+    await new Promise((r) => setTimeout(r, 1000))
+    expectEqual('no Slack post without the channel secret', slackPosts.length, postsBefore)
+    expectEqual('no 1.2M alert claimed', d1Rows(`select count(*) as n from agent_call_weekly_alert where threshold = 1200000`)[0].n, 0)
+    expectNoErrors('the dev server logged no errors without the channel')
+
     console.log('\n8. Billing off (self-hosted)')
     await stopServer()
     await startServer(false)

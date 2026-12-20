@@ -7,7 +7,7 @@ import { defineConfig } from 'vite'
 // Secrets the Worker reads only when they are set, so they stay out of wrangler.jsonc's secrets.required (a required
 // secret the deployed Worker lacks fails the deploy). Declared for `vite dev` alone: with secrets.required set, wrangler
 // passes only declared names from .dev.vars to the local Worker.
-const OPTIONAL_SECRETS = ['META_WEBHOOK_VERIFY_TOKEN', 'SLACK_BOT_TOKEN']
+const OPTIONAL_SECRETS = ['META_WEBHOOK_VERIFY_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_ALERTS_CHANNEL_ID']
 
 export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },

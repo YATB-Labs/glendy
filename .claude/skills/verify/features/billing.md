@@ -19,6 +19,6 @@ run:
 
 Pay-as-you-go external agent calls per brand on `/billing` when `BILLING_ENABLED=true`, with a 1,000-call starter grant on a user's first brand, the $20/month Unlimited plan per brand, and the internal weekly usage monitor with Slack alerts.
 
-Proof: The unit tests cover the ledger, metering and Checkout settling. By hand, `verify:billing` spends starter calls over MCP, runs out, buys a pack, then subscribes to Unlimited, triggers the weekly Slack alerts, cancels and resumes, and ends the plan, against the Glendy Stripe sandbox, so it needs the sandbox keys and `stripe listen`.
+Proof: The unit tests cover the ledger, metering and Checkout settling. By hand, `verify:billing` spends starter calls over MCP, runs out, buys a pack, then subscribes to Unlimited, triggers the weekly Slack alerts, cancels and resumes, ends the plan, and restarts without the alerts channel secret to confirm nothing is sent, against the Glendy Stripe sandbox, so it needs the sandbox keys and `stripe listen`.
 
 Details: [docs/verify/billing.md](../../../../docs/verify/billing.md)

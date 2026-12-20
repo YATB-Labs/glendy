@@ -56,11 +56,9 @@
 		"AI_WALLET_ENABLED": "false",
 		// Dec 16 BYOM subscription & weekly MCP quota (#137). Kept disabled behind a flag for initial launch.
 		"BYOM_ENABLED": "false",
-		// Internal Slack bot (src/server/slack.ts), authenticated by the optional secret SLACK_BOT_TOKEN. The channel for
-		// the weekly external agent call alerts: "C0CU8GFTRV4" (#glendy-alerts) in production. Empty sends nothing, so
-		// self-hosted builds stay silent. SLACK_API_BASE_URL replaces https://slack.com/api (verify:billing points it at a
-		// local mock); empty uses Slack.
-		"SLACK_ALERTS_CHANNEL_ID": "",
+		// Internal Slack bot (src/server/slack.ts): the optional secrets SLACK_BOT_TOKEN and SLACK_ALERTS_CHANNEL_ID, set in
+		// production only, so self-hosted builds stay silent. SLACK_API_BASE_URL replaces https://slack.com/api
+		// (verify:billing points it at a local mock); empty uses Slack.
 		"SLACK_API_BASE_URL": "",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
