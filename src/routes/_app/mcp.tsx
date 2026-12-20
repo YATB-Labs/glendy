@@ -138,7 +138,7 @@ function UsagePill({ usage }: { usage: McpUsageView }) {
         exhausted ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-zinc-100 text-zinc-700'
       }`}
     >
-      {usage.used} / {usage.limit} external agent calls · Resets {shortDateFmt.format(new Date(usage.resetsAt))} UTC
+      {usage.used} / {usage.limit} free MCP calls · Resets {shortDateFmt.format(new Date(usage.resetsAt))} UTC
     </span>
   )
 }
