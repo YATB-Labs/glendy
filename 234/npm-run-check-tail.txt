@@ -1,0 +1,18 @@
+dist/server/assets/scratch-C7WsETTD.js                                277.91 kB │ gzip:  82.43 kB │ map:   518.35 kB
+dist/server/assets/sqlite-introspector-DeY-XxNH-B3DMAKqo.js           280.62 kB │ gzip:  47.52 kB │ map:   536.49 kB
+dist/server/assets/blog-CPBuis2y.js                                   299.25 kB │ gzip:  78.15 kB │ map:   544.67 kB
+dist/server/assets/carousels._conversionId_._carouselId-DCjG4Uba.js   334.65 kB │ gzip:  78.67 kB │ map:   568.92 kB
+dist/server/assets/posthog-CDQzF8nQ.js                                530.26 kB │ gzip: 151.68 kB │ map:   896.65 kB
+dist/server/assets/exports-BsARXFPV.js                                530.54 kB │ gzip: 139.66 kB │ map: 1,038.11 kB
+dist/server/index.js                                                  774.31 kB │ gzip: 168.33 kB │ map: 1,433.58 kB
+dist/server/assets/auth-DDSLkBi9.js                                   787.19 kB │ gzip: 184.98 kB │ map: 1,479.61 kB
+dist/server/assets/analysis-CerUyCuZ.js                               789.80 kB │ gzip: 196.36 kB │ map: 1,449.72 kB
+dist/server/assets/sdk-DFiqM2Q_.js                                    827.35 kB │ gzip: 163.33 kB │ map: 1,523.59 kB
+
+✓ built in 1.13s
+> npm run typecheck && npm run lint && npm test && npm run check:migrations && npm run build
+ Test Files  114 passed (114)
+      Tests  1356 passed (1356)
+> check:migrations
+✓ built in 952ms
+✓ built in 1.13s

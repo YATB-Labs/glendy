@@ -1,0 +1,77 @@
+<title>Instagram carousel size and specs for 2026 (1080×1350 and more) | glendy</title>
+<meta property="og:site_name" content="glendy"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="description" content="Use 1080×1350 (4:5). Instagram keeps carousel photos at full resolution from 1.91:1 to 3:4 at 1080 px wide, allows up to 20 slides, and uses one ratio for all."/>
+<meta property="og:type" content="article"/>
+<meta property="og:url" content="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:title" content="Instagram carousel size and specs for 2026 (1080×1350 and more)"/>
+<meta property="og:description" content="Use 1080×1350 (4:5). Instagram keeps carousel photos at full resolution from 1.91:1 to 3:4 at 1080 px wide, allows up to 20 slides, and uses one ratio for all."/>
+<meta property="og:image" content="https://glendy.ai/og-image.png"/>
+<meta property="og:image:alt" content="Instagram carousel size and specs for 2026 (1080×1350 and more)"/>
+<meta property="article:published_time" content="2026-12-20"/>
+<meta property="article:modified_time" content="2026-12-20"/>
+<meta name="twitter:title" content="Instagram carousel size and specs for 2026 (1080×1350 and more)"/>
+<meta name="twitter:description" content="Use 1080×1350 (4:5). Instagram keeps carousel photos at full resolution from 1.91:1 to 3:4 at 1080 px wide, allows up to 20 slides, and uses one ratio for all."/>
+<meta name="twitter:image" content="https://glendy.ai/og-image.png"/>
+<link rel="canonical" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+
+JSON-LD Article (parses)
+{
+ "@context": "https://schema.org",
+ "@type": "Article",
+ "headline": "Instagram carousel size and specs for 2026 (1080×1350 and more)",
+ "description": "Use 1080×1350 (4:5). Instagram keeps carousel photos at full resolution from 1.91:1 to 3:4 at 1080 px wide, allows up to 20 slides, and uses one ratio for all.",
+ "abstract": "The safest Instagram carousel size is 1080×1350 pixels, a 4:5 portrait ratio. Instagram keeps photos at full resolution when they are 1080 pixels wide with a ratio between 1.91:1 and 3:4, which makes 1080×1440 the tallest supported size. A carousel holds up to 20 photos and videos, and one orientation applies to every slide.",
+ "image": "https://glendy.ai/og-image.pn
+
+JSON-LD BreadcrumbList (parses)
+{
+ "@context": "https://schema.org",
+ "@type": "BreadcrumbList",
+ "itemListElement": [
+  {
+   "@type": "ListItem",
+   "position": 1,
+   "name": "glendy",
+   "item": "https://glendy.ai"
+  },
+  {
+   "@type": "ListItem",
+   "position": 2,
+   "name": "Blog",
+   "item": "https://glendy.ai/blog"
+  },
+  {
+   "@type": "ListItem",
+   "position": 3,
+   "name": "Instagram carousel size and specs for 2026 (1080×1350 and more)",
+   "item": "https://glendy.ai/blog/instagram-carousel-size-specs-2026"
+  }
+ ]
+}
+
+JSON-LD FAQPage (parses)
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "What is the best size for an Instagram carousel?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "1080×1350 pixels, a 4:5 portrait ratio, is the safest choice. It sits inside the 1.91:1 to 3:4 range that Instagram keeps at full resolution, and it fills more of the feed than a square post."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does Instagram support 3:4 (1080×1440) carousels now?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. The Instagram Help Center says photos keep their original resolution when the ratio is between 1.91:1 and 3:4, w
+/blog 200
+/blog/instagram-carousel-size-specs-2026 200
+/blog/sample-draft-post 404
+/blog/no-such-post 404

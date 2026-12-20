@@ -1,0 +1,53 @@
+(node:89939) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✓ /blog renders
+✓ /blog has one canonical, https://glendy.ai/blog (https://glendy.ai/blog)
+✓ /blog has one <title> (Blog | glendy) and og:url points at it
+✓ /blog JSON-LD parses and has a CollectionPage (CollectionPage)
+✓ /blog links 3 posts (how-to-turn-a-tiktok-into-an-instagram-carousel, instagram-carousel-size-specs-2026, instagram-video-vs-carousel-reach)
+✓ the draft sample is hidden from /blog in production
+✓ /blog/how-to-turn-a-tiktok-into-an-instagram-carousel renders
+✓ /blog/how-to-turn-a-tiktok-into-an-instagram-carousel: one canonical and og:url, both https://glendy.ai/blog/how-to-turn-a-tiktok-into-an-instagram-carousel
+✓ /blog/how-to-turn-a-tiktok-into-an-instagram-carousel: exactly one title, description, og:title and twitter:title
+✓ /blog/how-to-turn-a-tiktok-into-an-instagram-carousel: og:type article with published and modified times
+✓ /blog/how-to-turn-a-tiktok-into-an-instagram-carousel: og:image is absolute (https://glendy.ai/og-image.png)
+✓ /blog/how-to-turn-a-tiktok-into-an-instagram-carousel: JSON-LD parses, with Article and BreadcrumbList (Article, BreadcrumbList, FAQPage)
+✓ /blog/how-to-turn-a-tiktok-into-an-instagram-carousel: FAQPage has 5 questions, each answered
+✓ /blog/instagram-carousel-size-specs-2026 renders
+✓ /blog/instagram-carousel-size-specs-2026: one canonical and og:url, both https://glendy.ai/blog/instagram-carousel-size-specs-2026
+✓ /blog/instagram-carousel-size-specs-2026: exactly one title, description, og:title and twitter:title
+✓ /blog/instagram-carousel-size-specs-2026: og:type article with published and modified times
+✓ /blog/instagram-carousel-size-specs-2026: og:image is absolute (https://glendy.ai/og-image.png)
+✓ /blog/instagram-carousel-size-specs-2026: JSON-LD parses, with Article and BreadcrumbList (Article, BreadcrumbList, FAQPage)
+✓ /blog/instagram-carousel-size-specs-2026: FAQPage has 5 questions, each answered
+✓ /blog/instagram-video-vs-carousel-reach renders
+✓ /blog/instagram-video-vs-carousel-reach: one canonical and og:url, both https://glendy.ai/blog/instagram-video-vs-carousel-reach
+✓ /blog/instagram-video-vs-carousel-reach: exactly one title, description, og:title and twitter:title
+✓ /blog/instagram-video-vs-carousel-reach: og:type article with published and modified times
+✓ /blog/instagram-video-vs-carousel-reach: og:image is absolute (https://glendy.ai/og-image.png)
+✓ /blog/instagram-video-vs-carousel-reach: JSON-LD parses, with Article and BreadcrumbList (Article, BreadcrumbList, FAQPage)
+✓ /blog/instagram-video-vs-carousel-reach: FAQPage has 5 questions, each answered
+✓ at least one post emits FAQPage JSON-LD
+✓ an unknown slug is a 404
+✓ the draft sample is a 404 in production
+✓ desktop: /blog has one h1
+✓ desktop: /blog does not scroll sideways
+✓ desktop: a search with no matches shows no posts
+✓ desktop: clearing the search brings back all 3 post links
+✓ desktop: clicking a card opens /blog/how-to-turn-a-tiktok-into-an-instagram-carousel in the app, with breadcrumbs
+✓ desktop: /blog/how-to-turn-a-tiktok-into-an-instagram-carousel has exactly one h1
+✓ desktop: /blog/how-to-turn-a-tiktok-into-an-instagram-carousel does not scroll sideways
+✓ desktop: every image on the post loads
+✓ desktop: an FAQ question opens
+✓ desktop: /blog/no-such-post shows the not-found page with a 404
+✓ mobile: /blog has one h1
+✓ mobile: /blog does not scroll sideways
+✓ mobile: a search with no matches shows no posts
+✓ mobile: clearing the search brings back all 3 post links
+✓ mobile: clicking a card opens /blog/how-to-turn-a-tiktok-into-an-instagram-carousel in the app, with breadcrumbs
+✓ mobile: /blog/how-to-turn-a-tiktok-into-an-instagram-carousel has exactly one h1
+✓ mobile: /blog/how-to-turn-a-tiktok-into-an-instagram-carousel does not scroll sideways
+✓ mobile: every image on the post loads
+✓ mobile: an FAQ question opens
+✓ mobile: /blog/no-such-post shows the not-found page with a 404
+✓ no page errors
