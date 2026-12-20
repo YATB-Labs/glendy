@@ -1,4 +1,4 @@
-(node:89939) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:18226) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 ✓ /blog renders
 ✓ /blog has one canonical, https://glendy.ai/blog (https://glendy.ai/blog)
@@ -30,6 +30,8 @@
 ✓ at least one post emits FAQPage JSON-LD
 ✓ an unknown slug is a 404
 ✓ the draft sample is a 404 in production
+✓ /blog/instagram-carousel-size-specs-2026: the server's HTML already has the imported AspectRatios graphic
+✓ a missing /blog-media key is a 404
 ✓ desktop: /blog has one h1
 ✓ desktop: /blog does not scroll sideways
 ✓ desktop: a search with no matches shows no posts
@@ -40,6 +42,8 @@
 ✓ desktop: every image on the post loads
 ✓ desktop: an FAQ question opens
 ✓ desktop: /blog/no-such-post shows the not-found page with a 404
+✓ desktop: clicking 3:4 in the post's imported graphic shows "Tallest · 1080×1440 px"
+✓ desktop: the graphic fits its column and /blog/instagram-carousel-size-specs-2026 does not scroll sideways
 ✓ mobile: /blog has one h1
 ✓ mobile: /blog does not scroll sideways
 ✓ mobile: a search with no matches shows no posts
@@ -50,4 +54,6 @@
 ✓ mobile: every image on the post loads
 ✓ mobile: an FAQ question opens
 ✓ mobile: /blog/no-such-post shows the not-found page with a 404
+✓ mobile: clicking 3:4 in the post's imported graphic shows "Tallest · 1080×1440 px"
+✓ mobile: the graphic fits its column and /blog/instagram-carousel-size-specs-2026 does not scroll sideways
 ✓ no page errors
