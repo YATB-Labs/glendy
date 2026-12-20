@@ -1,4 +1,5 @@
-// Billing: brand-scoped prepaid external agent calls ($1 per 1,000 calls, $5 minimum = 5,000 calls, Stripe test mode).
+// Billing: brand-scoped external agent calls, pay-as-you-go ($1 per 1,000 calls, $5 minimum) or Unlimited ($20/month
+// per brand), Stripe test mode.
 // Legacy AI wallet and BYOM subscription cards remain gated behind feature flags.
 // Absent (404) while BILLING_ENABLED is off (self-hosted builds).
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
@@ -6,6 +7,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { ByomCard, ByomReturned, CardRow, LegacyActivityList, LegacyTopupReturned, WalletCard } from '#/components/billing/legacy-billing'
+import { UnlimitedCard, UnlimitedReturned } from '#/components/billing/unlimited-card'
 import { useRefreshWhile } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, INPUT, Picker } from '#/components/ui'
@@ -29,6 +31,7 @@ export const Route = createFileRoute('/_app/billing')({
     topup: z.string().optional().catch(undefined),
     canceled: z.string().optional().catch(undefined),
     byom: z.enum(['success', 'canceled']).optional().catch(undefined),
+    unlimited: z.enum(['success', 'canceled']).optional().catch(undefined),
   }),
   loaderDeps: ({ search }) => ({
     brandId: search.brand,
@@ -75,6 +78,7 @@ function BillingPage() {
       : null
   const byomSuccess = search.byom === 'success'
   const byomCanceled = search.byom === 'canceled'
+  const unlimitedSuccess = search.unlimited === 'success' && Boolean(billing.calls)
 
   const [selectedLegacyCents, setSelectedLegacyCents] = useState<number>(canceledLegacyTopup?.amountCents ?? 1000)
   const [gaveUp, setGaveUp] = useState(false)
@@ -87,7 +91,8 @@ function BillingPage() {
   const polling =
     (returnedPurchase?.status === 'open' ||
       returnedLegacyTopup?.status === 'open' ||
-      (byomSuccess && !billing.byom?.subscription?.entitled)) &&
+      (byomSuccess && !billing.byom?.subscription?.entitled) ||
+      (unlimitedSuccess && !billing.unlimited?.entitled)) &&
     !gaveUp
   useRefreshWhile(polling, 1500)
 
@@ -127,6 +132,12 @@ function BillingPage() {
           No charge. {shortDollars(canceledLegacyTopup.amountCents)} is still selected below.
         </p>
       )}
+      {unlimitedSuccess && billing.calls && (
+        <UnlimitedReturned entitled={Boolean(billing.unlimited?.entitled)} brandName={billing.calls.selectedBrandName} slow={gaveUp} />
+      )}
+      {search.unlimited === 'canceled' && billing.calls && (
+        <p className="mt-6 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">No charge. Unlimited is still available below.</p>
+      )}
       {byomCanceled && (
         <p className="mt-6 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">
           No charge. Choose a BYOM plan below whenever you're ready.
@@ -139,8 +150,10 @@ function BillingPage() {
           overview={billing.calls}
           initialCents={canceledPurchase?.amountCents ?? MIN_CALL_PACK_CENTS}
           justPaid={returnedPurchase?.status === 'paid'}
+          unlimited={Boolean(billing.unlimited?.entitled)}
         />
       )}
+      {billing.calls && <UnlimitedCard brandId={billing.calls.selectedBrandId} plan={billing.unlimited} />}
 
       {billing.wallet && (
         <WalletCard balanceMicros={billing.wallet.balanceMicros} selectedCents={selectedLegacyCents} setSelectedCents={setSelectedLegacyCents} />
@@ -197,10 +210,12 @@ function AgentCallsCard({
   overview,
   initialCents,
   justPaid,
+  unlimited,
 }: {
   overview: BrandCallsOverview
   initialCents: number
   justPaid: boolean
+  unlimited: boolean
 }) {
   const startCheckout = useServerFn(buyAgentCallPack)
   const isPreset = (CALL_PACK_PRESET_CENTS as readonly number[]).includes(initialCents)
@@ -213,7 +228,7 @@ function AgentCallsCard({
   const displayCents = customOpen ? (Number(customDraft) || 0) * 100 : selectedCents
   const displayCalls = displayCents > 0 ? centsToAgentCalls(displayCents) : 0
   const validAmount = Number.isInteger(displayCents) && displayCents >= MIN_CALL_PACK_CENTS && displayCents <= MAX_CALL_PACK_CENTS
-  const mood = justPaid ? 'happy' : overview.balance === 0 ? 'error' : 'idle'
+  const mood = justPaid ? 'happy' : overview.balance === 0 && !unlimited ? 'error' : 'idle'
 
   function pickPreset(cents: number) {
     setCustomOpen(false)
@@ -252,19 +267,19 @@ function AgentCallsCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="agent-calls-heading" className="text-lg font-semibold">
-              External agent calls
+              Pay-as-you-go
             </h2>
             {overview.brands.length > 1 && (
               <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700">{overview.selectedBrandName}</span>
             )}
           </div>
-          <p className="text-sm text-zinc-500">$1 per 1,000 · Never expire</p>
+          <p className="text-sm text-zinc-500">$1 per 1,000 external agent calls · $5 minimum · Never expire</p>
         </div>
         <div className="text-right">
           <p className="font-display text-4xl font-bold tabular-nums" data-testid="agent-calls-balance">
             {formatCalls(overview.balance)}
           </p>
-          <p className="text-xs text-zinc-500">calls left</p>
+          <p className="text-xs text-zinc-500">{unlimited ? 'calls saved' : 'calls left'}</p>
         </div>
       </div>
 

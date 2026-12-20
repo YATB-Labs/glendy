@@ -1,12 +1,14 @@
 // MCP tool catalog and single execution choke point. Reuses the carousel board/slide tools from
 // src/server/carousel/tools.ts and layers brand, carousel lifecycle, style, conversion, and export tools on top.
 // Every MCP tools/call flows through executeMcpTool so later PRs can enforce weekly quotas and BYOM rules in one place.
-import { env } from 'cloudflare:workers'
+import { env, waitUntil } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { consumeBrandAgentCall } from '#/server/billing/agent-calls'
 import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
+import { hasUnlimitedAgentCalls } from '#/server/billing/unlimited'
+import { recordAgentCall } from '#/server/billing/weekly-usage'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -405,7 +407,8 @@ export type McpToolDispatchResult =
 
 /**
  * Single execution choke point for every MCP `tools/call`.
- * Gates hosted-AI tools before metering, then enforces brand-scoped prepaid external agent calls (or legacy BYOM).
+ * Gates hosted-AI tools before metering, then enforces brand-scoped external agent calls (Unlimited plan, else the
+ * prepaid balance) or legacy BYOM, and counts each admitted brand call toward the weekly usage monitor.
  */
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
@@ -437,8 +440,10 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         return { kind: 'result', cost, isError: true, result: resolved.result }
       }
       if (resolved.kind === 'brand') {
-        const debit = await consumeBrandAgentCall(actor, { brandId: resolved.brandId, tool: name })
-        if (!debit.ok) {
+        // An entitled Unlimited plan admits the call without spending the prepaid balance.
+        const unlimited = await hasUnlimitedAgentCalls(resolved.brandId)
+        const debit = unlimited ? null : await consumeBrandAgentCall(actor, { brandId: resolved.brandId, tool: name })
+        if (debit && !debit.ok) {
           const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(debit.brandId)}`)
           return {
             kind: 'result',
@@ -454,6 +459,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
             },
           }
         }
+        waitUntil(recordAgentCall(resolved.brandId, unlimited ? 'unlimited' : 'payg'))
       }
     }
   } else if (byomEnabled()) {

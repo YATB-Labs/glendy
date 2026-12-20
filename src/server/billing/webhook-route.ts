@@ -4,6 +4,7 @@ import { AGENT_CALL_PURCHASE_KIND, applyAgentCallCheckoutEvent } from './agent-c
 import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from './flags'
 import { verifiedEvent, type CheckoutSession } from './stripe'
 import { applyByomStripeEvent } from './subscription'
+import { applyUnlimitedStripeEvent, UNLIMITED_KIND } from './unlimited'
 import { applyWalletCheckoutEvent } from './wallet'
 
 const MAX_WEBHOOK_BYTES = 256 * 1024
@@ -25,6 +26,8 @@ export async function receiveStripeWebhook(request: Request) {
       const session = event.data.object as unknown as CheckoutSession
       if (session.metadata?.kind === AGENT_CALL_PURCHASE_KIND) {
         if (agentCallsEnabled()) await applyAgentCallCheckoutEvent(event.type, session)
+      } else if (session.metadata?.kind === UNLIMITED_KIND) {
+        if (agentCallsEnabled()) await applyUnlimitedStripeEvent(event)
       } else if (session.mode === 'subscription') {
         if (byomEnabled()) await applyByomStripeEvent(event)
       } else if (aiWalletEnabled()) {
@@ -35,6 +38,8 @@ export async function receiveStripeWebhook(request: Request) {
       event.type === 'invoice.paid' ||
       event.type === 'invoice.payment_failed'
     ) {
+      // Each handler ignores subscriptions it does not own (by metadata kind or a stored subscription id).
+      if (agentCallsEnabled()) await applyUnlimitedStripeEvent(event)
       if (byomEnabled()) await applyByomStripeEvent(event)
     }
   } catch (error) {

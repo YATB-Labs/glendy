@@ -5,8 +5,12 @@
 // 3. Exhaust Brand 1 -> MCP returns out_of_calls pointing to /billing while list_brands keeps working; /mcp shows banner.
 // 4. Cancel one test Checkout, then pay $5 (5,000 external agent calls) with card 4242 through `stripe listen` gate.
 // 5. Balance jumps to 5,000, receipt & saved card appear, and MCP calls against Brand 1 work again (4,999 left).
-// 6. Second brand created by the same user starts at 0 calls on /billing and /mcp and is blocked on MCP.
-// 7. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP on Brand 2 succeeds unmetered.
+// 6. Unlimited ($20/month): subscribe Brand 1 with card 4242, MCP calls skip the prepaid balance and count toward the
+//    weekly monitor, 100k and >1M Slack alerts land once each on a local mock of Slack's chat.postMessage (bot token,
+//    channel), a Slack ok:false leaves the MCP call unharmed, cancel at period end and
+//    resume, the Stripe portal opens, and canceling in Stripe hands Brand 1 back to its saved prepaid balance.
+// 7. Second brand created by the same user starts at 0 calls on /billing and /mcp and is blocked on MCP.
+// 8. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP on Brand 2 succeeds unmetered.
 // Usage: npm run verify:billing
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
@@ -32,9 +36,32 @@ const rawAuthUrl = parsedDevVars.BETTER_AUTH_URL?.trim() || 'http://localhost:31
 const needsLocalOverride = !rawAuthUrl.startsWith('http://localhost:') && !rawAuthUrl.startsWith('http://127.0.0.1:')
 const BASE = needsLocalOverride ? `http://localhost:${process.env.VERIFY_PORT ?? '3145'}` : new URL(rawAuthUrl).origin
 const PORT = new URL(BASE).port || '80'
-if (needsLocalOverride) {
-  writeFileSync('.dev.vars', origDevVars.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`), { mode: 0o600 })
+// The internal Slack bot posts to a local mock of Slack's Web API, never to Slack.
+const SLACK_TOKEN = `xoxb-verify-${randomBytes(8).toString('hex')}`
+const SLACK_CHANNEL = 'C0CU8GFTRV4'
+type SlackPost = { path: string; authorization: string; contentType: string; channel: string; text: string; blocks: unknown[] }
+const slackPosts: SlackPost[] = []
+let slackAnswer: Record<string, unknown> = { ok: true }
+const slack = createServer((req, res) => {
+  let body = ''
+  req.on('data', (d: Buffer) => (body += d.toString()))
+  req.on('end', () => {
+    const sent = JSON.parse(body) as { channel: string; text: string; blocks: unknown[] }
+    slackPosts.push({ path: req.url ?? '', authorization: req.headers.authorization ?? '', contentType: req.headers['content-type'] ?? '', ...sent })
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify(slackAnswer.ok ? { ok: true, channel: sent.channel, ts: `${Date.now() / 1000}` } : slackAnswer))
+  })
+})
+await new Promise<void>((r) => slack.listen(0, r))
+const SLACK_API = `http://localhost:${(slack.address() as AddressInfo).port}/api`
+const withoutSlack = origDevVars.replace(/^(SLACK_BOT_TOKEN|SLACK_ALERTS_CHANNEL_ID|SLACK_API_BASE_URL)=.*\n?/gm, '')
+// SLACK_ALERTS_CHANNEL_ID is an optional secret: vite.config.ts passes it from .dev.vars, and a missing one sends nothing.
+function writeDevVars(channel: boolean) {
+  const base = needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack
+  const slackLines = [`SLACK_BOT_TOKEN=${SLACK_TOKEN}`, ...(channel ? [`SLACK_ALERTS_CHANNEL_ID=${SLACK_CHANNEL}`] : []), `SLACK_API_BASE_URL=${SLACK_API}`]
+  writeFileSync('.dev.vars', `${base}\n${slackLines.join('\n')}\n`, { mode: 0o600 })
 }
+writeDevVars(true)
 
 const run = Date.now()
 const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `billing-${run}`)
@@ -151,7 +178,16 @@ async function startWebhookGate() {
   await new Promise<void>((r) => srv.listen(0, r))
   const port = (srv.address() as AddressInfo).port
   let listenLog = ''
-  const events = 'checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired'
+  const events = [
+    'checkout.session.completed',
+    'checkout.session.async_payment_succeeded',
+    'checkout.session.async_payment_failed',
+    'checkout.session.expired',
+    'customer.subscription.updated',
+    'customer.subscription.deleted',
+    'invoice.paid',
+    'invoice.payment_failed',
+  ].join(',')
   const listen = spawn('stripe', ['listen', '--api-key', stripeKey, '--events', events, '--forward-to', `http://localhost:${port}/`], {
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -273,7 +309,9 @@ async function journey(page: Page) {
   expectEqual('MCP call succeeds again after top-up', afterTopup.isError, false)
   expectEqual('Brand 1 balance decrements to 4999', Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brand1Id)}`)[0].calls), 4999)
 
-  console.log('\n6. Second brand created by the same user starts at 0 calls')
+  await unlimitedJourney(page, token, brand1Id)
+
+  console.log('\n7. Second brand created by the same user starts at 0 calls')
   const brand2Id = `b2-${run}`
   d1Rows(`insert into brand (id, owner_user_id, name, created_at, updated_at) values (${sql(brand2Id)}, ${sql(userId())}, 'Second Studio', ${Date.now() + 5000}, ${Date.now() + 5000})`)
   const b2Blocked = await mcpCall(token, 6, 'create_carousel', { brandId: brand2Id, title: 'Second Brand Blocked' })
@@ -287,11 +325,112 @@ async function journey(page: Page) {
 
   await page.goto(`${BASE}/mcp`)
   await page.getByTestId('mcp-brand-balances').waitFor()
-  expectEqual('/mcp shows Brand 1 at 4,999 left', await page.getByTestId(`mcp-brand-balance-${brand1Id}`).innerText(), '4,999 left')
+  expectEqual('/mcp shows Brand 1 at 4,998 left', await page.getByTestId(`mcp-brand-balance-${brand1Id}`).innerText(), '4,998 left')
   expectEqual('/mcp shows Brand 2 at 0 left', await page.getByTestId(`mcp-brand-balance-${brand2Id}`).innerText(), '0 left')
   await shot(page, 'mcp-two-brands')
 
-  return { token, brand2Id }
+  return { token, brand1Id, brand2Id }
+}
+
+const balanceOf = (brandId: string) => Number(d1Rows(`select calls from agent_call_balance where brand_id = ${sql(brandId)}`)[0].calls)
+const weekCount = (brandId: string) => Number(d1Rows(`select coalesce(sum(call_count), 0) as n from agent_call_weekly_usage where brand_id = ${sql(brandId)}`)[0].n)
+const subStatus = (brandId: string) => d1Rows(`select status from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]?.status
+
+async function unlimitedJourney(page: Page, token: string, brand1Id: string) {
+  console.log('\n6. Unlimited: $20/month per brand with card 4242')
+  const week = weekCount(brand1Id)
+  expectEqual('weekly monitor counted the 2 admitted pay-as-you-go calls (not out_of_calls or list_brands)', week, 2)
+  await page.goto(`${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`)
+  await hydrated(page, 'button')
+  await page.getByRole('heading', { name: 'Pay-as-you-go' }).waitFor()
+  await page.getByText('$1 per 1,000 external agent calls · $5 minimum').waitFor()
+  await page.getByText('$20/month per brand').waitFor()
+  await shot(page, 'plans')
+
+  await page.getByRole('button', { name: 'Go Unlimited · $20/month' }).click()
+  await payWithCard(page)
+  await page.getByText(/Unlimited is on for|Turning on Unlimited/).first().waitFor()
+  await shot(page, 'unlimited-returned')
+  await page.getByText(/Unlimited is on for/).waitFor({ timeout: 30_000 })
+  expectEqual('Unlimited card shows Active', await page.getByTestId('unlimited-status').innerText(), 'Active')
+  expectEqual('subscription row is active', subStatus(brand1Id), 'active')
+  expectEqual('prepaid balance kept while Unlimited', await balanceText(page), '4,999')
+  await page.getByText('calls saved').waitFor()
+  await shot(page, 'unlimited-active')
+
+  for (let i = 0; i < 3; i++) {
+    expectEqual(`Unlimited MCP call ${i + 1} succeeds`, (await mcpCall(token, 50 + i, 'list_styles', { brandId: brand1Id })).isError, false)
+  }
+  expectEqual('Unlimited calls leave the prepaid balance at 4,999', balanceOf(brand1Id), 4999)
+  await until('weekly count', async () => weekCount(brand1Id) === week + 3 || null, 10_000)
+  ok('weekly monitor counted 3 Unlimited calls')
+
+  console.log('\n6b. Weekly Slack alerts: 100k milestone, then exceeded 1M, once each')
+  d1Rows(`update agent_call_weekly_usage set call_count = 99999 where brand_id = ${sql(brand1Id)}`)
+  await Promise.all([0, 1, 2].map((i) => mcpCall(token, 60 + i, 'list_styles', { brandId: brand1Id })))
+  await until('100k alert', async () => slackPosts.length >= 1 || null, 10_000)
+  d1Rows(`update agent_call_weekly_usage set call_count = 1000000 where brand_id = ${sql(brand1Id)}`)
+  await Promise.all([0, 1, 2].map((i) => mcpCall(token, 70 + i, 'list_styles', { brandId: brand1Id })))
+  await until('1M escalation', async () => slackPosts.length >= 2 || null, 10_000)
+  await new Promise((r) => setTimeout(r, 1000))
+  expectEqual('exactly two Slack alerts', slackPosts.length, 2)
+  expectEqual(
+    'each is chat.postMessage with the bot token, JSON and the alerts channel',
+    slackPosts.filter((p) => p.path === '/api/chat.postMessage' && p.authorization === `Bearer ${SLACK_TOKEN}` && p.contentType === 'application/json; charset=utf-8' && p.channel === SLACK_CHANNEL).length,
+    2,
+  )
+  const named = ['Reached 100,000 external agent calls this week', `(${brand1Id})`, 'Plan: unlimited', 'Week (UTC): Mon ']
+  expectEqual('100k alert names the milestone, brand, plan and week', named.filter((part) => !slackPosts[0].text.includes(part)).join(', '), '')
+  expectEqual('escalation is marked exceeded 1M', slackPosts[1].text.includes('Exceeded 1,000,000') && slackPosts[1].text.includes('Alert: exceeded_1m'), true)
+  expectEqual('blocks carry the same text', JSON.stringify(slackPosts[1].blocks), JSON.stringify([{ type: 'section', text: { type: 'mrkdwn', text: slackPosts[1].text } }]))
+  const alertRows = d1Rows(`select threshold, kind, sent_at is not null as sent from agent_call_weekly_alert where brand_id = ${sql(brand1Id)} order by threshold`)
+  expectEqual('alert log holds one sent row per threshold', alertRows.map((r) => `${r.threshold}:${r.kind}:${r.sent}`).join(','), '100000:milestone:1,1000001:exceeded_1m:1')
+  console.log(
+    slackPosts
+      .map((p) => `  slack> POST ${p.path} channel=${p.channel} authorization=Bearer xoxb-…\n  slack> ${p.text.replaceAll('\n', '\n  slack> ')}`)
+      .join('\n'),
+  )
+
+  // Slack answers HTTP 200 with ok:false when the bot is not in the channel: the MCP call is unharmed, the claim stays unsent.
+  slackAnswer = { ok: false, error: 'not_in_channel' }
+  d1Rows(`update agent_call_weekly_usage set call_count = 1099999 where brand_id = ${sql(brand1Id)}`)
+  expectEqual('MCP call succeeds while Slack refuses', (await mcpCall(token, 75, 'list_styles', { brandId: brand1Id })).isError, false)
+  await until('1.1M attempt', async () => slackPosts.length >= 3 || null, 10_000)
+  await until('Slack error logged', async () => serverLog.includes('not_in_channel') || null, 10_000)
+  expectEqual('the server log names the Slack error, not the token', serverLog.includes(SLACK_TOKEN), false)
+  expectEqual('ok:false leaves the 1.1M claim unsent', d1Rows(`select sent_at from agent_call_weekly_alert where threshold = 1100000`)[0].sent_at, null)
+  slackAnswer = { ok: true }
+
+  console.log('\n6c. Cancel at period end, resume, and the Stripe portal')
+  await page.reload()
+  await hydrated(page, 'button')
+  await page.getByRole('button', { name: 'Cancel plan' }).click()
+  await page.getByTestId('unlimited-status').getByText(/^Cancels /).waitFor()
+  await page.getByText('Prepaid calls take over after that').waitFor()
+  await shot(page, 'unlimited-canceling')
+  expectEqual('still Unlimited while canceling: call succeeds', (await mcpCall(token, 80, 'list_styles', { brandId: brand1Id })).isError, false)
+  expectEqual('balance untouched while canceling', balanceOf(brand1Id), 4999)
+  await page.getByRole('button', { name: 'Keep Unlimited' }).click()
+  await page.getByTestId('unlimited-status').getByText('Active').waitFor()
+  await page.getByRole('button', { name: 'Manage subscription' }).click()
+  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
+  await page.getByText(/Unlimited external agent calls/).first().waitFor({ timeout: 30_000 })
+  await shot(page, 'stripe-portal')
+  await page.goto(`${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`)
+  await hydrated(page, 'button')
+
+  console.log('\n6d. Plan ends in Stripe: prepaid balance is spent again')
+  const subId = String(d1Rows(`select stripe_subscription_id as id from agent_call_subscription where brand_id = ${sql(brand1Id)}`)[0].id)
+  const del = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, { method: 'DELETE', headers: { authorization: `Bearer ${stripeKey}` } })
+  expectEqual('Stripe sandbox cancels the subscription', del.ok, true)
+  await until('subscription.deleted webhook', async () => subStatus(brand1Id) === 'canceled' || null, 30_000)
+  expectEqual('MCP call after the plan ends succeeds', (await mcpCall(token, 90, 'create_carousel', { brandId: brand1Id, title: 'After Unlimited' })).isError, false)
+  expectEqual('prepaid balance spent again: 4,998', balanceOf(brand1Id), 4998)
+  await page.reload()
+  await hydrated(page, 'button')
+  await page.getByRole('button', { name: 'Go Unlimited · $20/month' }).waitFor()
+  expectEqual('/billing shows 4,998 calls left', await balanceText(page), '4,998')
+  await shot(page, 'unlimited-ended')
 }
 
 let errorsFrom = 0
@@ -307,7 +446,7 @@ async function main() {
   gate = await startWebhookGate()
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   let storageState: Awaited<ReturnType<import('playwright-core').BrowserContext['storageState']>> | undefined
-  let journeyResult: { token: string; brand2Id: string }
+  let journeyResult: { token: string; brand1Id: string; brand2Id: string }
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, recordVideo: { dir: join(MEDIA, 'video'), size: { width: 1280, height: 900 } } })
     const page = await context.newPage()
@@ -325,7 +464,21 @@ async function main() {
     }
 
     expectNoErrors('the dev server logged no errors with billing on')
-    console.log('\n7. Billing off (self-hosted)')
+    console.log('\n7b. No SLACK_ALERTS_CHANNEL_ID secret: counted, never posted')
+    await stopServer()
+    writeDevVars(false)
+    await startServer(true)
+    const postsBefore = slackPosts.length
+    const { token, brand1Id } = journeyResult
+    d1Rows(`update agent_call_weekly_usage set call_count = 1199999 where brand_id = ${sql(brand1Id)}`)
+    expectEqual('MCP call succeeds without an alerts channel', (await mcpCall(token, 95, 'list_styles', { brandId: brand1Id })).isError, false)
+    await until('weekly count reaches 1.2M', async () => weekCount(brand1Id) === 1200000 || null, 10_000)
+    await new Promise((r) => setTimeout(r, 1000))
+    expectEqual('no Slack post without the channel secret', slackPosts.length, postsBefore)
+    expectEqual('no 1.2M alert claimed', d1Rows(`select count(*) as n from agent_call_weekly_alert where threshold = 1200000`)[0].n, 0)
+    expectNoErrors('the dev server logged no errors without the channel')
+
+    console.log('\n8. Billing off (self-hosted)')
     await stopServer()
     await startServer(false)
     const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState })
@@ -337,6 +490,8 @@ async function main() {
     expectEqual('/billing is 404 when billing off', response?.status(), 404)
     const selfHostedMcp = await mcpCall(journeyResult.token, 7, 'create_carousel', { brandId: journeyResult.brand2Id, title: 'Self Hosted Free' })
     expectEqual('MCP succeeds unmetered on Brand 2 when billing off', selfHostedMcp.isError, false)
+    await new Promise((r) => setTimeout(r, 500))
+    expectEqual('self-hosted MCP call writes no weekly count', weekCount(journeyResult.brand2Id), 0)
     await shot(page2, 'billing-off')
     await ctx2.close()
   } finally {
@@ -355,6 +510,7 @@ try {
   process.exitCode = 1
 } finally {
   await stopServer()
-  if (needsLocalOverride) writeFileSync('.dev.vars', origDevVars, { mode: 0o600 })
+  writeFileSync('.dev.vars', origDevVars, { mode: 0o600 })
+  slack.close()
   rmSync(stateDir, { recursive: true, force: true })
 }
