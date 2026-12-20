@@ -1,4 +1,8 @@
-(node:16233) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+
+> verify:blog
+> node scripts/verify-blog.ts /Users/yatb/.t3/worktrees/glendy/t3-29195469-f3379fdc3e69ec91/.pr-artifacts/blog
+
+(node:57357) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
 ✓ /blog renders
