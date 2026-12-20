@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
+import { Route as BlogRouteImport } from './routes/blog'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
@@ -27,6 +28,8 @@ import { Route as AppUploadsRouteImport } from './routes/_app/uploads'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
@@ -92,6 +95,11 @@ const AppRoute = AppRouteImport.update({
 } as any)
 const GuestRoute = GuestRouteImport.update({
   id: '/_guest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogRoute = BlogRouteImport.update({
+  id: '/blog',
+  path: '/blog',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingRouteRoute = OnboardingRouteRouteImport.update({
@@ -170,6 +178,16 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
+} as any)
+const BlogIndexRoute = BlogIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => BlogRoute,
+} as any)
+const BlogSlugRoute = BlogSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => BlogRoute,
 } as any)
 const DevMascotRoute = DevMascotRouteImport.update({
   id: '/dev/mascot',
@@ -458,6 +476,7 @@ const ApiBrandsBrandIdAssetsAssetIdFileRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRouteRouteWithChildren
+  '/blog': typeof BlogRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
@@ -472,12 +491,14 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/site/$': typeof SiteSplatRoute
+  '/blog/': typeof BlogIndexRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
@@ -542,12 +563,14 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/site/$': typeof SiteSplatRoute
+  '/blog': typeof BlogIndexRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/carousels/new': typeof AppCarouselsNewRoute
@@ -602,6 +625,7 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
+  '/blog': typeof BlogRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
@@ -616,12 +640,14 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/site/$': typeof SiteSplatRoute
+  '/blog/': typeof BlogIndexRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
   '/_app/carousels/new': typeof AppCarouselsNewRoute
@@ -675,6 +701,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/onboarding'
+    | '/blog'
     | '/privacy'
     | '/terms'
     | '/.well-known/oauth-authorization-server'
@@ -689,12 +716,14 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/blog/$slug'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/site/$'
+    | '/blog/'
     | '/onboarding/'
     | '/carousels/$conversionId'
     | '/carousels/new'
@@ -759,12 +788,14 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/blog/$slug'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/site/$'
+    | '/blog'
     | '/onboarding'
     | '/carousels/$conversionId'
     | '/carousels/new'
@@ -818,6 +849,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/_app'
     | '/_guest'
+    | '/blog'
     | '/privacy'
     | '/terms'
     | '/.well-known/oauth-authorization-server'
@@ -832,12 +864,14 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/_guest/signup'
     | '/api/mcp'
+    | '/blog/$slug'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
     | '/onboarding/you'
     | '/site/$'
+    | '/blog/'
     | '/onboarding/'
     | '/_app/carousels/$conversionId'
     | '/_app/carousels/new'
@@ -892,6 +926,7 @@ export interface RootRouteChildren {
   OnboardingRouteRoute: typeof OnboardingRouteRouteWithChildren
   AppRoute: typeof AppRouteWithChildren
   GuestRoute: typeof GuestRouteWithChildren
+  BlogRoute: typeof BlogRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
@@ -952,6 +987,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof GuestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog': {
+      id: '/blog'
+      path: '/blog'
+      fullPath: '/blog'
+      preLoaderRoute: typeof BlogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding': {
@@ -1058,6 +1100,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/blog/': {
+      id: '/blog/'
+      path: '/'
+      fullPath: '/blog/'
+      preLoaderRoute: typeof BlogIndexRouteImport
+      parentRoute: typeof BlogRoute
+    }
+    '/blog/$slug': {
+      id: '/blog/$slug'
+      path: '/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof BlogSlugRouteImport
+      parentRoute: typeof BlogRoute
     }
     '/dev/mascot': {
       id: '/dev/mascot'
@@ -1511,6 +1567,18 @@ const GuestRouteChildren: GuestRouteChildren = {
 
 const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
 
+interface BlogRouteChildren {
+  BlogSlugRoute: typeof BlogSlugRoute
+  BlogIndexRoute: typeof BlogIndexRoute
+}
+
+const BlogRouteChildren: BlogRouteChildren = {
+  BlogSlugRoute: BlogSlugRoute,
+  BlogIndexRoute: BlogIndexRoute,
+}
+
+const BlogRouteWithChildren = BlogRoute._addFileChildren(BlogRouteChildren)
+
 interface ApiAuthFacebookRouteChildren {
   ApiAuthFacebookCallbackRoute: typeof ApiAuthFacebookCallbackRoute
 }
@@ -1581,6 +1649,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRouteRoute: OnboardingRouteRouteWithChildren,
   AppRoute: AppRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
+  BlogRoute: BlogRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
   DotwellKnownOauthAuthorizationServerRoute:

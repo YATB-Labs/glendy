@@ -1,0 +1,220 @@
+import { Link, createFileRoute, notFound } from '@tanstack/react-router'
+import { BlogCta, PostCard } from '#/components/blog-ui'
+import { blogUrl, formatBlogDate } from '#/lib/blog-format'
+import { siteConfig } from '#/lib/site'
+import { getBlogPostFn } from '#/server/blog'
+
+const logo = `${siteConfig.url}/android-chrome-512x512.png`
+
+export const Route = createFileRoute('/blog/$slug')({
+  loader: async ({ params }) => {
+    const found = await getBlogPostFn({ data: { slug: params.slug } })
+    if (!found) throw notFound()
+    return found
+  },
+  head: ({ loaderData }) => {
+    if (!loaderData) return {}
+    const { post } = loaderData
+    const url = blogUrl(`/${post.slug}`)
+    const title = `${post.title} | ${siteConfig.name}`
+    const image = `${siteConfig.url}${post.ogImage}`
+    return {
+      meta: [
+        { title },
+        { name: 'description', content: post.description },
+        { property: 'og:type', content: 'article' },
+        { property: 'og:url', content: url },
+        { property: 'og:title', content: post.title },
+        { property: 'og:description', content: post.description },
+        { property: 'og:image', content: image },
+        { property: 'og:image:alt', content: post.title },
+        { property: 'article:published_time', content: post.publishedAt },
+        { property: 'article:modified_time', content: post.updatedAt },
+        { name: 'twitter:title', content: post.title },
+        { name: 'twitter:description', content: post.description },
+        { name: 'twitter:image', content: image },
+        {
+          'script:ld+json': {
+            '@context': 'https://schema.org',
+            '@type': 'Article',
+            headline: post.title,
+            description: post.description,
+            ...(post.tldr && { abstract: post.tldr }),
+            image,
+            datePublished: post.publishedAt,
+            dateModified: post.updatedAt,
+            author: { '@type': 'Person', name: post.author },
+            publisher: { '@type': 'Organization', name: siteConfig.name, logo: { '@type': 'ImageObject', url: logo } },
+            mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+            articleSection: post.category,
+            keywords: post.tags.join(', '),
+          },
+        },
+        {
+          'script:ld+json': {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: siteConfig.name, item: siteConfig.url },
+              { '@type': 'ListItem', position: 2, name: 'Blog', item: blogUrl() },
+              { '@type': 'ListItem', position: 3, name: post.title, item: url },
+            ],
+          },
+        },
+        ...(post.faq.length
+          ? [
+              {
+                'script:ld+json': {
+                  '@context': 'https://schema.org',
+                  '@type': 'FAQPage',
+                  mainEntity: post.faq.map((f) => ({
+                    '@type': 'Question',
+                    name: f.question,
+                    acceptedAnswer: { '@type': 'Answer', text: f.answer },
+                  })),
+                },
+              },
+            ]
+          : []),
+      ],
+      links: [{ rel: 'canonical', href: url }],
+    }
+  },
+  component: BlogPostPage,
+})
+
+// Prose styling lives here as arbitrary variants, since the project has no typography plugin.
+const PROSE = [
+  'text-lg leading-relaxed text-zinc-700',
+  '[&_h2]:mt-14 [&_h2]:scroll-mt-24 [&_h2]:font-display [&_h2]:text-3xl [&_h2]:font-extrabold [&_h2]:tracking-tight [&_h2]:text-zinc-950',
+  '[&_h3]:mt-10 [&_h3]:scroll-mt-24 [&_h3]:font-display [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-zinc-950',
+  '[&_p]:mt-5 [&_a]:font-medium [&_a]:text-brand-600 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-brand-700',
+  '[&_strong]:font-semibold [&_strong]:text-zinc-950',
+  '[&_ul]:mt-5 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 [&_ol]:mt-5 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6',
+  '[&_:not(pre)>code]:rounded-md [&_:not(pre)>code]:bg-zinc-100 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-[0.9em] [&_:not(pre)>code]:text-zinc-900',
+  '[&_pre]:mt-6 [&_pre]:overflow-x-auto [&_pre]:rounded-2xl [&_pre]:bg-zinc-950 [&_pre]:p-5 [&_pre]:text-sm [&_pre]:leading-relaxed [&_pre]:text-zinc-100',
+  '[&_blockquote]:mt-6 [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-5 [&_blockquote]:text-zinc-600 [&_blockquote]:italic',
+  '[&_img]:mt-8 [&_img]:rounded-2xl [&_img]:border [&_img]:border-zinc-200',
+  '[&_.blog-table]:mt-6 [&_.blog-table]:overflow-x-auto [&_.blog-table]:rounded-2xl [&_.blog-table]:border [&_.blog-table]:border-zinc-200',
+  '[&_table]:w-full [&_table]:text-left [&_table]:text-base [&_th]:border-b [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-4 [&_th]:py-3 [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-zinc-950',
+  '[&_td]:border-b [&_td]:border-zinc-100 [&_td]:px-4 [&_td]:py-3 [&_tr:last-child_td]:border-b-0',
+].join(' ')
+
+function BlogPostPage() {
+  const { post, related } = Route.useLoaderData()
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 pt-10 pb-20">
+      <nav aria-label="Breadcrumb" className="text-sm text-zinc-500">
+        <ol className="flex flex-wrap items-center gap-x-2">
+          <li>
+            <Link to="/" className="hover:text-zinc-950">
+              {siteConfig.name}
+            </Link>
+          </li>
+          <li aria-hidden>/</li>
+          <li>
+            <Link to="/blog" className="hover:text-zinc-950">
+              blog
+            </Link>
+          </li>
+          <li aria-hidden>/</li>
+          <li aria-current="page" className="max-w-full truncate text-zinc-950">
+            {post.title}
+          </li>
+        </ol>
+      </nav>
+
+      <div className="mt-10 lg:grid lg:grid-cols-[14rem_minmax(0,44rem)] lg:gap-14">
+        {post.toc.length > 0 && (
+          <aside className="hidden lg:block">
+            <nav aria-label="Table of contents" className="sticky top-8 text-sm">
+              <p className="font-display font-bold text-zinc-950">On this page</p>
+              <ul className="mt-3 space-y-2 border-l border-zinc-200">
+                {post.toc.map((e) => (
+                  <li key={e.id}>
+                    <a
+                      href={`#${e.id}`}
+                      className={`block text-zinc-500 hover:text-zinc-950 ${e.depth === 3 ? 'pl-7' : 'pl-4'}`}
+                    >
+                      {e.text}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </aside>
+        )}
+
+        <article className={post.toc.length > 0 ? '' : 'lg:col-start-2'}>
+          <header>
+            <p className="text-sm font-medium text-brand-700">{post.category}</p>
+            <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
+              {post.title}
+            </h1>
+            <p className="mt-5 text-sm text-zinc-500">
+              {post.author} · {siteConfig.name}
+              <br />
+              Published {formatBlogDate(post.publishedAt)}
+              {post.updatedAt !== post.publishedAt && <> · Updated {formatBlogDate(post.updatedAt)}</>} ·{' '}
+              {post.readingMinutes} min read
+            </p>
+          </header>
+
+          {post.tldr && (
+            <aside className="mt-8 rounded-2xl border border-zinc-200 p-6">
+              <h2 className="font-display text-sm font-bold tracking-wide text-brand-700 uppercase">TL;DR</h2>
+              <p className="mt-2 text-lg text-zinc-950">{post.tldr}</p>
+            </aside>
+          )}
+
+          <div className={`mt-8 ${PROSE}`} dangerouslySetInnerHTML={{ __html: post.html }} />
+
+          {post.tags.length > 0 && (
+            <ul className="mt-12 flex flex-wrap gap-2">
+              {post.tags.map((t) => (
+                <li key={t} className="rounded-full border border-zinc-200 px-3 py-1 text-sm text-zinc-600">
+                  {t}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {post.faq.length > 0 && (
+            <section className="mt-14">
+              <h2 className="font-display text-3xl font-extrabold tracking-tight">FAQ</h2>
+              <div className="mt-6 divide-y divide-zinc-200 border-y border-zinc-200">
+                {post.faq.map((f) => (
+                  <details key={f.question} className="group py-4">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-lg font-bold text-zinc-950 [&::-webkit-details-marker]:hidden">
+                      {f.question}
+                      <span aria-hidden className="text-zinc-400 transition-transform group-open:rotate-45 motion-reduce:transition-none">
+                        +
+                      </span>
+                    </summary>
+                    <p className="mt-3 text-zinc-700">{f.answer}</p>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
+        </article>
+      </div>
+
+      {related.length > 0 && (
+        <section className="mt-20">
+          <h2 className="font-display text-2xl font-extrabold tracking-tight">Related posts</h2>
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {related.map((p) => (
+              <PostCard key={p.slug} post={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="mt-16">
+        <BlogCta />
+      </div>
+    </div>
+  )
+}
