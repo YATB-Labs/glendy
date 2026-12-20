@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
+import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -30,6 +31,7 @@ import { Route as AppUploadsRouteImport } from './routes/_app/uploads'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ChangelogRssDotxmlRouteImport } from './routes/changelog_.rss[.]xml'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
@@ -95,6 +97,11 @@ const AppRoute = AppRouteImport.update({
 } as any)
 const GuestRoute = GuestRouteImport.update({
   id: '/_guest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangelogRoute = ChangelogRouteImport.update({
+  id: '/changelog',
+  path: '/changelog',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
@@ -187,6 +194,11 @@ const GuestSignupRoute = GuestSignupRouteImport.update({
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangelogRssDotxmlRoute = ChangelogRssDotxmlRouteImport.update({
+  id: '/changelog_/rss.xml',
+  path: '/changelog/rss.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevMascotRoute = DevMascotRouteImport.update({
@@ -476,6 +488,7 @@ const ApiBrandsBrandIdAssetsAssetIdFileRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRouteRouteWithChildren
+  '/changelog': typeof ChangelogRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -493,6 +506,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -549,6 +563,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/changelog': typeof ChangelogRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -566,6 +581,7 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -626,6 +642,7 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
+  '/changelog': typeof ChangelogRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -643,6 +660,7 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/changelog_/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -702,6 +720,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/onboarding'
+    | '/changelog'
     | '/llms.txt'
     | '/privacy'
     | '/robots.txt'
@@ -719,6 +738,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/changelog/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
@@ -775,6 +795,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/changelog'
     | '/llms.txt'
     | '/privacy'
     | '/robots.txt'
@@ -792,6 +813,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/changelog/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
@@ -851,6 +873,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/_app'
     | '/_guest'
+    | '/changelog'
     | '/llms.txt'
     | '/privacy'
     | '/robots.txt'
@@ -868,6 +891,7 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/_guest/signup'
     | '/api/mcp'
+    | '/changelog_/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
@@ -928,6 +952,7 @@ export interface RootRouteChildren {
   OnboardingRouteRoute: typeof OnboardingRouteRouteWithChildren
   AppRoute: typeof AppRouteWithChildren
   GuestRoute: typeof GuestRouteWithChildren
+  ChangelogRoute: typeof ChangelogRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   PrivacyRoute: typeof PrivacyRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
@@ -936,6 +961,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ChangelogRssDotxmlRoute: typeof ChangelogRssDotxmlRoute
   DevMascotRoute: typeof DevMascotRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   SiteSplatRoute: typeof SiteSplatRoute
@@ -991,6 +1017,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof GuestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changelog': {
+      id: '/changelog'
+      path: '/changelog'
+      fullPath: '/changelog'
+      preLoaderRoute: typeof ChangelogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/llms.txt': {
@@ -1117,6 +1150,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changelog_/rss.xml': {
+      id: '/changelog_/rss.xml'
+      path: '/changelog/rss.xml'
+      fullPath: '/changelog/rss.xml'
+      preLoaderRoute: typeof ChangelogRssDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/mascot': {
@@ -1641,6 +1681,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRouteRoute: OnboardingRouteRouteWithChildren,
   AppRoute: AppRouteWithChildren,
   GuestRoute: GuestRouteWithChildren,
+  ChangelogRoute: ChangelogRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   PrivacyRoute: PrivacyRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
@@ -1651,6 +1692,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthProtectedResourceRoute:
     DotwellKnownOauthProtectedResourceRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ChangelogRssDotxmlRoute: ChangelogRssDotxmlRoute,
   DevMascotRoute: DevMascotRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   SiteSplatRoute: SiteSplatRoute,

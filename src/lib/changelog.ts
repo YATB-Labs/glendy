@@ -1,0 +1,104 @@
+// The public changelog: content/changelog/<date>-<slug>.md, bundled at build time (Workers have no file system).
+import { z } from 'zod'
+
+export const CATEGORIES = ['MCP & Agents', 'Editor', 'Publishing', 'Performance'] as const
+export type Category = (typeof CATEGORIES)[number]
+
+const frontmatter = z.object({
+  title: z.string().min(1),
+  date: z.iso.date(),
+  version: z.string().regex(/^v\d+\.\d+$/),
+  category: z.array(z.enum(CATEGORIES)).min(1),
+  summary: z.string().min(1),
+  shortVideoUrl: z.url({ protocol: /^https$/ }).optional(),
+  longVideoUrl: z.url({ protocol: /^https$/ }).optional(),
+  prNumbers: z.array(z.number().int().positive()),
+  inApp: z.boolean(),
+})
+
+/** A run of text in a bullet or paragraph: plain, `code` or **bold**. */
+export type Span = { text: string; style?: 'code' | 'bold' }
+export type Block = { kind: 'list'; items: Span[][] } | { kind: 'paragraph'; spans: Span[] }
+export type Release = z.infer<typeof frontmatter> & { slug: string; body: Block[] }
+
+// One `key: value` per line. Values are text, true or false, or a [comma, list]; an empty value is left out.
+function parseValue(value: string): unknown {
+  if (value === 'true' || value === 'false') return value === 'true'
+  if (value.startsWith('[') && value.endsWith(']')) {
+    return value
+      .slice(1, -1)
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((item) => (/^\d+$/.test(item) ? Number(item) : item))
+  }
+  return value
+}
+
+function spans(text: string): Span[] {
+  return text
+    .split(/(`[^`]+`|\*\*[^*]+\*\*)/)
+    .filter(Boolean)
+    .map((part): Span => {
+      if (part.startsWith('`')) return { text: part.slice(1, -1), style: 'code' }
+      if (part.startsWith('**')) return { text: part.slice(2, -2), style: 'bold' }
+      return { text: part }
+    })
+}
+
+// Blank lines separate blocks; a block whose lines all start with "- " is a list.
+function parseBody(body: string): Block[] {
+  return body
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block): Block => {
+      const lines = block.split('\n').map((line) => line.trim())
+      return lines.every((line) => line.startsWith('- '))
+        ? { kind: 'list', items: lines.map((line) => spans(line.slice(2))) }
+        : { kind: 'paragraph', spans: spans(lines.join(' ')) }
+    })
+}
+
+/** Parses one changelog file. Throws on a malformed file, so a bad entry fails the build and the tests. */
+export function parseRelease(path: string, raw: string): Release {
+  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw.replace(/\r\n/g, '\n'))
+  if (!match) throw new Error(`${path}: no frontmatter`)
+  const fields: Record<string, unknown> = {}
+  for (const line of match[1].split('\n')) {
+    const colon = line.indexOf(':')
+    if (colon < 0) continue
+    const value = line.slice(colon + 1).trim()
+    if (value) fields[line.slice(0, colon).trim()] = parseValue(value)
+  }
+  const parsed = frontmatter.safeParse(fields)
+  if (!parsed.success) throw new Error(`${path}: ${z.prettifyError(parsed.error)}`)
+  const slug = /\d{4}-\d{2}-\d{2}-([a-z0-9-]+)\.md$/.exec(path)?.[1]
+  if (!slug) throw new Error(`${path}: name it <yyyy-mm-dd>-<slug>.md`)
+  return { ...parsed.data, slug, body: parseBody(match[2]) }
+}
+
+const files = import.meta.glob<string>('../../content/changelog/*.md', { query: '?raw', import: 'default', eager: true })
+
+/** Every release, newest first. */
+export const releases: Release[] = Object.entries(files)
+  .map(([path, raw]) => parseRelease(path, raw))
+  .sort((a, b) => b.date.localeCompare(a.date) || b.version.localeCompare(a.version, 'en', { numeric: true }))
+
+/** "Dec 19, 2026". In UTC, so the server and the browser print the same day. */
+export const formatReleaseDate = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+
+export type VideoEmbed = { kind: 'iframe'; src: string } | { kind: 'file'; src: string }
+
+/** YouTube and Vimeo links play in their embed player; any other URL is a video file. */
+export function videoEmbed(url: string): VideoEmbed {
+  const { hostname, pathname, searchParams } = new URL(url)
+  const host = hostname.replace(/^(www|m)\./, '')
+  const youtubeId =
+    host === 'youtu.be' ? pathname.slice(1) : host === 'youtube.com' ? (searchParams.get('v') ?? /^\/(?:shorts|embed|live)\/([^/]+)/.exec(pathname)?.[1]) : undefined
+  if (youtubeId) return { kind: 'iframe', src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeId)}` }
+  const vimeoId = host === 'vimeo.com' ? /^\/(\d+)/.exec(pathname)?.[1] : host === 'player.vimeo.com' ? /^\/video\/(\d+)/.exec(pathname)?.[1] : undefined
+  if (vimeoId) return { kind: 'iframe', src: `https://player.vimeo.com/video/${vimeoId}` }
+  return { kind: 'file', src: url }
+}

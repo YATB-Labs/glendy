@@ -26,6 +26,7 @@ ${name} hasn't launched yet. join the waitlist at ${url}/.
 ## pages
 
 - [home](${url}/): what ${name} does, and the waitlist
+- [changelog](${url}/changelog): every release, newest first
 - [privacy policy](${url}/privacy)
 - [terms of service](${url}/terms)
 

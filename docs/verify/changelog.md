@@ -1,0 +1,19 @@
+# Changelog and What's new
+
+`npm run verify:changelog [-- <out-dir>]` starts its own `vite dev` on port 3153 (`VERIFY_PORT`) on a fresh local state with the fake `.dev.vars`. It needs installed Chrome, and ffmpeg when given an out dir.
+
+## What it checks
+
+- `/changelog/rss.xml` is `application/rss+xml`, passes `xmllint`, has one item per entry, newest first, each linking to `https://glendy.ai/changelog#<slug>`.
+- `/sitemap.xml` lists `/changelog`. Signed out, `/changelog` renders with its canonical link and `og:url`.
+- A category filter shows only that category's entries, and All shows every entry again.
+- An entry with both videos gets Long-form and Short-form tabs: a lazy YouTube embed by default, an mp4 `<video>` on Short-form. An entry with no videos shows neither tabs nor a player.
+- A new user's What's new pill has the Unread dot. The drawer opens over `/posts` with the 4 newest in-app releases and the newest expanded. Opening it clears the dot, and the dot stays cleared after a reload. Escape returns focus to the pill, a click on the workspace closes it, and See full changelog opens `/changelog`. On a phone the drawer is full width.
+
+## The video fixture
+
+No real entry has a video yet, so the script writes `content/changelog/2099-01-01-verify-videos.md` (a YouTube long-form and an mp4 short-form) for the run and removes it at the end. If a run is killed, delete that file before committing.
+
+## Evidence
+
+With an out dir: `changelog-desktop.png`, `changelog-filter.png`, `changelog-mobile.png`, `video-long.png`, `video-short.png`, `video-none.png`, `sidebar-unread.png`, `drawer-open.png`, `drawer-expanded.png`, `sidebar-read.png`, `drawer-mobile.png`, and `walkthrough.mp4` with a GIF. Phone shots are at 1x: headless Chrome draws cross-origin iframes at 1x in 2x screenshots.
