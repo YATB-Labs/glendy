@@ -1,0 +1,6 @@
+$ npx wrangler deploy --dry-run   # Slack-related bindings only
+env.SLACK_API_BASE_URL ("")                                                                  Environment Variable      
+
+occurrences of SLACK_ALERTS_CHANNEL_ID in the dry-run output: 0
+occurrences in dist/server/wrangler.json: 0
+--dry-run: exiting now.

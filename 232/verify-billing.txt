@@ -1,26 +1,39 @@
-  ✓ signed up <test user> and finished onboarding
+
+> verify:billing
+> node scripts/verify-billing.ts
+
+(node:9519) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+dev server up on http://localhost:3145 with billing on
+  ✓ signed up billing+1797774380140@example.com and finished onboarding
+
 1. First visit: 1,000 starter external agent calls on first brand
   ✓ sidebar shows Billing with 1k badge
   ✓ first brand starts with 1,000 calls
+
 2. Real MCP calls: list_brands free, create_carousel decrements to 999
   ✓ list_brands succeeds unmetered
   ✓ balance still 1000 after list_brands
   ✓ create_carousel succeeds on Brand 1
   ✓ balance decrements to 999
+
 3. Exhaust Brand 1 -> MCP returns out_of_calls pointing to /billing
   ✓ exhausted MCP call isError
   ✓ exhausted MCP call returns out_of_calls
   ✓ exhausted MCP call points to /billing
   ✓ list_brands still succeeds at 0 balance
   ✓ /billing shows 0 calls left
+
 4. Custom input validation and canceled Checkout keeps the pick
   ✓ balance still 0 after cancel
+
 5. Real Stripe test-mode top-up: $5 / 5,000 external agent calls with card 4242
   ✓ back from Stripe Checkout before webhook: "Adding 5,000 external agent calls"
   ✓ balance credited to 5,000
   ✓ sidebar badge updates to 5k
   ✓ MCP call succeeds again after top-up
   ✓ Brand 1 balance decrements to 4999
+
 6. Unlimited: $20/month per brand with card 4242
   ✓ weekly monitor counted the 2 admitted pay-as-you-go calls (not out_of_calls or list_brands)
   ✓ Unlimited card shows Active
@@ -31,6 +44,7 @@
   ✓ Unlimited MCP call 3 succeeds
   ✓ Unlimited calls leave the prepaid balance at 4,999
   ✓ weekly monitor counted 3 Unlimited calls
+
 6b. Weekly Slack alerts: 100k milestone, then exceeded 1M, once each
   ✓ exactly two Slack alerts
   ✓ each is chat.postMessage with the bot token, JSON and the alerts channel
@@ -40,14 +54,14 @@
   ✓ alert log holds one sent row per threshold
   slack> POST /api/chat.postMessage channel=C0CU8GFTRV4 authorization=Bearer xoxb-…
   slack> :chart_with_upwards_trend: *Reached 100,000 external agent calls this week*
-  slack> Brand: Bill Payer Studio (3bd4aca2-c73e-4a56-afb9-ade2a7448fed)
+  slack> Brand: Bill Payer Studio (523c3406-776f-4811-9f04-cfae69a85bfb)
   slack> Week (UTC): Mon 2026-12-14 – Sun 2026-12-20
   slack> Calls this week: 100,000
   slack> Plan: unlimited
   slack> Alert: milestone
   slack> POST /api/chat.postMessage channel=C0CU8GFTRV4 authorization=Bearer xoxb-…
   slack> :rotating_light: *Exceeded 1,000,000 external agent calls this week*
-  slack> Brand: Bill Payer Studio (3bd4aca2-c73e-4a56-afb9-ade2a7448fed)
+  slack> Brand: Bill Payer Studio (523c3406-776f-4811-9f04-cfae69a85bfb)
   slack> Week (UTC): Mon 2026-12-14 – Sun 2026-12-20
   slack> Calls this week: 1,000,001
   slack> Plan: unlimited
@@ -55,14 +69,17 @@
   ✓ MCP call succeeds while Slack refuses
   ✓ the server log names the Slack error, not the token
   ✓ ok:false leaves the 1.1M claim unsent
+
 6c. Cancel at period end, resume, and the Stripe portal
   ✓ still Unlimited while canceling: call succeeds
   ✓ balance untouched while canceling
+
 6d. Plan ends in Stripe: prepaid balance is spent again
   ✓ Stripe sandbox cancels the subscription
   ✓ MCP call after the plan ends succeeds
   ✓ prepaid balance spent again: 4,998
   ✓ /billing shows 4,998 calls left
+
 7. Second brand created by the same user starts at 0 calls
   ✓ second brand starts at 0 and is blocked on MCP
   ✓ second brand displays 0 calls on /billing
@@ -70,10 +87,18 @@
   ✓ /mcp shows Brand 1 at 4,998 left
   ✓ /mcp shows Brand 2 at 0 left
   ✓ the dev server logged no errors with billing on
+
+7b. No SLACK_ALERTS_CHANNEL_ID secret: counted, never posted
+  ✓ MCP call succeeds without an alerts channel
+  ✓ no Slack post without the channel secret
+  ✓ no 1.2M alert claimed
+  ✓ the dev server logged no errors without the channel
+
 8. Billing off (self-hosted)
   ✓ no Billing in the sidebar when billing off
   ✓ /billing is 404 when billing off
   ✓ MCP succeeds unmetered on Brand 2 when billing off
   ✓ self-hosted MCP call writes no weekly count
   ✓ the dev server logged no errors with billing off
-verify-billing passed: 53 checks. Media in /Users/yatb/.t3/worktrees/glendy/t3-fc419a1d-4f4ff41b654b0a21/.pr-artifacts/brand-unlimited
+
+verify-billing passed: 57 checks. Media in /Users/yatb/.t3/worktrees/glendy/t3-fc419a1d-4f4ff41b654b0a21/.pr-artifacts/brand-unlimited
