@@ -28,6 +28,7 @@ import { Route as AppUploadsRouteImport } from './routes/_app/uploads'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as BlogMediaSplatRouteImport } from './routes/blog-media.$'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
@@ -177,6 +178,11 @@ const GuestSignupRoute = GuestSignupRouteImport.update({
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogMediaSplatRoute = BlogMediaSplatRouteImport.update({
+  id: '/blog-media/$',
+  path: '/blog-media/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogIndexRoute = BlogIndexRouteImport.update({
@@ -491,6 +497,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -563,6 +570,7 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -640,6 +648,7 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -716,6 +725,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/blog-media/$'
     | '/blog/$slug'
     | '/dev/mascot'
     | '/oauth/authorize'
@@ -788,6 +798,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/blog-media/$'
     | '/blog/$slug'
     | '/dev/mascot'
     | '/oauth/authorize'
@@ -864,6 +875,7 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/_guest/signup'
     | '/api/mcp'
+    | '/blog-media/$'
     | '/blog/$slug'
     | '/dev/mascot'
     | '/oauth/authorize'
@@ -932,6 +944,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  BlogMediaSplatRoute: typeof BlogMediaSplatRoute
   DevMascotRoute: typeof DevMascotRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   SiteSplatRoute: typeof SiteSplatRoute
@@ -1099,6 +1112,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog-media/$': {
+      id: '/blog-media/$'
+      path: '/blog-media/$'
+      fullPath: '/blog-media/$'
+      preLoaderRoute: typeof BlogMediaSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog/': {
@@ -1657,6 +1677,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthProtectedResourceRoute:
     DotwellKnownOauthProtectedResourceRoute,
   ApiMcpRoute: ApiMcpRoute,
+  BlogMediaSplatRoute: BlogMediaSplatRoute,
   DevMascotRoute: DevMascotRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   SiteSplatRoute: SiteSplatRoute,

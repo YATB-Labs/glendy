@@ -75,7 +75,11 @@
 		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays a made-up carousel instead.
 		"SHOWCASE_CAROUSEL": ""
 	},
-	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "glendy-media" }],
+	// BLOG_MEDIA holds the blog's images and videos, served publicly at /blog-media/<key> (src/routes/blog-media.$.ts).
+	"r2_buckets": [
+		{ "binding": "MEDIA", "bucket_name": "glendy-media" },
+		{ "binding": "BLOG_MEDIA", "bucket_name": "glendy-blog-media" }
+	],
 	// Video to carousel: Whisper on Workers AI (no local simulation, so dev calls the real service), and ffmpeg in the
 	// media container (containers/media/), run by the MediaProcessor Durable Object. Local dev builds the image with Docker.
 	"ai": { "binding": "AI", "remote": true },
