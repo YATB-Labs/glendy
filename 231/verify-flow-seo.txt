@@ -1,3 +1,14 @@
+Brand assets and social tags
+  ✓ landing head has icon, manifest, theme, OG and Twitter tags
+  ✓ landing shows the Glendy mascot
+  ✓ /favicon.ico serves image/x-icon
+  ✓ /favicon-32.png serves image/png
+  ✓ /apple-touch-icon.png serves image/png
+  ✓ /android-chrome-512x512.png serves image/png
+  ✓ /site.webmanifest serves application/manifest+json
+  ✓ /og-image.png serves image/png
+  ✓ /brand/glendy-1024.png serves image/png
+
 SEO: canonicals, structured data, noindex and crawler files
   ✓ / canonical
   ✓ /privacy canonical
@@ -10,4 +21,4 @@ SEO: canonicals, structured data, noindex and crawler files
   ✓ /sitemap.xml serves application/xml; charset=utf-8 with <loc>https://glendy.ai/terms</loc>
   ✓ /llms.txt serves text/plain; charset=utf-8 with [privacy policy](https://glendy.ai/privacy)
 
-[203.2s] PASS: 488 checks
+PASS: 31 checks (features: brand, seo)

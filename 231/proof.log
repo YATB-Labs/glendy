@@ -1,8 +1,8 @@
 
 === GET / : <title>, og:title, twitter:title, canonical, robots meta
-<title>glendy | Turn TikTok and Instagram videos into carousels</title>
-<meta property="og:title" content="glendy | Turn TikTok and Instagram videos into carousels"/>
-<meta name="twitter:title" content="glendy | Turn TikTok and Instagram videos into carousels"/>
+<title>glendy | Make beautiful carousels for social media</title>
+<meta property="og:title" content="glendy | Make beautiful carousels for social media"/>
+<meta name="twitter:title" content="glendy | Make beautiful carousels for social media"/>
 <link rel="canonical" href="https://glendy.ai/"/>
 
 === GET / : JSON-LD block, parsed with json.loads
