@@ -36,8 +36,8 @@ describe('parseBlogPost', () => {
 describe('renderMarkdown', () => {
   it('renders # as h2 and never emits h1', () => {
     const html = renderMarkdown('# Title\n\n### Sub')
-    expect(html).toContain('<h2>Title</h2>')
-    expect(html).toContain('<h3>Sub</h3>')
+    expect(html).toContain('<h2 id="title">Title</h2>')
+    expect(html).toContain('<h3 id="sub">Sub</h3>')
     expect(html).not.toContain('<h1')
   })
 
