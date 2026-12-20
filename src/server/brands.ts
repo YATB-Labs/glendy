@@ -1,7 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { BrandKitSchema, dedupe, type FontName } from '#/lib/brand-kit'
-import { ensureStarterGrant } from './billing/agent-calls'
 import { db } from './db/client'
 import { brand } from './db/schema'
 import { addStarterStyles } from './styles/starters'
@@ -41,8 +40,7 @@ export const saveBrandInput = z.object({ name: z.string().trim().min(1).max(80) 
 export const createBrandInput = z.object({ name: z.string().trim().min(1).max(80) })
 
 /**
- * Creates a new brand for the actor, seeds Glendy's starter styles, and applies the one-time 1,000 external
- * agent calls starter grant if this is the user's first brand (subsequent brands start at 0).
+ * Creates a new brand for the actor and seeds Glendy's starter styles.
  */
 export async function createBrand(
   actor: { userId: string },
@@ -57,7 +55,6 @@ export async function createBrand(
     if (isUniqueViolation(error)) return { ok: false, error: 'name_taken' }
     throw error
   }
-  await ensureStarterGrant(actor.userId).catch((error) => console.error('Starter grant failed', { brandId, error: String(error) }))
   await addStarterStyles(brandId, actor.userId).catch((error) => console.error('Starter styles failed', { brandId, error: String(error) }))
   return { ok: true, brandId }
 }
@@ -76,7 +73,6 @@ export async function saveBrand(actor: { userId: string }, input: z.infer<typeof
     const brandId = crypto.randomUUID()
     const inserted = await db.insert(brand).values({ id: brandId, ownerUserId: actor.userId, name: input.name }).onConflictDoNothing().returning({ id: brand.id })
     if (inserted.length > 0) {
-      await ensureStarterGrant(actor.userId).catch((error) => console.error('Starter grant failed', { brandId, error: String(error) }))
       // Not worth failing onboarding over: Carousel Styles offers every missing starter.
       await addStarterStyles(brandId, actor.userId).catch((error) => console.error('Starter styles failed', { brandId, error: String(error) }))
     }

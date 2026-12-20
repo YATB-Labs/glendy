@@ -14,7 +14,7 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
 import { sendCallLimitEmail } from '#/server/email'
-import { getBrandCallBalance, type AgentCallsActor } from './agent-calls'
+import type { AgentCallsActor } from './agent-calls'
 import { agentCallsEnabled } from './flags'
 import {
   createBillingPortalSession,
@@ -45,11 +45,7 @@ export type CallPlanView = {
   limit: number
   /** Calls admitted so far in the current billing period. */
   used: number
-  /** True when an entitled plan has used its whole limit: calls now draw from `prepaidCalls`. */
-  atLimit: boolean
-  /** The brand's prepaid pay-as-you-go balance, which backs up the plan once the limit is spent. */
-  prepaidCalls: number
-  /** True when the limit is spent and no prepaid calls are left, so MCP calls are refused. */
+  /** True when an entitled plan has used its whole limit, so MCP calls are refused. */
   blocked: boolean
   /** The fewest units that still cover `used`: the floor for a decrease. */
   minQuantity: number
@@ -79,8 +75,6 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
   const entitled = isCallPlanEntitled(row, nowMs)
   const used = await periodUsage(row.brandId, row.currentPeriodStart)
   const limit = planLimit(row.quantity)
-  const atLimit = entitled && used >= limit
-  const prepaidCalls = await getBrandCallBalance(row.brandId)
   return {
     status: row.status,
     entitled,
@@ -88,9 +82,7 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
     quantity: row.quantity,
     limit,
     used,
-    atLimit,
-    prepaidCalls,
-    blocked: atLimit && prepaidCalls === 0,
+    blocked: entitled && used >= limit,
     minQuantity: minQuantityFor(used),
     currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd: row.currentPeriodEnd,

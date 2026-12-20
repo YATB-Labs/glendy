@@ -1,6 +1,7 @@
 // Server functions for MCP connected agents and browser OAuth consent.
 import { createServerFn } from '@tanstack/react-start'
-import { listBrandCallBalances } from '#/server/billing/agent-calls'
+import { getFreeWeeklyUsage } from '#/server/billing/agent-calls'
+import { agentCallsEnabled } from '#/server/billing/flags'
 import { requireVerifiedUser } from '#/server/session'
 import {
   approveAuthorization,
@@ -26,8 +27,11 @@ const endpointOf = () => {
 
 export const fetchMcpPage = createServerFn({ method: 'GET' }).handler(async () => {
   const who = await actor()
-  const [{ agents }, brandBalances, usage] = await Promise.all([listConnectedAgents(who), listBrandCallBalances(who), getMcpUsage(who)])
-  return { agents, endpoint: endpointOf(), brandBalances, usage }
+  const [{ agents }, usage] = await Promise.all([
+    listConnectedAgents(who),
+    agentCallsEnabled() ? getFreeWeeklyUsage(who).then((free) => ({ unlimited: false as const, ...free })) : getMcpUsage(who),
+  ])
+  return { agents, endpoint: endpointOf(), usage }
 })
 
 /** The agents with a live grant and the MCP URL, for the hand-off sheet to poll while it waits for a sign-in. */

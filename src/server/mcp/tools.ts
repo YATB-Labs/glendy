@@ -4,12 +4,12 @@
 import { env, waitUntil } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
-import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls, MIN_CALL_PACK_CENTS } from '#/lib/billing'
+import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
-import { consumeBrandAgentCall } from '#/server/billing/agent-calls'
+import { admitFreeCall } from '#/server/billing/agent-calls'
 import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
 import { admitPlanCall, sendCallLimitAlert } from '#/server/billing/call-plan'
-import { recordAgentCall, type AgentCallPlan } from '#/server/billing/weekly-usage'
+import { recordAgentCall } from '#/server/billing/weekly-usage'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -439,49 +439,49 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         return { kind: 'result', cost, isError: true, result: resolved.result }
       }
       if (resolved.kind === 'brand') {
+        const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
         const plan = await admitPlanCall(resolved.brandId)
-        let admittedAs: AgentCallPlan = { kind: 'payg' }
-        if (plan.kind === 'admitted') {
-          admittedAs = { kind: 'subscription', units: plan.limit / CALLS_PER_PLAN_UNIT }
-        } else {
-          const debit = await consumeBrandAgentCall(actor, { brandId: resolved.brandId, tool: name })
-          if (!debit.ok) {
-            const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
-            if (plan.kind === 'none') {
-              return {
-                kind: 'result',
-                cost,
-                isError: true,
-                result: {
-                  ok: false,
-                  error: 'out_of_calls',
-                  brandId: debit.brandId,
-                  remaining: 0,
-                  billingUrl,
-                  message: `This brand is out of external agent calls. Buy more at ${billingUrl}`,
-                },
-              }
-            }
-            waitUntil(sendCallLimitAlert({ brandId: resolved.brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
+        if (plan.kind === 'at_limit') {
+          waitUntil(sendCallLimitAlert({ brandId: resolved.brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
+          return {
+            kind: 'result',
+            cost,
+            isError: true,
+            result: {
+              ok: false,
+              error: 'monthly_limit_reached',
+              brandId: resolved.brandId,
+              used: plan.used,
+              limit: plan.limit,
+              remaining: 0,
+              billingUrl,
+              message: `This brand used all ${formatCalls(plan.limit)} monthly MCP calls (${formatCalls(plan.used)} / ${formatCalls(plan.limit)}). Add a unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per ${formatCalls(CALLS_PER_PLAN_UNIT)} calls) at ${billingUrl}.`,
+            },
+          }
+        }
+        if (plan.kind === 'none') {
+          // The brand resolver only returns brands the actor owns, so the actor is the brand owner and the free quota
+          // is per owner across their brands without a plan.
+          const free = await admitFreeCall(actor.userId)
+          if (!free.ok) {
             return {
               kind: 'result',
               cost,
               isError: true,
               result: {
                 ok: false,
-                error: 'monthly_limit_reached',
-                brandId: resolved.brandId,
-                used: plan.used,
-                limit: plan.limit,
+                error: 'weekly_free_limit_reached',
+                used: free.used,
+                limit: free.limit,
                 remaining: 0,
+                resetsAt: free.resetsAt,
                 billingUrl,
-                message: `This brand used all ${formatCalls(plan.limit)} monthly MCP calls (${formatCalls(plan.used)} / ${formatCalls(plan.limit)}) and has no pay-as-you-go calls left. Add a monthly unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per 1M calls) or buy a pay-as-you-go pack (from $${MIN_CALL_PACK_CENTS / 100}) at ${billingUrl}.`,
+                message: `${formatCalls(free.used)} / ${formatCalls(free.limit)} free MCP calls used this week. They reset Monday 00:00 UTC (${free.resetsAt}). Subscribe at ${billingUrl} ($${CALL_PLAN_UNIT_CENTS / 100}/mo for ${formatCalls(CALLS_PER_PLAN_UNIT)} MCP calls/mo per brand).`,
               },
             }
           }
-          if (plan.kind === 'at_limit') admittedAs = { kind: 'spillover', units: plan.limit / CALLS_PER_PLAN_UNIT }
         }
-        waitUntil(recordAgentCall(resolved.brandId, admittedAs))
+        waitUntil(recordAgentCall(resolved.brandId, plan.kind === 'admitted' ? { kind: 'subscription', units: plan.limit / CALLS_PER_PLAN_UNIT } : { kind: 'free' }))
       }
     }
   } else if (byomEnabled()) {
