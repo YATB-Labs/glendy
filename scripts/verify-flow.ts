@@ -67,7 +67,7 @@ if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
 // --features a,b runs only the blocks those features need, named after .claude/skills/verify/features/<id>.md; sign-up
 // and onboarding always run, since every later block drives that user. Each skipped block is named in the output.
 // --keep leaves the dev server and the fakes up after a failure, so the failing step can be retried by hand.
-const FLOW_FEATURES = ['login-guards', 'brand', 'landing', 'auth-onboarding', 'tiktok', 'meta', 'publish', 'calendar', 'carousels', 'takes', 'media-library', 'analytics', 'replies'] as const
+const FLOW_FEATURES = ['login-guards', 'brand', 'seo', 'landing', 'auth-onboarding', 'tiktok', 'meta', 'publish', 'calendar', 'carousels', 'takes', 'media-library', 'analytics', 'replies'] as const
 type FlowFeature = (typeof FLOW_FEATURES)[number]
 const featureArg = process.argv.indexOf('--features')
 const selected = featureArg > 0 ? new Set(process.argv[featureArg + 1]?.split(',').filter(Boolean)) : null
@@ -252,7 +252,7 @@ async function main() {
       '<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>',
       '<link rel="manifest" href="/site.webmanifest"/>',
       '<meta name="theme-color" content="#548CFF"/>',
-      `<title>${siteConfig.name}</title>`,
+      `<title>${siteConfig.title}</title>`,
       `<meta property="og:site_name" content="${siteConfig.name}"/>`,
       '<meta property="og:image" content="https://glendy.ai/og-image.png"/>',
       '<meta name="twitter:card" content="summary_large_image"/>',
@@ -271,6 +271,29 @@ async function main() {
     for (const [path, type] of assets) {
       const res = await fetch(BASE + path)
       expectEqual(`${path} serves ${type}`, `${res.status} ${res.headers.get('content-type')}`, `200 ${type}`)
+    }
+  }
+
+  if (block('SEO: canonicals, structured data, noindex and crawler files', ['seo'])) {
+    const canonicalOf = (html: string) => /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]
+    expectEqual('/ canonical', canonicalOf(landing.body), `${siteConfig.url}/`)
+    for (const path of ['/privacy', '/terms']) expectEqual(`${path} canonical`, canonicalOf((await statusAndLocation(path)).body), siteConfig.url + path)
+    const ldJson = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(landing.body)?.[1] ?? '{}'
+    const graph = (JSON.parse(ldJson) as { '@graph'?: Array<Record<string, unknown>> })['@graph'] ?? []
+    expectEqual('landing JSON-LD parses into Organization, WebSite and SoftwareApplication', graph.map((g) => g['@type']).join(), 'Organization,WebSite,SoftwareApplication')
+    expectEqual('landing JSON-LD claims no offers, ratings or reviews', graph.filter((g) => 'offers' in g || 'aggregateRating' in g || 'review' in g).length, 0)
+    const noindex = '<meta name="robots" content="noindex, nofollow"/>'
+    expectEqual('/login is noindex', (await statusAndLocation('/login')).body.includes(noindex), true)
+    const missing = await statusAndLocation('/no-such-page')
+    expectEqual('the 404 page is noindex', `${missing.status} ${missing.body.includes(noindex)}`, '404 true')
+    const crawlerFiles: Array<[string, string, string]> = [
+      ['/robots.txt', 'text/plain; charset=utf-8', `Sitemap: ${siteConfig.url}/sitemap.xml`],
+      ['/sitemap.xml', 'application/xml; charset=utf-8', `<loc>${siteConfig.url}/terms</loc>`],
+      ['/llms.txt', 'text/plain; charset=utf-8', `[privacy policy](${siteConfig.url}/privacy)`],
+    ]
+    for (const [path, type, line] of crawlerFiles) {
+      const res = await fetch(BASE + path)
+      expectEqual(`${path} serves ${type} with ${line}`, `${res.status} ${res.headers.get('content-type')} ${(await res.text()).includes(line)}`, `200 ${type} true`)
     }
   }
 

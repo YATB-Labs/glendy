@@ -7,6 +7,7 @@ import { BuildDemo, PickerDemo, SwipeDemo } from '#/components/landing-demo'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
 import { slideFontLinks } from '#/lib/fonts'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
+import { homeJsonLd } from '#/lib/seo'
 import { getShowcase } from '#/server/showcase/functions'
 import { getPublicConfig } from '#/server/viewer'
 import { WaitlistForm } from '#/components/waitlist-form'
@@ -19,7 +20,10 @@ export const Route = createFileRoute('/')({
     const [showcase, { turnstileSiteKey }] = await Promise.all([getShowcase().catch(() => null), getPublicConfig()])
     return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE, turnstileSiteKey }
   },
-  head: () => ({ links: slideFontLinks }),
+  head: () => ({
+    meta: [{ title: siteConfig.title }, { property: 'og:title', content: siteConfig.title }, { name: 'twitter:title', content: siteConfig.title }, { 'script:ld+json': homeJsonLd }],
+    links: [{ rel: 'canonical', href: `${siteConfig.url}/` }, ...slideFontLinks],
+  }),
   component: Landing,
 })
 

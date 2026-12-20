@@ -1,6 +1,7 @@
 import { Link, Outlet, createFileRoute, useMatch, useNavigate, useRouterState, type LinkProps } from '@tanstack/react-router'
 import { useState } from 'react'
 import { NavSlotContext } from '#/components/app-nav'
+import { WhatsNew } from '#/components/changelog'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, GlendyLogo } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
@@ -110,7 +111,10 @@ function AppShell() {
               ))}
             </ul>
           </nav>
-          <div className="ml-auto flex items-center gap-3 md:mt-auto md:ml-0 md:flex-col md:items-stretch md:border-t md:border-zinc-200 md:px-3 md:pt-4">
+          <div className="mr-3 ml-auto md:mt-auto md:mr-0 md:ml-0 md:pb-3">
+            <WhatsNew />
+          </div>
+          <div className="flex items-center gap-3 md:flex-col md:items-stretch md:border-t md:border-zinc-200 md:px-3 md:pt-4">
             {viewer.status === 'ready' && (
               <div className="hidden min-w-0 text-sm md:block">
                 <p className="truncate font-medium">{viewer.displayName}</p>

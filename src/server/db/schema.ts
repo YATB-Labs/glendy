@@ -225,6 +225,9 @@ export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUS
 export const byomInterval = lookupTable('byom_interval', BYOM_INTERVALS)
 export const byomSubscriptionStatus = lookupTable('byom_subscription_status', BYOM_SUBSCRIPTION_STATUSES)
 export const agentCallEntryKind = lookupTable('agent_call_entry_kind', AGENT_CALL_ENTRY_KINDS)
+// Internal weekly usage alerts (src/server/billing/weekly-usage.ts): every 100k calls, and once past 1M in a week.
+export const AGENT_CALL_ALERT_KINDS = ['milestone', 'exceeded_1m'] as const
+export const agentCallAlertKind = lookupTable('agent_call_alert_kind', AGENT_CALL_ALERT_KINDS)
 
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
@@ -270,6 +273,7 @@ export const LOOKUP_TABLES = [
   [byomInterval, BYOM_INTERVALS],
   [byomSubscriptionStatus, BYOM_SUBSCRIPTION_STATUSES],
   [agentCallEntryKind, AGENT_CALL_ENTRY_KINDS],
+  [agentCallAlertKind, AGENT_CALL_ALERT_KINDS],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1718,4 +1722,83 @@ export const agentCallPurchase = sqliteTable(
     index('agent_call_purchase_brand_time_idx').on(t.brandId, t.createdAt),
     check('agent_call_purchase_valid', sql`${t.amountCents} >= 500 AND ${t.amountCents} % 100 = 0 AND ${t.calls} = ${t.amountCents} * 10`),
   ],
+)
+
+// One row per Stripe subscription, so a brand keeps its history. Checkout refuses a second live one per brand.
+// Statuses reuse Stripe's set in byom_subscription_status. No FK on brand_id so payment records survive brand deletion.
+export const agentCallSubscription = sqliteTable(
+  'agent_call_subscription',
+  {
+    stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
+    brandId: text('brand_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    stripeCustomerId: text('stripe_customer_id').notNull(),
+    stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),
+    status: text('status', { enum: BYOM_SUBSCRIPTION_STATUSES })
+      .notNull()
+      .references(() => byomSubscriptionStatus.code),
+    quantity: integer('quantity').notNull().default(1),
+    cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
+    currentPeriodStart: ms('current_period_start'),
+    currentPeriodEnd: ms('current_period_end'),
+    canceledAt: ms('canceled_at'),
+    endedAt: ms('ended_at'),
+    stripeSyncedAt: ms('stripe_synced_at').notNull(),
+    ...timestamps,
+  },
+  (t) => [index('agent_call_subscription_brand_idx').on(t.brandId, t.status, t.currentPeriodEnd)],
+)
+
+export const agentCallPeriodUsage = sqliteTable(
+  'agent_call_period_usage',
+  {
+    brandId: text('brand_id').notNull(),
+    periodStartMs: integer('period_start_ms').notNull(),
+    callCount: integer('call_count').notNull(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs] })],
+)
+
+export const agentCallLimitAlert = sqliteTable(
+  'agent_call_limit_alert',
+  {
+    brandId: text('brand_id').notNull(),
+    periodStartMs: integer('period_start_ms').notNull(),
+    limitCalls: integer('limit_calls').notNull(),
+    createdAt: timestamps.createdAt,
+    sentAt: ms('sent_at'),
+  },
+  (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs, t.limitCalls] })],
+)
+
+// Every admitted metered MCP call per brand per Monday 00:00 UTC week, on either plan (src/server/billing/weekly-usage.ts).
+export const agentCallWeeklyUsage = sqliteTable(
+  'agent_call_weekly_usage',
+  {
+    brandId: text('brand_id').notNull(),
+    weekStartMs: integer('week_start_ms').notNull(),
+    callCount: integer('call_count').notNull(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [primaryKey({ columns: [t.brandId, t.weekStartMs] }), check('agent_call_weekly_usage_count_valid', sql`${t.callCount} > 0`)],
+)
+
+// Claim log for internal Slack alerts: the primary key makes each (brand, week, threshold) alert send at most once.
+// sent_at stays null when the Slack post failed.
+export const agentCallWeeklyAlert = sqliteTable(
+  'agent_call_weekly_alert',
+  {
+    brandId: text('brand_id').notNull(),
+    weekStartMs: integer('week_start_ms').notNull(),
+    threshold: integer('threshold').notNull(),
+    kind: text('kind', { enum: AGENT_CALL_ALERT_KINDS })
+      .notNull()
+      .references(() => agentCallAlertKind.code),
+    createdAt: timestamps.createdAt,
+    sentAt: ms('sent_at'),
+  },
+  (t) => [primaryKey({ columns: [t.brandId, t.weekStartMs, t.threshold] })],
 )
