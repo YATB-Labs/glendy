@@ -19,7 +19,7 @@ Open `/` and look at the tab icon, the header logo, and the hero mascot. Share t
 
 ## Driving it with verify:flow
 
-`npm run verify:flow` checks the head tags on `/` (including `<title>Glendy</title>` and `og:site_name`), the mascot `<svg data-mood="idle">` in the landing HTML, and a 200 with the right content type for each icon, the manifest, the OG image, and the source art. Look for the `Brand assets and social tags` `✓` lines.
+`npm run verify:flow` checks the head tags on `/` (including `<title>` from `siteConfig.title` and `og:site_name`), the mascot `<svg data-mood="idle">` in the landing HTML, and a 200 with the right content type for each icon, the manifest, the OG image, and the source art. Look for the `Brand assets and social tags` `✓` lines.
 
 ## Driving the mascot
 
