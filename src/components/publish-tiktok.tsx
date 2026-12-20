@@ -268,20 +268,22 @@ export const LockGlyph = () => (
   </svg>
 )
 
-/** An NPC's dialogue box, with glendy as the NPC, for the TikTok gate: shown once however many accounts are locked. */
-export function TiktokReviewNpc({ id }: { id: string }) {
+/** Glendy's speech bubble over a locked TikTok chip: the chip's `group` shows it on hover or keyboard focus, `open` on a tap. */
+export function TiktokReviewBubble({ id, open }: { id: string; open: boolean }) {
   return (
-    <div id={id} className="mt-3 flex items-start gap-3">
-      <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-brand-50 ring-1 ring-brand-100">
-        <GlendyMark size={40} mood="idle" />
-      </div>
-      <div className="relative min-w-0 flex-1 rounded-2xl border border-zinc-200 bg-white px-3.5 pt-4 pb-3">
-        <span className="absolute -top-2.5 left-3 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white">{siteConfig.name}</span>
-        <p className="pr-4 text-sm text-zinc-700">
-          hey traveler. tiktok's still reviewing our app, so posting there is locked rn. i checked, no key drops. instagram &amp; facebook are wide open tho, and this gate opens the second tiktok stamps us.
-        </p>
-        <span aria-hidden className="absolute right-3 bottom-2 text-[10px] leading-none text-brand-500 motion-safe:animate-bounce">▼</span>
-      </div>
-    </div>
+    <span
+      id={id}
+      role="tooltip"
+      className={`absolute bottom-full left-0 z-20 mb-2.5 w-64 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-2xl border border-zinc-200 bg-white p-3 text-left shadow-lg group-hover:flex group-has-[:focus-visible]:flex motion-safe:animate-flyout-in ${open ? 'flex' : 'hidden'}`}
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 ring-1 ring-brand-100">
+        <GlendyMark size={28} mood="idle" />
+      </span>
+      <span className="min-w-0 text-sm text-zinc-700">
+        <span aria-hidden className="block text-xs font-semibold text-brand-700">{siteConfig.name}</span>
+        tiktok's still reviewing our app, so this one's locked rn. ig &amp; fb are good to go.
+      </span>
+      <span aria-hidden className="absolute top-full left-6 size-3 -translate-y-1/2 rotate-45 border-r border-b border-zinc-200 bg-white" />
+    </span>
   )
 }
