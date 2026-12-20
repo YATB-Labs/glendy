@@ -505,6 +505,13 @@
       "when": 1797777625762,
       "tag": "0071_agent_call_quantity",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1797808021612,
+      "tag": "0072_free_weekly_agent_calls",
+      "breakpoints": true
     }
   ]
 }
