@@ -14,11 +14,12 @@ export function AspectRatios({ initial = '4:5' }: { initial?: (typeof RATIOS)[nu
   const current = RATIOS.find((r) => r.label === picked) ?? RATIOS[2]
   return (
     <figure className="mt-8 rounded-3xl border border-zinc-200 p-6 sm:p-8">
-      <div className="flex h-56 items-end justify-center gap-3 sm:h-72 sm:gap-6" aria-hidden>
+      {/* Every ratio is 1080 wide, so equal columns at each ratio draw the four to scale. */}
+      <div className="mx-auto grid max-w-md grid-cols-4 items-end gap-3 sm:gap-5" aria-hidden>
         {RATIOS.map((r) => (
           <div
             key={r.label}
-            style={{ aspectRatio: `${r.w} / ${r.h}`, height: `${(r.h / 1440) * 100}%` }}
+            style={{ aspectRatio: `${r.w} / ${r.h}` }}
             className={`flex items-center justify-center rounded-xl border-2 text-xs font-semibold transition-colors motion-reduce:transition-none ${r.label === picked ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-zinc-200 bg-zinc-50 text-zinc-400'}`}
           >
             {r.label}

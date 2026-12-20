@@ -169,7 +169,13 @@ try {
     const caption = ratios.locator('xpath=following-sibling::figcaption')
     const live = await caption.filter({ hasText: 'Tallest · 1080×1440 px' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
     check(live && (await ratios.getByRole('button', { name: '3:4' }).getAttribute('aria-pressed')) === 'true', `${name}: clicking 3:4 in the post's imported graphic shows "Tallest · 1080×1440 px"`)
-    if (OUT) await page.locator('figure', { has: ratios }).screenshot({ path: `${OUT}/blog-component-${name}.png` })
+    const graphic = page.locator('figure', { has: ratios })
+    const fits = await graphic.evaluate((f) => [...f.querySelectorAll('*')].every((el) => el.getBoundingClientRect().right <= f.getBoundingClientRect().right + 0.5))
+    check(fits && (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, `${name}: the graphic fits its column and /blog/${SPECS} does not scroll sideways`)
+    if (OUT) {
+      await page.waitForTimeout(400)
+      await graphic.screenshot({ path: `${OUT}/blog-component-${name}.png` })
+    }
     if (!PROD) {
       await page.goto(`${BASE}/blog/${DRAFT}`, { waitUntil: 'networkidle' })
       const video = page.locator(`video[src="/blog-media/${CLIP}"]`)
