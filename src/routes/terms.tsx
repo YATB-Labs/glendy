@@ -4,7 +4,7 @@ import { siteConfig } from '#/lib/site'
 import { BRANDED_CONTENT_POLICY_URL, MUSIC_USAGE_URL } from '#/lib/tiktok-publish'
 
 export const Route = createFileRoute('/terms')({
-  head: () => ({ meta: [{ title: `Terms of Service | ${siteConfig.name}` }] }),
+  head: () => ({ meta: [{ title: `Terms of Service | ${siteConfig.name}` }], links: [{ rel: 'canonical', href: `${siteConfig.url}/terms` }] }),
   component: TermsOfService,
 })
 
