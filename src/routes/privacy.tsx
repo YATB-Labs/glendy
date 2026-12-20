@@ -3,7 +3,7 @@ import { ContactEmail, LegalPage, Section } from '#/components/legal'
 import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/privacy')({
-  head: () => ({ meta: [{ title: `Privacy Policy | ${siteConfig.name}` }] }),
+  head: () => ({ meta: [{ title: `Privacy Policy | ${siteConfig.name}` }], links: [{ rel: 'canonical', href: `${siteConfig.url}/privacy` }] }),
   component: PrivacyPolicy,
 })
 
