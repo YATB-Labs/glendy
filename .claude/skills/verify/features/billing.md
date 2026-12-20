@@ -7,16 +7,17 @@ paths:
   - 'src/routes/_app/billing.tsx'
   - 'src/routes/_app.tsx'
   - 'src/routes/api/webhooks/stripe.ts'
+  - 'src/server/mcp/tools.ts'
   - 'scripts/verify-billing.ts'
 run:
-  - npx vitest run src/server/billing src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts
+  - npx vitest run src/server/billing src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts src/server/db/schema.test.ts
   - 'manual: npm run verify:billing: runs against the Glendy Stripe sandbox, so it needs the sandbox keys in .dev.vars and stripe listen'
 ---
 
-# Billing: brand-scoped prepaid external agent calls
+# Billing: brand-scoped external agent calls
 
-Prepaid external agent calls per brand on `/billing` when `BILLING_ENABLED=true`, with a 1,000-call starter grant on a user's first brand.
+Pay-as-you-go external agent calls per brand on `/billing` when `BILLING_ENABLED=true`, with a 1,000-call starter grant on a user's first brand, the $20/month Unlimited plan per brand, and the internal weekly usage monitor with Slack alerts.
 
-Proof: The unit tests cover the ledger, metering and Checkout settling. By hand, `verify:billing` spends starter calls over MCP, runs out, and buys a pack against the Glendy Stripe sandbox, so it needs the sandbox keys and `stripe listen`.
+Proof: The unit tests cover the ledger, metering and Checkout settling. By hand, `verify:billing` spends starter calls over MCP, runs out, buys a pack, then subscribes to Unlimited, triggers the weekly Slack alerts, cancels and resumes, and ends the plan, against the Glendy Stripe sandbox, so it needs the sandbox keys and `stripe listen`.
 
 Details: [docs/verify/billing.md](../../../../docs/verify/billing.md)

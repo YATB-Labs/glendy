@@ -103,6 +103,7 @@ export type StripeInvoice = {
   parent?: {
     subscription_details?: {
       subscription?: string | { id: string } | null
+      metadata?: Record<string, string> | null
     } | null
   } | null
 }

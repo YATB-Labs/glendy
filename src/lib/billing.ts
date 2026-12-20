@@ -17,6 +17,10 @@ export const CALL_PACK_PRESET_CENTS = [500, 1000, 2500] as const
 export const MIN_CALL_PACK_CENTS = 500
 export const MAX_CALL_PACK_CENTS = 50_000
 
+// Unlimited external agent calls: a flat $20/month subscription per brand (src/server/billing/unlimited.ts).
+// While it is entitled, MCP calls skip the prepaid balance, which waits untouched for when the plan ends.
+export const UNLIMITED_PRICE_CENTS = 2000
+
 export const AGENT_CALL_ENTRY_KINDS = ['starter_grant', 'purchase', 'call', 'adjustment'] as const
 export type AgentCallEntryKind = (typeof AGENT_CALL_ENTRY_KINDS)[number]
 

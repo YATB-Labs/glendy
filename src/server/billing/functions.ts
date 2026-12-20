@@ -17,6 +17,14 @@ import {
   startByomCheckout,
   startByomCheckoutInput,
 } from './subscription'
+import {
+  getUnlimitedPlan,
+  openUnlimitedPortal,
+  setUnlimitedCancelAtPeriodEnd,
+  setUnlimitedCancelInput,
+  startUnlimitedCheckout,
+  unlimitedBrandInput,
+} from './unlimited'
 import { getWalletOverview, getWalletTopup, getWalletTopupInput, startWalletTopup, startWalletTopupInput } from './wallet'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
@@ -36,7 +44,8 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
     const walletOk = wallet && wallet.ok ? wallet : null
     const byomOk = byom && byom.ok ? { subscription: byom.subscription } : null
     if (!callsOk && !walletOk && !byomOk) return { ok: false as const, error: 'billing_off' as const }
-    return { ok: true as const, calls: callsOk, wallet: walletOk, byom: byomOk }
+    const unlimited = callsOk ? await getUnlimitedPlan(who, { brandId: callsOk.selectedBrandId }) : null
+    return { ok: true as const, calls: callsOk, unlimited: unlimited?.ok ? unlimited.plan : null, wallet: walletOk, byom: byomOk }
   })
 
 export const fetchAgentCallPurchase = createServerFn({ method: 'GET' })
@@ -64,3 +73,15 @@ export const toggleByomCancel = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => setByomCancelAtPeriodEnd(await actor(), data))
 
 export const openByomPortal = createServerFn({ method: 'POST' }).handler(async () => createByomPortalSession(await actor()))
+
+export const subscribeUnlimited = createServerFn({ method: 'POST' })
+  .validator(unlimitedBrandInput)
+  .handler(async ({ data }) => startUnlimitedCheckout(await actor(), data))
+
+export const toggleUnlimitedCancel = createServerFn({ method: 'POST' })
+  .validator(setUnlimitedCancelInput)
+  .handler(async ({ data }) => setUnlimitedCancelAtPeriodEnd(await actor(), data))
+
+export const manageUnlimited = createServerFn({ method: 'POST' })
+  .validator(unlimitedBrandInput)
+  .handler(async ({ data }) => openUnlimitedPortal(await actor(), data))
