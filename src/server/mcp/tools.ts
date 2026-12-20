@@ -4,10 +4,11 @@
 import { env, waitUntil } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
+import { CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { consumeBrandAgentCall } from '#/server/billing/agent-calls'
 import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
-import { hasUnlimitedAgentCalls } from '#/server/billing/unlimited'
+import { admitPlanCall, sendCallLimitAlert } from '#/server/billing/call-plan'
 import { recordAgentCall } from '#/server/billing/weekly-usage'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
@@ -407,8 +408,8 @@ export type McpToolDispatchResult =
 
 /**
  * Single execution choke point for every MCP `tools/call`.
- * Gates hosted-AI tools before metering, then enforces brand-scoped external agent calls (Unlimited plan, else the
- * prepaid balance) or legacy BYOM, and counts each admitted brand call toward the weekly usage monitor.
+ * Gates hosted-AI tools before metering, then enforces brand-scoped external agent calls (the monthly call plan's
+ * limit, else the prepaid balance) or legacy BYOM, and counts each admitted brand call toward the weekly usage monitor.
  */
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
@@ -440,9 +441,27 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         return { kind: 'result', cost, isError: true, result: resolved.result }
       }
       if (resolved.kind === 'brand') {
-        // An entitled Unlimited plan admits the call without spending the prepaid balance.
-        const unlimited = await hasUnlimitedAgentCalls(resolved.brandId)
-        const debit = unlimited ? null : await consumeBrandAgentCall(actor, { brandId: resolved.brandId, tool: name })
+        // An entitled call plan counts the call against its monthly limit instead of spending the prepaid balance.
+        const plan = await admitPlanCall(resolved.brandId)
+        if (plan.kind === 'blocked') {
+          waitUntil(sendCallLimitAlert({ brandId: resolved.brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
+          const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
+          return {
+            kind: 'result',
+            cost,
+            isError: true,
+            result: {
+              ok: false,
+              error: 'monthly_limit_reached',
+              brandId: resolved.brandId,
+              used: plan.used,
+              limit: plan.limit,
+              billingUrl,
+              message: `This brand reached its monthly limit of ${formatCalls(plan.limit)} MCP calls (${formatCalls(plan.used)} / ${formatCalls(plan.limit)} used). Add more 1M-call units at ${billingUrl} to keep going.`,
+            },
+          }
+        }
+        const debit = plan.kind === 'none' ? await consumeBrandAgentCall(actor, { brandId: resolved.brandId, tool: name }) : null
         if (debit && !debit.ok) {
           const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(debit.brandId)}`)
           return {
@@ -459,7 +478,15 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
             },
           }
         }
-        waitUntil(recordAgentCall(resolved.brandId, unlimited ? 'unlimited' : 'payg'))
+        if (plan.kind === 'admitted' && plan.reachedLimit) {
+          waitUntil(sendCallLimitAlert({ brandId: resolved.brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
+        }
+        waitUntil(
+          recordAgentCall(
+            resolved.brandId,
+            plan.kind === 'admitted' ? { kind: 'subscription', units: plan.limit / CALLS_PER_PLAN_UNIT } : { kind: 'payg' },
+          ),
+        )
       }
     }
   } else if (byomEnabled()) {

@@ -1,7 +1,14 @@
 // Minimal Stripe API client over fetch (test mode only). Refuses live keys before making any request.
 import { env } from 'cloudflare:workers'
 
-export class StripeError extends Error {}
+export class StripeError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message)
+  }
+}
 
 /** Stripe's form encoding of nested params: `{ a: { b: [1] } }` is `a[b][0]=1`. */
 export function formEncode(params: Record<string, unknown>) {
@@ -43,7 +50,7 @@ export async function stripeRequest<T>(
     body: method === 'POST' ? body : undefined,
   })
   const json = (await response.json().catch(() => null)) as (T & { error?: { message?: string } }) | null
-  if (!response.ok || !json) throw new StripeError(`Stripe ${method} ${path} answered ${response.status}: ${json?.error?.message ?? 'no body'}`)
+  if (!response.ok || !json) throw new StripeError(`Stripe ${method} ${path} answered ${response.status}: ${json?.error?.message ?? 'no body'}`, response.status)
   return json
 }
 
@@ -75,6 +82,8 @@ export type VerifiedStripeEvent = {
 
 export type StripeSubscriptionItem = {
   id?: string
+  quantity?: number | null
+  current_period_start?: number | null
   current_period_end?: number | null
   price?: {
     currency?: string | null
@@ -89,6 +98,7 @@ export type StripeSubscription = {
   status: string
   livemode?: boolean
   cancel_at_period_end?: boolean
+  current_period_start?: number | null
   current_period_end?: number | null
   canceled_at?: number | null
   ended_at?: number | null

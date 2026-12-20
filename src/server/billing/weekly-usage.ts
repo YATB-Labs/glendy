@@ -16,7 +16,8 @@ export const WEEKLY_MILESTONE_CALLS = 100_000
 export const WEEKLY_ESCALATION_CALLS = 1_000_000
 const WEEK_MS = 7 * 86_400_000
 
-export type AgentCallPlan = 'unlimited' | 'payg'
+/** What a call was admitted under: a monthly call plan of `units` x 1M calls, or prepaid pay-as-you-go. */
+export type AgentCallPlan = { kind: 'subscription'; units: number } | { kind: 'payg' }
 export type WeeklyAlert = { threshold: number; kind: (typeof AGENT_CALL_ALERT_KINDS)[number] }
 
 /** Monday 00:00:00.000 UTC through Sunday 23:59:59.999 UTC of the week holding `now`. */
@@ -56,7 +57,7 @@ export async function recordAgentCall(brandId: string, plan: AgentCallPlan, now 
     const due = weeklyAlertsCrossed(row.callCount - 1, row.callCount)
     for (const alert of due) await sendWeeklyAlert({ brandId, weekStartMs: startMs, callCount: row.callCount, plan, alert, now })
   } catch (error) {
-    console.error('Weekly external agent call count failed', { brandId, plan, error: String(error) })
+    console.error('Weekly external agent call count failed', { brandId, plan: plan.kind, error: String(error) })
   }
 }
 
@@ -83,7 +84,7 @@ async function sendWeeklyAlert(input: { brandId: string; weekStartMs: number; ca
     `Brand: ${named?.name ?? '(deleted)'} (${brandId})`,
     `Week (UTC): Mon ${isoDay(weekStartMs)} – Sun ${isoDay(weekStartMs + WEEK_MS - 1)}`,
     `Calls this week: ${formatCalls(callCount)}`,
-    `Plan: ${plan}`,
+    `Plan: ${plan.kind === 'subscription' ? `subscription (${plan.units} × 1M/mo)` : 'payg'}`,
     `Alert: ${exceeded ? 'exceeded_1m (over 1M/week)' : 'milestone'}`,
   ].join('\n')
 

@@ -498,6 +498,13 @@
       "when": 1797771001144,
       "tag": "0070_unlimited_agent_calls",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1797777625762,
+      "tag": "0071_agent_call_quantity",
+      "breakpoints": true
     }
   ]
 }

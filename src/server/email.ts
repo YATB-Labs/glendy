@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers'
+import { formatCalls } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 
 type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email'
@@ -40,5 +41,20 @@ export async function sendWaitlistEmail(to: string) {
     subject: `You're on the ${name} waitlist`,
     text: lines.join('\n\n'),
     html: lines.map((l) => `<p>${l}</p>`).join(''),
+  })
+}
+
+/** Tells a brand owner that the brand spent its monthly MCP calls, with a link to add 1M-call units. */
+export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {
+  const { brandName, limit, billingUrl } = input
+  const calls = formatCalls(limit)
+  const safeName = brandName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+  const text = `${brandName} used all ${calls} MCP calls in this month's plan, so new MCP calls are paused. Add 1M-call units to keep going: ${billingUrl}`
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    to,
+    subject: `${brandName} reached its monthly MCP call limit`,
+    text,
+    html: `<p>${safeName} used all ${calls} MCP calls in this month's plan, so new MCP calls are paused.</p><p><a href="${billingUrl}">Add 1M-call units</a> to keep going.</p>`,
   })
 }
