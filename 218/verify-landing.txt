@@ -1,5 +1,12 @@
+
+> verify:landing
+> node scripts/verify-landing.ts .pr-artifacts/218
+
+(node:49122) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
 ✓ desktop: / renders
-✓ desktop: headline reads "Your AI agent makes the posts. You hit publish."
+✓ desktop: headline reads "Make beautiful carousels with your AI agent" to screen readers
+✓ desktop: the headline's agent changes (claude, then chatgpt)
 ✓ desktop: every section heading from landingCopy is on the page
 ✓ desktop: no placeholder cards are left
 ✓ desktop: every image loads
@@ -7,24 +14,34 @@
 ✓ desktop: the agent board has a text alternative
 ✓ desktop: the agent board fits the screen
 ✓ desktop: Claude, ChatGPT and Cursor each have a pointer on the board (chatgpt, claude, cursor)
-✓ desktop: the agents' pointers move from layer to layer as they draw (Slide 1:4,Slide 3:4,Slide 5:4 → Slide 1:5,Slide 3:7,Slide 5:4)
+✓ desktop: several agents build each of the 2 carousels at once (3, 3 per row)
+✓ desktop: the agents' pointers move from layer to layer as they draw (Slide 1:2,Slide 3:2,Slide 4:4,Slide 2:1,Slide 4:2,Slide 6:3 → Slide 1:2,Slide 4:1,Slide 5:3,Slide 2:1,Slide 5:2,Slide 6:3)
 ✓ desktop: the hero says who builds it
-✓ desktop: the header's "Join the waitlist" goes to the hero's form
-✓ desktop: the hero and the closing section each have a waitlist form
+✓ desktop: the header's "Get started" goes to /signup and "Log in" to /login
+✓ desktop: the hero and the closing section each have "Get started free" to /signup
+✓ desktop: no waitlist form is left
 ✓ desktop: nothing scrolls sideways
 ✓ desktop: "See how it works" links to the steps
-✓ desktop: step 1 shows the app's connect card with https://glendy.ai/api/mcp
-✓ desktop: Copy URL in the connect card copies the server URL and says Copied
-✓ desktop: Next scrolls the swipe demo's slides
-✓ desktop: step 3 shows the calendar week with posts out and scheduled (0 1 1 1 1 1 1)
+✓ desktop: step 1 shows https://glendy.ai/api/mcp over the agent apps
+✓ desktop: Copy URL in step 1 copies the server URL and says Copied
+✓ desktop: step 2 shows Start from scratch, the 7 real Reels and "Make a carousel"
+✓ desktop: step 3 lists 5 styles, the creator's own first and marked "Yours"
+✓ desktop: step 4's board is building while a different agent asks for a change (/agents/claude.svg, then /agents/chatgpt.svg)
+✓ desktop: step 5 shows TikTok as "Soon", not as a place it posts
+✓ desktop: step 5 posts now and schedules for later (scheduled, posted)
 ✓ desktop: the header's "Pricing" goes to the pricing
 ✓ desktop: pricing shows 1,000 free, $1 per 1,000 calls after that and its points
+✓ desktop: the shared board has your pointer and Claude's (Claude, You)
+✓ desktop: on the shared board Claude rewrites the headline, then sees the photo you moved (saw, rewrote)
 ✓ desktop: comment auto-replies show only as Coming soon
-✓ desktop: joining the waitlist from the hero shows "You're on the list! We just sent you a hello from glendy."
+✓ desktop: the auto-replies phone has a phone's proportions (2.17:1)
+✓ desktop: the phone shows the reply to the comment and the DM
+✓ desktop: the hero's "Get started free" opens sign-up
 ✓ desktop: /privacy still renders
 ✓ desktop: /terms still renders
 ✓ mobile: / renders
-✓ mobile: headline reads "Your AI agent makes the posts. You hit publish."
+✓ mobile: headline reads "Make beautiful carousels with your AI agent" to screen readers
+✓ mobile: the headline's agent changes (claude, then chatgpt)
 ✓ mobile: every section heading from landingCopy is on the page
 ✓ mobile: no placeholder cards are left
 ✓ mobile: every image loads
@@ -32,25 +49,35 @@
 ✓ mobile: the agent board has a text alternative
 ✓ mobile: the agent board fits the screen
 ✓ mobile: Claude, ChatGPT and Cursor each have a pointer on the board (chatgpt, claude, cursor)
-✓ mobile: the agents' pointers move from layer to layer as they draw (Slide 1:4,Slide 3:4,Slide 5:4 → Slide 1:5,Slide 3:7,Slide 5:4)
+✓ mobile: several agents build each of the 2 carousels at once (2, 2 per row)
+✓ mobile: the agents' pointers move from layer to layer as they draw (Slide 1:2,Slide 2:1,Slide 2:1,Slide 3:2 → Slide 2:1,Slide 3:2,Slide 1:2,Slide 3:2)
 ✓ mobile: the hero says who builds it
-✓ mobile: the header's "Join the waitlist" goes to the hero's form
-✓ mobile: the hero and the closing section each have a waitlist form
+✓ mobile: the header's "Get started" goes to /signup and "Log in" to /login
+✓ mobile: the hero and the closing section each have "Get started free" to /signup
+✓ mobile: no waitlist form is left
 ✓ mobile: nothing scrolls sideways
 ✓ mobile: "See how it works" links to the steps
-✓ mobile: step 1 shows the app's connect card with https://glendy.ai/api/mcp
-✓ mobile: Copy URL in the connect card copies the server URL and says Copied
-✓ mobile: Next scrolls the swipe demo's slides
-✓ mobile: step 3 shows the calendar week with posts out and scheduled (1 1 1 0)
+✓ mobile: step 1 shows https://glendy.ai/api/mcp over the agent apps
+✓ mobile: Copy URL in step 1 copies the server URL and says Copied
+✓ mobile: step 2 shows Start from scratch, the 7 real Reels and "Make a carousel"
+✓ mobile: step 3 lists 5 styles, the creator's own first and marked "Yours"
+✓ mobile: step 4's board is building while a different agent asks for a change (/agents/claude.svg, then /agents/chatgpt.svg)
+✓ mobile: step 5 shows TikTok as "Soon", not as a place it posts
+✓ mobile: step 5 posts now and schedules for later (scheduled, posted)
 ✓ mobile: the header's "Pricing" goes to the pricing
 ✓ mobile: pricing shows 1,000 free, $1 per 1,000 calls after that and its points
+✓ mobile: the shared board has your pointer and Claude's (Claude, You)
+✓ mobile: on the shared board Claude rewrites the headline, then sees the photo you moved (saw, rewrote)
 ✓ mobile: comment auto-replies show only as Coming soon
-✓ mobile: joining the waitlist from the hero shows "You're on the list! We just sent you a hello from glendy."
+✓ mobile: the auto-replies phone has a phone's proportions (2.17:1)
+✓ mobile: the phone shows the reply to the comment and the DM
+✓ mobile: the hero's "Get started free" opens sign-up
 ✓ mobile: /privacy still renders
 ✓ mobile: /terms still renders
-✓ CSS animations play by default (1 running)
-✓ the 3 how-it-works panels pin as you scroll (3 pinned)
+✓ CSS animations play by default (9 running)
+✓ the 5 how-it-works panels pin as you scroll (5 pinned)
 ✓ CSS animations are off under reduced motion (0 running)
-✓ the 3 how-it-works panels stack plainly under reduced motion (0 pinned)
-✓ the agent board holds still under reduced motion, its slides whole and three pointers resting (38 layers)
+✓ the 5 how-it-works panels stack plainly under reduced motion (0 pinned)
+✓ the headline holds on Claude under reduced motion
+✓ the agent board holds still under reduced motion, its slides whole and several pointers resting on each take (3, 3; 38 layers)
 ✓ no page errors
