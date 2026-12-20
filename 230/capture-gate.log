@@ -1,30 +1,46 @@
 chips [
  {
   "name": "TikTok @dana.kimin review",
-  "disabled": true,
-  "describedBy": "tiktok-review"
+  "disabled": false,
+  "ariaDisabled": "true",
+  "describedBy": "review-0485668d-4478-4820-adf5-9d5da18ad9bd"
  },
  {
   "name": "TikTok @dana.cooksin review",
-  "disabled": true,
-  "describedBy": "tiktok-review"
+  "disabled": false,
+  "ariaDisabled": "true",
+  "describedBy": "review-e824f599-0252-4f0e-9a61-30dd1dbf1bb8"
  },
  {
   "name": "Instagram @dana.studiophoto",
   "disabled": false,
+  "ariaDisabled": null,
   "describedBy": null
  },
  {
   "name": "Instagram @dana.makesreconnect",
   "disabled": true,
-  "describedBy": "reason-7a130b4c-6a8c-4da3-bbc7-3df690ca0c4e"
+  "ariaDisabled": null,
+  "describedBy": "reason-718d727e-8045-48b3-8159-828f75a07121"
  },
  {
   "name": "Facebook Dana's Bakeryphoto",
   "disabled": false,
+  "ariaDisabled": null,
   "describedBy": null
  }
 ]
+at rest, bubbles shown: []
+hover, bubbles shown: [
+  "glendytiktok's still reviewing our app, so this one's locked rn. ig & fb are good to go."
+]
+hovered chip description: glendytiktok's still reviewing our app, so this one's locked rn. ig & fb are good to go.
+mouse away, bubbles shown: 0
 tiktok pressed after click: false
-publishPost (tiktok + instagram): {"ok":true,"postId":"d4ff3de5-f032-44ec-aaf6-4e7d28ee96ae","results":[{"accountId":"31d4b319-4085-4955-aee5-a12a1b446a3e","ok":false,"error":"pending_review"},{"accountId":"4ff40aa5-3732-4a45-999e-ff5730050104","ok":true,"job":{"platform":"instagram","status":"queued"}}],"first":false}
-scratch carousel {"ok":true,"conversionId":"sc_da217632-3a5b-4f90-a57a-ced7c2b9c36c","carousel":{"id":"da217632-3a5b-4f90-a57a-ced7c2b9c36c","conversionId":"sc_da217632-3a5b-4f90-a57a-ced7c2b9c36c","brandId":"cf7bad8c
+keyboard focus, bubbles shown: 1 focused: TikTok @dana.kimin review
+tabbed away, bubbles shown: 1
+publishPost (tiktok + instagram): {"ok":true,"postId":"1096bdd4-8807-4876-af05-fc097f2036aa","results":[{"accountId":"e824f599-0252-4f0e-9a61-30dd1dbf1bb8","ok":false,"error":"pending_review"},{"accountId":"5202c16f-d9a1-4b26-b4eb-7bc057697128","ok":true,"job":{"platform":"instagram","status":"queued"}}],"first":false}
+scratch carousel {"ok":true,"conversionId":"sc_5a6e75a2-f1df-4e97-baf1-db384128c9ea","carousel":{"id":"5a6e75a2-f1df-4e97-baf1-db384128c9ea","conversionId":"sc_5a6e75a2-f1df-4e97-baf1-db384128c9ea","brandId":"5f060bd5
+share sheet hover, bubbles shown: 1
+phone tap, bubbles shown: 1 pressed: false
+phone second tap, bubbles shown: 0
