@@ -51,6 +51,7 @@
     "og:image": "node scripts/og-image.ts",
     "verify:mascot": "node scripts/verify-mascot.ts",
     "verify:landing": "node scripts/verify-landing.ts",
+    "verify:changelog": "node scripts/verify-changelog.ts",
     "brand:assets": "node scripts/brand-assets.ts",
     "fake:tiktok": "node scripts/fake-tiktok.ts",
     "fake:meta": "node scripts/fake-meta.ts",
