@@ -487,7 +487,8 @@ async function planJourney(page: Page, token: string, brand1Id: string) {
   const renew = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${stripeKey}`, 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ billing_cycle_anchor: 'now', proration_behavior: 'none' }),
+    // This account's API version takes billing_cycle_anchor as an object.
+    body: new URLSearchParams({ 'billing_cycle_anchor[type]': 'now', proration_behavior: 'none' }),
   })
   expectEqual('Stripe sandbox resets the billing cycle', renew.ok, true)
   await until('webhook moves the period start', async () => Number(planRow(brand1Id).current_period_start) > periodStart || null, 30_000)

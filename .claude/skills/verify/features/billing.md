@@ -9,6 +9,7 @@ paths:
   - 'src/routes/api/webhooks/stripe.ts'
   - 'src/server/mcp/tools.ts'
   - 'src/server/slack.ts'
+  - 'src/server/email.ts'
   - 'scripts/verify-billing.ts'
 run:
   - npx vitest run src/server/billing src/server/slack.test.ts src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts src/server/db/schema.test.ts
