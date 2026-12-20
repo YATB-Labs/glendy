@@ -13,29 +13,34 @@ const components = {
 }
 
 type Module = { default: ComponentType<{ components: typeof components }> }
-// One chunk per post, so a post's components load only on its page.
-const modules = import.meta.glob<Module>('/content/blog/*.mdx')
+const slugOf = (path: string) => path.split('/').pop()!.replace(/\.mdx$/, '')
+// One chunk per post, so a post's components load only on its page. Drafts are globbed in dev only, as in src/lib/blog.ts.
+const modules = Object.fromEntries(
+  Object.entries({
+    ...import.meta.glob<Module>('/content/blog/*.mdx'),
+    ...(import.meta.env.DEV ? import.meta.glob<Module>('/content/blog/drafts/*.mdx') : {}),
+  }).map(([path, load]) => [slugOf(path), load]),
+)
 const loaded = new Map<string, Module>()
 const bodies = Object.fromEntries(
-  Object.entries(modules).map(([path, load]) => [
-    path,
+  Object.entries(modules).map(([slug, load]) => [
+    slug,
     lazy(() => {
-      const module = loaded.get(path)
+      const module = loaded.get(slug)
       // A module the loader already fetched resolves synchronously, so the server renders the post, not an empty Suspense.
       return module ? ({ then: (resolve: (m: Module) => void) => resolve(module) } as Promise<Module>) : load()
     }),
   ]),
 )
-const pathOf = (slug: string) => `/content/blog/${slug}.mdx`
 
 /** Fetches a post's compiled .mdx before render. The route's loader calls it on the server and on client navigation. */
 export async function loadPostBody(slug: string) {
-  loaded.set(pathOf(slug), await modules[pathOf(slug)]())
+  loaded.set(slug, await modules[slug]())
 }
 
 /** The post's body. On the first page load the browser fetches the chunk and hydrates over the server's HTML. */
 export function PostBody({ slug }: { slug: string }) {
-  const Body = bodies[pathOf(slug)]
+  const Body = bodies[slug]
   return (
     <Suspense>
       <Body components={components} />

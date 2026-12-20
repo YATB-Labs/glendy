@@ -104,6 +104,11 @@ for (const slug of slugs) {
 check(faqSeen, 'at least one post emits FAQPage JSON-LD')
 check((await head('/blog/no-such-post')).status === 404, 'an unknown slug is a 404')
 if (PROD) check((await head(`/blog/${DRAFT}`)).status === 404, 'the draft sample is a 404 in production')
+const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text()
+check(
+  ['/blog', ...slugs.filter((s) => s !== DRAFT).map((s) => `/blog/${s}`)].every((p) => sitemap.includes(`<loc>https://glendy.ai${p}</loc>`)) && sitemap.includes(`/blog/${DRAFT}<`) === !PROD,
+  `sitemap.xml lists /blog and every published post${PROD ? ', not the draft' : ''}`,
+)
 const specsHtml = await fetch(`${BASE}/blog/${SPECS}`).then((r) => r.text())
 check(specsHtml.includes('aria-label="Aspect ratio"') && specsHtml.replace(/<!-- -->/g, '').includes('Portrait</span> · 1080×1350 px'), `/blog/${SPECS}: the server's HTML already has the imported AspectRatios graphic`)
 check((await fetch(`${BASE}/blog-media/no-such-file.mp4`)).status === 404, 'a missing /blog-media key is a 404')

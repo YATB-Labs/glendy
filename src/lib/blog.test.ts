@@ -15,11 +15,15 @@ describe('parseBlogPost', () => {
       publishedAt: '2026-12-20',
       tags: [],
       faq: [],
-      draft: false,
       featured: false,
       category: 'guides',
+      draft: false,
       readingMinutes: 3,
     })
+  })
+
+  it('marks a post in content/blog/drafts as a draft', () => {
+    expect(parseBlogPost('/content/blog/drafts/hello-world.mdx', fm(), []).draft).toBe(true)
   })
 
   it('rejects a missing required field', () => {
