@@ -1,6 +1,6 @@
 # MCP Server
 
-Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, brand-scoped prepaid external agent call metering (`src/server/mcp/brand-of.ts`), `upload_media` into Uploads, single-frame `get_frame` image rendering, and board-editing tool parity with Glendy's built-in board chat (`CHAT_TOOLS`).
+Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, external agent call metering (100 free a week per user, or the brand's monthly plan) (`src/server/mcp/brand-of.ts`), `upload_media` into Uploads, single-frame `get_frame` image rendering, and board-editing tool parity with Glendy's built-in board chat (`CHAT_TOOLS`).
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, brand-
 - `src/server/mcp/oauth.ts`: Dynamic client registration, PKCE authorization code exchange, and Bearer token authentication.
 - `src/server/mcp/brand-of.ts`: Ownership-aware brand resolution for all 46 brand-scoped MCP tools (`list_brands` is unmetered discovery); unowned targets stay uncharged and mixed-brand upload batches are rejected before mutation. Exhausted brands return `out_of_calls` pointing to `/billing?brand=<id>`.
 - Hosted AI tool gating (`hostedMcpAiEnabled()` in `src/server/billing/flags.ts`): When `AI_WALLET_ENABLED` or `GLENDY_AGENT_ENABLED` is not `"true"`, `tools/list` omits the 5 pure hosted-AI tools (`convert_post`, `generate_carousel`, `retry_carousel`, `draft_caption`, `remove_captions`) and strips `styleId`/`topic` from `create_carousel`; `tools/call` blocks all 6 cases with `hosted_ai_disabled` before metering (zero external agent calls charged) while blank `create_carousel` continues working normally.
-- `src/server/mcp/quota.ts`: Legacy weekly free-tier quota kept behind `BYOM_ENABLED=true` (bypassed when `BILLING_ENABLED=false` or in launch prepaid mode).
+- `src/server/mcp/quota.ts`: Legacy weekly free-tier quota kept behind `BYOM_ENABLED=true` (bypassed when `BILLING_ENABLED=false`, or when `BYOM_ENABLED` is off and `agent_call_free_weekly_usage` meters instead).
 
 ## Automated verification
 

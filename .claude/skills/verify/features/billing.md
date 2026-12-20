@@ -10,16 +10,18 @@ paths:
   - 'src/server/mcp/tools.ts'
   - 'src/server/slack.ts'
   - 'src/server/email.ts'
+  - 'src/server/mcp/functions.ts'
+  - 'src/routes/_app/mcp.tsx'
   - 'scripts/verify-billing.ts'
 run:
   - npx vitest run src/server/billing src/server/slack.test.ts src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts src/server/db/schema.test.ts
   - 'manual: npm run verify:billing: runs against the Glendy Stripe sandbox, so it needs the sandbox keys in .dev.vars and stripe listen'
 ---
 
-# Billing: brand-scoped external agent calls
+# Billing: external agent (MCP) calls
 
-Pay-as-you-go external agent calls per brand on `/billing` when `BILLING_ENABLED=true`, with a 1,000-call starter grant on a user's first brand, the $20/month per 1M calls plan per brand (any number of units; at the limit, calls spill into the brand's prepaid pay-as-you-go balance, and the brand is blocked only when both are spent), and the internal weekly usage monitor with Slack alerts.
+100 free MCP calls per UTC week per user, shared by their brands without a monthly plan, and the $20/month per 1M calls plan per brand (any number of units, blocked at the limit with one owner email), shown on `/billing` and `/mcp` when `BILLING_ENABLED=true`, plus the internal weekly usage monitor with Slack alerts. Self-hosted builds meter nothing.
 
-Proof: The unit tests cover the ledger, metering and Checkout settling. By hand, `verify:billing` spends starter calls over MCP, runs out, buys a pack, then subscribes to the monthly plan, triggers the weekly Slack alerts, hits the 1M limit (spills into prepaid calls with a notice, then blocked with an email and a banner when those run out), buys a pack to unblock, adds a unit, renews, cancels and resumes, ends the plan, and restarts without the alerts channel secret to confirm nothing is sent, against the Glendy Stripe sandbox, so it needs the sandbox keys and `stripe listen`.
+Proof: The unit tests cover the free allowance (100 then refused, concurrency, week rollover), the plan's limit and email, and the Stripe sync. By hand, `verify:billing` spends the 100 free calls over MCP, gets the 101st refused, rolls into a new week, then subscribes to the monthly plan, triggers the weekly Slack alerts, hits the 1M limit (blocked with an email and a banner), adds a unit to unblock, renews, cancels and resumes, ends the plan, restarts without the alerts channel secret to confirm nothing is sent, and turns billing off to confirm calls past 100 are unmetered, against the Glendy Stripe sandbox, so it needs the sandbox keys and `stripe listen`.
 
 Details: [docs/verify/billing.md](../../../../docs/verify/billing.md)
