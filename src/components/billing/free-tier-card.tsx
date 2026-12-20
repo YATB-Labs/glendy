@@ -21,12 +21,9 @@ export function FreeTierCard({ free }: { free: FreeWeeklyUsage }) {
 
       <div className="mt-5 space-y-4 border-t border-zinc-100 pt-5">
         {exhausted && (
-          <div data-testid="free-tier-blocked" role="alert" className="flex items-center gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-            <GlendyMark size={36} mood="error" />
-            <span className="font-medium">
-              All {formatCalls(free.limit)} free MCP calls used this week. Subscribe below for 1M calls/mo, or wait for Monday's reset.
-            </span>
-          </div>
+          <p data-testid="free-tier-blocked" role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+            All {formatCalls(free.limit)} free MCP calls used this week. Subscribe below for 1M calls/mo, or wait for Monday's reset.
+          </p>
         )}
         <div>
           <p data-testid="free-tier-usage" className="text-sm font-medium text-zinc-900 tabular-nums">
