@@ -1,23 +1,19 @@
-// Free external agent (MCP) calls: 100 per user per Monday 00:00 UTC week, shared by the user's brands that have no
-// monthly plan. Subscribed brands draw from their plan instead (call-plan.ts) and never touch this quota.
-// Self-hosted builds (BILLING_ENABLED=false) bypass metering and write zero rows.
-import { and, asc, eq, lt, sql } from 'drizzle-orm'
+// Free external agent (MCP) calls: 100 per user per Monday 00:00 UTC week, shared by the user's brands without a plan.
+import { waitUntil } from 'cloudflare:workers'
+import { and, eq, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
+import { listBrands } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallFreeWeeklyUsage, brand } from '#/server/db/schema'
-import { mcpWeekWindow } from '#/server/mcp/quota'
+import { agentCallFreeWeeklyUsage } from '#/server/db/schema'
+import { admitPlanCall, sendCallLimitAlert } from './call-plan'
 import { agentCallsEnabled } from './flags'
+import { recordAgentCall } from './weekly-usage'
 
 export type AgentCallsActor = { userId: string }
 
 export type FreeWeeklyUsage = { used: number; limit: number; resetsAt: string }
 
-/**
- * Atomically admits one free call for `userId` in the UTC week holding `now`. One conditional upsert
- * (`WHERE call_count < limit RETURNING call_count`), so concurrent calls at 99 admit at most one.
- * Writes nothing while metering is off.
- */
 export async function admitFreeCall(
   userId: string,
   now = new Date(),
@@ -37,7 +33,6 @@ export async function admitFreeCall(
   return { ok: false, used: FREE_WEEKLY_MCP_LIMIT, limit: FREE_WEEKLY_MCP_LIMIT, resetsAt }
 }
 
-/** Free calls `actor` has used in the current UTC week. */
 export async function getFreeWeeklyUsage(actor: AgentCallsActor, now = new Date()): Promise<FreeWeeklyUsage> {
   const { startMs, resetsAt } = mcpWeekWindow(now)
   const row = await db
@@ -46,6 +41,31 @@ export async function getFreeWeeklyUsage(actor: AgentCallsActor, now = new Date(
     .where(and(eq(agentCallFreeWeeklyUsage.userId, actor.userId), eq(agentCallFreeWeeklyUsage.weekStartMs, startMs)))
     .get()
   return { used: row?.callCount ?? 0, limit: FREE_WEEKLY_MCP_LIMIT, resetsAt }
+}
+
+export type AgentCallAdmission =
+  | { ok: true }
+  | { ok: false; error: 'monthly_limit_reached'; used: number; limit: number }
+  | ({ ok: false; error: 'weekly_free_limit_reached' } & FreeWeeklyUsage)
+
+/** Admits one MCP call on `brandId`, which `actor` owns: from the brand's plan if it has one, else `actor`'s free calls. */
+export async function admitAgentCall(actor: AgentCallsActor, brandId: string): Promise<AgentCallAdmission> {
+  const plan = await admitPlanCall(brandId)
+  if (plan.kind === 'at_limit') {
+    waitUntil(sendCallLimitAlert({ brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
+    return { ok: false, error: 'monthly_limit_reached', used: plan.used, limit: plan.limit }
+  }
+  if (plan.kind === 'none') {
+    const free = await admitFreeCall(actor.userId)
+    if (!free.ok) return { ...free, error: 'weekly_free_limit_reached' }
+  }
+  waitUntil(recordAgentCall(brandId, plan.kind === 'admitted' ? { kind: 'subscription', units: plan.limit / CALLS_PER_PLAN_UNIT } : { kind: 'free' }))
+  return { ok: true }
+}
+
+export async function pruneOldFreeCallUsage(now = new Date()) {
+  const cutoff = mcpWeekWindow(now).startMs - 4 * WEEK_MS
+  await db.delete(agentCallFreeWeeklyUsage).where(lt(agentCallFreeWeeklyUsage.weekStartMs, cutoff))
 }
 
 export type BrandCallsOverview = {
@@ -60,18 +80,13 @@ export const getBrandCallsOverviewInput = z.object({
   brandId: z.string().min(1).optional(),
 })
 
-/** The brands the actor owns and their free weekly usage, for `/billing` and headless clients. */
 export async function getBrandCallsOverview(
   actor: AgentCallsActor,
   raw: z.input<typeof getBrandCallsOverviewInput> = {},
 ): Promise<BrandCallsOverview | { ok: false; error: 'billing_off' | 'not_found' }> {
   if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = getBrandCallsOverviewInput.parse(raw)
-  const brands = await db
-    .select({ brandId: brand.id, brandName: brand.name })
-    .from(brand)
-    .where(eq(brand.ownerUserId, actor.userId))
-    .orderBy(asc(brand.createdAt), asc(brand.id))
+  const brands = (await listBrands(actor)).brands.map((b) => ({ brandId: b.id, brandName: b.name }))
   const selected = brandId ? brands.find((b) => b.brandId === brandId) : brands[0]
   if (!selected) return { ok: false, error: 'not_found' }
   return {

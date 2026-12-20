@@ -1,3 +1,4 @@
+import { UsageBar } from '#/components/billing/usage-bar'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD } from '#/components/ui'
 import { formatCalls } from '#/lib/billing'
@@ -29,19 +30,7 @@ export function FreeTierCard({ free }: { free: FreeWeeklyUsage }) {
           <p data-testid="free-tier-usage" className="text-sm font-medium text-zinc-900 tabular-nums">
             {formatCalls(free.used)} / {formatCalls(free.limit)} free MCP calls this week
           </p>
-          <div
-            role="progressbar"
-            aria-label="Free MCP calls used this week"
-            aria-valuemin={0}
-            aria-valuemax={free.limit}
-            aria-valuenow={Math.min(free.used, free.limit)}
-            className="mt-2 h-2.5 overflow-hidden rounded-full bg-zinc-100"
-          >
-            <div
-              className={`h-full rounded-full motion-safe:transition-[width] motion-safe:duration-500 ${exhausted ? 'bg-red-600' : 'bg-brand-500'}`}
-              style={{ width: `${Math.min(100, (free.used / free.limit) * 100)}%` }}
-            />
-          </div>
+          <UsageBar used={free.used} limit={free.limit} label="Free MCP calls used this week" full={exhausted} />
           <p data-testid="free-tier-reset" className="mt-2 text-sm text-zinc-600">
             Resets {resetFmt.format(new Date(free.resetsAt))} · 00:00 UTC
           </p>

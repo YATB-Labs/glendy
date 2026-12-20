@@ -5,16 +5,14 @@
 // SLACK_ALERTS_CHANNEL_ID is blank (src/server/slack.ts).
 import { env } from 'cloudflare:workers'
 import { and, eq, sql } from 'drizzle-orm'
-import { formatCalls } from '#/lib/billing'
+import { formatCalls, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallWeeklyAlert, agentCallWeeklyUsage, brand, type AGENT_CALL_ALERT_KINDS } from '#/server/db/schema'
-import { mcpWeekWindow } from '#/server/mcp/quota'
 import { postSlackMessage, slackReady } from '#/server/slack'
 import { agentCallsEnabled } from './flags'
 
 export const WEEKLY_MILESTONE_CALLS = 100_000
 export const WEEKLY_ESCALATION_CALLS = 1_000_000
-const WEEK_MS = 7 * 86_400_000
 
 export type AgentCallPlan = { kind: 'subscription'; units: number } | { kind: 'free' }
 export type WeeklyAlert = { threshold: number; kind: (typeof AGENT_CALL_ALERT_KINDS)[number] }

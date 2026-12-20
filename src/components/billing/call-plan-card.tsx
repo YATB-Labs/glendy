@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
+import { UsageBar } from '#/components/billing/usage-bar'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, INPUT } from '#/components/ui'
 import { CALL_PLAN_UNIT_CENTS, formatCalls, MAX_SAFE_PLAN_QUANTITY } from '#/lib/billing'
@@ -135,19 +136,7 @@ export function CallPlanCard({ brandId, brandName, plan }: { brandId: string; br
               <p data-testid="call-plan-usage" className="text-sm font-medium text-zinc-900 tabular-nums">
                 {formatCalls(active.used)} / {formatCalls(active.limit)} calls
               </p>
-              <div
-                role="progressbar"
-                aria-label="Calls used this month"
-                aria-valuemin={0}
-                aria-valuemax={active.limit}
-                aria-valuenow={Math.min(active.used, active.limit)}
-                className="mt-2 h-2.5 overflow-hidden rounded-full bg-zinc-100"
-              >
-                <div
-                  className={`h-full rounded-full motion-safe:transition-[width] motion-safe:duration-500 ${active.blocked ? 'bg-red-600' : 'bg-brand-500'}`}
-                  style={{ width: `${Math.min(100, (active.used / active.limit) * 100)}%` }}
-                />
-              </div>
+              <UsageBar used={active.used} limit={active.limit} label="Calls used this month" full={active.blocked} />
               <p className="mt-2 text-sm text-zinc-600">
                 {active.currentPeriodEnd && `${active.cancelAtPeriodEnd ? 'Ends' : 'Renews'} ${dateFmt.format(active.currentPeriodEnd)} · `}
                 {UNIT_PRICE} × {active.quantity}/mo

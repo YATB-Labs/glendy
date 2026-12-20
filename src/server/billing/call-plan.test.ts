@@ -28,7 +28,7 @@ const {
 } = await import('./call-plan')
 const { receiveStripeWebhook } = await import('./webhook-route')
 const { executeMcpTool } = await import('#/server/mcp/tools')
-const { mcpWeekWindow } = await import('#/server/mcp/quota')
+const { mcpWeekWindow } = await import('#/lib/billing')
 
 const dana = { userId: 'u1' }
 const eli = { userId: 'u2' }

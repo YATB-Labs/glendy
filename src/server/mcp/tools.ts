@@ -1,15 +1,13 @@
 // MCP tool catalog and single execution choke point. Reuses the carousel board/slide tools from
 // src/server/carousel/tools.ts and layers brand, carousel lifecycle, style, conversion, and export tools on top.
 // Every MCP tools/call flows through executeMcpTool so later PRs can enforce weekly quotas and BYOM rules in one place.
-import { env, waitUntil } from 'cloudflare:workers'
+import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
 import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
-import { admitFreeCall } from '#/server/billing/agent-calls'
+import { admitAgentCall } from '#/server/billing/agent-calls'
 import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
-import { admitPlanCall, sendCallLimitAlert } from '#/server/billing/call-plan'
-import { recordAgentCall } from '#/server/billing/weekly-usage'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -439,49 +437,18 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         return { kind: 'result', cost, isError: true, result: resolved.result }
       }
       if (resolved.kind === 'brand') {
-        const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
-        const plan = await admitPlanCall(resolved.brandId)
-        if (plan.kind === 'at_limit') {
-          waitUntil(sendCallLimitAlert({ brandId: resolved.brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
-          return {
-            kind: 'result',
-            cost,
-            isError: true,
-            result: {
-              ok: false,
-              error: 'monthly_limit_reached',
-              brandId: resolved.brandId,
-              used: plan.used,
-              limit: plan.limit,
-              remaining: 0,
-              billingUrl,
-              message: `This brand used all ${formatCalls(plan.limit)} monthly MCP calls (${formatCalls(plan.used)} / ${formatCalls(plan.limit)}). Add a unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per ${formatCalls(CALLS_PER_PLAN_UNIT)} calls) at ${billingUrl}.`,
-            },
-          }
+        // Brand resolvers only return brands the actor owns, so the free allowance charged is the brand owner's.
+        const admission = await admitAgentCall(actor, resolved.brandId)
+        if (!admission.ok) {
+          const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
+          const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
+          const unit = formatCalls(CALLS_PER_PLAN_UNIT)
+          const message =
+            admission.error === 'monthly_limit_reached'
+              ? `This brand used all ${formatCalls(admission.limit)} monthly MCP calls (${formatCalls(admission.used)} / ${formatCalls(admission.limit)}). Add a unit (+${price} per ${unit} calls) at ${billingUrl}.`
+              : `${formatCalls(admission.used)} / ${formatCalls(admission.limit)} free MCP calls used this week. They reset Monday 00:00 UTC (${admission.resetsAt}). Subscribe at ${billingUrl} (${price} for ${unit} MCP calls/mo per brand).`
+          return { kind: 'result', cost, isError: true, result: { ...admission, brandId: resolved.brandId, remaining: 0, billingUrl, message } }
         }
-        if (plan.kind === 'none') {
-          // The brand resolver only returns brands the actor owns, so the actor is the brand owner and the free quota
-          // is per owner across their brands without a plan.
-          const free = await admitFreeCall(actor.userId)
-          if (!free.ok) {
-            return {
-              kind: 'result',
-              cost,
-              isError: true,
-              result: {
-                ok: false,
-                error: 'weekly_free_limit_reached',
-                used: free.used,
-                limit: free.limit,
-                remaining: 0,
-                resetsAt: free.resetsAt,
-                billingUrl,
-                message: `${formatCalls(free.used)} / ${formatCalls(free.limit)} free MCP calls used this week. They reset Monday 00:00 UTC (${free.resetsAt}). Subscribe at ${billingUrl} ($${CALL_PLAN_UNIT_CENTS / 100}/mo for ${formatCalls(CALLS_PER_PLAN_UNIT)} MCP calls/mo per brand).`,
-              },
-            }
-          }
-        }
-        waitUntil(recordAgentCall(resolved.brandId, plan.kind === 'admitted' ? { kind: 'subscription', units: plan.limit / CALLS_PER_PLAN_UNIT } : { kind: 'free' }))
       }
     }
   } else if (byomEnabled()) {

@@ -6,6 +6,16 @@ export const MICROS_PER_DOLLAR = 1_000_000
 export const MICROS_PER_CENT = 10_000
 export const WELCOME_CREDIT_MICROS = MICROS_PER_DOLLAR
 export const FREE_WEEKLY_MCP_LIMIT = 100
+
+const DAY_MS = 86_400_000
+export const WEEK_MS = 7 * DAY_MS
+
+/** ISO week window (Monday 00:00:00.000 UTC to next Monday 00:00:00.000 UTC). */
+export function mcpWeekWindow(now = new Date()): { startMs: number; resetsAt: string } {
+  const midnightUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const startMs = midnightUtc - ((now.getUTCDay() + 6) % 7) * DAY_MS
+  return { startMs, resetsAt: new Date(startMs + WEEK_MS).toISOString() }
+}
 export const AI_MARGIN_BPS = 2000 // +20% margin on hosted AI API costs
 export const AI_PRICING_VERSION = '2026-12'
 

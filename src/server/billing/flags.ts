@@ -16,7 +16,7 @@ export const aiWalletEnabled = () => billingEnabled() && isTrue(env.AI_WALLET_EN
 /** Dec 16 BYOM flat subscription and weekly MCP quota (#137). Off by default for initial launch. */
 export const byomEnabled = () => billingEnabled() && isTrue(env.BYOM_ENABLED)
 
-/** Metered external agent calls: free weekly tier plus brand monthly plans. Active whenever billing is enabled and legacy BYOM is off. */
+/** Metered external agent calls (free weekly tier, brand monthly plans). On whenever billing is on and legacy BYOM is off. */
 export const agentCallsEnabled = () => billingEnabled() && !byomEnabled()
 
 /** Built-in Glendy AI agent (PR #219 on main). Off unless GLENDY_AGENT_ENABLED is "true". */

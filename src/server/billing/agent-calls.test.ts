@@ -11,7 +11,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { admitFreeCall, getBrandCallsOverview, getFreeWeeklyUsage } = await import('./agent-calls')
+const { admitFreeCall, getBrandCallsOverview, getFreeWeeklyUsage, pruneOldFreeCallUsage } = await import('./agent-calls')
 
 const SUNDAY_END = new Date('2026-12-20T23:59:59.999Z')
 const MONDAY_START = new Date('2026-12-21T00:00:00.000Z')
@@ -90,5 +90,14 @@ describe('getBrandCallsOverview', () => {
     expect(await getBrandCallsOverview({ userId: 'u1' }, { brandId: 'b3' })).toEqual({ ok: false, error: 'not_found' })
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
     expect(await getBrandCallsOverview({ userId: 'u1' })).toEqual({ ok: false, error: 'billing_off' })
+  })
+})
+
+describe('pruneOldFreeCallUsage', () => {
+  it('deletes weeks older than four weeks and keeps the rest', async () => {
+    const weeksAgo = (n: number) => new Date(MONDAY_START.getTime() - n * 7 * 86_400_000)
+    for (const n of [0, 4, 5]) await admitFreeCall('u1', weeksAgo(n))
+    await pruneOldFreeCallUsage(MONDAY_START)
+    expect(rows().map((r) => r.week_start_ms).sort()).toEqual([weeksAgo(4).getTime(), weeksAgo(0).getTime()])
   })
 })

@@ -39,9 +39,6 @@ export const saveBrandInput = z.object({ name: z.string().trim().min(1).max(80) 
 
 export const createBrandInput = z.object({ name: z.string().trim().min(1).max(80) })
 
-/**
- * Creates a new brand for the actor and seeds Glendy's starter styles.
- */
 export async function createBrand(
   actor: { userId: string },
   input: z.infer<typeof createBrandInput>,

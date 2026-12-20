@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
+import { mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
@@ -239,12 +240,7 @@ async function cancelCheckout(page: Page) {
   await page.waitForURL(`${BASE}/billing?*`, { timeout: 30_000 })
 }
 
-const WEEK_MS = 7 * 86_400_000
-/** Monday 00:00 UTC of the current week, as the app's mcpWeekWindow computes it. */
-function weekStartMs(now = new Date()) {
-  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  return midnight - ((now.getUTCDay() + 6) % 7) * 86_400_000
-}
+const weekStartMs = () => mcpWeekWindow().startMs
 const freeUsed = () =>
   Number(d1Rows(`select call_count as n from agent_call_free_weekly_usage where user_id = ${sql(userId())} and week_start_ms = ${weekStartMs()}`)[0]?.n ?? 0)
 const weekCount = (brandId: string) => Number(d1Rows(`select coalesce(sum(call_count), 0) as n from agent_call_weekly_usage where brand_id = ${sql(brandId)}`)[0].n)
@@ -267,7 +263,7 @@ async function journey(page: Page) {
   const brand1Id = String(d1Rows(`select id from brand where owner_user_id = ${sql(userId())}`)[0].id)
   const token = seedMcpToken()
   const billingUrl1 = `${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`
-  const resetsAt = new Date(weekStartMs() + WEEK_MS).toISOString()
+  const { resetsAt } = mcpWeekWindow()
 
   console.log('\n1. Free tier: 0 / 100 free MCP calls this week')
   await page.goto(`${BASE}/calendar`)
@@ -484,7 +480,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('the call that reaches 2M is admitted', (await mcpCall(token, 108, 'list_styles', { brandId: brand1Id })).isError, false)
   expectEqual('the next call is refused again', (await mcpCall(token, 110, 'list_styles', { brandId: brand1Id })).structuredContent.error, 'monthly_limit_reached')
   await until('2M alert claimed and sent', async () => limitAlerts(brand1Id) === '1000000:1,2000000:1' || null, 15_000)
-  expectEqual('the owner was emailed about the 2M block', mailsSent(), 2)
+  await until('the owner is emailed about the 2M block', async () => mailsSent() === 2 || null, 10_000)
 
   await page.reload()
   await hydrated(page, 'button')
@@ -576,7 +572,6 @@ async function main() {
     const postsBefore = slackPosts.length
     const { token, brand1Id } = journeyResult
     d1Rows(`update agent_call_weekly_usage set call_count = 1199999 where brand_id = ${sql(brand1Id)}`)
-    // Brand 1's plan has ended: leave one free call so this one is admitted.
     d1Rows(`update agent_call_free_weekly_usage set call_count = 99 where user_id = ${sql(userId())} and week_start_ms = ${weekStartMs()}`)
     expectEqual('MCP call succeeds without an alerts channel', (await mcpCall(token, 95, 'list_styles', { brandId: brand1Id })).isError, false)
     await until('weekly count reaches 1.2M', async () => weekCount(brand1Id) === 1200000 || null, 10_000)
