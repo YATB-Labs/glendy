@@ -4,8 +4,13 @@ paths:
   - 'src/lib/blog.ts'
   - 'src/lib/blog-format.ts'
   - 'src/server/blog.ts'
+  - 'src/lib/blog-headings.ts'
   - 'src/components/blog-ui.tsx'
+  - 'src/components/blog/**'
   - 'src/routes/blog*.tsx'
+  - 'src/routes/blog-media.$.ts'
+  - 'src/server/r2-file.ts'
+  - 'mdx.config.ts'
   - 'scripts/verify-blog.ts'
 run:
   - npm run verify:blog
@@ -13,8 +18,8 @@ run:
 
 # Blog
 
-The public blog at `/blog` and `/blog/<slug>`, built from the Markdown files in `content/blog/`.
+The public blog at `/blog` and `/blog/<slug>`, built from the MDX files in `content/blog/`, with images and videos from the `BLOG_MEDIA` R2 bucket at `/blog-media/<key>`.
 
-Proof: `verify:blog` reads each page's server-rendered head (one canonical, article Open Graph tags, JSON-LD that parses: CollectionPage, Article, BreadcrumbList, FAQPage), drives search and client-side navigation in Chrome at 1280px and 390px, and checks that an unknown slug is a 404 and that the draft sample shows in dev only.
+Proof: `verify:blog` reads each page's server-rendered head (one canonical, article Open Graph tags, JSON-LD that parses: CollectionPage, Article, BreadcrumbList, FAQPage), drives search, client-side navigation, the specs post's imported graphic and the draft's R2 video in Chrome at 1280px and 390px, checks Range requests on `/blog-media`, and checks that an unknown slug is a 404 and that the draft sample shows in dev only.
 
 Details: [docs/verify/blog.md](../../../../docs/verify/blog.md)

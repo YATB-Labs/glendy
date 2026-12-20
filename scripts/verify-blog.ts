@@ -16,6 +16,8 @@ import { freshState } from './verify-state.ts'
 const BASE = process.env.BLOG_URL ?? `http://localhost:${process.env.VERIFY_PORT ?? '3153'}`
 const PROD = process.env.BLOG_PROD === '1'
 const DRAFT = 'sample-draft-post'
+const SPECS = 'instagram-carousel-size-specs-2026'
+const CLIP = 'samples/sample-clip.mp4'
 let server: ReturnType<typeof spawn> | undefined
 function stopServer() {
   if (!server) return
@@ -27,6 +29,11 @@ if (!process.env.BLOG_URL) {
   if (await fetch(BASE).then(() => true, () => false)) throw new Error(`${BASE} is already in use: set VERIFY_PORT to a free port`)
   installFakeDevVarsForVerify(BASE)
   const env = { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) }
+  // The draft's <Video> plays a clip from the blog bucket: a 3-second test pattern made here, put in this run's local R2.
+  const clip = `${env.VERIFY_STATE}/sample-clip.mp4`
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=duration=3:size=640x360:rate=24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', clip])
+  const put = ['r2', 'object', 'put', `glendy-blog-media/${CLIP}`, '--file', clip, '--content-type', 'video/mp4', '--local', '--persist-to', env.VERIFY_STATE]
+  execFileSync('npx', ['wrangler', ...put], { stdio: 'ignore' })
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], { stdio: 'ignore', detached: true, env })
   await until('the local Worker', () => fetch(`${BASE}/blog`).then((r) => (r.ok ? true : null), () => null), 60_000).catch((e) => {
     stopServer()
@@ -97,6 +104,17 @@ for (const slug of slugs) {
 check(faqSeen, 'at least one post emits FAQPage JSON-LD')
 check((await head('/blog/no-such-post')).status === 404, 'an unknown slug is a 404')
 if (PROD) check((await head(`/blog/${DRAFT}`)).status === 404, 'the draft sample is a 404 in production')
+const specsHtml = await fetch(`${BASE}/blog/${SPECS}`).then((r) => r.text())
+check(specsHtml.includes('aria-label="Aspect ratio"') && specsHtml.replace(/<!-- -->/g, '').includes('Portrait</span> · 1080×1350 px'), `/blog/${SPECS}: the server's HTML already has the imported AspectRatios graphic`)
+check((await fetch(`${BASE}/blog-media/no-such-file.mp4`)).status === 404, 'a missing /blog-media key is a 404')
+if (!PROD) {
+  const full = await fetch(`${BASE}/blog-media/${CLIP}`)
+  await full.arrayBuffer()
+  const part = await fetch(`${BASE}/blog-media/${CLIP}`, { headers: { range: 'bytes=0-99' } })
+  await part.arrayBuffer()
+  check(full.status === 200 && full.headers.get('content-type') === 'video/mp4' && /immutable/.test(full.headers.get('cache-control') ?? ''), `/blog-media/${CLIP} streams from the blog bucket as video/mp4, cached as immutable`)
+  check(part.status === 206 && part.headers.get('content-range') === `bytes 0-99/${full.headers.get('content-length')}`, `/blog-media/${CLIP} answers a Range request with 206, so the video can seek`)
+}
 
 const WIDTHS = [
   ['desktop', 1280, 800],
@@ -143,6 +161,27 @@ try {
     const missing = await page.goto(`${BASE}/blog/no-such-post`)
     check(missing?.status() === 404, `${name}: /blog/no-such-post shows the not-found page with a 404`)
     if (OUT) await page.screenshot({ path: `${OUT}/blog-404-${name}.png` })
+    // The graphic is a live React component after hydration, not just server HTML: picking a ratio changes its caption.
+    await page.goto(`${BASE}/blog/${SPECS}`, { waitUntil: 'networkidle' })
+    const ratios = page.getByRole('group', { name: 'Aspect ratio' })
+    await ratios.scrollIntoViewIfNeeded()
+    await ratios.getByRole('button', { name: '3:4' }).click()
+    const caption = ratios.locator('xpath=following-sibling::figcaption')
+    const live = await caption.filter({ hasText: 'Tallest · 1080×1440 px' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
+    check(live && (await ratios.getByRole('button', { name: '3:4' }).getAttribute('aria-pressed')) === 'true', `${name}: clicking 3:4 in the post's imported graphic shows "Tallest · 1080×1440 px"`)
+    if (OUT) await page.locator('figure', { has: ratios }).screenshot({ path: `${OUT}/blog-component-${name}.png` })
+    if (!PROD) {
+      await page.goto(`${BASE}/blog/${DRAFT}`, { waitUntil: 'networkidle' })
+      const video = page.locator(`video[src="/blog-media/${CLIP}"]`)
+      await video.scrollIntoViewIfNeeded()
+      const duration = await video.evaluate((v: HTMLVideoElement) => new Promise<number>((resolve) => (v.readyState >= 1 ? resolve(v.duration) : v.addEventListener('loadedmetadata', () => resolve(v.duration), { once: true }))))
+      check(Math.abs(duration - 3) < 0.2, `${name}: the draft's <Video> loads the clip from R2 (${duration.toFixed(1)}s)`)
+      if (OUT) {
+        await video.evaluate((v: HTMLVideoElement) => { v.currentTime = 1.5 })
+        await page.waitForTimeout(400)
+        await page.locator('figure', { has: video }).screenshot({ path: `${OUT}/blog-video-${name}.png` })
+      }
+    }
     await context.close()
     if (OUT) {
       const raw = await page.video()!.path()
