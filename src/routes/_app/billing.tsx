@@ -286,7 +286,7 @@ function AgentCallsCard({
           <p className="font-display text-4xl font-bold tabular-nums" data-testid="agent-calls-balance">
             {formatCalls(overview.balance)}
           </p>
-          <p className="text-xs text-zinc-500">{subscribed ? 'calls saved' : 'calls left'}</p>
+          <p className="text-xs text-zinc-500">{subscribed ? 'backup calls' : 'calls left'}</p>
         </div>
       </div>
 

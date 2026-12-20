@@ -5,7 +5,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, INPUT } from '#/components/ui'
-import { CALL_PLAN_UNIT_CENTS, formatCalls, MAX_PLAN_QUANTITY } from '#/lib/billing'
+import { CALL_PLAN_UNIT_CENTS, formatCalls, MAX_PLAN_QUANTITY, MIN_CALL_PACK_CENTS, shortDollars } from '#/lib/billing'
 import { changeCallPlanQuantity, manageCallPlan, subscribeCallPlan, toggleCallPlanCancel } from '#/server/billing/functions'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
@@ -126,13 +126,24 @@ export function CallPlanCard({ brandId, brandName, plan }: { brandId: string; br
       <div className="mt-5 space-y-4 border-t border-zinc-100 pt-5">
         {active ? (
           <>
-            {active.blocked && (
+            {active.blocked ? (
               <div data-testid="call-plan-blocked" role="alert" className="flex items-center gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
                 <GlendyMark size={36} mood="error" />
                 <span className="font-medium">
-                  {brandName} used all {formatCalls(active.limit)} MCP calls for this month. Add units to keep going.
+                  {brandName} used all {formatCalls(active.limit)} monthly MCP calls and has no pay-as-you-go calls left. Add a unit (+{UNIT_PRICE}/mo per 1M)
+                  or buy a pack (from {shortDollars(MIN_CALL_PACK_CENTS)}).
                 </span>
               </div>
+            ) : (
+              active.atLimit && (
+                <div data-testid="call-plan-spillover" role="status" className="flex items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
+                  <GlendyMark size={36} mood="thinking" />
+                  <span>
+                    <span className="font-medium">Monthly calls used up.</span> MCP calls now use your {formatCalls(active.prepaidCalls)} pay-as-you-go
+                    calls. Add a unit below or buy more calls above.
+                  </span>
+                </div>
+              )
             )}
             <div>
               <p data-testid="call-plan-usage" className="text-sm font-medium text-zinc-900 tabular-nums">
