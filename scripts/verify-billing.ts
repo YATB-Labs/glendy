@@ -116,11 +116,18 @@ const userId = () => String(d1Rows(`select id from user where email = ${sql(user
 const navBilling = (page: Page) => page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ })
 
 async function mcpCall(token: string, id: number, name: string, args: Record<string, unknown>) {
-  const res = await fetch(`${BASE}/api/mcp`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
-  })
+  const post = () =>
+    fetch(`${BASE}/api/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+    })
+  let res = await post()
+  // MCP_LIMITER allows 120 calls a minute per grant; the free-tier walk makes more, so back off like a client would.
+  for (let wait = 0; res.status === 429 && wait < 70; wait += 5) {
+    await new Promise((r) => setTimeout(r, 5000))
+    res = await post()
+  }
   if (!res.ok) throw new Error(`MCP HTTP ${res.status}: ${await res.text()}`)
   const body = (await res.json()) as { result: { isError: boolean; structuredContent: Record<string, unknown> } }
   return body.result
