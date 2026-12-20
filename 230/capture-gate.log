@@ -32,15 +32,15 @@ chips [
 ]
 at rest, bubbles shown: []
 hover, bubbles shown: [
-  "glendytiktok's still reviewing our app, so this one's locked rn. ig & fb are good to go."
+  'glendyPosting to TikTok is unavailable while TikTok reviews our app. You can still post to Instagram and Facebook.'
 ]
-hovered chip description: glendytiktok's still reviewing our app, so this one's locked rn. ig & fb are good to go.
+hovered chip description: glendyPosting to TikTok is unavailable while TikTok reviews our app. You can still post to Instagram and Facebook.
 mouse away, bubbles shown: 0
 tiktok pressed after click: false
 keyboard focus, bubbles shown: 1 focused: TikTok @dana.kimin review
 tabbed away, bubbles shown: 1
-publishPost (tiktok + instagram): {"ok":true,"postId":"1096bdd4-8807-4876-af05-fc097f2036aa","results":[{"accountId":"e824f599-0252-4f0e-9a61-30dd1dbf1bb8","ok":false,"error":"pending_review"},{"accountId":"5202c16f-d9a1-4b26-b4eb-7bc057697128","ok":true,"job":{"platform":"instagram","status":"queued"}}],"first":false}
-scratch carousel {"ok":true,"conversionId":"sc_5a6e75a2-f1df-4e97-baf1-db384128c9ea","carousel":{"id":"5a6e75a2-f1df-4e97-baf1-db384128c9ea","conversionId":"sc_5a6e75a2-f1df-4e97-baf1-db384128c9ea","brandId":"5f060bd5
+publishPost (tiktok + instagram): {"ok":true,"postId":"4a98ba43-0854-422f-aa83-a0f03d24eed5","results":[{"accountId":"e824f599-0252-4f0e-9a61-30dd1dbf1bb8","ok":false,"error":"pending_review"},{"accountId":"5202c16f-d9a1-4b26-b4eb-7bc057697128","ok":true,"job":{"platform":"instagram","status":"queued"}}],"first":false}
+scratch carousel {"ok":true,"conversionId":"sc_7b009667-c628-4e09-b12d-47224b509abc","carousel":{"id":"7b009667-c628-4e09-b12d-47224b509abc","conversionId":"sc_7b009667-c628-4e09-b12d-47224b509abc","brandId":"5f060bd5
 share sheet hover, bubbles shown: 1
 phone tap, bubbles shown: 1 pressed: false
 phone second tap, bubbles shown: 0
