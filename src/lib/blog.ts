@@ -11,7 +11,8 @@ const frontmatter = z.strictObject({
   author: z.string().min(1),
   /** The direct answer, shown in a box near the top and sent as the Article's abstract. */
   tldr: z.string().min(1).optional(),
-  category: z.string().min(1),
+  // Lowercase, so one topic never shows as two filter pills.
+  category: z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/),
   featured: z.boolean().default(false),
   tags: z.array(z.string()).default([]),
   // A path under public/, 1200x630 to match the size the root head declares.

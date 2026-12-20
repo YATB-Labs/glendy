@@ -6,7 +6,7 @@ publishedAt: 2026-12-20
 updatedAt: 2026-12-20
 author: Thomas Kim
 tldr: Every element the blog renders appears on this page, so a layout change is easy to check.
-category: Guides
+category: guides
 tags:
   - sample
   - blog

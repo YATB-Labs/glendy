@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getAllBlogPosts, getBlogPostBySlug, parseBlogPost, relatedBlogPosts, renderMarkdown } from './blog'
 
 const fm = (extra = '', slug = 'hello-world') =>
-  `---\ntitle: Hello\ndescription: A post\nslug: ${slug}\npublishedAt: 2026-12-20\nupdatedAt: 2026-12-21\nauthor: Thomas Kim\ncategory: Guides\nogImage: /og-image.png\n${extra}---\n`
+  `---\ntitle: Hello\ndescription: A post\nslug: ${slug}\npublishedAt: 2026-12-20\nupdatedAt: 2026-12-21\nauthor: Thomas Kim\ncategory: guides\nogImage: /og-image.png\n${extra}---\n`
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -17,7 +17,7 @@ describe('parseBlogPost', () => {
       faq: [],
       draft: false,
       featured: false,
-      category: 'Guides',
+      category: 'guides',
       readingMinutes: 3,
     })
     expect(post.html).toContain('<p>')
@@ -30,6 +30,10 @@ describe('parseBlogPost', () => {
 
   it('rejects a slug that differs from the file name', () => {
     expect(() => parseBlogPost('/content/blog/other.md', fm())).toThrow(/other\.md/)
+  })
+
+  it('rejects a capitalized category, so one topic never splits into two filters', () => {
+    expect(() => parseBlogPost('/content/blog/hello-world.md', fm().replace('category: guides', 'category: Guides'))).toThrow(/category/)
   })
 })
 

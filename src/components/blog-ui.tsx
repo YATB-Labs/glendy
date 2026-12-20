@@ -21,23 +21,15 @@ export function PostCard({ post, featured = false, level = 2 }: { post: BlogSumm
     <Link
       to="/blog/$slug"
       params={{ slug: post.slug }}
-      className={`group flex flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${featured ? 'lg:flex-row' : ''}`}
+      className={`group flex flex-col gap-3 rounded-3xl border border-zinc-200 transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${featured ? 'bg-brand-50 p-8 sm:p-12' : 'bg-white p-6 sm:p-8'}`}
     >
-      <img
-        src={post.ogImage}
-        alt=""
-        loading="lazy"
-        className={`aspect-[1200/630] w-full border-b border-zinc-100 object-cover ${featured ? 'lg:w-3/5 lg:border-r lg:border-b-0' : ''}`}
-      />
-      <div className={`flex flex-1 flex-col gap-3 p-6 ${featured ? 'justify-center lg:p-10' : ''}`}>
-        <PostMeta post={post} />
-        <Heading
-          className={`font-display font-extrabold tracking-tight text-balance text-zinc-950 group-hover:text-brand-600 ${featured ? 'text-3xl sm:text-4xl' : 'text-xl'}`}
-        >
-          {post.title}
-        </Heading>
-        <p className="text-zinc-600">{post.description}</p>
-      </div>
+      <PostMeta post={post} />
+      <Heading
+        className={`font-display font-extrabold tracking-tight text-balance text-zinc-950 group-hover:text-brand-700 ${featured ? 'max-w-3xl text-3xl sm:text-5xl' : 'text-xl sm:text-2xl'}`}
+      >
+        {post.title}
+      </Heading>
+      <p className={`text-zinc-600 ${featured ? 'max-w-2xl text-lg' : ''}`}>{post.description}</p>
     </Link>
   )
 }
