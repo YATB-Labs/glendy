@@ -23,6 +23,7 @@ faq:
     answer: "Instagram sizes it down to a width of 1080 pixels. Photos narrower than 320 pixels are enlarged to 320 pixels wide, and photos in an unsupported ratio are cropped to fit a supported one."
 draft: false
 ---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
 
 Make Instagram carousel slides 1080×1350 pixels, a 4:5 portrait ratio. Instagram keeps photos at full resolution when they are 1080 pixels wide with a ratio between 1.91:1 and 3:4, so the full supported range runs from 1080×566 to 1080×1440. A carousel holds up to 20 photos and videos, and every slide uses the same orientation.
 
@@ -37,6 +38,8 @@ Instagram's Help Center says it uploads photos ["up to a width of 1080 pixels"](
 | 1:1 | 1080×1080 | Square | The default crop for carousels published through Meta's API |
 | 1.91:1 | 1080×566 | Landscape | The widest ratio Instagram keeps at full resolution |
 | 9:16 | 1080×1920 | Vertical video | Supported for reels, not for carousel photos. Instagram crops it |
+
+<AspectRatios initial="4:5" />
 
 ### Is 3:4 (1080×1440) supported now?
 

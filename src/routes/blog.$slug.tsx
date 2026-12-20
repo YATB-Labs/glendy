@@ -1,5 +1,6 @@
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { BlogCta, PostCard } from '#/components/blog-ui'
+import { PostBody, loadPostBody } from '#/components/blog/post-body'
 import { blogUrl, formatBlogDate } from '#/lib/blog-format'
 import { siteConfig } from '#/lib/site'
 import { getBlogPostFn } from '#/server/blog'
@@ -10,6 +11,7 @@ export const Route = createFileRoute('/blog/$slug')({
   loader: async ({ params }) => {
     const found = await getBlogPostFn({ data: { slug: params.slug } })
     if (!found) throw notFound()
+    await loadPostBody(params.slug)
     return found
   },
   head: ({ loaderData }) => {
@@ -168,7 +170,9 @@ function BlogPostPage() {
             </aside>
           )}
 
-          <div className={`mt-8 ${PROSE}`} dangerouslySetInnerHTML={{ __html: post.html }} />
+          <div className={`mt-8 ${PROSE}`}>
+            <PostBody slug={post.slug} />
+          </div>
 
           {post.tags.length > 0 && (
             <ul className="mt-12 flex flex-wrap gap-2">

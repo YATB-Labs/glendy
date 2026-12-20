@@ -18,6 +18,7 @@ faq:
     answer: 'Remove `draft: true` from the frontmatter.'
 draft: true
 ---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
 
 # A heading
 
@@ -47,3 +48,13 @@ const answer = 42
 > A blockquote.
 
 ![The glendy share image](/og-image.png)
+
+## Custom components
+
+A component imported at the top of this file:
+
+<AspectRatios initial="1:1" />
+
+A video from the blog's R2 bucket. `Video` needs no import:
+
+<Video src="/blog-media/samples/sample-clip.mp4" caption="A sample clip served from R2" />

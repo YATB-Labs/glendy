@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { getAllBlogPosts, getBlogPostBySlug, relatedBlogPosts } from '#/lib/blog'
 
 // The index and related lists don't show the body or FAQ.
-const summary = ({ html: _html, faq: _faq, toc: _toc, ...post }: ReturnType<typeof getAllBlogPosts>[number]) => post
+const summary = ({ faq: _faq, toc: _toc, ...post }: ReturnType<typeof getAllBlogPosts>[number]) => post
 
 /** The blog index. Public. */
 export const listBlogPostsFn = createServerFn({ method: 'GET' }).handler(() => getAllBlogPosts().map(summary))

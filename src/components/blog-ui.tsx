@@ -5,7 +5,7 @@ import type { BlogPost } from '#/lib/blog'
 import { formatBlogDate } from '#/lib/blog-format'
 import { landingCopy } from '#/lib/site'
 
-type BlogSummary = Omit<BlogPost, 'html' | 'faq' | 'toc'>
+type BlogSummary = Omit<BlogPost, 'faq' | 'toc'>
 
 export function PostCard({ post, featured = false, level = 2 }: { post: BlogSummary; featured?: boolean; level?: 2 | 3 }) {
   const Heading = `h${level}` as const
