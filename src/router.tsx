@@ -5,6 +5,7 @@ import { routeTree } from './routeTree.gen'
 function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
+      <meta name="robots" content="noindex, nofollow" />
       <h1 className="text-2xl font-semibold tracking-tight">Page not found</h1>
       <Link to="/" className="text-sm font-medium text-brand-600 hover:text-brand-700">
         Go home

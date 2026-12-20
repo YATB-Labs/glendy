@@ -8,7 +8,7 @@ import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 
 export const Route = createFileRoute('/_guest/login')({
-  head: () => ({ meta: [{ title: 'Log in' }] }),
+  head: () => ({ meta: [{ title: 'Log in' }, { name: 'robots', content: 'noindex, nofollow' }] }),
   validateSearch: z.object({ next: z.string().optional().catch(undefined) }),
   component: LoginPage,
 })
