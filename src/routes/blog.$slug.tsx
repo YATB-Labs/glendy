@@ -206,7 +206,7 @@ function BlogPostPage() {
           <h2 className="font-display text-2xl font-extrabold tracking-tight">Related posts</h2>
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {related.map((p) => (
-              <PostCard key={p.slug} post={p} />
+              <PostCard key={p.slug} post={p} level={3} />
             ))}
           </div>
         </section>

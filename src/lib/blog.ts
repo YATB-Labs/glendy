@@ -26,8 +26,12 @@ export type BlogPost = z.infer<typeof frontmatter> & { html: string; toc: TocEnt
 const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
-// Relative and scheme-less URLs pass; only these absolute schemes are allowed.
-const safeUrl = (href: string) => /^(?:https?:|mailto:)/i.test(href) || !/^[a-z][a-z0-9+.-]*:/i.test(href.trim())
+// Relative and scheme-less URLs pass; only these absolute schemes are allowed. Browsers drop tabs, newlines and other
+// control characters from a URL, so test only its printable ASCII: `java\tscript:` is `javascript:`.
+const safeUrl = (href: string) => {
+  const url = href.replace(/[^\x21-\x7e]/g, '')
+  return /^(?:https?:|mailto:)/i.test(url) || !/^[a-z][a-z0-9+.-]*:/i.test(url)
+}
 
 const slugify = (text: string) =>
   text

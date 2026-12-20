@@ -63,6 +63,7 @@ describe('renderMarkdown', () => {
 
   it('drops unsafe link and image URLs but keeps safe ones', () => {
     expect(renderMarkdown('[x](javascript:alert(1))')).not.toContain('href')
+    expect(renderMarkdown('[x](<java\tscript:alert(1)>)')).not.toContain('href')
     expect(renderMarkdown('![x](data:text/html;base64,AAAA)')).not.toContain('<img')
     expect(renderMarkdown('[a](https://glendy.ai) [b](/blog) [c](#top)')).toContain('href="https://glendy.ai"')
     expect(renderMarkdown('[b](/blog)')).toContain('href="/blog"')
