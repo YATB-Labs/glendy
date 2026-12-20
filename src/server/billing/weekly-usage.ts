@@ -16,7 +16,6 @@ export const WEEKLY_MILESTONE_CALLS = 100_000
 export const WEEKLY_ESCALATION_CALLS = 1_000_000
 const WEEK_MS = 7 * 86_400_000
 
-/** What a call was admitted under: a monthly call plan of `units` x 1M calls, prepaid pay-as-you-go, or prepaid calls spilled over after a plan's limit. */
 export type AgentCallPlan = { kind: 'subscription'; units: number } | { kind: 'spillover'; units: number } | { kind: 'payg' }
 export type WeeklyAlert = { threshold: number; kind: (typeof AGENT_CALL_ALERT_KINDS)[number] }
 

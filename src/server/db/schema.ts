@@ -1724,9 +1724,7 @@ export const agentCallPurchase = sqliteTable(
   ],
 )
 
-// Monthly external agent calls ($20/month per 1M calls, Stripe test mode only; src/server/billing/call-plan.ts).
 // One row per Stripe subscription, so a brand keeps its history. Checkout refuses a second live one per brand.
-// `quantity` is the subscription item's quantity (1M calls each); `current_period_start` keys agent_call_period_usage.
 // Statuses reuse Stripe's set in byom_subscription_status. No FK on brand_id so payment records survive brand deletion.
 export const agentCallSubscription = sqliteTable(
   'agent_call_subscription',
@@ -1753,8 +1751,6 @@ export const agentCallSubscription = sqliteTable(
   (t) => [index('agent_call_subscription_brand_idx').on(t.brandId, t.status, t.currentPeriodEnd)],
 )
 
-// Calls a brand's plan admitted in one Stripe billing period. Keyed on the subscription's current_period_start, so a
-// renewal starts a fresh row. Admission increments it only while it is below the limit (call-plan.ts admitPlanCall).
 export const agentCallPeriodUsage = sqliteTable(
   'agent_call_period_usage',
   {
@@ -1766,8 +1762,6 @@ export const agentCallPeriodUsage = sqliteTable(
   (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs] })],
 )
 
-// Claim log for the limit-reached email: one row per (brand, period, limit), so each tier alerts once and a higher tier
-// alerts again. sent_at stays null when the send failed.
 export const agentCallLimitAlert = sqliteTable(
   'agent_call_limit_alert',
   {

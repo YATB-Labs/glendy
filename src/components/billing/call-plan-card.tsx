@@ -1,11 +1,9 @@
-// The monthly call plan on /billing: $20/month per 1M MCP calls, a quantity picker to subscribe or add units, current
-// usage against the limit, cancel or resume at period end, and the Stripe portal.
 import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError, INPUT } from '#/components/ui'
-import { CALL_PLAN_UNIT_CENTS, formatCalls, MAX_PLAN_QUANTITY, MIN_CALL_PACK_CENTS, shortDollars } from '#/lib/billing'
+import { CALL_PLAN_UNIT_CENTS, formatCalls, MAX_SAFE_PLAN_QUANTITY, MIN_CALL_PACK_CENTS, shortDollars } from '#/lib/billing'
 import { changeCallPlanQuantity, manageCallPlan, subscribeCallPlan, toggleCallPlanCancel } from '#/server/billing/functions'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
@@ -14,13 +12,12 @@ const UNIT_PRICE = `$${CALL_PLAN_UNIT_CENTS / 100}`
 const monthly = (units: number) => `$${(units * (CALL_PLAN_UNIT_CENTS / 100)).toLocaleString('en-US')}/mo`
 const parseUnits = (draft: string) => {
   const n = Number(draft)
-  return Number.isInteger(n) && n >= 1 && n <= MAX_PLAN_QUANTITY ? n : null
+  return Number.isInteger(n) && n >= 1 && n <= MAX_SAFE_PLAN_QUANTITY ? n : null
 }
 
-/** A −/number/+ stepper for whole units of 1M calls. The number can be typed, so any positive integer works. */
 function UnitsStepper({ draft, onChange, disabled }: { draft: string; onChange: (draft: string) => void; disabled: boolean }) {
   const units = parseUnits(draft)
-  const step = (by: number) => onChange(String(Math.min(MAX_PLAN_QUANTITY, Math.max(1, (units ?? 1) + by))))
+  const step = (by: number) => onChange(String(Math.min(MAX_SAFE_PLAN_QUANTITY, Math.max(1, (units ?? 1) + by))))
   return (
     <div className="flex items-center gap-2">
       <Button type="button" variant="secondary" size="sm" className="w-auto!" aria-label="Fewer units" disabled={disabled || (units ?? 1) <= 1} onClick={() => step(-1)}>
@@ -36,7 +33,7 @@ function UnitsStepper({ draft, onChange, disabled }: { draft: string; onChange: 
           className={`${INPUT} text-center font-semibold tabular-nums`}
         />
       </div>
-      <Button type="button" variant="secondary" size="sm" className="w-auto!" aria-label="More units" disabled={disabled || (units ?? 0) >= MAX_PLAN_QUANTITY} onClick={() => step(1)}>
+      <Button type="button" variant="secondary" size="sm" className="w-auto!" aria-label="More units" disabled={disabled || (units ?? 0) >= MAX_SAFE_PLAN_QUANTITY} onClick={() => step(1)}>
         +
       </Button>
     </div>
@@ -219,7 +216,6 @@ export function CallPlanCard({ brandId, brandName, plan }: { brandId: string; br
   )
 }
 
-/** Banner after Stripe Checkout sends the creator back with `?plan=success`. */
 export function CallPlanReturned({ entitled, brandName, slow }: { entitled: boolean; brandName: string; slow: boolean }) {
   return entitled ? (
     <div role="status" className="mt-6 flex items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-700">

@@ -1,5 +1,3 @@
-// Billing: brand-scoped external agent calls, pay-as-you-go ($1 per 1,000 calls, $5 minimum) or a monthly plan ($20/month
-// per 1M calls, any number of units), Stripe test mode.
 // Legacy AI wallet and BYOM subscription cards remain gated behind feature flags.
 // Absent (404) while BILLING_ENABLED is off (self-hosted builds).
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'

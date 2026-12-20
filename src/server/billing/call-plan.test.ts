@@ -72,7 +72,6 @@ function makeItem(overrides: Record<string, unknown> = {}) {
   return { id: 'si_1', quantity: 1, current_period_end: FUTURE_S, price: { currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' } }, ...overrides }
 }
 
-/** Answers Stripe's API from `subs` by id; records every request. `declineUpdates` answers subscription updates with a 402. */
 function stubStripe(subs: Record<string, Record<string, unknown>>, { declineUpdates = false } = {}) {
   const calls: { method: string; url: string; body: URLSearchParams }[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -285,7 +284,6 @@ describe('Call plan webhooks and sync', () => {
     await webhook({ id: 'evt_3', type: 'invoice.paid', data: { object: { id: 'in_2', parent: { subscription_details: { subscription: 'sub_unl_1' } } } } })
     expect(subRow()?.status).toBe('active')
 
-    // A stale event body never matters: every event re-reads Stripe, which says canceled.
     subs.sub_unl_1 = makeSub({ status: 'canceled', ended_at: Math.floor(Date.now() / 1000) })
     await webhook({ id: 'evt_4', type: 'customer.subscription.deleted', data: { object: makeSub({ status: 'canceled' }) } })
     await webhook({ id: 'evt_5', type: 'customer.subscription.updated', data: { object: makeSub({ status: 'active' }) } })
@@ -337,13 +335,11 @@ describe('Call plan webhooks and sync', () => {
 
   it('leaves BYOM and call pack events to their own handlers', async () => {
     const fetchSpy = stubStripe({ sub_byom: makeSub({ id: 'sub_byom', metadata: { kind: 'byom_subscription', user_id: 'u1', interval: 'month' } }) })
-    // A BYOM subscription event while BYOM is off: not ours, so no Stripe read and no rows.
     await webhook({ id: 'evt_b', type: 'customer.subscription.updated', data: { object: { id: 'sub_byom', metadata: { kind: 'byom_subscription' } } } })
     await webhook({ id: 'evt_i', type: 'invoice.paid', data: { object: { id: 'in_b', subscription: 'sub_byom' } } })
     expect(fetchSpy).toHaveLength(0)
     expect(count('agent_call_subscription') + count('byom_subscription')).toBe(0)
 
-    // An agent call pack purchase still credits through its own handler.
     sqlite.exec(`INSERT INTO agent_call_purchase (id, brand_id, user_id, amount_cents, calls, status) VALUES ('p1', 'b1', 'u1', 500, 5000, 'open')`)
     await webhook({
       id: 'evt_p',
@@ -367,7 +363,6 @@ describe('Call plan webhooks and sync', () => {
     expect(await getBrandCallBalance('b1')).toBe(5000)
     expect(count('agent_call_subscription')).toBe(0)
 
-    // With legacy BYOM on, call plan events are ignored and BYOM refuses the call plan subscription.
     testEnv.BYOM_ENABLED = 'true'
     const subs = { sub_unl_1: makeSub() }
     stubStripe(subs)
@@ -388,18 +383,15 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     `)
     expect(await getBrandCallBalance('b1')).toBe(3)
 
-    // Pay-as-you-go: one debit, one weekly count.
     expect((await callTool()).kind === 'result' && (await getBrandCallBalance('b1'))).toBe(2)
     await settle(1)
 
-    // Subscribed: no debits, every call counted against the period.
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS, true)
     for (let i = 0; i < 4; i++) expect(await callTool()).toMatchObject({ kind: 'result', isError: false })
     expect(await getBrandCallBalance('b1')).toBe(2)
     expect(usedNow()).toBe(4)
     await settle(5)
 
-    // Plan ends: the saved balance is spent again, then out_of_calls, which is not counted.
     sqlite.exec(`UPDATE agent_call_subscription SET status = 'canceled'`)
     await callTool()
     await callTool()
@@ -409,7 +401,6 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(weekCount()).toBe(7)
 
-    // Brand-less discovery, invalid input, and another user's brand are not counted.
     await executeMcpTool(mcpActor, 'list_brands', {})
     await executeMcpTool(mcpActor, 'list_styles', { brandId: 42 })
     await executeMcpTool(mcpActor, 'list_styles', { brandId: 'b2' })
@@ -433,11 +424,9 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     setUsed(UNIT - 2)
 
     expect(await admitPlanCall('b1')).toEqual({ kind: 'admitted', used: UNIT - 1, limit: UNIT, periodStartMs: PERIOD_START_MS })
-    // The call that reaches the limit is still the plan's: no debit, no email.
     expect(await callTool()).toMatchObject({ isError: false })
     expect([usedNow(), await getBrandCallBalance('b1')]).toEqual([UNIT, 2])
 
-    // Spillover: the plan stays at its limit, the prepaid balance pays, nobody is emailed.
     expect(await callTool()).toMatchObject({ isError: false })
     expect(await callTool()).toMatchObject({ isError: false })
     expect([usedNow(), await getBrandCallBalance('b1')]).toEqual([UNIT, 0])
@@ -445,7 +434,6 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(send).not.toHaveBeenCalled()
     expect(alertRows()).toEqual([])
 
-    // Both spent: blocked, and the owner hears about it once.
     for (let i = 0; i < 3; i++) {
       expect(await callTool()).toMatchObject({
         kind: 'result',
@@ -470,7 +458,6 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(await getBrandCallBalance('b1')).toBe(0)
     expect(weekCount()).toBe(3)
 
-    // Buying a pack unblocks at once, and the calls it admits come out of the pack.
     await credit(5000, 'pack')
     expect(await callTool()).toMatchObject({ isError: false })
     expect([usedNow(), await getBrandCallBalance('b1')]).toEqual([UNIT, 4999])
@@ -513,7 +500,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     setUsed(UNIT - 2)
     const results = await Promise.all(Array.from({ length: 8 }, () => admitPlanCall('b1')))
     expect(results.filter((r) => r.kind === 'admitted')).toHaveLength(2)
-    expect(results.filter((r) => r.kind === 'blocked')).toHaveLength(6)
+    expect(results.filter((r) => r.kind === 'at_limit')).toHaveLength(6)
     expect(usedNow()).toBe(UNIT)
   })
 
@@ -521,7 +508,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
     await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 2000 })
     setUsed(UNIT)
-    expect((await admitPlanCall('b1')).kind).toBe('blocked')
+    expect((await admitPlanCall('b1')).kind).toBe('at_limit')
 
     const nextStartS = PERIOD_START_S + 30 * 86_400
     await syncCallPlanSubscription(makeSub({ current_period_start: nextStartS, items: { data: [makeItem({ current_period_end: nextStartS + 30 * 86_400 })] } }) as never, {
@@ -575,7 +562,7 @@ describe('Changing the quantity', () => {
     setUsed(UNIT)
     expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })).toEqual({ ok: false, error: 'payment_failed' })
     expect(subRow()?.quantity).toBe(1)
-    expect((await admitPlanCall('b1')).kind).toBe('blocked')
+    expect((await admitPlanCall('b1')).kind).toBe('at_limit')
   })
 
   it('refuses a decrease below what this period already used, and allows one that covers it with prorations', async () => {

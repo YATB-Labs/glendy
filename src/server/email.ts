@@ -44,7 +44,6 @@ export async function sendWaitlistEmail(to: string) {
   })
 }
 
-/** Tells a brand owner that the brand has no monthly or pay-as-you-go MCP calls left, with both ways to add more. */
 export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {
   const { brandName, limit, billingUrl } = input
   const safeName = brandName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)

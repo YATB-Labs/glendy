@@ -1,9 +1,3 @@
-// Monthly external agent calls: a Stripe test-mode subscription per brand at $20/month per 1M calls (quantity N buys
-// N million calls per billing period). While a brand's plan is entitled, executeMcpTool (src/server/mcp/tools.ts)
-// admits its calls against that limit without touching the prepaid balance. Once the limit is spent, calls spill into
-// the prepaid pay-as-you-go balance, and only a brand with both spent is blocked.
-// Separate from legacy BYOM (subscription.ts, user-scoped).
-// Self-hosted builds (BILLING_ENABLED=false) and legacy BYOM mode return `billing_off` and write nothing.
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -12,7 +6,7 @@ import {
   BYOM_SUBSCRIPTION_STATUSES,
   CALL_PLAN_UNIT_CENTS,
   CALLS_PER_PLAN_UNIT,
-  MAX_PLAN_QUANTITY,
+  MAX_SAFE_PLAN_QUANTITY,
   type ByomSubscriptionStatus,
 } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
@@ -111,23 +105,16 @@ const brandRows = (brandId: string) =>
     .orderBy(desc(agentCallSubscription.updatedAt))
     .limit(10)
 
-/** The plan to show and act on: the entitled subscription, else one waiting on payment, else none. */
 async function currentRow(brandId: string, nowMs = Date.now()) {
   const rows = await brandRows(brandId)
   return rows.find((r) => isCallPlanEntitled(r, nowMs)) ?? rows.find((r) => NEEDS_PAYMENT.includes(r.status)) ?? null
 }
 
 export type PlanAdmission =
-  /** No entitled plan (or billing is off): the caller falls through to the prepaid balance. */
   | { kind: 'none' }
   | { kind: 'admitted'; used: number; limit: number; periodStartMs: number }
-  | { kind: 'blocked'; used: number; limit: number; periodStartMs: number }
+  | { kind: 'at_limit'; used: number; limit: number; periodStartMs: number }
 
-/**
- * Metering hot path. For a brand with an entitled plan, counts one call against the current billing period in a single
- * statement: the upsert only increments while the count is below the limit, so concurrent calls can never push it past.
- * No row back means the limit is spent: the caller then tries the prepaid balance before refusing the call.
- */
 export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promise<PlanAdmission> {
   if (!agentCallsEnabled()) return { kind: 'none' }
   const rows = await db
@@ -136,7 +123,6 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
     .where(and(eq(agentCallSubscription.brandId, brandId), inArray(agentCallSubscription.status, [...BYOM_ENTITLED_STATUSES])))
     .orderBy(desc(agentCallSubscription.updatedAt))
   const row = rows.find((r) => isCallPlanEntitled(r, nowMs))
-  // A row without a period start has not been synced since 0071, so it has no period to count in.
   if (!row?.currentPeriodStart) return { kind: 'none' }
   const periodStartMs = row.currentPeriodStart.getTime()
   const limit = planLimit(row.quantity)
@@ -151,17 +137,11 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
     })
     .returning({ callCount: agentCallPeriodUsage.callCount })
   if (counted) return { kind: 'admitted', used: counted.callCount, limit, periodStartMs }
-  return { kind: 'blocked', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs }
+  return { kind: 'at_limit', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs }
 }
 
 const billingUrl = (brandId: string) => `${env.BETTER_AUTH_URL}/billing?brand=${encodeURIComponent(brandId)}`
 
-/**
- * Emails the brand owner once per (brand, period, limit) that the brand is blocked: the monthly limit and the prepaid
- * balance are both spent. The email links to /billing for both ways out.
- * Never throws. A no-op while billing is off or email is not configured (dev, self-hosted). The primary key lets one
- * claimant win; sent_at stays null when the send fails, as a record of the miss with no duplicate from a later call.
- */
 export async function sendCallLimitAlert(input: { brandId: string; periodStartMs: number; limit: number }): Promise<void> {
   if (!agentCallsEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
   const { brandId, periodStartMs, limit } = input
@@ -195,11 +175,10 @@ export async function sendCallLimitAlert(input: { brandId: string; periodStartMs
   }
 }
 
-const quantitySchema = z.number().int().min(1).max(MAX_PLAN_QUANTITY)
+const quantitySchema = z.number().int().min(1).max(MAX_SAFE_PLAN_QUANTITY)
 
 export const callPlanBrandInput = z.object({ brandId: z.string().min(1) })
 
-/** The brand's monthly call plan for `/billing` and headless clients. Owner only, like call pack purchases. */
 export async function getCallPlan(
   actor: AgentCallsActor,
   input: z.infer<typeof callPlanBrandInput>,
@@ -213,7 +192,6 @@ export async function getCallPlan(
 
 export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: quantitySchema })
 
-/** Starts a Stripe test-mode Checkout for `quantity` units on `brandId`, with inline recurring `price_data` (no Stripe price). */
 export async function startCallPlanCheckout(
   actor: AgentCallsActor,
   input: z.infer<typeof startCallPlanCheckoutInput>,
@@ -258,7 +236,6 @@ export async function startCallPlanCheckout(
 
 export const setCallPlanCancelInput = callPlanBrandInput.extend({ cancelAtPeriodEnd: z.boolean() })
 
-/** Schedules cancellation at period end, or resumes, the brand's entitled plan, and saves Stripe's answer. */
 export async function setCallPlanCancelAtPeriodEnd(
   actor: AgentCallsActor,
   input: z.infer<typeof setCallPlanCancelInput>,
@@ -326,7 +303,6 @@ export async function setCallPlanQuantity(
   }
 }
 
-/** A Stripe test-mode Billing Portal session for the customer paying for the brand's plan. */
 export async function openCallPlanPortal(
   actor: AgentCallsActor,
   input: z.infer<typeof callPlanBrandInput>,
@@ -354,12 +330,6 @@ const periodDate = (sec: number | null | undefined): Date | null => (typeof sec 
 const periodEnd = (sub: StripeSubscription) => periodDate(sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end)
 const periodStart = (sub: StripeSubscription) => periodDate(sub.current_period_start ?? sub.items?.data?.[0]?.current_period_start)
 
-/**
- * Saves an authoritative Stripe Subscription into `agent_call_subscription`. Ignores live-mode objects, subscriptions
- * that are not a call plan, a price other than $20 per unit per month, and a quantity that is not a positive integer.
- * `syncedAtMs` (taken before the Stripe read) orders writes: the upsert's WHERE keeps a newer saved state when an older
- * read lands late.
- */
 export async function syncCallPlanSubscription(
   sub: StripeSubscription,
   opts: { checkoutSessionId?: string | null; syncedAtMs: number },
@@ -428,12 +398,8 @@ const isTracked = async (subscriptionId: string) =>
       .get(),
   )
 
-/**
- * Reconciles one verified Stripe event for the call plan: Checkout completion, subscription updates (a quantity
- * change in the Portal included) and deletion, and invoice payment results. Every event re-reads the Subscription from
- * Stripe, so duplicates and out-of-order deliveries converge on Stripe's current state. Events for other products (BYOM,
- * call packs, wallet) are ignored.
- */
+// Every event re-reads the Subscription from Stripe, so duplicates and out-of-order deliveries converge on Stripe's
+// current state.
 export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Promise<void> {
   if (!agentCallsEnabled() || event.livemode === true) return
   const object = event.data.object

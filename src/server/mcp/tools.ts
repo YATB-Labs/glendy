@@ -408,8 +408,6 @@ export type McpToolDispatchResult =
 
 /**
  * Single execution choke point for every MCP `tools/call`.
- * Gates hosted-AI tools before metering, then enforces brand-scoped external agent calls (the monthly call plan's
- * limit, else the prepaid balance) or legacy BYOM, and counts each admitted brand call toward the weekly usage monitor.
  */
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
@@ -441,8 +439,6 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         return { kind: 'result', cost, isError: true, result: resolved.result }
       }
       if (resolved.kind === 'brand') {
-        // An entitled plan counts the call against its monthly limit. Once that is spent, or with no plan, the call
-        // debits the prepaid balance, and only a brand with neither left is refused.
         const plan = await admitPlanCall(resolved.brandId)
         let admittedAs: AgentCallPlan = { kind: 'payg' }
         if (plan.kind === 'admitted') {
@@ -483,7 +479,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
               },
             }
           }
-          if (plan.kind === 'blocked') admittedAs = { kind: 'spillover', units: plan.limit / CALLS_PER_PLAN_UNIT }
+          if (plan.kind === 'at_limit') admittedAs = { kind: 'spillover', units: plan.limit / CALLS_PER_PLAN_UNIT }
         }
         waitUntil(recordAgentCall(resolved.brandId, admittedAs))
       }

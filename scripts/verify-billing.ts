@@ -343,14 +343,12 @@ const balanceOf = (brandId: string) => Number(d1Rows(`select calls from agent_ca
 const weekCount = (brandId: string) => Number(d1Rows(`select coalesce(sum(call_count), 0) as n from agent_call_weekly_usage where brand_id = ${sql(brandId)}`)[0].n)
 const subStatus = (brandId: string) => d1Rows(`select status from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]?.status
 const planRow = (brandId: string) => d1Rows(`select quantity, current_period_start from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
-// Calls counted in one billing period; the latest by default.
 const periodUsed = (brandId: string, periodStartMs?: number) =>
   Number(
     d1Rows(
       `select call_count as n from agent_call_period_usage where brand_id = ${sql(brandId)} ${periodStartMs === undefined ? '' : `and period_start_ms = ${periodStartMs}`} order by period_start_ms desc limit 1`,
     )[0]?.n ?? 0,
   )
-// One `limit:sent` pair per limit-reached alert, oldest limit first.
 const limitAlerts = (brandId: string) =>
   d1Rows(`select limit_calls, sent_at is not null as sent from agent_call_limit_alert where brand_id = ${sql(brandId)} order by limit_calls`)
     .map((r) => `${r.limit_calls}:${r.sent}`)
@@ -368,7 +366,6 @@ async function planJourney(page: Page, token: string, brand1Id: string) {
   await page.getByText('$20 × 1/mo · 1 million calls/mo').waitFor()
   await page.getByRole('button', { name: 'Subscribe · $20/mo' }).waitFor()
 
-  // The stepper moves in whole units, accepts typing, and the price follows.
   await page.getByRole('button', { name: 'More units' }).click()
   await page.getByRole('button', { name: 'More units' }).click()
   await page.getByText('$20 × 3/mo · 3 million calls/mo').waitFor()

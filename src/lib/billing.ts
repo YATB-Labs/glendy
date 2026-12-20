@@ -17,12 +17,9 @@ export const CALL_PACK_PRESET_CENTS = [500, 1000, 2500] as const
 export const MIN_CALL_PACK_CENTS = 500
 export const MAX_CALL_PACK_CENTS = 50_000
 
-// Monthly external agent calls: a $20/month subscription per brand, per 1M calls (src/server/billing/call-plan.ts).
-// Quantity N buys N million calls per billing period. MCP calls count against it first, then spill into the prepaid balance.
 export const CALL_PLAN_UNIT_CENTS = 2000
 export const CALLS_PER_PLAN_UNIT = 1_000_000
-// Integer-safety guard on a typed quantity (N * 1M calls and N * $20 stay far below 2^53). Not a product cap.
-export const MAX_PLAN_QUANTITY = 1_000_000
+export const MAX_SAFE_PLAN_QUANTITY = 1_000_000
 
 export const AGENT_CALL_ENTRY_KINDS = ['starter_grant', 'purchase', 'call', 'adjustment'] as const
 export type AgentCallEntryKind = (typeof AGENT_CALL_ENTRY_KINDS)[number]

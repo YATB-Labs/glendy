@@ -17,6 +17,4 @@ CREATE TABLE `agent_call_period_usage` (
 --> statement-breakpoint
 ALTER TABLE `agent_call_subscription` ADD `quantity` integer DEFAULT 1 NOT NULL;--> statement-breakpoint
 ALTER TABLE `agent_call_subscription` ADD `current_period_start` integer;--> statement-breakpoint
--- Pre-launch: the flat Unlimited plan (0070) only ever ran against Stripe test subscriptions, which have no period start
--- and would not match the new 'agent_call_plan' metadata kind. Their rows are disposable.
 DELETE FROM `agent_call_subscription`;
