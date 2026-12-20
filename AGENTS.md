@@ -62,7 +62,6 @@ These guidelines will change. Thomas refines them as the app grows, so treat the
 
 Add moments of whimsy and delight where they fit. Use judgment. A flow does not need one by default. Good places:
 
-- Microcopy with personality: empty states, button labels, confirmations, and onboarding steps.
 - Mascot reactions in empty, loading, success, and error states.
 - Small micro-interactions, such as the hover wiggle that `GlendyMark` already has.
 - Celebrations at milestones, such as connecting an account or finishing onboarding.
@@ -71,9 +70,14 @@ Add moments of whimsy and delight where they fit. Use judgment. A flow does not 
 
 - Delight never blocks or slows a task. No extra clicks, forced waits, or animations that delay the next step.
 - Respect `prefers-reduced-motion`. Gate animation with Tailwind's `motion-safe:` variant, as `GlendyMark` does.
-- Keep it accessible. Decorative mascots get `alt=""`. A mascot that carries meaning gets real alt text. Playful copy still says plainly what happened.
-- Errors are clear first and cute second. State what went wrong and what to do next, then add personality if there is room.
+- Keep it accessible. Decorative mascots get `alt=""`. A mascot that carries meaning gets real alt text.
+- Errors state what went wrong and what to do next.
 - Stay restrained. Use at most one moment per screen. Confetti goes on real milestones only.
+
+### Copy voice: professional for now
+
+- Write UI copy in a plain, professional SaaS voice: no slang, jokes, or in-character lines, even when the mascot is the one speaking. The whimsy comes from the mascot, motion, and visuals.
+- A later workstream will add a setting that switches the whole app to a playful Gen Z voice. Until it exists, don't write playful copy.
 
 ### Copy: let the UI explain itself
 

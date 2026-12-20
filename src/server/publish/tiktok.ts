@@ -12,6 +12,7 @@ import { grantedScopes } from '#/server/social/features'
 import {
   TIKTOK_PUBLISH_SCOPE,
   tiktokCreatorInfo,
+  tiktokDirectPostAudited,
   tiktokPublishEnabled,
   tiktokInitPhotos,
   tiktokInitVideo,
@@ -104,6 +105,7 @@ const permalink = (job: JobForRun, path: 'video' | 'photo', postId: string | nul
 export const tiktokPublisher: Publisher = {
   scope: TIKTOK_PUBLISH_SCOPE,
   scopeRequested: tiktokPublishEnabled,
+  inReview: () => !tiktokDirectPostAudited(),
   settings: tiktokSettings,
   async check(token, { media, settings }) {
     try {

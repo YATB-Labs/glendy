@@ -39,7 +39,7 @@ Under "Scheduling", a headless `publishPost` schedules the three-photo Instagram
 
 ## Driving it against real TikTok (manual, needs the human)
 
-Set `TIKTOK_DIRECT_POST_AUDITED=false` and verify the signed media host on the active client. Follow `docs/verify/tiktok.md` for the tunnel and a sandbox tester. Also add the Content Posting API with Direct Post and `video.publish` to Glendy Dev, set `TIKTOK_PUBLISH_ENABLED=true`, and reconnect the account. Set the TikTok account to private: an unaudited client gets `unaudited_client_can_only_post_to_private_accounts` otherwise, and it may post only as "Only me".
+Set `TIKTOK_DIRECT_POST_AUDITED=true` (any other value makes glendy refuse TikTok posts with `pending_review`) and verify the signed media host on the active client. Follow `docs/verify/tiktok.md` for the tunnel and a sandbox tester. Also add the Content Posting API with Direct Post and `video.publish` to Glendy Dev, set `TIKTOK_PUBLISH_ENABLED=true`, and reconnect the account. Set the TikTok account to private: an unaudited client gets `unaudited_client_can_only_post_to_private_accounts` otherwise, and it may post only as "Only me".
 
 ## Driving it against real Meta (manual, needs the human)
 

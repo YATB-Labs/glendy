@@ -26,6 +26,8 @@ export const PUBLISH_ERRORS = [
   'invalid_settings',
   // TikTok: creator_info says the creator can't post now (daily cap, ban, or the app's active-user cap).
   'cannot_post_now',
+  // The platform is still reviewing glendy's app, so posting to it is locked for now.
+  'pending_review',
   // TikTok: an unaudited app can post only to a private account.
   'account_must_be_private',
   'privacy_not_allowed',

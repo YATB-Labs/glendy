@@ -8,7 +8,7 @@ import { StartError, WALLET_EMPTY } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
 import { tiktokSettings } from '#/lib/tiktok-publish'
-import { TiktokConsent, TiktokSettingsForm } from '#/components/publish-tiktok'
+import { LockGlyph, TiktokConsent, TiktokReviewBubble, TiktokSettingsForm } from '#/components/publish-tiktok'
 import { buttonClass, Field, SWITCH, TEXTAREA } from '#/components/ui'
 import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
@@ -62,6 +62,8 @@ function shortReason(platform: Platform, block: PostBlock) {
       return 'reconnect'
     case 'unsupported':
       return 'coming soon'
+    case 'pending_review':
+      return 'in review'
     default:
       return "can't post this"
   }
@@ -122,6 +124,8 @@ type Props = {
 export function PostForm({ brandId, reel, targets, choices, media, state, dispatch, onReload, onDraftCaption, draftCaptionDisabled = false, reasons = {}, children }: Props) {
   const [draftingTab, setDraftingTab] = useState<string | null>(null)
   const [draftError, setDraftError] = useState<{ tab: string; message: string } | null>(null)
+  // The locked TikTok chip whose bubble a tap opened: touch has no hover.
+  const [peek, setPeek] = useState<string | null>(null)
   const mounted = useRef(true)
   const editVersion = useRef<Record<string, number>>({})
   useEffect(() => {
@@ -199,7 +203,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
     )
   }
   // An account blocked for good (reconnect) says why even when it isn't picked, as on a Post again.
-  const stopped = choices.filter((c) => c.block && (c.target.blocked || !state.off.includes(c.target.accountId)))
+  const stopped = choices.filter((c) => c.block && c.block !== 'pending_review' && (c.target.blocked || !state.off.includes(c.target.accountId)))
   const active = choices.filter((c) => c.active)
   const tab = shownTab(state, choices)
   // TikTok's forms stay mounted while their accounts are picked, so a tab switch or a greyed spell keeps their choices.
@@ -207,30 +211,39 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
   return (
     <div>
       <div role="group" aria-label="Accounts" className="flex flex-wrap gap-2">
-        {choices.map(({ target, block, active: on, format, trial }) => (
-          <button
-            key={target.accountId}
-            type="button"
-            aria-pressed={on}
-            aria-describedby={stopped.some((c) => c.target === target) ? `reason-${target.accountId}` : undefined}
-            disabled={block !== null}
-            onClick={() => dispatch({ type: 'toggle', accountId: target.accountId })}
-            className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pr-4 pl-1.5 text-left text-sm text-zinc-900 transition-colors not-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
-          >
-            <Avatar target={target} dim={block !== null} />
-            <span className="min-w-0 leading-tight">
-              <span className="block truncate">
-                <span className="sr-only">{PLATFORM_LABEL[target.platform]} </span>
-                {targetName(target)}
-              </span>
-              {(format || block) && (
-                <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
-                  {block ? shortReason(target.platform, block) : trial ? 'trial reel' : FORMAT_LABEL[format!]}
+        {choices.map(({ target, block, active: on, format, trial }) => {
+          // A chip TikTok's review locks stays focusable and tappable, so glendy's bubble can say why.
+          const locked = block === 'pending_review'
+          return (
+            <span key={target.accountId} className="group relative flex max-w-full">
+              <button
+                type="button"
+                aria-pressed={on}
+                aria-describedby={locked ? `review-${target.accountId}` : stopped.some((c) => c.target === target) ? `reason-${target.accountId}` : undefined}
+                aria-disabled={locked || undefined}
+                disabled={block !== null && !locked}
+                onClick={() => (locked ? setPeek(peek === target.accountId ? null : target.accountId) : dispatch({ type: 'toggle', accountId: target.accountId }))}
+                onBlur={locked ? () => setPeek(null) : undefined}
+                className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pr-4 pl-1.5 text-left text-sm text-zinc-900 transition-colors not-disabled:not-aria-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-disabled:cursor-help aria-disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
+              >
+                <Avatar target={target} dim={block !== null} />
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate">
+                    <span className="sr-only">{PLATFORM_LABEL[target.platform]} </span>
+                    {targetName(target)}
+                  </span>
+                  {(format || block) && (
+                    <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
+                      {locked && <LockGlyph />}
+                      {block ? shortReason(target.platform, block) : trial ? 'trial reel' : FORMAT_LABEL[format!]}
+                    </span>
+                  )}
                 </span>
-              )}
+              </button>
+              {locked && <TiktokReviewBubble id={`review-${target.accountId}`} open={peek === target.accountId} />}
             </span>
-          </button>
-        ))}
+          )
+        })}
         <a
           href="/posts"
           className="inline-flex h-12 items-center rounded-full border border-dashed border-zinc-300 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"

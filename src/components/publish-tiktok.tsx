@@ -16,6 +16,8 @@ import {
 import { getTiktokCreatorInfo } from '#/server/publish/functions'
 import type { MediaView } from '#/server/publish/media'
 import type { PublishTarget } from '#/server/publish/jobs'
+import { siteConfig } from '#/lib/site'
+import { GlendyMark } from './glendy-mark'
 import { ERROR_MESSAGE } from './publish'
 import { CHECKBOX, Field, Picker, SWITCH } from './ui'
 
@@ -255,5 +257,33 @@ export function TiktokConsent({ branded }: { branded: boolean }) {
       </a>
       .
     </p>
+  )
+}
+
+/** The lock on a TikTok chip while TikTok reviews the app. */
+export const LockGlyph = () => (
+  <svg aria-hidden viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mr-1 inline-block align-[-1px]">
+    <rect x="3" y="7" width="10" height="7" rx="2" />
+    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+  </svg>
+)
+
+/** Glendy's speech bubble over a locked TikTok chip: the chip's `group` shows it on hover or keyboard focus, `open` on a tap. */
+export function TiktokReviewBubble({ id, open }: { id: string; open: boolean }) {
+  return (
+    <span
+      id={id}
+      role="tooltip"
+      className={`absolute bottom-full left-0 z-20 mb-2.5 w-64 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-2xl border border-zinc-200 bg-white p-3 text-left shadow-lg group-hover:flex group-has-[:focus-visible]:flex motion-safe:animate-flyout-in ${open ? 'flex' : 'hidden'}`}
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 ring-1 ring-brand-100">
+        <GlendyMark size={28} mood="idle" />
+      </span>
+      <span className="min-w-0 text-sm text-zinc-700">
+        <span aria-hidden className="block text-xs font-semibold text-brand-700">{siteConfig.name}</span>
+        Posting to TikTok is unavailable while TikTok reviews our app. You can still post to Instagram and Facebook.
+      </span>
+      <span aria-hidden className="absolute top-full left-6 size-3 -translate-y-1/2 rotate-45 border-r border-b border-zinc-200 bg-white" />
+    </span>
   )
 }

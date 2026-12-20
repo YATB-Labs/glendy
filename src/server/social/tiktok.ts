@@ -15,6 +15,7 @@ export const TIKTOK_SCOPES = ['user.info.basic', 'user.info.profile', 'user.info
 export const TIKTOK_PUBLISH_SCOPE = 'video.publish'
 // wrangler types the value as the literal in wrangler.jsonc; .dev.vars overrides it.
 export const tiktokPublishEnabled = () => String(env[FEATURE_FLAGS.tiktokPublish.workerVar]) === 'true'
+export const tiktokDirectPostAudited = () => String(env[FEATURE_FLAGS.tiktokDirectPostAudited.workerVar]) === 'true'
 
 export const tiktokConfigured = () => Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET)
 
@@ -274,7 +275,7 @@ const isPrivacyLevel = (level: string): level is TiktokPrivacyLevel => (TIKTOK_P
  *  active-user cap) comes back as a PlatformError whose code is TikTok's. */
 export async function tiktokCreatorInfo(accessToken: string): Promise<TiktokCreator> {
   const { data: c } = await apiRequest(accessToken, '/v2/post/publish/creator_info/query/', creatorInfo, {})
-  const privateOnly = String(env.TIKTOK_DIRECT_POST_AUDITED) !== 'true'
+  const privateOnly = !tiktokDirectPostAudited()
   const privacyLevels = c.privacy_level_options.filter(isPrivacyLevel).filter((level) => !privateOnly || level === 'SELF_ONLY')
   if (!privacyLevels.length) throw new PlatformError('bad_response', { code: 'no_privacy_options' })
   return {

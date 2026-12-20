@@ -25,6 +25,15 @@ const chips = (state: ComposerState) =>
   Object.fromEntries(choicesFor(targets, state, mediaFacts(state)).map((c) => [c.target.accountId, `${c.format ?? c.block} ${c.active ? 'on' : 'off'}`]))
 
 describe('the composer', () => {
+  it('greys out an account whose platform is still reviewing the app and never picks it', () => {
+    const review = [target('ig', 'instagram'), target('tt', 'tiktok', 'pending_review')]
+    const state = run({ type: 'add', items: [photo('a')] })
+    expect(choicesFor(review, state, mediaFacts(state)).map((c) => [c.target.accountId, c.block, c.active])).toEqual([
+      ['ig', null, true],
+      ['tt', 'pending_review', false],
+    ])
+  })
+
   it('names what each account gets for photos, a video, and a mix', () => {
     expect(chips(run({ type: 'add', items: [photo('a')] }))).toEqual({ ig: 'photo on', fb: 'photo on', tt: 'photo_post on', old: 'needs_reauth off' })
     expect(chips(run({ type: 'add', items: [photo('a'), photo('b')] }))).toEqual({ ig: 'carousel on', fb: 'multi_photo on', tt: 'photo_post on', old: 'needs_reauth off' })
