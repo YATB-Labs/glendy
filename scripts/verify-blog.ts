@@ -17,11 +17,21 @@ const BASE = process.env.BLOG_URL ?? `http://localhost:${process.env.VERIFY_PORT
 const PROD = process.env.BLOG_PROD === '1'
 const DRAFT = 'sample-draft-post'
 let server: ReturnType<typeof spawn> | undefined
+function stopServer() {
+  if (!server) return
+  if (server.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
+  restoreDevVarsAfterVerify()
+}
 if (!process.env.BLOG_URL) {
+  // Another session's server on this port would answer instead of this checkout's.
+  if (await fetch(BASE).then(() => true, () => false)) throw new Error(`${BASE} is already in use: set VERIFY_PORT to a free port`)
   installFakeDevVarsForVerify(BASE)
   const env = { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) }
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], { stdio: 'ignore', detached: true, env })
-  await until('the local Worker', () => fetch(`${BASE}/blog`).then((r) => (r.ok ? true : null), () => null), 60_000)
+  await until('the local Worker', () => fetch(`${BASE}/blog`).then((r) => (r.ok ? true : null), () => null), 60_000).catch((e) => {
+    stopServer()
+    throw e
+  })
 }
 const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
@@ -145,7 +155,6 @@ try {
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join('; ')}` : ''}`)
 } finally {
   await browser.close()
-  if (server?.pid) try { process.kill(-server.pid, 'SIGTERM') } catch { /* already stopped */ }
-  if (server) restoreDevVarsAfterVerify()
+  stopServer()
 }
 process.exit(failed ? 1 : 0)
