@@ -268,7 +268,11 @@ async function payWithCard(page: Page) {
   const zip = form.locator('#payment-postalCodeInput')
   if (await zip.isVisible()) await zip.fill('60614')
   const link = form.locator('#payment-linkOptInInput')
-  if ((await link.count()) && (await link.isChecked())) await link.uncheck()
+  if ((await link.count()) && (await link.isChecked())) {
+    await link.uncheck()
+    // Link's phone field collapses after the uncheck; a click during that layout shift misses the button.
+    await form.locator('input[type=tel]').first().waitFor({ state: 'hidden' })
+  }
   await form.getByTestId('payment-form-submit-button').click()
   await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
 }
