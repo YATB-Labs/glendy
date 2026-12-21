@@ -44,6 +44,7 @@
     "verify:mcp-schedule": "node scripts/verify-mcp-schedule.ts",
     "verify:mcp-board-ops": "node scripts/verify-mcp-board-ops.ts",
     "verify:mcp-uploads": "node scripts/verify-mcp-uploads.ts",
+    "verify:mcp-replies": "node scripts/verify-mcp-replies.ts",
     "verify:mcp-local-uploads": "node scripts/verify-mcp-local-uploads.ts",
     "verify:billing": "node scripts/verify-billing.ts",
     "record:carousel": "node scripts/record-carousel.ts",

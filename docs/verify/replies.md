@@ -24,6 +24,14 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Recovery and retention (`recover.ts`, Cron Trigger every five minutes): settles stuck calls as `uncertain`,
   restarts lost starts, deletes activity after 30 days; disconnecting deletes the account's activity (`forget.ts`).
 - Activity (`activity.ts`, `src/routes/_app/replies.activity.tsx`): filters by account and outcome, pages back.
+- Watermark (`src/server/replies/watermark.ts`, the builders in `src/lib/replies.ts`): each public reply ends with
+  `PS: this comment was sent with glendy.ai` and each private message with `this message was sent with glendy.ai` as its
+  last line, while the rule's `watermark` is on (the default). `canRemoveReplyWatermark(brandId)` lets a brand turn it
+  off when billing is off (self-hosted) or the brand has an entitled call plan; the editor locks it on otherwise, the
+  save refuses `plan_required`, and every send re-checks, so a lapsed plan signs the next sends again.
+- MCP tools (`src/server/mcp/tools.ts`): `get_auto_replies`, `list_auto_reply_activity`, `list_auto_reply_posts`,
+  `get_auto_reply_rule`, `create_auto_reply_rule`, `update_auto_reply_rule`, `set_auto_reply_rule_status`,
+  `delete_auto_reply_rule` over the same operations; listed and callable only for a user with the flag.
 - The flag off for a user hides the sidebar entry and `/replies`, removes the permission picker and access switches,
   and refuses "Manage comments" at connect. System work continues while PostHog is configured.
 
@@ -52,6 +60,20 @@ Look for the `✓` lines under the "Auto replies: …" groups: allow replies, ru
 private message with a link, the hourly cap, Ask first, and Reply to comments from a published Instagram post. Every
 D1 lookup there is scoped to the run's user, and the run empties `reply_rate` for the fake account first: the fake's
 comment ids and its Instagram account repeat across runs.
+
+The last group, "Auto replies: the glendy.ai sign-off, and removing it on a paid plan", checks the sends above carry
+the sign-off, then restarts the Worker with `BILLING_ENABLED=true` on the same state: the editor locks the sign-off on
+with a See plans link to `/billing?brand=<id>`, an `agent_call_subscription` row it inserts (`active`) unlocks it, the
+public reply, the text message, Ask first's first message and the link after the tap then reach the fake exactly as
+written, and once the row is `canceled` the next comment is answered and signed again though D1 still says off. It
+restarts without billing before the publish group. Screenshots: `replies-sign-off-free`, `replies-sign-off-paid-off`,
+`replies-sign-off-lapsed`.
+
+`npm run verify:mcp-replies` (port 3147) drives the MCP tools on a fresh local Worker with billing on and the flag
+decided per user by a local PostHog `/flags` stand-in (`COMMENT_AUTO_REPLY_ENABLED=false` in its `.dev.vars`): the user
+without the flag lists none of the tools and gets `Unknown tool` for one, unmetered; the user with it lists and calls
+them, gets `plan_required` turning the watermark off on a free brand, succeeds with an active plan, and gets
+`plan_required` again once the plan lapses. Pass ends `PASS: verify-mcp-replies`.
 
 To check the rollout, set `COMMENT_AUTO_REPLY_ENABLED=false` in `.dev.vars` and configure a test PostHog project in
 `.env.local`. Set `comment-auto-reply` to match one test user's `glendy_user_id`. In the local Worker, sign in with that
