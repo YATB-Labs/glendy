@@ -1,0 +1,21 @@
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+✓ flag off (user 2): tools/list has none of the 8 auto-reply tools (50 tools)
+✓ flag off: calling get_auto_replies is JSON-RPC -32602 Unknown tool, like a tool that does not exist
+✓ the same answer a nonexistent tool gets
+✓ flag off: the hidden call is not metered
+✓ flag on (user 1): tools/list has every auto-reply tool (58 tools)
+✓ the flag was decided per user by PostHog /flags
+✓ get_auto_replies: the account, and a free brand cannot remove the watermark
+✓ create_auto_reply_rule with watermark false on a free brand: plan_required
+✓ create_auto_reply_rule without watermark: created
+✓ get_auto_reply_rule: the watermark defaults on
+✓ update_auto_reply_rule watermark false, free brand: plan_required
+✓ with an active plan, get_auto_replies says the brand can remove the watermark
+✓ update_auto_reply_rule watermark false with an active plan: ok
+✓ D1 stores the rule with the watermark off
+✓ the plan lapses: turning it off is plan_required again
+✓ set_auto_reply_rule_status pauses the rule
+✓ list_auto_reply_activity answers
+✓ delete_auto_reply_rule deletes it
+PASS: verify-mcp-replies (18 checks)
+verify: removed the fake .dev.vars it wrote

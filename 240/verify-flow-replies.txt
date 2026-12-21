@@ -1,0 +1,117 @@
+  ✓ sign-up code sent through EMAIL binding (code 398511)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on /onboarding/you after entering the code
+  ✓ unfinished user is sent from /posts to step 1
+  ✓ unfinished user is sent from /login to step 1
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+  ✓ with no account connected yet, the connect step offers Skip for now
+  ✓ the TikTok picker offers viewing and posting, both on, and no comment replies
+  ✓ an empty selection turns Continue off
+  ✓ turning posting off asks TikTok for the viewing scopes only
+  ✓ cancelling on TikTok shows the neutral message
+  ✓ posting only asks TikTok for posting and the basic profile, nothing to read videos
+  ✓ unticking the basic profile, which says which account it is, is refused with the missing-scope message
+  ✓ connecting @dana.kim lists it with its follower count
+  ✓ D1 holds an active connection keyed on union_id, with sealed tokens
+  ✓ the first sync imports the full profile and all 45 videos, with a stored cover and a metrics snapshot each
+  ✓ the cover is stored in the local R2 bucket under the post's key
+  ✓ connecting the same account again keeps one connection
+  ✓ unticking video.publish still connects, because posting is optional
+  ✓ a second TikTok account becomes a second connection
+  ✓ replaying a used callback URL is refused as expired
+  ✓ D1 still has exactly two live TikTok connections
+  ✓ view only asks Meta for the view configuration, without posting
+  ✓ cancelling on Meta shows the neutral message
+  ✓ picking all three asks for their own configuration, the only kind that holds the comment and message permissions
+  ✓ on Instagram View posts is always on: ticked, locked, and labelled so; Publish posts and Manage comments stay choices
+  ✓ a login that shares no Instagram account says so
+  ✓ one Meta login connects both shared Instagram accounts
+  ✓ D1 holds each Instagram account under its full 17-digit id, with a sealed non-expiring token
+  ✓ sharing the same Instagram account again keeps one connection
+  ✓ a reconnect that leaves out a picked feature says so on return
+  ✓ a partial grant on a reconnect replaces the stored scopes (flag on) and keeps the picked features
+  ✓ connecting a Facebook Page lists it with its follower count
+  ✓ connecting imports all 30 @dana.studio posts with covers and insight snapshots
+  ✓ the second shared Instagram account is imported too
+  ✓ connecting a Page imports its posts with their media types, and covers where the post has a picture
+  ✓ /mcp waits for the sign-in, then shows Claude Code connected with the starter prompt and in Connected agents
+  ✓ finishing onboarding lands on /mcp, and /posts shows the brand
+  ✓ the analytics page lists every connected account with its newest posts, 24 at most
+  ✓ every post cover on the page is served from R2 to its owner
+  ✓ a cover is not served without a session
+  ✓ every connected TikTok, Instagram and Facebook account has its avatar stored in R2 and rendered from /api/accounts/*/avatar
+  ✓ an account avatar is not served without a session
+  ✓ a video post card on /posts offers Convert to carousel
+  ✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
+  ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+Auto replies: allow replies on an Instagram account (fake Meta)
+  ✓ /replies lists the Instagram account with replies off and Allow replies
+  ✓ Allow replies asks for exactly the account's features plus comments: their own configuration
+  ✓ a partial grant leaves replies off and subscribes nothing
+  ✓ when Meta doesn't confirm the subscription, the account says so and offers Try again
+  ✓ Try again subscribes the account to comments, messages and button taps
+  ✓ the connection now holds posting and both reply permissions, and its features say so
+Auto replies: rules
+  ✓ the editor tests a comment with the same matcher the server uses, and previews the reply
+  ✓ a keyword matches whole words only ("linked" is not "link")
+  ✓ D1 holds the rule on, for all posts, with its keywords normalized
+  ✓ a second all-posts rule for the account is refused with what to do instead
+  ✓ a rule for one post is made from the account’s imported posts and listed with its caption
+  ✓ editing a rule switches it to any comment
+  ✓ a rule pauses and resumes
+  ✓ deleting asks first, then leaves only the all-posts rule, now for any comment
+Auto replies: the webhook and public replies (fake Meta signs and delivers)
+  ✓ the webhook answers Meta's verification with our verify token
+  ✓ and refuses another verify token
+  ✓ an unsigned delivery is refused
+  ✓ a signed comment webhook is accepted
+  ✓ the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent
+  ✓ the reply is one of the rule’s three, signed with the glendy.ai PS (the watermark is on by default)
+  ✓ a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing
+  ✓ Activity lists the comment and that it was replied to
+Auto replies: a private message with a link
+  ✓ the editor refuses a link that isn’t https
+  ✓ a matching comment gets the public reply, then one private message with the link on its own line and the sign-off last
+  ✓ D1 keeps the message id and the thread id Instagram gave the person
+  ✓ Activity shows the reply and the message
+Auto replies: the hourly cap
+  ✓ a comment over the account’s hourly cap waits for the next window instead of sending
+  ✓ Activity says the reply is waiting and when it goes out
+Auto replies: Ask first, then the link after the tap
+  ✓ the editor saves Ask first with both messages and buttons, and previews the conversation
+  ✓ the private reply is the first message, signed, with one button and no link yet
+  ✓ Activity shows the message sent and the link waiting for a tap
+  ✓ the tap, reported with another message id, brings the signed link message to whoever tapped, behind a link button
+  ✓ D1 records the link sent, to the tap’s sender
+  ✓ tapping again sends nothing more
+  ✓ Activity shows the link sent
+  ✓ when Instagram refuses the button, the link goes out as text in the one private message, signed once
+  ✓ the outcome filter keeps only the comment whose link went out as text
+  ✓ Activity filters by outcome
+Auto replies: the glendy.ai sign-off, and removing it on a paid plan
+  ✓ billing off (self-hosted): the sign-off is on and anyone can turn it off
+  ✓ the preview shows the sign-off as it goes out
+  ✓ billing on, no plan: the sign-off is locked on, with a link to /billing for this brand
+  ✓ an active plan unlocks the sign-off
+  ✓ the paid brand turns it off: D1 stores the rule without the watermark
+  ✓ without the watermark the public reply and the private message go out exactly as written
+  ✓ and turns it back on
+  ✓ without the watermark Ask first’s first message and the link after the tap go out as written
+  ✓ the plan lapses: the next comment still gets answered, and the send signs it again though the rule says off
+  ✓ and the editor shows the sign-off locked on again
+(skipped) Auto replies: Reply to comments from a published Instagram post
+PASS: 100 checks (features: replies)
+  wall checks  d1/r2(calls)  poll  sleep  section
+   2.1    6    0.0 (  1)    0.0    0.0  Auto replies: allow replies on an Instagram account (fake Meta)
+   2.1    8    0.0 (  2)    0.0    0.0  Auto replies: rules
+   2.8    8    0.0 (  3)    0.3    2.0  Auto replies: the webhook and public replies (fake Meta signs and delivers)
+   1.5    4    0.0 (  1)    0.3    0.0  Auto replies: a private message with a link
+   0.8    2    0.0 (  4)    0.3    0.0  Auto replies: the hourly cap
+   4.7   10    0.0 (  4)    0.8    2.0  Auto replies: Ask first, then the link after the tap
+  22.9   10    0.0 (  8)   19.8    0.0  Auto replies: the glendy.ai sign-off, and removing it on a paid plan
