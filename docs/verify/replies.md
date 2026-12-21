@@ -12,8 +12,8 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Allow replies (`src/server/replies/access.ts`, `subscription.ts`): a targeted reconnect for the account's features
   plus `replies`, then `POST /{ig-id}/subscribed_apps`; the account's state (Replies on, Not confirmed with Try again,
   Replies off, Needs reconnect) is derived on each read (`overview.ts`).
-- Rules (`rules.ts`, `src/lib/replies.ts`): create, edit, pause, resume, delete; one all-posts rule and up to 50 post
-  rules per connection; one brand per Instagram account (`account_taken`); the editor's test field and preview run the
+- Rules (`rules.ts`, `src/lib/replies.ts`): create, edit, pause, resume, delete; many all-posts keyword rules (no shared
+  keyword), one all-posts Any comment rule and up to 50 post rules per connection; one brand per Instagram account (`account_taken`); the editor's test field and preview run the
   same matcher as the server. A rule for one post takes an imported post (needs View posts) or one the brand published
   through `/publish` ("Reply to comments" on it).
 - Webhook (`src/routes/api/webhooks/instagram.ts`, `webhook-route.ts`, `webhook.ts`): GET verification with

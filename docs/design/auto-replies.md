@@ -77,9 +77,11 @@ A rule belongs to a brand and one of its Instagram connections (`reply_rule`). I
 on **one post** (by its Instagram media id), when a comment **has a keyword** or for **any comment**, with one of up to
 three public replies (one picked per comment, so they don't all look the same).
 
-- Per connection: one all-posts rule and up to 50 post rules, enforced by unique indexes and a count. A double submit
-  hits the index and reports the rule it would duplicate (`all_posts_taken`, `post_taken`).
-- Precedence: an active rule for the comment's post, then the all-posts rule (`selectReplyRule`). The editor says so.
+- Per connection: up to 50 all-posts rules and up to 50 post rules. Unique indexes allow one rule per post and one
+  all-posts Any comment rule. No keyword may be in two all-posts rules, paused ones included (`keyword_taken`, which
+  names it). A double submit makes one rule (`post_taken`, `keyword_taken`, `all_posts_taken`).
+- One rule answers a comment (`selectReplyRule`): the active rule for its post, else the oldest matching all-posts
+  keyword rule, else the all-posts Any comment rule. The editor says so.
 - Keywords are saved normalized (`savedKeywords`): NFKC, lower case, accents off. They match as whole words or
   phrases with Unicode boundaries; an emoji keyword matches wherever its sequence appears (`matchComment`).
 - `status` (`active`, `paused`) is the person's switch only. Whether a rule can run (the flag, the connection being
@@ -121,11 +123,12 @@ on the right shows a comment and the reply under it, and "No reply" when the tes
   which includes our public replies), and any comment id we created (`reply_comment_id`). Plain messages and every
   other field are ignored and never stored.
 - The match reads the account's active rules on its connections that can answer comments (active, both reply
-  permissions), and picks the rule with `selectReplyRule`. One brand answers an account: a second brand that connects
+  permissions), oldest first, and picks one rule with `selectReplyRule`. One brand answers an account: a second brand that connects
   the same account can't turn a rule on while another brand has an active one (`account_taken`). Should two get through
   at the same moment, the oldest connection answers, so a person never gets two answers.
 - A match inserts a `reply_event` (unique on the connection and comment, and on the connection, post and commenter), so
-  a replayed delivery or a second comment by the same person on the same post inserts nothing. Then it starts the
+  a replayed delivery or a second comment by the same person on the same post inserts nothing, whichever rule it would
+  match. Then it starts the
   `REPLY` Workflow with the event id as the instance id. It answers 500 only when D1 fails, so Meta delivers again.
 - Comment text (at most 300 characters) and usernames are stored for the activity list, never logged, and pruned at
   30 days.
