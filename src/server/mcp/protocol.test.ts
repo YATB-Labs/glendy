@@ -14,6 +14,8 @@ vi.mock('#/server/db/client', () => ({
     return mockDb
   },
 }))
+const getServerPostHog = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<typeof import('#/server/posthog')>()), getServerPostHog }))
 vi.mock('#/server/carousel/processor', () => ({
   processorFetch: () => Promise.reject(new Error('the container is not used here')),
 }))
@@ -77,6 +79,8 @@ beforeEach(() => {
   testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
+  testEnv.COMMENT_AUTO_REPLY_ENABLED = 'false'
+  getServerPostHog.mockReset()
   testEnv.MCP_LIMITER = undefined
   testEnv.AUTH_LIMITER = undefined
   testEnv.ASSET_ANALYZE = {
@@ -302,6 +306,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.AI_WALLET_ENABLED = 'true'
     testEnv.GLENDY_AGENT_ENABLED = 'true'
+    testEnv.COMMENT_AUTO_REPLY_ENABLED = 'true'
     const mcpNames = listMcpTools().map((t) => t.name)
     const chatNames = CHAT_TOOLS.map((t) => t.name)
     const registryNames = CAROUSEL_TOOLS.map((t) => t.name)
@@ -328,7 +333,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
     // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
-    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync'])
+    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set'])
     for (const name of new Set([...mcpNames, ...chatNames])) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // The signed upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
@@ -1118,5 +1123,77 @@ describe('sync_posts tool', () => {
     sqlite.exec(`UPDATE account_sync SET status = 'failed', error = 'auth_invalid', finished_at = 1 WHERE id = '${syncIds[0]}'`)
     expect((await poll(actor)).result).toMatchObject({ syncs: [{ status: 'failed', error: 'auth_invalid' }] })
     expect((await poll(other)).result).toEqual({ ok: true, syncs: [] })
+  })
+})
+
+describe('comment auto-reply MCP tools', () => {
+  const AUTO_REPLY_TOOLS = [
+    'get_auto_replies',
+    'list_auto_reply_activity',
+    'list_auto_reply_posts',
+    'get_auto_reply_rule',
+    'create_auto_reply_rule',
+    'update_auto_reply_rule',
+    'set_auto_reply_rule_status',
+    'delete_auto_reply_rule',
+  ]
+  const listedNames = async (actor: Awaited<ReturnType<typeof issueGrant>>['actor']) => {
+    const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    return (res as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name)
+  }
+  const callTool = (actor: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) =>
+    handleMcpMessage(actor, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } })
+
+  beforeEach(() => {
+    sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('ig1', 'instagram', '17841400000000001', 'ada.studio');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('cig', 'b1', 'ig1', 'instagram', 'active', 'instagram_basic instagram_manage_comments instagram_manage_messages', 'u1', 0);
+      INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, public_replies, status, created_by_user_id)
+        VALUES ('rr1', 'b1', 'cig', 'all_posts', 'any_comment', '["Thanks!"]', 'active', 'u1');
+    `)
+  })
+
+  it('hides every auto-reply tool from tools/list and answers Unknown tool on tools/call while the flag is off', async () => {
+    const { actor } = await issueGrant('u1')
+    const names = await listedNames(actor)
+    expect(names).toContain('list_brands')
+    for (const name of AUTO_REPLY_TOOLS) {
+      expect(names).not.toContain(name)
+      expect(await callTool(actor, name, { ruleId: 'rr1' })).toEqual({ jsonrpc: '2.0', id: 2, error: { code: -32602, message: `Unknown tool: ${name}` } })
+    }
+  })
+
+  it('lists them and reaches the operations with COMMENT_AUTO_REPLY_ENABLED, scoped to the owner', async () => {
+    ;(env as unknown as Record<string, unknown>).COMMENT_AUTO_REPLY_ENABLED = 'true'
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    expect(await listedNames(actor)).toEqual(expect.arrayContaining(AUTO_REPLY_TOOLS))
+
+    const overview = await callTool(actor, 'get_auto_replies', {})
+    expect(overview).toMatchObject({ result: { isError: false, structuredContent: { ok: true, brand: { id: 'b1' }, accounts: [{ connectionId: 'cig', rules: [{ id: 'rr1' }] }] } } })
+    const rule = await callTool(actor, 'get_auto_reply_rule', { ruleId: 'rr1' })
+    expect(rule).toMatchObject({ result: { isError: false, structuredContent: { ok: true, rule: { id: 'rr1', target: 'all_posts', publicReplies: ['Thanks!'] } } } })
+    expect(await callTool(other, 'get_auto_reply_rule', { ruleId: 'rr1' })).toMatchObject({ result: { isError: true, structuredContent: { ok: false, error: 'not_found' } } })
+
+    // The create input stays a plain object schema at the top, with the rule's two targets spelled out.
+    const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 3, method: 'tools/list' })
+    const create = (res as { result: { tools: { name: string; inputSchema: { type: string; properties: { rule: { oneOf: unknown[] } } } }[] } }).result.tools.find((t) => t.name === 'create_auto_reply_rule')
+    expect(create?.inputSchema.type).toBe('object')
+    expect(create?.inputSchema.properties.rule.oneOf).toHaveLength(2)
+  })
+
+  it("follows each user's PostHog flag", async () => {
+    const evaluateFlags = vi.fn(async (id: string) => ({ getFlag: () => id === 'u1' }))
+    getServerPostHog.mockReturnValue({ evaluateFlags })
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+
+    expect(await listedNames(actor)).toEqual(expect.arrayContaining(AUTO_REPLY_TOOLS))
+    expect(await callTool(actor, 'get_auto_reply_rule', { ruleId: 'rr1' })).toMatchObject({ result: { isError: false, structuredContent: { ok: true } } })
+
+    const otherNames = await listedNames(other)
+    for (const name of AUTO_REPLY_TOOLS) expect(otherNames).not.toContain(name)
+    expect(await callTool(other, 'get_auto_replies', {})).toMatchObject({ error: { message: 'Unknown tool: get_auto_replies' } })
   })
 })

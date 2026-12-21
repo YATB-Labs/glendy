@@ -69,6 +69,7 @@ beforeEach(async () => {
   harness.started.length = 0
   Object.assign(env, {
     COMMENT_AUTO_REPLY_ENABLED: 'true',
+    BILLING_ENABLED: 'false',
     META_APP_SECRET: SECRET,
     META_GRAPH_ORIGIN: origin,
     META_WEBHOOK_VERIFY_TOKEN: 'verify-me',
@@ -87,9 +88,10 @@ beforeEach(async () => {
     INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'instagram', '${STUDIO}', 'dana.studio');
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
       VALUES ('c1', 'b1', 'a1', 'instagram', 'active', '${REPLIES}', 'u1', 0);
-    INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, keywords, public_replies, status, created_by_user_id)
-      VALUES ('r1', 'b1', 'c1', 'all_posts', NULL, 'keywords', '["link"]', '["Sent!","On its way!"]', 'active', 'u1');
+    INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, keywords, public_replies, watermark, status, created_by_user_id)
+      VALUES ('r1', 'b1', 'c1', 'all_posts', NULL, 'keywords', '["link"]', '["Sent!","On its way!"]', 0, 'active', 'u1');
   `)
+  // Unsigned here, and honoured while billing is off; "the watermark" covers signing.
   await storeTokens('c1' as never, { accessToken: await fakeToken(REPLIES.split(' ')), accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null })
 })
 
@@ -605,6 +607,79 @@ describe('Ask first', () => {
     await link(eventId(), Date.now() + 24 * 3_600_000)
     expect(state()).toEqual([{ dm: 'sent', link: 'failed', code: 'window_closed', tapped: 1 }])
     expect((await sends()).filter((x) => x.kind === 'link' && x.commentId === commentId)).toEqual([])
+  })
+})
+
+describe('the watermark', () => {
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+  const run = async (id: string) => {
+    await recordPublicReply(id, await sendPublicReply(id))
+    await recordPrivateReply(id, await sendPrivateReply(id))
+  }
+  const askFirst = () =>
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_mode = 'button', dm_text = 'Want the recipe?', dm_button_label = 'Send it',
+      link_url = 'https://glendy.ai/recipe', link_dm_text = 'Here you go!', link_button_label = 'Open recipe'`)
+  const plan = (periodEnd: number) =>
+    harness.current.sqlite.exec(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, current_period_end, stripe_synced_at)
+      VALUES ('sub_1', 'b1', 'u1', 'cus_1', 'active', ${periodEnd}, 0)`)
+  const SIGNED = '\n\nthis message was sent with glendy.ai'
+
+  // On: the rule's choice. Paid: off, with an entitled plan. Lapsed: off, but the plan ended, so sends sign again.
+  describe.each([
+    ['on', true, () => harness.current.sqlite.exec(`UPDATE reply_rule SET watermark = 1`)],
+    ['off on a paid plan', false, () => (Object.assign(env, { BILLING_ENABLED: 'true' }), plan(Date.now() + 86_400_000))],
+    ['off after the plan lapsed', true, () => (Object.assign(env, { BILLING_ENABLED: 'true' }), plan(Date.now() - 49 * 3_600_000))],
+  ])('%s', (_, signed, setup) => {
+    const sign = signed ? SIGNED : ''
+    beforeEach(setup)
+
+    it('signs the public reply and the text message, or not', async () => {
+      harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here you go!', link_url = 'https://glendy.ai/recipe'`)
+      const { commentId } = await comment('link please')
+      await run(eventId())
+      const sent = (await sends()).filter((x) => x.commentId === commentId)
+      const reply = await pickPublicReply(commentId, ['Sent!', 'On its way!'])
+      expect(sent.map((x) => [x.kind, x.message])).toEqual([
+        ['public', reply + sign],
+        ['private', 'Here you go!\nhttps://glendy.ai/recipe' + sign],
+      ])
+    })
+
+    it("signs Ask first's first message and the link message after the tap", async () => {
+      askFirst()
+      const { commentId } = await comment('link')
+      const id = eventId()
+      await run(id)
+      await control('/__fake/instagram/tap', { comment: commentId })
+      await recordLinkMessage(id, await sendLinkMessage(id))
+      const sent = (await sends()).filter((x) => x.commentId === commentId && x.kind !== 'public')
+      expect(sent.map((x) => [x.kind, x.message, (x.button as { title: string }).title])).toEqual([
+        ['private', 'Want the recipe?' + sign, 'Send it'],
+        ['link', 'Here you go!' + sign, 'Open recipe'],
+      ])
+    })
+
+    it('signs the link sent as text when Instagram refuses the button', async () => {
+      askFirst()
+      const { commentId } = await comment('link')
+      await control('/__fake/instagram/fail', { send: 'private', failure: 'template' })
+      await run(eventId())
+      expect((await sends()).filter((x) => x.kind === 'private' && x.commentId === commentId).map((x) => x.message)).toEqual([
+        'Here you go!\nhttps://glendy.ai/recipe' + sign,
+      ])
+    })
+  })
+
+  it('still sends a rule saved too long for its returning watermark, cutting only the text', async () => {
+    Object.assign(env, { BILLING_ENABLED: 'true' })
+    harness.current.sqlite.exec(`UPDATE reply_rule SET public_replies = '["${'a'.repeat(300)}"]', dm_text = '${'b'.repeat(880)}', link_url = 'https://glendy.ai/r'`)
+    const { commentId } = await comment('link')
+    await run(eventId())
+    const [reply, dm] = (await sends()).filter((x) => x.commentId === commentId)
+    expect(reply.message).toBe('a'.repeat(300) + SIGNED)
+    expect(dm.message).toHaveLength(900)
+    expect(dm.message.endsWith('b…\nhttps://glendy.ai/r' + SIGNED)).toBe(true)
+    expect(rows(`SELECT reply_state AS reply, dm_state AS dm FROM reply_event`)).toEqual([{ reply: 'sent', dm: 'sent' }])
   })
 })
 

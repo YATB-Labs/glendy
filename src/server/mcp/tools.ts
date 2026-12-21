@@ -30,6 +30,22 @@ import {
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
+import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
+import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
+import { getRepliesOverview, repliesOverviewInput } from '#/server/replies/overview'
+import {
+  createReplyRule,
+  createReplyRuleInput,
+  deleteReplyRule,
+  getReplyRule,
+  listReplyPosts,
+  listReplyPostsInput,
+  replyRuleIdInput,
+  setReplyRuleStatus,
+  setReplyRuleStatusInput,
+  updateReplyRule,
+  updateReplyRuleInput,
+} from '#/server/replies/rules'
 import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
@@ -43,6 +59,7 @@ import {
   byPhotoEditId,
   byPhotoId,
   byPublishPostId,
+  byReplyRuleId,
   byStyleId,
   byUploadId,
   byUploadIds,
@@ -157,6 +174,71 @@ const generateCarouselMcpInput = z.object({
 const retryCarouselMcpInput = z.object({
   carouselId: z.string().min(1).describe('Failed carousel id to retry generating.'),
 })
+
+const WATERMARK_RULE =
+  'watermark (default true) adds the glendy.ai sign-off to its replies and messages; only a brand with a paid plan may set it false, otherwise the call returns plan_required.'
+
+/** Comment auto-reply tools: listed and callable only for a user with the comment-auto-reply flag (executeMcpTool). */
+const AUTO_REPLY_TOOLS: readonly McpTool[] = [
+  makeTool(
+    'get_auto_replies',
+    "Reads a brand's comment auto-replies: each connected Instagram account (connectionId) with its replies state and its rules. Omit brandId for the first brand.",
+    repliesOverviewInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => getRepliesOverview(actor, input),
+  ),
+  makeTool(
+    'list_auto_reply_activity',
+    'Lists the comments auto-replies matched in the last 30 days, newest first, with how each public reply, private message and link message went. Filter by connectionId or outcome; pass next as cursor for the next page. Omit brandId for the first brand.',
+    listReplyActivityInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => listReplyActivity(actor, input),
+  ),
+  makeTool(
+    'list_auto_reply_posts',
+    "Lists an Instagram account's imported posts, newest first, to pick one post (mediaId) for a rule. Empty without View posts on the account: then only all_posts rules work. Pass next as cursor for the next page.",
+    listReplyPostsInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => listReplyPosts(actor, input),
+  ),
+  makeTool(
+    'get_auto_reply_rule',
+    'Reads one auto-reply rule by ruleId (from get_auto_replies) with its whole content, in the shape update_auto_reply_rule takes.',
+    replyRuleIdInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => getReplyRule(actor, input),
+  ),
+  makeTool(
+    'create_auto_reply_rule',
+    `Creates an auto-reply rule, switched on, for a connected Instagram account (connectionId from get_auto_replies): target all_posts, or post with a mediaId from list_auto_reply_posts. A matching comment (trigger keywords or any_comment) gets one of publicReplies, a private message (dmText, with an optional linkUrl), or both. dmMode button (Ask first) sends dmText with a dmButtonLabel button, then linkDmText and linkUrl behind linkButtonLabel after the tap. ${WATERMARK_RULE} Errors: not_found, replies_off (allow replies on the account first), account_taken (another brand answers this account), all_posts_taken, post_taken, too_many_post_rules, plan_required.`,
+    createReplyRuleInput,
+    { cost: 'free', annotations: { openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => createReplyRule(actor, input),
+  ),
+  makeTool(
+    'update_auto_reply_rule',
+    `Replaces an auto-reply rule's whole content: send rule as get_auto_reply_rule returns it, with your changes, since a left-out field takes its default. The account, target and post stay. ${WATERMARK_RULE} Errors: not_found, plan_required.`,
+    updateReplyRuleInput,
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => updateReplyRule(actor, input),
+  ),
+  makeTool(
+    'set_auto_reply_rule_status',
+    'Pauses (paused) or resumes (active) an auto-reply rule. Resuming needs an account that can answer comments. Errors: not_found, replies_off, account_taken.',
+    setReplyRuleStatusInput,
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => setReplyRuleStatus(actor, input),
+  ),
+  makeTool(
+    'delete_auto_reply_rule',
+    'Permanently deletes an auto-reply rule and its activity. Errors: not_found.',
+    replyRuleIdInput,
+    { cost: 'free', annotations: { destructiveHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => deleteReplyRule(actor, input),
+  ),
+]
+
+const AUTO_REPLY_TOOL_NAMES = new Set(AUTO_REPLY_TOOLS.map((entry) => entry.tool.name))
 
 /**
  * Tools only MCP clients get. The board chat works on its open carousel, so account-wide tools stay out of it, and it
@@ -323,6 +405,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byUploadTokens },
     (actor, input) => finalizeMediaUpload(actor, input),
   ),
+  ...AUTO_REPLY_TOOLS,
 ]
 
 export const MCP_TOOLS: readonly McpTool[] = [
@@ -383,6 +466,12 @@ export function listMcpTools(): McpToolDescriptor[] {
   return cachedExternalOnlyDescriptors
 }
 
+/** MCP `tools/list` for one user: the auto-reply tools only with the user's comment-auto-reply flag. */
+export async function listMcpToolsFor(actor: McpActor): Promise<McpToolDescriptor[]> {
+  const tools = listMcpTools()
+  return (await commentAutoReplyEnabledForUser(actor.userId)) ? tools : tools.filter((tool) => !AUTO_REPLY_TOOL_NAMES.has(tool.name))
+}
+
 function hostedAiDisabledResult(name: string): McpToolDispatchResult {
   return {
     kind: 'result',
@@ -410,6 +499,8 @@ export type McpToolDispatchResult =
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
   if (!entry) return { kind: 'unknown_tool' }
+  // Without the flag an auto-reply tool doesn't exist: no metering, no parse, the same answer as a made-up name.
+  if (AUTO_REPLY_TOOL_NAMES.has(name) && !(await commentAutoReplyEnabledForUser(actor.userId))) return { kind: 'unknown_tool' }
   if (entry.cost === 'model' && !hostedMcpAiEnabled()) {
     return hostedAiDisabledResult(name)
   }

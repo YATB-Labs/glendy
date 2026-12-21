@@ -1,0 +1,121 @@
+// The auto-reply MCP tools over real JSON-RPC on a fresh local Worker (port 3147, VERIFY_PORT to change), with billing on
+// and the comment-auto-reply flag decided per user by a local PostHog /flags stand-in (COMMENT_AUTO_REPLY_ENABLED=false):
+// user 1 has the flag, user 2 doesn't. User 2's tools/list has no auto-reply tool and calling one is `Unknown tool`;
+// user 1 lists and calls them. Then the watermark rule through MCP: a free brand can't turn it off (plan_required), an
+// entitled plan can, and a lapsed plan can't again. Exits non-zero at the first failed check.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { gunzipSync } from 'node:zlib'
+import { d1Rows } from './verify-harness.ts'
+import { installFakeDevVarsForVerify } from './verify-fake-dev-vars.ts'
+import { startMcpWorker } from './verify-mcp-worker.ts'
+
+const REPLY_TOOLS = [
+  'get_auto_replies',
+  'list_auto_reply_activity',
+  'list_auto_reply_posts',
+  'get_auto_reply_rule',
+  'create_auto_reply_rule',
+  'update_auto_reply_rule',
+  'set_auto_reply_rule_status',
+  'delete_auto_reply_rule',
+]
+let checks = 0
+const expect = (ok: boolean, what: string, detail?: unknown) => {
+  if (!ok) throw new Error(`FAIL ${what}${detail === undefined ? '' : `: ${JSON.stringify(detail).slice(0, 400)}`}`)
+  checks++
+  console.log(`✓ ${what}`)
+}
+
+// posthog-node asks /flags for each user; only vr_u1 has comment-auto-reply. Everything else it sends is accepted.
+const flagAsks: string[] = []
+const posthog = createServer((req, res) => {
+  const chunks: Buffer[] = []
+  req.on('data', (c: Buffer) => chunks.push(c))
+  req.on('end', () => {
+    const body = Buffer.concat(chunks)
+    const raw = (body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body) : body).toString('utf8')
+    if (!req.url?.startsWith('/flags')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+    const distinct = String((JSON.parse(raw || '{}') as { distinct_id?: string }).distinct_id)
+    flagAsks.push(distinct)
+    const enabled = distinct === 'vr_u1'
+    const flag = { key: 'comment-auto-reply', enabled, variant: null, reason: { code: 'condition_match', description: 'verify' }, metadata: { id: 1, version: 1, payload: null } }
+    res
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify({ flags: { 'comment-auto-reply': flag }, featureFlags: { 'comment-auto-reply': enabled }, featureFlagPayloads: {}, errorsWhileComputingFlags: false }))
+  })
+})
+await new Promise<void>((r) => posthog.listen(0, '127.0.0.1', r))
+Object.assign(process.env, {
+  BILLING_ENABLED: 'true',
+  VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: 'phc_local_flags_only',
+  VITE_PUBLIC_POSTHOG_HOST: `http://127.0.0.1:${(posthog.address() as { port: number }).port}`,
+})
+
+// .dev.vars beats wrangler vars, so the flag goes off there: startMcpWorker keeps a fake .dev.vars it finds in place.
+const PORT = process.env.VERIFY_PORT ?? '3147'
+installFakeDevVarsForVerify(`http://localhost:${PORT}`)
+const fakeVars = readFileSync('.dev.vars', 'utf8')
+const flagOff = fakeVars.replace(/^COMMENT_AUTO_REPLY_ENABLED=.*$/m, 'COMMENT_AUTO_REPLY_ENABLED=false')
+if (!flagOff.includes('COMMENT_AUTO_REPLY_ENABLED=false')) throw new Error('Could not turn COMMENT_AUTO_REPLY_ENABLED off in .dev.vars')
+writeFileSync('.dev.vars', flagOff, { mode: 0o600 })
+
+const w = await startMcpWorker(PORT, 'vr')
+try {
+  // vr_b1's Instagram account can answer comments; a rule on it to read and change.
+  d1Rows(`INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('vr_ig1', 'instagram', '17841400000007777', 'fake.vr.studio')`)
+  d1Rows(`INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+    VALUES ('vr_c1', 'vr_b1', 'vr_ig1', 'instagram', 'active', 'instagram_basic instagram_manage_comments instagram_manage_messages', 'vr_u1', 0)`)
+
+  const listed = async (user: 1 | 2) => ((await w.rpc(user, 'tools/list')).result?.tools as { name: string }[]).map((t) => t.name)
+  const without = await listed(2)
+  expect(without.includes('list_brands') && !REPLY_TOOLS.some((n) => without.includes(n)), `flag off (user 2): tools/list has none of the ${REPLY_TOOLS.length} auto-reply tools (${without.length} tools)`)
+  const hidden = await w.rpc(2, 'tools/call', { name: 'get_auto_replies', arguments: {} })
+  expect(hidden.error?.code === -32602 && hidden.error.message === 'Unknown tool: get_auto_replies', 'flag off: calling get_auto_replies is JSON-RPC -32602 Unknown tool, like a tool that does not exist', hidden)
+  const missing = await w.rpc(2, 'tools/call', { name: 'no_such_tool', arguments: {} })
+  expect(missing.error?.message === 'Unknown tool: no_such_tool', 'the same answer a nonexistent tool gets', missing)
+  expect(d1Rows(`select count(*) as n from agent_call_free_weekly_usage where user_id = 'vr_u2'`)[0].n === 0, 'flag off: the hidden call is not metered')
+
+  const withFlag = await listed(1)
+  expect(REPLY_TOOLS.every((n) => withFlag.includes(n)), `flag on (user 1): tools/list has every auto-reply tool (${withFlag.length} tools)`, withFlag)
+  expect(flagAsks.includes('vr_u1') && flagAsks.includes('vr_u2'), 'the flag was decided per user by PostHog /flags', flagAsks)
+
+  const overview = await w.call('get_auto_replies', { brandId: 'vr_b1' })
+  const account = (overview.accounts as { connectionId: string; replies: string }[])[0]
+  expect(overview.ok === true && overview.canRemoveWatermark === false && account?.connectionId === 'vr_c1', 'get_auto_replies: the account, and a free brand cannot remove the watermark', overview)
+
+  const rule = { trigger: 'keywords', keywords: ['link'], publicReplies: ['Thanks!'], dmText: 'Here it is', linkUrl: 'https://glendy.ai/x' }
+  const refused = await w.call('create_auto_reply_rule', { brandId: 'vr_b1', connectionId: 'vr_c1', rule: { target: 'all_posts', ...rule, watermark: false } })
+  expect(refused.isError && refused.error === 'plan_required', 'create_auto_reply_rule with watermark false on a free brand: plan_required', refused)
+  const created = await w.call('create_auto_reply_rule', { brandId: 'vr_b1', connectionId: 'vr_c1', rule: { target: 'all_posts', ...rule } })
+  expect(created.ok === true && typeof created.id === 'string', 'create_auto_reply_rule without watermark: created', created)
+  const ruleId = String(created.id)
+  const got = await w.call('get_auto_reply_rule', { ruleId })
+  expect((got.rule as { watermark: boolean }).watermark === true, 'get_auto_reply_rule: the watermark defaults on', got)
+
+  const off = { ruleId, rule: { ...rule, watermark: false } }
+  expect((await w.call('update_auto_reply_rule', off)).error === 'plan_required', 'update_auto_reply_rule watermark false, free brand: plan_required')
+  const week = Date.now() + 7 * 86_400_000
+  d1Rows(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at)
+    VALUES ('sub_vr', 'vr_b1', 'vr_u1', 'cus_vr', 'active', 1, ${Date.now()}, ${week}, ${Date.now()})`)
+  expect((await w.call('get_auto_replies', { brandId: 'vr_b1' })).canRemoveWatermark === true, 'with an active plan, get_auto_replies says the brand can remove the watermark')
+  expect((await w.call('update_auto_reply_rule', off)).ok === true, 'update_auto_reply_rule watermark false with an active plan: ok')
+  expect(d1Rows(`select watermark from reply_rule where id = '${ruleId}'`)[0].watermark === 0, 'D1 stores the rule with the watermark off')
+  d1Rows(`UPDATE agent_call_subscription SET status = 'canceled' WHERE stripe_subscription_id = 'sub_vr'`)
+  expect((await w.call('update_auto_reply_rule', off)).error === 'plan_required', 'the plan lapses: turning it off is plan_required again')
+
+  const paused = await w.call('set_auto_reply_rule_status', { ruleId, status: 'paused' })
+  expect(paused.ok === true && d1Rows(`select status from reply_rule where id = '${ruleId}'`)[0].status === 'paused', 'set_auto_reply_rule_status pauses the rule', paused)
+  const activity = await w.call('list_auto_reply_activity', { brandId: 'vr_b1' })
+  expect(activity.ok === true && Array.isArray(activity.events), 'list_auto_reply_activity answers', activity)
+  expect((await w.call('delete_auto_reply_rule', { ruleId })).ok === true && d1Rows(`select count(*) as n from reply_rule where id = '${ruleId}'`)[0].n === 0, 'delete_auto_reply_rule deletes it')
+  console.log(`PASS: verify-mcp-replies (${checks} checks)`)
+} catch (error) {
+  console.error(w.log().split('\n').slice(-30).join('\n'))
+  throw error
+} finally {
+  w.stop()
+  posthog.close()
+  // A fake .dev.vars that was already here before the run gets its flag back.
+  if (existsSync('.dev.vars') && readFileSync('.dev.vars', 'utf8') === flagOff) writeFileSync('.dev.vars', fakeVars, { mode: 0o600 })
+}

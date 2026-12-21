@@ -2,7 +2,7 @@
 // Starts its own `vite dev` on a fresh copy of a migrated, seeded local state (scripts/verify-state.ts), drives installed
 // Chrome, reads OTP codes from the Email Service binding's local log, and reads D1 and R2 from that state's files.
 // Usage: npm run verify:flow   (needs .dev.vars)
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -102,13 +102,26 @@ console.log(`local state: ${process.env.VERIFY_STATE}`)
 const user = { email: `verify+${run}@example.com`, password: 'verify-password-123', name: 'Verify Person' }
 
 let serverLog = ''
-const server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPort'], {
-  stdio: ['ignore', 'pipe', 'pipe'],
-  detached: true,
-  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1' },
-})
-server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
-server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
+let server: ChildProcess
+/** `vite dev` on the run's state. `env` adds Worker vars, such as BILLING_ENABLED for the paid-plan checks. */
+function startServer(env: Record<string, string> = {}) {
+  server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPort'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', ...env },
+  })
+  server.stdout?.on('data', (d: Buffer) => (serverLog += d.toString()))
+  server.stderr?.on('data', (d: Buffer) => (serverLog += d.toString()))
+}
+startServer()
+/** The same state and sessions on a server started with other vars. */
+async function restartServer(env: Record<string, string> = {}) {
+  const exited = new Promise((resolve) => server.once('exit', resolve))
+  if (server.pid) process.kill(-server.pid, 'SIGTERM')
+  await exited
+  startServer(env)
+  await until('dev server', async () => (await fetch(BASE).catch(() => null))?.ok || null, 60_000)
+}
 
 async function statusAndLocation(path: string, init?: RequestInit) {
   const res = await fetch(BASE + path, { redirect: 'manual', ...init })
@@ -1777,6 +1790,8 @@ async function main() {
         403,
       )
       expectEqual('an unsigned delivery is refused', (await fetch(hook, { method: 'POST', body: '{"object":"instagram","entry":[]}' })).status, 401)
+      // What glendy adds while the watermark is on: the same last line on each public reply and private message.
+      const SIGNED = '\n\nthis message was sent with glendy.ai'
       const fakeIg = (path: string, params: Record<string, string>) =>
         fetch(`http://localhost:${FAKE_META_PORT}${path}?${new URLSearchParams(params)}`, { method: 'POST' }).then((r) => r.json())
       const studioId = FAKE_INSTAGRAM_ACCOUNTS.studio.id
@@ -1800,7 +1815,11 @@ async function main() {
         JSON.stringify(await until('the event to read sent', () => { const e = reply_events(); return e[0]?.state === 'sent' ? e : null })),
         JSON.stringify([{ comment: loved.commentId, who: 'maya_k', state: 'sent', replyId: replied.id }]),
       )
-      expectEqual('the reply is one of the rule’s three', ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].includes(replied.message), true)
+      expectEqual(
+        'the reply is one of the rule’s three, signed with the glendy.ai sign-off (the watermark is on by default)',
+        ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].map((r) => r + SIGNED).includes(replied.message),
+        true,
+      )
       await fakeIg('/__fake/instagram/redeliver', { comment: loved.commentId })
       await igComment('Love this again', {})
       await igComment('my own comment', { from: studioId })
@@ -1839,9 +1858,9 @@ async function main() {
         30_000,
       )
       expectEqual(
-        'a matching comment gets the public reply, then one private message with the link on its own line',
+        'a matching comment gets the public reply, then one private message with the link on its own line and the sign-off last',
         `${(await fakeSends()).filter((x) => x.commentId === recipeAsk.commentId).map((x) => x.kind).join(',')} | ${privateMessage.message}`,
-        'public,private | Here’s the recipe, enjoy!\nhttps://glendy.ai/recipe',
+        `public,private | Here’s the recipe, enjoy!\nhttps://glendy.ai/recipe${SIGNED}`,
       )
       expectEqual(
         'D1 keeps the message id and the thread id Instagram gave the person',
@@ -1905,9 +1924,9 @@ async function main() {
         30_000,
       )
       expectEqual(
-        'the private reply is the first message, with one button and no link yet',
+        'the private reply is the first message, signed, with one button and no link yet',
         JSON.stringify([opening.message, opening.button?.type, opening.button?.title]),
-        JSON.stringify(['Want the recipe? Tap below.', 'postback', 'Send it']),
+        JSON.stringify([`Want the recipe? Tap below.${SIGNED}`, 'postback', 'Send it']),
       )
       const linkRow = () => d1Rows(`select link_state as state, postback_sender_id as sender from reply_event where brand_id in (${thisBrand}) and comment_id = '${ana.commentId}'`)[0]
       await until('the link to wait for the tap', () => (linkRow()?.state === 'none' ? true : null))
@@ -1923,9 +1942,9 @@ async function main() {
         30_000,
       )
       expectEqual(
-        'the tap, reported with another message id, brings the link message to whoever tapped, behind a link button',
+        'the tap, reported with another message id, brings the signed link message to whoever tapped, behind a link button',
         JSON.stringify([linkSend.message, linkSend.recipientId, linkSend.button]),
-        JSON.stringify(['Here you go!', opening.recipientId, { type: 'web_url', title: 'Open recipe', url: 'https://glendy.ai/recipe' }]),
+        JSON.stringify([`Here you go!${SIGNED}`, opening.recipientId, { type: 'web_url', title: 'Open recipe', url: 'https://glendy.ai/recipe' }]),
       )
       expectEqual(
         'D1 records the link sent, to the tap’s sender',
@@ -1947,9 +1966,9 @@ async function main() {
         30_000,
       )
       expectEqual(
-        'when Instagram refuses the button, the link goes out as text in the one private message',
+        'when Instagram refuses the button, the link goes out as text in the one private message, signed once',
         JSON.stringify([asText.message, asText.button ?? null]),
-        JSON.stringify(['Here you go!\nhttps://glendy.ai/recipe', null]),
+        JSON.stringify([`Here you go!\nhttps://glendy.ai/recipe${SIGNED}`, null]),
       )
       await until('the event to read sent as text', () => (d1Rows(`select link_failure_code as code from reply_event where brand_id in (${thisBrand}) and comment_id = '${ben.commentId}'`)[0]?.code === 'sent_as_text' ? true : null))
       await page.goto(`${BASE}/replies/activity`)
@@ -1963,6 +1982,92 @@ async function main() {
       expectEqual('the outcome filter keeps only the comment whose link went out as text', await filtered.count(), 1)
       await shots(page, 'replies-activity-filtered')
       ok('Activity filters by outcome')
+
+      section('Auto replies: the glendy.ai sign-off, and removing it on a paid plan')
+      const signOff = () => page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
+      const ruleWatermark = () => Number(d1Rows(`select watermark from reply_rule where brand_id in (${thisBrand}) and target = 'all_posts'`)[0].watermark)
+      async function editAllPosts() {
+        await page.goto(`${BASE}/replies`)
+        await openEditor(page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }).click())
+      }
+      async function saveRule() {
+        await page.getByRole('button', { name: 'Save rule' }).click()
+        await page.waitForURL(`${BASE}/replies`)
+      }
+      /** A new person's comment, and what the fake took for it once `kinds` arrived. */
+      async function sendsFor(from: string, username: string, kinds: FakeSend['kind'][]) {
+        const { commentId } = await igComment('Recipe please!', { from, username })
+        return until(`${kinds.join(' and ')} for ${username}`, async () => {
+          const got = (await fakeSends()).filter((x) => x.commentId === commentId)
+          return kinds.every((k) => got.some((x) => x.kind === k)) ? { commentId, got } : null
+        }, 30_000)
+      }
+      const message = (got: FakeSend[], kind: FakeSend['kind']) => got.find((x) => x.kind === kind)?.message
+      await editAllPosts()
+      expectEqual('billing off (self-hosted): the sign-off is on and anyone can turn it off', `${await signOff().isChecked()} ${await signOff().isDisabled()}`, 'true false')
+      await preview.getByText('this message was sent with glendy.ai').first().waitFor()
+      ok('the preview shows the sign-off as it goes out')
+
+      await restartServer({ BILLING_ENABLED: 'true' })
+      await editAllPosts()
+      const plans = page.getByRole('link', { name: 'See plans' })
+      expectEqual(
+        'billing on, no plan: the sign-off is locked on, with a link to /billing for this brand',
+        `${await signOff().isChecked()} ${await signOff().isDisabled()} ${await plans.getAttribute('href')}`,
+        `true true /billing?brand=${String(d1Rows(thisBrand)[0].id)}`,
+      )
+      await shots(page, 'replies-sign-off-free')
+
+      const brandId = String(d1Rows(thisBrand)[0].id)
+      const userId = String(d1Rows(`select id from user where email = '${user.email}'`)[0].id)
+      d1Rows(
+        `insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at)
+         values ('sub_verify_${run}', '${brandId}', '${userId}', 'cus_verify_${run}', 'active', 1, ${Date.now()}, ${Date.now() + 7 * 86_400_000}, ${Date.now()})`,
+      )
+      await editAllPosts()
+      expectEqual('an active plan unlocks the sign-off', `${await signOff().isChecked()} ${await signOff().isDisabled()} ${await plans.count()}`, 'true false 0')
+      await signOff().uncheck()
+      await preview.getByText('this message was sent with glendy.ai').first().waitFor({ state: 'detached' })
+      await page.getByRole('radio', { name: 'Send the link right away' }).check()
+      await page.getByLabel('Message').fill('Here’s the recipe, enjoy!')
+      await shots(page, 'replies-sign-off-paid-off')
+      await saveRule()
+      expectEqual('the paid brand turns it off: D1 stores the rule without the watermark', ruleWatermark(), 0)
+      const plain = await sendsFor('17841499999990051', 'cam.d', ['public', 'private'])
+      expectEqual(
+        'without the watermark the public reply and the private message go out exactly as written',
+        JSON.stringify([['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].includes(message(plain.got, 'public') ?? ''), message(plain.got, 'private')]),
+        JSON.stringify([true, 'Here’s the recipe, enjoy!\nhttps://glendy.ai/recipe']),
+      )
+      await editAllPosts()
+      await signOff().check()
+      await saveRule()
+      expectEqual('and turns it back on', ruleWatermark(), 1)
+      await editAllPosts()
+      await signOff().uncheck()
+      await page.getByRole('radio', { name: 'Ask first' }).check()
+      await page.getByLabel('First message').fill('Want the recipe? Tap below.')
+      await saveRule()
+      const asked = await sendsFor('17841499999990061', 'dee.k', ['private'])
+      await fakeIg('/__fake/instagram/tap', { comment: asked.commentId })
+      const followed = await until('the unsigned link message', async () => (await fakeSends()).find((x) => x.kind === 'link' && x.commentId === asked.commentId) ?? null, 30_000)
+      expectEqual(
+        'without the watermark Ask first’s first message and the link after the tap go out as written',
+        JSON.stringify([message(asked.got, 'private'), followed.message]),
+        JSON.stringify(['Want the recipe? Tap below.', 'Here you go!']),
+      )
+
+      d1Rows(`update agent_call_subscription set status = 'canceled' where stripe_subscription_id = 'sub_verify_${run}'`)
+      const lapsed = await sendsFor('17841499999990071', 'eli.m', ['public', 'private'])
+      expectEqual(
+        'the plan lapses: the next comment still gets answered, and the send signs it again though the rule says off',
+        JSON.stringify([message(lapsed.got, 'public')?.endsWith(SIGNED), message(lapsed.got, 'private'), ruleWatermark()]),
+        JSON.stringify([true, `Want the recipe? Tap below.${SIGNED}`, 0]),
+      )
+      await editAllPosts()
+      expectEqual('and the editor shows the sign-off locked on again', `${await signOff().isChecked()} ${await signOff().isDisabled()}`, 'true true')
+      await shots(page, 'replies-sign-off-lapsed')
+      await restartServer()
     }
 
     if (block('Auto replies: Reply to comments from a published Instagram post', ['publish'])) {
@@ -2165,6 +2270,6 @@ main()
     fakeMeta.close()
     fakeApify.close()
     fakeAi.close()
-    if (server.pid) process.kill(-server.pid, 'SIGTERM')
+    if (server?.pid) process.kill(-server.pid, 'SIGTERM')
     restoreDevVarsAfterVerify()
   })

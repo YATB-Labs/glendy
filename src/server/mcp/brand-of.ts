@@ -14,6 +14,7 @@ import {
   photoEdit,
   postAsset,
   publishPost,
+  replyRule,
   videoConversion,
 } from '#/server/db/schema'
 import type { McpActor } from './oauth'
@@ -200,6 +201,17 @@ export async function byPublishPostId(actor: McpActor, input: { postId: string }
     .from(publishPost)
     .innerJoin(brand, eq(brand.id, publishPost.brandId))
     .where(and(eq(publishPost.id, input.postId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `ruleId` -> owned `reply_rule.brand_id`. */
+export async function byReplyRuleId(actor: McpActor, input: { ruleId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: replyRule.brandId })
+    .from(replyRule)
+    .innerJoin(brand, eq(brand.id, replyRule.brandId))
+    .where(and(eq(replyRule.id, input.ruleId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return found(row?.brandId)
 }

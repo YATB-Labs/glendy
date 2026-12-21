@@ -13,6 +13,7 @@ import { allowRepliesFeatures } from './access'
 import { commentAutoReplyEnabledForUser } from './flag'
 import { brandRules } from './rules'
 import { repliesState } from './subscription'
+import { canRemoveReplyWatermark } from './watermark'
 
 export const repliesOverviewInput = z.object({
   /** Defaults to the actor's first brand. */
@@ -41,13 +42,16 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, brand.id), eq(socialConnection.platform, 'instagram'), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
-  const [featuresOf, rules] = await Promise.all([
+  const [featuresOf, rules, canRemoveWatermark] = await Promise.all([
     connectionFeatures(accounts.map((a) => ({ ...a, platform: 'instagram' as const }))),
     brandRules(brand.id),
+    canRemoveReplyWatermark(brand.id),
   ])
   return {
     ok: true as const,
     brand: { id: brand.id, name: brand.name },
+    /** Whether the brand's rules may go out without the watermark: a paid plan, or billing off. */
+    canRemoveWatermark,
     accounts: accounts.map(({ scopes, repliesSubscriptionPending, ...a }) => {
       const features = featuresOf.get(a.connectionId) ?? []
       return {

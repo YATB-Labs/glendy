@@ -1,0 +1,1 @@
+ALTER TABLE `reply_rule` ADD `watermark` integer DEFAULT true NOT NULL;

@@ -4,7 +4,7 @@ import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
 import type { McpAnalytics } from './analytics'
 import type { McpActor } from './oauth'
-import { executeMcpTool, listMcpTools } from './tools'
+import { executeMcpTool, listMcpToolsFor } from './tools'
 
 export type McpImage = {
   bytes: Uint8Array
@@ -148,7 +148,7 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
     case 'ping':
       return rpcOk(id, {})
     case 'tools/list': {
-      const tools = listMcpTools()
+      const tools = await listMcpToolsFor(actor)
       return rpcOk(id, { tools: options.analytics?.listTools(tools) ?? tools })
     }
     case 'tools/call': {

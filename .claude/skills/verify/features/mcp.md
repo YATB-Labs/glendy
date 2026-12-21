@@ -17,6 +17,7 @@ paths:
   - 'scripts/verify-mcp-board-ops.ts'
   - 'scripts/verify-mcp-caption.ts'
   - 'scripts/verify-mcp.ts'
+  - 'scripts/verify-mcp-replies.ts'
   - 'scripts/verify-mcp-worker.ts'
   - 'src/server/styles/edit.ts'
 run:
@@ -29,11 +30,12 @@ run:
   - npm run verify:mcp-board-ops
   - npm run verify:mcp-schedule
   - npm run verify:mcp-caption
+  - npm run verify:mcp-replies
 ---
 
 # MCP Server
 
-The MCP page (`/mcp`, where onboarding ends; its proof runs in the onboarding finish of `verify:flow`) and the MCP server at `/api/mcp`: OAuth, brand-scoped call metering, hosted-AI tool gating, `upload_media`, `get_frame` and the board tools.
+The MCP page (`/mcp`, where onboarding ends; its proof runs in the onboarding finish of `verify:flow`) and the MCP server at `/api/mcp`: OAuth, brand-scoped call metering, hosted-AI tool gating, the auto-reply tools gated per user by the `comment-auto-reply` flag, `upload_media`, `get_frame` and the board tools.
 
 Proof: `verify:mcp` and the `verify:mcp-*` scripts drive it over real JSON-RPC on fresh local Workers, each ending in `PASS`.
 
