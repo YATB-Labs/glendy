@@ -5,8 +5,9 @@ import { and, asc, eq, exists, gte, isNotNull, isNull, or, sql } from 'drizzle-o
 import { z } from 'zod'
 import { platformId, POSTBACK_REPLY_WINDOW_MS, REPLY_RETENTION_MS, selectReplyRule } from '#/lib/replies'
 import { db } from '#/server/db/client'
-import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
+import { replyAnswered, replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import { repliesGranted } from './eligible'
+import { resolveNextPosts } from './next-post'
 import { verifyReplyPostback } from './postback'
 import { startLinkJob, startReplyJob } from './workflow'
 
@@ -127,6 +128,11 @@ export async function queueComments(comments: InstagramComment[], now = new Date
       rules = await candidateRules(c.accountId)
       rulesFor.set(c.accountId, rules)
     }
+    const waiting = rules.find((r) => r.target === 'next_post')
+    if (waiting && (await resolveNextPosts(waiting.connectionId, c.media.id))) {
+      rules = await candidateRules(c.accountId)
+      rulesFor.set(c.accountId, rules)
+    }
     const rule = selectReplyRule(c.media.id, c.text, rules)
     if (!rule) continue
     // Our own public reply arrives as a comment too; it is never answered. Nor does Any comment follow another answer.
@@ -138,6 +144,21 @@ export async function queueComments(comments: InstagramComment[], now = new Date
       .where(and(eq(replyEvent.connectionId, rule.connectionId), or(eq(replyEvent.replyCommentId, c.id), rule.trigger === 'any_comment' ? answered : undefined)))
       .get()
     if (skip) continue
+    // Nor is a comment a since-deleted rule answered, when Instagram delivers it again.
+    const before = await db
+      .select({ commentId: replyAnswered.commentId })
+      .from(replyAnswered)
+      .where(
+        and(
+          eq(replyAnswered.connectionId, rule.connectionId),
+          or(
+            eq(replyAnswered.commentId, c.id),
+            rule.trigger === 'any_comment' ? and(eq(replyAnswered.mediaId, c.media.id), eq(replyAnswered.commenterId, c.from.id)) : undefined,
+          ),
+        ),
+      )
+      .get()
+    if (before) continue
     const id = crypto.randomUUID()
     const [inserted] = await db
       .insert(replyEvent)

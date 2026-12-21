@@ -129,6 +129,15 @@ try {
     JSON.stringify(d1Rows(`select id, keywords from reply_rule where connection_id = 'vr_c1'`)) === JSON.stringify([{ id: guide.id, keywords: '["recipe"]' }]),
     'D1 keeps the other, with its new keyword',
   )
+  // The next post, and excluded words.
+  const nextPost = { brandId: 'vr_b1', connectionId: 'vr_c1', rule: { target: 'next_post', ...rule, keywords: ['menu'], excludeKeywords: ['Refund'] } }
+  const noView = await w.call('create_auto_reply_rule', nextPost)
+  expect(noView.isError === true && noView.error === 'view_off', 'create_auto_reply_rule next_post without View posts: view_off', noView)
+  d1Rows(`UPDATE social_connection SET scopes = scopes || ' instagram_manage_insights' WHERE id = 'vr_c1'`)
+  const next = await w.call('create_auto_reply_rule', nextPost)
+  expect(next.ok === true, 'create_auto_reply_rule next_post with View posts', next)
+  const nextRule = (await w.call('get_auto_reply_rule', { ruleId: String(next.id) })).rule as { target: string; excludeKeywords: string[] }
+  expect(nextRule.target === 'next_post' && JSON.stringify(nextRule.excludeKeywords) === '["refund"]', 'get_auto_reply_rule: it waits for the next post, with its excluded word', nextRule)
   console.log(`PASS: verify-mcp-replies (${checks} checks)`)
 } catch (error) {
   console.error(w.log().split('\n').slice(-30).join('\n'))

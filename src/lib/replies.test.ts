@@ -37,12 +37,12 @@ describe('matchComment', () => {
 
 describe('selectReplyRule', () => {
   // Oldest first, as callers pass them: Any comment is older than both keyword rules.
-  const any = { target: 'all_posts', mediaId: null, trigger: 'any_comment', keywords: [] } as const
-  const link: Parameters<typeof selectReplyRule>[2][number] = { target: 'all_posts', mediaId: null, trigger: 'keywords', keywords: ['link'] }
-  const recipe = { target: 'all_posts', mediaId: null, trigger: 'keywords', keywords: ['recipe'] } as const
+  const any = { target: 'all_posts', mediaId: null, trigger: 'any_comment', excludeKeywords: [], keywords: [] } as const
+  const link: Parameters<typeof selectReplyRule>[2][number] = { target: 'all_posts', mediaId: null, trigger: 'keywords', excludeKeywords: [], keywords: ['link'] }
+  const recipe = { target: 'all_posts', mediaId: null, trigger: 'keywords', excludeKeywords: [], keywords: ['recipe'] } as const
   const phrase = { ...link, keywords: ['link recipe'] }
   const menu = { ...link, keywords: ['menu'] }
-  const post = { target: 'post', mediaId: '1', trigger: 'keywords', keywords: ['recipe'] } as const
+  const post = { target: 'post', mediaId: '1', trigger: 'keywords', excludeKeywords: [], keywords: ['recipe'] } as const
   const rules: (typeof link)[] = [any, link, recipe, post]
 
   it.each([
@@ -51,6 +51,8 @@ describe('selectReplyRule', () => {
     ['the longest matching keyword, so an older shorter one never hides it', '2', 'the link recipe please', [link, phrase], phrase],
     ['the oldest rule, when the matching keywords are as long', '2', 'link or menu', [link, menu], link],
     ['Any comment, when no keyword matches', '1', 'love this', rules, any],
+    ['the next rule, when the first excludes a word the comment has', '2', 'link refund', [{ ...link, excludeKeywords: ['refund'] }, any], any],
+    ['nothing for a rule still waiting for its post', '2', 'link', [{ ...link, target: 'next_post' as const }], undefined],
     ['nothing, when no rule matches', '2', 'love this', [link, recipe, post], undefined],
   ])('picks %s', (_, mediaId, text, from, expected) => {
     expect(selectReplyRule(mediaId, text, from)).toBe(expected)
@@ -58,6 +60,12 @@ describe('selectReplyRule', () => {
 })
 
 describe('replyRuleContent', () => {
+  it('refuses a keyword its own excluded words rule out', () => {
+    const rule = { trigger: 'keywords', keywords: ['free guide'], publicReplies: ['hi'] }
+    expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['refund'] }).success).toBe(true)
+    expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['Free'] }).success).toBe(false)
+  })
+
   it('needs a keyword for a keyword rule, and any number of replies', () => {
     expect(replyRuleContent.safeParse({ trigger: 'keywords', keywords: ['  '], publicReplies: ['hi'] }).success).toBe(false)
     expect(replyRuleContent.safeParse({ trigger: 'any_comment', keywords: [], publicReplies: [] }).success).toBe(false)
@@ -72,7 +80,7 @@ describe('replyRuleContent', () => {
 })
 
 describe('the private message in a rule', () => {
-  const base = { trigger: 'any_comment' as const, keywords: [], publicReplies: [] as string[], watermark: true }
+  const base = { trigger: 'any_comment' as const, keywords: [], excludeKeywords: [] as string[], publicReplies: [] as string[], watermark: true }
   const ok = (v: Record<string, unknown>) => replyRuleContent.safeParse({ ...base, ...v }).success
 
   it('allows a message-only rule, but not an empty one or a link without a message', () => {
@@ -128,7 +136,7 @@ describe('the private message in a rule', () => {
 
 describe('the watermark', () => {
   const bytes = (text: string) => new TextEncoder().encode(text).length
-  const base = { trigger: 'any_comment' as const, keywords: [], publicReplies: [] as string[], dmText: null, linkUrl: null }
+  const base = { trigger: 'any_comment' as const, keywords: [], excludeKeywords: [] as string[], publicReplies: [] as string[], dmText: null, linkUrl: null }
   const askFirst = {
     ...base,
     dmMode: 'button' as const,

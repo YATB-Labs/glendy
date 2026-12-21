@@ -18,6 +18,7 @@ const { receiveInstagramWebhook, verifyInstagramWebhook } = await import('./webh
 const { parseInstagramDelivery } = await import('./webhook')
 const { pickPublicReply, recordLinkMessage, recordPrivateReply, recordPublicReply, sendLinkMessage, sendPrivateReply, sendPublicReply } =
   await import('./send')
+const { createReplyRule, deleteReplyRule } = await import('./rules')
 const { signReplyPostback } = await import('./postback')
 const { providerRetryAt, takeReplySlot } = await import('./limits')
 /** What the Workflow does: the send, then recording what it came to. */
@@ -66,6 +67,7 @@ async function fakeToken(permissions: string[]) {
 }
 
 beforeEach(async () => {
+  await fetch(new URL('/__fake/instagram/publish', origin), { method: 'DELETE' })
   harness.started.length = 0
   Object.assign(env, {
     COMMENT_AUTO_REPLY_ENABLED: 'true',
@@ -186,6 +188,85 @@ describe('the webhook', () => {
     await comment('link please', { from: '17841499999999993' })
     await comment('thanks!', { from: '17841499999999993' })
     expect(rules('17841499999999993')).toEqual(['r1'])
+  })
+
+  it('never answers again a comment whose rule was deleted, and keeps Any comment quiet for that person there', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, public_replies, status, created_by_user_id)
+        VALUES ('any', 'b1', 'c1', 'all_posts', 'any_comment', '[]', '["Hi!"]', 'active', 'u1'),
+          ('guide', 'b1', 'c1', 'all_posts', 'keywords', '["guide"]', '["Guide!"]', 'active', 'u1');
+    `)
+    const answered = await comment('guide link')
+    const queued = await comment('guide', { from: '17841499999999992' })
+    await send((rows(`SELECT id FROM reply_event WHERE comment_id = '${answered.commentId}'`)[0] as { id: string }).id)
+    expect(await deleteReplyRule({ userId: 'u1' }, { ruleId: 'guide' })).toEqual({ ok: true })
+    // Its activity is gone; only the answered comment's ids stay.
+    expect(events()).toEqual([])
+    expect(rows(`SELECT comment_id AS comment FROM reply_answered`)).toEqual([{ comment: answered.commentId }])
+    // Delivered again, it also matches r1; the person's next comment only matches Any comment.
+    await control('/__fake/instagram/redeliver', { comment: answered.commentId })
+    await comment('thanks!')
+    expect(events()).toEqual([])
+    // One nothing was sent for yet is still answered, and so is the person's new keyword.
+    await control('/__fake/instagram/redeliver', { comment: queued.commentId })
+    await comment('link please')
+    expect(rows(`SELECT rule_id AS rule FROM reply_event ORDER BY rule_id`)).toEqual([{ rule: 'any' }, { rule: 'r1' }])
+  })
+
+  describe('a rule for the next post', () => {
+    const create = (rule: Record<string, unknown>) =>
+      createReplyRule({ userId: 'u1' }, { brandId: 'b1', connectionId: 'c1', rule: { target: 'next_post', trigger: 'keywords', keywords: ['guide'], publicReplies: ['Guide!'], ...rule } as never })
+    const publish = async () => ((await control('/__fake/instagram/publish', { account: STUDIO })) as { mediaId: string }).mediaId
+    const targets = () => rows(`SELECT target, media_id AS media, status FROM reply_rule WHERE id <> 'r1' ORDER BY created_at, id`)
+
+    it('answers nothing until a post goes out, then becomes the rule for the first one, never a later one', async () => {
+      expect((await create({})).ok).toBe(true)
+      await comment('guide')
+      expect([events(), targets()]).toEqual([[], [{ target: 'next_post', media: null, status: 'active' }]])
+      const first = await publish()
+      const later = await publish()
+      harness.current.sqlite.exec(`UPDATE reply_rule SET created_at = created_at - 5000`)
+      await control('/__fake/instagram/comment', { account: STUDIO, media: later, from: FAN, text: 'guide' })
+      expect(events()).toEqual([])
+      await control('/__fake/instagram/comment', { account: STUDIO, media: first, from: FAN, text: 'guide' })
+      expect(events()).toHaveLength(1)
+      expect(targets()).toEqual([{ target: 'post', media: first, status: 'active' }])
+    })
+
+    it('takes the comment again when Instagram did not say which post is next', async () => {
+      await create({})
+      const media = await publish()
+      await control('/__fake/instagram/fail-media', {})
+      const missed = (await control('/__fake/instagram/comment', { account: STUDIO, media, from: FAN, text: 'guide' })) as { commentId: string; status: number }
+      expect([missed.status, events()]).toEqual([500, []])
+      expect(await control('/__fake/instagram/redeliver', { comment: missed.commentId })).toEqual({ status: 200 })
+      expect(events()).toHaveLength(1)
+    })
+
+    it('keeps its keywords apart from other waiting rules only, frees them once its post is out, and needs View posts', async () => {
+      expect((await create({})).ok).toBe(true)
+      expect((await create({ target: 'all_posts' })).ok).toBe(true)
+      expect(await create({})).toEqual({ ok: false, error: 'keyword_taken', keyword: 'guide' })
+      expect((await create({ trigger: 'any_comment' })).ok).toBe(true)
+      expect(await create({ trigger: 'any_comment' })).toEqual({ ok: false, error: 'next_post_taken' })
+      const media = await publish()
+      expect((await create({})).ok).toBe(true)
+      expect(targets().map((r) => (r as { media: string | null }).media)).toEqual([media, null, media, null])
+      harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'instagram_basic instagram_manage_comments instagram_manage_messages'`)
+      expect(await create({ keywords: ['menu'] })).toEqual({ ok: false, error: 'view_off' })
+    })
+
+    it('pauses a waiting Any comment rule when its post already has one', async () => {
+      await create({ trigger: 'any_comment' })
+      const media = await publish()
+      harness.current.sqlite.exec(`
+        INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, public_replies, status, created_by_user_id)
+          VALUES ('own', 'b1', 'c1', 'post', '${media}', 'any_comment', '["Mine"]', 'active', 'u1');
+      `)
+      await control('/__fake/instagram/comment', { account: STUDIO, media, from: FAN, text: 'wow' })
+      expect(rows(`SELECT rule_id AS rule FROM reply_event`)).toEqual([{ rule: 'own' }])
+      expect(rows(`SELECT target, status FROM reply_rule WHERE target = 'next_post'`)).toEqual([{ target: 'next_post', status: 'paused' }])
+    })
   })
 
   it("queues Unified Login's comment_id shape once and answers it once", async () => {

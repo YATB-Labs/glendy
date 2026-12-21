@@ -1,6 +1,6 @@
 // Reply rules (docs/design/auto-replies.md, "Rules"): create, edit, pause, resume and delete a brand's rules, read one
 // for the editor, and list the posts a rule can target. functions.ts is the adapter.
-import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   platformId,
@@ -12,10 +12,11 @@ import {
 } from '#/lib/replies'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { post, publishJob, replyRule, socialConnection } from '#/server/db/schema'
+import { post, publishJob, replyAnswered, replyEvent, replyRule, socialConnection } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { grantedScopes, hasFeature, viewGranted } from '#/server/social/features'
 import { commentAutoReplyEnabledForUser } from './flag'
+import { isUnique, resolveNextPosts } from './next-post'
 import { canRemoveReplyWatermark } from './watermark'
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError; keyword?: string }
@@ -86,12 +87,15 @@ async function ownRule(actor: Actor, ruleId: string) {
   return row && (await requireBrand(actor.userId, row.rule.brandId)) ? { ...row, scopes: await pickedScopes(row.rule.connectionId, row.scopes) } : undefined
 }
 
-/** The connection's rules for one post, or for all posts (no media id). */
-const rulesFor = (connectionId: string, mediaId: string | null) =>
+/** The posts a rule answers on. Two rules overlap only with the same scope. */
+type Scope = Pick<typeof replyRule.$inferSelect, 'connectionId' | 'target' | 'mediaId'>
+
+/** The rules for the same posts. */
+const rulesFor = ({ connectionId, target, mediaId }: Scope) =>
   db
     .select({ id: replyRule.id, keywords: replyRule.keywords })
     .from(replyRule)
-    .where(and(eq(replyRule.connectionId, connectionId), mediaId ? eq(replyRule.mediaId, mediaId) : isNull(replyRule.mediaId)))
+    .where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, target), mediaId ? eq(replyRule.mediaId, mediaId) : isNull(replyRule.mediaId)))
 
 /** A keyword another rule for the same posts already has, paused ones included so resuming never makes an overlap. A
  *  post's rules override the all-posts ones on purpose, so the two are never compared. */
@@ -101,21 +105,20 @@ function takenKeyword(others: { keywords: string[] }[], rule: ReplyRuleContent) 
 }
 
 /** takenKeyword as a condition on the write itself, so two concurrent saves can't both take a keyword. */
-const keywordClash = (connectionId: string, mediaId: string | null, ruleId: string, rule: ReplyRuleContent) => sql`EXISTS (
+const keywordClash = ({ connectionId, target, mediaId }: Scope, ruleId: string, rule: ReplyRuleContent) => sql`EXISTS (
   SELECT 1 FROM reply_rule other, json_each(other.keywords) k
-  WHERE other.connection_id = ${connectionId} AND other.media_id IS ${mediaId} AND other.id <> ${ruleId}
+  WHERE other.connection_id = ${connectionId} AND other.target = ${target} AND other.media_id IS ${mediaId} AND other.id <> ${ruleId}
     AND k.value IN (SELECT value FROM json_each(${JSON.stringify(savedKeywords(rule.trigger, rule.keywords))})))`
 
 /** Two Any comment rules for the same posts: the unique indexes refuse the second. */
-const anyCommentTaken = (mediaId: string | null) => fail(mediaId ? 'post_taken' : 'all_posts_taken')
-
-const isUnique = (error: unknown) => /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
+const anyCommentTaken = ({ target }: Scope) => fail(`${target}_taken`)
 
 const content = (input: ReplyRuleContent) => {
   const askFirst = input.dmMode === 'button'
   return {
     trigger: input.trigger,
     keywords: savedKeywords(input.trigger, input.keywords),
+    excludeKeywords: savedKeywords('keywords', input.excludeKeywords),
     publicReplies: input.publicReplies,
     dmText: input.dmText,
     linkUrl: input.dmText ? input.linkUrl : null,
@@ -133,6 +136,7 @@ const watermarkAllowed = async (brandId: string, rule: ReplyRuleContent) => rule
 
 const target = z.discriminatedUnion('target', [
   z.object({ target: z.literal('all_posts') }),
+  z.object({ target: z.literal('next_post') }),
   z.object({ target: z.literal('post'), mediaId: platformId }),
 ])
 
@@ -144,9 +148,9 @@ export const createReplyRuleInput = z.object({
 
 /**
  * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise), and only a brand with a paid
- * plan can turn the watermark off (`plan_required`). All posts, and each single post, take any number of rules, with no
- * keyword in two of them (`keyword_taken`) and one for any comment (`all_posts_taken`, `post_taken`), so a double submit
- * makes one rule.
+ * plan can turn the watermark off (`plan_required`). All posts, each single post, and the next post take any number of
+ * rules, with no keyword in two of them (`keyword_taken`) and one for any comment (`all_posts_taken`, `post_taken`,
+ * `next_post_taken`), so a double submit makes one rule. The next post needs "View posts" (`view_off`).
  */
 export async function createReplyRule(actor: Actor, input: z.input<typeof createReplyRuleInput>): Promise<Result<{ id: string }>> {
   const { brandId, connectionId, rule } = createReplyRuleInput.parse(input)
@@ -183,6 +187,12 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
         : undefined
     if (!published && !imported) return fail('not_found')
   }
+  if (rule.target === 'next_post') {
+    if (!hasFeature('instagram', 'view', connection.scopes.split(' '))) return fail('view_off')
+    // A rule whose post is already out no longer waits, so it never blocks this one. If Instagram doesn't answer, save anyway.
+    await resolveNextPosts(connectionId).catch(() => undefined)
+  }
+  const scope = { connectionId, target: rule.target, mediaId }
   const id = crypto.randomUUID()
   try {
     // One transaction: a rule whose keyword is taken, by a concurrent create too, never lands.
@@ -199,11 +209,11 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
         // Milliseconds: the column default stops at seconds, and the older rule answers when keywords tie.
         createdAt: new Date(),
       }),
-      db.delete(replyRule).where(and(eq(replyRule.id, id), keywordClash(connectionId, mediaId, id, rule))).returning({ id: replyRule.id }),
+      db.delete(replyRule).where(and(eq(replyRule.id, id), keywordClash(scope, id, rule))).returning({ id: replyRule.id }),
     ])
-    if (undone.length) return { ...fail('keyword_taken'), keyword: takenKeyword(await rulesFor(connectionId, mediaId), rule) }
+    if (undone.length) return { ...fail('keyword_taken'), keyword: takenKeyword(await rulesFor(scope), rule) }
   } catch (error) {
-    if (isUnique(error)) return anyCommentTaken(mediaId)
+    if (isUnique(error)) return anyCommentTaken(scope)
     throw error
   }
   return { ok: true, id }
@@ -217,19 +227,18 @@ export async function updateReplyRule(actor: Actor, input: z.input<typeof update
   const own = await ownRule(actor, ruleId)
   if (!own) return fail('not_found')
   if (!(await watermarkAllowed(own.rule.brandId, rule))) return fail('plan_required')
-  const { connectionId, mediaId } = own.rule
   try {
     const [saved] = await db
       .update(replyRule)
       .set(content(rule))
-      .where(and(eq(replyRule.id, ruleId), sql`NOT ${keywordClash(connectionId, mediaId, ruleId, rule)}`))
+      .where(and(eq(replyRule.id, ruleId), sql`NOT ${keywordClash(own.rule, ruleId, rule)}`))
       .returning({ id: replyRule.id })
     if (!saved) {
-      const keyword = takenKeyword((await rulesFor(connectionId, mediaId)).filter((r) => r.id !== ruleId), rule)
+      const keyword = takenKeyword((await rulesFor(own.rule)).filter((r) => r.id !== ruleId), rule)
       return keyword ? { ...fail('keyword_taken'), keyword } : fail('not_found')
     }
   } catch (error) {
-    if (isUnique(error)) return anyCommentTaken(mediaId)
+    if (isUnique(error)) return anyCommentTaken(own.rule)
     throw error
   }
   return { ok: true }
@@ -250,11 +259,30 @@ export async function setReplyRuleStatus(actor: Actor, input: z.input<typeof set
 
 export const replyRuleIdInput = z.object({ ruleId: z.string().min(1) })
 
-/** Deletes a rule. Its activity goes with it. */
+/** Deletes a rule. Its activity goes with it, but for the ids of the comments it answered (reply_answered), so none of
+ *  them is ever answered twice. */
 export async function deleteReplyRule(actor: Actor, input: z.input<typeof replyRuleIdInput>): Promise<Result<object>> {
   const { ruleId } = replyRuleIdInput.parse(input)
   if (!(await ownRule(actor, ruleId))) return fail('not_found')
-  await db.delete(replyRule).where(eq(replyRule.id, ruleId))
+  const reached = ['calling', 'sent', 'uncertain'] as const
+  await db.batch([
+    db
+      .insert(replyAnswered)
+      .select(
+        db
+          .select({
+            connectionId: replyEvent.connectionId,
+            commentId: replyEvent.commentId,
+            mediaId: replyEvent.mediaId,
+            commenterId: replyEvent.commenterId,
+            receivedAt: replyEvent.receivedAt,
+          })
+          .from(replyEvent)
+          .where(and(eq(replyEvent.ruleId, ruleId), or(inArray(replyEvent.replyState, reached), inArray(replyEvent.dmState, reached)))),
+      )
+      .onConflictDoNothing(),
+    db.delete(replyRule).where(eq(replyRule.id, ruleId)),
+  ])
   return { ok: true }
 }
 
@@ -262,11 +290,11 @@ export async function deleteReplyRule(actor: Actor, input: z.input<typeof replyR
 export async function getReplyRule(actor: Actor, input: z.input<typeof replyRuleIdInput>) {
   const row = await ownRule(actor, replyRuleIdInput.parse(input).ruleId)
   if (!row) return fail('not_found')
-  const { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, status } = row.rule
+  const { id, brandId, connectionId, target: t, mediaId, trigger, keywords, excludeKeywords, publicReplies, dmText, linkUrl, status } = row.rule
   const { dmMode, dmButtonLabel, linkDmText, linkButtonLabel, watermark } = row.rule
   return {
     ok: true as const,
-    rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, dmMode, dmButtonLabel, linkDmText, linkButtonLabel, watermark, status },
+    rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, excludeKeywords, publicReplies, dmText, linkUrl, dmMode, dmButtonLabel, linkDmText, linkButtonLabel, watermark, status },
   }
 }
 
@@ -325,6 +353,7 @@ export async function brandRules(brandId: string) {
       mediaId: replyRule.mediaId,
       trigger: replyRule.trigger,
       keywords: replyRule.keywords,
+      excludeKeywords: replyRule.excludeKeywords,
       publicReplies: replyRule.publicReplies,
       dmText: replyRule.dmText,
       dmMode: replyRule.dmMode,

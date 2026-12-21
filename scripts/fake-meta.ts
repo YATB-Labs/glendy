@@ -216,6 +216,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   // Comment auto-replies: each account's subscribed fields, and a switch that fails the next subscribe.
   const subscriptions = new Map<string, string>()
   let failNextSubscribe = false
+  let failNextMedia = false
+  const newMedia: { accountId: string; item: ReturnType<typeof fakeInstagramMedia>[number] }[] = []
   // Posting: a switch that makes the next carousel container fail, as Instagram does for a post it refuses, and one that
   // refuses the next Page video thumbnail, as Graph does without pages_manage_engagement.
   let failNextCarousel = false
@@ -377,6 +379,21 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const posted = await postComment(c)
       if (q.get('back')) return { status: 303, location: q.get('back')! }
       return json(200, posted)
+    }
+    // A post published in the Instagram app just now, at the top of the account's media.
+    if (req.method === 'POST' && path === '/__fake/instagram/publish') {
+      const id = newId()
+      const item = { ...fakeInstagramMedia('studio', port)[1], id, caption: q.get('caption') ?? '', permalink: `https://www.instagram.com/p/fake${id}/`, timestamp: graphTime(Math.ceil(Date.now() / 1000) * 1000) }
+      newMedia.unshift({ accountId: q.get('account') ?? '', item })
+      return json(200, { mediaId: id })
+    }
+    if (req.method === 'DELETE' && path === '/__fake/instagram/publish') {
+      newMedia.length = 0
+      return json(200, {})
+    }
+    if (req.method === 'POST' && path === '/__fake/instagram/fail-media') {
+      failNextMedia = true
+      return json(200, {})
     }
     if (req.method === 'POST' && path === '/__fake/instagram/redeliver') {
       const body = deliveries.get(q.get('comment') ?? '')
@@ -552,9 +569,13 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
 
     const media = /^\/(\d+)\/media$/.exec(path)
     if (req.method === 'GET' && media) {
+      if (failNextMedia) {
+        failNextMedia = false
+        return json(500, { error: { message: 'An unexpected error has occurred', type: 'OAuthException', code: 2, fbtrace_id: 'fake' } })
+      }
       const found = sharedInstagram(media[1])
       if (!found) return graphError()
-      const items = fakeInstagramMedia(found[0] as keyof typeof FAKE_INSTAGRAM_ACCOUNTS, port)
+      const items = [...newMedia.filter((p) => p.accountId === media[1]).map((p) => p.item), ...fakeInstagramMedia(found[0] as keyof typeof FAKE_INSTAGRAM_ACCOUNTS, port)]
       return json(200, paged(items, q.get('after'), limit))
     }
     const insights = /^\/(\d+)\/insights$/.exec(path)

@@ -74,17 +74,21 @@ account shared in it, and the same account can be connected in two brands (`revo
 ## Rules
 
 A rule belongs to a brand and one of its Instagram connections (`reply_rule`). It answers comments on **all posts** or
-on **one post** (by its Instagram media id), when a comment **has a keyword** or for **any comment**, with one of its
-public replies (picked per comment, so they don't all look the same).
+on **one post** (by its Instagram media id), or waits for the **next post** (below), when a comment **has a keyword** or
+for **any comment**, unless it holds one of the rule's **excluded words**, with one of its public replies (picked per
+comment, so they don't all look the same).
 
-- All posts, and each single post, take any number of rules, with any number of keywords and public replies. Unique
-  indexes allow one Any comment rule for all posts and one per post (`all_posts_taken`, `post_taken`). No keyword may
+- All posts, each single post, and the next post take any number of rules, with any number of keywords and public replies. Unique
+  indexes allow one Any comment rule for each of them (`all_posts_taken`, `post_taken`, `next_post_taken`). No keyword may
   be in two rules for the same posts, paused ones included (`keyword_taken`, which names it). So a double submit makes
   one rule.
 - One rule answers a comment (`selectReplyRule`), of the active ones that match it: a rule for its post before one for
   all posts, then the longest matching keyword (the oldest rule on a tie), then Any comment. The editor says so.
 - Keywords are saved normalized (`savedKeywords`): NFKC, lower case, accents off. They match as whole words or
   phrases with Unicode boundaries; an emoji keyword matches wherever its sequence appears (`matchComment`).
+- Excluded words (`exclude_keywords`) match like keywords, for either trigger (`matchRule`). A comment holding one is no
+  match for that rule, so the next matching rule may answer it. A keyword that the rule's own excluded words rule out
+  is refused.
 - `status` (`active`, `paused`) is the person's switch only. Whether a rule can run (the flag, the connection being
   active, both reply permissions) is derived at each read and send, so a reconnect resumes it. Resuming needs a
   connection that can answer comments (`replies_off` otherwise).
@@ -92,16 +96,40 @@ public replies (picked per comment, so they don't all look the same).
   like every read of an account's posts. Without it only "All posts" can be picked.
 - A post the brand published to the account through `/publish` can always get a rule, from "Reply to comments" on it,
   even before it is imported and without "View posts": its media id comes from our own publish job.
-- Deleting a rule deletes its activity (it cascades). The confirm says so.
+- Deleting a rule deletes its activity (it cascades). The confirm says so. The ids of the comments it answered stay in
+  `reply_answered`, so a comment Instagram delivers again is never answered by another rule, and Any comment stays quiet
+  for that person on that post.
 
 Operations in `src/server/replies/rules.ts`: `createReplyRule`, `updateReplyRule` (content only: the account and post
 stay), `setReplyRuleStatus`, `deleteReplyRule`, `getReplyRule`, `listReplyPosts`. Errors are `ReplyRuleError` codes
 from `src/lib/replies.ts`; the editor maps them to copy.
 
+### Next post
+
+A `next_post` rule becomes a `post` rule for the first post published after the rule was made
+(`src/server/replies/next-post.ts`). Glendy finds that post when a comment arrives while the rule is on and waiting, by
+reading the account's newest posts from Instagram, so it needs "View posts" (`view_off` otherwise). A comment on an
+imported post older than the rule skips that read. When Instagram doesn't answer, the webhook answers 500 and Meta
+delivers the comment again. Saving another next-post rule looks for the post first too, so one whose post is out never
+blocks it. If the post got its own Any comment rule meanwhile, a waiting Any comment rule is paused.
+
+### Compared with ManyChat
+
+Checked 2026-12-21 against ManyChat's help center and community answers, not in a ManyChat account.
+
+| | ManyChat | Glendy |
+| --- | --- | --- |
+| Several keyword rules on one post | Yes | Yes |
+| Posts | One, all, next | The same |
+| Words | Include, exclude, any comment | The same |
+| One post against all posts | One post wins (documented for Facebook; a moderator says the oldest wins for the same Instagram keyword) | One post wins |
+| One comment with two keywords | One answer | One answer, the longest keyword's |
+| Same person, another keyword, same post | Not answered | Answered (Thomas, 2026-12-21) |
+
 ### The editor
 
-`/replies/new` and `/replies/$ruleId`: the account, the posts (All posts or One post with the post grid), the trigger
-with its keywords, a "Try a comment" field that runs the same `matchComment` the server uses, and the replies. A preview
+`/replies/new` and `/replies/$ruleId`: the account, the posts (All posts, One post with the post grid, or Next post), the trigger
+with its keywords and excluded words, a "Try a comment" field that runs the same `matchRule` the server uses, and the replies. A preview
 on the right shows a comment and the reply under it, and "No reply" when the test comment doesn't match.
 
 ## Webhook
@@ -259,7 +287,8 @@ waiting: Instagram refused, so nothing went out.
 - Disconnecting an account deletes its activity and pauses its rules (`forgetConnectionReplies`, also on a retried
   disconnect). A paused rule frees the account for another brand. A comment queued during the disconnect is deleted by
   the next sweep.
-- Deleting a rule deletes its activity.
+- Deleting a rule deletes its activity. `reply_answered` keeps only the ids of the comments it answered (comment, post,
+  commenter), until 30 days after the comment or the account's disconnect.
 - `reply_rate` windows go two hours after they start.
 
 ## Activity

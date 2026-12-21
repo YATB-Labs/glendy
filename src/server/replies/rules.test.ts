@@ -238,6 +238,8 @@ describe('changing a rule', () => {
     expect(await updateReplyRule(eve, { ruleId, rule: { ...content, trigger: 'any_comment' } })).toEqual({ ok: false, error: 'not_found' })
     expect(await updateReplyRule(dana, { ruleId, rule: { trigger: 'any_comment', keywords: ['x'], publicReplies: ['A', 'B'] } })).toEqual({ ok: true })
     expect(await getReplyRule(dana, { ruleId })).toMatchObject({ ok: true, rule: { trigger: 'any_comment', keywords: [], publicReplies: ['A', 'B'] } })
+    expect(await updateReplyRule(dana, { ruleId, rule: { ...content, excludeKeywords: ['Refund', 'refund'] } })).toEqual({ ok: true })
+    expect(await getReplyRule(dana, { ruleId })).toMatchObject({ ok: true, rule: { excludeKeywords: ['refund'] } })
     expect(await setReplyRuleStatus(dana, { ruleId, status: 'paused' })).toEqual({ ok: true })
     expect(await setReplyRuleStatus(dana, { ruleId, status: 'paused' })).toEqual({ ok: true })
     harness.current.sqlite.exec(`UPDATE social_connection SET status = 'needs_reauth' WHERE id = 'c1'`)

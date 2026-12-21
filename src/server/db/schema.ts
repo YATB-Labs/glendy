@@ -1339,6 +1339,8 @@ export const replyRule = sqliteTable(
       .references(() => replyTrigger.code),
     // Normalized at save (savedKeywords). Empty for any_comment.
     keywords: text('keywords', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    // A comment holding one of these gets nothing from this rule. Normalized like keywords.
+    excludeKeywords: text('exclude_keywords', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     // Each comment gets one of them, picked from its id.
     publicReplies: text('public_replies', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     // The private message, at most 900 characters with its link. Null: no message.
@@ -1367,10 +1369,11 @@ export const replyRule = sqliteTable(
   },
   (t) => [
     check('reply_rule_target_media', sql`(${t.target} = 'post') = (${t.mediaId} IS NOT NULL)`),
-    // Per connection: one Any comment rule for all posts and one per post (a second could never fire). Keyword rules are
+    // Per connection: one Any comment rule for all posts, one per post and one waiting for the next post (a second could never fire). Keyword rules are
     // many; rules.ts keeps their keywords apart.
     uniqueIndex('reply_rule_any_comment_unique').on(t.connectionId).where(sql`${t.target} = 'all_posts' AND ${t.trigger} = 'any_comment'`),
     uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post' AND ${t.trigger} = 'any_comment'`),
+    uniqueIndex('reply_rule_next_post_unique').on(t.connectionId).where(sql`${t.target} = 'next_post' AND ${t.trigger} = 'any_comment'`),
     index('reply_rule_brand_idx').on(t.brandId, t.createdAt),
   ],
 )
@@ -1432,6 +1435,26 @@ export const replyEvent = sqliteTable(
     index('reply_event_dm_state_idx').on(t.dmState, t.updatedAt),
     index('reply_event_link_state_idx').on(t.linkState, t.updatedAt),
     index('reply_event_received_idx').on(t.receivedAt),
+  ],
+)
+
+// Comments a since-deleted rule answered, ids only, so a comment Instagram delivers again is never answered twice and Any
+// comment stays quiet for a person already answered on the post. Pruned like reply_event.
+export const replyAnswered = sqliteTable(
+  'reply_answered',
+  {
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => socialConnection.id, { onDelete: 'cascade' }),
+    commentId: text('comment_id').notNull(),
+    mediaId: text('media_id').notNull(),
+    commenterId: text('commenter_id').notNull(),
+    receivedAt: ms('received_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connectionId, t.commentId] }),
+    index('reply_answered_person_idx').on(t.connectionId, t.mediaId, t.commenterId),
+    index('reply_answered_received_idx').on(t.receivedAt),
   ],
 )
 

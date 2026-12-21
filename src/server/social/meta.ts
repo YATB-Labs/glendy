@@ -358,6 +358,13 @@ export async function metaInstagramPosts(accessToken: string, igId: string, curs
   return { posts, next: nextCursor(list) } satisfies PostPage
 }
 
+/** An Instagram account's newest posts, newest first: only their ids and when each went out. */
+export async function metaRecentMedia(accessToken: string, igId: string) {
+  const media = page(z.object({ id: z.string().min(1), timestamp: z.string() }))
+  const { data } = await graph(`/${igId}/media`, { fields: 'id,timestamp', limit: PAGE_SIZE, access_token: accessToken }, media)
+  return data.map((m) => ({ mediaId: m.id, postedAt: graphTime(m.timestamp) }))
+}
+
 const pageToken = z.object({ access_token: z.string().min(1) })
 
 /** A Page's own access token. Page endpoints need it; the system user token hands it out. */

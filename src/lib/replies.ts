@@ -4,7 +4,8 @@
 import { z } from 'zod'
 import { siteConfig } from './site'
 
-export const REPLY_TARGETS = ['all_posts', 'post'] as const
+/** `next_post` waits for the first post published after the rule was made, then becomes a `post` rule for it. */
+export const REPLY_TARGETS = ['all_posts', 'post', 'next_post'] as const
 export const REPLY_TRIGGERS = ['keywords', 'any_comment'] as const
 export const REPLY_RULE_STATUSES = ['active', 'paused'] as const
 /** How the private message goes out: `text` with the link, or `button` (Ask first): a message with a button, then the
@@ -64,10 +65,13 @@ export const MAX_BUTTON_LABEL_LENGTH = 20
 export type ReplyRuleError =
   | 'not_found'
   | 'replies_off'
-  // The account already has an Any comment rule for all posts, or for this post.
+  // The account already has an Any comment rule for all posts, for this post, or waiting for the next post.
   | 'all_posts_taken'
   | 'post_taken'
-  // Another rule for all posts, or for this post, has one of these keywords; the result names it.
+  | 'next_post_taken'
+  // A rule for the next post reads the account's posts, which needs "View posts".
+  | 'view_off'
+  // Another rule for the same posts has one of these keywords; the result names it.
   | 'keyword_taken'
   | 'account_taken'
   // Turning the watermark off needs a paid plan for the brand.
@@ -108,19 +112,30 @@ export function matchComment(comment: string, trigger: ReplyTrigger, keywords: r
   return { matched: false }
 }
 
+/** Whether a rule answers a comment: its trigger matches, and the comment holds none of its excluded words. */
+export function matchRule(
+  comment: string,
+  rule: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] },
+): { matched: boolean; keyword?: string; excluded?: string } {
+  const excluded = matchComment(comment, 'keywords', rule.excludeKeywords).keyword
+  return excluded ? { matched: false, excluded } : matchComment(comment, rule.trigger, rule.keywords)
+}
+
 /**
  * The one rule that answers a comment, of those that match it: a rule for its post before one for all posts, then the
  * longest matching keyword (so "guide" never hides "free guide"), then Any comment. Pass the account's active rules
  * oldest first: that order breaks ties.
  */
-export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[] }>(
+export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }>(
   mediaId: string,
   comment: string,
   rules: readonly T[],
 ): T | undefined {
   // The longest matching keyword's length, 0 for Any comment, -1 for no match.
-  const matched = ({ trigger, keywords }: T) =>
-    trigger === 'any_comment' ? 0 : Math.max(-1, ...keywords.filter((k) => matchComment(comment, trigger, [k]).matched).map((k) => k.length))
+  const matched = (rule: T) => {
+    if (!matchRule(comment, rule).matched) return -1
+    return rule.trigger === 'any_comment' ? 0 : Math.max(...rule.keywords.filter((k) => matchComment(comment, 'keywords', [k]).matched).map((k) => k.length))
+  }
   return rules
     .filter((rule) => rule.target === 'all_posts' || rule.mediaId === mediaId)
     .map((rule) => ({ rule, post: Number(rule.target === 'post'), length: matched(rule) }))
@@ -194,6 +209,7 @@ export const buttonMessageText = (text: string, watermark: boolean) =>
 export function replyContentProblems(value: {
   trigger: ReplyTrigger
   keywords: readonly string[]
+  excludeKeywords: readonly string[]
   publicReplies: readonly string[]
   dmText: string | null
   linkUrl: string | null
@@ -202,7 +218,7 @@ export function replyContentProblems(value: {
   linkDmText?: string | null
   linkButtonLabel?: string | null
   watermark: boolean
-}): { path: 'keywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
+}): { path: 'keywords' | 'excludeKeywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
   const problems: ReturnType<typeof replyContentProblems> = []
   const limit = replyLimits(value.watermark).publicReply
   const publicReplies = value.publicReplies.some((r) => r.length > limit) ? [{ path: 'publicReplies' as const, message: `Keep each reply to ${limit} characters.` }] : []
@@ -222,10 +238,12 @@ const tooLong = (sent: string, what: string, watermark: boolean) =>
     ? `Keep ${what} to ${replyLimits(watermark).message} characters.`
     : 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.'
 
-function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[] }) {
-  return value.trigger === 'keywords' && savedKeywords('keywords', value.keywords).length === 0
-    ? [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
-    : []
+function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }) {
+  const keywords = savedKeywords(value.trigger, value.keywords)
+  if (value.trigger === 'keywords' && keywords.length === 0) return [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
+  // Such a keyword could never match.
+  const never = keywords.find((k) => matchComment(k, 'keywords', value.excludeKeywords).matched)
+  return never ? [{ path: 'excludeKeywords' as const, message: `Your excluded words rule out the keyword “${never}”. Change one of them.` }] : []
 }
 
 /** Ask first needs the whole conversation: the first message and its button, then the link message, its link and button.
@@ -260,6 +278,8 @@ export const replyRuleContent = z
   .object({
     trigger: z.enum(REPLY_TRIGGERS),
     keywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)),
+    /** A comment holding one of these gets nothing from this rule. */
+    excludeKeywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)).default([]),
     publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)),
     dmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkUrl: z.string().trim().min(1).max(MAX_LINK_LENGTH).nullable().default(null),
