@@ -62,6 +62,9 @@ META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token
 # wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and MCP calls then count against 100 free a week.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
+# Price ID of the $20 USD monthly recurring per-unit call plan price: the sandbox price in dev, the live price in prod. Optional
+# secret; without it the plan can't be bought. Not a secret value, but it is set like one.
+STRIPE_CALL_PLAN_PRICE_ID=
 # The internal Slack bot's token (xoxb-...) and the channel id for the weekly external agent call alerts. Optional:
 # either one empty sends nothing. Leave both empty locally; verify:billing sets them and points SLACK_API_BASE_URL at a
 # local mock, so it never reaches Slack.

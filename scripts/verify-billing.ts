@@ -4,16 +4,17 @@
 //    unmetered; a brand call that fails inside the tool does not count; 100 brand calls are admitted, the 101st is refused
 //    with weekly_free_limit_reached (100 / 100, the Monday 00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
 //    show the block. Moving the count into last week's row (a new UTC week) admits calls again from 0.
-// 2. Monthly plan ($20/month per 1M MCP calls): pick units with the stepper, subscribe Brand 1 at quantity 1 with card
-//    4242. With the free allowance spent, subscribed calls are admitted from the plan and never touch the free count.
-//    /mcp says the plan brands keep working while Brand 2 has no plan, and shows no free-limit banner once every brand
-//    has one.
+// 2. Monthly plan ($20/month per 1M MCP calls, the sandbox price STRIPE_CALL_PLAN_PRICE_ID from .dev.vars): subscribe Brand 1
+//    through Stripe Checkout, which offers the quantity, at quantity 1 with card 4242. Every later change is made in the real
+//    Stripe Customer Portal. With the free allowance spent, subscribed calls are admitted from the plan and never touch the
+//    free count. /mcp says the plan brands keep working while Brand 2 has no plan, and shows no free-limit banner once every
+//    brand has one.
 //    100k and >1M weekly Slack alerts land once each on a local mock of Slack's chat.postMessage; a Slack ok:false leaves
 //    the MCP call unharmed. The call that reaches 1M is admitted; the next is refused with monthly_limit_reached, the
-//    owner is emailed once, and /billing shows the blocked banner. Raising the quantity to 2 charges Stripe's proration
-//    and unblocks at once; reaching 2M blocks and emails again; a decrease below usage is refused. A Stripe
-//    billing-cycle reset starts a fresh period count. Cancel at period end and resume, the Stripe portal opens, and
-//    canceling in Stripe puts Brand 1 back on the (spent) free allowance.
+//    owner is emailed once, and /billing shows the blocked banner. "Add calls" raises the quantity to 2 in the portal, which
+//    charges Stripe's proration and unblocks at once; reaching 2M blocks and emails again. A decrease in the portal is
+//    scheduled at period end, so the plan keeps 2 units. A Stripe billing-cycle reset starts a fresh period count. Cancel
+//    and renew in the portal, then canceling in Stripe puts Brand 1 back on the (spent) free allowance.
 // 3. No SLACK_ALERTS_CHANNEL_ID secret: calls are counted, nothing is posted.
 // 4. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP calls succeed unmetered past 100.
 // Usage: npm run verify:billing
@@ -37,6 +38,35 @@ const webhookSecret = parsedDevVars.STRIPE_WEBHOOK_SECRET ?? ''
 if (!/^(sk|rk)_test_/.test(stripeKey) || !webhookSecret) {
   throw new Error('Put the Glendy Stripe sandbox keys in .dev.vars (npm run env:pull): a test key and a webhook secret')
 }
+
+const priceId = parsedDevVars.STRIPE_CALL_PLAN_PRICE_ID?.trim() ?? ''
+if (!priceId) throw new Error('Put the sandbox call plan Price ID (STRIPE_CALL_PLAN_PRICE_ID) in .dev.vars: a $20 USD monthly price')
+// The configured price must be the call plan's: active, test mode, USD, 2000 cents, billed every month.
+const priceRes = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}?expand[]=product`, {
+  headers: { authorization: `Bearer ${stripeKey}` },
+})
+const price = (await priceRes.json()) as {
+  active?: boolean
+  livemode?: boolean
+  currency?: string
+  unit_amount?: number
+  recurring?: { interval?: string; interval_count?: number } | null
+  product?: { name?: string }
+  error?: { message?: string }
+}
+if (
+  !priceRes.ok ||
+  !price.active ||
+  price.livemode !== false ||
+  price.currency !== 'usd' ||
+  price.unit_amount !== 2000 ||
+  price.recurring?.interval !== 'month' ||
+  price.recurring.interval_count !== 1 ||
+  !price.product?.name
+) {
+  throw new Error(`STRIPE_CALL_PLAN_PRICE_ID must be an active sandbox price of $20 USD per month, once a month: ${price.error?.message ?? JSON.stringify(price)}`)
+}
+const productName = price.product.name
 
 const rawAuthUrl = parsedDevVars.BETTER_AUTH_URL?.trim() || 'http://localhost:3145'
 const needsLocalOverride = !rawAuthUrl.startsWith('http://localhost:') && !rawAuthUrl.startsWith('http://127.0.0.1:')
@@ -195,6 +225,7 @@ async function startWebhookGate() {
     'checkout.session.async_payment_succeeded',
     'checkout.session.async_payment_failed',
     'checkout.session.expired',
+    'customer.subscription.created',
     'customer.subscription.updated',
     'customer.subscription.deleted',
     'invoice.paid',
@@ -238,15 +269,46 @@ async function payWithCard(page: Page) {
   const zip = form.locator('#payment-postalCodeInput')
   if (await zip.isVisible()) await zip.fill('60614')
   const link = form.locator('#payment-linkOptInInput')
-  if ((await link.count()) && (await link.isChecked())) await link.uncheck()
+  if ((await link.count()) && (await link.isChecked())) {
+    await link.uncheck()
+    // Link's phone field collapses after the uncheck; a click during that layout shift misses the button.
+    await form.locator('input[type=tel]').first().waitFor({ state: 'hidden' })
+  }
   await form.getByTestId('payment-form-submit-button').click()
   await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
 }
 
 async function cancelCheckout(page: Page) {
-  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
   await page.getByTestId('business-link').click()
   await page.waitForURL(`${BASE}/billing?*`, { timeout: 30_000 })
+}
+
+async function stripeGet<T>(path: string) {
+  const res = await fetch(`https://api.stripe.com${path}`, { headers: { authorization: `Bearer ${stripeKey}` } })
+  if (!res.ok) throw new Error(`Stripe GET ${path} answered ${res.status}`)
+  return (await res.json()) as T
+}
+
+// The Customer Portal's controls are links styled as buttons, so match either role.
+const portalButton = (page: Page, name: RegExp) => page.getByRole('button', { name }).or(page.getByRole('link', { name })).first()
+
+async function openPortalPlan(page: Page) {
+  await page.getByRole('button', { name: 'Manage subscription' }).click()
+  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
+  await page.locator('a[data-testid^="overview-active-plan-sub_"]').click()
+  await page.getByTestId('update-subscription-button').waitFor()
+}
+
+async function changeUnits(page: Page, step: 'increment' | 'decrement', confirm: RegExp) {
+  await page.getByText('Adjust plan').click()
+  await page.getByTestId(`quantity-input-${step}-button`).click()
+  await portalButton(page, confirm).click()
+}
+
+async function backFromPortal(page: Page) {
+  await page.getByTestId('return-url-link').click()
+  await page.waitForURL(`${BASE}/billing?*portal=returned*`, { timeout: 30_000 })
+  await hydrated(page, 'button')
 }
 
 const weekStartMs = () => mcpWeekWindow().startMs
@@ -291,7 +353,7 @@ async function journey(page: Page) {
   expectEqual('free card shows 0 / 100', await text(page, 'free-tier-usage'), '0 / 100 free MCP calls this week')
   expectEqual('free card names the Monday 00:00 UTC reset', /^Resets Mon, \w{3} \d{1,2} · 00:00 UTC$/.test(await text(page, 'free-tier-reset')), true)
   expectEqual('no pay-as-you-go copy on /billing', await page.getByText(/pay-as-you-go|backup calls|prepaid/i).count(), 0)
-  await page.getByRole('button', { name: 'Subscribe · $20/mo' }).waitFor()
+  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).waitFor()
 
   console.log('\n1b. Real MCP calls: list_brands and unowned targets are free, brand calls count')
   expectEqual('list_brands succeeds', (await mcpCall(token, 1, 'list_brands', {})).isError, false)
@@ -375,21 +437,17 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await page.goto(billingUrl1)
   await hydrated(page, 'button')
   await page.getByText('$20/mo per 1M MCP calls').waitFor()
-  await page.getByText('$20 × 1/mo · 1 million calls/mo').waitFor()
-  await page.getByRole('button', { name: 'More units' }).click()
-  await page.getByRole('button', { name: 'More units' }).click()
-  await page.getByText('$20 × 3/mo · 3 million calls/mo').waitFor()
-  await page.getByRole('button', { name: 'Subscribe · $60/mo' }).waitFor()
-  await page.getByLabel('Units of 1M calls').fill('25')
-  await page.getByText('$20 × 25/mo · 25 million calls/mo').waitFor()
-  await shot(page, 'plan-picker')
-  await page.getByLabel('Units of 1M calls').fill('1')
-  await page.getByRole('button', { name: 'Subscribe · $20/mo' }).click()
+  await shot(page, 'plan-subscribe')
+  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).click()
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
+  await page.getByTestId('line-item-adjustable-qty').waitFor()
+  expectEqual('Stripe Checkout offers the quantity, starting at 1', await text(page, 'line-item-adjustable-qty'), 'Qty 1')
+  await shot(page, 'stripe-checkout')
   await cancelCheckout(page)
   await page.getByText('No charge. The monthly plan is still available below.').waitFor()
   expectEqual('a canceled Checkout subscribes nothing', subStatus(brand1Id), undefined)
   await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Subscribe · $20/mo' }).click()
+  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).click()
   await payWithCard(page)
   await page.getByText(/The monthly plan is on for|Turning on the monthly plan/).first().waitFor()
   await gate.release()
@@ -490,24 +548,20 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await page.reload()
   await hydrated(page, 'button')
   await page.getByTestId('call-plan-blocked').waitFor()
-  expectEqual(
-    'banner offers another unit',
-    await text(page, 'call-plan-blocked'),
-    `${user.name} Studio used all 1,000,000 monthly MCP calls. Add a unit (+$20/mo per 1M calls) to keep going.`,
-  )
   expectEqual('usage shows the full limit', await page.getByTestId('call-plan-usage').innerText(), '1,000,000 / 1,000,000 calls')
   await shot(page, 'plan-blocked')
 
-  console.log('\n2d. Adding a unit: Stripe charges the proration and MCP is unblocked at once')
+  console.log('\n2d. Adding a unit in the portal: Stripe charges the proration and MCP is unblocked at once')
   const subId = String(d1Rows(`select stripe_subscription_id as id from agent_call_subscription where brand_id = ${sql(brand1Id)}`)[0].id)
-  await page.getByRole('button', { name: 'More units' }).click()
-  await page.getByRole('button', { name: 'Update · $40/mo' }).click()
-  await page.getByText('1,000,000 / 2,000,000 calls').waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Add calls' }).click()
+  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
+  await changeUnits(page, 'increment', /^Confirm/)
+  await page.waitForURL(`${BASE}/billing?*portal=returned*`, { timeout: 60_000 })
+  await hydrated(page, 'button')
+  expectEqual('back from the portal, /billing already shows 2 units', await text(page, 'call-plan-usage'), '1,000,000 / 2,000,000 calls')
   await page.getByTestId('call-plan-blocked').waitFor({ state: 'detached' })
   expectEqual('quantity is 2 in D1', planRow(brand1Id).quantity, 2)
-  const invoices = (await (await fetch(`https://api.stripe.com/v1/invoices?subscription=${subId}&limit=1`, { headers: { authorization: `Bearer ${stripeKey}` } })).json()) as {
-    data: { status: string; amount_paid: number; billing_reason: string }[]
-  }
+  const invoices = await stripeGet<{ data: { status: string; amount_paid: number; billing_reason: string }[] }>(`/v1/invoices?subscription=${subId}&limit=1`)
   expectEqual('Stripe invoiced the proration and the saved card paid it', `${invoices.data[0].billing_reason}:${invoices.data[0].status}:${invoices.data[0].amount_paid > 0}`, 'subscription_update:paid:true')
   expectEqual('the very next MCP call is admitted', (await mcpCall(token, 107, 'list_styles', { brandId: brand1Id })).isError, false)
   expectEqual('it counts against the expanded plan past 1M', periodUsed(brand1Id), 1_000_001)
@@ -520,15 +574,20 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await until('2M alert claimed and sent', async () => limitAlerts(brand1Id) === '1000000:1,2000000:1' || null, 15_000)
   await until('the owner is emailed about the 2M block', async () => mailsSent() === 2 || null, 10_000)
 
+  console.log('\n2e. A decrease in the portal is scheduled at period end')
   await page.reload()
   await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Fewer units' }).click()
-  await page.getByRole('button', { name: 'Update · $20/mo' }).click()
-  await page.getByText("You've used 2,000,000 calls this month, so the minimum is 2 units.").waitFor()
-  expectEqual('a decrease below usage changes nothing', planRow(brand1Id).quantity, 2)
-  await shot(page, 'plan-below-usage')
+  await openPortalPlan(page)
+  await page.getByTestId('update-subscription-button').click()
+  await changeUnits(page, 'decrement', /^Confirm/)
+  await page.getByText(/^Updates to .+ on /).waitFor({ timeout: 30_000 })
+  await shot(page, 'portal-decrease-scheduled')
+  await backFromPortal(page)
+  const scheduled = await stripeGet<{ schedule: { phases: { items: { quantity: number }[] }[] } | null }>(`/v1/subscriptions/${subId}?expand[]=schedule`)
+  expectEqual('Stripe schedules 2 units now, then 1', scheduled.schedule?.phases.map((p) => p.items[0].quantity).join(','), '2,1')
+  expectEqual('D1 holds 2 units until the period ends', planRow(brand1Id).quantity, 2)
 
-  console.log('\n2e. Renewal: a new Stripe billing period starts a fresh count')
+  console.log('\n2f. Renewal: a new Stripe billing period starts a fresh count')
   const renew = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${stripeKey}`, 'content-type': 'application/x-www-form-urlencoded' },
@@ -545,21 +604,31 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await hydrated(page, 'button')
   expectEqual('/billing shows the new period', await page.getByTestId('call-plan-usage').innerText(), '1 / 2,000,000 calls')
 
-  console.log('\n2f. Cancel at period end, resume, and the Stripe portal')
-  await page.getByRole('button', { name: 'Cancel plan' }).click()
+  console.log('\n2g. Cancel and renew in the portal')
+  const cancelFlag = () => d1Rows(`select cancel_at_period_end as c from agent_call_subscription where brand_id = ${sql(brand1Id)}`)[0].c
+  await openPortalPlan(page)
+  await page.getByTestId('cancel-subscription-button').click()
+  await page.getByText(/Your plan stays active until/).waitFor()
+  await portalButton(page, /^Cancel plan/).click()
+  await page.getByText(/^Access ends on /).waitFor({ timeout: 30_000 })
+  await shot(page, 'portal-canceled')
+  await backFromPortal(page)
+  expectEqual('D1 marks the plan canceling at period end', cancelFlag(), 1)
   await page.getByTestId('call-plan-status').getByText(/^Cancels /).waitFor()
   await shot(page, 'plan-canceling')
   expectEqual('still subscribed while canceling: call succeeds', (await mcpCall(token, 80, 'list_styles', { brandId: brand1Id })).isError, false)
-  await page.getByRole('button', { name: 'Keep plan' }).click()
+  await openPortalPlan(page)
+  await page.getByText(productName).first().waitFor()
+  await page.getByTestId('reactivate-subscription-button').click()
+  await page.getByText(/You will be charged/).waitFor()
+  await portalButton(page, /^Reactivate plan/).click()
+  await page.locator('a[data-testid^="overview-active-plan-sub_"]').waitFor({ timeout: 30_000 })
+  await shot(page, 'portal-renewed')
+  await backFromPortal(page)
+  expectEqual('renewing clears the cancellation in D1', cancelFlag(), 0)
   await page.getByTestId('call-plan-status').getByText('Active').waitFor()
-  await page.getByRole('button', { name: 'Manage subscription' }).click()
-  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
-  await page.getByText(/MCP calls · 1M per month/).first().waitFor({ timeout: 30_000 })
-  await shot(page, 'stripe-portal')
-  await page.goto(billingUrl1)
-  await hydrated(page, 'button')
 
-  console.log('\n2g. Plan ends in Stripe: Brand 1 is back on the spent free allowance')
+  console.log('\n2h. Plan ends in Stripe: Brand 1 is back on the spent free allowance')
   const del = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, { method: 'DELETE', headers: { authorization: `Bearer ${stripeKey}` } })
   expectEqual('Stripe sandbox cancels the subscription', del.ok, true)
   await until('subscription.deleted webhook', async () => subStatus(brand1Id) === 'canceled' || null, 30_000)
@@ -567,7 +636,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('MCP call after the plan ends meets the spent free allowance', after.structuredContent.error, 'weekly_free_limit_reached')
   await page.reload()
   await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Subscribe · $20/mo' }).waitFor()
+  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).waitFor()
   expectEqual('/billing shows the free card again at 100 / 100', await text(page, 'free-tier-usage'), '100 / 100 free MCP calls this week')
   await shot(page, 'plan-ended')
 }

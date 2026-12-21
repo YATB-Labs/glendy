@@ -4,9 +4,11 @@ import { z } from 'zod'
 import {
   BYOM_ENTITLED_STATUSES,
   BYOM_SUBSCRIPTION_STATUSES,
+  BYOM_TERMINAL_STATUSES,
   CALL_PLAN_UNIT_CENTS,
   CALLS_PER_PLAN_UNIT,
   MAX_SAFE_PLAN_QUANTITY,
+  MAX_SELF_SERVE_UNITS,
   type ByomSubscriptionStatus,
 } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
@@ -18,10 +20,11 @@ import type { AgentCallsActor } from './agent-calls'
 import { agentCallsEnabled } from './flags'
 import {
   createBillingPortalSession,
+  callPlanPriceId,
   createCheckoutSession,
+  expectedLivemode,
   getSubscription,
   StripeError,
-  updateSubscription,
   type CheckoutSession,
   type StripeInvoice,
   type StripeSubscription,
@@ -47,8 +50,6 @@ export type CallPlanView = {
   used: number
   /** True when an entitled plan has used its whole limit, so MCP calls are refused. */
   blocked: boolean
-  /** The fewest units that still cover `used`: the floor for a decrease. */
-  minQuantity: number
   currentPeriodStart: Date | null
   currentPeriodEnd: Date | null
 }
@@ -59,7 +60,6 @@ export function isCallPlanEntitled(row: Pick<SubscriptionRow, 'status' | 'curren
 }
 
 const planLimit = (quantity: number) => quantity * CALLS_PER_PLAN_UNIT
-const minQuantityFor = (used: number) => Math.max(1, Math.ceil(used / CALLS_PER_PLAN_UNIT))
 
 const periodUsage = async (brandId: string, periodStart: Date | null): Promise<number> => {
   if (!periodStart) return 0
@@ -83,7 +83,6 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
     limit,
     used,
     blocked: entitled && used >= limit,
-    minQuantity: minQuantityFor(used),
     currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd: row.currentPeriodEnd,
   }
@@ -163,7 +162,7 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
   return new Set([...brandIds].filter((id) => pickPlanRow(rows.filter((row) => row.brandId === id), nowMs)))
 }
 
-const billingUrl = (brandId: string) => `${env.BETTER_AUTH_URL}/billing?brand=${encodeURIComponent(brandId)}`
+const billingUrl = (brandId: string, extra = '') => new URL(`/billing?brand=${encodeURIComponent(brandId)}${extra}`, env.BETTER_AUTH_URL).toString()
 
 export async function sendCallLimitAlert(input: { brandId: string; periodStartMs: number; limit: number }): Promise<void> {
   if (!agentCallsEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
@@ -213,43 +212,58 @@ export async function getCallPlan(
   return { ok: true, plan: row ? await toView(row) : null }
 }
 
-export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: quantitySchema })
+export async function refreshCallPlan(
+  actor: AgentCallsActor,
+  input: z.infer<typeof callPlanBrandInput>,
+): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'refresh_failed' }> {
+  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
+  const { brandId } = callPlanBrandInput.parse(input)
+  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  try {
+    const live = (await brandRows(brandId)).filter((r) => !(BYOM_TERMINAL_STATUSES as readonly string[]).includes(r.status))
+    await Promise.all(
+      live.map(async (row) => {
+        const syncedAtMs = Date.now()
+        await syncCallPlanSubscription(await getSubscription(row.stripeSubscriptionId), { syncedAtMs })
+      }),
+    )
+  } catch (error) {
+    console.error('Call plan refresh failed', { brandId, error: String(error) })
+    return { ok: false, error: 'refresh_failed' }
+  }
+  return getCallPlan(actor, { brandId })
+}
+
+export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: z.number().int().min(1).max(MAX_SELF_SERVE_UNITS).default(1) })
 
 export async function startCallPlanCheckout(
   actor: AgentCallsActor,
-  input: z.infer<typeof startCallPlanCheckoutInput>,
-): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'already_subscribed' | 'checkout_failed' }> {
+  input: z.input<typeof startCallPlanCheckoutInput>,
+): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'already_subscribed' | 'plan_unavailable' | 'checkout_failed' }> {
   if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, quantity } = startCallPlanCheckoutInput.parse(input)
   const owned = await requireBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   if (await currentRow(owned.id)) return { ok: false, error: 'already_subscribed' }
+  const priceId = callPlanPriceId()
+  if (!priceId) {
+    console.error('Call plan checkout: STRIPE_CALL_PLAN_PRICE_ID is not set or malformed', { brandId })
+    return { ok: false, error: 'plan_unavailable' }
+  }
 
   try {
-    const origin = env.BETTER_AUTH_URL
-    const brandQuery = encodeURIComponent(owned.id)
     const metadata = { kind: CALL_PLAN_KIND, brand_id: owned.id, user_id: actor.userId }
     const session = await createCheckoutSession(`agent-plan-${owned.id}-${crypto.randomUUID()}`, {
       mode: 'subscription',
       customer: await stripeCustomer(actor.userId),
       client_reference_id: owned.id,
       metadata,
-      subscription_data: { metadata },
-      line_items: [
-        {
-          quantity,
-          price_data: {
-            currency: 'usd',
-            unit_amount: CALL_PLAN_UNIT_CENTS,
-            recurring: { interval: 'month' },
-            product_data: { name: `${siteConfig.name} MCP calls · 1M per month (${owned.name})` },
-          },
-        },
-      ],
-      success_url: `${origin}/billing?brand=${brandQuery}&plan=success`,
-      cancel_url: `${origin}/billing?brand=${brandQuery}&plan=canceled`,
+      subscription_data: { metadata, description: `${siteConfig.name} MCP calls for ${owned.name}` },
+      line_items: [{ price: priceId, quantity, adjustable_quantity: { enabled: true, minimum: 1, maximum: MAX_SELF_SERVE_UNITS } }],
+      success_url: billingUrl(owned.id, '&plan=success'),
+      cancel_url: billingUrl(owned.id, '&plan=canceled'),
     })
-    if (session.livemode === true || !session.url) throw new Error('Invalid Checkout session response')
+    if (session.livemode !== expectedLivemode() || !session.url) throw new Error('Invalid Checkout session response')
     return { ok: true, checkoutUrl: session.url }
   } catch (error) {
     console.error('Call plan checkout failed', { brandId: owned.id, error: String(error) })
@@ -257,86 +271,33 @@ export async function startCallPlanCheckout(
   }
 }
 
-export const setCallPlanCancelInput = callPlanBrandInput.extend({ cancelAtPeriodEnd: z.boolean() })
+export const openCallPlanPortalInput = callPlanBrandInput.extend({ flow: z.enum(['update']).optional() })
 
-export async function setCallPlanCancelAtPeriodEnd(
-  actor: AgentCallsActor,
-  input: z.infer<typeof setCallPlanCancelInput>,
-): Promise<{ ok: true; plan: CallPlanView } | { ok: false; error: 'billing_off' | 'not_found' | 'update_failed' }> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
-  const { brandId, cancelAtPeriodEnd } = setCallPlanCancelInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
-  const target = (await brandRows(brandId)).find((r) => isCallPlanEntitled(r))
-  if (!target) return { ok: false, error: 'not_found' }
-  try {
-    const syncedAtMs = Date.now()
-    const updated = await updateSubscription(target.stripeSubscriptionId, { cancel_at_period_end: cancelAtPeriodEnd })
-    const saved = await syncCallPlanSubscription(updated, { syncedAtMs })
-    if (!saved) return { ok: false, error: 'update_failed' }
-    return { ok: true, plan: await toView(saved) }
-  } catch (error) {
-    console.error('Call plan cancel toggle failed', { brandId, cancelAtPeriodEnd, error: String(error) })
-    return { ok: false, error: 'update_failed' }
-  }
-}
-
-export const setCallPlanQuantityInput = callPlanBrandInput.extend({ quantity: quantitySchema })
-
-/**
- * Changes the plan to `quantity` units and saves Stripe's answer, so the next MCP call sees the new limit at once.
- * An increase charges the prorated difference now and is refused when the card fails (`payment_failed`), so capacity
- * is never given away unpaid. A decrease may not go below the units the period's usage already needs (`below_usage`),
- * so the limit never sits under the count; Stripe credits the unused difference on the next invoice.
- */
-export async function setCallPlanQuantity(
-  actor: AgentCallsActor,
-  input: z.infer<typeof setCallPlanQuantityInput>,
-): Promise<
-  | { ok: true; plan: CallPlanView }
-  | { ok: false; error: 'billing_off' | 'not_found' | 'update_failed' | 'payment_failed' }
-  | { ok: false; error: 'below_usage'; minQuantity: number }
-> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
-  const { brandId, quantity } = setCallPlanQuantityInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
-  const target = (await brandRows(brandId)).find((r) => isCallPlanEntitled(r))
-  if (!target) return { ok: false, error: 'not_found' }
-  try {
-    const syncedAtMs = Date.now()
-    // Stripe's own quantity decides increase or decrease: a Portal change may not have reached D1 yet.
-    const item = (await getSubscription(target.stripeSubscriptionId)).items?.data?.[0]
-    if (!item?.id || typeof item.quantity !== 'number') return { ok: false, error: 'update_failed' }
-    if (quantity === item.quantity) return { ok: true, plan: await toView(target) }
-    const increase = quantity > item.quantity
-    if (!increase) {
-      const minQuantity = minQuantityFor(await periodUsage(brandId, target.currentPeriodStart))
-      if (quantity < minQuantity) return { ok: false, error: 'below_usage', minQuantity }
-    }
-    const updated = await updateSubscription(target.stripeSubscriptionId, {
-      items: [{ id: item.id, quantity }],
-      proration_behavior: increase ? 'always_invoice' : 'create_prorations',
-      ...(increase && { payment_behavior: 'error_if_incomplete' }),
-    })
-    const saved = await syncCallPlanSubscription(updated, { syncedAtMs })
-    if (!saved) return { ok: false, error: 'update_failed' }
-    return { ok: true, plan: await toView(saved) }
-  } catch (error) {
-    console.error('Call plan quantity change failed', { brandId, quantity, error: String(error) })
-    return { ok: false, error: error instanceof StripeError && error.status === 402 ? 'payment_failed' : 'update_failed' }
-  }
-}
-
+/** A Stripe Customer Portal URL, the only place a subscription is changed. `update` lands on the units change. */
 export async function openCallPlanPortal(
   actor: AgentCallsActor,
-  input: z.infer<typeof callPlanBrandInput>,
+  input: z.infer<typeof openCallPlanPortalInput>,
 ): Promise<{ ok: true; portalUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'portal_failed' }> {
   if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
-  const { brandId } = callPlanBrandInput.parse(input)
+  const { brandId, flow } = openCallPlanPortalInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
   const row = (await currentRow(brandId)) ?? (await brandRows(brandId))[0]
   if (!row) return { ok: false, error: 'not_found' }
   try {
-    const { url } = await createBillingPortalSession(row.stripeCustomerId, billingUrl(brandId))
+    const returnUrl = billingUrl(brandId, '&portal=returned')
+    const { url } = await createBillingPortalSession(
+      row.stripeCustomerId,
+      returnUrl,
+      flow === 'update' && isCallPlanEntitled(row)
+        ? {
+            flow_data: {
+              type: 'subscription_update',
+              subscription_update: { subscription: row.stripeSubscriptionId },
+              after_completion: { type: 'redirect', redirect: { return_url: returnUrl } },
+            },
+          }
+        : {},
+    )
     if (!url) throw new Error('Portal session missing url')
     return { ok: true, portalUrl: url }
   } catch (error) {
@@ -357,7 +318,7 @@ export async function syncCallPlanSubscription(
   sub: StripeSubscription,
   opts: { checkoutSessionId?: string | null; syncedAtMs: number },
 ): Promise<SubscriptionRow | null> {
-  if (sub.livemode === true) return null
+  if (sub.livemode !== expectedLivemode()) return null
   if (!(BYOM_SUBSCRIPTION_STATUSES as readonly string[]).includes(sub.status)) return null
   const stripeCustomerId = idOf(sub.customer)
   if (!stripeCustomerId) return null
@@ -369,13 +330,20 @@ export async function syncCallPlanSubscription(
   if (!brandId || !userId) return null
   if (existing && sub.metadata?.brand_id && sub.metadata.brand_id !== existing.brandId) return null
 
-  const item = sub.items?.data?.[0]
+  const expectedPriceId = callPlanPriceId()
+  if (!expectedPriceId) throw new StripeError('STRIPE_CALL_PLAN_PRICE_ID is not set')
+  const items = sub.items?.data ?? []
+  const item = items[0]
   const price = item?.price
   if (
-    price &&
-    (price.unit_amount !== CALL_PLAN_UNIT_CENTS || price.currency?.toLowerCase() !== 'usd' || price.recurring?.interval !== 'month')
+    items.length !== 1 ||
+    price?.id !== expectedPriceId ||
+    price.unit_amount !== CALL_PLAN_UNIT_CENTS ||
+    price.currency?.toLowerCase() !== 'usd' ||
+    price.recurring?.interval !== 'month' ||
+    (price.recurring.interval_count ?? 1) !== 1
   ) {
-    console.error('Call plan subscription price mismatch', { subscriptionId: sub.id, price })
+    console.error('Call plan subscription price mismatch', { subscriptionId: sub.id, items: items.length, priceId: price?.id })
     return null
   }
   const quantity = item?.quantity
@@ -383,6 +351,11 @@ export async function syncCallPlanSubscription(
     console.error('Call plan subscription quantity invalid', { subscriptionId: sub.id, quantity })
     return null
   }
+
+  const currentPeriodEnd = periodEnd(sub) ?? existing?.currentPeriodEnd ?? null
+  // A cancel in the Customer Portal sets `cancel_at` to the period end and leaves `cancel_at_period_end` false.
+  const cancelAtPeriodEnd =
+    Boolean(sub.cancel_at_period_end) || Boolean(sub.cancel_at && currentPeriodEnd && sub.cancel_at * 1000 <= currentPeriodEnd.getTime())
 
   const values: typeof agentCallSubscription.$inferInsert = {
     stripeSubscriptionId: sub.id,
@@ -392,9 +365,9 @@ export async function syncCallPlanSubscription(
     stripeCheckoutSessionId: opts.checkoutSessionId ?? existing?.stripeCheckoutSessionId ?? null,
     status: sub.status as ByomSubscriptionStatus,
     quantity,
-    cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+    cancelAtPeriodEnd,
     currentPeriodStart: periodStart(sub) ?? existing?.currentPeriodStart ?? null,
-    currentPeriodEnd: periodEnd(sub) ?? existing?.currentPeriodEnd ?? null,
+    currentPeriodEnd,
     canceledAt: sub.canceled_at ? new Date(sub.canceled_at * 1000) : (existing?.canceledAt ?? null),
     endedAt: sub.ended_at ? new Date(sub.ended_at * 1000) : (existing?.endedAt ?? null),
     stripeSyncedAt: new Date(opts.syncedAtMs),
@@ -424,14 +397,14 @@ const isTracked = async (subscriptionId: string) =>
 // Every event re-reads the Subscription from Stripe, so duplicates and out-of-order deliveries converge on Stripe's
 // current state.
 export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Promise<void> {
-  if (!agentCallsEnabled() || event.livemode === true) return
+  if (!agentCallsEnabled() || event.livemode !== expectedLivemode()) return
   const object = event.data.object
   let subscriptionId: string | null = null
   let checkoutSessionId: string | null = null
 
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     const session = object as unknown as CheckoutSession
-    if (session.livemode === true || session.metadata?.kind !== CALL_PLAN_KIND || session.mode !== 'subscription') return
+    if (session.livemode !== expectedLivemode() || session.metadata?.kind !== CALL_PLAN_KIND || session.mode !== 'subscription') return
     subscriptionId = idOf(session.subscription)
     checkoutSessionId = session.id
   } else if (event.type.startsWith('customer.subscription.')) {

@@ -20,9 +20,8 @@ const {
   getCallPlan,
   isCallPlanEntitled,
   openCallPlanPortal,
+  refreshCallPlan,
   sendCallLimitAlert,
-  setCallPlanCancelAtPeriodEnd,
-  setCallPlanQuantity,
   startCallPlanCheckout,
   syncCallPlanSubscription,
 } = await import('./call-plan')
@@ -39,6 +38,7 @@ const FUTURE_S = Math.floor((Date.now() + 20 * DAY_MS) / 1000)
 const PERIOD_START_S = Math.floor((Date.now() - 10 * DAY_MS) / 1000)
 const PERIOD_START_MS = PERIOD_START_S * 1000
 const UNIT = 1_000_000
+const PRICE_ID = 'price_test_call_plan'
 const testEnv = env as unknown as Record<string, unknown>
 
 function webhook(event: Record<string, unknown>) {
@@ -69,10 +69,10 @@ function makeSub(overrides: Record<string, unknown> = {}) {
 }
 
 function makeItem(overrides: Record<string, unknown> = {}) {
-  return { id: 'si_1', quantity: 1, current_period_end: FUTURE_S, price: { currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' } }, ...overrides }
+  return { id: 'si_1', quantity: 1, current_period_end: FUTURE_S, price: { id: PRICE_ID, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' } }, ...overrides }
 }
 
-function stubStripe(subs: Record<string, Record<string, unknown>>, { declineUpdates = false } = {}) {
+function stubStripe(subs: Record<string, Record<string, unknown>>, { sessionLivemode = false } = {}) {
   const calls: { method: string; url: string; body: URLSearchParams }[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
@@ -80,23 +80,10 @@ function stubStripe(subs: Record<string, Record<string, unknown>>, { declineUpda
     calls.push({ method, url, body: new URLSearchParams(String(init?.body ?? '')) })
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
     if (url.endsWith('/v1/customers')) return json({ id: 'cus_dana' })
-    if (url.endsWith('/v1/checkout/sessions')) return json({ id: 'cs_unl_1', url: 'https://checkout.stripe.com/c/pay/cs_unl_1', livemode: false })
+    if (url.endsWith('/v1/checkout/sessions')) return json({ id: 'cs_unl_1', url: 'https://checkout.stripe.com/c/pay/cs_unl_1', livemode: sessionLivemode })
     if (url.endsWith('/v1/billing_portal/sessions')) return json({ url: 'https://billing.stripe.com/p/session/test_1' })
     const subId = url.match(/\/v1\/subscriptions\/([^/?]+)/)?.[1]
-    if (subId && subs[subId]) {
-      if (method === 'POST') {
-        if (declineUpdates) return new Response(JSON.stringify({ error: { message: 'Your card was declined.' } }), { status: 402 })
-        const body = new URLSearchParams(String(init?.body))
-        const quantity = body.get('items[0][quantity]')
-        const items = subs[subId].items as { data: Record<string, unknown>[] }
-        subs[subId] = {
-          ...subs[subId],
-          cancel_at_period_end: body.get('cancel_at_period_end') === 'true',
-          ...(quantity && { items: { data: [{ ...items.data[0], quantity: Number(quantity) }] } }),
-        }
-      }
-      return json(subs[subId])
-    }
+    if (subId && subs[subId]) return json(subs[subId])
     return new Response(JSON.stringify({ error: { message: 'unexpected' } }), { status: 404 })
   })
   return calls
@@ -136,8 +123,9 @@ beforeEach(() => {
   testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
-  testEnv.STRIPE_SECRET_KEY = 'sk_test_call_plan_123'
+  testEnv.STRIPE_SECRET_KEY = 'sk_test_callplan123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
+  testEnv.STRIPE_CALL_PLAN_PRICE_ID = PRICE_ID
   testEnv.SLACK_BOT_TOKEN = undefined
   testEnv.EMAIL = undefined
   testEnv.EMAIL_FROM = undefined
@@ -187,7 +175,7 @@ describe('Call plan entitlement', () => {
   })
 })
 
-describe('Call plan Checkout, cancel and portal', () => {
+describe('Call plan Checkout and portal', () => {
   it('opens a $20/unit/month test-mode subscription Checkout for N units tied to the brand, owner only, once per brand', async () => {
     const calls = stubStripe({})
     expect(await startCallPlanCheckout(eli, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'not_found' })
@@ -196,10 +184,12 @@ describe('Call plan Checkout, cancel and portal', () => {
     const session = calls.find((c) => c.url.endsWith('/v1/checkout/sessions'))!.body
     expect(session.get('mode')).toBe('subscription')
     expect(session.get('line_items[0][quantity]')).toBe('3')
-    expect(session.get('line_items[0][price_data][unit_amount]')).toBe('2000')
-    expect(session.get('line_items[0][price_data][currency]')).toBe('usd')
-    expect(session.get('line_items[0][price_data][recurring][interval]')).toBe('month')
-    expect(session.get('line_items[0][price_data][product_data][name]')).toBe('glendy MCP calls · 1M per month (Dana Studio)')
+    expect(session.get('line_items[0][price]')).toBe(PRICE_ID)
+    expect(session.get('line_items[0][adjustable_quantity][enabled]')).toBe('true')
+    expect(session.get('line_items[0][adjustable_quantity][minimum]')).toBe('1')
+    expect(session.get('line_items[0][adjustable_quantity][maximum]')).toBe('1000')
+    expect([...session.keys()].filter((k) => k.includes('price_data'))).toEqual([])
+    expect(session.get('subscription_data[description]')).toBe('glendy MCP calls for Dana Studio')
     expect(session.get('metadata[kind]')).toBe('agent_call_plan')
     expect(session.get('metadata[brand_id]')).toBe('b1')
     expect(session.get('subscription_data[metadata][kind]')).toBe('agent_call_plan')
@@ -220,38 +210,102 @@ describe('Call plan Checkout, cancel and portal', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('accepts a large quantity: there is no product cap', async () => {
+  it('starts Checkout at 1 unit when no quantity is given', async () => {
     const calls = stubStripe({})
-    expect((await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 250 })).ok).toBe(true)
-    expect(calls.find((c) => c.url.endsWith('/v1/checkout/sessions'))!.body.get('line_items[0][quantity]')).toBe('250')
+    expect((await startCallPlanCheckout(dana, { brandId: 'b1' })).ok).toBe(true)
+    expect(calls.find((c) => c.url.endsWith('/v1/checkout/sessions'))!.body.get('line_items[0][quantity]')).toBe('1')
   })
 
-  it('refuses a live key before any request, and is billing_off for self-hosted builds', async () => {
-    testEnv.STRIPE_SECRET_KEY = 'sk_live_forbidden'
+  it.each([undefined, '', 'sk_prod_123', 'pk_test_123', 'sk_live_'])('fails closed on the key %j before any request', async (key) => {
+    testEnv.STRIPE_SECRET_KEY = key
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'checkout_failed' })
     expect(fetchSpy).not.toHaveBeenCalled()
+    expect((await webhook({ id: 'evt_k', type: 'invoice.paid', data: { object: { id: 'in_k', subscription: 'sub_unl_1' } } })).status).toBe(500)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('is plan_unavailable without a Price ID, with no Stripe call', async () => {
+    const calls = stubStripe({})
+    for (const id of [undefined, '', 'prod_123']) {
+      testEnv.STRIPE_CALL_PLAN_PRICE_ID = id
+      expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'plan_unavailable' })
+    }
+    expect(calls).toHaveLength(0)
+  })
+
+  it('refuses a Checkout session of the other mode', async () => {
+    stubStripe({}, { sessionLivemode: true })
+    expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'checkout_failed' })
+  })
+
+  it('opens Checkout, then syncs the webhook end to end with a live key and live objects', async () => {
+    testEnv.STRIPE_SECRET_KEY = 'rk_live_callplan123'
+    const subs = { sub_unl_1: makeSub({ livemode: true }) }
+    stubStripe(subs, { sessionLivemode: true })
+    expect((await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).ok).toBe(true)
+    const completed = { type: 'checkout.session.completed', data: { object: { id: 'cs_unl_1', livemode: true, mode: 'subscription', subscription: 'sub_unl_1', metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'u1' } } } }
+    expect((await webhook({ ...completed, id: 'evt_live', livemode: true })).status).toBe(200)
+    expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1' })
+    // A test-mode event is refused by a live key, and so is a live one by a test key.
+    expect((await webhook({ ...completed, id: 'evt_test_on_live', livemode: false })).status).toBe(400)
+    testEnv.STRIPE_SECRET_KEY = 'sk_test_callplan123'
+    expect((await webhook({ ...completed, id: 'evt_live_on_test', livemode: true })).status).toBe(400)
+  })
+
+  it('is billing_off for self-hosted builds', async () => {
     testEnv.BILLING_ENABLED = 'false'
     expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'billing_off' })
     expect(await getCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'billing_off' })
-    expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })).toEqual({ ok: false, error: 'billing_off' })
+    expect(await refreshCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'billing_off' })
   })
 
-  it('cancels at period end and resumes through Stripe, and opens the portal, for the owner only', async () => {
-    const subs = { sub_unl_1: makeSub() }
+  const portalBodies = (calls: { url: string; body: URLSearchParams }[]) =>
+    calls.filter((c) => c.url.endsWith('/v1/billing_portal/sessions')).map((c) => Object.fromEntries(c.body))
+  const returnUrl = 'https://glendy.ai/billing?brand=b1&portal=returned'
+
+  it('opens the portal home, or its units change for an entitled plan, for the owner only', async () => {
+    const calls = stubStripe({})
+    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+    expect(await openCallPlanPortal(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+
+    expect(await openCallPlanPortal(dana, { brandId: 'b1' })).toEqual({ ok: true, portalUrl: 'https://billing.stripe.com/p/session/test_1' })
+    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
+    sqlite.exec(`UPDATE agent_call_subscription SET status = 'past_due'`)
+    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
+
+    const home = { customer: 'cus_dana', return_url: returnUrl }
+    expect(portalBodies(calls)).toEqual([
+      home,
+      {
+        ...home,
+        'flow_data[type]': 'subscription_update',
+        'flow_data[subscription_update][subscription]': 'sub_unl_1',
+        'flow_data[after_completion][type]': 'redirect',
+        'flow_data[after_completion][redirect][return_url]': returnUrl,
+      },
+      home,
+    ])
+  })
+
+  it('refreshes a plan changed in the portal from Stripe, for the owner only', async () => {
+    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
     const calls = stubStripe(subs)
     await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 1000 })
+    subs.sub_unl_1 = makeSub({ cancel_at_period_end: true, items: { data: [makeItem({ quantity: 3 })] } })
 
-    expect(await setCallPlanCancelAtPeriodEnd(eli, { brandId: 'b1', cancelAtPeriodEnd: true })).toEqual({ ok: false, error: 'not_found' })
-    const canceled = await setCallPlanCancelAtPeriodEnd(dana, { brandId: 'b1', cancelAtPeriodEnd: true })
-    expect(canceled).toMatchObject({ ok: true, plan: { status: 'active', entitled: true, cancelAtPeriodEnd: true } })
-    expect((await admitPlanCall('b1')).kind).toBe('admitted')
-    const resumed = await setCallPlanCancelAtPeriodEnd(dana, { brandId: 'b1', cancelAtPeriodEnd: false })
-    expect(resumed).toMatchObject({ ok: true, plan: { cancelAtPeriodEnd: false } })
+    expect(await refreshCallPlan(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(calls).toHaveLength(0)
+    expect(await refreshCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { quantity: 3, limit: 3 * UNIT, cancelAtPeriodEnd: true } })
+    expect(subRow()?.quantity).toBe(3)
+  })
 
-    expect(await openCallPlanPortal(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await openCallPlanPortal(dana, { brandId: 'b1' })).toEqual({ ok: true, portalUrl: 'https://billing.stripe.com/p/session/test_1' })
-    expect(calls.find((c) => c.url.endsWith('/v1/billing_portal/sessions'))!.body.get('customer')).toBe('cus_dana')
+  it('answers refresh_failed and keeps the saved plan when Stripe does not answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    stubStripe({})
+    insertSub('sub_gone', 'active', Date.now() + DAY_MS)
+    expect(await refreshCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'refresh_failed' })
+    expect(subRow('sub_gone')?.status).toBe('active')
   })
 })
 
@@ -262,7 +316,7 @@ describe('Call plan webhooks and sync', () => {
     const completed = {
       id: 'evt_1',
       type: 'checkout.session.completed',
-      data: { object: { id: 'cs_unl_1', mode: 'subscription', subscription: 'sub_unl_1', metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'u1' } } },
+      data: { object: { id: 'cs_unl_1', livemode: false, mode: 'subscription', subscription: 'sub_unl_1', metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'u1' } } },
     }
     expect((await webhook(completed)).status).toBe(200)
     expect((await webhook(completed)).status).toBe(200)
@@ -270,7 +324,7 @@ describe('Call plan webhooks and sync', () => {
     expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1', stripe_checkout_session_id: 'cs_unl_1', quantity: 2, current_period_start: PERIOD_START_MS })
     expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({
       ok: true,
-      plan: { status: 'active', entitled: true, quantity: 2, limit: 2 * UNIT, used: 0, blocked: false, minQuantity: 1 },
+      plan: { status: 'active', entitled: true, quantity: 2, limit: 2 * UNIT, used: 0, blocked: false },
     })
 
     subs.sub_unl_1 = makeSub({ status: 'past_due' })
@@ -290,6 +344,17 @@ describe('Call plan webhooks and sync', () => {
     expect(await getCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: true, plan: null })
   })
 
+  it('records a subscription from customer.subscription.created alone, and answers 500 while the Price ID is unset', async () => {
+    const subs = { sub_unl_1: makeSub() }
+    stubStripe(subs)
+    testEnv.STRIPE_CALL_PLAN_PRICE_ID = undefined
+    expect((await webhook({ id: 'evt_c0', type: 'customer.subscription.created', data: { object: makeSub() } })).status).toBe(500)
+    expect(subRow()).toBeUndefined()
+    testEnv.STRIPE_CALL_PLAN_PRICE_ID = PRICE_ID
+    expect((await webhook({ id: 'evt_c1', type: 'customer.subscription.created', data: { object: makeSub() } })).status).toBe(200)
+    expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1', quantity: 1, stripe_checkout_session_id: null })
+  })
+
   it('follows a quantity change made in the Stripe portal', async () => {
     const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
     stubStripe(subs)
@@ -298,6 +363,20 @@ describe('Call plan webhooks and sync', () => {
     subs.sub_unl_1 = makeSub({ items: { data: [makeItem({ quantity: 4 })] } })
     await webhook({ id: 'evt_q', type: 'customer.subscription.updated', data: { object: makeSub() } })
     expect(subRow()?.quantity).toBe(4)
+  })
+
+  it('reads a portal cancel, sent as cancel_at on the period end, as canceling at period end, until it is renewed', async () => {
+    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
+    stubStripe(subs)
+    const deliver = async (cancelAt: number | null) => {
+      subs.sub_unl_1 = makeSub({ cancel_at: cancelAt })
+      await webhook({ id: `evt_${cancelAt}`, type: 'customer.subscription.updated', data: { object: makeSub() } })
+      return subRow()?.cancel_at_period_end
+    }
+    expect(await deliver(FUTURE_S)).toBe(1)
+    expect(await deliver(null)).toBe(0)
+    // A cancel date past this period still renews first.
+    expect(await deliver(FUTURE_S + 90 * 86_400)).toBe(0)
   })
 
   it('stores the period start from the subscription, or from its item on newer Stripe API versions', async () => {
@@ -323,7 +402,14 @@ describe('Call plan webhooks and sync', () => {
   it('ignores live objects, a wrong price, a bad quantity, another brand, and other products', async () => {
     const sync = (overrides: Record<string, unknown>, at = Date.now()) => syncCallPlanSubscription(makeSub(overrides) as never, { syncedAtMs: at })
     expect(await sync({ livemode: true })).toBeNull()
-    expect(await sync({ items: { data: [makeItem({ price: { currency: 'usd', unit_amount: 100, recurring: { interval: 'month' } } })] } })).toBeNull()
+    expect(await sync({ livemode: undefined })).toBeNull()
+    const priced = (price: Record<string, unknown>) => ({ items: { data: [makeItem({ price: { id: PRICE_ID, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' }, ...price } })] } })
+    expect(await sync(priced({ unit_amount: 100 }))).toBeNull()
+    expect(await sync(priced({ id: 'price_other' }))).toBeNull()
+    expect(await sync(priced({ currency: 'eur' }))).toBeNull()
+    expect(await sync(priced({ recurring: { interval: 'year' } }))).toBeNull()
+    expect(await sync(priced({ recurring: { interval: 'month', interval_count: 2 } }))).toBeNull()
+    expect(await sync({ items: { data: [makeItem(), makeItem({ id: 'si_2' })] } })).toBeNull()
     for (const quantity of [0, -1, 1.5, null, undefined, 1_000_001]) expect(await sync({ items: { data: [makeItem({ quantity })] } })).toBeNull()
     expect(await sync({ metadata: { kind: 'byom_subscription', user_id: 'u1' } })).toBeNull()
     expect(count('agent_call_subscription')).toBe(0)
@@ -458,7 +544,8 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     setUsed(UNIT)
     expect(await callTool()).toMatchObject({ isError: true, result: { error: 'monthly_limit_reached' } })
 
-    expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })).toMatchObject({ ok: true, plan: { limit: 2 * UNIT, blocked: false } })
+    subs.sub_unl_1 = makeSub({ items: { data: [makeItem({ quantity: 2 })] } })
+    await webhook({ id: 'evt_up', type: 'customer.subscription.updated', data: { object: makeSub() } })
     for (let i = 0; i < 3; i++) expect(await callTool()).toMatchObject({ isError: false })
     expect(usedNow()).toBe(UNIT + 3)
     expect(freeUsed()).toBe(0)
@@ -569,69 +656,6 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(
       count('agent_call_weekly_usage') + count('agent_call_period_usage') + count('agent_call_free_weekly_usage') + count('agent_call_limit_alert'),
     ).toBe(0)
-  })
-})
-
-describe('Changing the quantity', () => {
-  const seedPlan = async (quantity = 1) => {
-    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub({ items: { data: [makeItem({ quantity })] } }) }
-    const calls = stubStripe(subs)
-    await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 1000 })
-    return { subs, calls }
-  }
-  const updates = (calls: { method: string; url: string; body: URLSearchParams }[]) => calls.filter((c) => c.method === 'POST' && c.url.includes('/v1/subscriptions/'))
-
-  it('charges the prorated difference up front on an increase, syncs it, and unblocks the next MCP call at once', async () => {
-    const { calls } = await seedPlan(1)
-    setUsed(UNIT)
-    expect(await executeMcpTool(mcpActor, 'list_styles', { brandId: 'b1' })).toMatchObject({ isError: true, result: { error: 'monthly_limit_reached' } })
-
-    const changed = await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })
-    expect(changed).toMatchObject({ ok: true, plan: { quantity: 2, limit: 2 * UNIT, used: UNIT, blocked: false } })
-    const [update] = updates(calls)
-    expect(update.url).toContain('/v1/subscriptions/sub_unl_1')
-    expect(update.body.get('items[0][id]')).toBe('si_1')
-    expect(update.body.get('items[0][quantity]')).toBe('2')
-    expect(update.body.get('proration_behavior')).toBe('always_invoice')
-    expect(update.body.get('payment_behavior')).toBe('error_if_incomplete')
-    expect(subRow()?.quantity).toBe(2)
-    expect(await executeMcpTool(mcpActor, 'list_styles', { brandId: 'b1' })).toMatchObject({ isError: false })
-    expect(usedNow()).toBe(UNIT + 1)
-  })
-
-  it('keeps the old quantity and limit when the card is declined', async () => {
-    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
-    stubStripe(subs, { declineUpdates: true })
-    await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 1000 })
-    setUsed(UNIT)
-    expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })).toEqual({ ok: false, error: 'payment_failed' })
-    expect(subRow()?.quantity).toBe(1)
-    expect((await admitPlanCall('b1')).kind).toBe('at_limit')
-  })
-
-  it('refuses a decrease below what this period already used, and allows one that covers it with prorations', async () => {
-    const { calls } = await seedPlan(3)
-    setUsed(1_500_000)
-    expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'below_usage', minQuantity: 2 })
-    expect(updates(calls)).toHaveLength(0)
-
-    const lowered = await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })
-    expect(lowered).toMatchObject({ ok: true, plan: { quantity: 2, limit: 2 * UNIT, used: 1_500_000, blocked: false, minQuantity: 2 } })
-    const [update] = updates(calls)
-    expect(update.body.get('items[0][quantity]')).toBe('2')
-    expect(update.body.get('proration_behavior')).toBe('create_prorations')
-    expect(update.body.has('payment_behavior')).toBe(false)
-  })
-
-  it('is a no-op for the same quantity, and refuses bad quantities, other users, and plans that are not active', async () => {
-    const { calls } = await seedPlan(2)
-    expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 2 })).toMatchObject({ ok: true, plan: { quantity: 2 } })
-    expect(updates(calls)).toHaveLength(0)
-    expect(await setCallPlanQuantity(eli, { brandId: 'b1', quantity: 3 })).toEqual({ ok: false, error: 'not_found' })
-    for (const quantity of [0, 1.5, 1_000_001]) await expect(setCallPlanQuantity(dana, { brandId: 'b1', quantity })).rejects.toThrow()
-    sqlite.exec(`UPDATE agent_call_subscription SET status = 'past_due'`)
-    expect(await setCallPlanQuantity(dana, { brandId: 'b1', quantity: 3 })).toEqual({ ok: false, error: 'not_found' })
-    expect(updates(calls)).toHaveLength(0)
   })
 })
 

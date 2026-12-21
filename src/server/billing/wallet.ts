@@ -19,7 +19,7 @@ import { siteConfig } from '#/lib/site'
 import { db } from '#/server/db/client'
 import { billingCustomer, user, walletLedger, walletTopup } from '#/server/db/schema'
 import { aiWalletEnabled, billingEnabled } from './flags'
-import { createCheckoutSession, createCustomer, invoiceUrl, paymentCard, type CheckoutSession } from './stripe'
+import { createCheckoutSession, createCustomer, expectedLivemode, invoiceUrl, paymentCard, type CheckoutSession } from './stripe'
 
 export { billingEnabled }
 
@@ -316,7 +316,7 @@ export async function startWalletTopup(
       success_url: `${origin}/billing?topup=${id}`,
       cancel_url: `${origin}/billing?canceled=${id}`,
     })
-    if (!session.url) throw new Error('Checkout session has no url')
+    if (session.livemode !== expectedLivemode() || !session.url) throw new Error('Invalid Checkout session response')
     await db.update(walletTopup).set({ checkoutSessionId: session.id, checkoutUrl: session.url }).where(eq(walletTopup.id, id))
     return { ok: true, topupId: id, checkoutUrl: session.url }
   } catch (error) {
@@ -340,7 +340,7 @@ const settleTopup = (session: CheckoutSession, from: TopupStatus[], set: Partial
 
 /** Atomically settles a paid top-up and appends one idempotent credit row to wallet_ledger, then enriches receipt & card. */
 async function creditTopup(session: CheckoutSession, topupId: string) {
-  if (session.livemode === true) return
+  if (session.livemode !== expectedLivemode()) return
   if (session.payment_status !== 'paid') return
   if (session.currency && session.currency.toLowerCase() !== 'usd') return
 
@@ -416,7 +416,7 @@ async function creditTopup(session: CheckoutSession, topupId: string) {
  */
 export async function applyWalletCheckoutEvent(type: string, session: CheckoutSession) {
   if (!aiWalletEnabled()) return
-  if (session.livemode === true) return
+  if (session.livemode !== expectedLivemode()) return
   const topupId = session.metadata?.topup_id ?? session.client_reference_id
   if (!topupId) return
   if (session.mode && session.mode !== 'payment') return
