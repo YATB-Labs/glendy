@@ -210,14 +210,14 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_auto_reply_rule',
-    `Creates an auto-reply rule, switched on, for a connected Instagram account (connectionId from get_auto_replies): target all_posts, or post with a mediaId from list_auto_reply_posts. A matching comment (trigger keywords or any_comment) gets one of publicReplies, a private message (dmText, with an optional linkUrl), or both. dmMode button (Ask first) sends dmText with a dmButtonLabel button, then linkDmText and linkUrl behind linkButtonLabel after the tap. ${WATERMARK_RULE} Errors: not_found, replies_off (allow replies on the account first), account_taken (another brand answers this account), all_posts_taken, post_taken, too_many_post_rules, plan_required.`,
+    `Creates an auto-reply rule, switched on, for a connected Instagram account (connectionId from get_auto_replies): target all_posts, or post with a mediaId from list_auto_reply_posts. An account can have many all_posts rules, each with its own keywords, and at most one of them for any_comment. One rule answers a comment: the rule for its post, else the oldest matching all_posts keyword rule, else the any_comment all_posts rule. A matching comment (trigger keywords or any_comment) gets one of publicReplies, a private message (dmText, with an optional linkUrl), or both. dmMode button (Ask first) sends dmText with a dmButtonLabel button, then linkDmText and linkUrl behind linkButtonLabel after the tap. ${WATERMARK_RULE} Errors: not_found, replies_off (allow replies on the account first), account_taken (another brand answers this account), keyword_taken (another all_posts rule has the returned keyword), all_posts_taken (there is already an any_comment all_posts rule), post_taken, too_many_post_rules, too_many_all_posts_rules, plan_required.`,
     createReplyRuleInput,
     { cost: 'free', annotations: { openWorldHint: false }, brand: byOptionalBrand },
     (actor, input) => createReplyRule(actor, input),
   ),
   makeTool(
     'update_auto_reply_rule',
-    `Replaces an auto-reply rule's whole content: send rule as get_auto_reply_rule returns it, with your changes, since a left-out field takes its default. The account, target and post stay. ${WATERMARK_RULE} Errors: not_found, plan_required.`,
+    `Replaces an auto-reply rule's whole content: send rule as get_auto_reply_rule returns it, with your changes, since a left-out field takes its default. The account, target and post stay. ${WATERMARK_RULE} Errors: not_found, keyword_taken (another all_posts rule has the returned keyword), all_posts_taken (there is already an any_comment all_posts rule), plan_required.`,
     updateReplyRuleInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byReplyRuleId },
     (actor, input) => updateReplyRule(actor, input),
