@@ -19,7 +19,7 @@ const content = { trigger: 'keywords' as const, keywords: ['Link', 'link', 'Reci
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 beforeEach(() => {
-  Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true' })
+  Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'true', BILLING_ENABLED: 'false' })
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -214,5 +214,42 @@ describe('reading rules and posts', () => {
     expect(await captions()).toEqual([['post', 'Pasta', false]])
     harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'instagram_basic instagram_manage_comments instagram_manage_messages' WHERE id = 'c1'`)
     expect(await captions()).toEqual([['post', null, false]])
+  })
+})
+
+describe('the watermark', () => {
+  const plan = (status: string, periodEnd: number) =>
+    harness.current.sqlite.exec(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, current_period_end, stripe_synced_at)
+      VALUES ('sub_1', 'b1', 'u1', 'cus_1', '${status}', ${periodEnd}, 0)`)
+  const watermarks = () => rows(`SELECT watermark FROM reply_rule`)
+  const canRemove = async () => {
+    const overview = await getRepliesOverview(dana, {})
+    return overview.ok && overview.canRemoveWatermark
+  }
+
+  it('is on by default, and anyone may turn it off while billing is off', async () => {
+    const created = await create({ target: 'all_posts' })
+    if (!created.ok) throw new Error(created.error)
+    expect(await getReplyRule(dana, { ruleId: created.id })).toMatchObject({ ok: true, rule: { watermark: true } })
+    expect(await canRemove()).toBe(true)
+    expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, watermark: false } })).toEqual({ ok: true })
+    expect(watermarks()).toEqual([{ watermark: 0 }])
+  })
+
+  it('needs a paid plan for the brand to turn it off while billing is on', async () => {
+    Object.assign(env, { BILLING_ENABLED: 'true' })
+    expect(await canRemove()).toBe(false)
+    expect(await create({ target: 'all_posts', watermark: false })).toEqual({ ok: false, error: 'plan_required' })
+    const created = await create({ target: 'all_posts' })
+    if (!created.ok) throw new Error(created.error)
+    expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, watermark: false } })).toEqual({ ok: false, error: 'plan_required' })
+    // A plan that ended over 48 hours ago doesn't count.
+    plan('active', Date.now() - 49 * 3_600_000)
+    expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, watermark: false } })).toEqual({ ok: false, error: 'plan_required' })
+    expect(watermarks()).toEqual([{ watermark: 1 }])
+    harness.current.sqlite.exec(`UPDATE agent_call_subscription SET current_period_end = ${Date.now() + 86_400_000}`)
+    expect(await canRemove()).toBe(true)
+    expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, watermark: false } })).toEqual({ ok: true })
+    expect(watermarks()).toEqual([{ watermark: 0 }])
   })
 })

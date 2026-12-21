@@ -2,6 +2,7 @@
 // its input, and the matcher, so the editor's test field and preview can never disagree with what the server sends.
 // Ported from socialqueue's src/lib/replies.ts.
 import { z } from 'zod'
+import { siteConfig } from './site'
 
 export const REPLY_TARGETS = ['all_posts', 'post'] as const
 export const REPLY_TRIGGERS = ['keywords', 'any_comment'] as const
@@ -64,7 +65,15 @@ export const MAX_BUTTON_LABEL_LENGTH = 20
 export const MAX_POST_RULES = 50
 
 /** What a rule operation can refuse with. The editor maps each to copy. */
-export type ReplyRuleError = 'not_found' | 'replies_off' | 'all_posts_taken' | 'post_taken' | 'too_many_post_rules' | 'account_taken'
+export type ReplyRuleError =
+  | 'not_found'
+  | 'replies_off'
+  | 'all_posts_taken'
+  | 'post_taken'
+  | 'too_many_post_rules'
+  | 'account_taken'
+  // Turning the watermark off needs a paid plan for the brand.
+  | 'plan_required'
 
 /** An Instagram media id, as a comment webhook names it. */
 export const platformId = z.string().regex(/^\d{1,40}$/)
@@ -129,13 +138,55 @@ export function validReplyLink(value: string) {
   }
 }
 
-/** The private message as sent: the link on its own line after the text. */
-export const privateReplyText = (text: string, link: string | null) => (link ? `${text}\n${link}` : text)
+// The watermark (docs/design/auto-replies.md, "Watermark"): always the last line of what glendy sends.
+export const WATERMARK_HOST = new URL(siteConfig.url).host.toLowerCase()
+export const COMMENT_SIGN_OFF = `\n\nPS: this comment was sent with ${WATERMARK_HOST}`
+export const MESSAGE_SIGN_OFF = `\n\nthis message was sent with ${WATERMARK_HOST}`
+
+/** How long each text a creator writes may be, with room kept for the sign-off when the watermark is on. */
+export const replyLimits = (watermark: boolean) => ({
+  publicReply: MAX_PUBLIC_REPLY_LENGTH - (watermark ? COMMENT_SIGN_OFF.length : 0),
+  message: MAX_MESSAGE_LENGTH - (watermark ? MESSAGE_SIGN_OFF.length : 0),
+  buttonText: MAX_BUTTON_TEXT_LENGTH - (watermark ? MESSAGE_SIGN_OFF.length : 0),
+})
 
 /** Whether a private message fits Instagram: 900 characters and 1,000 bytes, the link included. */
 const fitsPrivateReply = (text: string) => text.length <= MAX_MESSAGE_LENGTH && new TextEncoder().encode(text).length <= MAX_MESSAGE_BYTES
+const fitsButtonText = (text: string) => text.length <= MAX_BUTTON_TEXT_LENGTH
 
-/** What's wrong with a rule's content, field by field, or nothing. The editor and the zod schema share it. */
+/** The private message, uncut: the text, the link on its own line, then the sign-off. */
+const composePrivate = (text: string, link: string | null, watermark: boolean) =>
+  text + (link ? `\n${link}` : '') + (watermark ? MESSAGE_SIGN_OFF : '')
+
+/**
+ * `body + tail` when it fits, else the body cut by whole characters and ended with "…". A rule saved before its
+ * watermark came back (a lapsed plan) can be too long for the sign-off; the link and sign-off are never cut, and if even
+ * that can't fit, the message goes out unsigned, as it was validated. The watermark never fails a send.
+ */
+function fitSigned(body: string, tail: string, unsigned: string, fits: (text: string) => boolean) {
+  if (fits(body + tail)) return body + tail
+  const chars = Array.from(new Intl.Segmenter().segment(body), (s) => s.segment)
+  while (chars.length) {
+    chars.pop()
+    const cut = chars.join('').trimEnd() + '…' + tail
+    if (fits(cut)) return cut
+  }
+  return unsigned
+}
+
+/** The public reply as posted: with the comment sign-off when the watermark is on. Never cut: Instagram allows 2,200. */
+export const publicReplyText = (reply: string, watermark: boolean) => (watermark ? reply + COMMENT_SIGN_OFF : reply)
+
+/** The private message as sent: the link on its own line after the text, then the sign-off when the watermark is on. */
+export const privateReplyText = (text: string, link: string | null, watermark: boolean) =>
+  fitSigned(text, composePrivate('', link, watermark), composePrivate(text, link, false), fitsPrivateReply)
+
+/** An Ask first message's text as sent, under Instagram's 640: with the sign-off when the watermark is on. */
+export const buttonMessageText = (text: string, watermark: boolean) =>
+  fitSigned(text, watermark ? MESSAGE_SIGN_OFF : '', text, fitsButtonText)
+
+/** What's wrong with a rule's content, field by field, or nothing. The editor and the zod schema share it. `watermark`:
+ *  whether sends will carry the sign-off, which takes room from each text. */
 export function replyContentProblems(value: {
   trigger: ReplyTrigger
   keywords: readonly string[]
@@ -146,22 +197,25 @@ export function replyContentProblems(value: {
   dmButtonLabel?: string | null
   linkDmText?: string | null
   linkButtonLabel?: string | null
+  watermark: boolean
 }): { path: 'keywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
   const problems: ReturnType<typeof replyContentProblems> = []
-  if (value.dmMode === 'button') return problems.concat(keywordProblems(value), askFirstProblems(value))
-  problems.push(...keywordProblems(value))
+  const limit = replyLimits(value.watermark).publicReply
+  const publicReplies = value.publicReplies.some((r) => r.length > limit) ? [{ path: 'publicReplies' as const, message: `Keep each reply to ${limit} characters.` }] : []
+  if (value.dmMode === 'button') return problems.concat(keywordProblems(value), publicReplies, askFirstProblems(value))
+  problems.push(...keywordProblems(value), ...publicReplies)
   if (value.publicReplies.length === 0 && !value.dmText) problems.push({ path: 'publicReplies', message: 'Add a reply or a private message.' })
   if (value.linkUrl && !value.dmText) problems.push({ path: 'dmText', message: 'Add a message to send with the link.' })
   if (value.linkUrl && !validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
-  const sent = value.dmText ? privateReplyText(value.dmText, value.linkUrl) : ''
-  if (value.dmText && !fitsPrivateReply(sent)) problems.push({ path: 'dmText', message: tooLong(sent, 'the message and its link') })
+  const sent = value.dmText ? composePrivate(value.dmText, value.linkUrl, value.watermark) : ''
+  if (value.dmText && !fitsPrivateReply(sent)) problems.push({ path: 'dmText', message: tooLong(sent, 'the message and its link', value.watermark) })
   return problems
 }
 
 /** Why a private message doesn't fit: too many characters, or too many bytes for that many. */
-const tooLong = (sent: string, what: string) =>
+const tooLong = (sent: string, what: string, watermark: boolean) =>
   sent.length > MAX_MESSAGE_LENGTH
-    ? `Keep ${what} to ${MAX_MESSAGE_LENGTH} characters.`
+    ? `Keep ${what} to ${replyLimits(watermark).message} characters.`
     : 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.'
 
 function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[] }) {
@@ -175,20 +229,22 @@ function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly stri
  *  button. */
 function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): ReturnType<typeof replyContentProblems> {
   const problems: ReturnType<typeof replyContentProblems> = []
+  const max = replyLimits(value.watermark).buttonText
   const label = (path: 'dmButtonLabel' | 'linkButtonLabel', text: string | null | undefined) => {
     if (!text) problems.push({ path, message: 'Add the button’s label.' })
     else if (text.length > MAX_BUTTON_LABEL_LENGTH) problems.push({ path, message: `Keep the button to ${MAX_BUTTON_LABEL_LENGTH} characters.` })
   }
   if (!value.dmText) problems.push({ path: 'dmText', message: 'Add the first message.' })
-  else if (value.dmText.length > MAX_BUTTON_TEXT_LENGTH) problems.push({ path: 'dmText', message: `Keep the first message to ${MAX_BUTTON_TEXT_LENGTH} characters.` })
+  else if (value.dmText.length > max) problems.push({ path: 'dmText', message: `Keep the first message to ${max} characters.` })
   label('dmButtonLabel', value.dmButtonLabel)
   if (!value.linkUrl) problems.push({ path: 'linkUrl', message: 'Add the link to send after the tap.' })
   else if (!validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
   if (!value.linkDmText) problems.push({ path: 'linkDmText', message: 'Add the message that comes with the link.' })
-  else if (value.linkDmText.length > MAX_BUTTON_TEXT_LENGTH) {
-    problems.push({ path: 'linkDmText', message: `Keep the link message to ${MAX_BUTTON_TEXT_LENGTH} characters.` })
-  } else if (value.linkUrl && !fitsPrivateReply(privateReplyText(value.linkDmText, value.linkUrl))) {
-    problems.push({ path: 'linkDmText', message: tooLong(privateReplyText(value.linkDmText, value.linkUrl), 'the link message and its link') })
+  else if (value.linkDmText.length > max) {
+    problems.push({ path: 'linkDmText', message: `Keep the link message to ${max} characters.` })
+  } else if (value.linkUrl) {
+    const fallback = composePrivate(value.linkDmText, value.linkUrl, value.watermark)
+    if (!fitsPrivateReply(fallback)) problems.push({ path: 'linkDmText', message: tooLong(fallback, 'the link message and its link', value.watermark) })
   }
   label('linkButtonLabel', value.linkButtonLabel)
   return problems
@@ -207,6 +263,8 @@ export const replyRuleContent = z
     dmButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
     linkDmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
+    /** Sign what glendy sends. Turning it off needs a paid plan, checked by the operations and again at send time. */
+    watermark: z.boolean().default(true),
   })
   .superRefine((value, ctx) => {
     for (const p of replyContentProblems(value)) ctx.addIssue({ code: 'custom', path: [p.path], message: p.message })

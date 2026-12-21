@@ -3,17 +3,18 @@ import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type ReactNode } from 'react'
 import {
+  buttonMessageText,
   matchComment,
   MAX_BUTTON_LABEL_LENGTH,
-  MAX_BUTTON_TEXT_LENGTH,
   MAX_KEYWORD_LENGTH,
   MAX_KEYWORDS,
   MAX_PUBLIC_REPLIES,
   MAX_LINK_LENGTH,
-  MAX_MESSAGE_LENGTH,
-  MAX_PUBLIC_REPLY_LENGTH,
   privateReplyText,
+  publicReplyText,
   replyContentProblems,
+  replyLimits,
+  WATERMARK_HOST,
   type ReplyDmMode,
   type ReplyRuleError,
   type ReplyTrigger,
@@ -22,7 +23,7 @@ import { siteConfig } from '#/lib/site'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { createRule, deleteRule, getReplyPosts, setRuleStatus, updateRule } from '#/server/replies/functions'
 import { GlendyMark } from './glendy-mark'
-import { Button, buttonClass, CARD, Field, FormError, INPUT, Picker, TEXTAREA } from './ui'
+import { Button, buttonClass, CARD, CHECKBOX, Field, FormError, INPUT, Picker, TEXTAREA } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
 type Rule = Account['rules'][number]
@@ -34,6 +35,7 @@ const RULE_ERROR: Record<ReplyRuleError, string> = {
   post_taken: 'This post already has a rule. Edit that one.',
   too_many_post_rules: 'This account already has 50 post rules. Delete one first.',
   account_taken: `Another ${siteConfig.name} brand already answers this account's comments. Pause its rules there first.`,
+  plan_required: `Turning off “sent with ${WATERMARK_HOST}” needs a paid plan for this brand. Turn it back on to save.`,
 }
 
 const keywordList = (text: string) =>
@@ -272,6 +274,8 @@ function PostPicker({
 
 type RuleEditorProps = {
   brandId: string
+  /** Whether the brand may send without the watermark: a paid plan, or billing off. */
+  canRemoveWatermark: boolean
   /** The accounts a new rule can be for: each one that can answer comments. */
   accounts: { connectionId: string; handle: string | null }[]
   initial: {
@@ -289,11 +293,12 @@ type RuleEditorProps = {
     dmButtonLabel?: string | null
     linkDmText?: string | null
     linkButtonLabel?: string | null
+    watermark?: boolean
   }
 }
 
 /** Create or edit a rule, with a live preview. The account and post are fixed once saved. */
-export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
+export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: RuleEditorProps) {
   const navigate = useNavigate()
   const create = useServerFn(createRule)
   const update = useServerFn(updateRule)
@@ -312,6 +317,10 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
   const [linkDmText, setLinkDmText] = useState(initial.linkDmText ?? 'Here you go!')
   const [linkButtonLabel, setLinkButtonLabel] = useState(initial.linkButtonLabel ?? 'Open link')
   const askFirst = dmMode === 'button'
+  const [watermarkChoice, setWatermarkChoice] = useState(initial.watermark ?? true)
+  // Without a paid plan every send is signed, so the form saves, checks and previews it that way.
+  const watermark = watermarkChoice || !canRemoveWatermark
+  const limits = replyLimits(watermark)
   const [sample, setSample] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -332,6 +341,7 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
     dmButtonLabel: askFirst ? dmButtonLabel.trim() || null : null,
     linkDmText: askFirst ? linkDmText.trim() || null : null,
     linkButtonLabel: askFirst ? linkButtonLabel.trim() || null : null,
+    watermark,
   }
   const missing =
     keywords.length > MAX_KEYWORDS
@@ -463,7 +473,7 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                   aria-label={`Reply ${i + 1}`}
                   className={INPUT}
                   value={reply}
-                  maxLength={MAX_PUBLIC_REPLY_LENGTH}
+                  maxLength={limits.publicReply}
                   onChange={(e) => setReplies((now) => now.map((r, j) => (j === i ? e.target.value : r)))}
                 />
                 {(replies.length > 1 || dmText.trim()) && (
@@ -505,7 +515,7 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                 className={TEXTAREA}
                 rows={3}
                 value={dmText}
-                maxLength={askFirst ? MAX_BUTTON_TEXT_LENGTH : MAX_MESSAGE_LENGTH}
+                maxLength={askFirst ? limits.buttonText : limits.message}
                 onChange={(e) => setDmText(e.target.value)}
                 placeholder={askFirst ? 'Want the recipe? Tap below and I’ll send it.' : 'Here’s the recipe, enjoy!'}
               />
@@ -537,12 +547,33 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                     className={TEXTAREA}
                     rows={2}
                     value={linkDmText}
-                    maxLength={MAX_BUTTON_TEXT_LENGTH}
+                    maxLength={limits.buttonText}
                     onChange={(e) => setLinkDmText(e.target.value)}
                   />
                 </label>
                 <Field label="Link button" value={linkButtonLabel} onChange={(e) => setLinkButtonLabel(e.target.value)} maxLength={MAX_BUTTON_LABEL_LENGTH} />
               </>
+            )}
+          </Section>
+
+          <Section title="Watermark">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className={CHECKBOX}
+                checked={watermark}
+                disabled={!canRemoveWatermark}
+                onChange={(e) => setWatermarkChoice(e.target.checked)}
+              />
+              Add “sent with {WATERMARK_HOST}”
+            </label>
+            {!canRemoveWatermark && (
+              <p className="text-sm text-zinc-500">
+                Removing it needs a paid plan.{' '}
+                <Link to="/billing" search={{ brand: brandId }} className="font-medium text-brand-700 underline-offset-2 hover:underline">
+                  See plans
+                </Link>
+              </p>
             )}
           </Section>
 
@@ -567,8 +598,8 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
           ) : (
             <>
               {rule.publicReplies.length > 0 && (
-                <div className="ml-6 rounded-2xl bg-brand-50 p-3 text-sm">
-                  <span className="font-medium">{handle}</span> {rule.publicReplies[0]}
+                <div className="ml-6 rounded-2xl bg-brand-50 p-3 text-sm wrap-anywhere whitespace-pre-line">
+                  <span className="font-medium">{handle}</span> {publicReplyText(rule.publicReplies[0], watermark)}
                 </div>
               )}
               {rule.dmText && (
@@ -578,12 +609,12 @@ export function RuleEditor({ brandId, accounts, initial }: RuleEditorProps) {
                   </p>
                   {askFirst ? (
                     <>
-                      <MessageBubble text={rule.dmText} button={rule.dmButtonLabel} />
+                      <MessageBubble text={buttonMessageText(rule.dmText, watermark)} button={rule.dmButtonLabel} />
                       <p className="pt-2 text-xs text-zinc-500">After they tap</p>
-                      <MessageBubble text={rule.linkDmText ?? ''} button={rule.linkButtonLabel} />
+                      <MessageBubble text={buttonMessageText(rule.linkDmText ?? '', watermark)} button={rule.linkButtonLabel} />
                     </>
                   ) : (
-                    <MessageBubble text={privateReplyText(rule.dmText, rule.linkUrl)} />
+                    <MessageBubble text={privateReplyText(rule.dmText, rule.linkUrl, watermark)} />
                   )}
                 </div>
               )}

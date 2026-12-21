@@ -17,6 +17,7 @@ import { post, publishJob, replyRule, socialConnection } from '#/server/db/schem
 import type { Actor } from '#/server/social/connect'
 import { grantedScopes, hasFeature, viewGranted } from '#/server/social/features'
 import { commentAutoReplyEnabledForUser } from './flag'
+import { canRemoveReplyWatermark } from './watermark'
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError }
 const fail = (error: ReplyRuleError) => ({ ok: false as const, error })
@@ -101,8 +102,12 @@ const content = (input: ReplyRuleContent) => {
     dmButtonLabel: askFirst ? input.dmButtonLabel : null,
     linkDmText: askFirst ? input.linkDmText : null,
     linkButtonLabel: askFirst ? input.linkButtonLabel : null,
+    watermark: input.watermark,
   }
 }
+
+/** Whether the brand may save this rule's watermark choice: turning it off needs a paid plan. */
+const watermarkAllowed = async (brandId: string, rule: ReplyRuleContent) => rule.watermark || (await canRemoveReplyWatermark(brandId))
 
 const target = z.discriminatedUnion('target', [
   z.object({ target: z.literal('all_posts') }),
@@ -116,7 +121,8 @@ export const createReplyRuleInput = z.object({
 })
 
 /**
- * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise). One all-posts rule and up to
+ * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise), and only a brand with a paid
+ * plan can turn the watermark off (`plan_required`). One all-posts rule and up to
  * MAX_POST_RULES post rules per connection; a double submit hits the unique index and reports the rule it would duplicate.
  */
 export async function createReplyRule(actor: Actor, input: z.input<typeof createReplyRuleInput>): Promise<Result<{ id: string }>> {
@@ -125,6 +131,7 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
   if (!connection) return fail('not_found')
   if (!canReply(connection)) return fail('replies_off')
   if (await accountTaken(brandId, connection.accountId)) return fail('account_taken')
+  if (!(await watermarkAllowed(brandId, rule))) return fail('plan_required')
   const mediaId = rule.target === 'post' ? rule.mediaId : null
   if (mediaId) {
     // Only a post of this account: a rule for another one could never match. Either one the brand published there
@@ -184,10 +191,12 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
 
 export const updateReplyRuleInput = z.object({ ruleId: z.string().min(1), rule: replyRuleContent })
 
-/** Changes what a rule says and when. Its account and post stay. */
+/** Changes what a rule says and when. Its account and post stay. Turning the watermark off needs a paid plan. */
 export async function updateReplyRule(actor: Actor, input: z.input<typeof updateReplyRuleInput>): Promise<Result<object>> {
   const { ruleId, rule } = updateReplyRuleInput.parse(input)
-  if (!(await ownRule(actor, ruleId))) return fail('not_found')
+  const own = await ownRule(actor, ruleId)
+  if (!own) return fail('not_found')
+  if (!(await watermarkAllowed(own.rule.brandId, rule))) return fail('plan_required')
   await db.update(replyRule).set(content(rule)).where(eq(replyRule.id, ruleId))
   return { ok: true }
 }
@@ -220,10 +229,10 @@ export async function getReplyRule(actor: Actor, input: z.input<typeof replyRule
   const row = await ownRule(actor, replyRuleIdInput.parse(input).ruleId)
   if (!row) return fail('not_found')
   const { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, status } = row.rule
-  const { dmMode, dmButtonLabel, linkDmText, linkButtonLabel } = row.rule
+  const { dmMode, dmButtonLabel, linkDmText, linkButtonLabel, watermark } = row.rule
   return {
     ok: true as const,
-    rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, dmMode, dmButtonLabel, linkDmText, linkButtonLabel, status },
+    rule: { id, brandId, connectionId, target: t, mediaId, trigger, keywords, publicReplies, dmText, linkUrl, dmMode, dmButtonLabel, linkDmText, linkButtonLabel, watermark, status },
   }
 }
 
@@ -285,6 +294,7 @@ export async function brandRules(brandId: string) {
       publicReplies: replyRule.publicReplies,
       dmText: replyRule.dmText,
       dmMode: replyRule.dmMode,
+      watermark: replyRule.watermark,
       status: replyRule.status,
       postId: post.id,
       caption: post.caption,

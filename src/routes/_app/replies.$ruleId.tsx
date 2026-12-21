@@ -10,13 +10,13 @@ export const Route = createFileRoute('/_app/replies/$ruleId')({
     const account = page.accounts.find((a) => a.connectionId === found.rule.connectionId)
     if (!account) throw notFound()
     const caption = account.rules.find((r) => r.id === found.rule.id)?.caption ?? null
-    return { brandId: page.brand.id, account, rule: found.rule, caption }
+    return { brandId: page.brand.id, canRemoveWatermark: page.canRemoveWatermark, account, rule: found.rule, caption }
   },
   gcTime: 0,
   component: EditRulePage,
 })
 
 function EditRulePage() {
-  const { brandId, account, rule, caption } = Route.useLoaderData()
-  return <RuleEditor key={rule.id} brandId={brandId} accounts={[account]} initial={{ ...rule, caption }} />
+  const { brandId, canRemoveWatermark, account, rule, caption } = Route.useLoaderData()
+  return <RuleEditor key={rule.id} brandId={brandId} canRemoveWatermark={canRemoveWatermark} accounts={[account]} initial={{ ...rule, caption }} />
 }
