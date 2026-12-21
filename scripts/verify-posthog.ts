@@ -10,7 +10,7 @@ import { gunzipSync } from 'node:zlib'
 import { chromium, type Page } from 'playwright-core'
 import { landingCopy } from '../src/lib/site.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, hydrated, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, hydrated, submitWhenTurnstileReady, until, skipWelcomeStory } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3150'}`
@@ -122,7 +122,7 @@ try {
   await page.getByText('Check your email').waitFor()
   await page.getByLabel('Code').fill(await codeSentTo(() => log, email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
-  await page.waitForURL(`${BASE}/onboarding/you`)
+  await skipWelcomeStory(page, BASE)
   const userId = (JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--json', '--command', `select id from user where email = '${email}'`], { encoding: 'utf8' })) as { results: { id: string }[] }[])[0].results[0].id
   await event('an $identify with the new user id', (e) => e.event === '$identify' && distinct(e) === userId)
   expect(true, "sign-up identifies the browser as the user's Glendy id")

@@ -17,7 +17,7 @@ import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
+import { type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
@@ -347,11 +347,20 @@ async function main() {
     expectEqual('no account exists until the email is proven', d1Profile(user.email), undefined)
     await page.getByLabel('Code').fill(signupCode)
     await page.getByRole('button', { name: 'Create account' }).click()
-    await page.waitForURL(`${BASE}/onboarding/you`)
-    ok('new user lands on /onboarding/you after entering the code')
-    expectEqual('unfinished user is sent from /posts to step 1', await landedOn(page, '/posts'), '/onboarding/you')
-    expectEqual('unfinished user is sent from /login to step 1', await landedOn(page, '/login'), '/onboarding/you')
+    await page.waitForURL(`${BASE}/onboarding/welcome`)
+    ok('new user lands on the welcome story after entering the code')
+    await hydrated(page, 'main button')
+    await page.getByRole('heading', { name: 'Double your views for zero additional work.' }).waitFor()
+    await shots(page, 'onboarding-welcome')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('heading', { name: 'All your posts in one place' }).waitFor()
+    ok('the story opens on the promise, and Continue moves to the next screen')
+    expectEqual('unfinished user is sent from /posts to the welcome story', await landedOn(page, '/posts'), '/onboarding/welcome')
+    expectEqual('unfinished user is sent from /login to the welcome story', await landedOn(page, '/login'), '/onboarding/welcome')
     expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/you')
+    await page.goto(`${BASE}/onboarding`)
+    await skipWelcomeStory(page, BASE)
+    ok('Skip leaves the welcome story for About you')
 
     await hydrated(page, 'input[name=displayName]')
     await shots(page, 'onboarding-you')
@@ -1378,7 +1387,7 @@ async function main() {
         await submitWhenTurnstileReady(strangerPage, 'Create account')
         await strangerPage.getByLabel('Code').fill(await codeSentTo(() => serverLog, `verify+${run}-other@example.com`, since))
         await strangerPage.getByRole('button', { name: 'Create account' }).click()
-        await strangerPage.waitForURL(`${BASE}/onboarding/you`)
+        await strangerPage.waitForURL(`${BASE}/onboarding/welcome`)
         expectEqual(
           "another signed-in user, and a request without a session, get 404 for the conversion's video",
           `${(await strangerPage.request.get(BASE + assetPath)).status()} ${(await fetch(BASE + assetPath)).status}`,
@@ -1600,6 +1609,7 @@ async function main() {
         }),
       )
       expectEqual('finished user is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
+      expectEqual('finished user never sees the welcome story', await landedOn(page, '/onboarding/welcome'), '/posts')
       expectEqual('finished user is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
 
       section('App sidebar')
@@ -2069,7 +2079,7 @@ async function main() {
       await submitWhenTurnstileReady(page, 'Create account')
       await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, skipper, since))
       await page.getByRole('button', { name: 'Create account' }).click()
-      await page.waitForURL(`${BASE}/onboarding/you`)
+      await skipWelcomeStory(page, BASE)
       await hydrated(page, 'input[name=displayName]')
       await page.getByLabel('Your name').fill('Skip Person')
       await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()

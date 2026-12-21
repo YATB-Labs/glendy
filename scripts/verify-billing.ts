@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { chromium, type Page } from 'playwright-core'
 import { mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, submitWhenTurnstileReady, until, skipWelcomeStory } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const origDevVars = readFileSync('.dev.vars', 'utf8')
@@ -144,7 +144,7 @@ async function signUp(page: Page) {
   await page.getByText('Check your email').waitFor()
   await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, user.email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
-  await page.waitForURL(`${BASE}/onboarding/you`)
+  await skipWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill(user.name)
   await page.getByRole('radio', { name: /Myself/ }).check()

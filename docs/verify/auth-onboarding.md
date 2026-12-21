@@ -1,24 +1,26 @@
 # Sign-up, email code and onboarding
 
-A new visitor creates an account with email and password, proves the email with a 6-digit code, and completes three onboarding steps (About you, Brand, Connect) before reaching `/analytics`.
+A new visitor creates an account with email and password, proves the email with a 6-digit code, sees the welcome story, and completes three onboarding steps (About you, Brand, Connect) before reaching `/analytics`.
 
 ## Sub-features
 
 - Sign-up form at `/signup` with a Turnstile widget.
 - Email code step. The code arrives through the `EMAIL` binding, which is simulated locally and prints to the dev server log as `Subject: Verify your email: 123456`.
+- The welcome story at `/onboarding/welcome` ([onboarding-story.md](../onboarding-story.md)): seven animated screens with Continue, Back and Skip. `/onboarding` sends a user there until About you is saved. Skip and the last screen go to `/onboarding/you`. A finished user who opens it is sent to `/posts`.
 - Onboarding at `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. About you saves to `profile` (name, use case, where they heard about Glendy), Brand to `brand`, and Connect needs a live TikTok connection ([tiktok.md](tiktok.md)) whenever TikTok is configured. An Instagram or TikTok card with more than one selection to offer opens a permission picker first (view posts, publish posts, and for Instagram manage comments while `COMMENT_AUTO_REPLY_ENABLED` is on); with one it links straight to the platform. See [meta.md](meta.md). A reload resumes at the step computed from those rows, and a later step can't be opened early.
 - Signing up again with an existing email signs the user in and keeps the original password.
 
 ## How to get to it (user POV)
 
-Open `/`, choose sign up, fill in name, email and password, enter the emailed code, answer About you, name the brand, connect a TikTok account, and press Continue. You land on `/mcp`, the page for connecting an agent. Returning users still land on `/posts`.
+Open `/`, choose sign up, fill in name, email and password, enter the emailed code, go through or skip the welcome story, answer About you, name the brand, connect a TikTok account, and press Continue. You land on `/mcp`, the page for connecting an agent. Returning users still land on `/posts`.
 
 ## Driving it with verify:flow
 
-`npm run verify:flow` drives this whole journey in headless Chrome with a fresh `verify+<timestamp>@example.com` user. The proof is in the `✓` lines under the sign-up and onboarding sections, the D1 profile-row check, and the final `PASS: <n> checks` line.
+`npm run verify:flow` drives this whole journey in headless Chrome with a fresh `verify+<timestamp>@example.com` user. The proof is in the `✓` lines under the sign-up and onboarding sections (the story shows first, Continue moves on, and Skip lands on About you), the D1 profile-row check, and the final `PASS: <n> checks` line.
 
 ## Gotchas
 
+- Every script that signs up a new user must leave the story before it fills in About you. Use `skipWelcomeStory` in `scripts/verify-harness.ts`.
 - The harness serves on the `BETTER_AUTH_URL` port with `--strictPort`. If another checkout holds that port, point `BETTER_AUTH_URL` at a free one.
 - The OTP limiter allows 5 code sends per minute per IP and path. Back-to-back runs within a minute can hit a 429 early.
 - `.dev.vars` values may be single-quoted (`env:pull` writes `KEY='value'`). Read them with `node:util` `parseEnv`, never with a regex.
