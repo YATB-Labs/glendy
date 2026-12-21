@@ -1,0 +1,33 @@
+# The welcome story
+
+A new user sees this story once the account exists and before onboarding's first step, About you. It shows what Glendy does and how each feature is used. It asks for nothing and saves nothing.
+
+## Where it sits
+
+- The story is the route `/onboarding/welcome` (`src/routes/onboarding_.welcome.tsx`). The route is outside the `/onboarding` layout so that it can fill the screen.
+- `/onboarding` sends a user to the story until About you is saved (`onboardingEntry` in `src/lib/access.ts`). After that, it sends them to the step they are on. A user who has finished onboarding is redirected to `/posts` and never sees the story.
+- Skip and the last screen's button both go to `/onboarding/you`. A user can also open `/onboarding/you` directly.
+- Nothing records that the story was seen. A user who reloads `/onboarding` before saving About you sees it again.
+
+## Screens
+
+Each screen has a headline, a scene, and a Continue button. The scenes have no explainer text. They run the app's own components on the made-up creator from the landing page demos.
+
+| # | Headline | What the scene shows | What the user takes away |
+| - | -------- | -------------------- | ------------------------ |
+| 1 | Double your views for zero additional work. | A video stands alone. It moves aside and a carousel made from it is dealt out next to it. The mascot turns happy beside "One video, two posts". | The promise: each video becomes a second post. |
+| 2 | All your posts in one place | Posts from the connected accounts arrive in a grid with their views. A cursor picks one video and presses Convert to carousel. | Posts holds everything they have published, and it is where a carousel starts. |
+| 3 | glendy turns a video into a carousel | The draft editor replays Glendy designing the demo carousel slide by slide. The mascot sits on top and says what it is doing. | Glendy does the design work, and they can watch it. |
+| 4 | Save your look once, reuse it everywhere | One slide changes font and paper when a Carousel Style is picked, then changes accent when a Brand kit color is picked. Uploads fills with media. | Styles, the Brand kit and Uploads keep every carousel on brand. |
+| 5 | Post now, or schedule it for later | The composer picks three accounts, takes a caption, and switches to Schedule. The post then appears on its day in the content calendar, and the mascot confirms the time. | They can publish to every account from one place, now or later. |
+| 6 | Or let your AI agent run it for you | Claude, ChatGPT, Claude Code and Codex appear. In a neutral chat window, one message leads to three Glendy tool calls and a scheduled carousel. | Their own agent can run Glendy through MCP. |
+| 7 | Three quick steps to set up | The mascot and the three onboarding steps: About you, Your brand, Your accounts. The button reads Get started. | What comes next, and that it is short. |
+
+## How the scenes work
+
+- `src/components/welcome-story.tsx` is the shell: progress bars, Back, Skip, the headline, the stage and Continue. The Left and Right arrow keys also move between screens.
+- `src/components/welcome-scenes.tsx` holds the scenes. A scene moves through a few timed beats, then holds the last one. It never blocks Continue.
+- With `prefers-reduced-motion`, a scene starts on its last beat and nothing moves.
+- Every scene is laid out on a 360 by 520 canvas. The stage scales the canvas to the room, so a phone and a desktop show the same picture.
+- `src/lib/welcome-story.ts` holds the headlines, each scene's description for screen readers, and the made-up data.
+- The mascot is `GlendyMark`, at most once per screen. There is no confetti: the story is not a milestone.
