@@ -1367,8 +1367,9 @@ export const replyRule = sqliteTable(
   },
   (t) => [
     check('reply_rule_target_media', sql`(${t.target} = 'post') = (${t.mediaId} IS NOT NULL)`),
-    // One all-posts rule and one rule per post, per connection.
-    uniqueIndex('reply_rule_all_posts_unique').on(t.connectionId).where(sql`${t.target} = 'all_posts'`),
+    // Per connection: one rule per post, and one Any comment rule for all posts (a second could never fire). All-posts
+    // keyword rules are many; rules.ts keeps their keywords apart.
+    uniqueIndex('reply_rule_any_comment_unique').on(t.connectionId).where(sql`${t.target} = 'all_posts' AND ${t.trigger} = 'any_comment'`),
     uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post'`),
     index('reply_rule_brand_idx').on(t.brandId, t.createdAt),
   ],

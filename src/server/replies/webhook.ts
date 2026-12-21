@@ -104,7 +104,8 @@ async function candidateRules(accountId: string) {
         repliesGranted(),
       ),
     )
-    .orderBy(asc(socialConnection.createdAt), asc(socialConnection.id))
+    // Rules oldest first, as selectReplyRule takes them.
+    .orderBy(asc(socialConnection.createdAt), asc(socialConnection.id), asc(replyRule.createdAt), asc(replyRule.id))
   // One brand answers an account's comments (account_taken in rules.ts). Should two get active rules at the same moment,
   // the oldest connection answers, so a person never gets two answers.
   const first = rows[0]?.rule.connectionId

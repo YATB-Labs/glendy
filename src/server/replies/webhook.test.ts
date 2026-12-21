@@ -149,6 +149,28 @@ describe('the webhook', () => {
     expect(harness.started).toHaveLength(1)
   })
 
+  it('answers with the matching one of many all-posts rules, the older one when two match, and only once', async () => {
+    // r2 is newer than r1.
+    harness.current.sqlite.exec(`
+      INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, public_replies, status, created_by_user_id, created_at)
+        VALUES ('r2', 'b1', 'c1', 'all_posts', 'keywords', '["recipe"]', '["Coming up!"]', 'active', 'u1', ${Date.now() + 1000});
+    `)
+    const link = await comment('link please', { from: '17841499999999992' })
+    const recipe = await comment('recipe please', { from: '17841499999999993' })
+    const both = await comment('recipe link please')
+    await control('/__fake/instagram/redeliver', { comment: both.commentId })
+    // The same person on the same post, now with the other rule's keyword: still one answer.
+    await comment('recipe')
+    expect(rows(`SELECT comment_id AS comment, rule_id AS rule FROM reply_event ORDER BY rule_id, comment_id`)).toEqual(
+      [
+        { comment: link.commentId, rule: 'r1' },
+        { comment: both.commentId, rule: 'r1' },
+        { comment: recipe.commentId, rule: 'r2' },
+      ].sort((a, b) => a.rule.localeCompare(b.rule) || a.comment.localeCompare(b.comment)),
+    )
+    expect(harness.started).toHaveLength(3)
+  })
+
   it("queues Unified Login's comment_id shape once and answers it once", async () => {
     const first = await comment('link please', { field: 'comment_id' })
     expect(first.status).toBe(200)

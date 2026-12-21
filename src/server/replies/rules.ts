@@ -1,8 +1,9 @@
 // Reply rules (docs/design/auto-replies.md, "Rules"): create, edit, pause, resume and delete a brand's rules, read one
 // for the editor, and list the posts a rule can target. functions.ts is the adapter.
-import { and, count, desc, eq, lt, ne, or } from 'drizzle-orm'
+import { and, count, desc, eq, lt, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
+  MAX_ALL_POSTS_RULES,
   MAX_POST_RULES,
   platformId,
   REPLY_RULE_STATUSES,
@@ -19,7 +20,7 @@ import { grantedScopes, hasFeature, viewGranted } from '#/server/social/features
 import { commentAutoReplyEnabledForUser } from './flag'
 import { canRemoveReplyWatermark } from './watermark'
 
-type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError }
+type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError; keyword?: string }
 const fail = (error: ReplyRuleError) => ({ ok: false as const, error })
 
 /** The brand's live Instagram connection, if the actor owns the brand and the flag is on. */
@@ -87,6 +88,22 @@ async function ownRule(actor: Actor, ruleId: string) {
   return row && (await requireBrand(actor.userId, row.rule.brandId)) ? { ...row, scopes: await pickedScopes(row.rule.connectionId, row.scopes) } : undefined
 }
 
+const allPostsRules = (connectionId: string) =>
+  db
+    .select({ id: replyRule.id, keywords: replyRule.keywords })
+    .from(replyRule)
+    .where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'all_posts')))
+
+/**
+ * A keyword another all-posts rule already has, paused ones included so resuming never makes an overlap. Post rules
+ * override on purpose, so they're never checked.
+ * shortcut: checked before the write, so two concurrent saves could both pass; matching still picks one rule, the oldest.
+ */
+function takenKeyword(others: { keywords: string[] }[], rule: ReplyRuleContent) {
+  const taken = new Set(others.flatMap((r) => r.keywords))
+  return savedKeywords(rule.trigger, rule.keywords).find((k) => taken.has(k))
+}
+
 const isUnique = (error: unknown) => /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
 
 const content = (input: ReplyRuleContent) => {
@@ -122,8 +139,9 @@ export const createReplyRuleInput = z.object({
 
 /**
  * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise), and only a brand with a paid
- * plan can turn the watermark off (`plan_required`). One all-posts rule and up to
- * MAX_POST_RULES post rules per connection; a double submit hits the unique index and reports the rule it would duplicate.
+ * plan can turn the watermark off (`plan_required`). Per connection: up to MAX_POST_RULES post rules, one per post, and
+ * up to MAX_ALL_POSTS_RULES all-posts rules, with no keyword in two of them and one for any comment. A double submit
+ * makes one rule and reports the one it would duplicate (`post_taken`, `keyword_taken`, `all_posts_taken`).
  */
 export async function createReplyRule(actor: Actor, input: z.input<typeof createReplyRuleInput>): Promise<Result<{ id: string }>> {
   const { brandId, connectionId, rule } = createReplyRuleInput.parse(input)
@@ -169,6 +187,13 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
     // shortcut: counted before the insert, so two concurrent creates can pass 50 by one; a conditional insert if it matters.
     const [{ n }] = await db.select({ n: count() }).from(replyRule).where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'post')))
     if (n >= MAX_POST_RULES) return fail('too_many_post_rules')
+  } else {
+    const others = await allPostsRules(connectionId)
+    // Before the cap, so a retried submit reports the rule it would duplicate.
+    const keyword = takenKeyword(others, rule)
+    if (keyword) return { ...fail('keyword_taken'), keyword }
+    // shortcut: counted before the insert, as the post cap is.
+    if (others.length >= MAX_ALL_POSTS_RULES) return fail('too_many_all_posts_rules')
   }
   const id = crypto.randomUUID()
   try {
@@ -181,6 +206,8 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
       ...content(rule),
       status: 'active',
       createdByUserId: actor.userId,
+      // Milliseconds: the column default stops at seconds, and the older of two keyword rules answers first.
+      createdAt: new Date(),
     })
   } catch (error) {
     if (isUnique(error)) return fail(mediaId ? 'post_taken' : 'all_posts_taken')
@@ -197,7 +224,18 @@ export async function updateReplyRule(actor: Actor, input: z.input<typeof update
   const own = await ownRule(actor, ruleId)
   if (!own) return fail('not_found')
   if (!(await watermarkAllowed(own.rule.brandId, rule))) return fail('plan_required')
-  await db.update(replyRule).set(content(rule)).where(eq(replyRule.id, ruleId))
+  if (own.rule.target === 'all_posts') {
+    const others = (await allPostsRules(own.rule.connectionId)).filter((r) => r.id !== ruleId)
+    const keyword = takenKeyword(others, rule)
+    if (keyword) return { ...fail('keyword_taken'), keyword }
+  }
+  try {
+    await db.update(replyRule).set(content(rule)).where(eq(replyRule.id, ruleId))
+  } catch (error) {
+    // Only the Any comment index can refuse an update: the account and post stay.
+    if (isUnique(error)) return fail('all_posts_taken')
+    throw error
+  }
   return { ok: true }
 }
 
@@ -313,7 +351,8 @@ export async function brandRules(brandId: string) {
       ),
     )
     .where(and(eq(replyRule.brandId, brandId), ne(socialConnection.status, 'disconnected')))
-    .orderBy(desc(replyRule.createdAt))
+    // In the order they answer (selectReplyRule).
+    .orderBy(sql`${replyRule.target} = 'all_posts'`, sql`${replyRule.trigger} = 'any_comment'`, replyRule.createdAt, replyRule.id)
   return rows.map(({ coverKey, ...r }) => ({ ...r, hasCover: coverKey !== null }))
 }
 

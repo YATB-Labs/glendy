@@ -48,9 +48,9 @@ describe('createReplyRule', () => {
     ])
   })
 
-  it('keeps one all-posts rule and one rule per post, so a double submit makes one', async () => {
+  it('keeps one rule per post and per keyword, so a double submit makes one', async () => {
     expect((await create({ target: 'all_posts' })).ok).toBe(true)
-    expect(await create({ target: 'all_posts' })).toEqual({ ok: false, error: 'all_posts_taken' })
+    expect(await create({ target: 'all_posts' })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'link' })
     expect((await create({ target: 'post', mediaId: '17900000000000001' })).ok).toBe(true)
     expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'post_taken' })
   })
@@ -93,6 +93,51 @@ describe('createReplyRule', () => {
     // A retried submit for a post that already has its rule says so, even at the cap.
     harness.current.sqlite.exec(`UPDATE reply_rule SET media_id = '17900000000000001' WHERE id = 'r0'`)
     expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'post_taken' })
+  })
+})
+
+describe('many all-posts rules', () => {
+  const idOf = async (rule: Record<string, unknown>) => {
+    const result = await create({ target: 'all_posts', ...rule })
+    if (!result.ok) throw new Error(result.error)
+    return result.id
+  }
+
+  it('takes a rule per set of keywords, and refuses one that shares a keyword, a paused rule included', async () => {
+    const first = await idOf({ keywords: ['link'] })
+    const second = await idOf({ keywords: ['recipe', 'Café'] })
+    expect(await create({ target: 'all_posts', keywords: ['cafe'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'cafe' })
+    await setReplyRuleStatus(dana, { ruleId: first, status: 'paused' })
+    expect(await create({ target: 'all_posts', keywords: ['guide', 'LINK'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'link' })
+    expect(await updateReplyRule(dana, { ruleId: second, rule: { ...content, keywords: ['Link'] } })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'link' })
+    // Its own keywords are no clash, and a rule for one post overrides on purpose.
+    expect(await updateReplyRule(dana, { ruleId: second, rule: { ...content, keywords: ['recipe'] } })).toEqual({ ok: true })
+    expect((await create({ target: 'post', mediaId: '17900000000000001', keywords: ['link'] })).ok).toBe(true)
+  })
+
+  it('keeps one Any comment rule, on create and on update', async () => {
+    const keyword = await idOf({ keywords: ['link'] })
+    await idOf({ trigger: 'any_comment' })
+    expect(await create({ target: 'all_posts', trigger: 'any_comment' })).toEqual({ ok: false, error: 'all_posts_taken' })
+    expect(await updateReplyRule(dana, { ruleId: keyword, rule: { ...content, trigger: 'any_comment' } })).toEqual({ ok: false, error: 'all_posts_taken' })
+    expect((await create({ target: 'all_posts', keywords: ['recipe'] })).ok).toBe(true)
+  })
+
+  it('caps them per account', async () => {
+    const values = Array.from({ length: 50 }, (_, i) => `('r${i}', 'b1', 'c1', 'all_posts', 'keywords', '["k${i}"]', 'active', 'u1')`)
+    harness.current.sqlite.exec(`INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, status, created_by_user_id) VALUES ${values.join(',')}`)
+    expect(await create({ target: 'all_posts' })).toEqual({ ok: false, error: 'too_many_all_posts_rules' })
+    expect(await create({ target: 'all_posts', keywords: ['k0'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'k0' })
+  })
+
+  it('lists them in the order they answer', async () => {
+    const any = await idOf({ trigger: 'any_comment' })
+    const link = await idOf({ keywords: ['link'] })
+    harness.current.sqlite.exec(`UPDATE reply_rule SET created_at = created_at - 1000 WHERE id = '${link}'`)
+    const recipe = await idOf({ keywords: ['recipe'] })
+    const post = await create({ target: 'post', mediaId: '17900000000000001' })
+    const overview = await getRepliesOverview(dana, {})
+    expect(overview.ok && overview.accounts[0].rules.map((r) => r.id)).toEqual([post.ok && post.id, link, recipe, any])
   })
 })
 

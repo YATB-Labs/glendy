@@ -519,6 +519,13 @@
       "when": 1797875766975,
       "tag": "0073_reply_watermark",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1797886723959,
+      "tag": "0074_many_all_posts_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -61,16 +61,21 @@ export const MAX_LINK_LENGTH = 2000
 /** Ask first: a button message's text and its button's label, Instagram's limits. */
 export const MAX_BUTTON_TEXT_LENGTH = 640
 export const MAX_BUTTON_LABEL_LENGTH = 20
-/** Per Instagram account: one all-posts rule and up to this many single-post rules. */
+/** Per Instagram account: up to this many single-post rules, and this many all-posts rules. */
 export const MAX_POST_RULES = 50
+export const MAX_ALL_POSTS_RULES = 50
 
 /** What a rule operation can refuse with. The editor maps each to copy. */
 export type ReplyRuleError =
   | 'not_found'
   | 'replies_off'
+  // The account already has an Any comment rule for all posts.
   | 'all_posts_taken'
   | 'post_taken'
   | 'too_many_post_rules'
+  | 'too_many_all_posts_rules'
+  // Another all-posts rule on the account has one of these keywords; the result names it.
+  | 'keyword_taken'
   | 'account_taken'
   // Turning the watermark off needs a paid plan for the brand.
   | 'plan_required'
@@ -110,17 +115,19 @@ export function matchComment(comment: string, trigger: ReplyTrigger, keywords: r
   return { matched: false }
 }
 
-/** The rule that answers a comment: an active rule for its post first, then the all-posts rule. */
+/**
+ * The one rule that answers a comment, of those that match it: the rule for its post, else the first all-posts keyword
+ * rule, else the all-posts Any comment rule. Pass the account's active rules oldest first: that order breaks ties.
+ */
 export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[] }>(
   mediaId: string,
   comment: string,
   rules: readonly T[],
 ): T | undefined {
-  const matches = (rule: T) => matchComment(comment, rule.trigger, rule.keywords).matched
-  return (
-    rules.find((rule) => rule.target === 'post' && rule.mediaId === mediaId && matches(rule)) ??
-    rules.find((rule) => rule.target === 'all_posts' && matches(rule))
-  )
+  const rank = (rule: T) => (rule.target === 'post' ? 0 : 2) + (rule.trigger === 'any_comment' ? 1 : 0)
+  return rules
+    .filter((rule) => (rule.target === 'all_posts' || rule.mediaId === mediaId) && matchComment(comment, rule.trigger, rule.keywords).matched)
+    .sort((a, b) => rank(a) - rank(b))[0]
 }
 
 /** Keywords as saved: normalized, deduplicated, none for "any comment". */

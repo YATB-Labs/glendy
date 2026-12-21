@@ -31,12 +31,17 @@ type Rule = Account['rules'][number]
 const RULE_ERROR: Record<ReplyRuleError, string> = {
   not_found: "That rule or post isn't here any more. Reload and try again.",
   replies_off: `${siteConfig.name} can't answer comments on this account right now. Check its state on Auto replies.`,
-  all_posts_taken: 'This account already has a rule for all posts. Edit that one.',
+  all_posts_taken: 'This account already has an Any comment rule for all posts. Edit that one.',
   post_taken: 'This post already has a rule. Edit that one.',
   too_many_post_rules: 'This account already has 50 post rules. Delete one first.',
+  too_many_all_posts_rules: 'This account already has 50 rules for all posts. Delete one first.',
+  keyword_taken: 'Another rule for all posts on this account already uses one of these keywords. Remove it from one of them.',
   account_taken: `Another ${siteConfig.name} brand already answers this account's comments. Pause its rules there first.`,
   plan_required: `Turning off “sent with ${WATERMARK_HOST}” needs a paid plan for this brand. Turn it back on to save.`,
 }
+
+const ruleError = ({ error, keyword }: { error: ReplyRuleError; keyword?: string }) =>
+  keyword ? `Another rule for all posts on this account already uses “${keyword}”. Remove it from one of them.` : RULE_ERROR[error]
 
 const keywordList = (text: string) =>
   text
@@ -66,12 +71,12 @@ function RuleRow({ rule }: { rule: Rule }) {
   const [error, setError] = useState<string | null>(null)
   const label = rule.target === 'all_posts' ? 'All posts' : rule.caption || 'One post'
 
-  async function run(action: () => Promise<{ ok: true } | { ok: false; error: ReplyRuleError }>) {
+  async function run(action: () => Promise<{ ok: true } | { ok: false; error: ReplyRuleError; keyword?: string }>) {
     setPending(true)
     setError(null)
     try {
       const result = await action()
-      if (!result.ok) setError(RULE_ERROR[result.error])
+      if (!result.ok) setError(ruleError(result))
       await router.invalidate()
     } catch {
       setError("That didn't go through. Try again.")
@@ -366,7 +371,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             },
           })
       if (!result.ok) {
-        setError(RULE_ERROR[result.error])
+        setError(ruleError(result))
         setPending(false)
         return
       }
@@ -409,7 +414,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             )}
           </Section>
 
-          <Section title="Posts" hint="A rule for one post answers before the rule for all posts.">
+          <Section title="Posts" hint="A rule for one post answers first, then keyword rules for all posts, then Any comment.">
             {editing ? (
               <p className="text-sm text-zinc-700">{target === 'all_posts' ? 'All posts' : initial.caption || 'One post'}</p>
             ) : (
