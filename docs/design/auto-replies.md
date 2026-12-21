@@ -201,8 +201,7 @@ Free brands get unlimited auto replies, signed with glendy.ai. A brand with a pa
 rule (`reply_rule.watermark`, on by default).
 
 - Placement: the sign-off is always the last line of what glendy sends. A public reply ends with
-  `\n\nPS: this comment was sent with glendy.ai`. Every private message ends with
-  `\n\nthis message was sent with glendy.ai`: the text DM after its link line, Ask first's first message, the link
+  `\n\nthis message was sent with glendy.ai`, and so does every private message: the text DM after its link line, Ask first's first message, the link
   message after the tap, and the link sent as text when Instagram refuses the button. Button labels stay as written.
 - Who may turn it off: `canRemoveReplyWatermark(brandId)` in `src/server/replies/watermark.ts`. True while billing is
   off (self-hosted, `agentCallsEnabled()` false), otherwise only when one of the brand's `agent_call_subscription` rows
@@ -212,11 +211,11 @@ rule (`reply_rule.watermark`, on by default).
   send is claimed. A lapsed plan signs again at the next send and never stops auto replies. Text is built from the rule
   at call time, never stored, and the `none` to `calling` claim keeps it to one sign-off per message.
 - Room: while the watermark is on, the editor and `replyContentProblems` keep room for it. Each public reply is at most
-  258 characters, the text DM with its link fits in 862 characters (and 1,000 bytes with the sign-off), and each Ask
+  262 characters, the text DM with its link fits in 862 characters (and 1,000 bytes with the sign-off), and each Ask
   first text is at most 602.
 - Trim: a rule saved before its watermark came back can be too long. Private messages then cut only the text, ending
   it with `…`; the link and sign-off are never cut, and if even they can't fit the message goes out unsigned. Public
-  replies are not cut: Instagram allows 2,200 characters, so a 300-character reply goes out at 342. The watermark never
+  replies are not cut: Instagram allows 2,200 characters, so a 300-character reply goes out at 338. The watermark never
   fails a send.
 
 ## Limits

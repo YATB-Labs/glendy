@@ -24,8 +24,8 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Recovery and retention (`recover.ts`, Cron Trigger every five minutes): settles stuck calls as `uncertain`,
   restarts lost starts, deletes activity after 30 days; disconnecting deletes the account's activity (`forget.ts`).
 - Activity (`activity.ts`, `src/routes/_app/replies.activity.tsx`): filters by account and outcome, pages back.
-- Watermark (`src/server/replies/watermark.ts`, the builders in `src/lib/replies.ts`): each public reply ends with
-  `PS: this comment was sent with glendy.ai` and each private message with `this message was sent with glendy.ai` as its
+- Watermark (`src/server/replies/watermark.ts`, the builders in `src/lib/replies.ts`): each public reply and
+  each private message ends with `this message was sent with glendy.ai` as its
   last line, while the rule's `watermark` is on (the default). `canRemoveReplyWatermark(brandId)` lets a brand turn it
   off when billing is off (self-hosted) or the brand has an entitled call plan; the editor locks it on otherwise, the
   save refuses `plan_required`, and every send re-checks, so a lapsed plan signs the next sends again.

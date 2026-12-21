@@ -140,14 +140,13 @@ export function validReplyLink(value: string) {
 
 // The watermark (docs/design/auto-replies.md, "Watermark"): always the last line of what glendy sends.
 export const WATERMARK_HOST = new URL(siteConfig.url).host.toLowerCase()
-export const COMMENT_SIGN_OFF = `\n\nPS: this comment was sent with ${WATERMARK_HOST}`
-export const MESSAGE_SIGN_OFF = `\n\nthis message was sent with ${WATERMARK_HOST}`
+export const SIGN_OFF = `\n\nthis message was sent with ${WATERMARK_HOST}`
 
 /** How long each text a creator writes may be, with room kept for the sign-off when the watermark is on. */
 export const replyLimits = (watermark: boolean) => ({
-  publicReply: MAX_PUBLIC_REPLY_LENGTH - (watermark ? COMMENT_SIGN_OFF.length : 0),
-  message: MAX_MESSAGE_LENGTH - (watermark ? MESSAGE_SIGN_OFF.length : 0),
-  buttonText: MAX_BUTTON_TEXT_LENGTH - (watermark ? MESSAGE_SIGN_OFF.length : 0),
+  publicReply: MAX_PUBLIC_REPLY_LENGTH - (watermark ? SIGN_OFF.length : 0),
+  message: MAX_MESSAGE_LENGTH - (watermark ? SIGN_OFF.length : 0),
+  buttonText: MAX_BUTTON_TEXT_LENGTH - (watermark ? SIGN_OFF.length : 0),
 })
 
 /** Whether a private message fits Instagram: 900 characters and 1,000 bytes, the link included. */
@@ -156,7 +155,7 @@ const fitsButtonText = (text: string) => text.length <= MAX_BUTTON_TEXT_LENGTH
 
 /** The private message, uncut: the text, the link on its own line, then the sign-off. */
 const composePrivate = (text: string, link: string | null, watermark: boolean) =>
-  text + (link ? `\n${link}` : '') + (watermark ? MESSAGE_SIGN_OFF : '')
+  text + (link ? `\n${link}` : '') + (watermark ? SIGN_OFF : '')
 
 /**
  * `body + tail` when it fits, else the body cut by whole characters and ended with "…". A rule saved before its
@@ -174,8 +173,8 @@ function fitSigned(body: string, tail: string, unsigned: string, fits: (text: st
   return unsigned
 }
 
-/** The public reply as posted: with the comment sign-off when the watermark is on. Never cut: Instagram allows 2,200. */
-export const publicReplyText = (reply: string, watermark: boolean) => (watermark ? reply + COMMENT_SIGN_OFF : reply)
+/** The public reply as posted: with the sign-off when the watermark is on. Never cut: Instagram allows 2,200. */
+export const publicReplyText = (reply: string, watermark: boolean) => (watermark ? reply + SIGN_OFF : reply)
 
 /** The private message as sent: the link on its own line after the text, then the sign-off when the watermark is on. */
 export const privateReplyText = (text: string, link: string | null, watermark: boolean) =>
@@ -183,7 +182,7 @@ export const privateReplyText = (text: string, link: string | null, watermark: b
 
 /** An Ask first message's text as sent, under Instagram's 640: with the sign-off when the watermark is on. */
 export const buttonMessageText = (text: string, watermark: boolean) =>
-  fitSigned(text, watermark ? MESSAGE_SIGN_OFF : '', text, fitsButtonText)
+  fitSigned(text, watermark ? SIGN_OFF : '', text, fitsButtonText)
 
 /** What's wrong with a rule's content, field by field, or nothing. The editor and the zod schema share it. `watermark`:
  *  whether sends will carry the sign-off, which takes room from each text. */

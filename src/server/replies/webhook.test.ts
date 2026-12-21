@@ -622,7 +622,6 @@ describe('the watermark', () => {
   const plan = (periodEnd: number) =>
     harness.current.sqlite.exec(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, current_period_end, stripe_synced_at)
       VALUES ('sub_1', 'b1', 'u1', 'cus_1', 'active', ${periodEnd}, 0)`)
-  const PS = '\n\nPS: this comment was sent with glendy.ai'
   const SIGNED = '\n\nthis message was sent with glendy.ai'
 
   // On: the rule's choice. Paid: off, with an entitled plan. Lapsed: off, but the plan ended, so sends sign again.
@@ -631,7 +630,6 @@ describe('the watermark', () => {
     ['off on a paid plan', false, () => (Object.assign(env, { BILLING_ENABLED: 'true' }), plan(Date.now() + 86_400_000))],
     ['off after the plan lapsed', true, () => (Object.assign(env, { BILLING_ENABLED: 'true' }), plan(Date.now() - 49 * 3_600_000))],
   ])('%s', (_, signed, setup) => {
-    const ps = signed ? PS : ''
     const sign = signed ? SIGNED : ''
     beforeEach(setup)
 
@@ -642,7 +640,7 @@ describe('the watermark', () => {
       const sent = (await sends()).filter((x) => x.commentId === commentId)
       const reply = await pickPublicReply(commentId, ['Sent!', 'On its way!'])
       expect(sent.map((x) => [x.kind, x.message])).toEqual([
-        ['public', reply + ps],
+        ['public', reply + sign],
         ['private', 'Here you go!\nhttps://glendy.ai/recipe' + sign],
       ])
     })
@@ -678,7 +676,7 @@ describe('the watermark', () => {
     const { commentId } = await comment('link')
     await run(eventId())
     const [reply, dm] = (await sends()).filter((x) => x.commentId === commentId)
-    expect(reply.message).toBe('a'.repeat(300) + PS)
+    expect(reply.message).toBe('a'.repeat(300) + SIGNED)
     expect(dm.message).toHaveLength(900)
     expect(dm.message.endsWith('b…\nhttps://glendy.ai/r' + SIGNED)).toBe(true)
     expect(rows(`SELECT reply_state AS reply, dm_state AS dm FROM reply_event`)).toEqual([{ reply: 'sent', dm: 'sent' }])

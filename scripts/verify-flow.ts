@@ -1790,8 +1790,7 @@ async function main() {
         403,
       )
       expectEqual('an unsigned delivery is refused', (await fetch(hook, { method: 'POST', body: '{"object":"instagram","entry":[]}' })).status, 401)
-      // What glendy adds while the watermark is on: a PS under a public reply, a last line on each private message.
-      const PS = '\n\nPS: this comment was sent with glendy.ai'
+      // What glendy adds while the watermark is on: the same last line on each public reply and private message.
       const SIGNED = '\n\nthis message was sent with glendy.ai'
       const fakeIg = (path: string, params: Record<string, string>) =>
         fetch(`http://localhost:${FAKE_META_PORT}${path}?${new URLSearchParams(params)}`, { method: 'POST' }).then((r) => r.json())
@@ -1817,8 +1816,8 @@ async function main() {
         JSON.stringify([{ comment: loved.commentId, who: 'maya_k', state: 'sent', replyId: replied.id }]),
       )
       expectEqual(
-        'the reply is one of the rule’s three, signed with the glendy.ai PS (the watermark is on by default)',
-        ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].map((r) => r + PS).includes(replied.message),
+        'the reply is one of the rule’s three, signed with the glendy.ai sign-off (the watermark is on by default)',
+        ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨'].map((r) => r + SIGNED).includes(replied.message),
         true,
       )
       await fakeIg('/__fake/instagram/redeliver', { comment: loved.commentId })
@@ -2062,7 +2061,7 @@ async function main() {
       const lapsed = await sendsFor('17841499999990071', 'eli.m', ['public', 'private'])
       expectEqual(
         'the plan lapses: the next comment still gets answered, and the send signs it again though the rule says off',
-        JSON.stringify([message(lapsed.got, 'public')?.endsWith(PS), message(lapsed.got, 'private'), ruleWatermark()]),
+        JSON.stringify([message(lapsed.got, 'public')?.endsWith(SIGNED), message(lapsed.got, 'private'), ruleWatermark()]),
         JSON.stringify([true, `Want the recipe? Tap below.${SIGNED}`, 0]),
       )
       await editAllPosts()

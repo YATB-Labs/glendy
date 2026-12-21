@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buttonMessageText,
-  COMMENT_SIGN_OFF,
   matchComment,
-  MESSAGE_SIGN_OFF,
+  SIGN_OFF,
   privateReplyText,
   publicReplyText,
   replyContentProblems,
@@ -131,9 +130,8 @@ describe('the watermark', () => {
   const messages = (value: Parameters<typeof replyContentProblems>[0]) => replyContentProblems(value).map((p) => p.message)
 
   it('signs the last line of each text glendy sends, in lowercase', () => {
-    expect(COMMENT_SIGN_OFF).toBe('\n\nPS: this comment was sent with glendy.ai')
-    expect(MESSAGE_SIGN_OFF).toBe('\n\nthis message was sent with glendy.ai')
-    expect(publicReplyText('Sent!', true)).toBe('Sent!\n\nPS: this comment was sent with glendy.ai')
+    expect(SIGN_OFF).toBe('\n\nthis message was sent with glendy.ai')
+    expect(publicReplyText('Sent!', true)).toBe('Sent!\n\nthis message was sent with glendy.ai')
     expect(publicReplyText('Sent!', false)).toBe('Sent!')
     expect(privateReplyText('Hi', 'https://glendy.ai/r', true)).toBe('Hi\nhttps://glendy.ai/r\n\nthis message was sent with glendy.ai')
     expect(privateReplyText('Hi', null, true)).toBe('Hi\n\nthis message was sent with glendy.ai')
@@ -142,23 +140,23 @@ describe('the watermark', () => {
   })
 
   it('never cuts a public reply: a 300-character one saved before goes out signed', () => {
-    expect(publicReplyText('a'.repeat(300), true)).toHaveLength(342)
+    expect(publicReplyText('a'.repeat(300), true)).toHaveLength(338)
   })
 
   it('cuts only the text, with "…", when a message saved before its watermark came back would not fit', () => {
     const link = 'https://glendy.ai/x'
     const long = privateReplyText('a'.repeat(880), link, true)
     expect(long).toHaveLength(900)
-    expect(long.endsWith(`a…\n${link}${MESSAGE_SIGN_OFF}`)).toBe(true)
+    expect(long.endsWith(`a…\n${link}${SIGN_OFF}`)).toBe(true)
     // 480 accented letters fit 1,000 bytes with the link, but not with the sign-off too.
     const accented = privateReplyText('é'.repeat(480), link, true)
     expect(bytes(accented)).toBeLessThanOrEqual(1000)
-    expect(accented.endsWith(`é…\n${link}${MESSAGE_SIGN_OFF}`)).toBe(true)
+    expect(accented.endsWith(`é…\n${link}${SIGN_OFF}`)).toBe(true)
     // An emoji is cut whole, never split into broken halves.
     expect(privateReplyText('👍🏽'.repeat(250), null, true)).toMatch(/^(👍🏽)+…\n\nthis message/u)
     const button = buttonMessageText('a'.repeat(640), true)
     expect(button).toHaveLength(640)
-    expect(button.endsWith(`a…${MESSAGE_SIGN_OFF}`)).toBe(true)
+    expect(button.endsWith(`a…${SIGN_OFF}`)).toBe(true)
   })
 
   it('sends a message unsigned rather than fail when even the link and sign-off alone would not fit', () => {
@@ -167,8 +165,8 @@ describe('the watermark', () => {
   })
 
   it('keeps room for the sign-off while the watermark is on, and says the real limit', () => {
-    expect(messages({ ...base, publicReplies: ['a'.repeat(259)], watermark: true })).toEqual(['Keep each reply to 258 characters.'])
-    expect(messages({ ...base, publicReplies: ['a'.repeat(259)], watermark: false })).toEqual([])
+    expect(messages({ ...base, publicReplies: ['a'.repeat(263)], watermark: true })).toEqual(['Keep each reply to 262 characters.'])
+    expect(messages({ ...base, publicReplies: ['a'.repeat(263)], watermark: false })).toEqual([])
     expect(messages({ ...base, dmText: 'a'.repeat(870), watermark: true })).toEqual(['Keep the message and its link to 862 characters.'])
     expect(messages({ ...base, dmText: 'a'.repeat(870), watermark: false })).toEqual([])
     expect(messages({ ...askFirst, dmText: 'a'.repeat(610), linkDmText: 'b'.repeat(610), watermark: true })).toEqual([
@@ -185,7 +183,7 @@ describe('the watermark', () => {
   it('is on unless a rule says otherwise', () => {
     const parsed = replyRuleContent.parse({ ...base, publicReplies: ['hi'] })
     expect(parsed.watermark).toBe(true)
-    expect(replyRuleContent.safeParse({ ...base, publicReplies: ['a'.repeat(259)] }).success).toBe(false)
-    expect(replyRuleContent.safeParse({ ...base, publicReplies: ['a'.repeat(259)], watermark: false }).success).toBe(true)
+    expect(replyRuleContent.safeParse({ ...base, publicReplies: ['a'.repeat(263)] }).success).toBe(false)
+    expect(replyRuleContent.safeParse({ ...base, publicReplies: ['a'.repeat(263)], watermark: false }).success).toBe(true)
   })
 })
