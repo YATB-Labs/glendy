@@ -1744,10 +1744,6 @@ async function main() {
         ]),
       )
       await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
-      await page.getByLabel('Keywords').fill('link')
-      await page.getByRole('button', { name: 'Save rule' }).click()
-      await page.getByRole('alert').filter({ hasText: 'This account already has a rule for all posts. Edit that one.' }).waitFor()
-      ok('a second all-posts rule for the account is refused with what to do instead')
       await page.getByRole('radio', { name: 'One post' }).check()
       await page.getByRole('button', { name: 'Choose post' }).click()
       const firstPost = page.getByRole('list', { name: 'Posts' }).getByRole('button').first()
@@ -1836,6 +1832,43 @@ async function main() {
       await activityRow.getByText('Replied').waitFor()
       await shots(page, 'replies-activity')
       ok('Activity lists the comment and that it was replied to')
+
+      section('Auto replies: many rules for all posts')
+      await page.goto(`${BASE}/replies`)
+      const newRule = () => openEditor(page.getByRole('link', { name: 'New rule' }).first().click())
+      await newRule()
+      await page.getByLabel('Keywords').fill('guide')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      const guideRule = page.getByRole('listitem', { name: 'Rule: All posts' }).filter({ hasText: '“guide”' })
+      await guideRule.waitFor()
+      await shots(page, 'replies-rules-two-all-posts')
+      expectEqual(
+        'a second rule for all posts, with its own keyword, is created and listed',
+        JSON.stringify(replyRules().map((r) => [r.target, r.trigger, r.keywords])),
+        JSON.stringify([['all_posts', 'any_comment', '[]'], ['all_posts', 'keywords', '["guide"]']]),
+      )
+      await newRule()
+      await page.getByLabel('Keywords').fill('Guide')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.getByRole('alert').filter({ hasText: 'Another rule for all posts on this account already uses “guide”. Remove it from one of them.' }).waitFor()
+      ok('a rule for all posts that reuses a keyword is refused, naming it')
+      const guideAsk = await igComment('Guide please', { from: '17841499999990005', username: 'gus.g' })
+      await until('the guide rule’s reply', async () => (await fakeSends()).find((x) => x.commentId === guideAsk.commentId) ?? null, 30_000)
+      expectEqual(
+        'its keyword is answered by it, ahead of the older Any comment rule',
+        JSON.stringify(
+          d1Rows(
+            `select r.keywords from reply_event e join reply_rule r on r.id = e.rule_id where e.brand_id in (${thisBrand}) and e.comment_id = '${guideAsk.commentId}'`,
+          ),
+        ),
+        JSON.stringify([{ keywords: '["guide"]' }]),
+      )
+      // Later steps find the one rule named "All posts".
+      await page.goto(`${BASE}/replies`)
+      await guideRule.getByRole('button', { name: 'Delete' }).click()
+      await guideRule.getByRole('button', { name: 'Delete rule' }).click()
+      await guideRule.waitFor({ state: 'detached' })
 
       section('Auto replies: a private message with a link')
       await page.goto(`${BASE}/replies`)

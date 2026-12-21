@@ -109,6 +109,24 @@ try {
   const activity = await w.call('list_auto_reply_activity', { brandId: 'vr_b1' })
   expect(activity.ok === true && Array.isArray(activity.events), 'list_auto_reply_activity answers', activity)
   expect((await w.call('delete_auto_reply_rule', { ruleId })).ok === true && d1Rows(`select count(*) as n from reply_rule where id = '${ruleId}'`)[0].n === 0, 'delete_auto_reply_rule deletes it')
+
+  // Many all_posts rules on one account.
+  const allPosts = (keywords: string[]) => ({ brandId: 'vr_b1', connectionId: 'vr_c1', rule: { target: 'all_posts', ...rule, keywords } })
+  const link = await w.call('create_auto_reply_rule', allPosts(['link']))
+  const guide = await w.call('create_auto_reply_rule', allPosts(['guide']))
+  expect(link.ok === true && guide.ok === true, 'create_auto_reply_rule: two all_posts rules with different keywords', [link, guide])
+  const both = (await w.call('get_auto_replies', { brandId: 'vr_b1' })).accounts as { rules: { id: string }[] }[]
+  expect(JSON.stringify(both[0].rules.map((r) => r.id)) === JSON.stringify([link.id, guide.id]), 'get_auto_replies lists both, oldest first', both)
+  const clash = await w.call('create_auto_reply_rule', allPosts(['Guide']))
+  expect(clash.isError === true && clash.error === 'keyword_taken' && clash.keyword === 'guide', 'a shared keyword: keyword_taken, naming it', clash)
+  const overlap = await w.call('update_auto_reply_rule', { ruleId: String(guide.id), rule: { ...rule, keywords: ['link'] } })
+  expect(overlap.error === 'keyword_taken' && overlap.keyword === 'link', 'update_auto_reply_rule into an overlap: keyword_taken', overlap)
+  expect((await w.call('update_auto_reply_rule', { ruleId: String(guide.id), rule: { ...rule, keywords: ['recipe'] } })).ok === true, 'update_auto_reply_rule changes one of them')
+  expect((await w.call('delete_auto_reply_rule', { ruleId: String(link.id) })).ok === true, 'delete_auto_reply_rule deletes one of them')
+  expect(
+    JSON.stringify(d1Rows(`select id, keywords from reply_rule where connection_id = 'vr_c1'`)) === JSON.stringify([{ id: guide.id, keywords: '["recipe"]' }]),
+    'D1 keeps the other, with its new keyword',
+  )
   console.log(`PASS: verify-mcp-replies (${checks} checks)`)
 } catch (error) {
   console.error(w.log().split('\n').slice(-30).join('\n'))
