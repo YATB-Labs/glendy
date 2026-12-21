@@ -4,7 +4,7 @@
 //    unmetered; a brand call that fails inside the tool does not count; 100 brand calls are admitted, the 101st is refused
 //    with weekly_free_limit_reached (100 / 100, the Monday 00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
 //    show the block. Moving the count into last week's row (a new UTC week) admits calls again from 0.
-// 2. Monthly plan ($20/month per 1M MCP calls): pick units with the stepper, subscribe Brand 1 at quantity 1 with card
+// 2. Monthly plan ($20/month per 1M MCP calls, the sandbox price STRIPE_CALL_PLAN_PRICE_ID from .dev.vars): pick units with the stepper, subscribe Brand 1 at quantity 1 with card
 //    4242. With the free allowance spent, subscribed calls are admitted from the plan and never touch the free count.
 //    /mcp says the plan brands keep working while Brand 2 has no plan, and shows no free-limit banner once every brand
 //    has one.
@@ -37,6 +37,35 @@ const webhookSecret = parsedDevVars.STRIPE_WEBHOOK_SECRET ?? ''
 if (!/^(sk|rk)_test_/.test(stripeKey) || !webhookSecret) {
   throw new Error('Put the Glendy Stripe sandbox keys in .dev.vars (npm run env:pull): a test key and a webhook secret')
 }
+
+const priceId = parsedDevVars.STRIPE_CALL_PLAN_PRICE_ID?.trim() ?? ''
+if (!priceId) throw new Error('Put the sandbox call plan Price ID (STRIPE_CALL_PLAN_PRICE_ID) in .dev.vars: a $20 USD monthly price')
+// The configured price must be the call plan's: active, test mode, USD, 2000 cents, billed every month.
+const priceRes = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}?expand[]=product`, {
+  headers: { authorization: `Bearer ${stripeKey}` },
+})
+const price = (await priceRes.json()) as {
+  active?: boolean
+  livemode?: boolean
+  currency?: string
+  unit_amount?: number
+  recurring?: { interval?: string; interval_count?: number } | null
+  product?: { name?: string }
+  error?: { message?: string }
+}
+if (
+  !priceRes.ok ||
+  !price.active ||
+  price.livemode !== false ||
+  price.currency !== 'usd' ||
+  price.unit_amount !== 2000 ||
+  price.recurring?.interval !== 'month' ||
+  price.recurring.interval_count !== 1 ||
+  !price.product?.name
+) {
+  throw new Error(`STRIPE_CALL_PLAN_PRICE_ID must be an active sandbox price of $20 USD per month, once a month: ${price.error?.message ?? JSON.stringify(price)}`)
+}
+const productName = price.product.name
 
 const rawAuthUrl = parsedDevVars.BETTER_AUTH_URL?.trim() || 'http://localhost:3145'
 const needsLocalOverride = !rawAuthUrl.startsWith('http://localhost:') && !rawAuthUrl.startsWith('http://127.0.0.1:')
@@ -554,7 +583,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await page.getByTestId('call-plan-status').getByText('Active').waitFor()
   await page.getByRole('button', { name: 'Manage subscription' }).click()
   await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
-  await page.getByText(/MCP calls · 1M per month/).first().waitFor({ timeout: 30_000 })
+  await page.getByText(productName).first().waitFor({ timeout: 30_000 })
   await shot(page, 'stripe-portal')
   await page.goto(billingUrl1)
   await hydrated(page, 'button')

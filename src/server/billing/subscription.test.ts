@@ -69,7 +69,7 @@ beforeEach(() => {
   testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'true'
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
-  testEnv.STRIPE_SECRET_KEY = 'sk_test_byom_unit_123'
+  testEnv.STRIPE_SECRET_KEY = 'sk_test_byomunit123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES
@@ -83,21 +83,20 @@ afterEach(() => {
 })
 
 describe('BYOM test-mode Checkout & guardrails', () => {
-  it('refuses live Stripe keys before fetch and rejects live-mode webhook events', async () => {
-    ;(env as unknown as Record<string, unknown>).STRIPE_SECRET_KEY = 'sk_live_forbidden'
+  it('fails closed on a malformed key before fetch and refuses events of the other mode', async () => {
+    const testEnv = env as unknown as Record<string, unknown>
+    testEnv.STRIPE_SECRET_KEY = 'sk_live_not_valid'
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     expect(await startByomCheckout(dana, { interval: 'month' })).toEqual({ ok: false, error: 'checkout_failed' })
     expect(fetchSpy).not.toHaveBeenCalled()
 
-    const live = await receiveStripeWebhook(
-      webhookRequest({
-        id: 'evt_live_sub',
-        type: 'customer.subscription.created',
-        livemode: true,
-        data: { object: makeSub({ livemode: true }) },
-      }),
-    )
-    expect(live.status).toBe(400)
+    const event = (livemode: boolean) =>
+      webhookRequest({ id: `evt_${livemode}`, type: 'customer.subscription.created', livemode, data: { object: makeSub({ livemode }) } })
+    expect((await receiveStripeWebhook(event(false))).status).toBe(500)
+    testEnv.STRIPE_SECRET_KEY = 'sk_test_byomunit123'
+    expect((await receiveStripeWebhook(event(true))).status).toBe(400)
+    testEnv.STRIPE_SECRET_KEY = 'sk_live_byomunit123'
+    expect((await receiveStripeWebhook(event(false))).status).toBe(400)
     expect(await hasActiveByomSubscription('u1')).toBe(false)
   })
 

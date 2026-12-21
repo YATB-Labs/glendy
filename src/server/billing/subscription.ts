@@ -20,6 +20,7 @@ import { billingCustomer, byomSubscription } from '#/server/db/schema'
 import {
   createBillingPortalSession,
   createCheckoutSession,
+  expectedLivemode,
   getSubscription,
   updateSubscription,
   type CheckoutSession,
@@ -138,7 +139,7 @@ export async function startByomCheckout(
       success_url: `${origin}/billing?byom=success`,
       cancel_url: `${origin}/billing?byom=canceled`,
     })
-    if (session.livemode === true || !session.url) throw new Error('Invalid Checkout session response')
+    if (session.livemode !== expectedLivemode() || !session.url) throw new Error('Invalid Checkout session response')
     return { ok: true, checkoutUrl: session.url }
   } catch (error) {
     console.error('BYOM checkout failed', { userId: actor.userId, interval, error: String(error) })
@@ -222,7 +223,7 @@ export async function syncStripeSubscription(
   sub: StripeSubscription,
   opts: { checkoutSessionId?: string | null; fallbackUserId?: string | null; syncedAtMs?: number } = {},
 ): Promise<typeof byomSubscription.$inferSelect | null> {
-  if (sub.livemode === true) return null
+  if (sub.livemode !== expectedLivemode()) return null
   if (sub.metadata?.kind && sub.metadata.kind !== BYOM_KIND) return null
   if (!isValidStatus(sub.status)) return null
 
@@ -310,7 +311,7 @@ export async function syncStripeSubscription(
  */
 export async function applyByomStripeEvent(event: VerifiedStripeEvent): Promise<void> {
   if (!byomEnabled()) return
-  if (event.livemode === true) return
+  if (event.livemode !== expectedLivemode()) return
   const syncedAtMs = event.created ? event.created * 1000 : Date.now()
 
   if (
@@ -330,14 +331,14 @@ export async function applyByomStripeEvent(event: VerifiedStripeEvent): Promise<
 
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     const session = event.data.object as unknown as CheckoutSession
-    if (session.livemode === true || session.mode !== 'subscription') return
+    if (session.livemode !== expectedLivemode() || session.mode !== 'subscription') return
     if (session.metadata?.kind && session.metadata.kind !== BYOM_KIND) return
     subscriptionId = idOf(session.subscription as string | { id: string } | null | undefined)
     checkoutSessionId = session.id
     fallbackUserId = session.metadata?.user_id ?? session.client_reference_id ?? null
   } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
     const invoice = event.data.object as unknown as StripeInvoice
-    if (invoice.livemode === true) return
+    if (invoice.livemode !== expectedLivemode()) return
     subscriptionId = idOf(invoice.subscription) ?? idOf(invoice.parent?.subscription_details?.subscription)
   } else {
     return

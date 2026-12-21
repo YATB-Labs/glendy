@@ -72,7 +72,10 @@ export function CallPlanCard({ brandId, brandName, plan }: { brandId: string; br
     run(
       () => startCheckout({ data: { brandId, quantity: units } }),
       (r) => r.ok && window.location.assign(r.checkoutUrl),
-      () => "Checkout didn't open. Try again in a moment.",
+      (r) =>
+        r && !r.ok && r.error === 'plan_unavailable'
+          ? "Monthly plans aren't available right now. Try again later."
+          : "Checkout didn't open. Try again in a moment.",
     )
   const update = () =>
     units &&

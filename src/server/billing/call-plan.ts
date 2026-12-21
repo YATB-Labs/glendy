@@ -18,7 +18,9 @@ import type { AgentCallsActor } from './agent-calls'
 import { agentCallsEnabled } from './flags'
 import {
   createBillingPortalSession,
+  callPlanPriceId,
   createCheckoutSession,
+  expectedLivemode,
   getSubscription,
   StripeError,
   updateSubscription,
@@ -163,7 +165,7 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
   return new Set([...brandIds].filter((id) => pickPlanRow(rows.filter((row) => row.brandId === id), nowMs)))
 }
 
-const billingUrl = (brandId: string) => `${env.BETTER_AUTH_URL}/billing?brand=${encodeURIComponent(brandId)}`
+const billingUrl = (brandId: string, extra = '') => new URL(`/billing?brand=${encodeURIComponent(brandId)}${extra}`, env.BETTER_AUTH_URL).toString()
 
 export async function sendCallLimitAlert(input: { brandId: string; periodStartMs: number; limit: number }): Promise<void> {
   if (!agentCallsEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
@@ -218,38 +220,31 @@ export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: 
 export async function startCallPlanCheckout(
   actor: AgentCallsActor,
   input: z.infer<typeof startCallPlanCheckoutInput>,
-): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'already_subscribed' | 'checkout_failed' }> {
+): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'already_subscribed' | 'plan_unavailable' | 'checkout_failed' }> {
   if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, quantity } = startCallPlanCheckoutInput.parse(input)
   const owned = await requireBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   if (await currentRow(owned.id)) return { ok: false, error: 'already_subscribed' }
+  const priceId = callPlanPriceId()
+  if (!priceId) {
+    console.error('Call plan checkout: STRIPE_CALL_PLAN_PRICE_ID is not set or malformed', { brandId })
+    return { ok: false, error: 'plan_unavailable' }
+  }
 
   try {
-    const origin = env.BETTER_AUTH_URL
-    const brandQuery = encodeURIComponent(owned.id)
     const metadata = { kind: CALL_PLAN_KIND, brand_id: owned.id, user_id: actor.userId }
     const session = await createCheckoutSession(`agent-plan-${owned.id}-${crypto.randomUUID()}`, {
       mode: 'subscription',
       customer: await stripeCustomer(actor.userId),
       client_reference_id: owned.id,
       metadata,
-      subscription_data: { metadata },
-      line_items: [
-        {
-          quantity,
-          price_data: {
-            currency: 'usd',
-            unit_amount: CALL_PLAN_UNIT_CENTS,
-            recurring: { interval: 'month' },
-            product_data: { name: `${siteConfig.name} MCP calls · 1M per month (${owned.name})` },
-          },
-        },
-      ],
-      success_url: `${origin}/billing?brand=${brandQuery}&plan=success`,
-      cancel_url: `${origin}/billing?brand=${brandQuery}&plan=canceled`,
+      subscription_data: { metadata, description: `${siteConfig.name} MCP calls for ${owned.name}` },
+      line_items: [{ price: priceId, quantity }],
+      success_url: billingUrl(owned.id, '&plan=success'),
+      cancel_url: billingUrl(owned.id, '&plan=canceled'),
     })
-    if (session.livemode === true || !session.url) throw new Error('Invalid Checkout session response')
+    if (session.livemode !== expectedLivemode() || !session.url) throw new Error('Invalid Checkout session response')
     return { ok: true, checkoutUrl: session.url }
   } catch (error) {
     console.error('Call plan checkout failed', { brandId: owned.id, error: String(error) })
@@ -357,7 +352,7 @@ export async function syncCallPlanSubscription(
   sub: StripeSubscription,
   opts: { checkoutSessionId?: string | null; syncedAtMs: number },
 ): Promise<SubscriptionRow | null> {
-  if (sub.livemode === true) return null
+  if (sub.livemode !== expectedLivemode()) return null
   if (!(BYOM_SUBSCRIPTION_STATUSES as readonly string[]).includes(sub.status)) return null
   const stripeCustomerId = idOf(sub.customer)
   if (!stripeCustomerId) return null
@@ -369,13 +364,20 @@ export async function syncCallPlanSubscription(
   if (!brandId || !userId) return null
   if (existing && sub.metadata?.brand_id && sub.metadata.brand_id !== existing.brandId) return null
 
-  const item = sub.items?.data?.[0]
+  const expectedPriceId = callPlanPriceId()
+  if (!expectedPriceId) throw new StripeError('STRIPE_CALL_PLAN_PRICE_ID is not set')
+  const items = sub.items?.data ?? []
+  const item = items[0]
   const price = item?.price
   if (
-    price &&
-    (price.unit_amount !== CALL_PLAN_UNIT_CENTS || price.currency?.toLowerCase() !== 'usd' || price.recurring?.interval !== 'month')
+    items.length !== 1 ||
+    price?.id !== expectedPriceId ||
+    price.unit_amount !== CALL_PLAN_UNIT_CENTS ||
+    price.currency?.toLowerCase() !== 'usd' ||
+    price.recurring?.interval !== 'month' ||
+    (price.recurring.interval_count ?? 1) !== 1
   ) {
-    console.error('Call plan subscription price mismatch', { subscriptionId: sub.id, price })
+    console.error('Call plan subscription price mismatch', { subscriptionId: sub.id, items: items.length, priceId: price?.id })
     return null
   }
   const quantity = item?.quantity
@@ -424,14 +426,14 @@ const isTracked = async (subscriptionId: string) =>
 // Every event re-reads the Subscription from Stripe, so duplicates and out-of-order deliveries converge on Stripe's
 // current state.
 export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Promise<void> {
-  if (!agentCallsEnabled() || event.livemode === true) return
+  if (!agentCallsEnabled() || event.livemode !== expectedLivemode()) return
   const object = event.data.object
   let subscriptionId: string | null = null
   let checkoutSessionId: string | null = null
 
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     const session = object as unknown as CheckoutSession
-    if (session.livemode === true || session.metadata?.kind !== CALL_PLAN_KIND || session.mode !== 'subscription') return
+    if (session.livemode !== expectedLivemode() || session.metadata?.kind !== CALL_PLAN_KIND || session.mode !== 'subscription') return
     subscriptionId = idOf(session.subscription)
     checkoutSessionId = session.id
   } else if (event.type.startsWith('customer.subscription.')) {
