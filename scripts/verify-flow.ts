@@ -1853,6 +1853,7 @@ async function main() {
       await page.getByRole('button', { name: 'Save rule' }).click()
       await page.getByRole('alert').filter({ hasText: 'Another rule for all posts on this account already uses “guide”. Remove it from one of them.' }).waitFor()
       ok('a rule for all posts that reuses a keyword is refused, naming it')
+      await shots(page, 'replies-rule-keyword-taken')
       const guideAsk = await igComment('Guide please', { from: '17841499999990005', username: 'gus.g' })
       await until('the guide rule’s reply', async () => (await fakeSends()).find((x) => x.commentId === guideAsk.commentId) ?? null, 30_000)
       expectEqual(
@@ -1864,11 +1865,31 @@ async function main() {
         ),
         JSON.stringify([{ keywords: '["guide"]' }]),
       )
-      // Later steps find the one rule named "All posts".
       await page.goto(`${BASE}/replies`)
-      await guideRule.getByRole('button', { name: 'Delete' }).click()
-      await guideRule.getByRole('button', { name: 'Delete rule' }).click()
-      await guideRule.waitFor({ state: 'detached' })
+      await newRule()
+      await page.getByLabel('Keywords').fill('free guide')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      const freeGuideRule = page.getByRole('listitem', { name: 'Rule: All posts, “free guide”' })
+      await freeGuideRule.waitFor()
+      await shots(page, 'replies-rules-many-all-posts')
+      const freeAsk = await igComment('The free guide please', { from: '17841499999990006', username: 'fay.f' })
+      await until('the free guide rule’s reply', async () => (await fakeSends()).find((x) => x.commentId === freeAsk.commentId) ?? null, 30_000)
+      expectEqual(
+        'a comment two keywords match is answered once, by the longer one, though its rule is newer',
+        JSON.stringify(
+          d1Rows(
+            `select r.keywords from reply_event e join reply_rule r on r.id = e.rule_id where e.brand_id in (${thisBrand}) and e.comment_id = '${freeAsk.commentId}'`,
+          ),
+        ),
+        JSON.stringify([{ keywords: '["free guide"]' }]),
+      )
+      // Later steps find the one rule named "All posts".
+      for (const extra of [guideRule, freeGuideRule]) {
+        await extra.getByRole('button', { name: 'Delete' }).click()
+        await extra.getByRole('button', { name: 'Delete rule' }).click()
+        await extra.waitFor({ state: 'detached' })
+      }
 
       section('Auto replies: a private message with a link')
       await page.goto(`${BASE}/replies`)
