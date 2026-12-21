@@ -231,7 +231,7 @@ export async function refreshCallPlan(
     console.error('Call plan refresh failed', { brandId, error: String(error) })
     return { ok: false, error: 'refresh_failed' }
   }
-  return getCallPlan(actor, { brandId }) as ReturnType<typeof refreshCallPlan>
+  return getCallPlan(actor, { brandId })
 }
 
 export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: z.number().int().min(1).max(MAX_SELF_SERVE_UNITS).default(1) })
