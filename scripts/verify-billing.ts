@@ -1,7 +1,7 @@
 // Drives external agent (MCP) call billing in headless Chrome + real JSON-RPC MCP against the Glendy Stripe sandbox on a
 // fresh local state with BILLING_ENABLED=true:
 // 1. Free tier: a new user's /billing shows 0 / 100 free MCP calls this week. list_brands and unowned targets are
-//    unmetered; a brand call that fails inside the tool still counts; 100 brand calls are admitted, the 101st is refused
+//    unmetered; a brand call that fails inside the tool does not count; 100 brand calls are admitted, the 101st is refused
 //    with weekly_free_limit_reached (100 / 100, the Monday 00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
 //    show the block. Moving the count into last week's row (a new UTC week) admits calls again from 0.
 // 2. Monthly plan ($20/month per 1M MCP calls): pick units with the stepper, subscribe Brand 1 at quantity 1 with card
@@ -303,12 +303,12 @@ async function journey(page: Page) {
   expectEqual('it counts 1 free call', freeUsed(), 1)
   const failedRun = await mcpCall(token, 4, 'get_frame', { carouselId: (created.structuredContent.carousel as { id: string }).id, slide: 99 })
   expectEqual('get_frame of a missing slide fails inside the tool', `${failedRun.isError}:${failedRun.structuredContent.error !== 'invalid_input'}`, 'true:true')
-  expectEqual('the failed run still counts a free call', freeUsed(), 2)
-  for (let i = 0; i < 98; i++) {
+  expectEqual('the failed run does not count a free call', freeUsed(), 1)
+  for (let i = 0; i < 99; i++) {
     const res = await mcpCall(token, 100 + i, 'list_styles', { brandId: brand1Id })
-    if (res.isError) throw new Error(`free call ${i + 3} refused: ${JSON.stringify(res.structuredContent)}`)
+    if (res.isError) throw new Error(`free call ${i + 2} refused: ${JSON.stringify(res.structuredContent)}`)
   }
-  ok('free calls 3 to 100 admitted')
+  ok('free calls 2 to 100 admitted')
   expectEqual('100 free calls counted', freeUsed(), 100)
   await page.reload()
   await hydrated(page, 'button')
@@ -370,7 +370,7 @@ async function journey(page: Page) {
 async function planJourney(page: Page, token: string, brand1Id: string, brand2Id: string) {
   console.log('\n2. Monthly plan: $20/month per 1M calls with card 4242')
   const billingUrl1 = `${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`
-  expectEqual('weekly monitor counted the 101 admitted free calls on Brand 1', weekCount(brand1Id), 101)
+  expectEqual('weekly monitor counted the 101 successful free calls on Brand 1', weekCount(brand1Id), 101)
   d1Rows(`update agent_call_free_weekly_usage set call_count = 100 where user_id = ${sql(userId())} and week_start_ms = ${weekStartMs()}`)
   await page.goto(billingUrl1)
   await hydrated(page, 'button')
