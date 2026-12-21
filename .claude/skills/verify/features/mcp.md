@@ -21,6 +21,7 @@ paths:
   - 'src/server/styles/edit.ts'
 run:
   - npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
+  - npm run verify:flow -- --features analytics
   - npm run verify:mcp
   - npm run verify:mcp-parallel-frames
   - npm run verify:mcp-styles
@@ -32,7 +33,7 @@ run:
 
 # MCP Server
 
-The MCP server at `/api/mcp`: OAuth, brand-scoped call metering, hosted-AI tool gating, `upload_media`, `get_frame` and the board tools.
+The MCP page (`/mcp`, where onboarding ends; its proof runs in the onboarding finish of `verify:flow`) and the MCP server at `/api/mcp`: OAuth, brand-scoped call metering, hosted-AI tool gating, `upload_media`, `get_frame` and the board tools.
 
 Proof: `verify:mcp` and the `verify:mcp-*` scripts drive it over real JSON-RPC on fresh local Workers, each ending in `PASS`.
 

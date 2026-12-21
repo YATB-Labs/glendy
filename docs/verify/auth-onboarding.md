@@ -11,7 +11,7 @@ A new visitor creates an account with email and password, proves the email with 
 
 ## How to get to it (user POV)
 
-Open `/`, choose sign up, fill in name, email and password, enter the emailed code, answer About you, name the brand, connect a TikTok account, and press Continue. You land on `/analytics`.
+Open `/`, choose sign up, fill in name, email and password, enter the emailed code, answer About you, name the brand, connect a TikTok account, and press Continue. You land on `/mcp`, the page for connecting an agent. Returning users still land on `/posts`.
 
 ## Driving it with verify:flow
 

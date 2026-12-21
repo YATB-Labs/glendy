@@ -1,9 +1,11 @@
 // MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, and connected agents.
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { ConnectSteps, CopyRow, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
 import { GlendyMark } from '#/components/glendy-mark'
-import { Button, buttonClass, CARD, FormError } from '#/components/ui'
+import { Button, buttonClass, CARD, CopyButton, FormError } from '#/components/ui'
+import { agentCommand, agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, type HandoffAgentId } from '#/lib/agent-handoff'
 import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
@@ -24,16 +26,21 @@ function McpPage() {
   const router = useRouter()
   const disconnect = useServerFn(disconnectMcpAgent)
 
-  const [copied, setCopied] = useState<'url' | 'cli' | null>(null)
+  // Only the remembered tab comes from the hook; which agents are connected comes from this page's loader.
+  const handoff = useHandoffAgent(false)
+  const agentId: HandoffAgentId = (MCP_PAGE_AGENTS as readonly HandoffAgentId[]).includes(handoff.agent) ? handoff.agent : 'claude'
+  const connected = agentFor(agents.map((a) => a.clientName)).includes(agentId)
+  const [setupAgain, setSetupAgain] = useState(false)
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const cliCommand = `claude mcp add --transport http ${siteConfig.name} ${endpoint}`
-
-  async function copy(text: string, which: 'url' | 'cli') {
-    await navigator.clipboard.writeText(text).catch(() => undefined)
-    setCopied(which)
-  }
+  // While the creator is connecting an agent, reload the page data so its sign-in shows up.
+  const waiting = !connected && agentId !== 'other'
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => void router.invalidate({ filter: (m) => m.routeId === '/_app/mcp' }), 3000)
+    return () => clearInterval(timer)
+  }, [waiting, router])
 
   async function onDisconnect(grantId: string) {
     setDisconnectingId(grantId)
@@ -76,26 +83,36 @@ function McpPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-zinc-50 px-4 py-3 font-mono text-xs text-zinc-900">
-          <span className="min-w-0 flex-1 break-all" data-testid="mcp-endpoint-url">
-            {endpoint}
-          </span>
-          <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => copy(endpoint, 'url')}>
-            {copied === 'url' ? 'Copied' : 'Copy URL'}
-          </Button>
+        <div role="tablist" aria-label="Agent" className="flex flex-wrap gap-1 rounded-3xl bg-zinc-100 p-1">
+          {MCP_PAGE_AGENTS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={id === agentId}
+              onClick={() => {
+                setSetupAgain(false)
+                handoff.setAgent(id)
+              }}
+              className="h-9 cursor-pointer rounded-full px-4 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
+            >
+              {HANDOFF_AGENTS[id].label}
+            </button>
+          ))}
         </div>
 
-        <div className="space-y-2 border-t border-zinc-100 pt-4 text-sm text-zinc-600">
-          <p>
-            <span className="font-medium text-zinc-900">Claude or ChatGPT:</span> Add a custom connector with the URL above, then sign in with your {siteConfig.name} account.
-          </p>
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-zinc-50 px-4 py-2.5 font-mono text-xs text-zinc-700">
-            <span className="min-w-0 flex-1 break-all">{cliCommand}</span>
-            <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => copy(cliCommand, 'cli')}>
-              {copied === 'cli' ? 'Copied' : 'Copy'}
-            </Button>
-          </div>
-        </div>
+        {connected && !setupAgain ? (
+          <Connected agent={agentId} onSetupAgain={() => setSetupAgain(true)} />
+        ) : (
+          <>
+            <ConnectSteps agent={agentId} endpoint={endpoint} />
+            {waiting && (
+              <div className="border-t border-zinc-100 pt-4">
+                <WaitingForSignIn label={HANDOFF_AGENTS[agentId].label} />
+              </div>
+            )}
+          </>
+        )}
       </section>
 
       <section aria-labelledby="connected-agents-heading" className="mt-8">
@@ -110,7 +127,6 @@ function McpPage() {
             <GlendyMark size={44} />
             <div className="text-sm">
               <p className="font-semibold">No agents connected yet</p>
-              <p className="text-zinc-600">Add the URL above in Claude, ChatGPT, Cursor, or Codex to connect.</p>
             </div>
           </div>
         ) : (
@@ -122,6 +138,37 @@ function McpPage() {
         )}
       </section>
     </main>
+  )
+}
+
+const STARTER_PROMPT = `Get me up to speed on ${siteConfig.name}.`
+
+/** The moment it works: the starter prompt, and the way to send it. */
+function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgain: () => void }) {
+  const { label, open } = HANDOFF_AGENTS[agent]
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <GlendyMark size={44} mood="happy" />
+        <p className="text-lg font-semibold tracking-tight">{label} is connected</p>
+      </div>
+      {open.kind === 'command' ? (
+        <CopyRow text={agentCommand(open.bin, STARTER_PROMPT)} label="Copy command" />
+      ) : (
+        <div className="flex items-center gap-2 rounded-2xl bg-brand-50 py-1 pr-1 pl-4 text-sm font-medium text-brand-700">
+          <span className="min-w-0 flex-1 py-2.5">{STARTER_PROMPT}</span>
+          <CopyButton text={STARTER_PROMPT} label="Copy prompt" />
+        </div>
+      )}
+      {open.kind === 'link' && (
+        <a href={open.url(STARTER_PROMPT)} target="_blank" rel="noreferrer" className={buttonClass('primary')}>
+          Ask {label} ↗
+        </a>
+      )}
+      <button type="button" onClick={onSetupAgain} className="cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
+        Set up again
+      </button>
+    </div>
   )
 }
 

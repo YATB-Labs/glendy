@@ -11,12 +11,13 @@ type Open =
   /** Nothing to open: the creator pastes the prompt. */
   | { kind: 'copy' }
 
-type Connect =
-  | { kind: 'connector'; steps: string }
-  | { kind: 'install-link'; url: (endpoint: string) => string }
-  | { kind: 'command'; text: (endpoint: string) => string; after: string }
-  | { kind: 'snippet'; text: (endpoint: string) => string; file: string; after: string }
-  | { kind: 'url' }
+type ConnectStep = {
+  /** Instruction text. `**x**` renders bold (a UI label in the other app), `` `x` `` renders as inline code. */
+  text: string
+  copy?: { text: (endpoint: string) => string; label: string }
+  link?: { url: (endpoint: string) => string; label: string }
+}
+export type Connect = { steps: ConnectStep[]; note?: string }
 
 const name = siteConfig.name
 const prompted = (base: string) => (prompt: string) => `${base}${encodeURIComponent(prompt)}`
@@ -26,36 +27,82 @@ export const HANDOFF_AGENTS = {
     label: 'Claude',
     match: /claude|anthropic/i,
     open: { kind: 'link', url: prompted('https://claude.ai/new?q=') },
-    connect: { kind: 'connector', steps: 'Settings → Connectors → Add custom connector, paste the URL, then sign in.' },
+    connect: {
+      steps: [
+        { text: 'Copy the URL', copy: { text: (e) => e, label: 'Copy URL' } },
+        { text: 'In Claude, open **Customize → Connectors**, then **+ Add → Add custom connector**' },
+        { text: 'Paste the URL, click **Continue**, leave sign-in on **OAuth**, then **Add**' },
+        { text: `Click **Connect** and sign in to ${name}` },
+      ],
+      note: 'Free plans can add one custom connector. On Team or Enterprise, an owner adds it in Organization settings → Connectors.',
+    },
   },
   chatgpt: {
     label: 'ChatGPT',
     match: /chatgpt|openai/i,
     open: { kind: 'link', url: prompted('https://chatgpt.com/?q=') },
-    connect: { kind: 'connector', steps: 'Settings → Apps → Create app (developer mode on), paste the URL, then sign in.' },
+    connect: {
+      steps: [
+        { text: 'Copy the URL', copy: { text: (e) => e, label: 'Copy URL' } },
+        { text: 'In ChatGPT on the web, open **Plugins**, then **+ → Add custom MCP server**' },
+        { text: `Name it ${name}, paste the URL as **Server URL**, choose **OAuth**` },
+        { text: `Click **Create as a plugin**, then sign in to ${name}` },
+      ],
+      note: 'Needs a ChatGPT Business, Enterprise, or Edu workspace.',
+    },
   },
   cursor: {
     label: 'Cursor',
     match: /\bcursor\b/i,
     open: { kind: 'link', url: prompted('https://cursor.com/link/prompt?text=') },
-    connect: { kind: 'install-link', url: (endpoint) => `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${btoa(JSON.stringify({ url: endpoint }))}` },
+    connect: {
+      steps: [
+        {
+          text: `Add ${name} to Cursor, then sign in`,
+          link: { url: (e) => `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${btoa(JSON.stringify({ url: e }))}`, label: 'Add to Cursor' },
+        },
+      ],
+    },
   },
   claudeCode: {
     label: 'Claude Code',
     match: /claude[\s_-]?code/i,
     open: { kind: 'command', bin: 'claude' },
-    connect: { kind: 'command', text: (endpoint) => `claude mcp add --transport http ${name} ${endpoint}`, after: 'Then run /mcp in Claude Code and sign in.' },
+    connect: {
+      steps: [
+        { text: 'Run this in your terminal', copy: { text: (e) => `claude mcp add --transport http ${name} ${e}`, label: 'Copy command' } },
+        { text: `Start \`claude\`, run \`/mcp\`, pick ${name}, and sign in` },
+      ],
+    },
   },
   codex: {
-    label: 'Codex',
+    label: 'Codex CLI',
     match: /\bcodex\b/i,
     open: { kind: 'command', bin: 'codex' },
-    connect: { kind: 'snippet', text: (endpoint) => `[mcp_servers.${name}]\nurl = "${endpoint}"`, file: '~/.codex/config.toml', after: `Then run codex mcp login ${name}.` },
+    connect: {
+      steps: [
+        { text: 'Add the server', copy: { text: (e) => `codex mcp add ${name} --url ${e}`, label: 'Copy command' } },
+        { text: 'Sign in', copy: { text: () => `codex mcp login ${name}`, label: 'Copy command' } },
+      ],
+    },
   },
-  other: { label: 'Other', match: null, open: { kind: 'copy' }, connect: { kind: 'url' } },
+  other: {
+    label: 'Manual',
+    match: null,
+    open: { kind: 'copy' },
+    connect: {
+      steps: [
+        { text: 'Server URL (Streamable HTTP)', copy: { text: (e) => e, label: 'Copy URL' } },
+        { text: 'Sign-in is OAuth. Your client finds it from the URL.' },
+        { text: 'For clients configured with JSON', copy: { text: (e) => `{\n  "mcpServers": {\n    "${name}": { "url": "${e}" }\n  }\n}`, label: 'Copy JSON' } },
+      ],
+    },
+  },
 } as const satisfies Record<string, { label: string; match: RegExp | null; open: Open; connect: Connect }>
 
 export type HandoffAgentId = keyof typeof HANDOFF_AGENTS
+/** The tabs on the MCP page. Cursor is only in the hand-off sheet. */
+export const MCP_PAGE_AGENTS = ['claude', 'chatgpt', 'claudeCode', 'codex', 'other'] as const satisfies readonly HandoffAgentId[]
 export const HANDOFF_AGENT_IDS = Object.keys(HANDOFF_AGENTS) as HandoffAgentId[]
 
 // Claude Code first: its client name also matches Claude's pattern.
