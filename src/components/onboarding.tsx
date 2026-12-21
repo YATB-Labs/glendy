@@ -9,6 +9,8 @@ export const STEP_PATH = {
   connect: '/onboarding/connect',
 } as const satisfies Record<OnboardingStep, string>
 
+export const WELCOME_PATH = '/onboarding/welcome'
+
 /** `beforeLoad` for a step route: sends the viewer to their current step if `step` is ahead of it. */
 export function stepGuard(step: OnboardingStep, viewer: Viewer) {
   if (viewer.status !== 'needs-onboarding') return
