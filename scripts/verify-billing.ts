@@ -12,7 +12,7 @@
 //    the MCP call unharmed. The call that reaches 1M is admitted; the next is refused with monthly_limit_reached, the
 //    owner is emailed once, and /billing shows the blocked banner. Raising the quantity to 2 charges Stripe's proration
 //    and unblocks at once; reaching 2M blocks and emails again; a decrease below usage is refused. A Stripe
-//    billing-cycle reset starts a fresh period count. Cancel at period end and resume, the Stripe portal opens, and
+//    billing-cycle reset starts a fresh period count, and a decrease to 1 unit then goes through. Cancel at period end and resume, the Stripe portal opens, and
 //    canceling in Stripe puts Brand 1 back on the (spent) free allowance.
 // 3. No SLACK_ALERTS_CHANNEL_ID secret: calls are counted, nothing is posted.
 // 4. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP calls succeed unmetered past 100.
@@ -578,6 +578,15 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await page.reload()
   await hydrated(page, 'button')
   expectEqual('/billing shows the new period', await page.getByTestId('call-plan-usage').innerText(), '1 / 2,000,000 calls')
+  await page.getByRole('button', { name: 'Fewer units' }).click()
+  await page.getByRole('button', { name: 'Update · $20/mo' }).click()
+  await page.getByText('1 / 1,000,000 calls').waitFor({ timeout: 30_000 })
+  expectEqual('a decrease within usage drops to 1 unit in D1', planRow(brand1Id).quantity, 1)
+  const downgraded = (await (await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, { headers: { authorization: `Bearer ${stripeKey}` } })).json()) as {
+    items: { data: { quantity: number; price: { id: string } }[] }
+  }
+  expectEqual('Stripe holds quantity 1 on the configured price', `${downgraded.items.data[0].quantity}:${downgraded.items.data[0].price.id}`, `1:${priceId}`)
+  await shot(page, 'plan-downgraded')
 
   console.log('\n2f. Cancel at period end, resume, and the Stripe portal')
   await page.getByRole('button', { name: 'Cancel plan' }).click()
