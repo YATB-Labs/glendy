@@ -19,12 +19,16 @@ import {
   MOVE,
   POSTS_MS,
   PROMISE_MS,
+  SCRATCH_MS,
   SETUP_MS,
+  ScratchButton,
+  ScratchDialog,
   Shelves,
   SourceCover,
   StorySlide,
   agentDone,
   arrive,
+  scratchDrafted,
   stagger,
   useBeat,
   useLook,
@@ -154,6 +158,37 @@ function Carousel({ carousel }: StoryData) {
   )
 }
 
+/** The Carousels page; Create from scratch opens its dialog, and the drafted carousel arrives on the page slide by slide. */
+function Scratch({ carousel }: StoryData) {
+  const beat = useBeat(SCRATCH_MS)
+  const { doc } = carousel
+  const drafted = scratchDrafted(beat)
+  return (
+    <AppWindow
+      at="Carousels"
+      heading={
+        <>
+          Carousels
+          <ScratchButton beat={beat} />
+        </>
+      }
+    >
+      <p className={`truncate px-5 text-base font-semibold ${arrive(drafted)}`}>{carousel.title}</p>
+      <ul className="mt-4 grid grid-cols-3 justify-items-center gap-y-4 px-5">
+        {doc.slides.slice(0, 6).map((slide, i) => (
+          <li key={slide.id} className={arrive(drafted)} style={stagger(i, 120)}>
+            <StorySlide slide={slide} aspect={doc.aspect} width={176} />
+          </li>
+        ))}
+      </ul>
+      <GlendyMark size={96} mood={drafted ? 'happy' : 'idle'} className="absolute bottom-5 left-[269px]" />
+      {/* The page dims under the dialog, as under the app's dialogs. */}
+      <div className={`absolute inset-0 bg-zinc-900/20 ${MOVE} ${beat >= 2 && !drafted ? '' : 'opacity-0'}`} />
+      <ScratchDialog beat={beat} carousel={carousel} from={{ x: 330, y: -50 }} className="top-[96px] left-[98px]" zoom={1.25} />
+    </AppWindow>
+  )
+}
+
 /** One slide, restyled as a Carousel Style and then a Brand kit color are picked, and Uploads filling up; the sidebar moves to each page in turn. */
 function Look({ posts, carousel }: StoryData) {
   const beat = useBeat(LOOK_MS)
@@ -217,4 +252,4 @@ function Setup() {
   )
 }
 
-export const DESKTOP_SCENES: Record<WelcomeScreenId, (data: StoryData) => ReactNode> = { promise: TwoPosts, agent: Agent, posts: Posts, carousel: Carousel, look: Look, calendar: Calendar, setup: Setup }
+export const DESKTOP_SCENES: Record<WelcomeScreenId, (data: StoryData) => ReactNode> = { promise: TwoPosts, agent: Agent, posts: Posts, carousel: Carousel, scratch: Scratch, look: Look, calendar: Calendar, setup: Setup }

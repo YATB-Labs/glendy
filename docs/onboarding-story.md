@@ -19,23 +19,25 @@ Each screen has a headline, a scene, and a Continue button. Screens 1 and 2 also
 | 2 | Made to pair with your AI subscription. Under it: "Connect the one you already use. It runs glendy for you." | Claude, ChatGPT, Claude Code and Codex appear. In a neutral chat window, one message leads to three Glendy tool calls and a scheduled carousel. | Glendy is meant to be used through the AI subscription they already have, over MCP. It is not optional. |
 | 3 | All your posts in one place | The account's posts arrive in a grid. A cursor picks the video the carousel was made from and presses Convert to carousel. | Posts holds everything they have published, and it is where a carousel starts. |
 | 4 | glendy turns a video into a carousel | The draft editor replays Glendy designing the carousel slide by slide. The mascot sits on top and says what it is doing. | Glendy does the design work, and they can watch it. |
-| 5 | Save your look once, reuse it everywhere | The carousel's first slide changes font when a Carousel Style is picked, then changes accent when a Brand kit color is picked. Uploads fills with media. | Styles, the Brand kit and Uploads keep every carousel on brand. |
-| 6 | Post now, or schedule it for later | The composer picks three accounts, takes a caption, and switches to Schedule. The post then appears on its day in the content calendar, and the mascot confirms the time. | They can publish to every account from one place, now or later. |
-| 7 | Four quick steps to set up | The mascot and four steps: About you, Your brand, Your accounts, Connect your AI. The last is the `/mcp` page that onboarding lands on. The button reads Get started. | What comes next, that it is short, and that connecting their AI is part of it. |
+| 5 | Or start a carousel from scratch | On the Carousels page, a cursor presses Create from scratch. In the dialog, a style is picked, a topic is typed, and the cursor presses Draft with glendy. The dialog closes, the carousel arrives slide by slide, and the mascot turns happy. | A carousel does not need a video: a style and a topic are enough. |
+| 6 | Save your look once, reuse it everywhere | The carousel's first slide changes font when a Carousel Style is picked, then changes accent when a Brand kit color is picked. Uploads fills with media. | Styles, the Brand kit and Uploads keep every carousel on brand. |
+| 7 | Post now, or schedule it for later | The composer picks three accounts, takes a caption, and switches to Schedule. The post then appears on its day in the content calendar, and the mascot confirms the time. | They can publish to every account from one place, now or later. |
+| 8 | Four quick steps to set up | The mascot and four steps: About you, Your brand, Your accounts, Connect your AI. The last is the `/mcp` page that onboarding lands on. The button reads Get started. | What comes next, that it is short, and that connecting their AI is part of it. |
 
 ## How the scenes work
 
 - `src/components/welcome-story.tsx` is the shell: progress bars, Back, Skip, the headline, the stage and Continue. The Left and Right arrow keys also move between screens.
 - Under 1024px wide (Tailwind's `lg`), the shell is one column, like a phone app's first run: Back, the progress bars and Skip on top, then the headline, the scene, and a full-width Continue.
 - From 1024px, the shell is two panels. The left panel holds the logo and Skip on top, then the progress bars, the headline, and Continue with Back beside it. This block has a fixed height, so Continue does not move between screens. The right panel is a tinted surface that holds the scene.
-- `src/components/welcome-scenes.tsx` holds the phone scenes and the parts both layouts share: the beats, the composer, the look shelves and the agent's chat. `src/components/welcome-scenes-desktop.tsx` holds the desktop scenes.
+- `src/components/welcome-scenes.tsx` holds the phone scenes and the parts both layouts share: the beats, the composer, the Create from scratch dialog, the look shelves and the agent's chat. `src/components/welcome-scenes-desktop.tsx` holds the desktop scenes.
 - A scene moves through a few timed beats, then holds the last one. It never blocks Continue. Both layouts of a scene use the same beats.
 - With `prefers-reduced-motion`, a scene starts on its last beat and nothing moves.
 - A phone scene is laid out on a 360 by 520 canvas (`STAGE`). A desktop scene is laid out on an 800 by 720 canvas (`DESKTOP_STAGE`). The stage scales the canvas to the room.
 - The desktop scenes show the app as it looks on a desktop:
-  - Posts, the look and the calendar sit in the app's window, with the sidebar beside the page. The sidebar's labels are `DEMO_NAV`, a copy of the nav in `src/routes/_app.tsx`.
+  - Posts, Create from scratch, the look and the calendar sit in the app's window, with the sidebar beside the page. The sidebar's labels are `DEMO_NAV`, a copy of the nav in `src/routes/_app.tsx`.
   - Posts is a grid of five columns.
   - In the look scene, the sidebar moves from Carousel Styles to Brand kit to Uploads as each shelf lights up.
+  - Create from scratch is a dialog over the Carousels page. Its style list is drawn for the story, because the app's style picker loads the user's styles.
   - The calendar is the app's `WeekGrid`, with the composer as a dialog over it. It shows Monday to Friday, so that each day's column is wide enough to read.
   - The agent's chat is a wide chat window.
   - The draft editor plays at close to its own size.

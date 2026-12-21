@@ -11,7 +11,7 @@ import { BuildDemo, PickerCover, type PickerPost } from '#/components/landing-de
 import { PlatformBadge } from '#/components/platform-badge'
 import { PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { Button } from '#/components/ui'
+import { Button, buttonClass } from '#/components/ui'
 import { HANDOFF_AGENTS } from '#/lib/agent-handoff'
 import { addDays, byDay, dayOf } from '#/lib/calendar'
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
@@ -152,6 +152,94 @@ function Carousel({ carousel }: StoryData) {
   )
 }
 
+export const SCRATCH_MS = [600, 500, 700, 500, 1000, 700]
+export const scratchDrafted = (beat: number) => beat >= SCRATCH_MS.length
+
+/** The style names the scenes list: the carousel's own, then the made-up ones. */
+const stylesOf = (carousel: ShowcaseCarousel) => [carousel.styleTitle ?? 'Your style', ...DEMO_STYLES]
+
+/** The Carousels page's Create from scratch button, pressed on its beat. */
+export function ScratchButton({ beat }: { beat: number }) {
+  return (
+    <span className={`${buttonClass('primary', 'sm')} ${beat === 1 ? 'scale-95' : ''}`}>
+      <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
+        <path d="M8 3v10M3 8h10" />
+      </svg>
+      Create from scratch
+    </span>
+  )
+}
+
+/**
+ * The Create from scratch dialog, 312px wide, and the cursor that works it: it presses the page's button at `from`
+ * (measured from the dialog's corner), picks a style, types a topic and starts the draft. `className` places it.
+ */
+export function ScratchDialog({ beat, carousel, from, className, zoom }: { beat: number; carousel: ShowcaseCarousel; from: { x: number; y: number }; className: string; zoom?: number }) {
+  const { slides } = useLook(carousel, 0)
+  const styled = beat >= 3
+  const options = [{ label: 'Blank', detail: 'Start on an empty slide', slide: null }, ...stylesOf(carousel).map((label, i) => ({ label, detail: null, slide: slides[i] }))]
+  return (
+    <div className={`absolute w-[312px] ${className}`} style={{ zoom }}>
+      <div className={`space-y-2.5 rounded-3xl bg-white p-4 shadow-xl ring-1 ring-zinc-900/10 ${arrive(beat >= 2 && !scratchDrafted(beat))}`}>
+        <p className="flex items-center justify-between text-sm font-semibold">
+          Create from scratch
+          <span className="text-base leading-none font-normal text-zinc-400">×</span>
+        </p>
+        <div>
+          <p className="mb-1 text-[11px] font-medium text-zinc-700">Style</p>
+          <ul className="rounded-2xl border border-zinc-200 p-1">
+            {options.map((o, i) => (
+              <li key={o.label} className={`flex h-9 items-center gap-2 rounded-xl px-2 ${MOVE} ${i === (styled ? 1 : 0) ? 'bg-brand-50 text-brand-700' : 'text-zinc-800'}`}>
+                {o.slide ? <StorySlide slide={o.slide} aspect={carousel.doc.aspect} width={24} className="flex-none rounded-[5px]!" /> : <span className="h-[30px] w-6 flex-none rounded-[5px] border border-dashed border-zinc-300 bg-white" />}
+                <span className="min-w-0 truncate text-xs font-medium">{o.label}</span>
+                {o.detail && <span className="truncate text-[11px] text-zinc-500">{o.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className={arrive(styled)}>
+          <p className="mb-1 text-[11px] font-medium text-zinc-700">Topic</p>
+          <p className="h-9 rounded-full border border-zinc-200 px-3 text-[11px] leading-9 text-zinc-800">
+            <span className="block truncate motion-safe:transition-[clip-path] motion-safe:duration-1000 motion-safe:ease-linear" style={{ clipPath: beat >= 4 ? 'inset(0)' : 'inset(0 100% 0 0)' }}>
+              {carousel.title}
+            </span>
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button className={`motion-safe:transition-transform ${beat === 5 ? 'scale-95' : ''}`}>{styled ? `Draft with ${siteConfig.name}` : 'Start blank'}</Button>
+          {styled && <span className={`${buttonClass('secondary')} flex-none`}>Start blank</span>}
+        </div>
+      </div>
+      <Cursor {...(beat >= 4 ? { x: 142, y: 306 } : beat >= 2 ? { x: 150, y: 124 } : beat === 1 ? from : { x: from.x - 60, y: from.y + 160 })} press={beat === 1 || beat === 3 || beat === 5} hidden={scratchDrafted(beat)} />
+    </div>
+  )
+}
+
+/** The Carousels page: Create from scratch opens its dialog, and the carousel Glendy drafts for the topic arrives slide by slide. */
+function Scratch({ carousel }: StoryData) {
+  const beat = useBeat(SCRATCH_MS)
+  const { doc } = carousel
+  const drafted = scratchDrafted(beat)
+  return (
+    <>
+      <div className="absolute inset-x-4 top-2 flex items-center justify-between">
+        <p className="text-lg font-semibold tracking-tight">Carousels</p>
+        <ScratchButton beat={beat} />
+      </div>
+      <p className={`absolute inset-x-4 top-[58px] truncate text-sm font-semibold ${arrive(drafted)}`}>{carousel.title}</p>
+      <ul className="absolute inset-x-4 top-[88px] grid grid-cols-3 gap-2.5">
+        {doc.slides.slice(0, 6).map((slide, i) => (
+          <li key={slide.id} className={arrive(drafted)} style={stagger(i, 120)}>
+            <StorySlide slide={slide} aspect={doc.aspect} width={102} />
+          </li>
+        ))}
+      </ul>
+      <GlendyMark size={80} mood={drafted ? 'happy' : 'idle'} className="absolute top-[434px] left-[140px]" />
+      <ScratchDialog beat={beat} carousel={carousel} from={{ x: 241, y: -48 }} className="top-[70px] left-6" />
+    </>
+  )
+}
+
 export const LOOK_MS = [900, 1100, 1100, 900]
 
 function Shelf({ title, active, children }: { title: string; active: boolean; children: ReactNode }) {
@@ -165,7 +253,7 @@ function Shelf({ title, active, children }: { title: string; active: boolean; ch
 
 /** The look scene's three shelves: Carousel Styles, the Brand kit and Uploads, each lit on its beat. `className` places them; `zoom` draws them larger on the desktop canvas. */
 export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & { beat: number; className: string; zoom?: number }) {
-  const styles = [carousel.styleTitle ?? 'Your style', ...DEMO_STYLES]
+  const styles = stylesOf(carousel)
   return (
     <div className={`absolute flex flex-col gap-2.5 ${className}`} style={{ zoom }}>
       <Shelf title="Carousel Styles" active={beat === 1}>
@@ -400,4 +488,4 @@ function Setup() {
   )
 }
 
-export const SCENES: Record<WelcomeScreenId, (data: StoryData) => ReactNode> = { promise: TwoPosts, agent: Agent, posts: Posts, carousel: Carousel, look: Look, calendar: Calendar, setup: Setup }
+export const SCENES: Record<WelcomeScreenId, (data: StoryData) => ReactNode> = { promise: TwoPosts, agent: Agent, posts: Posts, carousel: Carousel, scratch: Scratch, look: Look, calendar: Calendar, setup: Setup }

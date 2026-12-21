@@ -23,6 +23,7 @@ export const WELCOME_SCREENS = [
   },
   { id: 'posts', headline: 'All your posts in one place', shows: 'The posts of a connected account in a grid. One video is picked and converted to a carousel.' },
   { id: 'carousel', headline: `${siteConfig.name} turns a video into a carousel`, shows: `${siteConfig.name} designing a carousel from a video, slide by slide.` },
+  { id: 'scratch', headline: 'Or start a carousel from scratch', shows: `On the Carousels page, Create from scratch opens a dialog. A style is picked, a topic is typed, and ${siteConfig.name} drafts the carousel slide by slide.` },
   { id: 'look', headline: 'Save your look once, reuse it everywhere', shows: 'A slide changes as a Carousel Style and a Brand kit color are picked. Uploads holds photos and videos to reuse.' },
   { id: 'calendar', headline: 'Post now, or schedule it for later', shows: 'A carousel is scheduled to three accounts for Thursday at 9:00 AM and appears on the content calendar.' },
   { id: 'setup', headline: 'Four quick steps to set up', shows: 'About you, your brand, your accounts, and connecting your AI.' },
