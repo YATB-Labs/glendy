@@ -49,7 +49,7 @@
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
 		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat, hosted AI MCP tools). Off, Convert hands the video to the creator's own agent.
 		"GLENDY_AGENT_ENABLED": "false",
-		// "true" enables hosted billing (brand-scoped prepaid external agent calls) and shows /billing.
+		// "true" enables hosted billing (100 free MCP calls a week, brand monthly MCP plans) and shows /billing.
 		// Off for self-hosted builds: no metering, no gating, /billing returns 404.
 		"BILLING_ENABLED": "false",
 		// Dec 16 hosted AI-token wallet (#138-#140). Kept disabled behind a flag for initial launch.

@@ -751,104 +751,54 @@ describe('Free-tier weekly MCP quota enforcement', () => {
   })
 })
 
-describe('Brand-scoped prepaid external agent call metering', () => {
-  it('leaves list_brands unmetered, meters brand calls atomically, blocks exhausted brands with billingUrl, and starts second brand at 0', async () => {
+describe('Free weekly and plan external agent call metering', () => {
+  it('leaves list_brands unmetered, shares the free weekly quota across brands, blocks the 101st call, and is unmetered when self-hosted', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'true'
     testEnv.AI_WALLET_ENABLED = 'false'
     testEnv.BYOM_ENABLED = 'false'
-
-    // Create a second brand for u1 so we can verify brand isolation and the 0 starting balance.
     sqlite.exec(`INSERT INTO brand (id, owner_user_id, name, created_at) VALUES ('b1_second', 'u1', 'Ada Second', ${Date.now() + 5000})`)
 
     const { actor } = await issueGrant('u1')
-    const balanceOf = (brandId: string) =>
-      Number((sqlite.prepare(`SELECT coalesce(calls, 0) AS n FROM agent_call_balance WHERE brand_id = ?`).get(brandId) as { n: number } | undefined)?.n ?? 0)
+    const freeUsed = () =>
+      Number((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage WHERE user_id = 'u1'`).get() as { n: number }).n)
+    const call = async (id: number, name: string, args: Record<string, unknown>) =>
+      ((await handleMcpMessage(actor, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })) as {
+        result: { isError: boolean; structuredContent: Record<string, unknown> }
+      }).result
 
-    // Discovery call list_brands is unmetered and does not trigger a debit.
-    const brandsRes = await handleMcpMessage(actor, {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name: 'list_brands', arguments: {} },
-    })
-    expect((brandsRes as { result: { isError: boolean } }).result.isError).toBe(false)
-    expect((sqlite.prepare(`SELECT count(*) AS n FROM agent_call_ledger WHERE kind = 'call'`).get() as { n: number }).n).toBe(0)
+    expect((await call(1, 'list_brands', {})).isError).toBe(false)
+    expect(freeUsed()).toBe(0)
 
-    // Brand-scoped call against b1 lazily claims the 1,000 starter grant and debits 1 -> 999 left.
-    const created = await handleMcpMessage(actor, {
-      jsonrpc: '2.0',
-      id: 2,
-      method: 'tools/call',
-      params: { name: 'create_carousel', arguments: { brandId: 'b1', title: 'Metered' } },
-    })
-    expect((created as { result: { isError: boolean } }).result.isError).toBe(false)
-    expect(balanceOf('b1')).toBe(999)
-    expect(balanceOf('b1_second')).toBe(0)
+    expect((await call(2, 'create_carousel', { brandId: 'b1', title: 'Metered' })).isError).toBe(false)
+    expect(freeUsed()).toBe(1)
 
-    // Unowned / not_found target does not consume calls.
-    const notOwned = await handleMcpMessage(actor, {
-      jsonrpc: '2.0',
-      id: 3,
-      method: 'tools/call',
-      params: { name: 'get_carousel', arguments: { carouselId: 'does_not_exist' } },
-    })
-    expect((notOwned as { result: { isError: boolean; structuredContent: { error: string } } }).result.structuredContent.error).toBe('not_found')
-    expect(balanceOf('b1')).toBe(999)
+    // A not_found target does not consume a call.
+    expect((await call(3, 'get_carousel', { carouselId: 'does_not_exist' })).structuredContent.error).toBe('not_found')
+    expect(freeUsed()).toBe(1)
 
-    // Second brand starts at 0 and returns out_of_calls with billingUrl without creating a carousel.
-    const secondBlocked = await handleMcpMessage(actor, {
-      jsonrpc: '2.0',
-      id: 4,
-      method: 'tools/call',
-      params: { name: 'create_carousel', arguments: { brandId: 'b1_second', title: 'Blocked' } },
-    })
-    const secondResult = (secondBlocked as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
-    expect(secondResult.isError).toBe(true)
-    expect(secondResult.structuredContent).toEqual({
+    sqlite.prepare(`UPDATE agent_call_free_weekly_usage SET call_count = 99 WHERE user_id = 'u1'`).run()
+    expect((await call(4, 'list_styles', { brandId: 'b1_second' })).isError).toBe(false)
+    expect(freeUsed()).toBe(100)
+
+    const blocked = await call(5, 'create_carousel', { brandId: 'b1', title: 'Blocked' })
+    expect(blocked.isError).toBe(true)
+    expect(blocked.structuredContent).toMatchObject({
       ok: false,
-      error: 'out_of_calls',
-      brandId: 'b1_second',
+      error: 'weekly_free_limit_reached',
+      used: 100,
+      limit: 100,
       remaining: 0,
-      billingUrl: 'http://localhost:3000/billing?brand=b1_second',
-      message: 'This brand is out of external agent calls. Buy more at http://localhost:3000/billing?brand=b1_second',
+      resetsAt: expect.stringMatching(/T00:00:00\.000Z$/),
+      billingUrl: 'http://localhost:3000/billing?brand=b1',
     })
-    expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel WHERE brand_id = 'b1_second'`).get() as { n: number }).n).toBe(0)
+    expect(String(blocked.structuredContent.message)).toContain('100 / 100 free MCP calls used this week')
+    expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel WHERE title = 'Blocked'`).get() as { n: number }).n).toBe(0)
+    expect((await call(6, 'list_brands', {})).isError).toBe(false)
 
-    // Exhaust b1 via an adjustment debit -> next call to b1 is blocked, while list_brands still succeeds.
-    sqlite.exec(`INSERT INTO agent_call_ledger (id, brand_id, kind, calls, idempotency_key) VALUES ('drain_b1', 'b1', 'adjustment', -999, 'adj:drain_b1')`)
-    expect(balanceOf('b1')).toBe(0)
-
-    const b1Blocked = await handleMcpMessage(actor, {
-      jsonrpc: '2.0',
-      id: 5,
-      method: 'tools/call',
-      params: { name: 'list_styles', arguments: { brandId: 'b1' } },
-    })
-    expect((b1Blocked as { result: { isError: boolean; structuredContent: { error: string; brandId: string } } }).result.structuredContent).toMatchObject({
-      ok: false,
-      error: 'out_of_calls',
-      brandId: 'b1',
-      remaining: 0,
-    })
-
-    const stillDiscoverable = await handleMcpMessage(actor, {
-      jsonrpc: '2.0',
-      id: 6,
-      method: 'tools/call',
-      params: { name: 'list_brands', arguments: {} },
-    })
-    expect((stillDiscoverable as { result: { isError: boolean } }).result.isError).toBe(false)
-
-    // Self-hosted (BILLING_ENABLED=false) bypasses metering completely even at balance 0.
     testEnv.BILLING_ENABLED = 'false'
-    const selfHosted = await handleMcpMessage(actor, {
-      jsonrpc: '2.0',
-      id: 7,
-      method: 'tools/call',
-      params: { name: 'create_carousel', arguments: { brandId: 'b1_second', title: 'Self Hosted' } },
-    })
-    expect((selfHosted as { result: { isError: boolean } }).result.isError).toBe(false)
+    expect((await call(7, 'create_carousel', { brandId: 'b1_second', title: 'Self Hosted' })).isError).toBe(false)
+    expect(freeUsed()).toBe(100)
   })
 })
 
@@ -910,19 +860,16 @@ describe('Hosted AI MCP tool gating', () => {
       const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
       return (res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
     }
-    const callLedgerCount = () =>
-      (sqlite.prepare(`SELECT count(*) AS n FROM agent_call_ledger WHERE kind = 'call'`).get() as { n: number }).n
-    const balanceOf = (brandId: string) =>
-      Number((sqlite.prepare(`SELECT coalesce(calls, 0) AS n FROM agent_call_balance WHERE brand_id = ?`).get(brandId) as { n: number } | undefined)?.n ?? 0)
+    const freeUsed = () =>
+      Number((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage`).get() as { n: number }).n)
 
-    // Blank create_carousel works and consumes 1 external agent call (1,000 starter -> 999).
+    // Blank create_carousel works and consumes 1 free weekly call.
     testEnv.AI_WALLET_ENABLED = 'false'
     testEnv.GLENDY_AGENT_ENABLED = 'false'
     const blank = await callRpc(1, 'create_carousel', { brandId: 'b1', title: 'External Agent Deck' })
     expect(blank.isError).toBe(false)
     const carouselId = (blank.structuredContent.carousel as { id: string }).id
-    expect(balanceOf('b1')).toBe(999)
-    expect(callLedgerCount()).toBe(1)
+    expect(freeUsed()).toBe(1)
 
     const blockedCases: Array<[string, Record<string, unknown>]> = [
       ['convert_post', { brandId: 'b1', postId: 'po_ai' }],
@@ -953,9 +900,8 @@ describe('Hosted AI MCP tool gating', () => {
       }
     }
 
-    // Zero additional external agent calls were debited and zero extra carousels or asks were created.
-    expect(balanceOf('b1')).toBe(999)
-    expect(callLedgerCount()).toBe(1)
+    // Zero additional free calls were spent and zero extra carousels or asks were created.
+    expect(freeUsed()).toBe(1)
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel`).get() as { n: number }).n).toBe(1)
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel_ask`).get() as { n: number }).n).toBe(0)
 

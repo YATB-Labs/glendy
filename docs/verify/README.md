@@ -125,7 +125,7 @@ TikTok/Meta OAuth in Infisical `dev` does not redirect to localhost. Stripe is `
 | TikTok connect, background import of profile and posts, covers in R2 | [tiktok.md](../../.claude/skills/verify/features/tiktok.md) | `npm run verify:flow` (fake TikTok), manual live run through `dev.glendy.ai` |
 | Instagram and Facebook Page connect through Meta's Unified Login | [meta.md](../../.claude/skills/verify/features/meta.md) | `npm run verify:flow` (fake Meta), manual live run through `dev.glendy.ai` |
 | Analytics page: accounts, newest posts with metrics, covers from R2, managing connected accounts, and the app sidebar around it | [analytics.md](../../.claude/skills/verify/features/analytics.md) | `npm run verify:flow`, manual run through `dev.glendy.ai` |
-| Billing: prepaid carousels, Stripe Checkout in the Glendy Stripe sandbox, the webhook, the charge on each new carousel | [billing.md](../../.claude/skills/verify/features/billing.md) | `npm run verify:billing` |
+| Billing: 100 free MCP calls a week, the $20/month per 1M calls plan in the Glendy Stripe sandbox, the webhook, the weekly Slack monitor | [billing.md](../../.claude/skills/verify/features/billing.md) | `npm run verify:billing` |
 | Content calendar at `/calendar`: month, week and list of every post made through glendy, filters in the URL, a post's sheet with Try again, the phone layout | [calendar.md](../../.claude/skills/verify/features/calendar.md) | `npm run verify:flow` |
 | PostHog pageviews, identity, and browser and Worker errors | [posthog.md](../../.claude/skills/verify/features/posthog.md) | Local Worker and Chrome |
 | Publishing: media upload, publish jobs, the PUBLISH Workflow | [publish.md](../../.claude/skills/verify/features/publish.md) | `npm run verify:flow` |

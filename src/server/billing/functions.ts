@@ -3,12 +3,6 @@ import { createServerFn } from '@tanstack/react-start'
 import { requireVerifiedUser } from '#/server/session'
 import { getBrandCallsOverview, getBrandCallsOverviewInput } from './agent-calls'
 import {
-  getAgentCallPurchase,
-  getAgentCallPurchaseInput,
-  startAgentCallPurchase,
-  startAgentCallPurchaseInput,
-} from './agent-calls-checkout'
-import {
   callPlanBrandInput,
   getCallPlan,
   openCallPlanPortal,
@@ -50,14 +44,6 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
     const plan = callsOk ? await getCallPlan(who, { brandId: callsOk.selectedBrandId }) : null
     return { ok: true as const, calls: callsOk, plan: plan?.ok ? plan.plan : null, wallet: walletOk, byom: byomOk }
   })
-
-export const fetchAgentCallPurchase = createServerFn({ method: 'GET' })
-  .validator(getAgentCallPurchaseInput)
-  .handler(async ({ data }) => getAgentCallPurchase(await actor(), data))
-
-export const buyAgentCallPack = createServerFn({ method: 'POST' })
-  .validator(startAgentCallPurchaseInput)
-  .handler(async ({ data }) => startAgentCallPurchase(await actor(), data))
 
 export const fetchWalletTopup = createServerFn({ method: 'GET' })
   .validator(getWalletTopupInput)

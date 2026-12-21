@@ -6,16 +6,18 @@ export const MICROS_PER_DOLLAR = 1_000_000
 export const MICROS_PER_CENT = 10_000
 export const WELCOME_CREDIT_MICROS = MICROS_PER_DOLLAR
 export const FREE_WEEKLY_MCP_LIMIT = 100
+
+const DAY_MS = 86_400_000
+export const WEEK_MS = 7 * DAY_MS
+
+/** ISO week window (Monday 00:00:00.000 UTC to next Monday 00:00:00.000 UTC). */
+export function mcpWeekWindow(now = new Date()): { startMs: number; resetsAt: string } {
+  const midnightUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const startMs = midnightUtc - ((now.getUTCDay() + 6) % 7) * DAY_MS
+  return { startMs, resetsAt: new Date(startMs + WEEK_MS).toISOString() }
+}
 export const AI_MARGIN_BPS = 2000 // +20% margin on hosted AI API costs
 export const AI_PRICING_VERSION = '2026-12'
-
-// Brand-scoped prepaid external agent calls ($1 per 1,000 calls, $5 minimum = 5,000 calls, never expire).
-export const STARTER_GRANT_CALLS = 1_000
-export const CALLS_PER_DOLLAR = 1_000
-export const CALLS_PER_CENT = 10
-export const CALL_PACK_PRESET_CENTS = [500, 1000, 2500] as const
-export const MIN_CALL_PACK_CENTS = 500
-export const MAX_CALL_PACK_CENTS = 50_000
 
 export const CALL_PLAN_UNIT_CENTS = 2000
 export const CALLS_PER_PLAN_UNIT = 1_000_000
@@ -24,22 +26,7 @@ export const MAX_SAFE_PLAN_QUANTITY = 1_000_000
 export const AGENT_CALL_ENTRY_KINDS = ['starter_grant', 'purchase', 'call', 'adjustment'] as const
 export type AgentCallEntryKind = (typeof AGENT_CALL_ENTRY_KINDS)[number]
 
-export const centsToAgentCalls = (cents: number) => cents * CALLS_PER_CENT
-
 export const formatCalls = (calls: number) => calls.toLocaleString('en-US')
-
-export function formatCallsCompact(calls: number): string {
-  const abs = Math.abs(calls)
-  const sign = calls < 0 ? '-' : ''
-  if (abs < 1_000) return `${sign}${abs}`
-  if (abs < 1_000_000) {
-    const k = abs / 1_000
-    const formatted = k % 1 === 0 ? String(k) : k.toFixed(1).replace(/\.0$/, '')
-    return `${sign}${formatted}k`
-  }
-  const m = abs / 1_000_000
-  return `${sign}${m.toFixed(1).replace(/\.0$/, '')}m`
-}
 
 export const WALLET_ENTRY_TYPES = ['topup', 'free_grant', 'ai_charge', 'adjustment'] as const
 export type WalletEntryType = (typeof WALLET_ENTRY_TYPES)[number]

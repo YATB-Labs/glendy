@@ -1,8 +1,7 @@
 // Server functions for auto replies: thin adapters over the operations in this folder, kept in their own module so
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
-import { formatBalance, formatCallsCompact } from '#/lib/billing'
-import { listBrandCallBalances } from '#/server/billing/agent-calls'
+import { formatBalance } from '#/lib/billing'
 import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { walletBalanceForNav } from '#/server/billing/wallet'
 import { requireVerifiedUser, verifiedUser } from '#/server/session'
@@ -33,12 +32,7 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
 
 async function billingNavForUser(userId: string): Promise<{ show: true; badge: string | null } | null> {
   if (!billingEnabled()) return null
-  if (agentCallsEnabled()) {
-    const brands = await listBrandCallBalances({ userId })
-    // Show a compact badge for single-brand accounts; omit for multi-brand so it never implies a pooled balance.
-    const badge = brands && brands.length === 1 ? formatCallsCompact(brands[0].calls) : null
-    return { show: true, badge }
-  }
+  if (agentCallsEnabled()) return { show: true, badge: null }
   if (aiWalletEnabled()) {
     const micros = await walletBalanceForNav({ userId })
     return { show: true, badge: micros === null ? null : formatBalance(micros) }

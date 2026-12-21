@@ -1,6 +1,5 @@
 // The browser-free adapter for Stripe's webhook (src/routes/api/webhooks/stripe.ts).
 // Verifies the signature, refuses live-mode events, and dispatches test-mode billing events.
-import { AGENT_CALL_PURCHASE_KIND, applyAgentCallCheckoutEvent } from './agent-calls-checkout'
 import { applyCallPlanStripeEvent, CALL_PLAN_KIND } from './call-plan'
 import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from './flags'
 import { verifiedEvent, type CheckoutSession } from './stripe'
@@ -24,9 +23,7 @@ export async function receiveStripeWebhook(request: Request) {
   try {
     if (event.type.startsWith('checkout.session.')) {
       const session = event.data.object as unknown as CheckoutSession
-      if (session.metadata?.kind === AGENT_CALL_PURCHASE_KIND) {
-        if (agentCallsEnabled()) await applyAgentCallCheckoutEvent(event.type, session)
-      } else if (session.metadata?.kind === CALL_PLAN_KIND) {
+      if (session.metadata?.kind === CALL_PLAN_KIND) {
         if (agentCallsEnabled()) await applyCallPlanStripeEvent(event)
       } else if (session.mode === 'subscription') {
         if (byomEnabled()) await applyByomStripeEvent(event)

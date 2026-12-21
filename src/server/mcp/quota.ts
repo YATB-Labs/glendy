@@ -2,22 +2,11 @@
 // Self-hosted builds (BILLING_ENABLED=false) bypass the quota completely.
 // PR 4 extends `isMcpQuotaExempt` to exempt active BYOM subscribers.
 import { and, eq, lt, sql } from 'drizzle-orm'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { byomEnabled } from '#/server/billing/flags'
 import { hasActiveByomSubscription } from '#/server/billing/subscription'
 import { db } from '#/server/db/client'
 import { mcpWeeklyUsage } from '#/server/db/schema'
-
-const DAY_MS = 86_400_000
-const WEEK_MS = 7 * DAY_MS
-
-/** ISO week window (Monday 00:00:00.000 UTC to next Monday 00:00:00.000 UTC). */
-export function mcpWeekWindow(now = new Date()): { startMs: number; resetsAt: string } {
-  const midnightUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  const daysSinceMonday = (now.getUTCDay() + 6) % 7
-  const startMs = midnightUtc - daysSinceMonday * DAY_MS
-  return { startMs, resetsAt: new Date(startMs + WEEK_MS).toISOString() }
-}
 
 /**
  * Whether `userId` bypasses the legacy free-tier 100/week MCP call limit.

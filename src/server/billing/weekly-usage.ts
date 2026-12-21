@@ -1,22 +1,20 @@
-// Internal monitor: counts every admitted metered MCP call per brand per Monday–Sunday UTC week, plan or prepaid, and
+// Internal monitor: counts every admitted metered MCP call per brand per Monday–Sunday UTC week, free or plan, and
 // posts an internal Slack alert at each 100k milestone and once when a week passes 1M. executeMcpTool runs it inside
 // waitUntil, and it swallows its own errors, so it never slows or fails an MCP response.
-// Writes nothing while prepaid billing is off (self-hosted). Sends nothing while SLACK_BOT_TOKEN or
+// Writes nothing while metering is off (self-hosted). Sends nothing while SLACK_BOT_TOKEN or
 // SLACK_ALERTS_CHANNEL_ID is blank (src/server/slack.ts).
 import { env } from 'cloudflare:workers'
 import { and, eq, sql } from 'drizzle-orm'
-import { formatCalls } from '#/lib/billing'
+import { formatCalls, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallWeeklyAlert, agentCallWeeklyUsage, brand, type AGENT_CALL_ALERT_KINDS } from '#/server/db/schema'
-import { mcpWeekWindow } from '#/server/mcp/quota'
 import { postSlackMessage, slackReady } from '#/server/slack'
 import { agentCallsEnabled } from './flags'
 
 export const WEEKLY_MILESTONE_CALLS = 100_000
 export const WEEKLY_ESCALATION_CALLS = 1_000_000
-const WEEK_MS = 7 * 86_400_000
 
-export type AgentCallPlan = { kind: 'subscription'; units: number } | { kind: 'spillover'; units: number } | { kind: 'payg' }
+export type AgentCallPlan = { kind: 'subscription'; units: number } | { kind: 'free' }
 export type WeeklyAlert = { threshold: number; kind: (typeof AGENT_CALL_ALERT_KINDS)[number] }
 
 /** Monday 00:00:00.000 UTC through Sunday 23:59:59.999 UTC of the week holding `now`. */
@@ -83,7 +81,7 @@ async function sendWeeklyAlert(input: { brandId: string; weekStartMs: number; ca
     `Brand: ${named?.name ?? '(deleted)'} (${brandId})`,
     `Week (UTC): Mon ${isoDay(weekStartMs)} – Sun ${isoDay(weekStartMs + WEEK_MS - 1)}`,
     `Calls this week: ${formatCalls(callCount)}`,
-    `Plan: ${plan.kind === 'payg' ? 'payg' : `subscription (${plan.units} × 1M/mo)${plan.kind === 'spillover' ? ', pay-as-you-go spillover' : ''}`}`,
+    `Plan: ${plan.kind === 'free' ? 'free' : `subscription (${plan.units} × 1M/mo)`}`,
     `Alert: ${exceeded ? 'exceeded_1m (over 1M/week)' : 'milestone'}`,
   ].join('\n')
 

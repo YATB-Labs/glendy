@@ -39,7 +39,7 @@ export const user = sqliteTable('user', {
     .notNull()
     .default(false),
   image: text('image'),
-  // One-time 1,000 free external agent calls starter grant claim; brand id has no FK so deleting the brand preserves the claim.
+  // Retired one-time starter grant claim (kept for existing rows; nothing reads or writes it).
   starterGrantClaimedAt: integer('starter_grant_claimed_at', { mode: 'timestamp_ms' }),
   starterGrantBrandId: text('starter_grant_brand_id'),
   ...timestamps,
@@ -1658,8 +1658,7 @@ export const byomSubscription = sqliteTable(
   ],
 )
 
-// Brand-scoped prepaid external agent calls (src/server/billing/agent-calls.ts).
-// Materialized non-negative balance per brand, mutated only by agent_call_ledger's AFTER INSERT trigger.
+// Retired prepaid external agent call packs (0067). Nothing reads or writes these tables; existing rows stay in D1.
 export const agentCallBalance = sqliteTable(
   'agent_call_balance',
   {
@@ -1672,8 +1671,7 @@ export const agentCallBalance = sqliteTable(
   (t) => [check('agent_call_balance_nonneg', sql`${t.calls} >= 0`)],
 )
 
-// Append-only audit ledger for brand external agent calls (UPDATE/DELETE blocked by triggers in 0066).
-// No FK on brand_id or user_id so brand/user deletion never hits the no-delete trigger or erases financial history.
+// Retired with the packs. UPDATE/DELETE stay blocked by triggers; no FKs, so brand or user deletion never hits them.
 export const agentCallLedger = sqliteTable(
   'agent_call_ledger',
   {
@@ -1695,8 +1693,7 @@ export const agentCallLedger = sqliteTable(
   ],
 )
 
-// Mutable Stripe Checkout lifecycle for brand external agent call packs ($1/1,000 calls, $5 minimum = 5,000 calls).
-// No FK on brand_id so payment records survive brand deletion for reconciliation.
+// Retired with the packs. No FK on brand_id so payment records survive brand deletion for reconciliation.
 export const agentCallPurchase = sqliteTable(
   'agent_call_purchase',
   {
@@ -1749,6 +1746,22 @@ export const agentCallSubscription = sqliteTable(
     ...timestamps,
   },
   (t) => [index('agent_call_subscription_brand_idx').on(t.brandId, t.status, t.currentPeriodEnd)],
+)
+
+export const agentCallFreeWeeklyUsage = sqliteTable(
+  'agent_call_free_weekly_usage',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    weekStartMs: integer('week_start_ms').notNull(),
+    callCount: integer('call_count').notNull(),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.weekStartMs] }),
+    check('agent_call_free_weekly_usage_count_valid', sql`${t.callCount} > 0`),
+  ],
 )
 
 export const agentCallPeriodUsage = sqliteTable(

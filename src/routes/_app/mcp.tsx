@@ -1,15 +1,12 @@
-// MCP: server URL for connecting external agents via OAuth 2.1, brand external agent call balances, and connected agents.
+// MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, and connected agents.
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, buttonClass, CARD, FormError } from '#/components/ui'
-import { formatCalls } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
-import type { BrandCallBalanceView } from '#/server/billing/agent-calls'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
-import type { McpUsageView } from '#/server/mcp/quota'
 
 export const Route = createFileRoute('/_app/mcp')({
   head: () => ({ meta: [{ title: 'MCP' }] }),
@@ -22,7 +19,8 @@ const dateFmt = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', 
 const shortDateFmt = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 function McpPage() {
-  const { agents, endpoint, brandBalances, usage } = Route.useLoaderData()
+  const { agents, endpoint, usage } = Route.useLoaderData()
+  const planBrands = usage ? planBrandsOf(usage) : 'none'
   const router = useRouter()
   const disconnect = useServerFn(disconnectMcpAgent)
 
@@ -31,8 +29,6 @@ function McpPage() {
   const [error, setError] = useState<string | null>(null)
 
   const cliCommand = `claude mcp add --transport http ${siteConfig.name} ${endpoint}`
-  const singleBrand = brandBalances && brandBalances.length === 1 ? brandBalances[0] : null
-  const multiBrands = brandBalances && brandBalances.length > 1 ? brandBalances : null
 
   async function copy(text: string, which: 'url' | 'cli') {
     await navigator.clipboard.writeText(text).catch(() => undefined)
@@ -61,32 +57,19 @@ function McpPage() {
           <h2 id="mcp-server-heading" className="text-base font-semibold">
             Connect an agent
           </h2>
-          {singleBrand && <BrandCallsPill brand={singleBrand} />}
-          {!brandBalances && usage && <LegacyUsagePill usage={usage} />}
+          {usage && <UsagePill usage={usage} />}
         </div>
 
-        {singleBrand && singleBrand.calls === 0 && (
-          <div
-            role="status"
-            data-testid="mcp-out-of-calls-banner"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900"
-          >
-            <p>This brand is out of external agent calls.</p>
-            <Link to="/billing" search={{ brand: singleBrand.brandId }} className={buttonClass('primary', 'sm')}>
-              Buy calls
-            </Link>
-          </div>
-        )}
-
-        {multiBrands && <BrandCallsList brands={multiBrands} />}
-
-        {!brandBalances && usage && !usage.unlimited && usage.used >= usage.limit && (
+        {usage && !usage.unlimited && planBrands !== 'all' && usage.used >= usage.limit && (
           <div
             role="status"
             data-testid="mcp-quota-exhausted-banner"
             className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900"
           >
-            <p>Sorry, you've run out of external agent calls. Please subscribe.</p>
+            <p>
+              All {usage.limit} free MCP calls used this week.
+              {planBrands === 'some' && ' Brands on a monthly plan keep working.'}
+            </p>
             <Link to="/billing" className={buttonClass('primary', 'sm')}>
               Subscribe
             </Link>
@@ -142,51 +125,22 @@ function McpPage() {
   )
 }
 
-function BrandCallsPill({ brand }: { brand: BrandCallBalanceView }) {
-  const empty = brand.calls === 0
-  return (
-    <Link
-      to="/billing"
-      search={{ brand: brand.brandId }}
-      data-testid="mcp-calls-pill"
-      className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums transition-colors ${
-        empty ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-      }`}
-    >
-      {formatCalls(brand.calls)} external agent calls left
-    </Link>
-  )
-}
+type Usage = NonNullable<Awaited<ReturnType<typeof fetchMcpPage>>['usage']>
 
-function BrandCallsList({ brands }: { brands: BrandCallBalanceView[] }) {
-  return (
-    <div data-testid="mcp-brand-balances" className="rounded-2xl border border-zinc-100 bg-zinc-50/70 px-4 py-3">
-      <p className="text-xs font-medium text-zinc-500">External agent calls</p>
-      <ul className="mt-2 divide-y divide-zinc-100">
-        {brands.map((b) => (
-          <li key={b.brandId} className="flex items-center justify-between gap-3 py-2 text-sm">
-            <span className="truncate font-medium text-zinc-900">{b.brandName}</span>
-            <div className="flex shrink-0 items-center gap-3">
-              <span
-                data-testid={`mcp-brand-balance-${b.brandId}`}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums ${
-                  b.calls === 0 ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-zinc-700 ring-1 ring-zinc-200'
-                }`}
-              >
-                {formatCalls(b.calls)} left
-              </span>
-              <Link to="/billing" search={{ brand: b.brandId }} className="text-xs font-medium text-brand-700 hover:underline">
-                Buy calls
-              </Link>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
+const planBrandsOf = (usage: Usage) => ('planBrands' in usage ? usage.planBrands : 'none')
 
-function LegacyUsagePill({ usage }: { usage: McpUsageView }) {
+function UsagePill({ usage }: { usage: Usage }) {
+  if (!usage.unlimited && planBrandsOf(usage) === 'all') {
+    return (
+      <Link
+        to="/billing"
+        data-testid="mcp-usage-pill"
+        className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100"
+      >
+        Monthly plan
+      </Link>
+    )
+  }
   if (usage.unlimited) {
     return (
       <span data-testid="mcp-usage-pill" className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">
@@ -202,7 +156,7 @@ function LegacyUsagePill({ usage }: { usage: McpUsageView }) {
         exhausted ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-zinc-100 text-zinc-700'
       }`}
     >
-      {usage.used} / {usage.limit} external agent calls · Resets {shortDateFmt.format(new Date(usage.resetsAt))} UTC
+      {usage.used} / {usage.limit} free MCP calls · Resets {shortDateFmt.format(new Date(usage.resetsAt))} UTC
     </span>
   )
 }

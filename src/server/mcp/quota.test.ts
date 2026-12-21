@@ -12,7 +12,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { consumeMcpCall, getMcpUsage, mcpWeekWindow, pruneOldMcpUsage } = await import('./quota')
+const { mcpWeekWindow } = await import('#/lib/billing')
+const { consumeMcpCall, getMcpUsage, pruneOldMcpUsage } = await import('./quota')
 
 beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())

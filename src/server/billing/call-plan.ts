@@ -14,7 +14,7 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
 import { sendCallLimitEmail } from '#/server/email'
-import { getBrandCallBalance, type AgentCallsActor } from './agent-calls'
+import type { AgentCallsActor } from './agent-calls'
 import { agentCallsEnabled } from './flags'
 import {
   createBillingPortalSession,
@@ -45,11 +45,7 @@ export type CallPlanView = {
   limit: number
   /** Calls admitted so far in the current billing period. */
   used: number
-  /** True when an entitled plan has used its whole limit: calls now draw from `prepaidCalls`. */
-  atLimit: boolean
-  /** The brand's prepaid pay-as-you-go balance, which backs up the plan once the limit is spent. */
-  prepaidCalls: number
-  /** True when the limit is spent and no prepaid calls are left, so MCP calls are refused. */
+  /** True when an entitled plan has used its whole limit, so MCP calls are refused. */
   blocked: boolean
   /** The fewest units that still cover `used`: the floor for a decrease. */
   minQuantity: number
@@ -79,8 +75,6 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
   const entitled = isCallPlanEntitled(row, nowMs)
   const used = await periodUsage(row.brandId, row.currentPeriodStart)
   const limit = planLimit(row.quantity)
-  const atLimit = entitled && used >= limit
-  const prepaidCalls = await getBrandCallBalance(row.brandId)
   return {
     status: row.status,
     entitled,
@@ -88,9 +82,7 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
     quantity: row.quantity,
     limit,
     used,
-    atLimit,
-    prepaidCalls,
-    blocked: atLimit && prepaidCalls === 0,
+    blocked: entitled && used >= limit,
     minQuantity: minQuantityFor(used),
     currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd: row.currentPeriodEnd,
@@ -110,6 +102,12 @@ async function currentRow(brandId: string, nowMs = Date.now()) {
   return rows.find((r) => isCallPlanEntitled(r, nowMs)) ?? rows.find((r) => NEEDS_PAYMENT.includes(r.status)) ?? null
 }
 
+/** The plan a brand's MCP calls draw on, from its subscription rows newest first; null sends them to the free allowance. */
+function pickPlanRow<R extends Pick<SubscriptionRow, 'status' | 'currentPeriodStart' | 'currentPeriodEnd'>>(rows: R[], nowMs: number): R | null {
+  const row = rows.find((r) => isCallPlanEntitled(r, nowMs))
+  return row?.currentPeriodStart ? row : null
+}
+
 export type PlanAdmission =
   | { kind: 'none' }
   | { kind: 'admitted'; used: number; limit: number; periodStartMs: number }
@@ -122,7 +120,7 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
     .from(agentCallSubscription)
     .where(and(eq(agentCallSubscription.brandId, brandId), inArray(agentCallSubscription.status, [...BYOM_ENTITLED_STATUSES])))
     .orderBy(desc(agentCallSubscription.updatedAt))
-  const row = rows.find((r) => isCallPlanEntitled(r, nowMs))
+  const row = pickPlanRow(rows, nowMs)
   if (!row?.currentPeriodStart) return { kind: 'none' }
   const periodStartMs = row.currentPeriodStart.getTime()
   const limit = planLimit(row.quantity)
@@ -138,6 +136,23 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
     .returning({ callCount: agentCallPeriodUsage.callCount })
   if (counted) return { kind: 'admitted', used: counted.callCount, limit, periodStartMs }
   return { kind: 'at_limit', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs }
+}
+
+export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<Set<string>> {
+  if (!agentCallsEnabled()) return new Set()
+  const rows = await db
+    .select({
+      brandId: agentCallSubscription.brandId,
+      status: agentCallSubscription.status,
+      currentPeriodStart: agentCallSubscription.currentPeriodStart,
+      currentPeriodEnd: agentCallSubscription.currentPeriodEnd,
+    })
+    .from(agentCallSubscription)
+    .innerJoin(brand, eq(brand.id, agentCallSubscription.brandId))
+    .where(and(eq(brand.ownerUserId, userId), inArray(agentCallSubscription.status, [...BYOM_ENTITLED_STATUSES])))
+    .orderBy(desc(agentCallSubscription.updatedAt))
+  const brandIds = new Set(rows.map((row) => row.brandId))
+  return new Set([...brandIds].filter((id) => pickPlanRow(rows.filter((row) => row.brandId === id), nowMs)))
 }
 
 const billingUrl = (brandId: string) => `${env.BETTER_AUTH_URL}/billing?brand=${encodeURIComponent(brandId)}`

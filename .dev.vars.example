@@ -57,9 +57,9 @@ GLENDY_AGENT_ENABLED=true
 # Meta app. Any value locally. Deliveries are signed with META_APP_SECRET; the fake Meta server signs with it too.
 META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token
 
-# Prepaid carousels (the Billing page) use the Glendy Stripe sandbox: its sk_test_ key, and the signing secret of its
-# webhook to https://dev.glendy.ai/api/webhooks/stripe (`npm run env:pull` fills both). Billing is off locally, as in
-# wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and every new carousel then needs one bought first.
+# The monthly MCP call plan (the Billing page) uses the Glendy Stripe sandbox: its sk_test_ key, and the signing secret of
+# its webhook to https://dev.glendy.ai/api/webhooks/stripe (`npm run env:pull` fills both). Billing is off locally, as in
+# wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and MCP calls then count against 100 free a week.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 # The internal Slack bot's token (xoxb-...) and the channel id for the weekly external agent call alerts. Optional:
