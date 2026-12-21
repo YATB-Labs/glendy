@@ -234,7 +234,7 @@ export async function refreshCallPlan(
   return getCallPlan(actor, { brandId }) as ReturnType<typeof refreshCallPlan>
 }
 
-export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: quantitySchema.default(1) })
+export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: z.number().int().min(1).max(MAX_SELF_SERVE_UNITS).default(1) })
 
 export async function startCallPlanCheckout(
   actor: AgentCallsActor,

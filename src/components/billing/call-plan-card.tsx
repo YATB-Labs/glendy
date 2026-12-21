@@ -54,11 +54,7 @@ export function CallPlanCard({
 
   if (plan) {
     const ActivePlan = VARIANTS[variant]
-    return (
-      <div data-testid="call-plan-card" className="mt-5">
-        <ActivePlan brandName={brandName} plan={plan} portal={{ open: (flow) => void openPortal(flow), pending, error }} />
-      </div>
-    )
+    return <ActivePlan brandName={brandName} plan={plan} portal={{ open: (flow) => void openPortal(flow), pending, error }} />
   }
 
   return (
