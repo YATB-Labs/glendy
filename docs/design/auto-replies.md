@@ -195,6 +195,30 @@ private reply before the person answers, so the link comes in a second message o
 - Not proven live: the button template on a private reply, the postback's `mid` and `recipient` on Unified Login, and
   the refusal's code and words. socialqueue proved the flow on Instagram Login only.
 
+## Watermark
+
+Free brands get unlimited auto replies, signed with glendy.ai. A brand with a paid plan can turn the signature off per
+rule (`reply_rule.watermark`, on by default).
+
+- Placement: the sign-off is always the last line of what glendy sends. A public reply ends with
+  `\n\nPS: this comment was sent with glendy.ai`. Every private message ends with
+  `\n\nthis message was sent with glendy.ai`: the text DM after its link line, Ask first's first message, the link
+  message after the tap, and the link sent as text when Instagram refuses the button. Button labels stay as written.
+- Who may turn it off: `canRemoveReplyWatermark(brandId)` in `src/server/replies/watermark.ts`. True while billing is
+  off (self-hosted, `agentCallsEnabled()` false), otherwise only when one of the brand's `agent_call_subscription` rows
+  passes `isCallPlanEntitled` (active or trialing, within 48 hours of the period end). The editor, saving a rule
+  (`plan_required` otherwise) and every send ask it.
+- Send time decides: each send signs when the rule's watermark is on or the brand may not remove it, asked before the
+  send is claimed. A lapsed plan signs again at the next send and never stops auto replies. Text is built from the rule
+  at call time, never stored, and the `none` to `calling` claim keeps it to one sign-off per message.
+- Room: while the watermark is on, the editor and `replyContentProblems` keep room for it. Each public reply is at most
+  258 characters, the text DM with its link fits in 862 characters (and 1,000 bytes with the sign-off), and each Ask
+  first text is at most 602.
+- Trim: a rule saved before its watermark came back can be too long. Private messages then cut only the text, ending
+  it with `…`; the link and sign-off are never cut, and if even they can't fit the message goes out unsigned. Public
+  replies are not cut: Instagram allows 2,200 characters, so a 300-character reply goes out at 342. The watermark never
+  fails a send.
+
 ## Limits
 
 - glendy's own cap per Instagram account and hour: 300 public replies and 150 private messages
