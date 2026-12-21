@@ -12,7 +12,7 @@ const { name, appName, company } = siteConfig
 
 function TermsOfService() {
   return (
-    <LegalPage title="Terms of Service" updated="December 15, 2026">
+    <LegalPage title="Terms of Service" updated="December 21, 2026">
       <Section id="acceptance" title="Agreement to these terms">
         <p>
           These Terms of Service ("Terms") are an agreement between you and {company}, the company that runs {appName}{' '}
@@ -65,8 +65,11 @@ function TermsOfService() {
 
       <Section id="your-content" title="Your content">
         <p>
-          You own the videos, photos, captions and other content you upload to or publish through {name} ("Your
-          Content"). We claim no ownership of it.
+          You own the content you upload to, make in or publish through {name} ("Your Content"). This includes your
+          videos, photos and other uploads, and the carousels, slides, styles and captions you make, whether you make
+          them yourself, with {name}'s built-in agent, or with your own AI agent connected to {name}, for example
+          through our MCP server. We claim no ownership of Your Content. To the extent we have any rights in content
+          the Service generates for you, we assign them to you.
         </p>
         <p>
           You give {company} a limited, non-exclusive, worldwide, royalty-free license to store, copy, process and
