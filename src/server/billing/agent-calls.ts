@@ -6,7 +6,7 @@ import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } fr
 import { listBrands } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallFreeWeeklyUsage } from '#/server/db/schema'
-import { admitPlanCall, planBrandIds, sendCallLimitAlert } from './call-plan'
+import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert } from './call-plan'
 import { agentCallsEnabled } from './flags'
 import { recordAgentCall } from './weekly-usage'
 
@@ -51,24 +51,53 @@ export async function getMcpCallsStatus(actor: AgentCallsActor, now = new Date()
   return { ...free, planBrands }
 }
 
+/** The quota slot an admitted call holds until it settles: the plan period or the free week it was counted in. */
+export type AdmittedAgentCall =
+  | { kind: 'subscription'; brandId: string; units: number; periodStartMs: number }
+  | { kind: 'free'; brandId: string; userId: string; weekStartMs: number }
+
 export type AgentCallAdmission =
-  | { ok: true }
+  | { ok: true; call: AdmittedAgentCall }
   | { ok: false; error: 'monthly_limit_reached'; used: number; limit: number }
   | ({ ok: false; error: 'weekly_free_limit_reached' } & FreeWeeklyUsage)
 
-/** Admits one MCP call on `brandId`, which `actor` owns: from the brand's plan if it has one, else `actor`'s free calls. */
-export async function admitAgentCall(actor: AgentCallsActor, brandId: string): Promise<AgentCallAdmission> {
-  const plan = await admitPlanCall(brandId)
+/**
+ * Admits one MCP call on `brandId`, which `actor` owns: from the brand's plan if it has one, else `actor`'s free calls.
+ * The admitted call holds its slot until `settleAgentCall`, so concurrent calls can never go over the limit.
+ */
+export async function admitAgentCall(actor: AgentCallsActor, brandId: string, now = new Date()): Promise<AgentCallAdmission> {
+  const plan = await admitPlanCall(brandId, now.getTime())
   if (plan.kind === 'at_limit') {
     waitUntil(sendCallLimitAlert({ brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
     return { ok: false, error: 'monthly_limit_reached', used: plan.used, limit: plan.limit }
   }
-  if (plan.kind === 'none') {
-    const free = await admitFreeCall(actor.userId)
-    if (!free.ok) return { ...free, error: 'weekly_free_limit_reached' }
+  if (plan.kind === 'admitted') {
+    return { ok: true, call: { kind: 'subscription', brandId, units: plan.limit / CALLS_PER_PLAN_UNIT, periodStartMs: plan.periodStartMs } }
   }
-  waitUntil(recordAgentCall(brandId, plan.kind === 'admitted' ? { kind: 'subscription', units: plan.limit / CALLS_PER_PLAN_UNIT } : { kind: 'free' }))
-  return { ok: true }
+  const free = await admitFreeCall(actor.userId, now)
+  if (!free.ok) return { ...free, error: 'weekly_free_limit_reached' }
+  return { ok: true, call: { kind: 'free', brandId, userId: actor.userId, weekStartMs: mcpWeekWindow(now).startMs } }
+}
+
+/** Ends an admitted call. A success joins the weekly monitor; a failure gives its slot back, so it does not count. */
+export async function settleAgentCall(call: AdmittedAgentCall, succeeded: boolean): Promise<void> {
+  if (succeeded) {
+    waitUntil(recordAgentCall(call.brandId, call))
+    return
+  }
+  try {
+    if (call.kind === 'free') await refundFreeCall(call.userId, call.weekStartMs)
+    else await refundPlanCall(call.brandId, call.periodStartMs)
+  } catch (error) {
+    console.error('Refunding a failed external agent call failed', { brandId: call.brandId, plan: call.kind, error: String(error) })
+  }
+}
+
+async function refundFreeCall(userId: string, weekStartMs: number) {
+  await db
+    .update(agentCallFreeWeeklyUsage)
+    .set({ callCount: sql`max(${agentCallFreeWeeklyUsage.callCount} - 1, 0)`, updatedAt: new Date() })
+    .where(and(eq(agentCallFreeWeeklyUsage.userId, userId), eq(agentCallFreeWeeklyUsage.weekStartMs, weekStartMs)))
 }
 
 export async function pruneOldFreeCallUsage(now = new Date()) {

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
 import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
-import { admitAgentCall } from '#/server/billing/agent-calls'
+import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
 import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
@@ -430,6 +430,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (cost === 'model' && !hostedMcpAiEnabled()) {
     return hostedAiDisabledResult(name)
   }
+  let admitted: AdmittedAgentCall | null = null
   if (agentCallsEnabled()) {
     if (entry.brand !== 'none') {
       const resolved = await entry.brand(actor, parsed.data as never)
@@ -449,6 +450,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
               : `${formatCalls(admission.used)} / ${formatCalls(admission.limit)} free MCP calls used this week. They reset Monday 00:00 UTC (${admission.resetsAt}). Subscribe at ${billingUrl} (${price} for ${unit} MCP calls/mo per brand).`
           return { kind: 'result', cost, isError: true, result: { ...admission, brandId: resolved.brandId, remaining: 0, billingUrl, message } }
         }
+        admitted = admission.call
       }
     }
   } else if (byomEnabled()) {
@@ -457,9 +459,22 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
       return { kind: 'result', cost, isError: true, result: quota }
     }
   }
+  const answer = await runTool(entry, actor, name, parsed.data, cost)
+  // Failed calls don't count: settling a failure gives back the slot the call was admitted with.
+  if (admitted) await settleAgentCall(admitted, !answer.isError)
+  return answer
+}
+
+async function runTool(
+  entry: NonNullable<ReturnType<typeof TOOL_MAP.get>>,
+  actor: McpActor,
+  name: string,
+  data: unknown,
+  cost: McpToolCost,
+): Promise<Extract<McpToolDispatchResult, { kind: 'result' }>> {
   let ran: Awaited<ReturnType<typeof entry.tool.run>>
   try {
-    ran = await entry.tool.run(actor, parsed.data as never, {})
+    ran = await entry.tool.run(actor, data as never, {})
   } catch (error) {
     // A throw would answer HTTP 500, which MCP clients and proxies show as a bad gateway with no tool result.
     console.error('MCP tool threw', { tool: name, error })
