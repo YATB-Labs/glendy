@@ -40,8 +40,6 @@ export const DEMO_POSTS: (ConvertiblePost & { look: { gradient: string; words: s
 const INK = '#0b0b0b'
 const BLUE = '#2f5bff'
 const MUTED = '#6b7280'
-/** The style's font, accent and paper as the slides' html spells them, for a demo that restyles a slide. */
-export const DEMO_LOOK = { font: 'Instrument Serif', accent: BLUE, paper: '#ffffff' }
 const BOX = 'width:100%;height:100%;box-sizing:border-box'
 const SANS = `font-family:Inter;color:${INK}`
 const em = (text: string) => `<span style="font-style:italic;color:${BLUE}">${text}</span>`

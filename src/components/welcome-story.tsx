@@ -1,10 +1,13 @@
 // The welcome story's shell (docs/onboarding-story.md): one screen at a time, like a phone app's first run, with the
 // headline, the scene, progress bars, Back, Skip and Continue. The scenes are in welcome-scenes.tsx.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSize } from '#/components/carousel-editor/shared'
 import { Button } from '#/components/ui'
+import { pickerPosts } from '#/components/landing-demo'
 import { SCENES, STAGE } from '#/components/welcome-scenes'
 import { WELCOME_SCREENS } from '#/lib/welcome-story'
+import type { ShowcaseCarousel } from '#/server/showcase/carousel'
+import type { ShowcasePost } from '#/server/showcase/posts'
 
 /** Lays a scene out on its fixed canvas and scales it to the room there is, so it looks the same on a phone and a desktop. */
 function Stage({ label, children }: { label: string; children: ReactNode }) {
@@ -22,8 +25,12 @@ function Stage({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** The story, start to finish. `onDone` runs on Skip and after the last screen. */
-export function WelcomeStory({ onDone }: { onDone: () => void }) {
+/**
+ * The story, start to finish, on the showcase's posts and carousel (made-up posts without enough real ones, as the
+ * landing page's picker does). `onDone` runs on Skip and after the last screen.
+ */
+export function WelcomeStory({ showcase, carousel, onDone }: { showcase: ShowcasePost[]; carousel: ShowcaseCarousel; onDone: () => void }) {
+  const posts = useMemo(() => pickerPosts(showcase), [showcase])
   const [at, setAt] = useState(0)
   const last = WELCOME_SCREENS.length - 1
   const screen = WELCOME_SCREENS[at]
@@ -72,7 +79,7 @@ export function WelcomeStory({ onDone }: { onDone: () => void }) {
           <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl">{screen.headline}</h1>
         </div>
         <Stage key={screen.id} label={screen.shows}>
-          <Scene />
+          <Scene posts={posts} carousel={carousel} />
         </Stage>
         <Button onClick={() => (at === last ? onDone() : setAt(at + 1))}>{at === last ? 'Get started' : 'Continue'}</Button>
       </main>

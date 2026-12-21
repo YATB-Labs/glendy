@@ -35,12 +35,12 @@ function Fit({ width, narrow = width, at = 0, children }: { width: number; narro
 
 type DemoPost = (typeof DEMO_POSTS)[number]
 /** A post in the picker demo: a real showcase video, or a made-up one with the cover it draws. */
-type PickerPost = ConvertiblePost & { look?: DemoPost['look'] }
+export type PickerPost = ConvertiblePost & { look?: DemoPost['look'] }
 
 const STAND = { left: 'left-[8%]', center: 'left-1/2 -translate-x-1/2', right: 'right-[8%]' }
 
 /** A made-up video cover: a gradient, the creator as a soft silhouette, and the video's words over it. */
-export function DemoCover({ post, className }: { post: PickerPost & { look: DemoPost['look'] }; className: string }) {
+function DemoCover({ post, className }: { post: PickerPost & { look: DemoPost['look'] }; className: string }) {
   return (
     <div className={`@container relative aspect-[9/16] shrink-0 overflow-hidden bg-linear-to-br ${post.look.gradient} ${className}`}>
       <span aria-hidden className={`absolute bottom-0 flex w-[58%] flex-col items-center ${STAND[post.look.at]}`}>
@@ -67,7 +67,7 @@ function toNextPanel(event: MouseEvent, smooth: boolean) {
 const MIN_SHOWCASE = 6
 
 /** The showcase account's videos as the picker lists them, or the made-up ones when there aren't enough. */
-function pickerPosts(showcase: ShowcasePost[]): PickerPost[] {
+export function pickerPosts(showcase: ShowcasePost[]): PickerPost[] {
   if (showcase.length < MIN_SHOWCASE) return DEMO_POSTS
   return showcase.map(({ handle, ...p }) => ({
     ...p,
@@ -82,7 +82,7 @@ function pickerPosts(showcase: ShowcasePost[]): PickerPost[] {
   }))
 }
 
-function PickerCover({ post, className }: { post: PickerPost; className: string }) {
+export function PickerCover({ post, className }: { post: PickerPost; className: string }) {
   return post.look ? <DemoCover post={{ ...post, look: post.look }} className={className} /> : <Cover post={post} src={`/api/showcase/${post.id}/cover`} className={className} />
 }
 

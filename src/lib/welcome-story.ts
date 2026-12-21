@@ -1,7 +1,7 @@
 // The welcome story a new user sees before onboarding's first step (docs/onboarding-story.md): its screens, and the
-// made-up data its scenes run the app's components on. The creator and carousel are the landing demos' (landing-demo.ts).
+// data its scenes add to the showcase's posts and carousel (src/server/showcase/), which the scenes run the app's components on.
 import type { Slide } from '#/lib/carousel-doc'
-import { DEMO_CAROUSEL, DEMO_LOOK, DEMO_POSTS } from '#/lib/landing-demo'
+import type { FontName } from '#/lib/brand-kit'
 import type { PostStatus } from '#/lib/publish'
 import { siteConfig } from '#/lib/site'
 import type { PostView } from '#/server/publish/posts'
@@ -10,7 +10,7 @@ import type { Platform, SocialAccountId } from '#/server/social/types'
 /** Each screen: its headline, and what its scene shows, for a reader who can't see it. */
 export const WELCOME_SCREENS = [
   { id: 'promise', headline: siteConfig.tagline, shows: 'One video becomes two posts: the video, and a carousel made from it.' },
-  { id: 'posts', headline: 'All your posts in one place', shows: 'Posts from TikTok, Instagram and Facebook in a grid with their views. One video is picked and converted to a carousel.' },
+  { id: 'posts', headline: 'All your posts in one place', shows: 'The posts of a connected account in a grid. One video is picked and converted to a carousel.' },
   { id: 'carousel', headline: `${siteConfig.name} turns a video into a carousel`, shows: `${siteConfig.name} designing a carousel from a video, slide by slide.` },
   { id: 'look', headline: 'Save your look once, reuse it everywhere', shows: 'A slide changes as a Carousel Style and a Brand kit color are picked. Uploads holds photos and videos to reuse.' },
   { id: 'calendar', headline: 'Post now, or schedule it for later', shows: 'A carousel is scheduled to three accounts for Thursday at 9:00 AM and appears on the content calendar.' },
@@ -20,30 +20,52 @@ export const WELCOME_SCREENS = [
 
 export type WelcomeScreenId = (typeof WELCOME_SCREENS)[number]['id']
 
-export const DEMO_HANDLE = DEMO_POSTS[0].accountName ?? ''
-export const DEMO_VIEWS = ['48K', '12K', '31K', '9.4K', '22K', '15K', '7.1K', '64K']
+/** A look to put a slide in: a font for all its text, and a color in place of its accent (null keeps the accent). */
+type Look = { font: FontName; accent: string | null }
 
-type Look = typeof DEMO_LOOK
-
-/** `slide` in another look: the demo style's font, accent and paper swapped in its html layers. */
-export function restyle(slide: Slide, look: Look): Slide {
-  const swap = (html: string) =>
-    html.replaceAll(DEMO_LOOK.font, look.font).replaceAll(DEMO_LOOK.accent, look.accent).replaceAll(`background:${DEMO_LOOK.paper}`, `background:${look.paper}`)
-  return { ...slide, layers: slide.layers.map((l) => (l.type === 'html' ? { ...l, html: swap(l.html) } : l)) }
+const HEX = /#[0-9a-f]{6}\b/gi
+/** How far a hex color is from gray, 0 to 255. */
+const chroma = (hex: string) => {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return Math.max(...rgb) - Math.min(...rgb)
 }
 
-export const DEMO_STYLES = ['Clean serif', 'Bold poster', 'Soft note']
-export const DEMO_KIT = { colors: ['#e11d48', '#15803d', '#fbbf24'], font: 'Anton' }
-const POSTER: Look = { font: DEMO_KIT.font, accent: DEMO_LOOK.accent, paper: '#fff7ed' }
-/** The demo carousel's cover as the look scene steps through it: its own style, the second style, then the brand color. */
-export const LOOK_SLIDES = [DEMO_LOOK, POSTER, { ...POSTER, accent: DEMO_KIT.colors[0] }].map((look) => restyle(DEMO_CAROUSEL.slides[0], look))
+/** The slide's accent: the color its layers name most that is not near gray. Null for a slide in grays. */
+export function accentOf(slide: Slide): string | null {
+  const counts = new Map<string, number>()
+  for (const l of slide.layers) {
+    const named = l.type === 'html' ? (l.html.match(HEX) ?? []) : l.type === 'text' ? [l.color] : []
+    for (const hex of named) if (chroma(hex) > 60) counts.set(hex.toLowerCase(), (counts.get(hex.toLowerCase()) ?? 0) + 1)
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
+/** `slide` in another look. Works on any slide, since the story restyles whichever carousel the showcase holds. */
+export function restyle(slide: Slide, look: Look): Slide {
+  const accent = accentOf(slide)
+  const recolor = (color: string) => (look.accent && color.toLowerCase() === accent ? look.accent : color)
+  return {
+    ...slide,
+    layers: slide.layers.map((l) => {
+      if (l.type === 'html') return { ...l, html: l.html.replace(/font-family:[^;"]+/g, `font-family:${look.font}`).replace(HEX, recolor) }
+      if (l.type === 'text') return { ...l, font: look.font, color: recolor(l.color) }
+      return l
+    }),
+  }
+}
+
+/** The look scene's made-up second and third styles, and brand kit. The first style is the carousel's own. */
+export const DEMO_STYLES = ['Bold poster', 'Soft note']
+export const DEMO_KIT: { colors: string[]; font: FontName } = { colors: ['#e11d48', '#15803d', '#fbbf24'], font: 'Anton' }
+
+/** A slide as the look scene steps through it: as made, in the second style's font, then with the brand color. */
+export const lookSlides = (slide: Slide) => [slide, restyle(slide, { font: DEMO_KIT.font, accent: null }), restyle(slide, { font: DEMO_KIT.font, accent: DEMO_KIT.colors[0] })]
 
 const PLATFORMS: Platform[] = ['instagram', 'tiktok', 'facebook']
-export const DEMO_CAPTION = '4 pasta mistakes, and how to fix each one. Save this for your next pasta night.'
 
-// Local times, so the calendar shows the same days and hours in every time zone.
+// Local times, so the calendar shows the same days and hours in every time zone. The week itself is made up.
 const at = (date: number, hour: number) => new Date(2026, 11, date, hour)
-function post(id: string, caption: string, when: Date, status: PostStatus, slides = 1): PostView {
+function post(id: string, handle: string, caption: string, when: Date, status: PostStatus, slides = 1): PostView {
   return {
     id,
     brandId: 'demo',
@@ -62,7 +84,7 @@ function post(id: string, caption: string, when: Date, status: PostStatus, slide
       jobId: `${id}-${platform}`,
       accountId: `demo-${platform}` as SocialAccountId,
       platform,
-      accountName: DEMO_HANDLE,
+      accountName: handle,
       avatarUrl: null,
       status: status === 'published' ? 'published' : 'scheduled',
       format: null,
@@ -72,11 +94,13 @@ function post(id: string, caption: string, when: Date, status: PostStatus, slide
   }
 }
 
-/** The calendar scene's week: two posts that went out, and the carousel the scene schedules. */
-export const DEMO_WEEK = {
-  start: at(21, 0),
-  posted: [post('demo-posted-1', 'Sunday meal prep in 20 minutes', at(21, 18), 'published'), post('demo-posted-2', 'The only focaccia recipe you need', at(23, 12), 'published')],
-  scheduled: post('demo-scheduled', DEMO_CAPTION, at(24, 9), 'scheduled', DEMO_CAROUSEL.slides.length),
+/** The calendar scene's week: two of the creator's posts that went out, and the carousel the scene schedules. */
+export function demoWeek(carousel: { title: string; handle: string; slides: number }, posted: string[]) {
+  return {
+    start: at(21, 0),
+    posted: posted.slice(0, 2).map((caption, i) => post(`demo-posted-${i}`, carousel.handle, caption, at(21 + i * 2, 18), 'published')),
+    scheduled: post('demo-scheduled', carousel.handle, carousel.title, at(24, 9), 'scheduled', carousel.slides),
+  }
 }
 
 /** The agent scene's chat: what the creator asks, the tools the agent calls, and its answer. */
