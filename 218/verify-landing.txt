@@ -3,7 +3,7 @@
 > node scripts/verify-landing.ts .pr-artifacts/218/landing
 
 verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
-(node:23526) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:65839) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 ✓ desktop: / renders
 ✓ desktop: headline reads "Make beautiful carousels with your AI agent" to screen readers
@@ -16,7 +16,7 @@ verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (T
 ✓ desktop: the agent board fits the screen
 ✓ desktop: Claude, ChatGPT and Cursor each have a pointer on the board (chatgpt, claude, cursor)
 ✓ desktop: several agents build each of the 2 carousels at once (3, 3 per row)
-✓ desktop: the agents' pointers move from layer to layer as they draw (Slide 3:1,Slide 4:4,Slide 6:1,Slide 1:3,Slide 4:2,Slide 6:1 → Slide 1:2,Slide 3:2,Slide 5:2,Slide 2:1,Slide 5:1,Slide 6:3)
+✓ desktop: the agents' pointers move from layer to layer as they draw (Slide 3:1,Slide 4:4,Slide 6:1,Slide 1:3,Slide 4:2,Slide 6:1 → Slide 1:2,Slide 3:2,Slide 5:2,Slide 2:1,Slide 4:2,Slide 6:3)
 ✓ desktop: the hero says who builds it
 ✓ desktop: the header's "Get started" goes to /signup and "Log in" to /login
 ✓ desktop: the hero, each pricing tier and the closing section have "Get started free" to /signup (4)
@@ -33,6 +33,10 @@ verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (T
 ✓ desktop: the header's "Pricing" goes to the pricing
 ✓ desktop: pricing shows Free at Free forever with 100 external agent calls a week, Monthly at $20 / mo with 1,000,000 external agent calls a month
 ✓ desktop: "Star on GitHub" links to the repo (https://github.com/YATB-Labs/glendy)
+✓ desktop: the header's "FAQ" goes to the FAQ
+✓ desktop: the FAQ asks all 17 questions
+✓ desktop: "What is glendy?" opens to its answer
+✓ desktop: the FAQPage structured data lists 17 questions
 ✓ desktop: the shared board has your pointer and Claude's (Claude, You)
 ✓ desktop: on the shared board Claude rewrites the headline, then sees the photo you moved (saw, rewrote)
 ✓ desktop: comment auto-replies show only as Coming soon
@@ -52,7 +56,7 @@ verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (T
 ✓ mobile: the agent board fits the screen
 ✓ mobile: Claude, ChatGPT and Cursor each have a pointer on the board (chatgpt, claude, cursor)
 ✓ mobile: several agents build each of the 2 carousels at once (2, 2 per row)
-✓ mobile: the agents' pointers move from layer to layer as they draw (Slide 1:2,Slide 2:1,Slide 2:1,Slide 3:2 → Slide 2:1,Slide 3:2,Slide 1:2,Slide 3:2)
+✓ mobile: the agents' pointers move from layer to layer as they draw (Slide 1:2,Slide 2:1,Slide 2:1,Slide 3:2 → Slide 2:1,Slide 3:2,Slide 1:2,Slide 2:1)
 ✓ mobile: the hero says who builds it
 ✓ mobile: the header's "Get started" goes to /signup and "Log in" to /login
 ✓ mobile: the hero, each pricing tier and the closing section have "Get started free" to /signup (4)
@@ -69,6 +73,10 @@ verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (T
 ✓ mobile: the header's "Pricing" goes to the pricing
 ✓ mobile: pricing shows Free at Free forever with 100 external agent calls a week, Monthly at $20 / mo with 1,000,000 external agent calls a month
 ✓ mobile: "Star on GitHub" links to the repo (https://github.com/YATB-Labs/glendy)
+✓ mobile: the header's "FAQ" goes to the FAQ
+✓ mobile: the FAQ asks all 17 questions
+✓ mobile: "What is glendy?" opens to its answer
+✓ mobile: the FAQPage structured data lists 17 questions
 ✓ mobile: the shared board has your pointer and Claude's (Claude, You)
 ✓ mobile: on the shared board Claude rewrites the headline, then sees the photo you moved (saw, rewrote)
 ✓ mobile: comment auto-replies show only as Coming soon
@@ -78,9 +86,9 @@ verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (T
 ✓ mobile: /privacy still renders
 ✓ mobile: /terms still renders
 ✓ CSS animations play by default (9 running)
-✓ the 5 how-it-works panels pin as you scroll (5 pinned)
+✓ the 5 how-it-works steps scroll as plain sections (0 pinned)
 ✓ CSS animations are off under reduced motion (0 running)
-✓ the 5 how-it-works panels stack plainly under reduced motion (0 pinned)
+✓ the 5 how-it-works steps scroll as plain sections (0 pinned)
 ✓ the headline holds on Claude under reduced motion
 ✓ the agent board holds still under reduced motion, its slides whole and several pointers resting on each take (3, 3; 38 layers)
 ✓ no page errors
