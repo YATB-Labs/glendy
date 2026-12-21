@@ -2,7 +2,7 @@
 // Verifies the signature, requires the event's livemode to match STRIPE_SECRET_KEY's mode, and dispatches billing events.
 //
 // Events the endpoint must subscribe to in Stripe (one endpoint per mode, each with its own signing secret):
-//   Launch call plan (BILLING_ENABLED + AGENT_CALLS_ENABLED):
+//   Launch call plan (BILLING_ENABLED, BYOM_ENABLED off):
 //     checkout.session.completed, checkout.session.async_payment_succeeded,
 //     customer.subscription.created, customer.subscription.updated, customer.subscription.deleted,
 //     invoice.paid, invoice.payment_failed
