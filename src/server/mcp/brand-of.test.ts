@@ -25,6 +25,7 @@ const {
   byPhotoEditId,
   byPhotoId,
   byPublishPostId,
+  byReplyRuleId,
   byStyleId,
   byUploadId,
   byUploadIds,
@@ -68,6 +69,11 @@ beforeEach(() => {
       ('as_b3', 'b3', 'u2', 'photo', 'upload', 'ready', 'c.jpg', 'image/jpeg', 100, 'r2/c');
     INSERT INTO publish_post (id, brand_id, source, caption, created_by_user_id) VALUES
       ('pp1', 'b2', 'carousel', 'hi', 'u1');
+    INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('ig1', 'instagram', '17841400000000001', 'ada');
+    INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+      ('cig', 'b2', 'ig1', 'instagram', 'active', 'instagram_basic', 'u1', 0);
+    INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, status, created_by_user_id) VALUES
+      ('rr1', 'b2', 'cig', 'all_posts', 'any_comment', 'active', 'u1');
   `)
 })
 
@@ -113,6 +119,9 @@ describe('MCP tool brand resolution coverage', () => {
     expect(await byUploadId(ada, { uploadId: 'as_b2' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPublishPostId(ada, { postId: 'pp1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPublishPostId(ben, { postId: 'pp1' })).toEqual({ kind: 'unowned' })
+    expect(await byReplyRuleId(ada, { ruleId: 'rr1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byReplyRuleId(ben, { ruleId: 'rr1' })).toEqual({ kind: 'unowned' })
+    expect(await byReplyRuleId(ada, { ruleId: 'missing' })).toEqual({ kind: 'unowned' })
   })
 
   it('handles single-brand, unowned, chunked (>50 ids), and mixed-brand upload batches', async () => {
