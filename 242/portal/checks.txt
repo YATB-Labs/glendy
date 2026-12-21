@@ -1,0 +1,110 @@
+  ✓ signed up billing+1797885961409@example.com and finished onboarding
+  ✓ sidebar shows Billing with no badge
+  ✓ free card shows 0 / 100
+  ✓ free card names the Monday 00:00 UTC reset
+  ✓ no pay-as-you-go copy on /billing
+  ✓ list_brands succeeds
+  ✓ unowned target answers not_found
+  ✓ neither counts against the free allowance
+  ✓ create_carousel succeeds on Brand 1
+  ✓ it counts 1 free call
+  ✓ get_frame of a missing slide fails inside the tool
+  ✓ the failed run does not count a free call
+  ✓ free calls 2 to 100 admitted
+  ✓ 100 free calls counted
+  ✓ /billing shows 100 / 100
+  ✓ 101st call isError
+  ✓ with weekly_free_limit_reached
+  ✓ naming used and limit
+  ✓ naming the Monday 00:00 UTC reset
+  ✓ pointing to /billing
+  ✓ the message says 100 / 100, when it resets, and how to subscribe
+  ✓ the refused call is not counted
+  ✓ list_brands still works when blocked
+  ✓ a second brand shares the user's spent allowance
+  ✓ blocked banner on /billing
+  ✓ /mcp pill shows 100 / 100
+  ✓ the first call of the new week is admitted
+  ✓ the new week counts from 1
+  ✓ last week's row keeps its 100
+  ✓ /billing shows 1 / 100
+  ✓ weekly monitor counted the 101 successful free calls on Brand 1
+  ✓ Stripe Checkout offers the quantity, starting at 1
+  ✓ a canceled Checkout subscribes nothing
+  ✓ plan card shows Active
+  ✓ subscription row is active at quantity 1
+  ✓ subscription row holds the Stripe period start
+  ✓ usage starts at 0 of 1M
+  ✓ the free card is gone for the subscribed brand
+  ✓ subscribed MCP call 1 succeeds with the free allowance spent
+  ✓ subscribed MCP call 2 succeeds with the free allowance spent
+  ✓ subscribed MCP call 3 succeeds with the free allowance spent
+  ✓ period usage counted the 3 calls
+  ✓ subscribed calls never touch the free count
+  ✓ the unsubscribed second brand is still blocked
+  ✓ weekly monitor counted 3 subscribed calls
+  ✓ /mcp says plan brands keep working while Brand 2 has no plan
+  ✓ with every brand on a plan, /mcp shows the plan pill
+  ✓ and no free-limit banner at 100 / 100 free calls
+  ✓ the free count is still spent
+  ✓ exactly two Slack alerts
+  ✓ each is chat.postMessage with the bot token, JSON and the alerts channel
+  ✓ 100k alert names the milestone, brand, plan and week
+  ✓ escalation is marked exceeded 1M
+  ✓ blocks carry the same text
+  ✓ alert log holds one sent row per threshold
+  ✓ MCP call succeeds while Slack refuses
+  ✓ the server log names the Slack error, not the token
+  ✓ ok:false leaves the 1.1M claim unsent
+  ✓ the call that reaches 1M is admitted
+  ✓ reaching the limit sends no email yet
+  ✓ the next call is refused
+  ✓ with monthly_limit_reached
+  ✓ naming used and limit
+  ✓ and pointing to /billing
+  ✓ the message offers another $20/mo unit
+  ✓ the message offers no pack
+  ✓ the free count stays untouched
+  ✓ brand-less list_brands still works when blocked
+  ✓ another blocked call
+  ✓ blocked calls do not alert again
+  ✓ the owner was emailed once about the block
+  ✓ usage shows the full limit
+  ✓ back from the portal, /billing already shows 2 units
+  ✓ quantity is 2 in D1
+  ✓ Stripe invoiced the proration and the saved card paid it
+  ✓ the very next MCP call is admitted
+  ✓ it counts against the expanded plan past 1M
+  ✓ the free count stays untouched
+  ✓ the call that reaches 2M is admitted
+  ✓ the next call is refused again
+  ✓ Stripe schedules 2 units now, then 1
+  ✓ D1 holds 2 units until the period ends
+  ✓ Stripe sandbox resets the billing cycle
+  ✓ the first call of the new period is admitted
+  ✓ the new period counts from 1
+  ✓ the old period keeps its 2M history
+  ✓ /billing shows the new period
+  ✓ D1 marks the plan canceling at period end
+  ✓ still subscribed while canceling: call succeeds
+  ✓ renewing clears the cancellation in D1
+  ✓ Stripe sandbox cancels the subscription
+  ✓ MCP call after the plan ends meets the spent free allowance
+  ✓ /billing shows the free card again at 100 / 100
+  ✓ the dev server logged no errors with billing on
+  ✓ MCP call succeeds without an alerts channel
+  ✓ no Slack post without the channel secret
+  ✓ no 1.2M alert claimed
+  ✓ the dev server logged no errors without the channel
+  ✓ no Billing in the sidebar when billing off
+  ✓ /billing is 404 when billing off
+  ✓ the free allowance is spent going in
+  ✓ MCP succeeds unmetered on Brand 2 when billing off
+  ✓ self-hosted call 2 past the free allowance succeeds
+  ✓ self-hosted call 3 past the free allowance succeeds
+  ✓ self-hosted call 4 past the free allowance succeeds
+  ✓ self-hosted call 5 past the free allowance succeeds
+  ✓ self-hosted call 6 past the free allowance succeeds
+  ✓ self-hosted MCP calls write no weekly count
+  ✓ self-hosted MCP calls leave the free count alone
+  ✓ the dev server logged no errors with billing off
