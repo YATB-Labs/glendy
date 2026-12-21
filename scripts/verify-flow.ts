@@ -353,7 +353,7 @@ async function main() {
     await page.getByRole('heading', { name: 'Double your views for zero additional work.' }).waitFor()
     await shots(page, 'onboarding-welcome')
     await page.getByRole('button', { name: 'Continue' }).click()
-    await page.getByRole('heading', { name: 'All your posts in one place' }).waitFor()
+    await page.getByRole('heading', { name: 'Made to pair with your AI subscription' }).waitFor()
     ok('the story opens on the promise, and Continue moves to the next screen')
     expectEqual('unfinished user is sent from /posts to the welcome story', await landedOn(page, '/posts'), '/onboarding/welcome')
     expectEqual('unfinished user is sent from /login to the welcome story', await landedOn(page, '/login'), '/onboarding/welcome')

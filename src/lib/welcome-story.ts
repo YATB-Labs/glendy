@@ -7,15 +7,25 @@ import { siteConfig } from '#/lib/site'
 import type { PostView } from '#/server/publish/posts'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 
-/** Each screen: its headline, and what its scene shows, for a reader who can't see it. */
+/** Each screen: its headline, a line under it on the screens that need one, and what its scene shows, for a reader who can't see it. */
 export const WELCOME_SCREENS = [
-  { id: 'promise', headline: siteConfig.tagline, shows: 'One video becomes two posts: the video, and a carousel made from it.' },
+  {
+    id: 'promise',
+    headline: siteConfig.tagline,
+    line: `Create beautiful carousels with ${siteConfig.name}.`,
+    shows: 'One video becomes two posts: the video, and a carousel made from it.',
+  },
+  {
+    id: 'agent',
+    headline: 'Made to pair with your AI subscription',
+    line: `Connect the one you already use. It runs ${siteConfig.name} for you.`,
+    shows: `Claude, ChatGPT, Claude Code and Codex. One of them, connected to ${siteConfig.name}, makes a carousel from a video and schedules it.`,
+  },
   { id: 'posts', headline: 'All your posts in one place', shows: 'The posts of a connected account in a grid. One video is picked and converted to a carousel.' },
   { id: 'carousel', headline: `${siteConfig.name} turns a video into a carousel`, shows: `${siteConfig.name} designing a carousel from a video, slide by slide.` },
   { id: 'look', headline: 'Save your look once, reuse it everywhere', shows: 'A slide changes as a Carousel Style and a Brand kit color are picked. Uploads holds photos and videos to reuse.' },
   { id: 'calendar', headline: 'Post now, or schedule it for later', shows: 'A carousel is scheduled to three accounts for Thursday at 9:00 AM and appears on the content calendar.' },
-  { id: 'agent', headline: 'Or let your AI agent run it for you', shows: `An AI agent connected to ${siteConfig.name} makes a carousel from a video and schedules it.` },
-  { id: 'setup', headline: 'Three quick steps to set up', shows: 'About you, your brand, and your accounts.' },
+  { id: 'setup', headline: 'Four quick steps to set up', shows: 'About you, your brand, your accounts, and connecting your AI.' },
 ] as const
 
 export type WelcomeScreenId = (typeof WELCOME_SCREENS)[number]['id']
@@ -110,4 +120,4 @@ export const DEMO_AGENT = {
   reply: 'Done. Your carousel goes out Thursday at 9:00 AM on Instagram, TikTok and Facebook.',
 }
 
-export const SETUP_STEPS = ['About you', 'Your brand', 'Your accounts']
+export const SETUP_STEPS = ['About you', 'Your brand', 'Your accounts', 'Connect your AI']

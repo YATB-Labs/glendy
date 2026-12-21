@@ -77,6 +77,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
             Screen {at + 1} of {WELCOME_SCREENS.length}
           </p>
           <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl">{screen.headline}</h1>
+          {'line' in screen && <p className="mt-2 text-lg text-zinc-600">{screen.line}</p>}
         </div>
         <Stage key={screen.id} label={screen.shows}>
           <Scene posts={posts} carousel={carousel} />

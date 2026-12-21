@@ -301,7 +301,7 @@ function Agent({ carousel }: StoryData) {
           </span>
         ))}
       </div>
-      <GlendyMark size={56} mood={done ? 'happy' : beat >= 2 ? 'thinking' : 'idle'} className="absolute top-[22px] right-8 z-10" />
+      <GlendyMark size={56} mood={done ? 'happy' : beat >= 2 ? 'thinking' : 'idle'} className="absolute top-[38px] right-8 z-10" />
       <div className="absolute inset-x-4 top-[66px] h-[390px] overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-zinc-900/10">
         <div className="flex h-8 items-center gap-1.5 border-b border-zinc-100 px-3">
           {[0, 1, 2].map((i) => (
@@ -330,17 +330,17 @@ function Agent({ carousel }: StoryData) {
   )
 }
 
-const SETUP_MS = [400, 350, 350, 500]
+const SETUP_MS = [400, 350, 350, 350, 500]
 
-/** The three onboarding steps that come next. */
+/** The onboarding steps that come next, and connecting an agent on /mcp after them. */
 function Setup() {
   const beat = useBeat(SETUP_MS)
   return (
     <>
-      <GlendyMark size={128} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-10 left-[116px]" />
+      <GlendyMark size={128} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-2 left-[116px]" />
       <ol>
         {SETUP_STEPS.map((step, i) => (
-          <li key={step} className={`absolute inset-x-9 flex h-14 items-center gap-3 rounded-full border border-zinc-100 bg-white px-3 shadow-soft ${arrive(beat >= i + 1)}`} style={{ top: 230 + i * 74 }}>
+          <li key={step} className={`absolute inset-x-9 flex h-14 items-center gap-3 rounded-full border border-zinc-100 bg-white px-3 shadow-soft ${arrive(beat >= i + 1)}`} style={{ top: 196 + i * 74 }}>
             <span className="grid size-8 place-items-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">{i + 1}</span>
             <span className="text-sm font-medium">{step}</span>
           </li>
@@ -350,4 +350,4 @@ function Setup() {
   )
 }
 
-export const SCENES: Record<WelcomeScreenId, (data: StoryData) => ReactNode> = { promise: TwoPosts, posts: Posts, carousel: Carousel, look: Look, calendar: Calendar, agent: Agent, setup: Setup }
+export const SCENES: Record<WelcomeScreenId, (data: StoryData) => ReactNode> = { promise: TwoPosts, agent: Agent, posts: Posts, carousel: Carousel, look: Look, calendar: Calendar, setup: Setup }

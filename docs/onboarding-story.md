@@ -11,17 +11,17 @@ A new user sees this story once the account exists and before onboarding's first
 
 ## Screens
 
-Each screen has a headline, a scene, and a Continue button. The scenes have no explainer text. They run the app's own components on the showcase's real posts and carousel, which the route's loader reads with `getShowcase()` as the landing page does. Without a showcase post or carousel, a scene shows the landing demos' made-up one instead. The calendar week, the second and third style names, the brand kit colors and the agent's chat are made up in every case.
+Each screen has a headline, a scene, and a Continue button. Screens 1 and 2 also have a line under the headline. The scenes have no explainer text. They run the app's own components on the showcase's real posts and carousel, which the route's loader reads with `getShowcase()` as the landing page does. Without a showcase post or carousel, a scene shows the landing demos' made-up one instead. The calendar week, the second and third style names, the brand kit colors and the agent's chat are made up in every case.
 
 | # | Headline | What the scene shows | What the user takes away |
 | - | -------- | -------------------- | ------------------------ |
-| 1 | Double your views for zero additional work. | A video stands alone. It moves aside and a carousel made from it is dealt out next to it. The mascot turns happy beside "One video, two posts". | The promise: each video becomes a second post. |
-| 2 | All your posts in one place | The account's posts arrive in a grid. A cursor picks the video the carousel was made from and presses Convert to carousel. | Posts holds everything they have published, and it is where a carousel starts. |
-| 3 | glendy turns a video into a carousel | The draft editor replays Glendy designing the carousel slide by slide. The mascot sits on top and says what it is doing. | Glendy does the design work, and they can watch it. |
-| 4 | Save your look once, reuse it everywhere | The carousel's first slide changes font when a Carousel Style is picked, then changes accent when a Brand kit color is picked. Uploads fills with media. | Styles, the Brand kit and Uploads keep every carousel on brand. |
-| 5 | Post now, or schedule it for later | The composer picks three accounts, takes a caption, and switches to Schedule. The post then appears on its day in the content calendar, and the mascot confirms the time. | They can publish to every account from one place, now or later. |
-| 6 | Or let your AI agent run it for you | Claude, ChatGPT, Claude Code and Codex appear. In a neutral chat window, one message leads to three Glendy tool calls and a scheduled carousel. | Their own agent can run Glendy through MCP. |
-| 7 | Three quick steps to set up | The mascot and the three onboarding steps: About you, Your brand, Your accounts. The button reads Get started. | What comes next, and that it is short. |
+| 1 | Double your views for zero additional work. Under it: "Create beautiful carousels with glendy." | A video stands alone. It moves aside and a carousel made from it is dealt out next to it. The mascot turns happy beside "One video, two posts". | The promise: each video becomes a second post, as a carousel Glendy makes. |
+| 2 | Made to pair with your AI subscription. Under it: "Connect the one you already use. It runs glendy for you." | Claude, ChatGPT, Claude Code and Codex appear. In a neutral chat window, one message leads to three Glendy tool calls and a scheduled carousel. | Glendy is meant to be used through the AI subscription they already have, over MCP. It is not optional. |
+| 3 | All your posts in one place | The account's posts arrive in a grid. A cursor picks the video the carousel was made from and presses Convert to carousel. | Posts holds everything they have published, and it is where a carousel starts. |
+| 4 | glendy turns a video into a carousel | The draft editor replays Glendy designing the carousel slide by slide. The mascot sits on top and says what it is doing. | Glendy does the design work, and they can watch it. |
+| 5 | Save your look once, reuse it everywhere | The carousel's first slide changes font when a Carousel Style is picked, then changes accent when a Brand kit color is picked. Uploads fills with media. | Styles, the Brand kit and Uploads keep every carousel on brand. |
+| 6 | Post now, or schedule it for later | The composer picks three accounts, takes a caption, and switches to Schedule. The post then appears on its day in the content calendar, and the mascot confirms the time. | They can publish to every account from one place, now or later. |
+| 7 | Four quick steps to set up | The mascot and four steps: About you, Your brand, Your accounts, Connect your AI. The last is the `/mcp` page that onboarding lands on. The button reads Get started. | What comes next, that it is short, and that connecting their AI is part of it. |
 
 ## How the scenes work
 
