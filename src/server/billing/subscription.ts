@@ -320,7 +320,7 @@ export async function applyByomStripeEvent(event: VerifiedStripeEvent): Promise<
     event.type === 'customer.subscription.deleted'
   ) {
     const sub = event.data.object as unknown as StripeSubscription
-    if (!sub?.id || sub.livemode === true) return
+    if (!sub?.id || sub.livemode !== expectedLivemode()) return
     await syncStripeSubscription(sub, { fallbackUserId: sub.metadata?.user_id ?? null, syncedAtMs })
     return
   }
