@@ -56,7 +56,8 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 | `GET /__fake/subscriptions`, `DELETE /__fake/subscriptions` | Each account's subscribed fields; clear them |
 | `GET /__fake/instagram` | A page to post comments and tap buttons by hand |
 
-Look for the `✓` lines under the "Auto replies: …" groups: allow replies, rules, the webhook and public replies, a
+Look for the `✓` lines under the "Auto replies: …" groups: allow replies, rules, the webhook and public replies,
+many rules for all posts (the longest matching keyword answers), a
 private message with a link, the hourly cap, Ask first, and Reply to comments from a published Instagram post. Every
 D1 lookup there is scoped to the run's user, and the run empties `reply_rate` for the fake account first: the fake's
 comment ids and its Instagram account repeat across runs.
