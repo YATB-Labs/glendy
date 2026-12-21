@@ -683,11 +683,33 @@ async function main() {
       )
 
       await page.getByRole('button', { name: 'Continue' }).click()
-      await page.waitForURL(`${BASE}/posts`)
+      await page.waitForURL(`${BASE}/mcp`)
+      await page.getByRole('heading', { name: 'MCP' }).waitFor()
+      await page.getByRole('tab', { name: 'Claude', exact: true }).waitFor()
+      await shots(page, 'mcp-after-onboarding')
+      // An agent's sign-in lands while the page waits: the tab flips to connected with the starter prompt.
+      await page.getByRole('tab', { name: 'Claude Code' }).click()
+      await page.getByText('Waiting for Claude Code to sign in…').waitFor()
+      const grantExpiry = Date.now() + 3600_000
+      d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('vf_client', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
+      d1Rows(
+        `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at)
+         select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${grantExpiry}, 'vf_rt', ${grantExpiry} from user where email = '${user.email}'`,
+      )
+      await page.getByText('Claude Code is connected').waitFor({ timeout: 10_000 })
+      await page.getByText("claude 'Get me up to speed on glendy.'").waitFor()
+      await page.locator('li').filter({ hasText: 'claude-code' }).waitFor()
+      await shots(page, 'mcp-agent-connected')
+      ok('/mcp waits for the sign-in, then shows Claude Code connected with the starter prompt and in Connected agents')
+      // Leave no grant or remembered tab behind for the hand-off checks later on.
+      d1Rows(`delete from mcp_oauth_grant where id = 'vf_grant'`)
+      d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
+      await page.evaluate(() => localStorage.removeItem('glendy:handoff-agent'))
+      await page.goto(`${BASE}/posts`)
       await page.getByRole('heading', { name: 'Posts' }).waitFor()
       await page.getByText(`${user.name} Studio`).waitFor()
       await shots(page, 'analytics')
-      ok('finishing onboarding lands on /posts for the brand')
+      ok('finishing onboarding lands on /mcp, and /posts shows the brand')
       expectEqual(
         'the analytics page lists every connected account with its newest posts, 24 at most',
         await page.getByRole('region').evaluateAll((sections) =>
@@ -854,7 +876,8 @@ async function main() {
     if (new URL(page.url()).pathname === '/onboarding/connect') {
       // The Meta block finishes onboarding; when --features skips it, finish here.
       await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-      await page.waitForURL(`${BASE}/posts`)
+      await page.waitForURL(`${BASE}/mcp`)
+      await page.goto(`${BASE}/posts`)
     }
 
     if (block('Publishing: the composer (fake TikTok and Meta servers)', ['publish', 'calendar'])) {
@@ -2061,10 +2084,11 @@ async function main() {
       await hydrated(page, 'button')
       await shots(page, 'onboarding-connect-skip')
       await page.getByRole('button', { name: 'Skip for now' }).click()
-      await page.waitForURL(`${BASE}/posts`)
+      await page.waitForURL(`${BASE}/mcp`)
+      await page.goto(`${BASE}/posts`)
       await page.getByText('No accounts connected yet.').waitFor()
       await shots(page, 'posts-no-accounts')
-      ok('Skip for now finishes onboarding and lands on Posts with its no-accounts empty state')
+      ok('Skip for now finishes onboarding on /mcp, and Posts shows its no-accounts empty state')
       for (const [path, empty] of [
         ['/carousels/new', 'No connected accounts yet. Connect one, and its videos show up here.'],
         ['/replies', 'No Instagram account yet'],

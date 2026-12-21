@@ -17,6 +17,6 @@ run:
 
 Sign-up with email and password, a 6-digit email code, then About you, Brand and Connect.
 
-Proof: No account row exists until the code is entered. Each step resumes after a reload and blocks skipping ahead, and the user lands in the app.
+Proof: No account row exists until the code is entered. Each step resumes after a reload and blocks skipping ahead, and finishing lands the user on `/mcp`.
 
 Details: [docs/verify/auth-onboarding.md](../../../../docs/verify/auth-onboarding.md)

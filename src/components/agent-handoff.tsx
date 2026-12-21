@@ -2,7 +2,7 @@
 // prompt, a way into the creator's agent, and a wait for it to join the blank board Convert saved.
 import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { ERROR_COPY, Cover, START_ERROR_COPY, STEP_OF, STEPS, StartError } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -10,7 +10,7 @@ import { Dialog } from '#/components/sheet'
 import { StylePicker } from '#/components/style-picker'
 import { Button, buttonClass, CopyButton } from '#/components/ui'
 import { actorPresentation } from '#/lib/agent-actor'
-import { agentCommand, agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf, type HandoffAgentId } from '#/lib/agent-handoff'
+import { agentCommand, agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf, type Connect, type HandoffAgentId } from '#/lib/agent-handoff'
 import type { ConversionError, ConversionStatus } from '#/lib/carousel'
 import { siteConfig } from '#/lib/site'
 import { fetchCarousel, fetchConversion, startConversion } from '#/server/carousel/functions'
@@ -32,7 +32,7 @@ const subscribeLast = (listener: () => void) => (lastListeners.add(listener), ()
  * The agent a hand-off is for: the one the creator last used, else the first with a live grant, else Claude. While
  * `poll` is on, it reads the grants again every few seconds, for a creator who is connecting an agent right now.
  */
-function useHandoffAgent(poll: boolean) {
+export function useHandoffAgent(poll: boolean) {
   const read = useServerFn(fetchConnectedAgents)
   const [grants, setGrants] = useState<{ connected: HandoffAgentId[]; endpoint: string } | null>(null)
   const last = useSyncExternalStore(subscribeLast, () => localStorage.getItem(LAST_AGENT), () => null)
@@ -233,67 +233,87 @@ function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; prompt: s
   )
 }
 
-const copyRow = (text: string, label: string, mono = true) => (
-  <div className={`flex items-center gap-2 rounded-2xl bg-white py-1 pr-1 pl-4 text-xs ${mono ? 'font-mono' : ''}`}>
-    <span className="min-w-0 flex-1 py-2 break-all whitespace-pre-wrap">{text}</span>
-    <CopyButton text={text} label={label} />
-  </div>
-)
+const absoluteUrl = (endpoint: string) => (endpoint.startsWith('/') ? `${location.origin}${endpoint}` : endpoint)
 
-/** How to connect an agent, from the registry, with a copy icon next to each URL or command. */
-function ConnectStep({ agent, endpoint }: { agent: HandoffAgentId; endpoint: string }) {
-  const { label, connect } = HANDOFF_AGENTS[agent]
-  const absolute = endpoint.startsWith('/') ? `${location.origin}${endpoint}` : endpoint
-  let body: ReactNode
-  if (connect.kind === 'connector') {
-    body = (
-      <>
-        <p className="text-sm text-zinc-700">{connect.steps}</p>
-        {copyRow(absolute, 'Copy URL')}
-      </>
-    )
-  } else if (connect.kind === 'install-link') {
-    body = (
-      <a href={connect.url(absolute)} className={`w-full ${buttonClass()}`}>
-        Add to {label}
-      </a>
-    )
-  } else if (connect.kind === 'command') {
-    body = (
-      <>
-        {copyRow(connect.text(absolute), 'Copy command')}
-        <p className="text-sm text-zinc-700">{connect.after}</p>
-      </>
-    )
-  } else if (connect.kind === 'snippet') {
-    body = (
-      <>
-        <p className="text-sm text-zinc-700">Add this to {connect.file}.</p>
-        {copyRow(connect.text(absolute), 'Copy snippet')}
-        <p className="text-sm text-zinc-700">{connect.after}</p>
-      </>
-    )
-  } else {
-    body = (
-      <>
-        <p className="text-sm text-zinc-700">Add {siteConfig.name} to your agent as a remote MCP server with this URL, then sign in.</p>
-        {copyRow(absolute, 'Copy URL')}
-      </>
-    )
-  }
+/** `**bold**` for a label in the other app, `code` for a command or key. */
+function Markup({ text }: { text: string }) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) =>
+    part.startsWith('**') ? (
+      <strong key={i} className="font-semibold text-zinc-900">
+        {part.slice(2, -2)}
+      </strong>
+    ) : part.startsWith('`') ? (
+      <code key={i} className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs text-zinc-900">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      part
+    ),
+  )
+}
+
+/** A mono block with a copy button. */
+export function CopyRow({ text, label }: { text: string; label: string }) {
   return (
-    <div className="space-y-3 rounded-3xl bg-zinc-50 p-4">
+    <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pr-1 pl-4 font-mono text-xs text-zinc-900 ring-1 ring-zinc-900/5">
+      <pre className="min-w-0 flex-1 py-2.5 break-words whitespace-pre-wrap">{text}</pre>
+      <CopyButton text={text} label={label} />
+    </div>
+  )
+}
+
+/** How to connect an agent, from the registry: numbered steps, a copy row or link under the ones that need it, then the note. */
+export function ConnectSteps({ agent, endpoint }: { agent: HandoffAgentId; endpoint: string }) {
+  const { steps, note }: Connect = HANDOFF_AGENTS[agent].connect
+  const url = absoluteUrl(endpoint)
+  return (
+    <div className="space-y-3">
+      <ol className="space-y-4">
+        {steps.map((step, i) => (
+          <li key={i} className="flex gap-3">
+            <span className="grid size-6 flex-none place-items-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600 tabular-nums">{i + 1}</span>
+            <div className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm text-zinc-700">
+              <p>
+                <Markup text={step.text} />
+              </p>
+              {step.copy && <CopyRow text={step.copy.text(url)} label={step.copy.label} />}
+              {step.link && (
+                <a href={step.link.url(url)} className={buttonClass()}>
+                  {step.link.label}
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {note && <p className="text-xs text-zinc-500">{note}</p>}
+    </div>
+  )
+}
+
+/** The amber dot and line shown until the agent's sign-in lands. */
+export function WaitingForSignIn({ label }: { label: string }) {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-zinc-600">
+      <span aria-hidden className="size-2 rounded-full bg-amber-400 motion-safe:animate-pulse" />
+      Waiting for {label} to sign in…
+    </p>
+  )
+}
+
+/** The hand-off sheet's connect step: a heading, the steps, and the wait. */
+function ConnectStep({ agent, endpoint }: { agent: HandoffAgentId; endpoint: string }) {
+  const { label } = HANDOFF_AGENTS[agent]
+  return (
+    <div className="space-y-4 rounded-3xl bg-zinc-50 p-4">
       <div className="flex items-center gap-2.5">
         <GlendyMark size={32} />
         <p className="text-sm font-semibold">
           Connect {siteConfig.name} to {label} first
         </p>
       </div>
-      {body}
-      <p role="status" className="flex items-center gap-2 text-xs text-zinc-600">
-        <span aria-hidden className="size-2 rounded-full bg-amber-400 motion-safe:animate-pulse" />
-        Waiting for {label} to sign in…
-      </p>
+      <ConnectSteps agent={agent} endpoint={endpoint} />
+      <WaitingForSignIn label={label} />
     </div>
   )
 }

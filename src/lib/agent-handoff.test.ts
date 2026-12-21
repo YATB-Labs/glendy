@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentFor, carouselPrompt, HANDOFF_AGENTS, previewOf } from './agent-handoff'
+import { agentFor, carouselPrompt, HANDOFF_AGENTS, MCP_PAGE_AGENTS, previewOf } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -52,9 +52,16 @@ describe('deep links', () => {
   })
 
   it('install Cursor with the MCP url in the config', () => {
-    const link = HANDOFF_AGENTS.cursor.connect.url('https://glendy.ai/api/mcp')
+    const link = HANDOFF_AGENTS.cursor.connect.steps[0].link.url('https://glendy.ai/api/mcp')
     expect(link).toMatch(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=glendy&config=/)
     expect(JSON.parse(atob(link.split('config=')[1]))).toEqual({ url: 'https://glendy.ai/api/mcp' })
+  })
+})
+
+describe('connect steps', () => {
+  it('every MCP page agent has steps, and the terminal ones carry the endpoint', () => {
+    for (const id of MCP_PAGE_AGENTS) expect(HANDOFF_AGENTS[id].connect.steps.length).toBeGreaterThan(0)
+    for (const id of ['claudeCode', 'codex'] as const) expect(HANDOFF_AGENTS[id].connect.steps[0].copy.text('https://x.test/api/mcp')).toContain('https://x.test/api/mcp')
   })
 })
 

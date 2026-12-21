@@ -29,7 +29,7 @@ function ConnectAccounts() {
     try {
       await complete()
       posthog.capture('onboarding_completed')
-      await navigate({ to: '/posts' })
+      await navigate({ to: '/mcp' })
     } catch {
       setError('Could not save. Try again.')
       setPending(false)
