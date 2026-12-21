@@ -6,12 +6,13 @@ import type { FreeWeeklyUsage } from '#/server/billing/agent-calls'
 
 const resetFmt = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export function FreeTierCard({ free }: { free: FreeWeeklyUsage }) {
+/** `mascot` is off when the plan card below already shows one. */
+export function FreeTierCard({ free, mascot }: { free: FreeWeeklyUsage; mascot: boolean }) {
   const exhausted = free.used >= free.limit
   return (
     <section aria-labelledby="free-tier-heading" data-testid="free-tier-card" className={`mt-6 p-5 sm:p-6 ${CARD}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <GlendyMark size={44} mood={exhausted ? 'error' : 'idle'} />
+        {mascot && <GlendyMark size={44} mood={exhausted ? 'error' : 'idle'} />}
         <h2 id="free-tier-heading" className="text-lg font-semibold">
           Free
         </h2>

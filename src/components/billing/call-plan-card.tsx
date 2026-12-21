@@ -1,9 +1,6 @@
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
-import type { PortalFlow } from '#/components/billing/active-plan/types'
-import { ActivePlanA } from '#/components/billing/active-plan/variant-a'
-import { ActivePlanB } from '#/components/billing/active-plan/variant-b'
-import { ActivePlanC } from '#/components/billing/active-plan/variant-c'
+import { ActivePlan, type PortalFlow } from '#/components/billing/active-plan'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError } from '#/components/ui'
 import { CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
@@ -11,19 +8,16 @@ import { manageCallPlan, subscribeCallPlan } from '#/server/billing/functions'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
 const UNIT_PRICE = `$${CALL_PLAN_UNIT_CENTS / 100}`
-const VARIANTS = { a: ActivePlanA, b: ActivePlanB, c: ActivePlanC }
 
 /** Subscribing goes to Stripe Checkout; everything after it goes to the Stripe Customer Portal. */
 export function CallPlanCard({
   brandId,
   brandName,
   plan,
-  variant,
 }: {
   brandId: string
   brandName: string
   plan: CallPlanView | null
-  variant: keyof typeof VARIANTS
 }) {
   const startCheckout = useServerFn(subscribeCallPlan)
   const startPortal = useServerFn(manageCallPlan)
@@ -53,7 +47,6 @@ export function CallPlanCard({
   }
 
   if (plan) {
-    const ActivePlan = VARIANTS[variant]
     return <ActivePlan brandName={brandName} plan={plan} portal={{ open: (flow) => void openPortal(flow), pending, error }} />
   }
 
@@ -78,10 +71,9 @@ export function CallPlanCard({
 
 export function CallPlanReturned({ entitled, brandName, slow }: { entitled: boolean; brandName: string; slow: boolean }) {
   return entitled ? (
-    <div role="status" className="mt-6 flex items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
-      <GlendyMark size={36} mood="happy" />
-      <span className="font-medium">The monthly plan is on for {brandName}.</span>
-    </div>
+    <p role="status" className="mt-6 rounded-2xl bg-brand-50 px-4 py-3 text-sm font-medium text-brand-700">
+      The monthly plan is on for {brandName}.
+    </p>
   ) : (
     <div role="status" className="mt-6 flex items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">
       <GlendyMark size={36} mood="thinking" />

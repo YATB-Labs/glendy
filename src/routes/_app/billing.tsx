@@ -20,8 +20,6 @@ export const Route = createFileRoute('/_app/billing')({
     byom: z.enum(['success', 'canceled']).optional().catch(undefined),
     plan: z.enum(['success', 'canceled']).optional().catch(undefined),
     portal: z.literal('returned').optional().catch(undefined),
-    // Temporary: compares the active-plan layouts.
-    variant: z.enum(['a', 'b', 'c']).optional().catch(undefined),
   }),
   loaderDeps: ({ search }) => ({
     brandId: search.brand,
@@ -113,11 +111,10 @@ function BillingPage() {
         </p>
       )}
 
-      {billing.calls && !billing.plan?.entitled && <FreeTierCard free={billing.calls.free} />}
+      {billing.calls && !billing.plan?.entitled && <FreeTierCard free={billing.calls.free} mascot={!billing.plan} />}
       {billing.calls && (
         <CallPlanCard
           key={billing.calls.selectedBrandId}
-          variant={search.variant ?? 'a'}
           brandId={billing.calls.selectedBrandId}
           brandName={billing.calls.selectedBrandName}
           plan={billing.plan}
