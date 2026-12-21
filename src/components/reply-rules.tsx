@@ -7,8 +7,6 @@ import {
   matchComment,
   MAX_BUTTON_LABEL_LENGTH,
   MAX_KEYWORD_LENGTH,
-  MAX_KEYWORDS,
-  MAX_PUBLIC_REPLIES,
   MAX_LINK_LENGTH,
   privateReplyText,
   publicReplyText,
@@ -32,16 +30,14 @@ const RULE_ERROR: Record<ReplyRuleError, string> = {
   not_found: "That rule or post isn't here any more. Reload and try again.",
   replies_off: `${siteConfig.name} can't answer comments on this account right now. Check its state on Auto replies.`,
   all_posts_taken: 'This account already has an Any comment rule for all posts. Edit that one.',
-  post_taken: 'This post already has a rule. Edit that one.',
-  too_many_post_rules: 'This account already has 50 post rules. Delete one first.',
-  too_many_all_posts_rules: 'This account already has 50 rules for all posts. Delete one first.',
-  keyword_taken: 'Another rule for all posts on this account already uses one of these keywords. Remove it from one of them.',
+  post_taken: 'This post already has an Any comment rule. Edit that one.',
+  keyword_taken: 'Another rule for the same posts already uses one of these keywords. Remove it from one of them.',
   account_taken: `Another ${siteConfig.name} brand already answers this account's comments. Pause its rules there first.`,
   plan_required: `Turning off “sent with ${WATERMARK_HOST}” needs a paid plan for this brand. Turn it back on to save.`,
 }
 
 const ruleError = ({ error, keyword }: { error: ReplyRuleError; keyword?: string }) =>
-  keyword ? `Another rule for all posts on this account already uses “${keyword}”. Remove it from one of them.` : RULE_ERROR[error]
+  keyword ? `Another rule for the same posts already uses “${keyword}”. Remove it from one of them.` : RULE_ERROR[error]
 
 const keywordList = (text: string) =>
   text
@@ -89,9 +85,9 @@ function RuleRow({ rule }: { rule: Rule }) {
     <li aria-label={`Rule: ${label}, ${triggerText(rule)}`} className="space-y-2 py-3">
       <div className="flex flex-wrap items-center gap-3">
         {rule.target === 'post' && <PostThumb postId={rule.postId} hasCover={rule.hasCover} />}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[70%] flex-1 sm:min-w-0">
           <p className="truncate text-sm font-medium">{label}</p>
-          <p className="truncate text-sm text-zinc-600">
+          <p className="text-sm wrap-anywhere text-zinc-600 sm:truncate">
             {triggerText(rule)}
             {rule.dmText && (rule.dmMode === 'button' ? ' · asks first, then sends a link' : ' · sends a message')}
           </p>
@@ -349,12 +345,10 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
     watermark,
   }
   const missing =
-    keywords.length > MAX_KEYWORDS
-      ? `Keep it to ${MAX_KEYWORDS} keywords.`
-      : keywords.some((k) => k.length > MAX_KEYWORD_LENGTH)
-        ? `Keep each keyword to ${MAX_KEYWORD_LENGTH} characters.`
-        : (replyContentProblems({ ...rule, linkUrl: linkUrl.trim() || null })[0]?.message ??
-          (target === 'post' && !mediaId ? 'Choose the post.' : null))
+    keywords.some((k) => k.length > MAX_KEYWORD_LENGTH)
+      ? `Keep each keyword to ${MAX_KEYWORD_LENGTH} characters.`
+      : (replyContentProblems({ ...rule, linkUrl: linkUrl.trim() || null })[0]?.message ??
+        (target === 'post' && !mediaId ? 'Choose the post.' : null))
 
   async function save() {
     if (missing) return setError(missing)
@@ -493,11 +487,9 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
                 )}
               </div>
             ))}
-            {replies.length < MAX_PUBLIC_REPLIES && (
-              <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => setReplies((now) => [...now, ''])}>
-                Add a reply
-              </Button>
-            )}
+            <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => setReplies((now) => [...now, ''])}>
+              Add a reply
+            </Button>
           </Section>
 
           <Section title="Private message" hint="Instagram allows one private message for each comment, within 7 days of it. Leave it empty to only reply.">

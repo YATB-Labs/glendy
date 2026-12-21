@@ -1339,7 +1339,7 @@ export const replyRule = sqliteTable(
       .references(() => replyTrigger.code),
     // Normalized at save (savedKeywords). Empty for any_comment.
     keywords: text('keywords', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
-    // One to three replies; each comment gets one of them, picked from its id.
+    // Each comment gets one of them, picked from its id.
     publicReplies: text('public_replies', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     // The private message, at most 900 characters with its link. Null: no message.
     dmText: text('dm_text'),
@@ -1367,16 +1367,16 @@ export const replyRule = sqliteTable(
   },
   (t) => [
     check('reply_rule_target_media', sql`(${t.target} = 'post') = (${t.mediaId} IS NOT NULL)`),
-    // Per connection: one rule per post, and one Any comment rule for all posts (a second could never fire). All-posts
-    // keyword rules are many; rules.ts keeps their keywords apart.
+    // Per connection: one Any comment rule for all posts and one per post (a second could never fire). Keyword rules are
+    // many; rules.ts keeps their keywords apart.
     uniqueIndex('reply_rule_any_comment_unique').on(t.connectionId).where(sql`${t.target} = 'all_posts' AND ${t.trigger} = 'any_comment'`),
-    uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post'`),
+    uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post' AND ${t.trigger} = 'any_comment'`),
     index('reply_rule_brand_idx').on(t.brandId, t.createdAt),
   ],
 )
 
 // One matched comment and what glendy sent for it. A comment that matches no rule stores nothing. The row is the claim:
-// its unique indexes make a replayed webhook, or a second comment by the same person on the same post, send nothing.
+// its unique indexes make a replayed webhook, or a person's second comment on a post for the same rule, send nothing.
 // The REPLY Workflow instance id is the row id. Comment text and usernames are never logged and are pruned at 30 days.
 export const replyEvent = sqliteTable(
   'reply_event',
@@ -1425,7 +1425,7 @@ export const replyEvent = sqliteTable(
   },
   (t) => [
     unique('reply_event_comment_unique').on(t.connectionId, t.commentId),
-    unique('reply_event_person_unique').on(t.connectionId, t.mediaId, t.commenterId),
+    unique('reply_event_person_rule_unique').on(t.connectionId, t.mediaId, t.commenterId, t.ruleId),
     index('reply_event_brand_time_idx').on(t.brandId, t.receivedAt),
     index('reply_event_reply_state_idx').on(t.replyState, t.updatedAt),
     index('reply_event_reply_comment_idx').on(t.connectionId, t.replyCommentId),

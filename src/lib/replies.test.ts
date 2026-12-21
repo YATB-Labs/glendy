@@ -58,10 +58,10 @@ describe('selectReplyRule', () => {
 })
 
 describe('replyRuleContent', () => {
-  it('needs a keyword for a keyword rule, and one to three replies', () => {
+  it('needs a keyword for a keyword rule, and any number of replies', () => {
     expect(replyRuleContent.safeParse({ trigger: 'keywords', keywords: ['  '], publicReplies: ['hi'] }).success).toBe(false)
     expect(replyRuleContent.safeParse({ trigger: 'any_comment', keywords: [], publicReplies: [] }).success).toBe(false)
-    expect(replyRuleContent.safeParse({ trigger: 'any_comment', keywords: [], publicReplies: ['a', 'b', 'c', 'd'] }).success).toBe(false)
+    expect(replyRuleContent.safeParse({ trigger: 'any_comment', keywords: [], publicReplies: ['a', 'b', 'c', 'd'] }).success).toBe(true)
     expect(replyRuleContent.safeParse({ trigger: 'keywords', keywords: ['Link'], publicReplies: ['hi'] }).success).toBe(true)
   })
 

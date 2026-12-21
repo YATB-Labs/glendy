@@ -1,10 +1,8 @@
 // Reply rules (docs/design/auto-replies.md, "Rules"): create, edit, pause, resume and delete a brand's rules, read one
 // for the editor, and list the posts a rule can target. functions.ts is the adapter.
-import { and, count, desc, eq, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
-  MAX_ALL_POSTS_RULES,
-  MAX_POST_RULES,
   platformId,
   REPLY_RULE_STATUSES,
   replyRuleContent,
@@ -88,33 +86,28 @@ async function ownRule(actor: Actor, ruleId: string) {
   return row && (await requireBrand(actor.userId, row.rule.brandId)) ? { ...row, scopes: await pickedScopes(row.rule.connectionId, row.scopes) } : undefined
 }
 
-const allPostsRules = (connectionId: string) =>
+/** The connection's rules for one post, or for all posts (no media id). */
+const rulesFor = (connectionId: string, mediaId: string | null) =>
   db
-    .select({ id: replyRule.id, trigger: replyRule.trigger, keywords: replyRule.keywords })
+    .select({ id: replyRule.id, keywords: replyRule.keywords })
     .from(replyRule)
-    .where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'all_posts')))
+    .where(and(eq(replyRule.connectionId, connectionId), mediaId ? eq(replyRule.mediaId, mediaId) : isNull(replyRule.mediaId)))
 
-/** A keyword another all-posts rule already has, paused ones included so resuming never makes an overlap. Post rules
- *  override on purpose, so they're never checked. */
+/** A keyword another rule for the same posts already has, paused ones included so resuming never makes an overlap. A
+ *  post's rules override the all-posts ones on purpose, so the two are never compared. */
 function takenKeyword(others: { keywords: string[] }[], rule: ReplyRuleContent) {
   const taken = new Set(others.flatMap((r) => r.keywords))
   return savedKeywords(rule.trigger, rule.keywords).find((k) => taken.has(k))
 }
 
 /** takenKeyword as a condition on the write itself, so two concurrent saves can't both take a keyword. */
-const keywordClash = (connectionId: string, ruleId: string, rule: ReplyRuleContent) => sql`EXISTS (
+const keywordClash = (connectionId: string, mediaId: string | null, ruleId: string, rule: ReplyRuleContent) => sql`EXISTS (
   SELECT 1 FROM reply_rule other, json_each(other.keywords) k
-  WHERE other.connection_id = ${connectionId} AND other.target = 'all_posts' AND other.id <> ${ruleId}
+  WHERE other.connection_id = ${connectionId} AND other.media_id IS ${mediaId} AND other.id <> ${ruleId}
     AND k.value IN (SELECT value FROM json_each(${JSON.stringify(savedKeywords(rule.trigger, rule.keywords))})))`
 
-/** Why the account's all-posts rules refuse one more. The cap comes last, so a retried submit reports the rule it would
- *  duplicate. */
-function allPostsRefusal(others: { trigger: string; keywords: string[] }[], rule: ReplyRuleContent) {
-  const keyword = takenKeyword(others, rule)
-  if (keyword) return { ...fail('keyword_taken'), keyword }
-  if (rule.trigger === 'any_comment' && others.some((r) => r.trigger === 'any_comment')) return fail('all_posts_taken')
-  return others.length >= MAX_ALL_POSTS_RULES ? fail('too_many_all_posts_rules') : undefined
-}
+/** Two Any comment rules for the same posts: the unique indexes refuse the second. */
+const anyCommentTaken = (mediaId: string | null) => fail(mediaId ? 'post_taken' : 'all_posts_taken')
 
 const isUnique = (error: unknown) => /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
 
@@ -151,9 +144,9 @@ export const createReplyRuleInput = z.object({
 
 /**
  * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise), and only a brand with a paid
- * plan can turn the watermark off (`plan_required`). Per connection: up to MAX_POST_RULES post rules, one per post, and
- * up to MAX_ALL_POSTS_RULES all-posts rules, with no keyword in two of them and one for any comment. A double submit
- * makes one rule and reports the one it would duplicate (`post_taken`, `keyword_taken`, `all_posts_taken`).
+ * plan can turn the watermark off (`plan_required`). All posts, and each single post, take any number of rules, with no
+ * keyword in two of them (`keyword_taken`) and one for any comment (`all_posts_taken`, `post_taken`), so a double submit
+ * makes one rule.
  */
 export async function createReplyRule(actor: Actor, input: z.input<typeof createReplyRuleInput>): Promise<Result<{ id: string }>> {
   const { brandId, connectionId, rule } = createReplyRuleInput.parse(input)
@@ -189,46 +182,28 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
             .get()
         : undefined
     if (!published && !imported) return fail('not_found')
-    // A retried submit for the same post reports the rule it would duplicate, whatever the count.
-    const taken = await db
-      .select({ id: replyRule.id })
-      .from(replyRule)
-      .where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'post'), eq(replyRule.mediaId, mediaId)))
-      .get()
-    if (taken) return fail('post_taken')
-    // shortcut: counted before the insert, so two concurrent creates can pass 50 by one; a conditional insert if it matters.
-    const [{ n }] = await db.select({ n: count() }).from(replyRule).where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'post')))
-    if (n >= MAX_POST_RULES) return fail('too_many_post_rules')
-  } else {
-    const refused = allPostsRefusal(await allPostsRules(connectionId), rule)
-    if (refused) return refused
   }
   const id = crypto.randomUUID()
   try {
-    const insert = db.insert(replyRule).values({
-      id,
-      brandId,
-      connectionId,
-      target: rule.target,
-      mediaId,
-      ...content(rule),
-      status: 'active',
-      createdByUserId: actor.userId,
-      // Milliseconds: the column default stops at seconds, and the older rule answers when keywords tie.
-      createdAt: new Date(),
-    })
-    if (mediaId) await insert
-    else {
-      // One transaction: a rule a concurrent create beat to its keyword, or to the last place, never lands.
-      const over = sql`(SELECT count(*) FROM reply_rule WHERE connection_id = ${connectionId} AND target = 'all_posts') > ${MAX_ALL_POSTS_RULES}`
-      const [, undone] = await db.batch([
-        insert,
-        db.delete(replyRule).where(and(eq(replyRule.id, id), or(keywordClash(connectionId, id, rule), over))).returning({ id: replyRule.id }),
-      ])
-      if (undone.length) return allPostsRefusal(await allPostsRules(connectionId), rule) ?? fail('too_many_all_posts_rules')
-    }
+    // One transaction: a rule whose keyword is taken, by a concurrent create too, never lands.
+    const [, undone] = await db.batch([
+      db.insert(replyRule).values({
+        id,
+        brandId,
+        connectionId,
+        target: rule.target,
+        mediaId,
+        ...content(rule),
+        status: 'active',
+        createdByUserId: actor.userId,
+        // Milliseconds: the column default stops at seconds, and the older rule answers when keywords tie.
+        createdAt: new Date(),
+      }),
+      db.delete(replyRule).where(and(eq(replyRule.id, id), keywordClash(connectionId, mediaId, id, rule))).returning({ id: replyRule.id }),
+    ])
+    if (undone.length) return { ...fail('keyword_taken'), keyword: takenKeyword(await rulesFor(connectionId, mediaId), rule) }
   } catch (error) {
-    if (isUnique(error)) return fail(mediaId ? 'post_taken' : 'all_posts_taken')
+    if (isUnique(error)) return anyCommentTaken(mediaId)
     throw error
   }
   return { ok: true, id }
@@ -242,21 +217,19 @@ export async function updateReplyRule(actor: Actor, input: z.input<typeof update
   const own = await ownRule(actor, ruleId)
   if (!own) return fail('not_found')
   if (!(await watermarkAllowed(own.rule.brandId, rule))) return fail('plan_required')
-  const { connectionId } = own.rule
-  const allPosts = own.rule.target === 'all_posts'
+  const { connectionId, mediaId } = own.rule
   try {
     const [saved] = await db
       .update(replyRule)
       .set(content(rule))
-      .where(and(eq(replyRule.id, ruleId), allPosts ? sql`NOT ${keywordClash(connectionId, ruleId, rule)}` : undefined))
+      .where(and(eq(replyRule.id, ruleId), sql`NOT ${keywordClash(connectionId, mediaId, ruleId, rule)}`))
       .returning({ id: replyRule.id })
     if (!saved) {
-      const keyword = allPosts && takenKeyword((await allPostsRules(connectionId)).filter((r) => r.id !== ruleId), rule)
+      const keyword = takenKeyword((await rulesFor(connectionId, mediaId)).filter((r) => r.id !== ruleId), rule)
       return keyword ? { ...fail('keyword_taken'), keyword } : fail('not_found')
     }
   } catch (error) {
-    // Only the Any comment index can refuse an update: the account and post stay.
-    if (isUnique(error)) return fail('all_posts_taken')
+    if (isUnique(error)) return anyCommentTaken(mediaId)
     throw error
   }
   return { ok: true }
@@ -374,8 +347,8 @@ export async function brandRules(brandId: string) {
       ),
     )
     .where(and(eq(replyRule.brandId, brandId), ne(socialConnection.status, 'disconnected')))
-    // Post rules, then all-posts keyword rules oldest first, then Any comment.
-    .orderBy(sql`${replyRule.target} = 'all_posts'`, sql`${replyRule.trigger} = 'any_comment'`, replyRule.createdAt, replyRule.id)
+    // Post rules, a post's together, then all-posts rules: keyword rules oldest first, then Any comment.
+    .orderBy(sql`${replyRule.target} = 'all_posts'`, replyRule.mediaId, sql`${replyRule.trigger} = 'any_comment'`, replyRule.createdAt, replyRule.id)
   return rows.map(({ coverKey, ...r }) => ({ ...r, hasCover: coverKey !== null }))
 }
 

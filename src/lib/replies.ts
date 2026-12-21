@@ -50,9 +50,7 @@ export const REPLY_HOURLY_LIMITS = { public: 300, private: 150 } as const
 type ReplyTarget = (typeof REPLY_TARGETS)[number]
 export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number]
 
-export const MAX_KEYWORDS = 20
 export const MAX_KEYWORD_LENGTH = 50
-export const MAX_PUBLIC_REPLIES = 3
 export const MAX_PUBLIC_REPLY_LENGTH = 300
 /** Instagram's private reply limits, the link included. */
 export const MAX_MESSAGE_LENGTH = 900
@@ -61,20 +59,15 @@ export const MAX_LINK_LENGTH = 2000
 /** Ask first: a button message's text and its button's label, Instagram's limits. */
 export const MAX_BUTTON_TEXT_LENGTH = 640
 export const MAX_BUTTON_LABEL_LENGTH = 20
-/** Per Instagram account: up to this many single-post rules, and this many all-posts rules. */
-export const MAX_POST_RULES = 50
-export const MAX_ALL_POSTS_RULES = 50
 
 /** What a rule operation can refuse with. The editor maps each to copy. */
 export type ReplyRuleError =
   | 'not_found'
   | 'replies_off'
-  // The account already has an Any comment rule for all posts.
+  // The account already has an Any comment rule for all posts, or for this post.
   | 'all_posts_taken'
   | 'post_taken'
-  | 'too_many_post_rules'
-  | 'too_many_all_posts_rules'
-  // Another all-posts rule on the account has one of these keywords; the result names it.
+  // Another rule for all posts, or for this post, has one of these keywords; the result names it.
   | 'keyword_taken'
   | 'account_taken'
   // Turning the watermark off needs a paid plan for the brand.
@@ -116,9 +109,9 @@ export function matchComment(comment: string, trigger: ReplyTrigger, keywords: r
 }
 
 /**
- * The one rule that answers a comment, of those that match it: the rule for its post, else the all-posts rule with the
- * longest matching keyword (so "guide" never hides "free guide"), else the all-posts Any comment rule. Pass the
- * account's active rules oldest first: that order breaks ties.
+ * The one rule that answers a comment, of those that match it: a rule for its post before one for all posts, then the
+ * longest matching keyword (so "guide" never hides "free guide"), then Any comment. Pass the account's active rules
+ * oldest first: that order breaks ties.
  */
 export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[] }>(
   mediaId: string,
@@ -266,8 +259,8 @@ function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): Re
 export const replyRuleContent = z
   .object({
     trigger: z.enum(REPLY_TRIGGERS),
-    keywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)).max(MAX_KEYWORDS),
-    publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)).max(MAX_PUBLIC_REPLIES),
+    keywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)),
+    publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)),
     dmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkUrl: z.string().trim().min(1).max(MAX_LINK_LENGTH).nullable().default(null),
     dmMode: z.enum(REPLY_DM_MODES).default('text'),

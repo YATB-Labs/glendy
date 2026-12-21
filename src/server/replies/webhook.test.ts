@@ -143,13 +143,13 @@ describe('the webhook', () => {
     expect(harness.started).toHaveLength(1)
     // Meta delivers again: nothing new.
     expect(await control('/__fake/instagram/redeliver', { comment: first.commentId })).toEqual({ status: 200 })
-    // The same person again on the same post: one answer per person per post.
+    // The same person again on the same post: each rule answers a person once per post.
     await comment('link again')
     expect(events()).toHaveLength(1)
     expect(harness.started).toHaveLength(1)
   })
 
-  it('answers with the matching one of many all-posts rules, the longer keyword when two match, and only once', async () => {
+  it('answers with the matching one of many all-posts rules, the longer keyword when two match, and each rule once per person', async () => {
     // r2 is newer than r1.
     harness.current.sqlite.exec(`
       INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, public_replies, status, created_by_user_id, created_at)
@@ -159,16 +159,33 @@ describe('the webhook', () => {
     const recipe = await comment('recipe please', { from: '17841499999999993' })
     const both = await comment('recipe link please')
     await control('/__fake/instagram/redeliver', { comment: both.commentId })
-    // The same person on the same post, now with the other rule's keyword: still one answer.
+    // The same person on the same post: the other rule's keyword is answered too, a repeat of either isn't.
+    const second = await comment('link')
     await comment('recipe')
+    await comment('link!')
     expect(rows(`SELECT comment_id AS comment, rule_id AS rule FROM reply_event ORDER BY rule_id, comment_id`)).toEqual(
       [
         { comment: link.commentId, rule: 'r1' },
+        { comment: second.commentId, rule: 'r1' },
         { comment: both.commentId, rule: 'r2' },
         { comment: recipe.commentId, rule: 'r2' },
       ].sort((a, b) => a.rule.localeCompare(b.rule) || a.comment.localeCompare(b.comment)),
     )
-    expect(harness.started).toHaveLength(3)
+    expect(harness.started).toHaveLength(4)
+  })
+
+  it("lets a keyword follow Any comment's answer to a person, never the other way round", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, public_replies, status, created_by_user_id)
+        VALUES ('any', 'b1', 'c1', 'all_posts', 'any_comment', '[]', '["Hi!"]', 'active', 'u1');
+    `)
+    const rules = (from: string) => rows(`SELECT rule_id AS rule FROM reply_event WHERE commenter_id = '${from}' ORDER BY rule_id`).map((r) => (r as { rule: string }).rule)
+    await comment('so pretty', { from: '17841499999999992' })
+    await comment('link please', { from: '17841499999999992' })
+    expect(rules('17841499999999992')).toEqual(['any', 'r1'])
+    await comment('link please', { from: '17841499999999993' })
+    await comment('thanks!', { from: '17841499999999993' })
+    expect(rules('17841499999999993')).toEqual(['r1'])
   })
 
   it("queues Unified Login's comment_id shape once and answers it once", async () => {

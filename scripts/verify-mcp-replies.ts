@@ -122,6 +122,8 @@ try {
   const overlap = await w.call('update_auto_reply_rule', { ruleId: String(guide.id), rule: { ...rule, keywords: ['link'] } })
   expect(overlap.error === 'keyword_taken' && overlap.keyword === 'link', 'update_auto_reply_rule into an overlap: keyword_taken', overlap)
   expect((await w.call('update_auto_reply_rule', { ruleId: String(guide.id), rule: { ...rule, keywords: ['recipe'] } })).ok === true, 'update_auto_reply_rule changes one of them')
+  const many = await w.call('create_auto_reply_rule', allPosts(Array.from({ length: 60 }, (_, i) => `word${i}`)))
+  expect(many.ok === true && (await w.call('delete_auto_reply_rule', { ruleId: String(many.id) })).ok === true, 'create_auto_reply_rule takes 60 keywords in one rule', many)
   expect((await w.call('delete_auto_reply_rule', { ruleId: String(link.id) })).ok === true, 'delete_auto_reply_rule deletes one of them')
   expect(
     JSON.stringify(d1Rows(`select id, keywords from reply_rule where connection_id = 'vr_c1'`)) === JSON.stringify([{ id: guide.id, keywords: '["recipe"]' }]),

@@ -48,11 +48,11 @@ describe('createReplyRule', () => {
     ])
   })
 
-  it('keeps one rule per post and per keyword, so a double submit makes one', async () => {
+  it('keeps one rule per keyword, so a double submit makes one', async () => {
     expect((await create({ target: 'all_posts' })).ok).toBe(true)
     expect(await create({ target: 'all_posts' })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'link' })
     expect((await create({ target: 'post', mediaId: '17900000000000001' })).ok).toBe(true)
-    expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'post_taken' })
+    expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'link' })
   })
 
   it("refuses a post that isn't the account's, a connection without both reply permissions, and another brand", async () => {
@@ -86,13 +86,19 @@ describe('createReplyRule', () => {
     }
   })
 
-  it('caps the post rules per account', async () => {
-    const values = Array.from({ length: 50 }, (_, i) => `('r${i}', 'b1', 'c1', 'post', '1${i}', 'any_comment', 'active', 'u1')`)
-    harness.current.sqlite.exec(`INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, status, created_by_user_id) VALUES ${values.join(',')}`)
-    expect(await create({ target: 'post', mediaId: '17900000000000002' })).toEqual({ ok: false, error: 'too_many_post_rules' })
-    // A retried submit for a post that already has its rule says so, even at the cap.
-    harness.current.sqlite.exec(`UPDATE reply_rule SET media_id = '17900000000000001' WHERE id = 'r0'`)
-    expect(await create({ target: 'post', mediaId: '17900000000000001' })).toEqual({ ok: false, error: 'post_taken' })
+  it('takes many rules for one post, and refuses a shared keyword or a second Any comment rule there', async () => {
+    const onPost = (rule: Record<string, unknown>, mediaId = '17900000000000001') => create({ target: 'post', mediaId, ...rule })
+    const link = await onPost({ keywords: ['link'] })
+    expect((await onPost({ keywords: ['recipe'] })).ok).toBe(true)
+    expect((await onPost({ trigger: 'any_comment' })).ok).toBe(true)
+    expect(await onPost({ keywords: ['menu', 'recipe'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'recipe' })
+    expect(await onPost({ trigger: 'any_comment' })).toEqual({ ok: false, error: 'post_taken' })
+    if (!link.ok) throw new Error(link.error)
+    expect(await updateReplyRule(dana, { ruleId: link.id, rule: { ...content, keywords: ['recipe'] } })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'recipe' })
+    expect(await updateReplyRule(dana, { ruleId: link.id, rule: { ...content, trigger: 'any_comment' } })).toEqual({ ok: false, error: 'post_taken' })
+    // Another post, and all posts, keep their own keywords.
+    expect((await onPost({ keywords: ['recipe'] }, '17900000000000002')).ok).toBe(true)
+    expect((await create({ target: 'all_posts', keywords: ['recipe'] })).ok).toBe(true)
   })
 })
 
@@ -130,18 +136,14 @@ describe('many all-posts rules', () => {
     expect(rows('SELECT id FROM reply_rule')).toHaveLength(1)
   })
 
-  it('caps them per account', async () => {
-    const values = Array.from({ length: 50 }, (_, i) => `('r${i}', 'b1', 'c1', 'all_posts', 'keywords', '["k${i}"]', 'active', 'u1')`)
+  it('has no cap on rules, keywords or public replies', async () => {
+    const values = Array.from({ length: 200 }, (_, i) => `('r${i}', 'b1', 'c1', 'all_posts', 'keywords', '["k${i}"]', 'active', 'u1')`)
     harness.current.sqlite.exec(`INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, status, created_by_user_id) VALUES ${values.join(',')}`)
-    expect(await create({ target: 'all_posts' })).toEqual({ ok: false, error: 'too_many_all_posts_rules' })
-    expect(await create({ target: 'all_posts', keywords: ['k0'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'k0' })
-    harness.current.sqlite.exec(`UPDATE reply_rule SET trigger = 'any_comment', keywords = '[]' WHERE id = 'r0'`)
-    expect(await create({ target: 'all_posts', trigger: 'any_comment' })).toEqual({ ok: false, error: 'all_posts_taken' })
-    // One place left, two concurrent creates.
-    harness.current.sqlite.exec(`DELETE FROM reply_rule WHERE id = 'r1'`)
-    const last = await Promise.all([create({ target: 'all_posts', keywords: ['one'] }), create({ target: 'all_posts', keywords: ['two'] })])
-    expect(last.filter((s) => s.ok)).toHaveLength(1)
-    expect(last).toContainEqual({ ok: false, error: 'too_many_all_posts_rules' })
+    const keywords = Array.from({ length: 200 }, (_, i) => `word${i}`)
+    const publicReplies = Array.from({ length: 10 }, (_, i) => `Reply ${i}`)
+    const id = await idOf({ keywords, publicReplies })
+    expect(await getReplyRule(dana, { ruleId: id })).toMatchObject({ ok: true, rule: { keywords, publicReplies } })
+    expect(await create({ target: 'all_posts', keywords: ['k150'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'k150' })
   })
 
   it('lists post rules, then keyword rules oldest first, then Any comment', async () => {

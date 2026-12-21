@@ -170,7 +170,7 @@ Bindings: Workflow `REPLY` (`glendy-reply`) and the five-minute Cron Trigger, bo
 
 **`instagram_manage_comments`.** glendy is a content assistant for creators. A creator who asks followers to comment a
 keyword (for example "recipe") writes an auto-reply rule in glendy: one post or all posts, some keywords or any
-comment, and up to three short replies. When a follower comments that keyword, Instagram sends glendy the comment through the comments webhook, and
+comment, and one or more short replies. When a follower comments that keyword, Instagram sends glendy the comment through the comments webhook, and
 glendy posts one of the creator's replies under it. glendy reads only comments on the connected account's own posts,
 never replies to replies, and never its own replies. Comment text and usernames are shown to the creator in an activity
 list and deleted after 30 days, or at once when the account is disconnected.

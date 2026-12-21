@@ -113,8 +113,9 @@ async function candidateRules(accountId: string) {
 }
 
 /**
- * Records each comment a rule matches and starts its send. The insert is the claim: a replayed delivery or a second
- * comment by the same person on the same post inserts nothing, and a comment id we created ourselves never matches.
+ * Records each comment a rule matches and starts its send. The insert is the claim: a replayed delivery, or a person's
+ * second comment on a post for the same rule, inserts nothing. A second keyword's rule does answer them; an Any comment
+ * rule only answers a person nothing answered on that post yet. A comment id we created ourselves never matches.
  * A Workflow that fails to start is restarted by the recovery sweep. Returns how many were queued.
  */
 export async function queueComments(comments: InstagramComment[], now = new Date()) {
@@ -128,13 +129,15 @@ export async function queueComments(comments: InstagramComment[], now = new Date
     }
     const rule = selectReplyRule(c.media.id, c.text, rules)
     if (!rule) continue
-    // Our own public reply arrives as a comment too; it is never answered.
-    const ours = await db
+    // Our own public reply arrives as a comment too; it is never answered. Nor does Any comment follow another answer.
+    // shortcut: read before the insert, so two comments at the same moment can get both; a conditional insert if it matters.
+    const answered = and(eq(replyEvent.mediaId, c.media.id), eq(replyEvent.commenterId, c.from.id))
+    const skip = await db
       .select({ id: replyEvent.id })
       .from(replyEvent)
-      .where(and(eq(replyEvent.connectionId, rule.connectionId), eq(replyEvent.replyCommentId, c.id)))
+      .where(and(eq(replyEvent.connectionId, rule.connectionId), or(eq(replyEvent.replyCommentId, c.id), rule.trigger === 'any_comment' ? answered : undefined)))
       .get()
-    if (ours) continue
+    if (skip) continue
     const id = crypto.randomUUID()
     const [inserted] = await db
       .insert(replyEvent)

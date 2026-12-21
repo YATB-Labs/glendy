@@ -74,14 +74,15 @@ account shared in it, and the same account can be connected in two brands (`revo
 ## Rules
 
 A rule belongs to a brand and one of its Instagram connections (`reply_rule`). It answers comments on **all posts** or
-on **one post** (by its Instagram media id), when a comment **has a keyword** or for **any comment**, with one of up to
-three public replies (one picked per comment, so they don't all look the same).
+on **one post** (by its Instagram media id), when a comment **has a keyword** or for **any comment**, with one of its
+public replies (picked per comment, so they don't all look the same).
 
-- Per connection: up to 50 all-posts rules and up to 50 post rules. Unique indexes allow one rule per post and one
-  all-posts Any comment rule. No keyword may be in two all-posts rules, paused ones included (`keyword_taken`, which
-  names it). A double submit makes one rule (`post_taken`, `keyword_taken`, `all_posts_taken`).
-- One rule answers a comment (`selectReplyRule`): the active rule for its post, else the all-posts
-  rule with the longest matching keyword (the oldest on a tie), else the all-posts Any comment rule. The editor says so.
+- All posts, and each single post, take any number of rules, with any number of keywords and public replies. Unique
+  indexes allow one Any comment rule for all posts and one per post (`all_posts_taken`, `post_taken`). No keyword may
+  be in two rules for the same posts, paused ones included (`keyword_taken`, which names it). So a double submit makes
+  one rule.
+- One rule answers a comment (`selectReplyRule`), of the active ones that match it: a rule for its post before one for
+  all posts, then the longest matching keyword (the oldest rule on a tie), then Any comment. The editor says so.
 - Keywords are saved normalized (`savedKeywords`): NFKC, lower case, accents off. They match as whole words or
   phrases with Unicode boundaries; an emoji keyword matches wherever its sequence appears (`matchComment`).
 - `status` (`active`, `paused`) is the person's switch only. Whether a rule can run (the flag, the connection being
@@ -126,10 +127,11 @@ on the right shows a comment and the reply under it, and "No reply" when the tes
   permissions), oldest first, and picks one rule with `selectReplyRule`. One brand answers an account: a second brand that connects
   the same account can't turn a rule on while another brand has an active one (`account_taken`). Should two get through
   at the same moment, the oldest connection answers, so a person never gets two answers.
-- A match inserts a `reply_event` (unique on the connection and comment, and on the connection, post and commenter), so
-  a replayed delivery or a second comment by the same person on the same post inserts nothing, whichever rule it would
-  match. Then it starts the
-  `REPLY` Workflow with the event id as the instance id. It answers 500 only when D1 fails, so Meta delivers again.
+- A match inserts a `reply_event` (unique on the connection and comment, and on the connection, post, commenter and rule), so
+  a replayed delivery or a person's second comment on a post for the same rule inserts nothing. Another keyword's rule
+  does answer them. An Any comment rule only answers a person nothing answered on that post yet, so "thanks!" after a
+  link gets nothing. One comment gets one rule's answer, even with two keywords in it: Instagram allows one private
+  message per comment. Then it starts the `REPLY` Workflow with the event id as the instance id. It answers 500 only when D1 fails, so Meta delivers again.
 - Comment text (at most 300 characters) and usernames are stored for the activity list, never logged, and pruned at
   30 days.
 

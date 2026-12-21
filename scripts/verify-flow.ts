@@ -1851,7 +1851,7 @@ async function main() {
       await newRule()
       await page.getByLabel('Keywords').fill('Guide')
       await page.getByRole('button', { name: 'Save rule' }).click()
-      await page.getByRole('alert').filter({ hasText: 'Another rule for all posts on this account already uses “guide”. Remove it from one of them.' }).waitFor()
+      await page.getByRole('alert').filter({ hasText: 'Another rule for the same posts already uses “guide”. Remove it from one of them.' }).waitFor()
       ok('a rule for all posts that reuses a keyword is refused, naming it')
       await shots(page, 'replies-rule-keyword-taken')
       const guideAsk = await igComment('Guide please', { from: '17841499999990005', username: 'gus.g' })
@@ -1884,8 +1884,37 @@ async function main() {
         ),
         JSON.stringify([{ keywords: '["free guide"]' }]),
       )
+      const guideAgain = await igComment('Oh, the free guide too', { from: '17841499999990005', username: 'gus.g' })
+      await until('the free guide rule’s reply to the same person', async () => (await fakeSends()).find((x) => x.commentId === guideAgain.commentId) ?? null, 30_000)
+      await igComment('Thank you!', { from: '17841499999990005', username: 'gus.g' })
+      expectEqual(
+        'the same person gets both keywords’ answers on one post, and Any comment stays quiet after them',
+        JSON.stringify(
+          d1Rows(
+            `select r.keywords from reply_event e join reply_rule r on r.id = e.rule_id where e.brand_id in (${thisBrand}) and e.commenter_id = '17841499999990005' order by e.created_at, r.created_at`,
+          ),
+        ),
+        JSON.stringify([{ keywords: '["guide"]' }, { keywords: '["free guide"]' }]),
+      )
+      await page.goto(`${BASE}/replies`)
+      await newRule()
+      const manyWords = Array.from({ length: 24 }, (_, i) => `keyword ${i + 1}`)
+      await page.getByLabel('Keywords').fill(manyWords.join(', '))
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      const longRule = page.getByRole('listitem', { name: 'Rule: All posts, “keyword 1”' })
+      await longRule.waitFor()
+      const listed = longRule.getByText('“keyword 24”')
+      const clipped = () => listed.evaluate((el) => el.scrollWidth > el.clientWidth)
+      const wide = page.viewportSize()!
+      await page.setViewportSize({ width: 390, height: 844 })
+      expectEqual('a rule with 24 keywords saves, and a phone shows them all, wrapped', await clipped(), false)
+      if (process.env.VERIFY_SHOTS) await longRule.screenshot({ path: `${process.env.VERIFY_SHOTS}/replies-rule-long-keywords-row-390.png` })
+      await page.setViewportSize(wide)
+      expectEqual('a wide screen keeps them on one line', await clipped(), true)
+      await shots(page, 'replies-rule-long-keywords')
       // Later steps find the one rule named "All posts".
-      for (const extra of [guideRule, freeGuideRule]) {
+      for (const extra of [guideRule, freeGuideRule, longRule]) {
         await extra.getByRole('button', { name: 'Delete' }).click()
         await extra.getByRole('button', { name: 'Delete rule' }).click()
         await extra.waitFor({ state: 'detached' })
