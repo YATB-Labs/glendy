@@ -365,6 +365,20 @@ describe('Call plan webhooks and sync', () => {
     expect(subRow()?.quantity).toBe(4)
   })
 
+  it('reads a portal cancel, sent as cancel_at on the period end, as canceling at period end, until it is renewed', async () => {
+    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
+    stubStripe(subs)
+    const deliver = async (cancelAt: number | null) => {
+      subs.sub_unl_1 = makeSub({ cancel_at: cancelAt })
+      await webhook({ id: `evt_${cancelAt}`, type: 'customer.subscription.updated', data: { object: makeSub() } })
+      return subRow()?.cancel_at_period_end
+    }
+    expect(await deliver(FUTURE_S)).toBe(1)
+    expect(await deliver(null)).toBe(0)
+    // A cancel date past this period still renews first.
+    expect(await deliver(FUTURE_S + 90 * 86_400)).toBe(0)
+  })
+
   it('stores the period start from the subscription, or from its item on newer Stripe API versions', async () => {
     await syncCallPlanSubscription(makeSub() as never, { syncedAtMs: Date.now() })
     expect(subRow()?.current_period_start).toBe(PERIOD_START_MS)

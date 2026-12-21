@@ -352,6 +352,11 @@ export async function syncCallPlanSubscription(
     return null
   }
 
+  const currentPeriodEnd = periodEnd(sub) ?? existing?.currentPeriodEnd ?? null
+  // A cancel in the Customer Portal sets `cancel_at` to the period end and leaves `cancel_at_period_end` false.
+  const cancelAtPeriodEnd =
+    Boolean(sub.cancel_at_period_end) || Boolean(sub.cancel_at && currentPeriodEnd && sub.cancel_at * 1000 <= currentPeriodEnd.getTime())
+
   const values: typeof agentCallSubscription.$inferInsert = {
     stripeSubscriptionId: sub.id,
     brandId,
@@ -360,9 +365,9 @@ export async function syncCallPlanSubscription(
     stripeCheckoutSessionId: opts.checkoutSessionId ?? existing?.stripeCheckoutSessionId ?? null,
     status: sub.status as ByomSubscriptionStatus,
     quantity,
-    cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+    cancelAtPeriodEnd,
     currentPeriodStart: periodStart(sub) ?? existing?.currentPeriodStart ?? null,
-    currentPeriodEnd: periodEnd(sub) ?? existing?.currentPeriodEnd ?? null,
+    currentPeriodEnd,
     canceledAt: sub.canceled_at ? new Date(sub.canceled_at * 1000) : (existing?.canceledAt ?? null),
     endedAt: sub.ended_at ? new Date(sub.ended_at * 1000) : (existing?.endedAt ?? null),
     stripeSyncedAt: new Date(opts.syncedAtMs),

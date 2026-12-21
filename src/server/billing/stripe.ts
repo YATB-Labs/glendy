@@ -115,6 +115,7 @@ export type StripeSubscription = {
   status: string
   livemode?: boolean
   cancel_at_period_end?: boolean
+  cancel_at?: number | null
   current_period_start?: number | null
   current_period_end?: number | null
   canceled_at?: number | null
