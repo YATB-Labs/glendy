@@ -26,8 +26,19 @@ Each screen has a headline, a scene, and a Continue button. Screens 1 and 2 also
 ## How the scenes work
 
 - `src/components/welcome-story.tsx` is the shell: progress bars, Back, Skip, the headline, the stage and Continue. The Left and Right arrow keys also move between screens.
-- `src/components/welcome-scenes.tsx` holds the scenes. A scene moves through a few timed beats, then holds the last one. It never blocks Continue.
+- Under 1024px wide (Tailwind's `lg`), the shell is one column, like a phone app's first run: Back, the progress bars and Skip on top, then the headline, the scene, and a full-width Continue.
+- From 1024px, the shell is two panels. The left panel holds the logo and Skip on top, then the progress bars, the headline, and Continue with Back beside it. This block has a fixed height, so Continue does not move between screens. The right panel is a tinted surface that holds the scene.
+- `src/components/welcome-scenes.tsx` holds the phone scenes and the parts both layouts share: the beats, the composer, the look shelves and the agent's chat. `src/components/welcome-scenes-desktop.tsx` holds the desktop scenes.
+- A scene moves through a few timed beats, then holds the last one. It never blocks Continue. Both layouts of a scene use the same beats.
 - With `prefers-reduced-motion`, a scene starts on its last beat and nothing moves.
-- Every scene is laid out on a 360 by 520 canvas. The stage scales the canvas to the room, so a phone and a desktop show the same picture.
+- A phone scene is laid out on a 360 by 520 canvas (`STAGE`). A desktop scene is laid out on an 800 by 720 canvas (`DESKTOP_STAGE`). The stage scales the canvas to the room.
+- The desktop scenes show the app as it looks on a desktop:
+  - Posts, the look and the calendar sit in the app's window, with the sidebar beside the page. The sidebar's labels are `DEMO_NAV`, a copy of the nav in `src/routes/_app.tsx`.
+  - Posts is a grid of five columns.
+  - In the look scene, the sidebar moves from Carousel Styles to Brand kit to Uploads as each shelf lights up.
+  - The calendar is the app's `WeekGrid`, with the composer as a dialog over it. It shows Monday to Friday, so that each day's column is wide enough to read.
+  - The agent's chat is a wide chat window.
+  - The draft editor plays at close to its own size.
+  - The four setup steps are a row of cards.
 - `src/lib/welcome-story.ts` holds the headlines, each scene's description for screen readers, the restyling of a slide, and the made-up data named above.
 - The mascot is `GlendyMark`, at most once per screen. There is no confetti: the story is not a milestone.

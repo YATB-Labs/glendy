@@ -7,7 +7,7 @@ import { DEMO_SHOWCASE } from '#/lib/landing-demo'
 import { usePostHogIdentity } from '#/lib/posthog'
 import { getShowcase } from '#/server/showcase/functions'
 
-// Outside the /onboarding layout (the trailing underscore), so the story fills the screen like a phone app's welcome.
+// Outside the /onboarding layout (the trailing underscore), so the story fills the screen.
 // It asks for nothing and saves nothing: /onboarding sends a user here until About you is saved, and Skip goes there.
 export const Route = createFileRoute('/onboarding_/welcome')({
   beforeLoad: guard('onboarding'),

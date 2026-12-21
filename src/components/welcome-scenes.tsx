@@ -1,6 +1,7 @@
 // The welcome story's scenes (docs/onboarding-story.md): the app's own components, run on the showcase's real posts and
 // carousel as the landing page's demos are (made-up ones without a showcase), and moved through a few beats each. A scene plays once and holds its last beat; under
-// reduced motion it starts there. Each is laid out on a fixed canvas that the story's stage scales to fit.
+// reduced motion it starts there. Each is laid out on a fixed canvas that the story's stage scales to fit. These are the
+// phone's; welcome-scenes-desktop.tsx lays the same beats and parts out for a desktop.
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PhoneWeek, kindOf } from '#/components/calendar/views'
 import { Cover } from '#/components/carousel'
@@ -21,11 +22,11 @@ import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 /** What the scenes show: the showcase's posts and carousel, or the made-up ones (pickerPosts, DEMO_SHOWCASE). */
 export type StoryData = { posts: PickerPost[]; carousel: ShowcaseCarousel }
 
-/** The canvas every scene is laid out on, in px. */
+/** The canvas every phone scene is laid out on, in px. */
 export const STAGE = { width: 360, height: 520 }
 
 /** The beat a scene is on: it moves on after each of `ms`, and holds the last. Reduced motion starts on the last. */
-function useBeat(ms: readonly number[]) {
+export function useBeat(ms: readonly number[]) {
   const still = useReducedMotion()
   const [beat, setBeat] = useState(0)
   useEffect(() => {
@@ -36,15 +37,15 @@ function useBeat(ms: readonly number[]) {
   return still ? ms.length : beat
 }
 
-const MOVE = 'motion-safe:transition-all motion-safe:duration-500 motion-safe:ease-out'
+export const MOVE = 'motion-safe:transition-all motion-safe:duration-500 motion-safe:ease-out'
 /** Classes for something that arrives on a beat: it fades and settles in. */
-const arrive = (on: boolean) => `${MOVE} ${on ? '' : 'translate-y-2 scale-95 opacity-0'}`
-const stagger = (i: number, ms = 80) => ({ transitionDelay: `${i * ms}ms` })
+export const arrive = (on: boolean) => `${MOVE} ${on ? '' : 'translate-y-2 scale-95 opacity-0'}`
+export const stagger = (i: number, ms = 80) => ({ transitionDelay: `${i * ms}ms` })
 
 const NO_PHOTO = () => ''
 
 /** A slide drawn by the app's slide renderer, `width` wide at 4:5 and no taller than that for a taller aspect. */
-const StorySlide = memo(function StorySlide({ slide, aspect, width, className = '' }: { slide: Slide; aspect: Aspect; width: number; className?: string }) {
+export const StorySlide = memo(function StorySlide({ slide, aspect, width, className = '' }: { slide: Slide; aspect: Aspect; width: number; className?: string }) {
   const fit = Math.min(width, (width / ASPECT_RATIO['4:5']) * ASPECT_RATIO[aspect])
   return (
     <div className={`overflow-hidden rounded-xl shadow-soft ring-1 ring-zinc-900/5 ${className}`} style={{ width: fit }}>
@@ -54,14 +55,14 @@ const StorySlide = memo(function StorySlide({ slide, aspect, width, className = 
 })
 
 /** The video the carousel was made from: its post when listed, else the showcase's cover of it, else the newest post. */
-function SourceCover({ posts, carousel, className }: StoryData & { className: string }) {
+export function SourceCover({ posts, carousel, className }: StoryData & { className: string }) {
   const post = posts.find((p) => p.id === carousel.postId)
   if (!post && carousel.video.hasCover) return <Cover post={{ id: carousel.postId, hasCover: true }} src={`/api/showcase/${carousel.postId}/cover`} className={className} />
   return <PickerCover post={post ?? posts[0]} className={className} />
 }
 
 /** The demo's pointer, with a ring while it presses. */
-function Cursor({ x, y, press = false, hidden = false }: { x: number; y: number; press?: boolean; hidden?: boolean }) {
+export function Cursor({ x, y, press = false, hidden = false }: { x: number; y: number; press?: boolean; hidden?: boolean }) {
   return (
     <div className={`absolute z-30 motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out ${hidden ? 'opacity-0' : ''}`} style={{ left: x, top: y }}>
       <span className={`absolute -top-4 -left-4 size-8 rounded-full border-2 border-brand-500 motion-safe:transition-all motion-safe:duration-300 ${press ? '' : 'scale-50 opacity-0'}`} />
@@ -72,9 +73,9 @@ function Cursor({ x, y, press = false, hidden = false }: { x: number; y: number;
   )
 }
 
-const CHIP = 'rounded-full border-[1.5px] border-brand-500 bg-white px-3 py-1 text-xs font-semibold text-brand-700 shadow-soft'
+export const CHIP = 'rounded-full border-[1.5px] border-brand-500 bg-white px-3 py-1 text-xs font-semibold text-brand-700 shadow-soft'
 
-const PROMISE_MS = [900, 1100, 900]
+export const PROMISE_MS = [900, 1100, 900]
 
 /** The video on its own, then the carousel dealt out next to it: two posts from one. */
 function TwoPosts({ posts, carousel }: StoryData) {
@@ -109,7 +110,7 @@ function TwoPosts({ posts, carousel }: StoryData) {
   )
 }
 
-const POSTS_MS = [500, 1000, 800, 900]
+export const POSTS_MS = [500, 1000, 800, 900]
 
 const POSTS_SHOWN = 8
 
@@ -151,32 +152,23 @@ function Carousel({ carousel }: StoryData) {
   )
 }
 
-const LOOK_MS = [900, 1100, 1100, 900]
+export const LOOK_MS = [900, 1100, 1100, 900]
 
-function Shelf({ title, top, active, children }: { title: string; top: number; active: boolean; children: ReactNode }) {
+function Shelf({ title, active, children }: { title: string; active: boolean; children: ReactNode }) {
   return (
-    <div className={`absolute inset-x-4 h-[68px] rounded-2xl border px-3 pt-2 ${MOVE} ${active ? 'border-brand-500 bg-brand-50' : 'border-zinc-200 bg-white'}`} style={{ top }}>
+    <div className={`h-[68px] rounded-2xl border px-3 pt-2 ${MOVE} ${active ? 'border-brand-500 bg-brand-50' : 'border-zinc-200 bg-white'}`}>
       <p className="text-[11px] font-semibold text-zinc-500">{title}</p>
       <div className="mt-1 flex h-8 items-center gap-1.5">{children}</div>
     </div>
   )
 }
 
-/** One slide, restyled as a Carousel Style and then a Brand kit color are picked, and Uploads filling up. */
-function Look({ posts, carousel }: StoryData) {
-  const beat = useBeat(LOOK_MS)
-  const { doc } = carousel
-  const slides = useMemo(() => lookSlides(doc.slides[0]), [doc])
-  const look = Math.min(beat, slides.length - 1)
+/** The look scene's three shelves: Carousel Styles, the Brand kit and Uploads, each lit on its beat. `className` places them; `zoom` draws them larger on the desktop canvas. */
+export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & { beat: number; className: string; zoom?: number }) {
   const styles = [carousel.styleTitle ?? 'Your style', ...DEMO_STYLES]
   return (
-    <>
-      {slides.map((slide, i) => (
-        <div key={i} className={`absolute inset-x-0 top-1 flex justify-center ${MOVE} ${i === look ? '' : 'opacity-0'}`}>
-          <StorySlide slide={slide} aspect={doc.aspect} width={190} />
-        </div>
-      ))}
-      <Shelf title="Carousel Styles" top={262} active={beat === 1}>
+    <div className={`absolute flex flex-col gap-2.5 ${className}`} style={{ zoom }}>
+      <Shelf title="Carousel Styles" active={beat === 1}>
         {styles.map((name, i) => (
           <span
             key={name}
@@ -186,7 +178,7 @@ function Look({ posts, carousel }: StoryData) {
           </span>
         ))}
       </Shelf>
-      <Shelf title="Brand kit" top={340} active={beat === 2}>
+      <Shelf title="Brand kit" active={beat === 2}>
         {DEMO_KIT.colors.map((color, i) => (
           <span
             key={color}
@@ -198,45 +190,70 @@ function Look({ posts, carousel }: StoryData) {
           {DEMO_KIT.font}
         </span>
       </Shelf>
-      <Shelf title="Uploads" top={418} active={beat === 3}>
+      <Shelf title="Uploads" active={beat === 3}>
         {posts.slice(0, 6).map((p, i) => (
           <span key={p.id} className={`flex size-8 items-end overflow-hidden rounded-lg ${arrive(beat >= 3)}`} style={stagger(i)}>
             <PickerCover post={p} className="w-full" />
           </span>
         ))}
       </Shelf>
+    </div>
+  )
+}
+
+/** The slide as the look scene steps through it, and which of the three it is on. */
+export function useLook(carousel: ShowcaseCarousel, beat: number) {
+  const slides = useMemo(() => lookSlides(carousel.doc.slides[0]), [carousel])
+  return { slides, look: Math.min(beat, slides.length - 1) }
+}
+
+/** One slide, restyled as a Carousel Style and then a Brand kit color are picked, and Uploads filling up. */
+function Look({ posts, carousel }: StoryData) {
+  const beat = useBeat(LOOK_MS)
+  const { slides, look } = useLook(carousel, beat)
+  return (
+    <>
+      {slides.map((slide, i) => (
+        <div key={i} className={`absolute inset-x-0 top-1 flex justify-center ${MOVE} ${i === look ? '' : 'opacity-0'}`}>
+          <StorySlide slide={slide} aspect={carousel.doc.aspect} width={190} />
+        </div>
+      ))}
+      <Shelves beat={beat} posts={posts} carousel={carousel} className="inset-x-4 top-[262px]" />
     </>
   )
 }
 
-const CALENDAR_MS = [700, 800, 1100, 900, 800, 700]
+export const CALENDAR_MS = [700, 800, 1100, 900, 800, 700]
 const whenFormat = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-/** The composer scheduling the carousel to three accounts, then the calendar with the post on its day. */
-function Calendar({ posts, carousel }: StoryData) {
-  const beat = useBeat(CALENDAR_MS)
+/** The calendar scene's week, and what its beats say: when the post is scheduled for, and whether it has been sent. */
+export function useWeek({ posts, carousel }: StoryData, beat: number) {
   const { doc, video } = carousel
   const week = useMemo(
     () => demoWeek({ title: carousel.title, handle: video.handle, slides: doc.slides.length }, posts.filter((p) => p.id !== carousel.postId).map((p) => p.caption ?? '')),
     [carousel, doc, video, posts],
   )
-  const days = Array.from({ length: 7 }, (_, i) => addDays(dayOf(week.start), i))
-  const when = whenFormat.format(week.scheduled.createdAt)
-  const scheduling = beat >= 3
   const sent = beat >= 5
-  const byDays = byDay(sent ? [...week.posted, week.scheduled] : week.posted)
+  return {
+    week,
+    sent,
+    days: Array.from({ length: 7 }, (_, i) => addDays(dayOf(week.start), i)),
+    when: whenFormat.format(week.scheduled.createdAt),
+    // The scheduled day is the calendar's "today", so the week opens on it.
+    today: dayOf(week.scheduled.createdAt),
+    byDays: byDay(sent ? [...week.posted, week.scheduled] : week.posted),
+  }
+}
+
+/** The New post composer, 312px wide, and the cursor that works it: accounts, caption, Schedule, send. `className` places it. */
+export function Composer({ beat, posts, carousel, className, zoom }: StoryData & { beat: number; className: string; zoom?: number }) {
+  const { week, when, sent } = useWeek({ posts, carousel }, beat)
+  const { doc, video } = carousel
+  const scheduling = beat >= 3
   const segment = (on: boolean) => `flex-1 rounded-full py-1.5 text-center ${MOVE} ${on ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-600'}`
   return (
-    <>
-      {/* The scheduled day is the calendar's "today", so the week opens on it. */}
-      <div className="absolute inset-x-4 -top-1 [&_li]:motion-safe:animate-drop-in">
-        <PhoneWeek days={days} posts={byDays} today={dayOf(week.scheduled.createdAt)} empty={null} onOpen={() => {}} />
-      </div>
-      <div className={`absolute inset-x-0 top-[250px] flex flex-col items-center gap-2 ${arrive(beat >= 6)}`}>
-        <GlendyMark size={88} mood="happy" />
-        <span className={CHIP}>Scheduled for {when}</span>
-      </div>
-      <div className={`absolute inset-x-6 top-[104px] space-y-2.5 rounded-3xl bg-white p-4 shadow-xl ring-1 ring-zinc-900/10 ${MOVE} ${sent ? 'translate-y-4 scale-95 opacity-0' : ''}`}>
+    <div className={`absolute w-[312px] ${className}`} style={{ zoom }}>
+      <div className={`space-y-2.5 rounded-3xl bg-white p-4 shadow-xl ring-1 ring-zinc-900/10 ${MOVE} ${sent ? 'translate-y-4 scale-95 opacity-0' : ''}`}>
         <p className="text-sm font-semibold">New post</p>
         <div className="flex items-center gap-3">
           <StorySlide slide={doc.slides[0]} aspect={doc.aspect} width={48} className="flex-none rounded-lg" />
@@ -277,31 +294,78 @@ function Calendar({ posts, carousel }: StoryData) {
         </div>
       </div>
       <Cursor
-        {...(beat >= 4 ? { x: 180, y: 392 } : beat === 3 ? { x: 132, y: 336 } : beat === 2 ? { x: 170, y: 282 } : beat === 1 ? { x: 96, y: 226 } : { x: 300, y: 440 })}
+        {...(beat >= 4 ? { x: 156, y: 288 } : beat === 3 ? { x: 108, y: 232 } : beat === 2 ? { x: 146, y: 178 } : beat === 1 ? { x: 72, y: 122 } : { x: 276, y: 336 })}
         press={beat === 1 || beat === 3 || beat === 4}
         hidden={sent}
       />
+    </div>
+  )
+}
+
+/** The composer scheduling the carousel to three accounts, then the calendar with the post on its day. */
+function Calendar(data: StoryData) {
+  const beat = useBeat(CALENDAR_MS)
+  const { days, byDays, today, when } = useWeek(data, beat)
+  return (
+    <>
+      <div className="absolute inset-x-4 -top-1 [&_li]:motion-safe:animate-drop-in">
+        <PhoneWeek days={days} posts={byDays} today={today} empty={null} onOpen={() => {}} />
+      </div>
+      <div className={`absolute inset-x-0 top-[250px] flex flex-col items-center gap-2 ${arrive(beat >= 6)}`}>
+        <GlendyMark size={88} mood="happy" />
+        <span className={CHIP}>Scheduled for {when}</span>
+      </div>
+      <Composer beat={beat} {...data} className="top-[104px] left-6" />
     </>
   )
 }
 
-const AGENT_MS = [600, 1200, 700, 700, 700, 800]
+export const AGENT_MS = [600, 1200, 700, 700, 700, 800]
 const AGENTS = (['claude', 'chatgpt', 'claudeCode', 'codex'] as const).map((id) => HANDOFF_AGENTS[id].label)
+
+/** The agents a creator can pair, as pills that arrive together. `className` places the row. */
+export function AgentPills({ beat, className, zoom }: { beat: number; className: string; zoom?: number }) {
+  return (
+    <div className={`absolute flex justify-center gap-1.5 ${className}`} style={{ zoom }}>
+      {AGENTS.map((label, i) => (
+        <span key={label} className={`flex h-7 items-center rounded-full border border-zinc-200 bg-white px-2.5 text-[11px] font-medium whitespace-nowrap text-zinc-700 ${arrive(beat >= 1)}`} style={stagger(i)}>
+          {label}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+export const agentDone = (beat: number) => beat >= AGENT_MS.length - 1
+
+/** The chat itself: the creator's message, the agent's calls to Glendy's tools, and its answer with the carousel. */
+export function AgentThread({ beat, carousel, zoom }: { beat: number; carousel: ShowcaseCarousel; zoom?: number }) {
+  return (
+    <div className="flex flex-col gap-2 p-3" style={{ zoom }}>
+      <p className={`ml-auto max-w-[236px] rounded-2xl rounded-br-md bg-zinc-100 px-3 py-2 text-xs ${arrive(beat >= 1)}`}>{DEMO_AGENT.request}</p>
+      {DEMO_AGENT.tools.map((tool, i) => (
+        <p key={tool} className={`flex w-fit items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 font-mono text-[10.5px] text-brand-700 ${arrive(beat >= i + 2)}`}>
+          <svg viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+            <path d="m3.5 8.5 3 3 6-7" />
+          </svg>
+          {siteConfig.name} · {tool}
+        </p>
+      ))}
+      <div className={`mt-1 flex items-start gap-2.5 ${arrive(agentDone(beat))}`}>
+        <StorySlide slide={carousel.doc.slides[0]} aspect={carousel.doc.aspect} width={60} className="flex-none rounded-lg" />
+        <p className="text-xs leading-relaxed text-zinc-800">{DEMO_AGENT.reply}</p>
+      </div>
+    </div>
+  )
+}
 
 /** The creator's own agent, connected over MCP, doing the whole job from one message. A neutral window, no real app's UI. */
 function Agent({ carousel }: StoryData) {
   const beat = useBeat(AGENT_MS)
-  const done = beat >= AGENT_MS.length - 1
   return (
     <>
-      <div className="absolute inset-x-0 top-1 flex justify-center gap-1.5">
-        {AGENTS.map((label, i) => (
-          <span key={label} className={`flex h-7 items-center rounded-full border border-zinc-200 bg-white px-2.5 text-[11px] font-medium whitespace-nowrap text-zinc-700 ${arrive(beat >= 1)}`} style={stagger(i)}>
-            {label}
-          </span>
-        ))}
-      </div>
-      <GlendyMark size={56} mood={done ? 'happy' : beat >= 2 ? 'thinking' : 'idle'} className="absolute top-[38px] right-8 z-10" />
+      <AgentPills beat={beat} className="inset-x-0 top-1" />
+      <GlendyMark size={56} mood={agentDone(beat) ? 'happy' : beat >= 2 ? 'thinking' : 'idle'} className="absolute top-[38px] right-8 z-10" />
       <div className="absolute inset-x-4 top-[66px] h-[390px] overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-zinc-900/10">
         <div className="flex h-8 items-center gap-1.5 border-b border-zinc-100 px-3">
           {[0, 1, 2].map((i) => (
@@ -309,28 +373,14 @@ function Agent({ carousel }: StoryData) {
           ))}
           <span className="ml-2 text-[11px] font-medium text-zinc-500">Your agent</span>
         </div>
-        <div className="flex flex-col gap-2 p-3">
-          <p className={`ml-auto max-w-[236px] rounded-2xl rounded-br-md bg-zinc-100 px-3 py-2 text-xs ${arrive(beat >= 1)}`}>{DEMO_AGENT.request}</p>
-          {DEMO_AGENT.tools.map((tool, i) => (
-            <p key={tool} className={`flex w-fit items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 font-mono text-[10.5px] text-brand-700 ${arrive(beat >= i + 2)}`}>
-              <svg viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
-                <path d="m3.5 8.5 3 3 6-7" />
-              </svg>
-              {siteConfig.name} · {tool}
-            </p>
-          ))}
-          <div className={`mt-1 flex items-start gap-2.5 ${arrive(done)}`}>
-            <StorySlide slide={carousel.doc.slides[0]} aspect={carousel.doc.aspect} width={60} className="flex-none rounded-lg" />
-            <p className="text-xs leading-relaxed text-zinc-800">{DEMO_AGENT.reply}</p>
-          </div>
-        </div>
+        <AgentThread beat={beat} carousel={carousel} />
         <p className="absolute inset-x-3 bottom-3 h-9 rounded-full border border-zinc-200 px-4 text-xs leading-9 text-zinc-400">Reply</p>
       </div>
     </>
   )
 }
 
-const SETUP_MS = [400, 350, 350, 350, 500]
+export const SETUP_MS = [400, 350, 350, 350, 500]
 
 /** The onboarding steps that come next, and connecting an agent on /mcp after them. */
 function Setup() {

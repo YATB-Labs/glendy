@@ -121,3 +121,6 @@ export const DEMO_AGENT = {
 }
 
 export const SETUP_STEPS = ['About you', 'Your brand', 'Your accounts', 'Connect your AI']
+
+/** The app's sidebar as the desktop scenes draw it: the labels of NAV in src/routes/_app.tsx. */
+export const DEMO_NAV = ['Content calendar', 'Posts', 'Carousels', 'Carousel Styles', 'Uploads', 'Brand kit', 'MCP'] as const
