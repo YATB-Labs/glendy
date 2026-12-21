@@ -1354,6 +1354,9 @@ export const replyRule = sqliteTable(
     dmButtonLabel: text('dm_button_label'),
     linkDmText: text('link_dm_text'),
     linkButtonLabel: text('link_button_label'),
+    // The creator's choice to sign what glendy sends with "sent with glendy.ai". Sends add it anyway while the brand
+    // has no paid plan (canRemoveReplyWatermark).
+    watermark: integer('watermark', { mode: 'boolean' }).notNull().default(true),
     status: text('status', { enum: REPLY_RULE_STATUSES })
       .notNull()
       .references(() => replyRuleStatus.code),
