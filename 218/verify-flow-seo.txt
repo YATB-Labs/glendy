@@ -1,0 +1,73 @@
+
+> verify:flow
+> node scripts/verify-flow.ts --features seo
+
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+(node:21839) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+local state: .wrangler/verify/run-1797813140439
+
+Dev server start
+dev server up on http://localhost:3000
+
+(skipped) Server-side guards and auth hardening
+
+(skipped) Brand assets and social tags
+
+SEO: canonicals, structured data, noindex and crawler files
+  ✓ / canonical
+  ✓ /privacy canonical
+  ✓ /terms canonical
+  ✓ landing JSON-LD parses into Organization, WebSite and SoftwareApplication
+  ✓ landing JSON-LD claims no offers, ratings or reviews
+  ✓ /login is noindex
+  ✓ the 404 page is noindex
+  ✓ /robots.txt serves text/plain; charset=utf-8 with Sitemap: https://glendy.ai/sitemap.xml
+  ✓ /sitemap.xml serves application/xml; charset=utf-8 with <loc>https://glendy.ai/terms</loc>
+  ✓ /llms.txt serves text/plain; charset=utf-8 with start free at https://glendy.ai/signup
+
+(skipped) Landing: Get started opens sign-up
+
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 295025)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on /onboarding/you after entering the code
+  ✓ unfinished user is sent from /posts to step 1
+  ✓ unfinished user is sent from /login to step 1
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+
+(skipped) Connecting TikTok (fake TikTok server)
+
+(skipped) Connecting Instagram and Facebook Pages (fake Meta server)
+
+(skipped) Publishing: the composer (fake TikTok and Meta servers)
+
+(skipped) Video to carousel (fake Apify server)
+
+(skipped) Uploads page: upload, naming, rename, download and the tray (fake AI server)
+
+(skipped) Managing connected accounts on /posts
+
+(skipped) Auto replies: allow replies on an Instagram account (fake Meta)
+
+(skipped) Auto replies: Reply to comments from a published Instagram post
+
+(skipped) Returning user
+
+(skipped) No account needed: skip the connect step, then disconnect the last account
+
+(skipped) Rate limiting
+
+PASS: 22 checks (features: seo)
+
+  wall checks  d1/r2(calls)  poll  sleep  section
+   8.0    0    0.0 (  0)    7.9    0.0  Dev server start
+   0.5   10    0.0 (  0)    0.0    0.0  SEO: canonicals, structured data, noindex and crawler files
+   4.3   12    0.0 (  1)    2.5    0.0  New user: sign up -> verify email -> onboarding -> app
+verify: restored the previous .dev.vars after the fake copy

@@ -1,0 +1,80 @@
+
+> verify:flow
+> node scripts/verify-flow.ts --features auth-onboarding
+
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+(node:23163) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+local state: .wrangler/verify/run-1797813370896
+
+Dev server start
+dev server up on http://localhost:3000
+
+(skipped) Server-side guards and auth hardening
+
+(skipped) Brand assets and social tags
+
+(skipped) SEO: canonicals, structured data, noindex and crawler files
+
+(skipped) Landing: Get started opens sign-up
+
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 421454)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on /onboarding/you after entering the code
+  ✓ unfinished user is sent from /posts to step 1
+  ✓ unfinished user is sent from /login to step 1
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+
+(skipped) Connecting TikTok (fake TikTok server)
+
+(skipped) Connecting Instagram and Facebook Pages (fake Meta server)
+
+(skipped) Publishing: the composer (fake TikTok and Meta servers)
+
+(skipped) Video to carousel (fake Apify server)
+
+(skipped) Uploads page: upload, naming, rename, download and the tray (fake AI server)
+
+(skipped) Managing connected accounts on /posts
+
+(skipped) Auto replies: allow replies on an Instagram account (fake Meta)
+
+(skipped) Auto replies: Reply to comments from a published Instagram post
+
+Returning user
+  ✓ after log out, /posts redirects to /login
+  ✓ sign-in code sent through EMAIL binding (code 486785)
+  ✓ email-code login sends a finished user straight to /posts
+  ✓ password login sends a finished user straight to /posts
+
+Signing up again cannot replace an existing password
+  ✓ existing user who signs up again is just signed in (lands on /posts)
+  ✓ the second sign-up password was not attached (login rejected)
+  ✓ the original password still works
+
+No account needed: skip the connect step, then disconnect the last account
+  ✓ Skip for now finishes onboarding and lands on Posts with its no-accounts empty state
+  ✓ with no accounts, Video to carousel and Auto replies each show their empty state
+  ✓ /mcp shows Connect an agent with the server URL and its Claude Code command (no usage pill while billing is off)
+  ✓ a creator who skipped connects an account later from Accounts on Posts
+  ✓ the brand's last account disconnects, leaving it with none
+  ✓ Posts is back to its no-accounts empty state
+
+(skipped) Rate limiting
+
+PASS: 25 checks (features: auth-onboarding)
+
+  wall checks  d1/r2(calls)  poll  sleep  section
+   8.6    0    0.0 (  0)    8.2    0.0  Dev server start
+   5.7   12    0.0 (  1)    2.3    0.0  New user: sign up -> verify email -> onboarding -> app
+   4.9    4    0.0 (  0)    3.3    0.0  Returning user
+   6.4    3    0.0 (  0)    5.6    0.0  Signing up again cannot replace an existing password
+   7.1    6    0.0 (  1)    2.0    0.0  No account needed: skip the connect step, then disconnect the last account
+verify: restored the previous .dev.vars after the fake copy
