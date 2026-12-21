@@ -86,7 +86,7 @@ function RuleRow({ rule }: { rule: Rule }) {
   }
 
   return (
-    <li aria-label={`Rule: ${label}`} className="space-y-2 py-3">
+    <li aria-label={`Rule: ${label}, ${triggerText(rule)}`} className="space-y-2 py-3">
       <div className="flex flex-wrap items-center gap-3">
         {rule.target === 'post' && <PostThumb postId={rule.postId} hasCover={rule.hasCover} />}
         <div className="min-w-0 flex-1">
