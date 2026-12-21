@@ -1,4 +1,24 @@
-  ✓ sign-up code sent through EMAIL binding (code 398511)
+
+> verify:flow
+> node scripts/verify-flow.ts --features replies
+
+(node:48447) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+local state: .wrangler/verify/run-1797882040619
+
+Dev server start
+dev server up on http://localhost:3210
+
+(skipped) Server-side guards and auth hardening
+
+(skipped) Brand assets and social tags
+
+(skipped) SEO: canonicals, structured data, noindex and crawler files
+
+(skipped) Waitlist: join from the landing page, twice
+
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 785733)
   ✓ no account exists until the email is proven
   ✓ new user lands on /onboarding/you after entering the code
   ✓ unfinished user is sent from /posts to step 1
@@ -10,6 +30,8 @@
   ✓ a manager starts with an empty brand name
   ✓ Back shows the saved brand name
   ✓ renaming on the way back keeps one brand and shows the new name
+
+Connecting TikTok (fake TikTok server)
   ✓ with no account connected yet, the connect step offers Skip for now
   ✓ the TikTok picker offers viewing and posting, both on, and no comment replies
   ✓ an empty selection turns Continue off
@@ -26,6 +48,8 @@
   ✓ a second TikTok account becomes a second connection
   ✓ replaying a used callback URL is refused as expired
   ✓ D1 still has exactly two live TikTok connections
+
+Connecting Instagram and Facebook Pages (fake Meta server)
   ✓ view only asks Meta for the view configuration, without posting
   ✓ cancelling on Meta shows the neutral message
   ✓ picking all three asks for their own configuration, the only kind that holds the comment and message permissions
@@ -50,6 +74,15 @@
   ✓ a video post card on /posts offers Convert to carousel
   ✓ carousel, photo and text posts on /posts show Convert disabled with a short reason
   ✓ a post card's Convert on /posts opens the picker with that video and its style picker
+
+(skipped) Publishing: the composer (fake TikTok and Meta servers)
+
+(skipped) Video to carousel (fake Apify server)
+
+(skipped) Uploads page: upload, naming, rename, download and the tray (fake AI server)
+
+(skipped) Managing connected accounts on /posts
+
 Auto replies: allow replies on an Instagram account (fake Meta)
   ✓ /replies lists the Instagram account with replies off and Allow replies
   ✓ Allow replies asks for exactly the account's features plus comments: their own configuration
@@ -57,6 +90,7 @@ Auto replies: allow replies on an Instagram account (fake Meta)
   ✓ when Meta doesn't confirm the subscription, the account says so and offers Try again
   ✓ Try again subscribes the account to comments, messages and button taps
   ✓ the connection now holds posting and both reply permissions, and its features say so
+
 Auto replies: rules
   ✓ the editor tests a comment with the same matcher the server uses, and previews the reply
   ✓ a keyword matches whole words only ("linked" is not "link")
@@ -66,23 +100,27 @@ Auto replies: rules
   ✓ editing a rule switches it to any comment
   ✓ a rule pauses and resumes
   ✓ deleting asks first, then leaves only the all-posts rule, now for any comment
+
 Auto replies: the webhook and public replies (fake Meta signs and delivers)
   ✓ the webhook answers Meta's verification with our verify token
   ✓ and refuses another verify token
   ✓ an unsigned delivery is refused
   ✓ a signed comment webhook is accepted
   ✓ the REPLY Workflow posts one of the rule’s replies under the comment, and records it as sent
-  ✓ the reply is one of the rule’s three, signed with the glendy.ai PS (the watermark is on by default)
+  ✓ the reply is one of the rule’s three, signed with the glendy.ai sign-off (the watermark is on by default)
   ✓ a replayed webhook, a second comment by the same person on the post, the account's own comment and any reply (ours included) get nothing
   ✓ Activity lists the comment and that it was replied to
+
 Auto replies: a private message with a link
   ✓ the editor refuses a link that isn’t https
   ✓ a matching comment gets the public reply, then one private message with the link on its own line and the sign-off last
   ✓ D1 keeps the message id and the thread id Instagram gave the person
   ✓ Activity shows the reply and the message
+
 Auto replies: the hourly cap
   ✓ a comment over the account’s hourly cap waits for the next window instead of sending
   ✓ Activity says the reply is waiting and when it goes out
+
 Auto replies: Ask first, then the link after the tap
   ✓ the editor saves Ask first with both messages and buttons, and previews the conversation
   ✓ the private reply is the first message, signed, with one button and no link yet
@@ -94,6 +132,7 @@ Auto replies: Ask first, then the link after the tap
   ✓ when Instagram refuses the button, the link goes out as text in the one private message, signed once
   ✓ the outcome filter keeps only the comment whose link went out as text
   ✓ Activity filters by outcome
+
 Auto replies: the glendy.ai sign-off, and removing it on a paid plan
   ✓ billing off (self-hosted): the sign-off is on and anyone can turn it off
   ✓ the preview shows the sign-off as it goes out
@@ -105,13 +144,26 @@ Auto replies: the glendy.ai sign-off, and removing it on a paid plan
   ✓ without the watermark Ask first’s first message and the link after the tap go out as written
   ✓ the plan lapses: the next comment still gets answered, and the send signs it again though the rule says off
   ✓ and the editor shows the sign-off locked on again
+
 (skipped) Auto replies: Reply to comments from a published Instagram post
+
+(skipped) Returning user
+
+(skipped) No account needed: skip the connect step, then disconnect the last account
+
+(skipped) Rate limiting
+
 PASS: 100 checks (features: replies)
+
   wall checks  d1/r2(calls)  poll  sleep  section
+  11.1    0    0.0 (  0)   10.7    0.0  Dev server start
+   5.6   12    0.0 (  1)    2.3    0.0  New user: sign up -> verify email -> onboarding -> app
+   2.3   16    0.0 (  5)    0.0    0.0  Connecting TikTok (fake TikTok server)
+   7.8   24    0.0 ( 15)    0.0    0.0  Connecting Instagram and Facebook Pages (fake Meta server)
    2.1    6    0.0 (  1)    0.0    0.0  Auto replies: allow replies on an Instagram account (fake Meta)
-   2.1    8    0.0 (  2)    0.0    0.0  Auto replies: rules
+   1.9    8    0.0 (  2)    0.0    0.0  Auto replies: rules
    2.8    8    0.0 (  3)    0.3    2.0  Auto replies: the webhook and public replies (fake Meta signs and delivers)
    1.5    4    0.0 (  1)    0.3    0.0  Auto replies: a private message with a link
    0.8    2    0.0 (  4)    0.3    0.0  Auto replies: the hourly cap
-   4.7   10    0.0 (  4)    0.8    2.0  Auto replies: Ask first, then the link after the tap
-  22.9   10    0.0 (  8)   19.8    0.0  Auto replies: the glendy.ai sign-off, and removing it on a paid plan
+   4.5   10    0.0 (  4)    0.8    2.0  Auto replies: Ask first, then the link after the tap
+  21.5   10    0.0 (  8)   18.5    0.0  Auto replies: the glendy.ai sign-off, and removing it on a paid plan
