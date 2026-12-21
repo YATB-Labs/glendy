@@ -1,5 +1,5 @@
-// Internal monitor: counts every admitted metered MCP call per brand per Monday–Sunday UTC week, free or plan, and
-// posts an internal Slack alert at each 100k milestone and once when a week passes 1M. executeMcpTool runs it inside
+// Internal monitor: counts every successful metered MCP call per brand per Monday–Sunday UTC week, free or plan, and
+// posts an internal Slack alert at each 100k milestone and once when a week passes 1M. settleAgentCall runs it inside
 // waitUntil, and it swallows its own errors, so it never slows or fails an MCP response.
 // Writes nothing while metering is off (self-hosted). Sends nothing while SLACK_BOT_TOKEN or
 // SLACK_ALERTS_CHANNEL_ID is blank (src/server/slack.ts).
@@ -38,7 +38,7 @@ export function weeklyAlertsCrossed(before: number, after: number): WeeklyAlert[
 
 const alertsChannel = () => (env as { SLACK_ALERTS_CHANNEL_ID?: string }).SLACK_ALERTS_CHANNEL_ID
 
-/** Adds one admitted call to `brandId`'s weekly count and sends any alert it makes due. Never throws. */
+/** Adds one successful call to `brandId`'s weekly count and sends any alert it makes due. Never throws. */
 export async function recordAgentCall(brandId: string, plan: AgentCallPlan, now = new Date()): Promise<void> {
   if (!agentCallsEnabled()) return
   try {

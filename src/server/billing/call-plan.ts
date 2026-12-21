@@ -138,6 +138,14 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
   return { kind: 'at_limit', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs }
 }
 
+/** Gives back the slot a failed call took in the plan period it was admitted in. */
+export async function refundPlanCall(brandId: string, periodStartMs: number): Promise<void> {
+  await db
+    .update(agentCallPeriodUsage)
+    .set({ callCount: sql`max(${agentCallPeriodUsage.callCount} - 1, 0)`, updatedAt: new Date() })
+    .where(and(eq(agentCallPeriodUsage.brandId, brandId), eq(agentCallPeriodUsage.periodStartMs, periodStartMs)))
+}
+
 export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<Set<string>> {
   if (!agentCallsEnabled()) return new Set()
   const rows = await db

@@ -27,7 +27,7 @@ const {
   syncCallPlanSubscription,
 } = await import('./call-plan')
 const { receiveStripeWebhook } = await import('./webhook-route')
-const { executeMcpTool } = await import('#/server/mcp/tools')
+const { executeMcpTool, MCP_ONLY_TOOLS } = await import('#/server/mcp/tools')
 const { mcpWeekWindow } = await import('#/lib/billing')
 
 const dana = { userId: 'u1' }
@@ -487,6 +487,78 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(await admitPlanCall('b1')).toMatchObject({ kind: 'admitted', used: 1, periodStartMs: nextStartS * 1000 })
     expect(usedNow()).toBe(UNIT) // the old period's row is kept as history
     expect(usedNow('b1', nextStartS * 1000)).toBe(1)
+  })
+
+  describe('failed calls', () => {
+    const listStyles = MCP_ONLY_TOOLS.find((t) => t.tool.name === 'list_styles')!.tool
+    const failNext = (how: 'error' | 'throw') => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      return how === 'error'
+        ? vi.spyOn(listStyles, 'run').mockResolvedValueOnce({ ok: false, error: 'not_found' })
+        : vi.spyOn(listStyles, 'run').mockRejectedValueOnce(new Error('D1_ERROR'))
+    }
+    afterEach(() => vi.restoreAllMocks())
+
+    it.each(['error', 'throw'] as const)('a free call that fails with a tool %s does not count, a successful one does', async (how) => {
+      setFree(5)
+      failNext(how)
+      expect(await callTool()).toMatchObject({ isError: true })
+      expect(freeUsed()).toBe(5)
+      expect(await callTool()).toMatchObject({ isError: false })
+      expect(freeUsed()).toBe(6)
+      await settle(1)
+    })
+
+    it('a call that fails validation does not count', async () => {
+      setFree(5)
+      expect(await executeMcpTool(mcpActor, 'list_styles', { brandId: 42 })).toMatchObject({ isError: true, result: { error: 'invalid_input' } })
+      expect(freeUsed()).toBe(5)
+    })
+
+    it.each(['error', 'throw'] as const)('a plan call that fails with a tool %s does not count, a successful one does', async (how) => {
+      insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+      setUsed(10)
+      failNext(how)
+      expect(await callTool()).toMatchObject({ isError: true })
+      expect(usedNow()).toBe(10)
+      expect(await callTool()).toMatchObject({ isError: false })
+      expect(usedNow()).toBe(11)
+      await settle(1)
+    })
+
+    it('frees the last free call when it fails, and still refuses a user who is out of calls', async () => {
+      setFree(99)
+      failNext('error')
+      expect(await callTool()).toMatchObject({ isError: true, result: { error: 'not_found' } })
+      expect(freeUsed()).toBe(99)
+      expect(await callTool()).toMatchObject({ isError: false })
+      expect(freeUsed()).toBe(100)
+      expect(await callTool()).toMatchObject({ isError: true, result: { error: 'weekly_free_limit_reached' } })
+      expect(freeUsed()).toBe(100)
+    })
+
+    it('still refuses a plan at its limit, and a failed call there frees its slot', async () => {
+      insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+      setUsed(UNIT - 1)
+      failNext('throw')
+      expect(await callTool()).toMatchObject({ isError: true, result: { error: 'internal_error' } })
+      expect(usedNow()).toBe(UNIT - 1)
+      expect(await callTool()).toMatchObject({ isError: false })
+      expect(await callTool()).toMatchObject({ isError: true, result: { error: 'monthly_limit_reached' } })
+      expect(usedNow()).toBe(UNIT)
+    })
+
+    it('holds the slot while a call runs, so concurrent calls cannot go over the limit', async () => {
+      setFree(99)
+      let finish!: (v: { ok: false; error: string }) => void
+      vi.spyOn(listStyles, 'run').mockReturnValueOnce(new Promise((r) => (finish = r)) as never)
+      const inFlight = callTool()
+      await vi.waitFor(() => expect(freeUsed()).toBe(100))
+      expect(await callTool()).toMatchObject({ isError: true, result: { error: 'weekly_free_limit_reached' } })
+      finish({ ok: false, error: 'not_found' })
+      expect(await inFlight).toMatchObject({ isError: true })
+      expect(freeUsed()).toBe(99)
+    })
   })
 
   it('writes nothing for self-hosted builds', async () => {
