@@ -123,11 +123,25 @@ describe('many all-posts rules', () => {
     expect((await create({ target: 'all_posts', keywords: ['recipe'] })).ok).toBe(true)
   })
 
+  it('lets one of two concurrent saves take a keyword', async () => {
+    const saves = await Promise.all([create({ target: 'all_posts', keywords: ['guide'] }), create({ target: 'all_posts', keywords: ['Guide', 'menu'] })])
+    expect(saves.filter((s) => s.ok)).toHaveLength(1)
+    expect(saves).toContainEqual({ ok: false, error: 'keyword_taken', keyword: 'guide' })
+    expect(rows('SELECT id FROM reply_rule')).toHaveLength(1)
+  })
+
   it('caps them per account', async () => {
     const values = Array.from({ length: 50 }, (_, i) => `('r${i}', 'b1', 'c1', 'all_posts', 'keywords', '["k${i}"]', 'active', 'u1')`)
     harness.current.sqlite.exec(`INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, status, created_by_user_id) VALUES ${values.join(',')}`)
     expect(await create({ target: 'all_posts' })).toEqual({ ok: false, error: 'too_many_all_posts_rules' })
     expect(await create({ target: 'all_posts', keywords: ['k0'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'k0' })
+    harness.current.sqlite.exec(`UPDATE reply_rule SET trigger = 'any_comment', keywords = '[]' WHERE id = 'r0'`)
+    expect(await create({ target: 'all_posts', trigger: 'any_comment' })).toEqual({ ok: false, error: 'all_posts_taken' })
+    // One place left, two concurrent creates.
+    harness.current.sqlite.exec(`DELETE FROM reply_rule WHERE id = 'r1'`)
+    const last = await Promise.all([create({ target: 'all_posts', keywords: ['one'] }), create({ target: 'all_posts', keywords: ['two'] })])
+    expect(last.filter((s) => s.ok)).toHaveLength(1)
+    expect(last).toContainEqual({ ok: false, error: 'too_many_all_posts_rules' })
   })
 
   it('lists post rules, then keyword rules oldest first, then Any comment', async () => {

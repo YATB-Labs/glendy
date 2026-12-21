@@ -90,18 +90,30 @@ async function ownRule(actor: Actor, ruleId: string) {
 
 const allPostsRules = (connectionId: string) =>
   db
-    .select({ id: replyRule.id, keywords: replyRule.keywords })
+    .select({ id: replyRule.id, trigger: replyRule.trigger, keywords: replyRule.keywords })
     .from(replyRule)
     .where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'all_posts')))
 
-/**
- * A keyword another all-posts rule already has, paused ones included so resuming never makes an overlap. Post rules
- * override on purpose, so they're never checked.
- * shortcut: checked before the write, so two concurrent saves could both pass; matching still picks one rule.
- */
+/** A keyword another all-posts rule already has, paused ones included so resuming never makes an overlap. Post rules
+ *  override on purpose, so they're never checked. */
 function takenKeyword(others: { keywords: string[] }[], rule: ReplyRuleContent) {
   const taken = new Set(others.flatMap((r) => r.keywords))
   return savedKeywords(rule.trigger, rule.keywords).find((k) => taken.has(k))
+}
+
+/** takenKeyword as a condition on the write itself, so two concurrent saves can't both take a keyword. */
+const keywordClash = (connectionId: string, ruleId: string, rule: ReplyRuleContent) => sql`EXISTS (
+  SELECT 1 FROM reply_rule other, json_each(other.keywords) k
+  WHERE other.connection_id = ${connectionId} AND other.target = 'all_posts' AND other.id <> ${ruleId}
+    AND k.value IN (SELECT value FROM json_each(${JSON.stringify(savedKeywords(rule.trigger, rule.keywords))})))`
+
+/** Why the account's all-posts rules refuse one more. The cap comes last, so a retried submit reports the rule it would
+ *  duplicate. */
+function allPostsRefusal(others: { trigger: string; keywords: string[] }[], rule: ReplyRuleContent) {
+  const keyword = takenKeyword(others, rule)
+  if (keyword) return { ...fail('keyword_taken'), keyword }
+  if (rule.trigger === 'any_comment' && others.some((r) => r.trigger === 'any_comment')) return fail('all_posts_taken')
+  return others.length >= MAX_ALL_POSTS_RULES ? fail('too_many_all_posts_rules') : undefined
 }
 
 const isUnique = (error: unknown) => /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
@@ -188,16 +200,12 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
     const [{ n }] = await db.select({ n: count() }).from(replyRule).where(and(eq(replyRule.connectionId, connectionId), eq(replyRule.target, 'post')))
     if (n >= MAX_POST_RULES) return fail('too_many_post_rules')
   } else {
-    const others = await allPostsRules(connectionId)
-    // Before the cap, so a retried submit reports the rule it would duplicate.
-    const keyword = takenKeyword(others, rule)
-    if (keyword) return { ...fail('keyword_taken'), keyword }
-    // shortcut: counted before the insert, as the post cap is.
-    if (others.length >= MAX_ALL_POSTS_RULES) return fail('too_many_all_posts_rules')
+    const refused = allPostsRefusal(await allPostsRules(connectionId), rule)
+    if (refused) return refused
   }
   const id = crypto.randomUUID()
   try {
-    await db.insert(replyRule).values({
+    const insert = db.insert(replyRule).values({
       id,
       brandId,
       connectionId,
@@ -209,6 +217,16 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
       // Milliseconds: the column default stops at seconds, and the older rule answers when keywords tie.
       createdAt: new Date(),
     })
+    if (mediaId) await insert
+    else {
+      // One transaction: a rule a concurrent create beat to its keyword, or to the last place, never lands.
+      const over = sql`(SELECT count(*) FROM reply_rule WHERE connection_id = ${connectionId} AND target = 'all_posts') > ${MAX_ALL_POSTS_RULES}`
+      const [, undone] = await db.batch([
+        insert,
+        db.delete(replyRule).where(and(eq(replyRule.id, id), or(keywordClash(connectionId, id, rule), over))).returning({ id: replyRule.id }),
+      ])
+      if (undone.length) return allPostsRefusal(await allPostsRules(connectionId), rule) ?? fail('too_many_all_posts_rules')
+    }
   } catch (error) {
     if (isUnique(error)) return fail(mediaId ? 'post_taken' : 'all_posts_taken')
     throw error
@@ -224,13 +242,18 @@ export async function updateReplyRule(actor: Actor, input: z.input<typeof update
   const own = await ownRule(actor, ruleId)
   if (!own) return fail('not_found')
   if (!(await watermarkAllowed(own.rule.brandId, rule))) return fail('plan_required')
-  if (own.rule.target === 'all_posts') {
-    const others = (await allPostsRules(own.rule.connectionId)).filter((r) => r.id !== ruleId)
-    const keyword = takenKeyword(others, rule)
-    if (keyword) return { ...fail('keyword_taken'), keyword }
-  }
+  const { connectionId } = own.rule
+  const allPosts = own.rule.target === 'all_posts'
   try {
-    await db.update(replyRule).set(content(rule)).where(eq(replyRule.id, ruleId))
+    const [saved] = await db
+      .update(replyRule)
+      .set(content(rule))
+      .where(and(eq(replyRule.id, ruleId), allPosts ? sql`NOT ${keywordClash(connectionId, ruleId, rule)}` : undefined))
+      .returning({ id: replyRule.id })
+    if (!saved) {
+      const keyword = allPosts && takenKeyword((await allPostsRules(connectionId)).filter((r) => r.id !== ruleId), rule)
+      return keyword ? { ...fail('keyword_taken'), keyword } : fail('not_found')
+    }
   } catch (error) {
     // Only the Any comment index can refuse an update: the account and post stay.
     if (isUnique(error)) return fail('all_posts_taken')
