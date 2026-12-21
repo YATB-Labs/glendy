@@ -41,11 +41,12 @@ const sends = async () => (await (await fetch(`http://localhost:${FAKE_META_PORT
 let serverLog = ''
 let server: ChildProcess | undefined
 const running = (p: ChildProcess) => p.exitCode === null && p.signalCode === null
-async function startServer() {
+/** `env` adds Worker vars, such as BILLING_ENABLED for the sign-off flows. */
+async function startServer(env: Record<string, string> = {}) {
   // Another server answering there would be filmed instead of this one.
   if (await fetch(BASE).catch(() => null)) throw new Error(`${BASE} is already in use; stop that server first`)
   serverLog = ''
-  const proc = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+  const proc = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, ...env } })
   server = proc
   proc.stdout!.on('data', (d: Buffer) => (serverLog += d.toString()))
   proc.stderr!.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -182,7 +183,8 @@ async function signUp(browser: Browser) {
   await tiktok.getByText('@dana.kim is connected.').waitFor()
   await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Continue' }).click()
-  await page.waitForURL(`${BASE}/posts`)
+  // Onboarding ends on /mcp (#239).
+  await page.waitForURL(`${BASE}/mcp`)
   const state = await context.storageState()
   await context.close()
   return state
@@ -312,6 +314,62 @@ async function main() {
       await page.goto(`${BASE}/replies/activity`)
       await page.getByRole('listitem', { name: 'Comment by joe.r' }).getByText('Link sent').waitFor()
       await beat(page, 3000)
+    })
+
+    // The glendy.ai sign-off with billing on: locked on without a plan, off with one, back on once the plan lapses.
+    await stopServer()
+    await startServer({ BILLING_ENABLED: 'true' })
+    const [owner] = d1Rows(
+      `select b.id as brand, u.id as user from brand b join user u on u.id = b.owner_user_id where u.email like 'record+%' order by u.created_at desc limit 1`,
+    )
+    const plan = `sub_record_${Date.now()}`
+    const signOff = (page: Page) => page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
+    async function editRule(page: Page) {
+      await page.goto(`${BASE}/replies`)
+      await hydrated(page, 'main a')
+      await click(page, page.getByRole('listitem', { name: 'Rule: All posts' }).getByRole('link', { name: 'Edit' }), 1200)
+      await hydrated(page, 'main form input')
+    }
+    /** A comment, then the fake's page with what went out for it. */
+    async function commentAndShow(page: Page, from: string, username: string) {
+      const { commentId } = await comment('Recipe please!', from, username)
+      await until('the reply and message', async () => {
+        const got = (await sends()).filter((s) => s.commentId === commentId)
+        return got.some((s) => s.kind === 'public') && got.some((s) => s.kind === 'private') ? true : null
+      }, 30_000)
+      await page.goto(`http://localhost:${FAKE_META_PORT}/__fake/instagram`)
+      await beat(page, 3500)
+    }
+    await record(browser, storageState, 'f-sign-off-free', async (page) => {
+      await editRule(page)
+      await glide(page, signOff(page))
+      await beat(page, 1500)
+      await glide(page, page.getByRole('link', { name: 'See plans' }))
+      await beat(page, 2000)
+      await commentAndShow(page, '17841499999990021', 'free.fan')
+    })
+    d1Rows(
+      `insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at)
+       values ('${plan}', '${owner.brand}', '${owner.user}', 'cus_${plan}', 'active', 1, ${Date.now()}, ${Date.now() + 7 * 86_400_000}, ${Date.now()})`,
+    )
+    await record(browser, storageState, 'g-sign-off-paid', async (page) => {
+      await editRule(page)
+      await click(page, signOff(page), 2000)
+      await click(page, page.getByRole('button', { name: 'Save rule' }), 1200)
+      await page.waitForURL(`${BASE}/replies`)
+      await commentAndShow(page, '17841499999990031', 'paid.fan')
+      const [{ commentId }] = (await sends()).filter((s) => s.kind === 'private').slice(-1)
+      await click(page, page.getByRole('button', { name: 'Tap “Send it”' }).last(), 1500)
+      await until('the link message', async () => ((await sends()).some((s) => s.kind === 'link' && s.commentId === commentId) ? true : null), 30_000)
+      await page.reload()
+      await beat(page, 3500)
+    })
+    d1Rows(`update agent_call_subscription set status = 'canceled' where stripe_subscription_id = '${plan}'`)
+    await record(browser, storageState, 'h-sign-off-lapsed', async (page) => {
+      await commentAndShow(page, '17841499999990041', 'lapsed.fan')
+      await editRule(page)
+      await glide(page, signOff(page))
+      await beat(page, 2500)
     })
 
     // The flag off: a second dev server reads a .dev.vars with COMMENT_AUTO_REPLY_ENABLED=false.
