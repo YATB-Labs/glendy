@@ -116,18 +116,23 @@ export function matchComment(comment: string, trigger: ReplyTrigger, keywords: r
 }
 
 /**
- * The one rule that answers a comment, of those that match it: the rule for its post, else the first all-posts keyword
- * rule, else the all-posts Any comment rule. Pass the account's active rules oldest first: that order breaks ties.
+ * The one rule that answers a comment, of those that match it: the rule for its post, else the all-posts rule with the
+ * longest matching keyword (so "guide" never hides "free guide"), else the all-posts Any comment rule. Pass the
+ * account's active rules oldest first: that order breaks ties.
  */
 export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[] }>(
   mediaId: string,
   comment: string,
   rules: readonly T[],
 ): T | undefined {
-  const rank = (rule: T) => (rule.target === 'post' ? 0 : 2) + (rule.trigger === 'any_comment' ? 1 : 0)
+  // The longest matching keyword's length, 0 for Any comment, -1 for no match.
+  const matched = ({ trigger, keywords }: T) =>
+    trigger === 'any_comment' ? 0 : Math.max(-1, ...keywords.filter((k) => matchComment(comment, trigger, [k]).matched).map((k) => k.length))
   return rules
-    .filter((rule) => (rule.target === 'all_posts' || rule.mediaId === mediaId) && matchComment(comment, rule.trigger, rule.keywords).matched)
-    .sort((a, b) => rank(a) - rank(b))[0]
+    .filter((rule) => rule.target === 'all_posts' || rule.mediaId === mediaId)
+    .map((rule) => ({ rule, post: Number(rule.target === 'post'), length: matched(rule) }))
+    .filter((r) => r.length >= 0)
+    .sort((a, b) => b.post - a.post || b.length - a.length)[0]?.rule
 }
 
 /** Keywords as saved: normalized, deduplicated, none for "any comment". */

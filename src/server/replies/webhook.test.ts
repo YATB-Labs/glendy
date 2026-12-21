@@ -149,7 +149,7 @@ describe('the webhook', () => {
     expect(harness.started).toHaveLength(1)
   })
 
-  it('answers with the matching one of many all-posts rules, the older one when two match, and only once', async () => {
+  it('answers with the matching one of many all-posts rules, the longer keyword when two match, and only once', async () => {
     // r2 is newer than r1.
     harness.current.sqlite.exec(`
       INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, keywords, public_replies, status, created_by_user_id, created_at)
@@ -164,7 +164,7 @@ describe('the webhook', () => {
     expect(rows(`SELECT comment_id AS comment, rule_id AS rule FROM reply_event ORDER BY rule_id, comment_id`)).toEqual(
       [
         { comment: link.commentId, rule: 'r1' },
-        { comment: both.commentId, rule: 'r1' },
+        { comment: both.commentId, rule: 'r2' },
         { comment: recipe.commentId, rule: 'r2' },
       ].sort((a, b) => a.rule.localeCompare(b.rule) || a.comment.localeCompare(b.comment)),
     )

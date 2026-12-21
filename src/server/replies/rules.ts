@@ -97,7 +97,7 @@ const allPostsRules = (connectionId: string) =>
 /**
  * A keyword another all-posts rule already has, paused ones included so resuming never makes an overlap. Post rules
  * override on purpose, so they're never checked.
- * shortcut: checked before the write, so two concurrent saves could both pass; matching still picks one rule, the oldest.
+ * shortcut: checked before the write, so two concurrent saves could both pass; matching still picks one rule.
  */
 function takenKeyword(others: { keywords: string[] }[], rule: ReplyRuleContent) {
   const taken = new Set(others.flatMap((r) => r.keywords))
@@ -206,7 +206,7 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
       ...content(rule),
       status: 'active',
       createdByUserId: actor.userId,
-      // Milliseconds: the column default stops at seconds, and the older of two keyword rules answers first.
+      // Milliseconds: the column default stops at seconds, and the older rule answers when keywords tie.
       createdAt: new Date(),
     })
   } catch (error) {
@@ -351,7 +351,7 @@ export async function brandRules(brandId: string) {
       ),
     )
     .where(and(eq(replyRule.brandId, brandId), ne(socialConnection.status, 'disconnected')))
-    // In the order they answer (selectReplyRule).
+    // Post rules, then all-posts keyword rules oldest first, then Any comment.
     .orderBy(sql`${replyRule.target} = 'all_posts'`, sql`${replyRule.trigger} = 'any_comment'`, replyRule.createdAt, replyRule.id)
   return rows.map(({ coverKey, ...r }) => ({ ...r, hasCover: coverKey !== null }))
 }

@@ -38,15 +38,18 @@ describe('matchComment', () => {
 describe('selectReplyRule', () => {
   // Oldest first, as callers pass them: Any comment is older than both keyword rules.
   const any = { target: 'all_posts', mediaId: null, trigger: 'any_comment', keywords: [] } as const
-  const link = { target: 'all_posts', mediaId: null, trigger: 'keywords', keywords: ['link'] } as const
+  const link: Parameters<typeof selectReplyRule>[2][number] = { target: 'all_posts', mediaId: null, trigger: 'keywords', keywords: ['link'] }
   const recipe = { target: 'all_posts', mediaId: null, trigger: 'keywords', keywords: ['recipe'] } as const
+  const phrase = { ...link, keywords: ['link recipe'] }
+  const menu = { ...link, keywords: ['menu'] }
   const post = { target: 'post', mediaId: '1', trigger: 'keywords', keywords: ['recipe'] } as const
-  const rules = [any, link, recipe, post]
+  const rules: (typeof link)[] = [any, link, recipe, post]
 
   it.each([
     ['the rule for the post, before any all-posts rule', '1', 'recipe please', rules, post],
     ['a keyword rule, before an older Any comment rule', '2', 'recipe please', rules, recipe],
-    ['the oldest keyword rule, when two match', '2', 'link to the recipe', rules, link],
+    ['the longest matching keyword, so an older shorter one never hides it', '2', 'the link recipe please', [link, phrase], phrase],
+    ['the oldest rule, when the matching keywords are as long', '2', 'link or menu', [link, menu], link],
     ['Any comment, when no keyword matches', '1', 'love this', rules, any],
     ['nothing, when no rule matches', '2', 'love this', [link, recipe, post], undefined],
   ])('picks %s', (_, mediaId, text, from, expected) => {

@@ -414,7 +414,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             )}
           </Section>
 
-          <Section title="Posts" hint="A rule for one post answers first, then keyword rules for all posts, then Any comment.">
+          <Section title="Posts" hint="A rule for one post answers first, then the longest matching keyword, then Any comment.">
             {editing ? (
               <p className="text-sm text-zinc-700">{target === 'all_posts' ? 'All posts' : initial.caption || 'One post'}</p>
             ) : (

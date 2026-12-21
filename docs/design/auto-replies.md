@@ -80,8 +80,8 @@ three public replies (one picked per comment, so they don't all look the same).
 - Per connection: up to 50 all-posts rules and up to 50 post rules. Unique indexes allow one rule per post and one
   all-posts Any comment rule. No keyword may be in two all-posts rules, paused ones included (`keyword_taken`, which
   names it). A double submit makes one rule (`post_taken`, `keyword_taken`, `all_posts_taken`).
-- One rule answers a comment (`selectReplyRule`): the active rule for its post, else the oldest matching all-posts
-  keyword rule, else the all-posts Any comment rule. The editor says so.
+- One rule answers a comment (`selectReplyRule`): the active rule for its post, else the all-posts
+  rule with the longest matching keyword (the oldest on a tie), else the all-posts Any comment rule. The editor says so.
 - Keywords are saved normalized (`savedKeywords`): NFKC, lower case, accents off. They match as whole words or
   phrases with Unicode boundaries; an emoji keyword matches wherever its sequence appears (`matchComment`).
 - `status` (`active`, `paused`) is the person's switch only. Whether a rule can run (the flag, the connection being

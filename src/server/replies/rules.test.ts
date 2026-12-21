@@ -130,7 +130,7 @@ describe('many all-posts rules', () => {
     expect(await create({ target: 'all_posts', keywords: ['k0'] })).toEqual({ ok: false, error: 'keyword_taken', keyword: 'k0' })
   })
 
-  it('lists them in the order they answer', async () => {
+  it('lists post rules, then keyword rules oldest first, then Any comment', async () => {
     const any = await idOf({ trigger: 'any_comment' })
     const link = await idOf({ keywords: ['link'] })
     harness.current.sqlite.exec(`UPDATE reply_rule SET created_at = created_at - 1000 WHERE id = '${link}'`)
