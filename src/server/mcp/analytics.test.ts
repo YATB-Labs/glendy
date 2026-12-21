@@ -21,7 +21,6 @@ vi.mock('cloudflare:workers', async (original) => ({
 
 const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
 const { receiveMcpRequest } = await import('./http')
-const { listMcpTools } = await import('./tools')
 
 type Event = { event: string; distinct_id: string; session_id?: string; properties: Record<string, unknown> }
 const events: Event[] = []
@@ -128,7 +127,7 @@ describe('MCP analytics', () => {
       expect(tool.inputSchema.properties.context, tool.name).toMatchObject({ type: 'string' })
       expect(tool.inputSchema.required, tool.name).toContain('context')
     }
-    expect(named('$mcp_tools_list')[0].properties.$mcp_listed_tool_names).toEqual(listMcpTools().map((t) => t.name))
+    expect(named('$mcp_tools_list')[0].properties.$mcp_listed_tool_names).toEqual(list.result.tools.map((t) => t.name))
 
     await mcp(call(3, 'list_brands', { context: 'finding the brand to make a carousel in' }, { model: 'claude-opus-5-5' }))
     const [ok] = named('$mcp_tool_call')
