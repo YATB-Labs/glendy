@@ -40,7 +40,7 @@ type PickerPost = ConvertiblePost & { look?: DemoPost['look'] }
 const STAND = { left: 'left-[8%]', center: 'left-1/2 -translate-x-1/2', right: 'right-[8%]' }
 
 /** A made-up video cover: a gradient, the creator as a soft silhouette, and the video's words over it. */
-function DemoCover({ post, className }: { post: PickerPost & { look: DemoPost['look'] }; className: string }) {
+export function DemoCover({ post, className }: { post: PickerPost & { look: DemoPost['look'] }; className: string }) {
   return (
     <div className={`@container relative aspect-[9/16] shrink-0 overflow-hidden bg-linear-to-br ${post.look.gradient} ${className}`}>
       <span aria-hidden className={`absolute bottom-0 flex w-[58%] flex-col items-center ${STAND[post.look.at]}`}>
