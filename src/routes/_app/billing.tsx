@@ -9,7 +9,7 @@ import { FreeTierCard } from '#/components/billing/free-tier-card'
 import { useRefreshWhile } from '#/components/carousel'
 import { Picker } from '#/components/ui'
 import { shortDollars } from '#/lib/billing'
-import { fetchBillingPage, fetchWalletTopup } from '#/server/billing/functions'
+import { fetchBillingPage, fetchWalletTopup, refreshPlan } from '#/server/billing/functions'
 
 export const Route = createFileRoute('/_app/billing')({
   head: () => ({ meta: [{ title: 'Billing' }] }),
@@ -19,13 +19,19 @@ export const Route = createFileRoute('/_app/billing')({
     canceled: z.string().optional().catch(undefined),
     byom: z.enum(['success', 'canceled']).optional().catch(undefined),
     plan: z.enum(['success', 'canceled']).optional().catch(undefined),
+    portal: z.literal('returned').optional().catch(undefined),
+    // Temporary: compares the active-plan layouts.
+    variant: z.enum(['a', 'b', 'c']).optional().catch(undefined),
   }),
   loaderDeps: ({ search }) => ({
     brandId: search.brand,
     topupId: search.topup,
     canceledId: search.canceled,
+    portalReturned: search.portal === 'returned',
   }),
   loader: async ({ deps }) => {
+    // Back from the Customer Portal before its webhook may have landed. On failure the page shows what is saved.
+    if (deps.portalReturned && deps.brandId) await refreshPlan({ data: { brandId: deps.brandId } }).catch(() => null)
     const billing = await fetchBillingPage({ data: { brandId: deps.brandId } })
     if (!billing.ok) throw notFound()
     const legacyTopupBack =
@@ -110,7 +116,8 @@ function BillingPage() {
       {billing.calls && !billing.plan?.entitled && <FreeTierCard free={billing.calls.free} />}
       {billing.calls && (
         <CallPlanCard
-          key={`${billing.calls.selectedBrandId}:${billing.plan?.quantity ?? 0}`}
+          key={billing.calls.selectedBrandId}
+          variant={search.variant ?? 'a'}
           brandId={billing.calls.selectedBrandId}
           brandName={billing.calls.selectedBrandName}
           plan={billing.plan}

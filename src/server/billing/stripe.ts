@@ -150,8 +150,8 @@ export const getSubscription = (subscriptionId: string) =>
 export const updateSubscription = (subscriptionId: string, params: Record<string, unknown>) =>
   stripeRequest<StripeSubscription>('POST', `/v1/subscriptions/${subscriptionId}`, params)
 
-export const createBillingPortalSession = (customer: string, returnUrl: string) =>
-  stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl })
+export const createBillingPortalSession = (customer: string, returnUrl: string, params: Record<string, unknown> = {}) =>
+  stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl, ...params })
 
 export const invoiceUrl = (invoiceId: string) =>
   stripeRequest<{ hosted_invoice_url: string | null }>('GET', `/v1/invoices/${invoiceId}`).then((i) => i.hosted_invoice_url)

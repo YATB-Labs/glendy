@@ -4,9 +4,11 @@ import { z } from 'zod'
 import {
   BYOM_ENTITLED_STATUSES,
   BYOM_SUBSCRIPTION_STATUSES,
+  BYOM_TERMINAL_STATUSES,
   CALL_PLAN_UNIT_CENTS,
   CALLS_PER_PLAN_UNIT,
   MAX_SAFE_PLAN_QUANTITY,
+  MAX_SELF_SERVE_UNITS,
   type ByomSubscriptionStatus,
 } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
@@ -23,7 +25,6 @@ import {
   expectedLivemode,
   getSubscription,
   StripeError,
-  updateSubscription,
   type CheckoutSession,
   type StripeInvoice,
   type StripeSubscription,
@@ -49,8 +50,6 @@ export type CallPlanView = {
   used: number
   /** True when an entitled plan has used its whole limit, so MCP calls are refused. */
   blocked: boolean
-  /** The fewest units that still cover `used`: the floor for a decrease. */
-  minQuantity: number
   currentPeriodStart: Date | null
   currentPeriodEnd: Date | null
 }
@@ -61,7 +60,6 @@ export function isCallPlanEntitled(row: Pick<SubscriptionRow, 'status' | 'curren
 }
 
 const planLimit = (quantity: number) => quantity * CALLS_PER_PLAN_UNIT
-const minQuantityFor = (used: number) => Math.max(1, Math.ceil(used / CALLS_PER_PLAN_UNIT))
 
 const periodUsage = async (brandId: string, periodStart: Date | null): Promise<number> => {
   if (!periodStart) return 0
@@ -85,7 +83,6 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
     limit,
     used,
     blocked: entitled && used >= limit,
-    minQuantity: minQuantityFor(used),
     currentPeriodStart: row.currentPeriodStart,
     currentPeriodEnd: row.currentPeriodEnd,
   }
@@ -215,11 +212,33 @@ export async function getCallPlan(
   return { ok: true, plan: row ? await toView(row) : null }
 }
 
-export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: quantitySchema })
+export async function refreshCallPlan(
+  actor: AgentCallsActor,
+  input: z.infer<typeof callPlanBrandInput>,
+): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'refresh_failed' }> {
+  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
+  const { brandId } = callPlanBrandInput.parse(input)
+  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  try {
+    const live = (await brandRows(brandId)).filter((r) => !(BYOM_TERMINAL_STATUSES as readonly string[]).includes(r.status))
+    await Promise.all(
+      live.map(async (row) => {
+        const syncedAtMs = Date.now()
+        await syncCallPlanSubscription(await getSubscription(row.stripeSubscriptionId), { syncedAtMs })
+      }),
+    )
+  } catch (error) {
+    console.error('Call plan refresh failed', { brandId, error: String(error) })
+    return { ok: false, error: 'refresh_failed' }
+  }
+  return getCallPlan(actor, { brandId }) as ReturnType<typeof refreshCallPlan>
+}
+
+export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: quantitySchema.default(1) })
 
 export async function startCallPlanCheckout(
   actor: AgentCallsActor,
-  input: z.infer<typeof startCallPlanCheckoutInput>,
+  input: z.input<typeof startCallPlanCheckoutInput>,
 ): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'already_subscribed' | 'plan_unavailable' | 'checkout_failed' }> {
   if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, quantity } = startCallPlanCheckoutInput.parse(input)
@@ -240,7 +259,7 @@ export async function startCallPlanCheckout(
       client_reference_id: owned.id,
       metadata,
       subscription_data: { metadata, description: `${siteConfig.name} MCP calls for ${owned.name}` },
-      line_items: [{ price: priceId, quantity }],
+      line_items: [{ price: priceId, quantity, adjustable_quantity: { enabled: true, minimum: 1, maximum: MAX_SELF_SERVE_UNITS } }],
       success_url: billingUrl(owned.id, '&plan=success'),
       cancel_url: billingUrl(owned.id, '&plan=canceled'),
     })
@@ -252,86 +271,33 @@ export async function startCallPlanCheckout(
   }
 }
 
-export const setCallPlanCancelInput = callPlanBrandInput.extend({ cancelAtPeriodEnd: z.boolean() })
+export const openCallPlanPortalInput = callPlanBrandInput.extend({ flow: z.enum(['update']).optional() })
 
-export async function setCallPlanCancelAtPeriodEnd(
-  actor: AgentCallsActor,
-  input: z.infer<typeof setCallPlanCancelInput>,
-): Promise<{ ok: true; plan: CallPlanView } | { ok: false; error: 'billing_off' | 'not_found' | 'update_failed' }> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
-  const { brandId, cancelAtPeriodEnd } = setCallPlanCancelInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
-  const target = (await brandRows(brandId)).find((r) => isCallPlanEntitled(r))
-  if (!target) return { ok: false, error: 'not_found' }
-  try {
-    const syncedAtMs = Date.now()
-    const updated = await updateSubscription(target.stripeSubscriptionId, { cancel_at_period_end: cancelAtPeriodEnd })
-    const saved = await syncCallPlanSubscription(updated, { syncedAtMs })
-    if (!saved) return { ok: false, error: 'update_failed' }
-    return { ok: true, plan: await toView(saved) }
-  } catch (error) {
-    console.error('Call plan cancel toggle failed', { brandId, cancelAtPeriodEnd, error: String(error) })
-    return { ok: false, error: 'update_failed' }
-  }
-}
-
-export const setCallPlanQuantityInput = callPlanBrandInput.extend({ quantity: quantitySchema })
-
-/**
- * Changes the plan to `quantity` units and saves Stripe's answer, so the next MCP call sees the new limit at once.
- * An increase charges the prorated difference now and is refused when the card fails (`payment_failed`), so capacity
- * is never given away unpaid. A decrease may not go below the units the period's usage already needs (`below_usage`),
- * so the limit never sits under the count; Stripe credits the unused difference on the next invoice.
- */
-export async function setCallPlanQuantity(
-  actor: AgentCallsActor,
-  input: z.infer<typeof setCallPlanQuantityInput>,
-): Promise<
-  | { ok: true; plan: CallPlanView }
-  | { ok: false; error: 'billing_off' | 'not_found' | 'update_failed' | 'payment_failed' }
-  | { ok: false; error: 'below_usage'; minQuantity: number }
-> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
-  const { brandId, quantity } = setCallPlanQuantityInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
-  const target = (await brandRows(brandId)).find((r) => isCallPlanEntitled(r))
-  if (!target) return { ok: false, error: 'not_found' }
-  try {
-    const syncedAtMs = Date.now()
-    // Stripe's own quantity decides increase or decrease: a Portal change may not have reached D1 yet.
-    const item = (await getSubscription(target.stripeSubscriptionId)).items?.data?.[0]
-    if (!item?.id || typeof item.quantity !== 'number') return { ok: false, error: 'update_failed' }
-    if (quantity === item.quantity) return { ok: true, plan: await toView(target) }
-    const increase = quantity > item.quantity
-    if (!increase) {
-      const minQuantity = minQuantityFor(await periodUsage(brandId, target.currentPeriodStart))
-      if (quantity < minQuantity) return { ok: false, error: 'below_usage', minQuantity }
-    }
-    const updated = await updateSubscription(target.stripeSubscriptionId, {
-      items: [{ id: item.id, quantity }],
-      proration_behavior: increase ? 'always_invoice' : 'create_prorations',
-      ...(increase && { payment_behavior: 'error_if_incomplete' }),
-    })
-    const saved = await syncCallPlanSubscription(updated, { syncedAtMs })
-    if (!saved) return { ok: false, error: 'update_failed' }
-    return { ok: true, plan: await toView(saved) }
-  } catch (error) {
-    console.error('Call plan quantity change failed', { brandId, quantity, error: String(error) })
-    return { ok: false, error: error instanceof StripeError && error.status === 402 ? 'payment_failed' : 'update_failed' }
-  }
-}
-
+/** A Stripe Customer Portal URL, the only place a subscription is changed. `update` lands on the units change. */
 export async function openCallPlanPortal(
   actor: AgentCallsActor,
-  input: z.infer<typeof callPlanBrandInput>,
+  input: z.infer<typeof openCallPlanPortalInput>,
 ): Promise<{ ok: true; portalUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'portal_failed' }> {
   if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
-  const { brandId } = callPlanBrandInput.parse(input)
+  const { brandId, flow } = openCallPlanPortalInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
   const row = (await currentRow(brandId)) ?? (await brandRows(brandId))[0]
   if (!row) return { ok: false, error: 'not_found' }
   try {
-    const { url } = await createBillingPortalSession(row.stripeCustomerId, billingUrl(brandId))
+    const returnUrl = billingUrl(brandId, '&portal=returned')
+    const { url } = await createBillingPortalSession(
+      row.stripeCustomerId,
+      returnUrl,
+      flow === 'update' && isCallPlanEntitled(row)
+        ? {
+            flow_data: {
+              type: 'subscription_update',
+              subscription_update: { subscription: row.stripeSubscriptionId },
+              after_completion: { type: 'redirect', redirect: { return_url: returnUrl } },
+            },
+          }
+        : {},
+    )
     if (!url) throw new Error('Portal session missing url')
     return { ok: true, portalUrl: url }
   } catch (error) {
