@@ -47,11 +47,6 @@ vi.mock('./ai', async (original) => {
       return next
     },
     askTool: runFakeTool,
-    askToolWithUsage: async (req: { tool: { name: string }; content: { type: string; text?: string }[]; onArgs?: (json: string) => void }) => ({
-      value: await runFakeTool(req),
-      usage: { inputTokens: 200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
-      gatewayLogId: null,
-    }),
   }
 })
 vi.mock('./browser', () => ({ screenshotPages: async (urls: string[]) => urls.map(() => new Uint8Array([0xff, 0xd8, 9])) }))
@@ -156,7 +151,7 @@ const room = async () => {
 const brief = (name: string) => ({ name, direction: `Do ${name}` })
 
 beforeEach(async () => {
-  Object.assign(env, { AI_WALLET_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'true' })
+  Object.assign(env, { GLENDY_AGENT_ENABLED: 'true' })
   Object.assign(fake, { chat: [], chatRequests: [], photo: false, plan: { reply: 'Three takes.', groups: [{ parent: 1, takes: [brief('Big number'), brief('Myth'), brief('Checklist')] }] }, failWrite: false, rewrite: false, calls: [], previews: [] })
   runs.length = 0
   ran = 0
@@ -616,104 +611,12 @@ describe('useTake', () => {
   })
 })
 
-describe('AI billing across TakeRequestWorkflow, TakeWorkflow, and CarouselAskWorkflow', () => {
-  it('writes auditable ai_charge rows for take_plan, take_write, take_check, and ask_turn when BILLING_ENABLED is true', async () => {
-    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
-    ;(env as unknown as Record<string, unknown>).AI_WALLET_ENABLED = 'true'
-    try {
-      await ask('Show me new takes')
-      await drain()
-
-      fake.chat = [
-        {
-          messages: [{ role: 'assistant', content: 'Looks crisp.' }],
-          finishReason: 'stop',
-          aiUsage: { inputTokens: 1_500, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
-        } as unknown as ChatAnswer,
-      ]
-      await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'How does slide 1 look?' })
-      await drain()
-
-      const charges = harness.current.sqlite
-        .prepare(`SELECT entry_type, amount_micros, carousel_id, metadata FROM wallet_ledger WHERE entry_type = 'ai_charge'`)
-        .all() as { entry_type: string; amount_micros: number; carousel_id: string; metadata: string }[]
-      const ops = charges.map((c) => (JSON.parse(c.metadata) as { operation: string }).operation)
-      expect(ops).toContain('take_plan')
-      expect(ops).toContain('take_write')
-      expect(ops).toContain('take_check')
-      expect(ops).toContain('ask_turn')
-      for (const c of charges) {
-        const meta = JSON.parse(c.metadata) as { marginBps: number; chargedMicros: number; apiCostMicros: number; model: string }
-        expect(c.carousel_id).toBe('c1')
-        expect(c.amount_micros).toBe(-meta.chargedMicros)
-        expect(meta.marginBps).toBe(2000)
-        expect(meta.apiCostMicros).toBeGreaterThan(0)
-        expect(meta.model).toBe('claude-haiku-5-5')
-      }
-    } finally {
-      ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
-      ;(env as unknown as Record<string, unknown>).AI_WALLET_ENABLED = 'false'
-    }
-  })
-
-  it('allows starting when balance > 0, finishes turn 1 even if dipping < 0, stops before turn 2, and blocks new asks', async () => {
-    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
-    ;(env as unknown as Record<string, unknown>).AI_WALLET_ENABLED = 'true'
-    try {
-      // Seed welcome credit ($1.00) and debit $0.9999 so only 100 micros remain (> 0).
-      harness.current.sqlite.exec(`
-        INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, idempotency_key)
-          VALUES ('w1', 'u1', 'free_grant', 1000000, 'free_grant:welcome:u1'),
-                 ('w2', 'u1', 'ai_charge', -999900, 'ai:prior-drain');
-      `)
-
-      fake.chat = [
-        {
-          messages: [
-            {
-              role: 'assistant',
-              content: null,
-              toolCalls: [{ id: 'tc_1', type: 'function', function: { name: 'get_carousel', arguments: '{}' } }],
-            },
-          ],
-          finishReason: 'tool_calls',
-          // 1,000 in (100 micros) + 500 out (250 micros) = 350 micros -> +20% = 420 micros -> balance becomes -320 micros.
-          aiUsage: { inputTokens: 1_000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
-        } as unknown as ChatAnswer,
-        {
-          messages: [{ role: 'assistant', content: 'Turn 2 should never run' }],
-          finishReason: 'stop',
-          aiUsage: { inputTokens: 1_000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 },
-        } as unknown as ChatAnswer,
-      ]
-
-      const started = await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'Inspect slides' })
-      expect(started.ok).toBe(true)
-      await drain()
-
-      // Turn 1 finished & billed 420 micros (dipping balance to -320 micros); Turn 2 never ran.
-      expect(fake.chatRequests).toHaveLength(1)
-      const balance = harness.current.sqlite
-        .prepare(`SELECT sum(amount_micros) AS total FROM wallet_ledger WHERE user_id = 'u1'`)
-        .get() as { total: number }
-      expect(balance.total).toBe(-320)
-
-      // Queuing another ask is now blocked until topped up.
-      const next = await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'One more thing' })
-      expect(next).toEqual({ ok: false, error: 'insufficient_funds' })
-    } finally {
-      ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
-      ;(env as unknown as Record<string, unknown>).AI_WALLET_ENABLED = 'false'
-      ;(env as unknown as Record<string, unknown>).GLENDY_AGENT_ENABLED = 'false'
-    }
-  })
-
+describe('hosted AI gate', () => {
   it('blocks askGlendy, askForTakes, and retryTake when hosted AI is disabled without writing rows or starting workflows', async () => {
     for (const flags of [
-      { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' },
-      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' },
-      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'false' },
-      { BILLING_ENABLED: 'true', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'true' },
+      { BILLING_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'false' },
+      { BILLING_ENABLED: 'true', GLENDY_AGENT_ENABLED: 'true' },
     ]) {
       Object.assign(env, flags)
       expect(await askGlendy(dana, { carouselId: 'c1', requestKey: crypto.randomUUID(), text: 'Brighter' })).toEqual({
@@ -729,7 +632,7 @@ describe('AI billing across TakeRequestWorkflow, TakeWorkflow, and CarouselAskWo
         error: 'hosted_ai_disabled',
       })
     }
-    Object.assign(env, { BILLING_ENABLED: 'false', AI_WALLET_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' })
+    Object.assign(env, { BILLING_ENABLED: 'false', GLENDY_AGENT_ENABLED: 'false' })
     expect(rows('SELECT count(*) AS n FROM carousel_ask')).toEqual([{ n: 0 }])
     expect(rows('SELECT count(*) AS n FROM take_request')).toEqual([{ n: 0 }])
     expect(runs).toHaveLength(0)

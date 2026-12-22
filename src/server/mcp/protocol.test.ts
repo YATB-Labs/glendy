@@ -76,8 +76,6 @@ beforeEach(() => {
   testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
   testEnv.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64')
   testEnv.BILLING_ENABLED = 'false'
-  testEnv.AI_WALLET_ENABLED = 'false'
-  testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.COMMENT_AUTO_REPLY_ENABLED = 'false'
   getServerPostHog.mockReset()
@@ -304,7 +302,6 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
   it('matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools', async () => {
     // Full registry parity check runs with hosted AI enabled so every shared tool is advertised.
     const testEnv = env as unknown as Record<string, unknown>
-    testEnv.AI_WALLET_ENABLED = 'true'
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     testEnv.COMMENT_AUTO_REPLY_ENABLED = 'true'
     const mcpNames = listMcpTools().map((t) => t.name)
@@ -684,12 +681,11 @@ describe('MCP HTTP adapter (OAuth 2.1 discovery + CORS)', () => {
 describe('Free-tier weekly MCP quota enforcement', () => {
   it('excludes protocol/discovery/invalid calls, counts batches across grants, and blocks at 100 without side effects', async () => {
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
-    ;(env as unknown as Record<string, unknown>).BYOM_ENABLED = 'true'
     const { actor: grantA } = await issueGrant('u1')
     const { actor: grantB } = await issueGrant('u1')
 
     const usageCount = () =>
-      ((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM mcp_weekly_usage WHERE user_id = 'u1'`).get() as { n: number })?.n ?? 0)
+      ((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage WHERE user_id = 'u1'`).get() as { n: number })?.n ?? 0)
 
     // Discovery, lifecycle, unknown tool, and invalid arguments do not consume weekly quota.
     await handleMcpMessage(grantA, {
@@ -712,30 +708,30 @@ describe('Free-tier weekly MCP quota enforcement', () => {
 
     // Batch of 2 valid tools/call across grantA consumes 2 calls.
     const batch = await handleMcpPayload(grantA, [
-      { jsonrpc: '2.0', id: 'b1', method: 'tools/call', params: { name: 'list_brands', arguments: {} } },
-      { jsonrpc: '2.0', id: 'b2', method: 'tools/call', params: { name: 'list_brands', arguments: {} } },
+      { jsonrpc: '2.0', id: 'b1', method: 'tools/call', params: { name: 'list_styles', arguments: { brandId: 'b1' } } },
+      { jsonrpc: '2.0', id: 'b2', method: 'tools/call', params: { name: 'list_styles', arguments: { brandId: 'b1' } } },
     ])
     expect(Array.isArray(batch) && batch.length).toBe(2)
     expect(usageCount()).toBe(2)
 
     // A second OAuth grant for the same user shares the same weekly bucket.
-    await handleMcpMessage(grantB, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_brands', arguments: {} } })
+    await handleMcpMessage(grantB, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_styles', arguments: { brandId: 'b1' } } })
     expect(usageCount()).toBe(3)
 
     // Fast-forward user u1 to 100/100 calls and attempt a mutating tool call.
-    sqlite.exec(`UPDATE mcp_weekly_usage SET call_count = 100 WHERE user_id = 'u1'`)
+    sqlite.exec(`UPDATE agent_call_free_weekly_usage SET call_count = 100 WHERE user_id = 'u1'`)
     const blocked = await handleMcpMessage(grantB, {
       jsonrpc: '2.0',
       id: 7,
       method: 'tools/call',
-      params: { name: 'create_carousel', arguments: { title: 'Should Not Create' } },
+      params: { name: 'create_carousel', arguments: { brandId: 'b1', title: 'Should Not Create' } },
     })
     expect(blocked && 'result' in blocked).toBe(true)
     const result = (blocked as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
     expect(result.isError).toBe(true)
     expect(result.structuredContent).toMatchObject({
       ok: false,
-      error: 'mcp_quota_exceeded',
+      error: 'weekly_free_limit_reached',
       limit: 100,
       used: 100,
     })
@@ -745,12 +741,11 @@ describe('Free-tier weekly MCP quota enforcement', () => {
 
     // Self-hosted (BILLING_ENABLED=false) bypasses the limit even when row is at 100.
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
-    ;(env as unknown as Record<string, unknown>).BYOM_ENABLED = 'false'
     const unblocked = await handleMcpMessage(grantB, {
       jsonrpc: '2.0',
       id: 8,
       method: 'tools/call',
-      params: { name: 'list_brands', arguments: {} },
+      params: { name: 'list_styles', arguments: { brandId: 'b1' } },
     })
     expect((unblocked as { result: { isError: boolean } }).result.isError).toBe(false)
   })
@@ -760,8 +755,6 @@ describe('Free weekly and plan external agent call metering', () => {
   it('leaves list_brands unmetered, shares the free weekly quota across brands, blocks the 101st call, and is unmetered when self-hosted', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'true'
-    testEnv.AI_WALLET_ENABLED = 'false'
-    testEnv.BYOM_ENABLED = 'false'
     sqlite.exec(`INSERT INTO brand (id, owner_user_id, name, created_at) VALUES ('b1_second', 'u1', 'Ada Second', ${Date.now() + 5000})`)
 
     const { actor } = await issueGrant('u1')
@@ -810,7 +803,7 @@ describe('Free weekly and plan external agent call metering', () => {
 describe('Hosted AI MCP tool gating', () => {
   const PURE_AI_TOOLS = ['convert_post', 'generate_carousel', 'retry_carousel', 'draft_caption', 'remove_captions'] as const
 
-  it('omits pure hosted-AI tools and strips create_carousel styleId/topic from tools/list unless both AI_WALLET_ENABLED and GLENDY_AGENT_ENABLED are true', async () => {
+  it('omits pure hosted-AI tools and strips create_carousel styleId/topic from tools/list unless GLENDY_AGENT_ENABLED is true and billing is off', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     const { actor } = await issueGrant('u1')
 
@@ -824,21 +817,21 @@ describe('Hosted AI MCP tool gating', () => {
       }
     }
 
-    for (const [wallet, agent] of [
+    for (const [billing, agent] of [
       ['false', 'false'],
       ['true', 'false'],
-      ['false', 'true'],
+      ['true', 'true'],
     ] as const) {
-      testEnv.AI_WALLET_ENABLED = wallet
+      testEnv.BILLING_ENABLED = billing
       testEnv.GLENDY_AGENT_ENABLED = agent
       const { names, createProps } = await listNamesAndCreateProps()
-      for (const tool of PURE_AI_TOOLS) expect(names, `${tool} with wallet=${wallet} agent=${agent}`).not.toContain(tool)
+      for (const tool of PURE_AI_TOOLS) expect(names, `${tool} with billing=${billing} agent=${agent}`).not.toContain(tool)
       expect(names).toContain('create_carousel')
       expect(createProps).not.toContain('styleId')
       expect(createProps).not.toContain('topic')
     }
 
-    testEnv.AI_WALLET_ENABLED = 'true'
+    testEnv.BILLING_ENABLED = 'false'
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     const enabled = await listNamesAndCreateProps()
     for (const tool of PURE_AI_TOOLS) expect(enabled.names).toContain(tool)
@@ -849,7 +842,6 @@ describe('Hosted AI MCP tool gating', () => {
   it('blocks all 6 hosted-AI MCP cases with hosted_ai_disabled and zero external agent call debit when disabled, while keeping blank create_carousel working', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'true'
-    testEnv.BYOM_ENABLED = 'false'
 
     const { actor } = await issueGrant('u1')
     const style = await createStyle(actor, { id: crypto.randomUUID(), brandId: 'b1', title: 'Warm Notes', instructions: 'Serif headings.' })
@@ -869,7 +861,6 @@ describe('Hosted AI MCP tool gating', () => {
       Number((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage`).get() as { n: number }).n)
 
     // Blank create_carousel works and consumes 1 free weekly call.
-    testEnv.AI_WALLET_ENABLED = 'false'
     testEnv.GLENDY_AGENT_ENABLED = 'false'
     const blank = await callRpc(1, 'create_carousel', { brandId: 'b1', title: 'External Agent Deck' })
     expect(blank.isError).toBe(false)
@@ -885,18 +876,18 @@ describe('Hosted AI MCP tool gating', () => {
       ['create_carousel', { brandId: 'b1', styleId: style.style.id, topic: '5 habits' }],
     ]
 
-    for (const [wallet, agent] of [
+    for (const [billing, agent] of [
       ['false', 'false'],
       ['true', 'false'],
-      ['false', 'true'],
+      ['true', 'true'],
     ] as const) {
-      testEnv.AI_WALLET_ENABLED = wallet
+      testEnv.BILLING_ENABLED = billing
       testEnv.GLENDY_AGENT_ENABLED = agent
       let id = 10
       for (const [toolName, args] of blockedCases) {
         const res = await callRpc(id++, toolName, args)
-        expect(res.isError, `${toolName} (${wallet}/${agent})`).toBe(true)
-        expect(res.structuredContent, `${toolName} (${wallet}/${agent})`).toMatchObject({
+        expect(res.isError, `${toolName} (${billing}/${agent})`).toBe(true)
+        expect(res.structuredContent, `${toolName} (${billing}/${agent})`).toMatchObject({
           ok: false,
           error: 'hosted_ai_disabled',
           tool: toolName,
@@ -910,8 +901,7 @@ describe('Hosted AI MCP tool gating', () => {
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel`).get() as { n: number }).n).toBe(1)
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel_ask`).get() as { n: number }).n).toBe(0)
 
-    // When both AI_WALLET_ENABLED and GLENDY_AGENT_ENABLED are true, styled create_carousel and pure-AI tools are no longer blocked by hosted_ai_disabled.
-    testEnv.AI_WALLET_ENABLED = 'true'
+    // With GLENDY_AGENT_ENABLED true and billing off, styled create_carousel and pure-AI tools are no longer blocked by hosted_ai_disabled.
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     testEnv.BILLING_ENABLED = 'false'
     const startedAsks: string[] = []
@@ -968,10 +958,9 @@ describe('brand kit and styled create_carousel tools', () => {
     expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ colors: ['#000000'] })
   })
 
-  it('create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free', async () => {
+  it('create_carousel with styleId starts a styled carousel and Glendy ask, at model cost; without, it is free', async () => {
     const started: string[] = []
     Object.assign(env, {
-      AI_WALLET_ENABLED: 'true',
       GLENDY_AGENT_ENABLED: 'true',
       CAROUSEL_ASK: { get: async () => ({ status: async () => ({ status: 'running' }) }), create: async ({ id }: { id: string }) => void started.push(id) },
     })

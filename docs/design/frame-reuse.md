@@ -360,7 +360,7 @@ Also check `styleSnapshot()` (`src/server/styles/styles.ts:420,428`) when adding
 ### Permissions, billing, and revision history
 
 - **Ownership:** Both source and destination ownership are verified against `brand.ownerUserId === actor.userId` (and `source.brandId === target.brandId`).
-- **MCP quota & billing:** `import_frames` has `cost: 'free'` (no server AI model call); MCP calls still flow through `executeMcpTool` and `consumeMcpCall`.
+- **MCP quota & billing:** `import_frames` has `cost: 'free'` (no server AI model call); MCP calls still flow through `executeMcpTool` and `admitAgentCall`.
 - **Revisions & live sync:** Lands as one atomic `carousel_revision` via `applyPlannedCarouselOps`, broadcasts `notifyCarousel` with `touchedFrameIds` and `liveActorOf(actor, via)` (showing the agent's live pointer on open browser tabs), appears in `list_carousel_revisions`, and undoes/redoes cleanly in one step.
 
 ---

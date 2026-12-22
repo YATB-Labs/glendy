@@ -7,7 +7,7 @@ import { listBrands } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallFreeWeeklyUsage } from '#/server/db/schema'
 import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert } from './call-plan'
-import { agentCallsEnabled } from './flags'
+import { billingEnabled } from './flags'
 import { recordAgentCall } from './weekly-usage'
 
 export type AgentCallsActor = { userId: string }
@@ -18,7 +18,7 @@ export async function admitFreeCall(
   userId: string,
   now = new Date(),
 ): Promise<{ ok: true; used: number } | ({ ok: false } & FreeWeeklyUsage)> {
-  if (!agentCallsEnabled()) return { ok: true, used: 0 }
+  if (!billingEnabled()) return { ok: true, used: 0 }
   const { startMs, resetsAt } = mcpWeekWindow(now)
   const [row] = await db
     .insert(agentCallFreeWeeklyUsage)
@@ -121,7 +121,7 @@ export async function getBrandCallsOverview(
   actor: AgentCallsActor,
   raw: z.input<typeof getBrandCallsOverviewInput> = {},
 ): Promise<BrandCallsOverview | { ok: false; error: 'billing_off' | 'not_found' }> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
+  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = getBrandCallsOverviewInput.parse(raw)
   const brands = (await listBrands(actor)).brands.map((b) => ({ brandId: b.id, brandName: b.name }))
   const selected = brandId ? brands.find((b) => b.brandId === brandId) : brands[0]

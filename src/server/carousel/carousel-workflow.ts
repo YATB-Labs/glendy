@@ -7,8 +7,6 @@ import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from '
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
-import { chargeAiCall } from '#/server/billing/ai-charges'
-import { hasWalletFunds } from '#/server/billing/wallet'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
 import { draftInput, getUploadAnswer, listUploadsAnswer, readImages, styleAnswer } from './analysis'
@@ -66,8 +64,6 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
   const shows = (what: string) => (error: unknown) => console.error(`Draft ${what} save failed`, { carouselId, error: String(error) })
   if (answer?.role === 'assistant') history = history.slice(0, -1)
   else {
-    // Allow turn 1 (pre-flight gated at start) to finish even if it dips below $0; stop cleanly between turns once depleted.
-    if (turn > 1 && !(await hasWalletFunds({ userId: run.userId }))) return { done: true }
     const seq = history.length
     const [, shown, input] = await Promise.all([
       setLiveReply(carouselId, attempt, { seq, thinking: true, parts: [], status: {} }).catch(shows('live reply')),
@@ -82,16 +78,6 @@ async function takeTurn({ run, carouselId, attempt, aspect }: Turn, turn: number
     const reply = await askDraftModel(draftRequest(draftConversationId(carouselId), context, history, (key) => shown.get(key)), watch.onChunk).finally(watch.done)
     building = watch.building
     console.log('Carousel draft turn', { carouselId, attempt, turn, finish: reply.finishReason, usage: reply.usage })
-    await chargeAiCall({
-      userId: run.userId,
-      carouselId,
-      idempotencyKey: `ai:draft:${carouselId}:${attempt}:${seq}`,
-      referenceId: `${carouselId}:attempt-${attempt}`,
-      operation: 'draft_turn',
-      model: DRAFT_MODEL,
-      usage: reply.aiUsage,
-      gatewayLogId: reply.gatewayLogId,
-    })
     if (reply.finishReason === 'content_filter') throw new AiFailure('script_failed', 'the model declined to write the draft')
     // A cut-off answer may hold a tool call with half its input, so none of it is kept or run.
     if (reply.finishReason === 'length') {
