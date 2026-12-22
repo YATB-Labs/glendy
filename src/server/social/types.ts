@@ -27,8 +27,22 @@ export class PlatformError extends Error {
       | 'no_pages'
       | 'transient'
       | 'bad_response',
-    // `message`: the platform's own words, for telling refusals apart. Never logged or shown.
-    readonly detail: { retryAt?: Date; logId?: string; code?: string | number; subcode?: number; message?: string } = {},
+    // `message`: the platform's own words, for telling refusals apart. Never shown, and logged only through
+    // platformError() in src/server/log.ts, which redacts it.
+    readonly detail: {
+      retryAt?: Date
+      logId?: string
+      code?: string | number
+      subcode?: number
+      message?: string
+      /** Meta's error type, such as OAuthException. */
+      type?: string
+      httpStatus?: number
+      /** Meta's own is_transient. It doesn't say whether the call took effect. */
+      isTransient?: boolean
+      /** No answer came: what fetch failed with, such as TimeoutError. */
+      network?: string
+    } = {},
   ) {
     super(kind)
   }

@@ -55,6 +55,7 @@ const graphError = z.object({
     error_subcode: z.number().optional(),
     fbtrace_id: z.string().optional(),
     message: z.string().optional(),
+    type: z.string().optional(),
     /** Meta's word that the same call may pass if made again, such as a timeout fetching the media (-2, 2207003). */
     is_transient: z.boolean().optional(),
   }),
@@ -106,19 +107,20 @@ async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeou
   let response: Response
   try {
     response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
-  } catch {
-    throw new PlatformError('transient')
+  } catch (error) {
+    throw new PlatformError('transient', { network: error instanceof Error ? error.name : undefined })
   }
-  if (response.status >= 500) throw new PlatformError('transient')
-  const json = parseJson(await response.text())
-  const ok = schema.safeParse(json)
-  if (ok.success) return ok.data
+  const down = response.status >= 500
+  // A 5xx is `transient` whatever it says: its body only adds detail, so one that can't be read changes nothing.
+  const json = parseJson(await (down ? response.text().catch(() => '') : response.text()))
+  if (!down) {
+    const ok = schema.safeParse(json)
+    if (ok.success) return ok.data
+  }
   const error = graphError.safeParse(json)
-  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || (response.status === 429 ? 'rate_limited' : 'bad_response')
-  const detail = error.success
-    ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
-    : {}
-  throw new PlatformError(kind, detail)
+  const kind = (down && 'transient') || (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || (response.status === 429 ? 'rate_limited' : 'bad_response')
+  const { code, error_subcode: subcode, fbtrace_id: logId, message, type, is_transient: isTransient } = error.data?.error ?? {}
+  throw new PlatformError(kind, { httpStatus: response.status, code, subcode, logId, message, type, isTransient })
 }
 
 /** Code → system user access token, and the scopes it carries within `requested`. The token doesn't expire and has

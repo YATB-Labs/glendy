@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { matchRule, platformId, POSTBACK_REPLY_WINDOW_MS, REPLY_RETENTION_MS, selectReplyRule, type ReplyTrigger } from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
+import { errorCode, log } from '#/server/log'
 import { repliesGranted } from './eligible'
 import { resolveNextPosts } from './next-post'
 import { verifyReplyPostback } from './postback'
@@ -187,8 +188,10 @@ export async function queueComments(comments: InstagramComment[], now = new Date
     ])
     if (!inserted || undone) continue
     queued++
-    // Never the error: it can carry the instance id. The sweep starts it again.
-    await startReplyJob(id).catch(() => console.error('Could not start a reply'))
+    // The sweep starts it again.
+    await startReplyJob(id).catch((error: unknown) =>
+      log('error', 'Auto-reply could not start', { reply_event_id: id, rule_id: rule.id, connection_id: rule.connectionId, ...errorCode(error) }),
+    )
   }
   if (unresolved) throw unresolved
   return queued
@@ -280,7 +283,9 @@ export async function queueTaps(taps: InstagramTap[], now = Date.now()) {
       continue
     }
     queued++
-    await startLinkJob(eventId).catch(() => console.error('Could not start a link'))
+    await startLinkJob(eventId).catch((error: unknown) =>
+      log('error', 'Auto-reply could not start', { reply_event_id: eventId, channel: 'link_message', ...errorCode(error) }),
+    )
   }
   return queued
 }

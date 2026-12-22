@@ -19,6 +19,7 @@ import {
   metaPageVideoThumbnail,
   type ReelOptions,
 } from '#/server/social/meta'
+import { platformError } from '#/server/log'
 import { PlatformError } from '#/server/social/types'
 import { readMedia, signedMediaUrl } from './media'
 import { errorFor, PublishFailure, type PublishContext, type Publisher } from './platforms'
@@ -167,7 +168,7 @@ export const facebookPublisher: Publisher = {
             await metaPageVideoThumbnail(await metaPageToken(token, pageId), reel.videoId, await readMedia(job.brandId, cover.mediaId))
             return true
           } catch (error) {
-            console.warn('facebook reel thumbnail refused', error instanceof PlatformError ? JSON.stringify(error.detail) : String(error))
+            console.warn('facebook reel thumbnail refused', platformError(error))
             return false
           }
         })

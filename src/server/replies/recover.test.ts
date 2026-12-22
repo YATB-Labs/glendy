@@ -71,7 +71,10 @@ describe('recoverReplies', () => {
 
   it('settles a send stuck mid-call as uncertain, and leaves a fresh one alone', async () => {
     insert(event('stuck', 'calling', 'calling', { idle: 6 * MIN }), event('busy', 'calling', null, { idle: MIN }))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await recoverReplies(NOW)
+    expect(logged.mock.calls).toMatchObject([[{ reply_event_id: 'stuck', public_reply_state: 'uncertain', private_message_state: 'uncertain' }]])
+    logged.mockRestore()
     expect(rows(`SELECT id, reply_state AS reply, failure_code AS code, dm_state AS dm, dm_failure_code AS dmCode FROM reply_event ORDER BY id`)).toEqual([
       { id: 'busy', reply: 'calling', code: null, dm: null, dmCode: null },
       { id: 'stuck', reply: 'uncertain', code: 'uncertain', dm: 'uncertain', dmCode: 'uncertain' },

@@ -142,6 +142,10 @@ type Failure =
   | 'auth'
   | 'permission'
   | 'rate'
+  | 'rate_transient'
+  | 'temporary'
+  | 'gone'
+  | 'no_user'
   | 'failed'
   | 'lost'
   | 'window'
@@ -150,10 +154,17 @@ type Failure =
   | 'already_replied_messenger'
   | 'messages_closed'
   | 'template'
-const GRAPH_FAILURES: Record<Exclude<Failure, 'lost'>, { code: number; message: string; error_subcode?: number }> = {
+const GRAPH_FAILURES: Record<Exclude<Failure, 'lost'>, { code: number; message: string; error_subcode?: number; is_transient?: boolean }> = {
   auth: { code: 190, message: 'Error validating access token: Session has expired' },
   permission: { code: 10, message: 'Application does not have permission for this action' },
   rate: { code: 613, message: 'Calls to this API have exceeded the rate limit.' },
+  // A rate limit Meta also marks is_transient.
+  rate_transient: { code: 4, message: '(#4) Application request limit reached', is_transient: true },
+  // Meta's "try again later", which doesn't say whether the message went out.
+  temporary: { code: 2, message: 'An unexpected error has occurred. Please retry your request later.', is_transient: true },
+  // What Meta answered on 2026-12-22 for a comment and a commenter it could no longer find.
+  gone: { code: 100, error_subcode: 33, message: 'Unsupported post request. Object does not exist, cannot be loaded due to missing permissions, or does not support this operation' },
+  no_user: { code: 100, error_subcode: 2534014, message: 'The requested user cannot be found.' },
   failed: { code: 100, message: 'This request was refused' },
   window: { code: 100, error_subcode: 2534022, message: 'This message is sent outside of allowed window.' },
   // The Messenger Platform's answers, which graph.facebook.com may give instead.

@@ -27,6 +27,9 @@ export async function takeReplySlot(kind: keyof typeof REPLY_HOURLY_LIMITS, igId
   return taken ? ({ ok: true } as const) : ({ ok: false, retryAt: windowStart + HOUR } as const)
 }
 
+/** How many times a send waits out Instagram's rate limit: about a day, past Meta's rolling 24-hour limits. */
+export const MAX_PROVIDER_RETRIES = 100
+
 /** When to try again after Instagram's own rate limit (4, 17, 32, 613): 2, 4, 8, then 15 minutes at most. Only those
  *  answers back off; they are refusals, so nothing was sent and trying again can't send twice. */
 export const providerRetryAt = (now: number, attempt: number) => now + MINUTE * Math.min(15, 2 ** Math.min(attempt + 1, 4))

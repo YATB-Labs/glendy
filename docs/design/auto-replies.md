@@ -261,9 +261,40 @@ rule (`reply_rule.watermark`, on by default).
 - Over the cap, the send stays `none` with `failure_code` `waiting_limit` and `wait_until` at the next hour. The
   Workflow sleeps until then (`step.sleepUntil`) and tries again.
 - Instagram's own rate limit (4, 17, 32, 613) is a refusal, so nothing went out: the send waits 2, 4, 8, then at most
-  15 minutes (`waiting_provider_limit`) and tries again.
+  15 minutes (`waiting_provider_limit`) and tries again, 100 times at most (`MAX_PROVIDER_RETRIES`, about a day). Then
+  it ends `failed` with `rate_limited`.
 - A wait that would end past the send's window fails it instead: 30 days for a public reply (`rate_limited`), 7 days
   for a private message (`window_closed`).
+
+## Failures and logs
+
+`sendFailure` and `messageFailure` in `src/server/replies/send.ts` give every failure a class. Only `transient` is
+retried, because only there does Meta's answer show that nothing was posted.
+
+| Class | Meta's answer | Then |
+| --- | --- | --- |
+| `transient` | A rate limit: 4, 17, 32, 613, the other limits in `ERROR_KINDS` (`meta.ts`), or a bare HTTP 429 | Waits and tries again (Limits) |
+| `permission` | 190, 10, 200, the account not allowing access to messages, or `access_ended` (the rule or the connection stopped first) | `failed`; 190 and a plain 10 also mark the connection for reconnecting |
+| `permanent` | 100 (except 100/33), the messaging window, already replied | `failed` |
+| `unknown` | 100/33 (missing, not permitted and not supported look the same), and any code not listed here | `failed` |
+| `unknown` | A timeout, a 5xx, `is_transient` without a rate limit code, or an answer glendy can't read | `uncertain`: it may have posted |
+
+Each failed, uncertain, waiting or retried send writes one entry through `log` in `src/server/log.ts`. So do a refused
+button, a send that worked on a retry, a step that broke, and what the recovery sweep settles, restarts or gives up on.
+The entry goes to Cloudflare Workers Logs and, when PostHog is configured, to PostHog Logs. To follow one comment, take
+its event id from the activity list and filter on `reply_event_id`:
+
+- Cloudflare: Workers & Pages, `glendy`, Observability, filter `reply_event_id` equals the id.
+- PostHog: Logs, filter the attribute `reply_event_id` equals the id.
+
+The fields of a send are `rule_id`, `connection_id`, `channel` (`public_reply`, `private_message`, `link_message`),
+`attempt` (calls to Instagram, from 1; a restarted Workflow counts from 1 again), `outcome`, `failure_code`,
+`failure_class` and `retry_at`. Meta's answer is in `platform_http_status`, `platform_error_code`,
+`platform_error_subcode`, `platform_error_type`, `platform_error_message`, `platform_trace_id` and
+`platform_is_transient`. Without an answer, `platform_network_error` says why.
+
+Entries hold ids, codes and states. `platformError` takes tokens and links out of Meta's message, and withholds the whole
+message when it repeats the comment, the username or one of the rule's texts. Logging never throws and never holds up a send: PostHog gets one try of two seconds in `waitUntil`.
 
 ## Recovery
 

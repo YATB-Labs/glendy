@@ -158,7 +158,7 @@ For a video at a public URL, give `request_media_upload` its `videoUrls` (up to 
 
 Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the public SDK values for your PostHog project. Set the same names in **Workers Builds** for production. Vite reads them at build time. The SDKs stay idle when either value is empty.
 
-The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret.
+The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
 The browser captures pageviews, waitlist form success, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions thrown by server functions and request handlers. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
 

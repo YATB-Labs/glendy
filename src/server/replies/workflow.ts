@@ -1,6 +1,7 @@
 // ReplyWorkflow: what one matched comment gets (src/server/replies/send.ts). Its instance id is the reply_event id, so a
 // second start of the same event is a no-op. Ask first's link runs as its own instance, `{event}-link`, started by the tap.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+import { errorCode, log } from '#/server/log'
 import { RETRY, startOnce } from '#/server/workflows'
 import {
   recordLinkMessage,
@@ -22,11 +23,11 @@ export class ReplyWorkflow extends WorkflowEntrypoint<Env, ReplyParams> {
   async run(event: WorkflowEvent<ReplyParams>, step: WorkflowStep) {
     const { eventId, action } = event.payload
     if (action === 'link') {
-      await sendUntilDone(step, 'link-message', (attempt) => sendLinkMessage(eventId, attempt), (o) => recordLinkMessage(eventId, o))
+      await sendUntilDone(step, eventId, 'link-message', (attempt) => sendLinkMessage(eventId, attempt), (o) => recordLinkMessage(eventId, o))
       return
     }
-    await sendUntilDone(step, 'public-reply', (attempt) => sendPublicReply(eventId, attempt), (o) => recordPublicReply(eventId, o))
-    await sendUntilDone(step, 'private-reply', (attempt) => sendPrivateReply(eventId, attempt), (o) => recordPrivateReply(eventId, o))
+    await sendUntilDone(step, eventId, 'public-reply', (attempt) => sendPublicReply(eventId, attempt), (o) => recordPublicReply(eventId, o))
+    await sendUntilDone(step, eventId, 'private-reply', (attempt) => sendPrivateReply(eventId, attempt), (o) => recordPrivateReply(eventId, o))
   }
 }
 
@@ -37,24 +38,30 @@ export class ReplyWorkflow extends WorkflowEntrypoint<Env, ReplyParams> {
  */
 async function sendUntilDone(
   step: WorkflowStep,
+  eventId: string,
   name: string,
   sendOnce: (attempt: number) => Promise<SendOutcome | Waiting>,
   recordOnce: (outcome: SendOutcome | Waiting) => Promise<void>,
 ) {
-  for (let attempt = 0; ; attempt++) {
-    const label = attempt === 0 ? name : `${name}-${attempt}`
-    const outcome = await step.do(label, ONCE, () => quiet(() => sendOnce(attempt)))
-    await step.do(`record-${label}`, RETRY, () => quiet(() => recordOnce(outcome)))
+  // `attempt` counts Instagram's rate limits alone, for the backoff and its cap; glendy's own hourly cap also loops.
+  for (let run = 0, attempt = 0; ; run++) {
+    const label = run === 0 ? name : `${name}-${run}`
+    const outcome = await step.do(label, ONCE, () => quiet(eventId, label, () => sendOnce(attempt)))
+    await step.do(`record-${label}`, RETRY, () => quiet(eventId, `record-${label}`, () => recordOnce(outcome)))
     if (outcome.state !== 'waiting') return
+    if (outcome.claimed) attempt++
     await step.sleepUntil(`${label}-wait`, new Date(outcome.until))
   }
 }
 
-/** Runs a step's work; a D1 error can carry its query's parameters (comment text), so it is replaced before it's recorded. */
-async function quiet<T>(work: () => Promise<T>) {
+/** Runs a step's work; a D1 error can carry its query's parameters (comment text), so it is replaced before it's recorded,
+ *  and logged by its codes alone. */
+async function quiet<T>(eventId: string, step: string, work: () => Promise<T>) {
   try {
     return await work()
-  } catch {
+  } catch (error) {
+    log('error', 'Auto-reply step failed', { reply_event_id: eventId, step, ...errorCode(error) })
+    // eslint-disable-next-line preserve-caught-error -- as its cause, the Workflow would record the comment text
     throw new Error('Reply could not be recorded.')
   }
 }

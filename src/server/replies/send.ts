@@ -14,12 +14,13 @@ import {
 } from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
+import { log, platformError, type LogFields, type LogLevel } from '#/server/log'
 import { metaLinkMessage, metaPrivateButtonReply, metaPrivateReply, metaReplyToComment } from '#/server/social/meta'
 import { connectionGrant, markTokenDead } from '#/server/social/tokens'
 import { PlatformError, type ConnectionId } from '#/server/social/types'
 import { commentAutoReplyEnabled } from './flag'
 import { repliesGranted } from './eligible'
-import { providerRetryAt, takeReplySlot } from './limits'
+import { MAX_PROVIDER_RETRIES, providerRetryAt, takeReplySlot } from './limits'
 import { signReplyPostback } from './postback'
 import { canRemoveReplyWatermark } from './watermark'
 
@@ -36,24 +37,43 @@ export type SendOutcome =
   | { state: 'failed' | 'uncertain'; code: ReplyFailure; deadToken?: { connectionId: string; issuedAt: number } }
   | { state: 'skipped' }
 
+/** What kind of failure, for the logs. Only `transient` is retried: Meta refused for now, so nothing was posted.
+ *  `permission` needs the creator, `permanent` can't pass, and `unknown` is a refusal Meta doesn't explain, or no clear
+ *  answer at all. */
+type FailureClass = 'transient' | 'permission' | 'permanent' | 'unknown'
+type Failure = { state: 'failed' | 'uncertain'; code: ReplyFailure; failureClass: FailureClass }
+
+/** No clear answer: it may have posted. */
+const UNCERTAIN: Failure = { state: 'uncertain', code: 'uncertain', failureClass: 'unknown' }
+
+/** Too many calls for now, by the app, the user or the account. */
+const RATE_LIMITS: readonly unknown[] = [4, 9, 17, 32, 613, 80001, 80002]
+
 /** How a send failed: `failed` when the platform answered, `uncertain` when it may have posted. */
-function sendFailure(error: unknown): { state: 'failed' | 'uncertain'; code: ReplyFailure } {
-  if (!(error instanceof PlatformError)) return { state: 'uncertain', code: 'uncertain' }
+function sendFailure(error: unknown): Failure {
+  if (!(error instanceof PlatformError)) return UNCERTAIN
+  const { code, subcode, httpStatus } = error.detail
   switch (error.kind) {
     case 'auth_invalid':
-      return { state: 'failed', code: 'reconnect' }
+      return { state: 'failed', code: 'reconnect', failureClass: 'permission' }
     case 'scope_missing':
       // 10 is the grant missing a permission. 200 can be a restriction on one comment or post with a working grant.
-      return error.detail.code === 10 ? { state: 'failed', code: 'reconnect' } : { state: 'failed', code: 'failed' }
+      return { state: 'failed', code: code === 10 ? 'reconnect' : 'failed', failureClass: 'permission' }
     case 'rate_limited':
-      return { state: 'failed', code: 'rate_limited' }
+      return { state: 'failed', code: 'rate_limited', failureClass: 'transient' }
     case 'transient':
-      return { state: 'uncertain', code: 'uncertain' }
+      // A timeout, a 5xx or Meta's is_transient, none of which says whether it posted. Meta can also mark a rate limit
+      // is_transient, and that one is a refusal.
+      return httpStatus !== undefined && httpStatus < 500 && RATE_LIMITS.includes(code)
+        ? { state: 'failed', code: 'rate_limited', failureClass: 'transient' }
+        : UNCERTAIN
     case 'bad_response':
     case 'not_professional':
     case 'no_pages':
       // An answer with a Graph error code is a refusal; a reply we couldn't read may have posted.
-      return error.detail.code === undefined ? { state: 'uncertain', code: 'uncertain' } : { state: 'failed', code: 'failed' }
+      if (code === undefined) return UNCERTAIN
+      // 100 is a call Meta can't accept as sent, except 100/33: missing, not permitted and not supported all look the same.
+      return { state: 'failed', code: 'failed', failureClass: code === 100 && subcode !== 33 ? 'permanent' : 'unknown' }
     default: {
       const unknown: never = error.kind
       return unknown
@@ -63,8 +83,9 @@ function sendFailure(error: unknown): { state: 'failed' | 'uncertain'; code: Rep
 
 /** A private reply's refusals that aren't about the grant: told apart by Instagram's code and words. 10 with
  *  "allow access to messages" is the account's setting, not a lost permission, so it never marks the token dead. */
-function messageFailure(error: unknown): { state: 'failed' | 'uncertain'; code: ReplyFailure } {
-  if (error instanceof PlatformError) {
+function messageFailure(error: unknown): Failure {
+  // A `transient` answer can carry a code too, and still doesn't say whether it sent.
+  if (error instanceof PlatformError && error.kind !== 'transient') {
     const { code, subcode, message = '' } = error.detail
     const words = message.toLowerCase()
     // Instagram Login answers 100/2534022; the Messenger Platform behind graph.facebook.com answers 10/2018278.
@@ -72,20 +93,22 @@ function messageFailure(error: unknown): { state: 'failed' | 'uncertain'; code: 
       (code === 100 || code === 10) &&
       (subcode === 2534022 || subcode === 2018278 || words.includes('messaging window') || words.includes('outside of allowed window'))
     ) {
-      return { state: 'failed', code: 'window_closed' }
+      return { state: 'failed', code: 'window_closed', failureClass: 'permanent' }
     }
     if (code === 10900 || (code === 100 && words.includes('private repl') && words.includes('already'))) {
-      return { state: 'failed', code: 'already_replied' }
+      return { state: 'failed', code: 'already_replied', failureClass: 'permanent' }
     }
-    if (code === 10 && words.includes('allow access to messages')) return { state: 'failed', code: 'messages_closed' }
+    if (code === 10 && words.includes('allow access to messages')) return { state: 'failed', code: 'messages_closed', failureClass: 'permission' }
   }
   return sendFailure(error)
 }
 
 /** Instagram refusing the button for a private reply, which leaves the comment's one private reply unused. Not proven
- *  live: the words are socialqueue's fake's, after Meta's documentation of text-only private replies. */
+ *  live: the words are socialqueue's fake's, after Meta's documentation of text-only private replies. Never a
+ *  `transient` answer: the message may have gone out, and the text would be a second one. */
 const buttonRefused = (error: unknown) =>
   error instanceof PlatformError &&
+  error.kind !== 'transient' &&
   error.detail.code === 100 &&
   /template|only support text/i.test(error.detail.message ?? '')
 
@@ -133,6 +156,7 @@ const waitColumn = (v: Write) => (v.waitUntil !== undefined ? { waitUntil: v.wai
  *  builds its text from the rule now, with the sign-off when `watermark`, so a message carries it once. */
 const CHANNELS = {
   reply: {
+    name: 'public_reply',
     kind: 'public',
     state: replyEvent.replyState,
     current: (e: Row['event']) => ({ state: e.replyState, code: e.failureCode }),
@@ -152,6 +176,7 @@ const CHANNELS = {
     }),
   },
   dm: {
+    name: 'private_message',
     kind: 'private',
     state: replyEvent.dmState,
     current: (e: Row['event']) => ({ state: e.dmState, code: e.dmFailureCode }),
@@ -170,7 +195,7 @@ const CHANNELS = {
       ...(o.askFirst === 'button' ? { linkState: 'none' as const } : {}),
       ...(o.askFirst === 'sent_as_text' ? { linkState: 'skipped' as const, linkFailureCode: 'sent_as_text' as const } : {}),
     }),
-    call: async (row: Row, token: string, watermark: boolean): Promise<Sent> => {
+    call: async (row: Row, token: string, watermark: boolean, refused: (error: unknown) => void): Promise<Sent> => {
       const { igId, event } = row
       if (row.dmMode !== 'button') {
         return { state: 'sent', ...(await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.dmText!, row.linkUrl, watermark))) }
@@ -182,6 +207,7 @@ const CHANNELS = {
         return { state: 'sent', ...sent, askFirst: 'button' }
       } catch (error) {
         if (!buttonRefused(error)) throw error
+        refused(error)
         // A refusal left the one private reply unused: the link goes out in it, as text.
         const sent = await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.linkDmText!, row.linkUrl, watermark))
         return { state: 'sent', ...sent, askFirst: 'sent_as_text' }
@@ -189,6 +215,7 @@ const CHANNELS = {
     },
   },
   link: {
+    name: 'link_message',
     // Counted with the private messages: it is one.
     kind: 'private',
     state: replyEvent.linkState,
@@ -225,8 +252,25 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
   const c = CHANNELS[channel]
   // A link is only ever claimed or failed once tapped: before that it is waiting for the person, not for us.
   const pending = and(eq(replyEvent.id, eventId), eq(c.state, 'none'), channel === 'link' ? isNotNull(replyEvent.tappedAt) : undefined)
+  type Ids = { ruleId: string; connectionId: string }
+  const trace = (level: LogLevel, outcome: string, { ruleId, connectionId }: Ids, extra: LogFields) =>
+    log(level, `Auto-reply ${outcome}`, {
+      reply_event_id: eventId,
+      rule_id: ruleId,
+      connection_id: connectionId,
+      channel: c.name,
+      attempt: attempt + 1,
+      outcome,
+      ...extra,
+    })
   const fail = async (code: ReplyFailure) => {
-    await db.update(replyEvent).set(c.write({ state: 'failed', code, waitUntil: null })).where(pending)
+    const [ended] = await db
+      .update(replyEvent)
+      .set(c.write({ state: 'failed', code, waitUntil: null }))
+      .where(pending)
+      .returning({ ruleId: replyEvent.ruleId, connectionId: replyEvent.connectionId })
+    // Instagram was never asked, so there is no answer of its to log.
+    if (ended) trace('warn', 'failed', ended, { failure_code: code, failure_class: code === 'access_ended' ? 'permission' : 'permanent' })
     return { state: 'skipped' } as const
   }
   const row = await runnable(eventId, new Date(now))
@@ -235,11 +279,13 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
   if (!row || !c.ready(row)) return fail('access_ended')
   const current = c.current(row.event)
   if (current.state !== 'none') return { state: 'skipped' }
+  const { event } = row
   const deadline = c.deadline(row)
   // A wait that would end past the window fails now: the send could never go out.
   const waitFor = async (until: number, code: Waiting['code']): Promise<SendOutcome | Waiting> => {
     if (until >= deadline) return fail(c.lateCode)
     await db.update(replyEvent).set(c.write({ state: 'none', code, waitUntil: new Date(until) })).where(pending)
+    trace('info', 'waiting', event, { failure_code: code, retry_at: new Date(until).toISOString() })
     return { state: 'waiting', until, code }
   }
   if (now >= deadline) return fail(c.lateCode)
@@ -259,21 +305,36 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
     .returning({ id: replyEvent.id })
   if (!claimed.length) return { state: 'skipped' }
   const grant = await connectionGrant(row.event.connectionId as ConnectionId)
-  if (!grant) return { state: 'failed', code: 'access_ended' }
+  if (!grant) {
+    trace('error', 'failed', event, { failure_code: 'access_ended', failure_class: 'permission' })
+    return { state: 'failed', code: 'access_ended' }
+  }
+  // What this call sent, or what a person wrote: never in a log, even when Instagram quotes it back.
+  const sent = {
+    token: grant.accessToken,
+    texts: [event.commentText, event.commenterUsername, row.dmText, row.dmButtonLabel, row.linkDmText, row.linkButtonLabel, ...row.publicReplies],
+  }
   try {
-    return await c.call(row, grant.accessToken, watermark)
+    const done = await c.call(row, grant.accessToken, watermark, (error) => trace('warn', 'button refused', event, platformError(error, sent)))
+    if (attempt > 0) trace('info', 'sent', event, {})
+    return done
   } catch (error) {
-    console.error(
-      `Instagram ${c.kind} reply failed`,
-      error instanceof PlatformError ? { kind: error.kind, code: error.detail.code, subcode: error.detail.subcode } : 'unknown',
-    )
-    const failure = channel === 'reply' ? sendFailure(error) : messageFailure(error)
+    const { failureClass, ...failure } = channel === 'reply' ? sendFailure(error) : messageFailure(error)
+    const why = { failure_class: failureClass, ...platformError(error, sent) }
     if (failure.code === 'rate_limited') {
-      // Instagram refused for now, so nothing went out: back off and try again, within the window.
+      // Instagram refused for now, so nothing went out: back off and try again, within the window and the cap.
       const until = providerRetryAt(now, attempt)
-      return until >= deadline ? { state: 'failed', code: c.lateCode } : { state: 'waiting', until, code: 'waiting_provider_limit', claimed: true }
+      const late = until >= deadline
+      if (!late && attempt < MAX_PROVIDER_RETRIES) {
+        trace('warn', 'retrying', event, { failure_code: 'waiting_provider_limit', retry_at: new Date(until).toISOString(), ...why })
+        return { state: 'waiting', until, code: 'waiting_provider_limit', claimed: true }
+      }
+      const code = late ? c.lateCode : 'rate_limited'
+      trace('error', 'failed', event, { failure_code: code, ...why })
+      return { state: 'failed', code }
     }
-    return failure.code === 'reconnect' ? { ...failure, deadToken: { connectionId: row.event.connectionId, issuedAt: grant.issuedAt } } : failure
+    trace('error', failure.state, event, { failure_code: failure.code, ...why })
+    return failure.code === 'reconnect' ? { ...failure, deadToken: { connectionId: event.connectionId, issuedAt: grant.issuedAt } } : failure
   }
 }
 
