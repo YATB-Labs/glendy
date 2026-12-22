@@ -1,0 +1,4 @@
+✓ sign-up through onboarding, a reload included, is one $identify
+✓ logging back in is one more $identify, and the app, a reload and a public page add none
+✓ the browser is a stranger to PostHog again
+Error: timed out waiting for the $identify on the landing page

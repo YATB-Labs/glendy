@@ -1,0 +1,215 @@
+{
+  "browser": [
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-ebca-7b65-8dfc-24bc41ce6c40",
+      "url": "http://localhost:3154/signup"
+    },
+    {
+      "event": "$identify",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/onboarding/welcome"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-ebca-7b65-8dfc-24bc41ce6c40",
+      "url": "http://localhost:3154/posts"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-ebca-7b65-8dfc-24bc41ce6c40",
+      "url": "http://localhost:3154/onboarding"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-ebca-7b65-8dfc-24bc41ce6c40",
+      "url": "http://localhost:3154/onboarding/welcome"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/onboarding/you"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/onboarding/brand"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/onboarding/connect"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/onboarding/brand"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-f89b-7f5b-b8af-cf89e51f7b34",
+      "url": "http://localhost:3154/"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-f89b-7f5b-b8af-cf89e51f7b34",
+      "url": "http://localhost:3154/login"
+    },
+    {
+      "event": "$identify",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/onboarding/connect"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-f89b-7f5b-b8af-cf89e51f7b34",
+      "url": "http://localhost:3154/posts"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-f89b-7f5b-b8af-cf89e51f7b34",
+      "url": "http://localhost:3154/onboarding"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5c-f89b-7f5b-b8af-cf89e51f7b34",
+      "url": "http://localhost:3154/onboarding/connect"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/mcp"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/posts"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/calendar"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/carousels"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/posts"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/privacy"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5d-0432-79d5-99d0-e090e6a370ba",
+      "url": "http://localhost:3154/"
+    },
+    {
+      "event": "$identify",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/terms"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/oauth/authorize"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/posts"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/posts"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "url": "http://localhost:3154/posts"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5d-26f7-7056-ad4e-5b4ddf689046",
+      "url": "http://localhost:3154/"
+    },
+    {
+      "event": "$pageview",
+      "distinct_id": "01a29f5d-26f7-7056-ad4e-5b4ddf689046",
+      "url": "http://localhost:3154/privacy"
+    }
+  ],
+  "worker": [
+    {
+      "event": "mcp_client_authorized",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "properties": {
+        "client_name": "claude"
+      }
+    },
+    {
+      "event": "post_publish_finished",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "properties": {
+        "platform": "instagram",
+        "status": "published",
+        "scheduled": false,
+        "source": "mcp"
+      }
+    },
+    {
+      "event": "auto_reply_sent",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "properties": {
+        "platform": "instagram",
+        "status": "sent"
+      }
+    },
+    {
+      "event": "auto_reply_sent",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "properties": {
+        "platform": "instagram",
+        "status": "failed"
+      }
+    },
+    {
+      "event": "social_account_disconnected",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "properties": {
+        "platform": "instagram",
+        "reason": "token_revoked"
+      }
+    },
+    {
+      "event": "post_publish_finished",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "properties": {
+        "platform": "instagram",
+        "status": "failed",
+        "scheduled": true,
+        "source": "web"
+      }
+    },
+    {
+      "event": "social_account_disconnected",
+      "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+      "properties": {
+        "platform": "instagram",
+        "reason": "user_requested"
+      }
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+✓ sign-up through onboarding, a reload included, is one $identify
+✓ logging back in is one more $identify, and the app, a reload and a public page add none
+✓ the browser is a stranger to PostHog again
+✓ a signed-in user on a public page, still anonymous to PostHog, is identified there, with that anonymous id
+✓ the public pages after it carry the user's id, without another $identify
+✓ mcp_client_authorized {"client_name":"claude"}, once, on the user's id
+✓ post_publish_finished {"platform":"instagram","status":"published","scheduled":false,"source":"mcp"}, once, on the user's id
+✓ auto_reply_sent {"platform":"instagram","status":"sent"}, once, on the user's id
+✓ the web app schedules a post
+✓ auto_reply_sent {"platform":"instagram","status":"failed"}, once, on the user's id
+✓ social_account_disconnected {"platform":"instagram","reason":"token_revoked"}, once, on the user's id
+✓ post_publish_finished {"platform":"instagram","status":"failed","scheduled":true,"source":"web"}, once, on the user's id
+✓ social_account_disconnected {"platform":"instagram","reason":"user_requested"}, once, on the user's id
+✓ after another cron sweep there are still seven outcome events
+✓ no caption, comment, reply, username, email or token in them
+[
+  {
+    "event": "mcp_client_authorized",
+    "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+    "properties": {
+      "client_name": "claude"
+    }
+  },
+  {
+    "event": "post_publish_finished",
+    "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+    "properties": {
+      "platform": "instagram",
+      "status": "published",
+      "scheduled": false,
+      "source": "mcp"
+    }
+  },
+  {
+    "event": "auto_reply_sent",
+    "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+    "properties": {
+      "platform": "instagram",
+      "status": "sent"
+    }
+  },
+  {
+    "event": "auto_reply_sent",
+    "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+    "properties": {
+      "platform": "instagram",
+      "status": "failed"
+    }
+  },
+  {
+    "event": "social_account_disconnected",
+    "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+    "properties": {
+      "platform": "instagram",
+      "reason": "token_revoked"
+    }
+  },
+  {
+    "event": "post_publish_finished",
+    "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+    "properties": {
+      "platform": "instagram",
+      "status": "failed",
+      "scheduled": true,
+      "source": "web"
+    }
+  },
+  {
+    "event": "social_account_disconnected",
+    "distinct_id": "ZzZl6cd4yb2x1Wc1g3QFa1KCx9fIzHuH",
+    "properties": {
+      "platform": "instagram",
+      "reason": "user_requested"
+    }
+  }
+]
+✓ Log out in the app resets the browser, and nothing identifies the user again
+PASS: 16 checks
