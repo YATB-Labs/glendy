@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from '../scripts/verify-fake-dev-vars.ts'
@@ -7,6 +7,8 @@ import { freshState } from '../scripts/verify-state.ts'
 const BASE = 'http://localhost:3163'
 const OUT = '.pr-artifacts/proof'
 mkdirSync(OUT, { recursive: true })
+const STATE = freshState(Date.now())
+const ENTRY = process.argv[2] ?? 'content/changelog/2026-12-22-glendy-is-here.md'
 let failed = 0
 const check = (ok: boolean, msg: string) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); failed += +!ok }
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -20,14 +22,10 @@ const before = (async () => {
 })().catch((e) => console.log('before shot failed', String(e)))
 try {
   installFakeDevVarsForVerify(BASE)
-  server = spawn('npx', ['vite', 'dev', '--port', '3163', '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: freshState(Date.now()) } })
+  server = spawn('npx', ['vite', 'dev', '--port', '3163', '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: STATE } })
   server.stdout!.on('data', (d: Buffer) => (log += d))
   server.stderr!.on('data', (d: Buffer) => (log += d))
   await until('the local Worker', () => fetch(`${BASE}/changelog`).then((r) => (r.ok ? true : null), () => null), 90_000)
-  const feed = await (await fetch(`${BASE}/changelog/rss.xml`)).text()
-  writeFileSync(`${OUT}/rss.xml`, feed)
-  check((feed.match(/<item>/g) ?? []).length === 1 && feed.includes('<title>glendy 1.0 — glendy is here</title>') && feed.includes('changelog#glendy-is-here'), 'rss.xml has exactly one item, glendy 1.0')
-
   const email = `changelog+${Date.now()}@example.com`
   const setup = await browser.newContext()
   const s = await setup.newPage()
@@ -52,7 +50,18 @@ try {
   await s.waitForURL(`${BASE}/onboarding/connect`)
   await s.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
   await s.waitForURL(`${BASE}/mcp`)
+  await hydrated(s, 'aside button')
+  check((await s.getByRole('button', { name: /What's new/ }).count()) === 0, 'empty database: no What\'s new pill')
+  await s.screenshot({ path: `${OUT}/empty-app.png` })
+  await s.goto(`${BASE}/changelog`)
+  check(await s.getByText('No releases yet.').isVisible(), 'empty database: /changelog says No releases yet')
+  await s.screenshot({ path: `${OUT}/empty-changelog.png` })
   const storageState = await setup.storageState()
+  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', ENTRY, '--persist-to', STATE], { stdio: 'inherit' })
+  const feed = await (await fetch(`${BASE}/changelog/rss.xml`)).text()
+  writeFileSync(`${OUT}/rss.xml`, feed)
+  check((feed.match(/<item>/g) ?? []).length === 1 && feed.includes('<title>glendy 1.0 — glendy is here</title>') && feed.includes('changelog#glendy-is-here'), 'rss.xml has exactly one item, glendy 1.0')
+
 
   const run = async (name: string, viewport: { width: number; height: number }) => {
     const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, storageState, recordVideo: { dir: `${OUT}/raw-${name}`, size: viewport } })
@@ -104,7 +113,7 @@ try {
   await before
 } finally {
   await browser.close()
-  try { if (server?.pid) process.kill(-server.pid, 'SIGTERM') } catch {}
+  try { if (server?.pid) process.kill(-server.pid, 'SIGTERM') } catch { /* gone */ }
   restoreDevVarsAfterVerify()
 }
 process.exitCode = failed ? 1 : 0
