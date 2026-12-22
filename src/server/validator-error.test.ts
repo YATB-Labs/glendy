@@ -2,12 +2,11 @@ import { expect, it } from 'vitest'
 import { z } from 'zod'
 import { isValidatorRejection } from './validator-error'
 
-it("recognises a validator's rejection in both forms", () => {
-  const { error, ...rest } = z.object({ id: z.string() }).safeParse({})
-  expect(rest.success).toBe(false)
-  expect(isValidatorRejection(error)).toBe(true)
-  // As TanStack Start's execValidator throws a standard schema's issues.
+it("recognises a validator's rejection, and not a handler's own failed parse", () => {
+  const { error } = z.object({ id: z.string() }).safeParse({})
+  // As TanStack Start's execValidator throws it.
   expect(isValidatorRejection(new Error(JSON.stringify(error!.issues, undefined, 2)))).toBe(true)
+  expect(isValidatorRejection(error)).toBe(false)
 })
 
 it.each([

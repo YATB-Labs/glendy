@@ -11,13 +11,23 @@ const trackServerFunctionErrors = createMiddleware({ type: 'function' }).server(
   try {
     return await next()
   } catch (error) {
-    // A refused input is the caller's mistake. Only here: a ZodError from a third party's answer elsewhere is a real failure.
+    // A refused input is the caller's mistake.
     if (!isValidatorRejection(error)) captureServerException(error, 'server_function')
     throw error
   }
 })
 
+// Start answers a crash in an API route with a 500 itself, so the Worker's own catch (src/server.ts) never sees it.
+const trackRequestErrors = createMiddleware().server(async ({ next, request, handlerType }) => {
+  try {
+    return await next()
+  } catch (error) {
+    if (handlerType !== 'serverFn' && !request.signal.aborted) captureServerException(error, 'worker')
+    throw error
+  }
+})
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [csrfMiddleware],
+  requestMiddleware: [trackRequestErrors, csrfMiddleware],
   functionMiddleware: [trackServerFunctionErrors],
 }))
