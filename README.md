@@ -210,7 +210,7 @@ After any successful sign-in, the client navigates to `/analytics`, and the guar
 
 Existing users can sign in on `/login` in production. New users can sign up under `vite dev` only, and `/signup` redirects to the landing page in production. Both switches live in `src/lib/feature-flags.ts`.
 
-Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the current step. Earlier steps stay open for Back, and later steps redirect to the current one.
+Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the welcome story at `/onboarding/welcome` ([docs/onboarding-story.md](docs/onboarding-story.md)) until About you is saved, and to the current step after that. Earlier steps stay open for Back, and later steps redirect to the current one.
 
 ## How accounts are created
 

@@ -1,12 +1,16 @@
 ---
 paths:
   - 'src/routes/onboarding/**'
+  - 'src/routes/onboarding_.welcome.tsx'
   - 'src/routes/_guest/signup.tsx'
   - 'src/server/onboarding.ts'
   - 'src/server/profile.ts'
   - 'src/server/brands.ts'
   - 'src/server/email.ts'
   - 'src/components/onboarding.tsx'
+  - 'src/components/welcome-story.tsx'
+  - 'src/components/welcome-scenes.tsx'
+  - 'src/lib/welcome-story.ts'
   - 'src/components/auth-forms.tsx'
   - 'src/lib/auth-client.ts'
 run:
@@ -15,8 +19,8 @@ run:
 
 # Sign-up, email code and onboarding
 
-Sign-up with email and password, a 6-digit email code, then About you, Brand and Connect.
+Sign-up with email and password, a 6-digit email code, the welcome story, then About you, Brand and Connect.
 
-Proof: No account row exists until the code is entered. Each step resumes after a reload and blocks skipping ahead, and finishing lands the user on `/mcp`.
+Proof: No account row exists until the code is entered. The welcome story shows first, and Skip lands on About you. Each step resumes after a reload and blocks skipping ahead, and finishing lands the user on `/mcp`.
 
 Details: [docs/verify/auth-onboarding.md](../../../../docs/verify/auth-onboarding.md)

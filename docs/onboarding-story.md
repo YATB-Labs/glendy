@@ -1,0 +1,48 @@
+# The welcome story
+
+A new user sees this story once the account exists and before onboarding's first step, About you. It shows what Glendy does and how each feature is used. It asks for nothing and saves nothing.
+
+## Where it sits
+
+- The story is the route `/onboarding/welcome` (`src/routes/onboarding_.welcome.tsx`). The route is outside the `/onboarding` layout so that it can fill the screen.
+- `/onboarding` sends a user to the story until About you is saved (`onboardingEntry` in `src/lib/access.ts`). After that, it sends them to the step they are on. A user who has finished onboarding is redirected to `/posts` and never sees the story.
+- Skip and the last screen's button both go to `/onboarding/you`. A user can also open `/onboarding/you` directly.
+- Nothing records that the story was seen. A user who reloads `/onboarding` before saving About you sees it again.
+
+## Screens
+
+Each screen has a headline, a scene, and a Continue button. Screens 1 and 2 also have a line under the headline. The scenes have no explainer text. They run the app's own components on the showcase's real posts and carousel, which the route's loader reads with `getShowcase()` as the landing page does. Without a showcase post or carousel, a scene shows the landing demos' snapshot instead: Thomas's latest TikTok videos and a carousel he made in production from one of them (`src/lib/landing-demo.ts`). The calendar week, the second and third style names, the brand kit colors, the scratch topic and the agent's chat are invented in every case.
+
+| # | Headline | What the scene shows | What the user takes away |
+| - | -------- | -------------------- | ------------------------ |
+| 1 | Double your views for zero additional work. Under it: "Create beautiful carousels with glendy." | The video plays, muted, on its own. It moves aside and the carousel made from it is dealt out next to it, its photo cover on top. The mascot turns happy beside "One video, two posts". Under reduced motion the video holds its poster. | The promise: each video becomes a second post, as a carousel Glendy makes. |
+| 2 | Made to pair with your AI subscription. Under it: "Connect the one you already use. It runs glendy for you." | A desktop AI app's window: the chat on the left, and on the right a browser on Glendy's carousel editor. One message leads to Glendy tool calls. The carousel opens in the browser when it is created, and a slide lands on the canvas as each `create_frame` call finishes. The job runs in Claude. The finished job then shows in the window dressed as ChatGPT, Claude Code and Codex CLI, and holds on the last. A switcher above the window names the four. | Glendy is meant to be used through the AI subscription they already have, over MCP. It is not optional. |
+| 3 | All your posts in one place | The account's posts arrive in a grid. A cursor picks the video the carousel was made from and presses Convert to carousel. | Posts holds everything they have published, and it is where a carousel starts. |
+| 4 | glendy turns a video into a carousel | The draft editor replays Glendy designing the carousel slide by slide. The mascot sits on top and says what it is doing. | Glendy does the design work, and they can watch it. |
+| 5 | Or start a carousel from scratch | On the Carousels page, a cursor presses Create from scratch. In the dialog, a style is picked, a topic is typed, and the cursor presses Draft with glendy. The dialog closes, the carousel arrives slide by slide, and the mascot turns happy. | A carousel does not need a video: a style and a topic are enough. |
+| 6 | Save your look once, reuse it everywhere | One slide of the carousel, the last that has an accent color, changes font when a Carousel Style is picked, then changes accent when a Brand kit color is picked. Uploads fills with media. | Styles, the Brand kit and Uploads keep every carousel on brand. |
+| 7 | Post now, or schedule it for later | The composer picks three accounts, takes a caption, and switches to Schedule. The post then appears on its day in the content calendar, under its first slide, beside two posted videos under their covers, and the mascot confirms the time. | They can publish to every account from one place, now or later. |
+| 8 | Four quick steps to set up | The mascot and four steps: About you, Your brand, Your accounts, Connect your AI. The last is the `/mcp` page that onboarding lands on. The button reads Get started. | What comes next, that it is short, and that connecting their AI is part of it. |
+
+## How the scenes work
+
+- `src/components/welcome-story.tsx` is the shell: progress bars, Back, Skip, the headline, the stage and Continue. The Left and Right arrow keys also move between screens.
+- Under 1024px wide (Tailwind's `lg`), the shell is one column, like a phone app's first run: Back, the progress bars and Skip on top, then the headline, the scene, and a full-width Continue.
+- From 1024px, the shell is two panels. The left panel holds the logo and Skip on top, then the progress bars, the headline, and Continue with Back beside it. This block has a fixed height, so Continue does not move between screens. The right panel is a tinted surface that holds the scene.
+- `src/components/welcome-scenes.tsx` holds the phone scenes and the parts both layouts share: the beats, the composer, the Create from scratch dialog and the look shelves. `src/components/welcome-scenes-desktop.tsx` holds the desktop scenes. `src/components/welcome-agent.tsx` holds the agent scene's chat and browser, which both layouts place.
+- A scene moves through a few timed beats, then holds the last one. It never blocks Continue. Both layouts of a scene use the same beats.
+- With `prefers-reduced-motion`, a scene starts on its last beat and nothing moves.
+- A phone scene is laid out on a 360 by 520 canvas (`STAGE`). A desktop scene is laid out on an 800 by 720 canvas (`DESKTOP_STAGE`), except the agent scene, whose canvas is 720 by 736 (`DESKTOP_STAGE_OF`): close to the panel's shape on a 1280 by 800 screen, so the window's text is as large as the panel allows. The stage scales the canvas to the room.
+- The desktop scenes show the app as it looks on a desktop:
+  - Posts, Create from scratch, the look and the calendar sit in the app's window, with the sidebar beside the page. The sidebar's labels are `DEMO_NAV`, a copy of the nav in `src/routes/_app.tsx`.
+  - Posts is a grid of five columns.
+  - In the look scene, the sidebar moves from Carousel Styles to Brand kit to Uploads as each shelf lights up.
+  - Create from scratch is a dialog over the Carousels page. Its style list is drawn for the story, because the app's style picker loads the user's styles.
+  - The calendar is the app's `WeekGrid`, with the composer as a dialog over it. It shows Monday to Friday, so that each day's column is wide enough to read.
+  - The agent scene is one window, the chat beside the browser, with the editor's tool rail and the slides in two rows. On a phone, the chat and the browser are two windows, one above the other, the chat keeps to its newest lines, and the slides sit in one row.
+  - The draft editor plays at close to its own size.
+  - The four setup steps are a row of cards.
+- `src/lib/welcome-story.ts` holds the headlines, each scene's description for screen readers, the restyling of a slide, the invented data named above, and the agent scene's job beat by beat (`agentJob`).
+- The agent scene's window is dressed as each agent from `AGENT_SKINS` in the same file: that agent's colors, fonts, wording for a tool call, and mark. These are other products' colors, so they stay in that table and reach the markup as CSS variables. The tools in the chat are real tools of the MCP server (`src/server/mcp/tools.ts`). The scene shows no model names.
+- The calendar's posts have no stored media, so the scenes pass `WeekGrid` and `PhoneWeek` a `thumb` that draws each cover. The draft editor's `Slots` takes a `photoSrc` in the same way, for the carousel's cover photo.
+- The mascot is `GlendyMark`, at most once per screen. In the agent scene it is the browser tab's icon on desktop, and the phone layout has none. There is no confetti: the story is not a milestone.

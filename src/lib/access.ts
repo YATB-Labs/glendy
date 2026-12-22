@@ -35,6 +35,11 @@ export function deriveStep(saved: { hasProfile: boolean; hasBrand: boolean }): O
   return saved.hasBrand ? 'connect' : 'brand'
 }
 
+/** Where `/onboarding` sends a user: the welcome story until About you is saved, then the step they are on. */
+export function onboardingEntry(step: OnboardingStep): 'welcome' | OnboardingStep {
+  return step === 'you' ? 'welcome' : step
+}
+
 /** A user may go back to any earlier step, but not ahead of the step they are on. */
 export function onboardingStepRedirect(requested: OnboardingStep, current: OnboardingStep): OnboardingStep | null {
   return ONBOARDING_STEPS.indexOf(requested) <= ONBOARDING_STEPS.indexOf(current) ? null : current

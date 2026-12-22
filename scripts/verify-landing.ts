@@ -89,12 +89,16 @@ try {
       await page.screenshot({ path: `${OUT}/landing-${name}.png`, fullPage: true })
       await scrollThrough(page)
     }
-    // The three how-it-works demos run the app's own components on made-up data.
+    // The three how-it-works demos run the app's own components on the showcase, live or from the bundled snapshot.
     const [pickStep, buildStep, swipeStep] = copy.how.steps
     const picker = page.getByRole('region', { name: pickStep.demo })
     await picker.scrollIntoViewIfNeeded()
     const showcase = await picker.locator('img[src^="/api/showcase/"]').count()
-    console.log(`  (${name}: picker shows ${showcase ? `${showcase} real showcase covers` : 'the made-up posts'})`)
+    console.log(`  (${name}: picker shows ${showcase ? `${showcase} live showcase covers` : 'the snapshot posts'})`)
+    // The hero plays the bundled clip of the source video, and the snapshot carousel's cover is a bundled photo.
+    const media = await hero.locator('video, img[data-slide-photo]').evaluateAll((els) => els.flatMap((el) => [el.getAttribute('src'), el.getAttribute('poster')]).filter((src) => src !== null))
+    const loaded = await Promise.all([...new Set(media)].map(async (src) => (await page.request.get(new URL(src, BASE).href)).ok()))
+    check(loaded.length >= 2 && loaded.every(Boolean), `${name}: the hero's video, its poster and its slides' photos load (${[...new Set(media)].join(', ')})`)
     const second = picker.locator('button[aria-pressed="false"]').first()
     const caption = (await second.locator('p').first().innerText()).trim()
     await second.click()

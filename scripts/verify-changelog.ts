@@ -8,7 +8,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3153'}`
@@ -88,7 +88,7 @@ try {
   await submitWhenTurnstileReady(s, 'Create account')
   await s.getByLabel('Code').fill(await codeSentTo(() => log, email, since))
   await s.getByRole('button', { name: 'Create account' }).click()
-  await s.waitForURL(`${BASE}/onboarding/you`)
+  await skipWelcomeStory(s, BASE)
   await hydrated(s, 'input[name=displayName]')
   await s.getByLabel('Your name').fill('Changelog Check')
   await s.getByRole('radio', { name: /Creators or brands I manage/ }).check()
@@ -100,7 +100,7 @@ try {
   await s.getByRole('button', { name: 'Continue' }).click()
   await s.waitForURL(`${BASE}/onboarding/connect`)
   await s.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-  await s.waitForURL(`${BASE}/posts`)
+  await s.waitForURL(`${BASE}/mcp`)
   const storageState = await setup.storageState()
   await setup.close()
 

@@ -15,7 +15,7 @@ import { founderPhoto, landingCopy as copy, siteConfig } from '#/lib/site'
 
 // The demos draw slides, so the page links the fonts slides use.
 export const Route = createFileRoute('/')({
-  // The demos show the showcase's real videos and carousel; without them, made-up ones.
+  // The demos show the showcase's videos and carousel; without them, the bundled snapshot of them.
   loader: async () => {
     const [showcase, { turnstileSiteKey }] = await Promise.all([getShowcase().catch(() => null), getPublicConfig()])
     return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE, turnstileSiteKey }
