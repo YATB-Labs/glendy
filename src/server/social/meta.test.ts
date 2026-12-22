@@ -224,12 +224,28 @@ describe('metaInstagramPosts', () => {
       caption: 'Post 0',
       postedAt: new Date('2026-11-01T00:00:00Z'),
       cover: { url: expect.stringContaining('/__fake/cover/'), expiresAt: new Date(0x7fffffff * 1000) },
-      metrics: { viewCount: 100, likeCount: 10, commentCount: 1, shareCount: 2, saveCount: 1, reach: 80 },
+      metrics: { viewCount: 130, likeCount: 11, commentCount: 2, shareCount: 2, saveCount: 1, reach: 80 },
     })
     expect(posts.slice(1, 3).map((p) => [p.mediaType, p.surface])).toEqual([
       ['image', 'feed'],
       ['carousel', 'feed'],
     ])
+  })
+
+  it.each([
+    ['an unsupported metric', 100],
+    ['a missing permission', 10],
+  ])('keeps the Instagram-only counts when Graph refuses the totals for %s', async (_reason, code) => {
+    const token = await tokenFor({ instagram: ['studio'] })
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: URL) =>
+      url.searchParams.get('metric')?.includes('total_')
+        ? Response.json({ error: { message: `(#${code}) Refused`, type: 'OAuthException', code } }, { status: 400 })
+        : realFetch(url),
+    )
+    const { posts } = await metaInstagramPosts(token, '17841400123456789', null)
+    vi.unstubAllGlobals()
+    expect(posts[0].metrics).toEqual({ viewCount: 100, likeCount: 10, commentCount: 1, shareCount: 2, saveCount: 1, reach: 80 })
   })
 })
 

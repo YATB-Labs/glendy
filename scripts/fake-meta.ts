@@ -585,7 +585,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     if (req.method === 'GET' && insights) {
       if (!assets) return graphError()
       const n = Number(insights[1].slice(-3)) + 1
-      const values = { views: 100 * n, reach: 80 * n, saved: n, shares: 2 * n }
+      // Like Graph, the totals also count plays, likes and comments on Facebook.
+      const values = { views: 100 * n, reach: 80 * n, saved: n, shares: 2 * n, total_views: 130 * n, total_likes: 11 * n, total_comments: 2 * n }
       const metrics = (q.get('metric') ?? '').split(',')
       return json(200, { data: metrics.map((name) => ({ name, period: 'lifetime', values: [{ value: values[name as keyof typeof values] ?? 0 }] })) })
     }
