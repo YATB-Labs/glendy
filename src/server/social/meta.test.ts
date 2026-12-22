@@ -224,8 +224,21 @@ describe('metaInstagramPosts', () => {
       caption: 'Post 0',
       postedAt: new Date('2026-11-01T00:00:00Z'),
       cover: { url: expect.stringContaining('/__fake/cover/'), expiresAt: new Date(0x7fffffff * 1000) },
-      metrics: { viewCount: 130, likeCount: 11, commentCount: 2, shareCount: 2, saveCount: 1, reach: 80 },
+      metrics: {
+        viewCount: 130,
+        likeCount: 11,
+        commentCount: 2,
+        shareCount: 2,
+        saveCount: 1,
+        reach: 80,
+        instagramViewCount: 100,
+        instagramLikeCount: 10,
+        instagramCommentCount: 1,
+        facebookViewCount: 30,
+      },
     })
+    // Not on Facebook, so Graph refuses facebook_views: the totals are still read.
+    expect(posts[1].metrics).toMatchObject({ viewCount: 200, likeCount: 20, reach: 160, instagramViewCount: 200, facebookViewCount: null })
     expect(posts.slice(1, 3).map((p) => [p.mediaType, p.surface])).toEqual([
       ['image', 'feed'],
       ['carousel', 'feed'],
@@ -245,7 +258,18 @@ describe('metaInstagramPosts', () => {
     )
     const { posts } = await metaInstagramPosts(token, '17841400123456789', null)
     vi.unstubAllGlobals()
-    expect(posts[0].metrics).toEqual({ viewCount: 100, likeCount: 10, commentCount: 1, shareCount: 2, saveCount: 1, reach: 80 })
+    expect(posts[0].metrics).toEqual({
+      viewCount: 100,
+      likeCount: 10,
+      commentCount: 1,
+      shareCount: 2,
+      saveCount: 1,
+      reach: 80,
+      instagramViewCount: 100,
+      instagramLikeCount: 10,
+      instagramCommentCount: 1,
+      facebookViewCount: null,
+    })
   })
 })
 
