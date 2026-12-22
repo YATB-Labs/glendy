@@ -1,7 +1,7 @@
 // PostHog MCP Analytics for /api/mcp through @posthog/mcp's custom-dispatcher API (we have no MCP SDK server to wrap).
-// Only `context` handling runs inline. Capture, session hashing, and flushing run after the response, in waitUntil.
+// Only `context` and `get_more_tools` handling runs inline. Capture, session hashing, and flushing run after the response, in waitUntil.
 import { Buffer } from 'node:buffer'
-import { PostHogMCP } from '@posthog/mcp'
+import { getMoreToolsResult, PostHogMCP } from '@posthog/mcp'
 import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
 import { SERVER_VERSION } from './protocol'
@@ -15,6 +15,8 @@ export type McpToolCall = {
   args: Json | undefined
   finish(response: { structuredContent: Json; isError: boolean }, model: string | undefined): void
   unknown(): void
+  /** Only on a call to `get_more_tools`, which PostHog adds to `tools/list`: records the agent's report and returns the answer. */
+  reportMissing?(model: string | undefined): ReturnType<typeof getMoreToolsResult>
 }
 
 export type McpAnalytics = {
@@ -74,7 +76,7 @@ export function createMcpAnalytics(request: {
 
   return {
     listTools(tools) {
-      const listed = swallow(() => posthog.prepareToolList(tools)) ?? tools
+      const listed = swallow(() => posthog.prepareToolList(tools, { reportMissing: true })) ?? tools
       queue.push((common) => posthog.captureToolsList({ ...common, toolNames: listed.map((tool) => tool.name), properties: properties(request.client) }))
       return listed
     },
@@ -109,6 +111,21 @@ export function createMcpAnalytics(request: {
         unknown() {
           queue.push((common) => posthog.captureUnknownTool({ ...common, toolName: name, properties: properties(request.client) }))
         },
+        ...(prepared?.isMissingCapability && {
+          reportMissing(model) {
+            queue.push((common) =>
+              posthog.captureMissingCapability({
+                ...common,
+                context: prepared.intent,
+                llmModel: model,
+                llmModelSource: 'client_metadata',
+                timestamp,
+                properties: properties(request.client),
+              }),
+            )
+            return getMoreToolsResult()
+          },
+        }),
       }
     },
     initialize(client, protocolVersion) {

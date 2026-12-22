@@ -169,6 +169,7 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
       const args = params.arguments as Record<string, unknown> | undefined
       // Takes out the `context` argument the analytics tools/list adds, before the tool validates its input.
       const call = options.analytics?.startToolCall(name, args, meta)
+      if (call?.reportMissing) return rpcOk(id, call.reportMissing(effectiveActor.client?.model))
       const executed = await executeMcpTool(effectiveActor, name, (call ? call.args : args) ?? {})
       if (executed.kind === 'unknown_tool') {
         call?.unknown()
