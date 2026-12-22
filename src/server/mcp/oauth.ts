@@ -376,6 +376,7 @@ export async function exchangeOAuthToken(raw: Record<string, string | undefined>
 
     const codeHash = await sha256Hex(input.code)
     // The grant's id comes from its code, so a replayed code names the grant to revoke.
+    // shortcut: a replay in the moment before the first exchange inserts its grant gets nothing but revokes nothing; keep used codes if that matters.
     const grantId = `mcpg_${codeHash.slice(0, 32)}`
     // Atomic single-use consumption: a replayed code sees no row.
     const consumed = await db.delete(mcpOauthCode).where(eq(mcpOauthCode.codeHash, codeHash)).returning()

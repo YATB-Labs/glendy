@@ -9,7 +9,7 @@ import { db } from '#/server/db/client'
 import { accountSync, OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { storeAvatar } from '#/server/sync/avatars'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
-import { captureFunnelEvent } from '#/server/posthog'
+import { captureFunnelEvent, captureServerException } from '#/server/posthog'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
 import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, neededScopes } from './features'
@@ -143,12 +143,14 @@ export async function startSync(accountId: SocialAccountId) {
     ])
   } catch (error) {
     console.error('Could not record the account sync', String(error))
+    captureServerException(error, 'worker')
     return
   }
   try {
     await env.ACCOUNT_SYNC.create({ id, params: { accountId } })
   } catch (error) {
     console.error('Could not start the account sync', String(error))
+    captureServerException(error, 'worker')
     await db
       .update(accountSync)
       .set({ status: 'failed', error: 'start_failed', finishedAt: new Date() })
@@ -213,6 +215,7 @@ export async function completeConnect(
         ? { kind: caught.kind, code: caught.detail.code, subcode: caught.detail.subcode, logId: caught.detail.logId }
         : String(caught)
     console.error(`${platform} connect failed`, detail)
+    captureServerException(caught, 'worker')
     return fail(errorFor(caught))
   }
 }

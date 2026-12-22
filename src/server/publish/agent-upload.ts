@@ -9,6 +9,7 @@ import { shellQuote } from '#/lib/format'
 import { cutFrames, probe } from '#/server/carousel/media'
 import { db } from '#/server/db/client'
 import { brandAsset, media } from '#/server/db/schema'
+import { captureServerException } from '#/server/posthog'
 import { signUntil, verifyUntil } from '#/server/signing'
 import type { Actor } from '#/server/social/connect'
 import { sniffVideoType, videoDownload, type VideoContentType, type VideoDownload } from './import-video'
@@ -121,6 +122,7 @@ export async function finalizeVideoUpload(actor: Actor, mediaId: string, deadlin
     facts = await readVideo(brandId, mediaId)
   } catch (error) {
     console.error('video not read', { mediaId, error: String(error) })
+    captureServerException(error, 'mcp_tool')
     return { ok: false, error: 'processing_failed' }
   }
   if (!facts) return { ok: false, error: 'invalid_video' }

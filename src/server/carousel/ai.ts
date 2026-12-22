@@ -5,6 +5,8 @@ import { chat, maxIterations, type ModelMessage, type StreamChunk, type TokenUsa
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import { ExpectedError } from '#/server/expected-error'
+import { captureServerException } from '#/server/posthog'
 import type { TranscriptSegment } from '#/server/db/schema'
 import type { StoredModelMessage } from './conversations'
 
@@ -26,7 +28,7 @@ export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitl
  * `describe_failed` a library picture's analysis and `takes_failed` a slide take or its plan. `detail` is the
  * provider's message, for support.
  */
-export class AiFailure extends Error {
+export class AiFailure extends ExpectedError {
   constructor(
     readonly code: 'script_failed' | 'edit_failed' | 'describe_failed' | 'takes_failed' | 'caption_failed',
     readonly detail: string | null,
@@ -46,6 +48,8 @@ function final(failure: AiFailure['code'], error: unknown): never {
   const http = Number(status ?? code)
   const transient = Number.isInteger(http) ? http === 429 || http >= 500 : error instanceof TypeError || /connection|timed out/i.test(`${name} ${message}`)
   if (transient) throw error
+  // A 4xx or no gateway token is our request or setup at fault, unless the model's safety system refused the picture.
+  if ((Number.isInteger(http) || message === NO_GATEWAY) && !/moderation|safety/i.test(String(message))) captureServerException(error, failure === 'caption_failed' ? 'server_function' : 'workflow', { ai_failure: failure })
   throw new AiFailure(failure, String(message ?? error).slice(0, 500))
 }
 

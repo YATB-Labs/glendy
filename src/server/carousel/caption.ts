@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { db } from '#/server/db/client'
 import { carouselConversation, carouselStyle, PLATFORMS } from '#/server/db/schema'
+import { captureServerException } from '#/server/posthog'
 import { askTool, DRAFT_MODEL } from './ai'
 import { ownedDraft } from './carousels'
 import { conversationMessages, toolCalls, type StoredModelMessage } from './conversations'
@@ -206,7 +207,8 @@ export async function draftCaption(actor: Actor, input: z.input<typeof draftCapt
       maxTokens: 1024,
       failure: 'caption_failed',
     })
-  } catch {
+  } catch (error) {
+    captureServerException(error, 'server_function')
     return { ok: false, error: 'caption_failed' }
   }
 

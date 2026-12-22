@@ -1,12 +1,15 @@
 import { env } from 'cloudflare:workers'
 import type { AddressInfo, Server } from 'node:net'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startFakeAi, type FakeAiRequest } from '../../../scripts/fake-ai'
 import { AiFailure, askDraftModel, askTool, DRAFT_MODEL, IMAGE_MODEL, REMOVE_CAPTIONS_PROMPT, removeCaptions } from './ai'
 import type { StoredMessage } from './conversations'
 import { carouselRequest } from '#/lib/carousel'
 import { contextParts, draftRequest, SYSTEM_PROMPT } from './draft-agent'
 import { WRITE_TOOL } from './take-agent'
+
+const captureServerException = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', () => ({ captureServerException }))
 
 let fake: string
 let server: Server
@@ -128,6 +131,26 @@ describe('askTool', () => {
     } finally {
       globalThis.fetch = real
     }
+  })
+})
+
+describe('Error Tracking', () => {
+  const failWith = async (response: () => Response) => {
+    captureServerException.mockClear()
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response())
+    const error = await askTool({ model: DRAFT_MODEL, ...WRITE_TOOL, maxTokens: 100, failure: 'takes_failed', content: [] }).catch((e: unknown) => e)
+    spy.mockRestore()
+    expect(error).toBeInstanceOf(AiFailure)
+    return captureServerException.mock.calls
+  }
+
+  it('gets a refused token or request, which the AiFailure would hide', async () => {
+    for (const status of [400, 401]) expect(await failWith(() => new Response('no', { status }))).toEqual([[expect.objectContaining({ status }), 'workflow', { ai_failure: 'takes_failed' }]])
+  })
+
+  it("does not get an answer that breaks the schema, or the safety system's refusal", async () => {
+    expect(await failWith(() => Response.json({ content: [] }))).toEqual([])
+    expect(await failWith(() => new Response('moderation_blocked', { status: 400 }))).toEqual([])
   })
 })
 

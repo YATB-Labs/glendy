@@ -224,7 +224,7 @@ Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` a
 
 ### Analytics and alerts
 
-- **PostHog:** set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` in `.env.production.local`. Both are public values. Empty sends nothing.
+- **PostHog:** set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` in `.env.production.local`. Both are public values. Empty sends nothing. For readable stack traces, also set the two build variables in the README's [Source maps](README.md#source-maps) section.
 - **Slack:** the secrets `SLACK_BOT_TOKEN` and `SLACK_ALERTS_CHANNEL_ID` post usage alerts. They matter only with billing on.
 
 ## 4. Check the deployment

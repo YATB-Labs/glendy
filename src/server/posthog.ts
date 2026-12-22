@@ -1,6 +1,7 @@
 import { waitUntil } from 'cloudflare:workers'
 import { PostHog } from 'posthog-node'
 import type { ReferralSource, UseCase } from './db/schema'
+import { ExpectedError } from './expected-error'
 import type { Platform } from './social/types'
 
 const token = import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN
@@ -12,19 +13,58 @@ export function getServerPostHog() {
   return (client ??= new PostHog(token, { host, requestTimeout: 2000, fetchRetryCount: 0 }))
 }
 
-async function sendException(error: Error, source: 'server_function' | 'worker') {
-  // Provider and database messages can include credentials or query parameters.
-  const exception = new Error(error.name)
-  exception.name = error.name
-  if (error.stack) {
-    const frames = error.stack.split('\n').filter((line) => /^\s+at /.test(line))
-    exception.stack = [exception.name, ...frames].join('\n')
-  }
-  await getServerPostHog()?.captureExceptionImmediate(exception, { properties: { source } })
+export type ExceptionSource = 'server_function' | 'worker' | 'cron' | 'workflow' | 'durable_object' | 'mcp_tool'
+
+// One error that bubbles through two capture points is one event.
+const reported = new WeakSet<Error>()
+const originals = new WeakMap<Error, unknown>()
+
+/** `replacement`, thrown in `original`'s place where Workflows would record the original's message. Error Tracking judges and reports `original`. */
+export function standIn(replacement: Error, original: unknown): Error {
+  originals.set(replacement, original)
+  return replacement
 }
 
-export function captureServerException(error: Error, source: 'server_function' | 'worker') {
-  if (token && host) waitUntil(sendException(error, source).catch(() => undefined))
+/** Keeps a later capture point from reporting `error`. */
+export function markReported(error: unknown) {
+  if (error instanceof Error) reported.add(error)
+}
+
+/** `error` and its causes, bounded against cycles. */
+function causeChain(error: Error) {
+  const chain = [error]
+  for (let next = error.cause; next instanceof Error && !chain.includes(next) && chain.length < 8; next = next.cause) chain.push(next)
+  return chain
+}
+
+/** The name and V8 frames of `error`. Provider and database messages can include credentials, query parameters or comment text. */
+function scrub(error: Error, cause: Error | undefined) {
+  const scrubbed = new Error(error.name, cause && { cause })
+  scrubbed.name = error.name
+  if (error.stack) {
+    // The message goes first, so none of its lines can pass for a frame.
+    const frames = error.stack.replace(error.message, '').split('\n').filter((line) => /^\s+at .*(:\d+:\d+\)?|\((<anonymous>|native)\))$/.test(line))
+    scrubbed.stack = [scrubbed.name, ...frames].join('\n')
+  }
+  return scrubbed
+}
+
+async function sendException(chain: Error[], properties: Record<string, string>) {
+  const exception = chain.reduceRight<Error | undefined>((cause, error) => scrub(error, cause), undefined)
+  await getServerPostHog()?.captureExceptionImmediate(exception, { properties })
+}
+
+/** Reports an unexpected failure once, after the response. An ExpectedError, or anything it caused, is left out. */
+export function captureServerException(error: unknown, source: ExceptionSource, properties?: Record<string, string>) {
+  const original = error instanceof Error && originals.has(error) ? originals.get(error) : error
+  if (!(original instanceof Error)) return
+  const chain = causeChain(original)
+  if (chain.some((e) => e instanceof ExpectedError)) return
+  const seen = reported.has(error as Error) || chain.some((e) => reported.has(e))
+  markReported(original)
+  markReported(error)
+  if (seen || !token || !host) return
+  waitUntil(sendException(chain, { ...properties, source }).catch(() => undefined))
 }
 
 /** The onboarding funnel's saved steps (docs/onboarding-funnel.md). Fixed values only: never a name, an email or free text. */

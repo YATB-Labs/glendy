@@ -5,22 +5,37 @@ import { handleCarouselLiveRequest, matchCarouselLivePath } from '#/server/carou
 import { runScheduled } from '#/server/cron'
 import { captureServerException } from '#/server/posthog'
 import { httpsRedirect, isProductionHost } from '#/server/https'
+import { trackWorkflow } from '#/server/workflows'
+import { CarouselWorkflow as CarouselWorkflowBase } from '#/server/carousel/carousel-workflow'
+import { ExportWorkflow as ExportWorkflowBase } from '#/server/carousel/export-workflow'
+import { AssetAnalyzeWorkflow as AssetAnalyzeWorkflowBase } from '#/server/library/analyze-workflow'
+import { PhotoEditWorkflow as PhotoEditWorkflowBase } from '#/server/carousel/photo-edit-workflow'
+import { CarouselAskWorkflow as CarouselAskWorkflowBase, TakeRequestWorkflow as TakeRequestWorkflowBase, TakeWorkflow as TakeWorkflowBase } from '#/server/carousel/take-workflows'
+import { ConversionWorkflow as ConversionWorkflowBase } from '#/server/carousel/workflow'
+import { PostWorkflow as PostWorkflowBase } from '#/server/posts/workflow'
+import { VideoImportWorkflow as VideoImportWorkflowBase } from '#/server/publish/import-video'
+import { PublishWorkflow as PublishWorkflowBase } from '#/server/publish/workflow'
+import { ReplyWorkflow as ReplyWorkflowBase } from '#/server/replies/workflow'
+import { AccountSyncWorkflow as AccountSyncWorkflowBase } from '#/server/sync/account-sync'
 
 // The containers package routes a container's outbound requests (MediaProcessor's r2.internal) through this export.
 export { ContainerProxy } from '@cloudflare/containers'
 export { CarouselLive } from '#/server/carousel/live-room'
 export { MediaProcessor } from '#/server/carousel/processor'
-export { CarouselWorkflow } from '#/server/carousel/carousel-workflow'
-export { ExportWorkflow } from '#/server/carousel/export-workflow'
-export { AssetAnalyzeWorkflow } from '#/server/library/analyze-workflow'
-export { PhotoEditWorkflow } from '#/server/carousel/photo-edit-workflow'
-export { CarouselAskWorkflow, TakeRequestWorkflow, TakeWorkflow } from '#/server/carousel/take-workflows'
-export { ConversionWorkflow } from '#/server/carousel/workflow'
-export { PostWorkflow } from '#/server/posts/workflow'
-export { VideoImportWorkflow } from '#/server/publish/import-video'
-export { PublishWorkflow } from '#/server/publish/workflow'
-export { ReplyWorkflow } from '#/server/replies/workflow'
-export { AccountSyncWorkflow } from '#/server/sync/account-sync'
+// Every Workflow goes through trackWorkflow, so its failures reach Error Tracking (workflows.test.ts checks the list).
+export class CarouselWorkflow extends trackWorkflow(CarouselWorkflowBase) {}
+export class ExportWorkflow extends trackWorkflow(ExportWorkflowBase) {}
+export class AssetAnalyzeWorkflow extends trackWorkflow(AssetAnalyzeWorkflowBase) {}
+export class PhotoEditWorkflow extends trackWorkflow(PhotoEditWorkflowBase) {}
+export class CarouselAskWorkflow extends trackWorkflow(CarouselAskWorkflowBase) {}
+export class TakeRequestWorkflow extends trackWorkflow(TakeRequestWorkflowBase) {}
+export class TakeWorkflow extends trackWorkflow(TakeWorkflowBase) {}
+export class ConversionWorkflow extends trackWorkflow(ConversionWorkflowBase) {}
+export class PostWorkflow extends trackWorkflow(PostWorkflowBase) {}
+export class VideoImportWorkflow extends trackWorkflow(VideoImportWorkflowBase) {}
+export class PublishWorkflow extends trackWorkflow(PublishWorkflowBase) {}
+export class ReplyWorkflow extends trackWorkflow(ReplyWorkflowBase) {}
+export class AccountSyncWorkflow extends trackWorkflow(AccountSyncWorkflowBase) {}
 
 export default {
   async fetch(request) {
@@ -45,7 +60,7 @@ export default {
       }
       return response
     } catch (error) {
-      if (error instanceof Error && !request.signal.aborted) captureServerException(error, 'worker')
+      if (!request.signal.aborted) captureServerException(error, 'worker')
       throw error
     }
   },
