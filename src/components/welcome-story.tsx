@@ -7,7 +7,7 @@ import { useSize } from '#/components/carousel-editor/shared'
 import { Button, GlendyLogo } from '#/components/ui'
 import { pickerPosts } from '#/components/landing-demo'
 import { SCENES, STAGE } from '#/components/welcome-scenes'
-import { DESKTOP_SCENES, DESKTOP_STAGE } from '#/components/welcome-scenes-desktop'
+import { DESKTOP_SCENES, DESKTOP_STAGE, DESKTOP_STAGE_OF } from '#/components/welcome-scenes-desktop'
 import { WELCOME_SCREENS } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 import type { ShowcasePost } from '#/server/showcase/posts'
@@ -98,7 +98,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
           <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl lg:mt-7 lg:block lg:min-h-0 lg:text-5xl">{screen.headline}</h1>
           {'line' in screen && <p className="mt-2 text-lg text-zinc-600 lg:mt-5 lg:text-xl">{screen.line}</p>}
         </div>
-        <Stage key={`${screen.id}-${desktop}`} label={screen.shows} canvas={desktop ? DESKTOP_STAGE : STAGE}>
+        <Stage key={`${screen.id}-${desktop}`} label={screen.shows} canvas={desktop ? (DESKTOP_STAGE_OF[screen.id] ?? DESKTOP_STAGE) : STAGE}>
           <Scene posts={posts} carousel={carousel} />
         </Stage>
         <div className="lg:col-start-1 lg:row-start-5 lg:mx-10 lg:flex lg:gap-2">

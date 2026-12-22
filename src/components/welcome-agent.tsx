@@ -234,7 +234,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
     <div className={`flex size-full flex-col bg-(--a-bar) font-sans text-(--a-text) ${TINT}`}>
       {!compact && (
         <div className="flex h-9 flex-none items-end gap-2 px-2.5">
-          <p className={`flex h-7 w-40 items-center gap-1.5 rounded-t-lg bg-(--a-window) px-2.5 text-[11px] ${TINT}`}>
+          <p className={`flex h-7 w-36 items-center gap-1.5 rounded-t-lg bg-(--a-window) px-2.5 text-[11px] ${TINT}`}>
             <GlendyMark size={13} mood={landed === count ? 'happy' : 'idle'} className="flex-none" />
             <span className="truncate">{opened ? carousel.title : 'Carousels'}</span>
           </p>
@@ -296,9 +296,9 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
                 </>
               )}
             </p>
-            <ol className={`relative flex min-h-0 flex-1 flex-wrap place-content-center justify-center ${DOTS} ${compact ? 'gap-2 px-2 pb-2' : 'gap-x-4 gap-y-8 px-3 pb-4'}`}>
+            <ol className={`relative flex min-h-0 flex-1 flex-wrap place-content-center justify-center ${DOTS} ${compact ? 'gap-2 px-2 pb-2' : 'gap-x-3.5 gap-y-8 px-2 pb-4'}`}>
               {carousel.doc.slides.map((slide, i) => (
-                <Frame key={slide.id} carousel={carousel} index={i} width={compact ? 56 : 124} on={i < landed} label={!compact} />
+                <Frame key={slide.id} carousel={carousel} index={i} width={compact ? 56 : 102} on={i < landed} label={!compact} />
               ))}
               {!compact && (
                 <li className="absolute right-2.5 bottom-2.5 flex h-7 items-center gap-2.5 rounded-full bg-white px-3 text-[10px] font-medium text-zinc-700 shadow-soft ring-1 ring-zinc-900/5">

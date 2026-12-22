@@ -32,7 +32,7 @@ Each screen has a headline, a scene, and a Continue button. Screens 1 and 2 also
 - `src/components/welcome-scenes.tsx` holds the phone scenes and the parts both layouts share: the beats, the composer, the Create from scratch dialog and the look shelves. `src/components/welcome-scenes-desktop.tsx` holds the desktop scenes. `src/components/welcome-agent.tsx` holds the agent scene's chat and browser, which both layouts place.
 - A scene moves through a few timed beats, then holds the last one. It never blocks Continue. Both layouts of a scene use the same beats.
 - With `prefers-reduced-motion`, a scene starts on its last beat and nothing moves.
-- A phone scene is laid out on a 360 by 520 canvas (`STAGE`). A desktop scene is laid out on an 800 by 720 canvas (`DESKTOP_STAGE`). The stage scales the canvas to the room.
+- A phone scene is laid out on a 360 by 520 canvas (`STAGE`). A desktop scene is laid out on an 800 by 720 canvas (`DESKTOP_STAGE`), except the agent scene, whose canvas is 720 by 736 (`DESKTOP_STAGE_OF`): close to the panel's shape on a 1280 by 800 screen, so the window's text is as large as the panel allows. The stage scales the canvas to the room.
 - The desktop scenes show the app as it looks on a desktop:
   - Posts, Create from scratch, the look and the calendar sit in the app's window, with the sidebar beside the page. The sidebar's labels are `DEMO_NAV`, a copy of the nav in `src/routes/_app.tsx`.
   - Posts is a grid of five columns.

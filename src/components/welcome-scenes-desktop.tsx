@@ -37,6 +37,10 @@ import { DEMO_NAV, SETUP_STEPS, type WelcomeScreenId } from '#/lib/welcome-story
 
 /** The canvas every desktop scene is laid out on, in px. */
 export const DESKTOP_STAGE = { width: 800, height: 720 }
+/** The agent scene's own canvas, close to the panel's shape on a 1280 by 800 screen, so its window's text is as large as the panel allows. */
+const AGENT_STAGE = { width: 720, height: 736 }
+/** A scene's canvas, when it is not DESKTOP_STAGE. */
+export const DESKTOP_STAGE_OF: Partial<Record<WelcomeScreenId, typeof DESKTOP_STAGE>> = { agent: AGENT_STAGE }
 
 /** The app's window: the sidebar with `at` current, and the page, 634px wide, under its `heading`. */
 function AppWindow({ at, heading, children }: { at: (typeof DEMO_NAV)[number]; heading?: ReactNode; children: ReactNode }) {
@@ -96,9 +100,9 @@ function Agent({ carousel }: StoryData) {
   const job = useAgentJob(carousel)
   return (
     <>
-      <AgentSwitcher skin={job.skin} className="inset-x-0 top-3" zoom={1.4} />
-      <div className="absolute inset-x-2 top-[68px] bottom-2 flex overflow-hidden rounded-2xl shadow-xl ring-1 ring-zinc-900/10" style={skinVars(job.skin)}>
-        <div className="w-[300px] flex-none border-r border-(--a-line)">
+      <AgentSwitcher skin={job.skin} className="inset-x-0 top-2" zoom={1.3} />
+      <div className="absolute inset-x-1.5 top-[58px] bottom-2 flex overflow-hidden rounded-2xl shadow-xl ring-1 ring-zinc-900/10" style={skinVars(job.skin)}>
+        <div className="w-[296px] flex-none border-r border-(--a-line)">
           <AgentChat job={job} />
         </div>
         <div className="min-w-0 flex-1">
