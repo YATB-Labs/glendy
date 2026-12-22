@@ -12,7 +12,7 @@ import { blogMdx } from './mdx.config.ts'
 const OPTIONAL_SECRETS = ['META_WEBHOOK_VERIFY_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_ALERTS_CHANNEL_ID', 'STRIPE_CALL_PLAN_PRICE_ID']
 
 // Uploads one environment's source maps to PostHog Error Tracking during `vite build` (README.md, "PostHog"). hog, the CLI
-// the plugin runs, reads HOG_PERSONAL_API_KEY itself. A failed upload never fails the build.
+// the plugin runs, reads HOG_PERSONAL_API_KEY itself. A failed upload doesn't fail the build, but a browser map the plugin can't delete does.
 const uploadSourceMaps = (environment: 'client' | 'ssr', deleteAfterUpload: boolean) => ({
   ...posthog({ projectId: process.env.HOG_PROJECT_ID, sourcemaps: { releaseName: 'glendy', releaseVersion: process.env.WORKERS_CI_COMMIT_SHA, deleteAfterUpload, failOnError: false } }),
   applyToEnvironment: ({ name }: { name: string }) => name === environment,
