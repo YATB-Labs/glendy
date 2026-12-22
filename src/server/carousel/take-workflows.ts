@@ -6,6 +6,7 @@
 // thrown, so a step doesn't pay for them again.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { TakeError } from '#/lib/carousel'
+import { captureServerException } from '#/server/posthog'
 import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { AiFailure } from './ai'
 import { MAX_ASK_TURNS } from './ask-agent'
@@ -51,6 +52,7 @@ export class CarouselAskWorkflow extends WorkflowEntrypoint<Env, CarouselAskPara
       await step.do('finish', RETRY, () => finishAsk(run))
       return { status: 'planned', turns }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       console.error('Ask failed', { askId, detail: detail(error) })
       await step.do('failed', () => failAsk(askId, 'takes_failed'))
       return { status: 'failed' }
@@ -69,6 +71,7 @@ export class TakeRequestWorkflow extends WorkflowEntrypoint<Env, TakeRequestPara
       await step.do('start', RETRY, () => startTakes(takeIds))
       return { status: 'planned', takes: takeIds.length }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       console.error('Take request failed', { requestId, detail: detail(error) })
       await step.do('failed', () => failRequest(requestId, 'takes_failed'))
       return { status: 'failed' }
@@ -93,6 +96,7 @@ export class TakeWorkflow extends WorkflowEntrypoint<Env, TakeParams> {
       }
       return { status: await step.do('finish', RETRY, () => finishTake(run)) }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       console.error('Take failed', { takeId, attempt, code, detail: detail(error) })
       await step.do('failed', () => failTake(takeId, attempt, code))
       return { status: 'failed', errorCode: code }

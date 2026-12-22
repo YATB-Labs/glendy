@@ -2,6 +2,7 @@
 // Every source returns a ScrapedPost, so nothing past this file sees Apify or Graph fields.
 import { z } from 'zod'
 import type { AssetRole } from '#/lib/carousel'
+import { captureServerException } from '#/server/posthog'
 import { viewToken } from '#/server/publish/platforms'
 import { metaInstagramMedia, metaPageVideoSource } from '#/server/social/meta'
 import type { Platform, SocialAccountId } from '#/server/social/types'
@@ -125,6 +126,7 @@ export async function apifyResult(platform: ApifyPlatform, datasetId: string): P
   try {
     return APIFY_ACTORS[platform].parse(first)
   } catch (e) {
+    captureServerException(e, 'workflow', { platform })
     throw new ProcessFailure('scrape_failed', `unexpected dataset item: ${String(e).slice(0, 200)}`)
   }
 }

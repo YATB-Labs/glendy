@@ -6,6 +6,8 @@ import { and, eq, gt, isNull } from 'drizzle-orm'
 import { MEDIA_TYPES } from '#/lib/publish'
 import { db } from '#/server/db/client'
 import { media } from '#/server/db/schema'
+import { ExpectedError } from '#/server/expected-error'
+import { captureServerException } from '#/server/posthog'
 import { fetchRemote, fileNameFromUrl } from '#/server/remote-file'
 import type { Actor } from '#/server/social/connect'
 import { mediaKey } from './media'
@@ -67,7 +69,7 @@ export async function downloadVideo({ brandId, mediaId, url }: VideoImport): Pro
   const fetched = await fetchRemote(url, { accept: 'video/mp4, video/quicktime, */*;q=0.5', timeoutMs: DOWNLOAD_MS })
   if (!fetched.ok) {
     const { error, status = 500 } = fetched
-    if (error === 'fetch_failed' && (status >= 500 || status === 429)) throw new Error(`the host did not send the video: ${fetched.status ?? 'no answer'}`)
+    if (error === 'fetch_failed' && (status >= 500 || status === 429)) throw new ExpectedError(`the host did not send the video: ${fetched.status ?? 'no answer'}`)
     return { ok: false, error }
   }
   const { maxBytes } = MEDIA_TYPES.video
@@ -123,6 +125,7 @@ export class VideoImportWorkflow extends WorkflowEntrypoint<Env, VideoImport> {
     try {
       return await step.do('download', DOWNLOAD_STEP, () => downloadVideo(event.payload))
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       console.error('video not downloaded', { mediaId: event.payload.mediaId, error: String(error) })
       return { ok: false, error: 'fetch_failed' }
     }

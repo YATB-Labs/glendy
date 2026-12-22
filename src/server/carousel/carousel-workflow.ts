@@ -7,6 +7,7 @@ import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from '
 import { ASK_QUESTIONS } from '#/lib/questions'
 import { contactSheet, type BuildingSlide, type CarouselError } from '#/lib/carousel'
 import { clamp, EXPORT_SIZE, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { captureServerException } from '#/server/posthog'
 import { outcome, RETRY } from '#/server/workflows'
 import { AiFailure, askDraftModel, DRAFT_MODEL } from './ai'
 import { draftInput, getUploadAnswer, listUploadsAnswer, readImages, styleAnswer } from './analysis'
@@ -248,6 +249,7 @@ export class CarouselWorkflow extends WorkflowEntrypoint<Env, CarouselParams> {
       const saved = await step.do('save', RETRY, () => saveDraft(turn))
       return saved ? { status: 'draft' } : { status: 'failed', errorCode: 'script_failed' }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       const detail = error instanceof AiFailure ? error.detail : String(error).slice(0, 500)
       await step.do('finished', async () => {
         await setLiveReply(carouselId, attempt, null)

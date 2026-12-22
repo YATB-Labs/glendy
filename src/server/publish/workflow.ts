@@ -1,6 +1,7 @@
 // PublishWorkflow: posts one publish job through its platform's `run`, saving each status on the job row.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { PublishError } from '#/lib/publish'
+import { captureServerException } from '#/server/posthog'
 import { PlatformError } from '#/server/social/types'
 import { pollSchedule } from '#/server/workflows'
 import { jobForRun, updateJob } from './jobs'
@@ -25,7 +26,7 @@ type Phase = 'before' | 'once' | 'after'
  * that call, only an answer the platform gave (an error with its code) is. After it, only a verdict the
  * platform reported on the post itself (`definite: true`) is; anything else leaves the job unconfirmed.
  */
-function failureFor(error: unknown, phase: Phase): Failure {
+function failureFor(error: unknown, phase: Phase, workflow: string): Failure {
   const definite = (answered: boolean) => phase === 'before' || (phase === 'once' && answered)
   if (error instanceof PublishFailure) {
     const platformError = error.detail.platformError ?? null
@@ -36,6 +37,7 @@ function failureFor(error: unknown, phase: Phase): Failure {
     return { code: errorFor(error), platformError, definite: definite(error.kind !== 'transient' && platformError !== null) }
   }
   console.error('publish step failed', String(error))
+  captureServerException(error, 'workflow', { workflow })
   return { code: 'unknown', platformError: null, definite: definite(false) }
 }
 
@@ -60,7 +62,7 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
           } catch (error) {
             // Let Workflows retry what can pass on its own.
             if (!once && error instanceof PlatformError && error.kind === 'transient') throw error
-            return { ok: false, failure: failureFor(error, phase) }
+            return { ok: false, failure: failureFor(error, phase, event.workflowName) }
           }
         })
         if (!outcome.ok) throw new PublishFailure(outcome.failure.code, outcome.failure)
@@ -84,6 +86,7 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
       await step.do('published', () => updateJob(jobId, { status: 'published', ...published }))
       return { status: 'published' }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       const failure: Failure =
         error instanceof PublishFailure
           ? { code: error.code, platformError: error.detail.platformError ?? null, definite: error.detail.definite ?? !committed }
