@@ -1,5 +1,5 @@
 // The landing page's live demos: the app's own picker, draft editor and slide renderer, run on the showcase's real
-// posts and carousel (src/server/showcase/), or on made-up ones (src/lib/landing-demo.ts), instead of a session. Each is laid out at the width the app uses and scaled to fit its panel.
+// posts and carousel (src/server/showcase/), or on the snapshot of them (src/lib/landing-demo.ts), instead of a session. Each is laid out at the width the app uses and scaled to fit its panel.
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { BLOCK_COPY, Cover, day, duration, kindLabel, titleLine } from '#/components/carousel'
 import { Conversation } from '#/components/carousel-editor/conversation'
@@ -12,7 +12,7 @@ import { Button, Picker } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
 import { blockReason } from '#/lib/carousel'
 import { ASPECT_RATIO } from '#/lib/carousel-doc'
-import { DEMO_POSTS, replayFrames } from '#/lib/landing-demo'
+import { DEMO_POSTS, coverSrc, demoPhotoSrc, replayFrames } from '#/lib/landing-demo'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 import type { ShowcasePost } from '#/server/showcase/posts'
@@ -33,26 +33,8 @@ function Fit({ width, narrow = width, at = 0, children }: { width: number; narro
   )
 }
 
-type DemoPost = (typeof DEMO_POSTS)[number]
-/** A post in the picker demo: a real showcase video, or a made-up one with the cover it draws. */
-export type PickerPost = ConvertiblePost & { look?: DemoPost['look'] }
-
-const STAND = { left: 'left-[8%]', center: 'left-1/2 -translate-x-1/2', right: 'right-[8%]' }
-
-/** A made-up video cover: a gradient, the creator as a soft silhouette, and the video's words over it. */
-function DemoCover({ post, className }: { post: PickerPost & { look: DemoPost['look'] }; className: string }) {
-  return (
-    <div className={`@container relative aspect-[9/16] shrink-0 overflow-hidden bg-linear-to-br ${post.look.gradient} ${className}`}>
-      <span aria-hidden className={`absolute bottom-0 flex w-[58%] flex-col items-center ${STAND[post.look.at]}`}>
-        <span className="aspect-square w-[46%] rounded-full bg-white/50" />
-        <span className="-mt-[4%] aspect-[5/3] w-full rounded-t-full bg-white/40" />
-      </span>
-      <span className="absolute inset-x-[8%] top-[24%] text-center text-[13cqw] leading-tight font-extrabold text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.35)]">
-        {post.look.words}
-      </span>
-    </div>
-  )
-}
+/** A post in the picker demo: a showcase video, live or from the snapshot. */
+export type PickerPost = ConvertiblePost
 
 /** Scrolls the page to the panel after the one `event` happened in, in a stack of full-height panels. */
 function toNextPanel(event: MouseEvent, smooth: boolean) {
@@ -63,10 +45,10 @@ function toNextPanel(event: MouseEvent, smooth: boolean) {
   window.scrollTo({ top: list.getBoundingClientRect().top + window.scrollY + (index + 1) * panel.offsetHeight, behavior: smooth ? 'smooth' : 'auto' })
 }
 
-// Fewer real videos than fill the grid, and the made-up ones show instead.
+// Fewer live videos than fill the grid, and the snapshot's show instead.
 const MIN_SHOWCASE = 6
 
-/** The showcase account's videos as the picker lists them, or the made-up ones when there aren't enough. */
+/** The showcase account's videos as the picker lists them, or the snapshot's when there aren't enough. */
 export function pickerPosts(showcase: ShowcasePost[]): PickerPost[] {
   if (showcase.length < MIN_SHOWCASE) return DEMO_POSTS
   return showcase.map(({ handle, ...p }) => ({
@@ -83,12 +65,12 @@ export function pickerPosts(showcase: ShowcasePost[]): PickerPost[] {
 }
 
 export function PickerCover({ post, className }: { post: PickerPost; className: string }) {
-  return post.look ? <DemoCover post={{ ...post, look: post.look }} className={className} /> : <Cover post={post} src={`/api/showcase/${post.id}/cover`} className={className} />
+  return <Cover post={post} src={coverSrc(post.id)} className={className} />
 }
 
 /**
  * Step 1: the video picker, with posts to pick from, the phone preview, a style, and Convert. The posts are the
- * showcase account's latest videos (src/server/showcase/posts.ts), or made-up ones without enough of them.
+ * showcase account's latest videos (src/server/showcase/posts.ts), or the snapshot's without enough of them.
  */
 export function PickerDemo({ label, showcase, carousel }: { label: string; showcase: ShowcasePost[]; carousel: ShowcaseCarousel }) {
   const posts = pickerPosts(showcase)
@@ -191,7 +173,7 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
                     {!compact && <span className="ml-auto shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{chip}</span>}
                   </div>
                   <div className="min-h-0 flex-1 overflow-hidden bg-zinc-50 p-5">
-                    {frame.progress.plan ? <Slots key={round} progress={frame.progress} /> : <p className="pt-24 text-center text-sm text-zinc-600">Watching your video and reading your style.</p>}
+                    {frame.progress.plan ? <Slots key={round} progress={frame.progress} photoSrc={demoPhotoSrc} /> : <p className="pt-24 text-center text-sm text-zinc-600">Watching your video and reading your style.</p>}
                   </div>
                 </div>
                 {wide && (
@@ -209,11 +191,11 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
 }
 
 /** A slide of the demo carousel, drawn at whatever width its box has. */
-function DemoSlide({ doc, index, className = 'rounded-xl shadow-soft ring-1 ring-zinc-900/5' }: { doc: ShowcaseCarousel['doc']; index: number; className?: string }) {
+export function DemoSlide({ doc, index, className = 'rounded-xl shadow-soft ring-1 ring-zinc-900/5' }: { doc: ShowcaseCarousel['doc']; index: number; className?: string }) {
   const [ref, { width }] = useSize<HTMLDivElement>()
   return (
     <div ref={ref} style={{ aspectRatio: ASPECT_RATIO[doc.aspect] }} className={`overflow-hidden ${className}`}>
-      {width > 0 && <CarouselSlide slide={doc.slides[index]} aspect={doc.aspect} width={width} photoSrc={() => ''} />}
+      {width > 0 && <CarouselSlide slide={doc.slides[index]} aspect={doc.aspect} width={width} photoSrc={demoPhotoSrc} />}
     </div>
   )
 }
@@ -266,7 +248,7 @@ export function FeedPost({ carousel, bare = false }: { carousel: ShowcaseCarouse
     <article className={`overflow-hidden bg-white text-left ${bare ? 'w-full' : 'w-72 rounded-3xl shadow-soft ring-1 ring-zinc-900/5 lg:w-60 xl:w-64'}`}>
       <header className="flex items-center gap-2 px-2.5 py-2 sm:px-3 sm:py-2.5">
         {video.hasCover ? (
-          <img src={`/api/showcase/${carousel.postId}/cover`} alt="" className="size-7 shrink-0 rounded-full object-cover object-top ring-2 ring-brand-500 ring-offset-2 sm:size-8" />
+          <img src={coverSrc(carousel.postId)} alt="" className="size-7 shrink-0 rounded-full object-cover object-top ring-2 ring-brand-500 ring-offset-2 sm:size-8" />
         ) : (
           <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-700 sm:size-8">
             {video.handle.slice(0, 1).toUpperCase()}

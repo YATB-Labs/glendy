@@ -1,0 +1,274 @@
+{
+ "doc": {
+  "v": 1,
+  "title": "I built AI agents that handle the annoying parts of my life",
+  "aspect": "4:5",
+  "slides": [
+   {
+    "id": "sl_664f98cc56bb",
+    "background": "#111111",
+    "layers": [
+     {
+      "type": "photo",
+      "id": "ly_256f0681f587",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 1.25,
+      "photoId": "ph_abf4bb1f01c1",
+      "crop": {
+       "zoom": 1.25,
+       "cx": 0.5,
+       "cy": 0.4,
+       "rotation": 0
+      }
+     },
+     {
+      "type": "html",
+      "id": "ly_c0746999a035",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.65,
+      "name": "title-scrim",
+      "html": "<div style=\"width:1080px;height:702px;background:linear-gradient(to bottom,rgba(0,0,0,0.45) 0%,rgba(0,0,0,0.3) 55%,rgba(0,0,0,0) 100%)\"></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_a356b7e6a557",
+      "x": 0.06,
+      "y": 0.05,
+      "w": 0.88,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.36,
+      "name": "cover-title",
+      "html": "<div style=\"font-family:'DM Sans';text-align:center;color:#fff\"><div style=\"font-size:84px;font-weight:800;line-height:1.08;letter-spacing:-0.01em;text-shadow:4px 4px 0 #000,-4px -4px 0 #000,4px -4px 0 #000,-4px 4px 0 #000,0 5px 0 #000,0 -5px 0 #000,5px 0 0 #000,-5px 0 0 #000\">I Built AI Agents That Handle the Annoying Parts of My Life</div><div style=\"margin-top:28px;font-size:46px;font-weight:800;line-height:1.2;text-shadow:3px 3px 0 #000,-3px -3px 0 #000,3px -3px 0 #000,-3px 3px 0 #000,0 4px 0 #000,0 -4px 0 #000,4px 0 0 #000,-4px 0 0 #000\">3 use cases, each more diabolical than the last 😈</div></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_257bab9f3417",
+      "x": 0.3,
+      "y": 0.4,
+      "w": 0.4,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.08,
+      "name": "swipe-pill",
+      "html": "<div style=\"display:flex;justify-content:center\"><div style=\"display:inline-flex;align-items:center;gap:16px;background:#6495ED;color:#fff;font-family:'TikTok Sans';font-weight:800;font-size:48px;line-height:1;padding:16px 40px;border:5px solid #000;border-radius:999px;box-shadow:0 7px 0 #000\">Swipe <svg width=\"48\" height=\"48\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h16M13 5l7 7-7 7\"></path></svg></div></div>"
+     }
+    ]
+   },
+   {
+    "id": "sl_6ec661c88d3e",
+    "background": "#ffffff",
+    "layers": [
+     {
+      "type": "html",
+      "id": "ly_67eb7b631211",
+      "x": 0.088,
+      "y": 0.07,
+      "w": 0.824,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.33,
+      "name": "text",
+      "html": "<div style=\"font-family:'DM Sans'\"><div style=\"color:#6495ED;font-size:34px;font-weight:700;letter-spacing:0.12em\">USE CASE · 1</div><div style=\"margin-top:22px;color:#111;font-size:80px;font-weight:800;line-height:1.05;letter-spacing:-0.02em\">The <span style=\"color:#6495ED\">Home Price Watch</span> Bot</div><div style=\"margin-top:24px;color:#444;font-size:36px;line-height:1.38\">Realtors hide the address so you'll DM them. My agent finds it, then tracks the sale price.</div></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_bdb72a5c52ec",
+      "x": 0.088,
+      "y": 0.35,
+      "w": 0.824,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.648,
+      "name": "graphic",
+      "html": "<div style=\"font-family:'DM Sans';width:890px;height:700px;display:flex;align-items:center;gap:20px\"><div style=\"flex:none;width:318px;height:640px;border-radius:46px;background:#111;padding:12px;box-sizing:border-box;box-shadow:0 30px 60px -20px rgba(30,50,100,.4)\"><div style=\"position:relative;width:294px;height:616px;border-radius:36px;overflow:hidden;background:linear-gradient(165deg,#c4dbff 0%,#6495ED 50%,#22356a 100%)\"><div style=\"position:absolute;top:24px;left:0;right:0;text-align:center;color:#fff;font-size:20px;font-weight:700\"><span style=\"opacity:.6\">Following</span>   For You</div><div style=\"position:absolute;top:150px;left:0;right:0;text-align:center;font-size:140px;line-height:1\">🏡</div><div style=\"position:absolute;right:14px;top:330px;display:flex;flex-direction:column;gap:16px\"><div style=\"width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.25);color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center\">♥</div><div style=\"width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.25);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center\">💬</div><div style=\"width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.25);color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center\">↗</div></div><div style=\"position:absolute;left:18px;right:74px;bottom:26px;color:#fff\"><div style=\"font-weight:800;font-size:22px\">@dreamhomes</div><div style=\"font-size:21px;line-height:1.3;margin-top:6px\">Sold in 3 days 😳 DM me for the address 👇</div></div></div></div><div style=\"flex:none;display:flex;flex-direction:column;align-items:center;gap:10px;width:84px\"><div style=\"width:76px;height:76px;border-radius:50%;background:#6495ED;display:flex;align-items:center;justify-content:center;font-size:40px;box-shadow:0 12px 24px rgba(100,149,237,.45)\">🤖</div><svg width=\"70\" height=\"30\" viewBox=\"0 0 70 30\"><path d=\"M4 15h56M48 5l12 10-12 10\" stroke=\"#6495ED\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg><div style=\"font-size:18px;font-weight:700;color:#6495ED;text-align:center;line-height:1.25\">watches<br />+ searches</div></div><div style=\"flex:1;display:flex;flex-direction:column;gap:18px\"><div style=\"background:#fff;border:2px solid #e8edf7;border-radius:28px;padding:26px 28px;box-shadow:0 24px 40px -26px rgba(30,50,100,.35)\"><div style=\"display:inline-flex;align-items:center;gap:8px;background:#e7f7ee;color:#1f9d55;font-weight:800;font-size:19px;letter-spacing:.08em;padding:8px 14px;border-radius:999px\">✓ ADDRESS FOUND</div><div style=\"margin-top:16px;font-size:34px;font-weight:800;color:#111;line-height:1.15\">📍 No DM needed</div><div style=\"margin-top:8px;font-size:21px;color:#777;line-height:1.35\">Pulled from the video, the caption and a listing search</div></div><div style=\"background:#fff;border:2px solid #e8edf7;border-radius:28px;padding:26px 28px;box-shadow:0 24px 40px -26px rgba(30,50,100,.35)\"><div style=\"font-size:19px;font-weight:800;letter-spacing:.12em;color:#999\">PRICE WATCH</div><div style=\"display:flex;justify-content:space-between;margin-top:12px\"><div><div style=\"font-size:20px;color:#888\">Listed</div><div style=\"font-size:36px;font-weight:800;color:#111\">$1.25M</div></div><div style=\"text-align:right\"><div style=\"font-size:20px;color:#888\">Sold</div><div style=\"font-size:36px;font-weight:800;color:#6495ED\">$1.31M</div></div></div><svg width=\"388\" height=\"100\" viewBox=\"0 0 388 100\" style=\"display:block;margin-top:12px\"><defs><linearGradient id=\"pw\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6495ED\" stop-opacity=\".35\"></stop><stop offset=\"1\" stop-color=\"#6495ED\" stop-opacity=\"0\"></stop></linearGradient></defs><path d=\"M0 74 L55 72 L110 77 L165 64 L220 67 L275 46 L330 36 L380 16 L380 100 L0 100Z\" fill=\"url(#pw)\"></path><path d=\"M0 74 L55 72 L110 77 L165 64 L220 67 L275 46 L330 36 L380 16\" fill=\"none\" stroke=\"#6495ED\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><circle cx=\"378\" cy=\"17\" r=\"9\" fill=\"#6495ED\" stroke=\"#fff\" stroke-width=\"4\"></circle></svg><div style=\"margin-top:12px;display:inline-flex;background:#eef3fd;color:#3f6fd1;font-weight:800;font-size:20px;padding:8px 14px;border-radius:999px\">▲ $60K over asking 👀</div></div></div></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_cf23cca0f5b6",
+      "x": 0.6,
+      "y": 0.895,
+      "w": 0.317,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.075,
+      "name": "swipe-pill",
+      "html": "<div style=\"display:flex;justify-content:flex-end\"><div style=\"display:inline-flex;align-items:center;gap:14px;background:#6495ED;color:#fff;font-family:'TikTok Sans';font-weight:800;font-size:44px;line-height:1;padding:14px 34px;border:5px solid #000;border-radius:999px;box-shadow:0 7px 0 #000\">Swipe <svg width=\"44\" height=\"44\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h16M13 5l7 7-7 7\"></path></svg></div></div>"
+     }
+    ]
+   },
+   {
+    "id": "sl_4125d862afb0",
+    "background": "#ffffff",
+    "layers": [
+     {
+      "type": "html",
+      "id": "ly_aeb4c53fb5a5",
+      "x": 0.088,
+      "y": 0.07,
+      "w": 0.824,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.33,
+      "name": "text",
+      "html": "<div style=\"font-family:'DM Sans'\"><div style=\"color:#6495ED;font-size:34px;font-weight:700;letter-spacing:0.12em\">USE CASE · 2</div><div style=\"margin-top:22px;color:#111;font-size:80px;font-weight:800;line-height:1.05;letter-spacing:-0.02em\">My personal <span style=\"color:#6495ED\">refund bot</span></div><div style=\"margin-top:24px;color:#444;font-size:36px;line-height:1.38\">I hate complaining. My agent took my receipt and didn't give up until I got compensated.</div></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_79094f9e6dcc",
+      "x": 0.088,
+      "y": 0.29,
+      "w": 0.824,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.7,
+      "name": "graphic",
+      "html": "<div style=\"font-family:'DM Sans';width:890px;height:756px;display:flex;gap:26px;align-items:center\"><div style=\"flex:none;width:280px;transform:rotate(-4deg)\"><div style=\"background:#fff;border-radius:18px;padding:26px 22px 24px;box-shadow:0 30px 50px -24px rgba(30,50,100,.4);border:2px solid #eef1f6;font-family:'Space Grotesk';color:#222\"><div style=\"text-align:center;font-weight:700;font-size:22px;letter-spacing:.1em\">ORDER #4821</div><div style=\"text-align:center;font-size:15px;color:#999;margin-top:4px;letter-spacing:.08em\">FAST FOOD CO.</div><div style=\"border-top:2px dashed #ddd;margin:16px 0 8px\"></div><div style=\"display:flex;justify-content:space-between;font-size:19px;margin:12px 0\"><span>Chicken combo</span><span style=\"color:#1f9d55;font-weight:700\">✓</span></div><div style=\"display:flex;justify-content:space-between;font-size:19px;margin:12px 0;color:#e5484d\"><span style=\"text-decoration:line-through\">Biscuits</span><span style=\"font-weight:700\">✗</span></div><div style=\"display:flex;justify-content:space-between;font-size:19px;margin:12px 0;color:#e5484d\"><span style=\"text-decoration:line-through\">Mashed potatoes</span><span style=\"font-weight:700\">✗</span></div><div style=\"display:flex;justify-content:space-between;font-size:19px;margin:12px 0\"><span>Drink</span><span style=\"color:#1f9d55;font-weight:700\">✓</span></div><div style=\"border-top:2px dashed #ddd;margin:8px 0 14px\"></div><div style=\"text-align:center\"><span style=\"display:inline-block;border:3px solid #e5484d;color:#e5484d;font-weight:700;font-size:19px;letter-spacing:.12em;padding:6px 12px;border-radius:8px;transform:rotate(-6deg)\">HALF MISSING</span></div></div></div><div style=\"flex:1;background:#fff;border:2px solid #e8edf7;border-radius:30px;padding:26px;box-shadow:0 30px 60px -30px rgba(30,50,100,.4)\"><div style=\"font-weight:800;font-size:24px;color:#111\">Re: Missing items in my order</div><div style=\"font-size:17px;color:#999;margin-top:4px\">✉️ 4 emails · 24 hours · 0 effort from me</div><div style=\"border-top:2px solid #f0f2f6;margin:18px 0\"></div><div style=\"display:flex;gap:12px;margin-bottom:16px\"><div style=\"flex:none;width:44px;height:44px;border-radius:50%;background:#6495ED;display:flex;align-items:center;justify-content:center;font-size:22px\">🤖</div><div style=\"background:#eef3fd;border-radius:6px 20px 20px 20px;padding:14px 16px;font-size:19px;color:#222;line-height:1.35\"><b>My agent</b><br />Half my order was missing (receipt attached). I'd like this made right.</div></div><div style=\"display:flex;gap:12px;margin-bottom:16px\"><div style=\"flex:none;width:44px;height:44px;border-radius:50%;background:#f1f2f5;display:flex;align-items:center;justify-content:center;font-size:22px\">🍔</div><div style=\"background:#f6f7f9;border-radius:6px 20px 20px 20px;padding:14px 16px;font-size:19px;color:#222;line-height:1.35\"><b>Support</b><br />So sorry! Can you confirm the order number?</div></div><div style=\"display:flex;gap:12px;margin-bottom:16px\"><div style=\"flex:none;width:44px;height:44px;border-radius:50%;background:#6495ED;display:flex;align-items:center;justify-content:center;font-size:22px\">🤖</div><div style=\"background:#eef3fd;border-radius:6px 20px 20px 20px;padding:14px 16px;font-size:19px;color:#222;line-height:1.35\"><b>My agent</b><br />#4821. Biscuits and mashed potatoes never arrived.</div></div><div style=\"display:flex;gap:12px\"><div style=\"flex:none;width:44px;height:44px;border-radius:50%;background:#f1f2f5;display:flex;align-items:center;justify-content:center;font-size:22px\">🍔</div><div style=\"background:#f6f7f9;border-radius:6px 20px 20px 20px;padding:14px 16px;font-size:19px;color:#222;line-height:1.35\"><b>Support</b><br />Here are 2 vouchers for free meals 🎉<div style=\"display:flex;gap:10px;margin-top:12px\"><span style=\"border:2px dashed #6495ED;background:#fff;color:#3f6fd1;font-weight:800;font-size:17px;padding:8px 12px;border-radius:12px\">🎟️ FREE MEAL</span><span style=\"border:2px dashed #6495ED;background:#fff;color:#3f6fd1;font-weight:800;font-size:17px;padding:8px 12px;border-radius:12px\">🎟️ FREE MEAL</span></div></div></div></div></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_bda47cf86698",
+      "x": 0.6,
+      "y": 0.895,
+      "w": 0.317,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.075,
+      "name": "swipe-pill",
+      "html": "<div style=\"display:flex;justify-content:flex-end\"><div style=\"display:inline-flex;align-items:center;gap:14px;background:#6495ED;color:#fff;font-family:'TikTok Sans';font-weight:800;font-size:44px;line-height:1;padding:14px 34px;border:5px solid #000;border-radius:999px;box-shadow:0 7px 0 #000\">Swipe <svg width=\"44\" height=\"44\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h16M13 5l7 7-7 7\"></path></svg></div></div>"
+     }
+    ]
+   },
+   {
+    "id": "sl_f223a859f376",
+    "background": "#ffffff",
+    "layers": [
+     {
+      "type": "html",
+      "id": "ly_9ad0654fab0f",
+      "x": 0.088,
+      "y": 0.07,
+      "w": 0.824,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.33,
+      "name": "text",
+      "html": "<div style=\"font-family:'DM Sans'\"><div style=\"color:#6495ED;font-size:34px;font-weight:700;letter-spacing:0.12em\">USE CASE · 3 · MOST DIABOLICAL</div><div style=\"margin-top:22px;color:#111;font-size:80px;font-weight:800;line-height:1.05;letter-spacing:-0.02em\">The <span style=\"color:#6495ED\">EV charger</span> loophole</div><div style=\"margin-top:24px;color:#444;font-size:36px;line-height:1.38\">Free for 4 hours, then $3/hr. My agent logs in and stops the session at exactly 4:00.</div></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_8a6fb35d3c42",
+      "x": 0.088,
+      "y": 0.35,
+      "w": 0.824,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.648,
+      "name": "graphic",
+      "html": "<div style=\"font-family:'DM Sans';width:890px;height:700px;display:flex;flex-direction:column;gap:22px\"><div style=\"display:flex;gap:22px;height:440px\"><div style=\"flex:none;width:400px;height:440px;background:#111;border-radius:32px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 30px 60px -24px rgba(17,17,17,.5)\"><div style=\"position:relative;width:250px;height:250px\"><svg width=\"250\" height=\"250\" viewBox=\"0 0 250 250\"><circle cx=\"125\" cy=\"125\" r=\"105\" fill=\"none\" stroke=\"#262a31\" stroke-width=\"22\"></circle><circle cx=\"125\" cy=\"125\" r=\"105\" fill=\"none\" stroke=\"#6495ED\" stroke-width=\"22\" stroke-linecap=\"round\" stroke-dasharray=\"625 660\" transform=\"rotate(-90 125 125)\"></circle></svg><div style=\"position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center\"><div style=\"font-size:20px\">⚡</div><div style=\"color:#fff;font-size:50px;font-weight:800;letter-spacing:-0.02em\">4:00:00</div><div style=\"color:#8a93a3;font-size:16px;font-weight:700;letter-spacing:.14em;margin-top:4px\">FREE WINDOW</div></div></div><div style=\"margin-top:26px;display:inline-flex;gap:8px;align-items:center;background:rgba(100,149,237,.2);color:#a9c3f7;font-weight:800;font-size:20px;padding:10px 18px;border-radius:999px\">■ Session stopped by agent</div></div><div style=\"flex:1;background:#fff;border:2px solid #e8edf7;border-radius:32px;padding:24px;box-shadow:0 30px 60px -30px rgba(30,50,100,.4);display:flex;flex-direction:column\"><div style=\"display:flex;align-items:center;gap:12px\"><div style=\"width:44px;height:44px;border-radius:50%;background:#6495ED;display:flex;align-items:center;justify-content:center;font-size:22px\">🤖</div><div><div style=\"font-weight:800;font-size:21px;color:#111\">EV Charger Bot</div><div style=\"font-size:15px;color:#1f9d55;font-weight:700\">● online</div></div></div><div style=\"border-top:2px solid #f0f2f6;margin:16px 0 18px\"></div><div style=\"align-self:flex-end;max-width:330px;background:#6495ED;color:#fff;border-radius:22px 22px 6px 22px;padding:14px 18px;font-size:20px;line-height:1.35\">Just started charging. Stop it in 4 hours 🙏</div><div style=\"align-self:flex-end;font-size:14px;color:#aaa;margin-top:6px\">10:22 PM</div><div style=\"align-self:flex-start;max-width:340px;background:#f4f6fa;color:#222;border-radius:22px 22px 22px 6px;padding:14px 18px;font-size:20px;line-height:1.35;margin-top:14px\">✅ Stopped at the 4-hour mark.<br />Cost: <b>$0.00</b></div><div style=\"align-self:flex-start;font-size:14px;color:#aaa;margin-top:6px\">2:22 AM · you were asleep</div></div></div><div style=\"background:#fff;border:2px solid #e8edf7;border-radius:28px;padding:24px 26px 20px;box-shadow:0 24px 40px -26px rgba(30,50,100,.35)\"><div style=\"display:flex;justify-content:space-between;align-items:baseline\"><div style=\"font-size:19px;font-weight:800;letter-spacing:.12em;color:#999\">THE CHARGER'S PRICING</div><div style=\"font-size:20px;color:#777\"><span style=\"text-decoration:line-through\">~$20 a night</span> → <b style=\"color:#6495ED\">$0</b></div></div><div style=\"margin-top:16px;display:flex;height:58px;border-radius:16px;overflow:hidden\"><div style=\"width:46%;background:#6495ED;color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;padding-left:20px\">0–4h · FREE</div><div style=\"flex:1;background:repeating-linear-gradient(45deg,#2b2f36 0 14px,#3b404a 14px 28px);color:#fff;font-weight:700;font-size:22px;display:flex;align-items:center;padding-left:20px\">$3/hr after that</div></div><div style=\"position:relative;height:50px\"><div style=\"position:absolute;left:46%;top:0;width:4px;height:16px;background:#111;transform:translateX(-50%)\"></div><div style=\"position:absolute;left:46%;top:14px;transform:translateX(-50%);background:#111;color:#fff;font-weight:800;font-size:17px;padding:7px 14px;border-radius:999px;white-space:nowrap\">🤖 agent stops it here</div></div></div></div>"
+     },
+     {
+      "type": "html",
+      "id": "ly_37dad0d1e379",
+      "x": 0.6,
+      "y": 0.895,
+      "w": 0.317,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.075,
+      "name": "swipe-pill",
+      "html": "<div style=\"display:flex;justify-content:flex-end\"><div style=\"display:inline-flex;align-items:center;gap:14px;background:#6495ED;color:#fff;font-family:'TikTok Sans';font-weight:800;font-size:44px;line-height:1;padding:14px 34px;border:5px solid #000;border-radius:999px;box-shadow:0 7px 0 #000\">Swipe <svg width=\"44\" height=\"44\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h16M13 5l7 7-7 7\"></path></svg></div></div>"
+     }
+    ]
+   },
+   {
+    "id": "sl_da980c66547c",
+    "background": "#ffffff",
+    "layers": [
+     {
+      "type": "html",
+      "x": 0.088,
+      "y": 0.25,
+      "w": 0.824,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.45,
+      "name": "takeaway",
+      "html": "<div style=\"font-family:'DM Sans'\"><div style=\"color:#6495ED;font-size:34px;font-weight:700;letter-spacing:0.12em\">THE TAKEAWAY</div><div style=\"margin-top:22px;color:#111;font-size:96px;font-weight:800;line-height:1.05;letter-spacing:-0.02em\">Let AI do the stuff <span style=\"color:#6495ED\">you hate doing.</span></div><div style=\"margin-top:30px;color:#444;font-size:42px;line-height:1.4\">The task you keep putting off because it's awkward or boring? That's your first agent.</div></div>",
+      "id": "ly_258b8cc36776"
+     },
+     {
+      "type": "html",
+      "x": 0.2,
+      "y": 0.8,
+      "w": 0.6,
+      "rotation": 0,
+      "opacity": 1,
+      "h": 0.09,
+      "name": "follow-pill",
+      "html": "<div style=\"display:flex;justify-content:center\"><div style=\"display:inline-flex;align-items:center;background:#6495ED;color:#fff;font-family:'TikTok Sans';font-weight:800;font-size:48px;line-height:1;padding:18px 44px;border:5px solid #000;border-radius:999px;box-shadow:0 7px 0 #000\">+ Follow for more</div></div>",
+      "id": "ly_482bf590c46d"
+     }
+    ]
+   }
+  ]
+ },
+ "posts": [
+  {
+   "id": "a421c3ee-0826-4adc-8192-6a5b17a768cc",
+   "caption": "AI coding agents changed how I pick a database #ad #DatabricksPartner @databricksinc Before AI agents, messy test data didn't matter. I wrote the code, so I knew the edge cases. Now agents write it on their own, so they need realistic, production-like data in local dev without access to touch prod. The feature I look for now: copy prod data into an isolated database branch. Databricks Lakebase Postgres does instant copy-on-write branching, so your agent gets its own branch and production stays untouched. Comment \"Databricks\" or check the link in my bio to learn more 🔗 What does your local dev data look like right now? #ad #DatabricksPartner #AICoding",
+   "durationMs": 86000,
+   "postedAt": 1797884001000
+  },
+  {
+   "id": "6e2b58af-3e76-49bb-b61b-97ae46f05dbc",
+   "caption": "software is dying in the age of ai, so here are 4 things i’m doing to make sure my new app survives 👇 this is ep. 2 of building glendy from scratch, an open source suite of creator tools. the first tool turns any video into a carousel post. 1️⃣ branding: a memorable mascot and my own face all over the site, because brand is one of the last moats left when anyone can build an app with ai 2️⃣ open source: if open source is what kills most software, i’d rather be the tool people self-host than the business that gets replaced 3️⃣ different customers: i’m only building for non-technical people. technical users will just vibe code it themselves 4️⃣ go big: building something so large and complex that people won’t try to rebuild it on their own do you think ai is killing saas, or just changing who builds it? 👇 follow along to watch me build an app from idea to launch, and visit glendy.ai to join the waitlist #ai #coding #developer #startup",
+   "durationMs": 128000,
+   "postedAt": 1797511704000
+  },
+  {
+   "id": "7965115c-e842-479b-b64e-a74ae3bb8960",
+   "caption": "I built AI agents that handle the annoying parts of my life 🤖😈 1️⃣ Home Price Watch: I send it any TikTok or Instagram house tour, and it finds the address and tracks what the home actually sells for compared to the list price. 2️⃣ Personal Refunds: I send it a receipt and it files the complaint, emails support back and forth, and doesn't stop until I get compensated. It got me two free meals. 3️⃣ EV Charger Bot: it logs into my charging account and stops my session right at the 4-hour free mark, so I never pay a dime and never set a 2 AM alarm. Each one gets more diabolical than the last. Which AI automation should I build next? Drop it in the comments 👇 Built with Grok Bot, but you can set these up with any AI agent. Chat screens are mockups with fake data, for privacy. #ai #coding #developer",
+   "durationMs": 165000,
+   "postedAt": 1796901967000
+  },
+  {
+   "id": "9b0f81ae-d437-4ccd-812f-5608cfbac288",
+   "caption": "people always ask how i ship so many apps honestly it's bc i stopped writing every line of code and started building the system that lets agents do it for me the software engineer's job is changing. it's less about writing code and more about building the factory i set mine up with @warp factories in under 5 min. triage, spec, implement, review, all defined as code link: warp.dev/youraveragetechbro #ad",
+   "durationMs": 86000,
+   "postedAt": 1796414553000
+  },
+  {
+   "id": "5dba09ad-d69c-4f7b-a0fc-a83f2d04f5e9",
+   "caption": "my tech stack for building an app from scratch in 2026: tanstack start + cloudflare 🛠️ i'm building glendy, an open source ai tool that turns any video into an instagram carousel. this is ep. 1 of building it in public. why tanstack start over next.js: it's truly open source and runs the same on any hosting provider, not just vercel. why cloudflare over vercel or supabase: dirt cheap hosting, d1 database, r2 storage with zero egress fees, and workflows. everything a solo developer needs to build a saas app. follow along to learn how to build an app with ai coding tools, from idea to launch. visit glendy.ai to join the waitlist #ai #developer #coding",
+   "durationMs": 134000,
+   "postedAt": 1796309678000
+  },
+  {
+   "id": "118a5961-8a73-4e61-a763-c5d10c0f21e8",
+   "caption": "How to become a 10x AI-native engineer, all 7 parts in one video. I walk through how I prompt agents, verify their work, and set up an AI on-call engineer that fixes bugs while I sleep. #ai #coding #developer #5MinutePlus",
+   "durationMs": 1150000,
+   "postedAt": 1796245392000
+  },
+  {
+   "id": "1daa431e-ba4d-45bb-ad08-cebcc0443c8a",
+   "caption": "My AI agents fix bugs on their own now, and they show me proof before anything gets merged. Here's the 4-step debugging skill they follow. TL;DR: reproduce the bug on real production data, fix it, prove the fix in the running app (not just unit tests), and only then merge. 1/ Reproduce the bug with real production data Some production bugs depend on data your seed data doesn’t include. So the agent starts with the data that actually caused the bug. I use Lakebase Postgres from Databricks for this. It has instant copy-on-write branching, so the agent gets its own copy of the production database for its local dev instance and tests against real data in isolation from production. Then it reproduces the bug through the app itself, to confirm it's real and reproducible. 2/ Fix forward, and prove it Before touching code, the agent writes down what \"fixed\" looks like. Then it makes the change and verifies it. Not just with unit tests: it replays the exact reproduction from step 1 in its local dev instance. While it tests, it takes screenshots and a screen recording and sends them to me. 3/ Verify on staging (optional) This one's a little overkill, but for riskier fixes the agent deploys to a staging environment connected to its own Lakebase branch and runs the whole verification again. Each agent works on an isolated branch that inherits the database's permissions, so parallel fixes don't step on each other. 4/ Merge, or hand off Depending on how you configure the workflow, the agent can merge the application-code pull request after verification. If the fix is complex or the blast radius is high, it tags me with the proof and waits for a thumbs-up. Step 1 is what makes the rest work. An agent can only verify a fix against the data it can see, and branching gives every agent a real copy of prod to work on. Comment \"debug\" and I'll send you the full skill. And if you want branching like this for your own agents, try Lakebase on Databricks: https://share.influsoft.com/youraveragetechbro.TT #ad #AIAgents #Postgres",
+   "durationMs": 84000,
+   "postedAt": 1796138697000
+  },
+  {
+   "id": "6ed65cce-1875-45fd-b87a-80ad6971c00c",
+   "caption": "System 1 AI models are the most underrated thing in AI right now 🧠⚡ Cloudflare just launched Clairic, a \"System One\" extraction model. It doesn't reason through a problem the way Opus or GPT do. You give it text or a photo and it instantly returns typed values, each with its own confidence score. Why I'm obsessed: → no output-token charge → a confidence score on every field, so you know when to trust it → fast and cheap enough to run on everything #ai #coding #developer",
+   "durationMs": 140000,
+   "postedAt": 1796078499000
+  }
+ ]
+}

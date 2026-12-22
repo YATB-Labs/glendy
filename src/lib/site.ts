@@ -49,17 +49,17 @@ export const landingCopy = {
       {
         title: 'Pick a video',
         body: 'Connect TikTok or Instagram and your posts are already there. Pick one, new or an old banger, and a style for the slides.',
-        demo: 'Try it: a video picker with made-up posts',
+        demo: 'Try it: a video picker with Thomas’s latest TikTok videos',
       },
       {
         title: `Watch ${name} design it`,
         body: `${name} listens to what you said, plans the story, then designs the slides one by one. It checks each slide and fixes what looks off.`,
-        demo: `${name} designing a made-up carousel, "4 pasta mistakes", slide by slide, with its notes on the left`,
+        demo: `${name} designing a carousel from one of Thomas’s videos, slide by slide, with its notes on the left`,
       },
       {
         title: 'Tweak it, then post',
         body: 'Change any word or layer in the editor. Then export the slides at 1080×1350, sized for TikTok and Instagram.',
-        demo: 'A finished made-up carousel to swipe through',
+        demo: 'The finished carousel to swipe through',
       },
     ],
   },

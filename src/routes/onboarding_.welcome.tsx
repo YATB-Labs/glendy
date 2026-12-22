@@ -11,7 +11,7 @@ import { getShowcase } from '#/server/showcase/functions'
 // It asks for nothing and saves nothing: /onboarding sends a user here until About you is saved, and Skip goes there.
 export const Route = createFileRoute('/onboarding_/welcome')({
   beforeLoad: guard('onboarding'),
-  // The scenes show the showcase's real videos and carousel, as the landing page's demos do; without them, made-up ones.
+  // The scenes show the showcase's real videos and carousel, as the landing page's demos do; without them, the bundled snapshot of them.
   loader: async () => {
     const showcase = await getShowcase().catch(() => null)
     return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }

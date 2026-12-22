@@ -8,7 +8,7 @@ const cover = DEMO_CAROUSEL.slides[0]
 
 describe('accentOf', () => {
   it('is the color a slide names most that is not near gray', () => {
-    expect(accentOf(cover)).toBe('#2f5bff')
+    expect(accentOf(cover)).toBe('#6495ed')
   })
 
   it('is null for a slide in grays', () => {
@@ -23,7 +23,7 @@ describe('restyle', () => {
     expect(html).toContain('font-family:Anton')
     expect(html).not.toMatch(/font-family:(?!Anton)/)
     expect(html).toContain('#e11d48')
-    expect(html).not.toContain('#2f5bff')
+    expect(html).not.toMatch(/#6495ed/i)
     expect(htmlOf(cover)).toBe(before)
   })
 

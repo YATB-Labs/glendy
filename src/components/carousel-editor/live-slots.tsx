@@ -224,7 +224,8 @@ export function SlideSlot({
   )
 }
 
-export function Slots({ progress }: { progress: CarouselProgress }) {
+/** `photoSrc` is for a draft with no conversion to read photos from, such as the landing page's demo. */
+export function Slots({ progress, photoSrc }: { progress: CarouselProgress; photoSrc?: (photoId: string) => string }) {
   const { conversionId } = useSource()
   const ideas = progress.plan?.slides ?? []
   const building = progress.building ?? []
@@ -250,7 +251,7 @@ export function Slots({ progress }: { progress: CarouselProgress }) {
                   work={work}
                   label={`Slide ${i + 1}`}
                   aspect={progress.aspect}
-                  photoSrc={(id) => photoUrl(conversionId, id)}
+                  photoSrc={photoSrc ?? ((id) => photoUrl(conversionId, id))}
                 />
               ) : (
                 <div
