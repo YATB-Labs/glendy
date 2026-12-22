@@ -1,6 +1,7 @@
 // The browser-free adapter for Meta's Instagram webhook (src/routes/api/webhooks/instagram.ts): the GET verification
 // handshake and the signed POST. It verifies before parsing and hands the delivery to webhook.ts.
 import { env } from 'cloudflare:workers'
+import { errorCode, log } from '#/server/log'
 import { commentAutoReplyEnabled } from './flag'
 import { parseInstagramDelivery, queueComments, queueTaps } from './webhook'
 
@@ -83,15 +84,11 @@ export async function receiveInstagramWebhook(request: Request) {
   } catch {
     return empty(400)
   }
-  try {
-    // Both run whatever the other comes to; either one failing asks Meta to deliver again.
-    const [comments, taps] = await Promise.allSettled([queueComments(delivery.comments), queueTaps(delivery.taps)])
-    if (comments.status === 'rejected') throw comments.reason
-    if (taps.status === 'rejected') throw taps.reason
-    return Response.json({ received: comments.value, taps: taps.value })
-  } catch {
-    // Never log the error: a D1 error can carry the comment's text in its parameters.
-    console.error('Instagram webhook could not be recorded')
-    return empty(500)
+  // Both run whatever the other comes to; either one failing asks Meta to deliver again.
+  const [comments, taps] = await Promise.allSettled([queueComments(delivery.comments), queueTaps(delivery.taps)])
+  if (comments.status === 'fulfilled' && taps.status === 'fulfilled') return Response.json({ received: comments.value, taps: taps.value })
+  for (const [part, result] of Object.entries({ comments, taps })) {
+    if (result.status === 'rejected') log('error', 'Instagram webhook could not be recorded', { part, ...errorCode(result.reason) })
   }
+  return empty(500)
 }

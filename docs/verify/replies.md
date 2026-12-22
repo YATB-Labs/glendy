@@ -54,7 +54,7 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 | `/__fake/instagram/fail-media?code=4` | Makes the next read of an account's posts fail: 2 (down, the default), 4 (rate limit) or 429 (a bare HTTP 429) |
 | `/__fake/instagram/redeliver?comment=` | Delivers that comment's webhook again |
 | `/__fake/instagram/tap?comment=&format=changes&mid=other&recipient=none&sender=` | Taps the Ask first button sent for the comment, in `messaging[]` or as a `messaging_postbacks` change, optionally with another message id, no recipient, or another sender |
-| `/__fake/instagram/fail?send=public\|private\|link&failure=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template` |
+| `/__fake/instagram/fail?send=public\|private\|link&failure=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `rate_transient`, `temporary`, `gone` (100/33), `no_user` (100/2534014), `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template` |
 | `GET /__fake/instagram/sends` | Every reply, private message and link message the fake took |
 | `POST /__fake/subscribed-apps?fail=1` | Makes the next `subscribed_apps` call fail, for "Not confirmed" and Try again |
 | `GET /__fake/subscriptions`, `DELETE /__fake/subscriptions` | Each account's subscribed fields; clear them |
@@ -80,6 +80,12 @@ decided per user by a local PostHog `/flags` stand-in (`COMMENT_AUTO_REPLY_ENABL
 without the flag lists none of the tools and gets `Unknown tool` for one, unmetered; the user with it lists and calls
 them, gets `plan_required` turning the watermark off on a free brand, succeeds with an active plan, and gets
 `plan_required` again once the plan lapses. Pass ends `PASS: verify-mcp-replies`.
+
+`npm run verify:reply-logs` (port 3151, about a minute) runs the real webhook and `ReplyWorkflow` against the fake Meta
+and a local stand-in for PostHog Logs. Each failure must appear once in the Worker's console and once in PostHog, by
+event id, with Meta's answer and without the token, comment, message or username. It also checks that nothing is sent
+twice and that a hanging PostHog holds nothing up. Add `-- --wait` to wait out the two-minute rate limit backoff and see
+the reply go out once. Pass ends `PASS: verify-reply-logs`.
 
 To check the rollout, set `COMMENT_AUTO_REPLY_ENABLED=false` in `.dev.vars` and configure a test PostHog project in
 `.env.local`. Set `comment-auto-reply` to match one test user's `glendy_user_id`. In the local Worker, sign in with that

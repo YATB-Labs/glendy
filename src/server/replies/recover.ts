@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } f
 import { REPLY_RETENTION_MS } from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyAnswered, replyEvent, socialConnection } from '#/server/db/schema'
+import { errorCode, log } from '#/server/log'
 import { commentAutoReplyEnabled } from './flag'
 import { pruneReplyRates } from './limits'
 import { linkInstanceId, type ReplyParams } from './workflow'
@@ -16,6 +17,24 @@ const STALE_CALL = 5 * MINUTE
 const LOST_START = 2 * MINUTE
 const MAX_RESTARTS = 3
 const BATCH = 50
+
+/** What the sweep logs about an event: its ids and where each of its sends stands. */
+const LOGGED = {
+  id: replyEvent.id,
+  ruleId: replyEvent.ruleId,
+  connectionId: replyEvent.connectionId,
+  replyState: replyEvent.replyState,
+  dmState: replyEvent.dmState,
+  linkState: replyEvent.linkState,
+}
+const fields = (row: { id: string; ruleId: string; connectionId: string; replyState: string; dmState: string | null; linkState: string | null }) => ({
+  reply_event_id: row.id,
+  rule_id: row.ruleId,
+  connection_id: row.connectionId,
+  public_reply_state: row.replyState,
+  private_message_state: row.dmState,
+  link_message_state: row.linkState,
+})
 
 /** The instance ids a send may run under: its first id, then a few restarts. */
 const instanceIds = (first: string) => [first, ...Array.from({ length: MAX_RESTARTS }, (_, i) => `${first}-r${i + 1}`)]
@@ -58,7 +77,7 @@ export async function recoverReplies(now = Date.now()) {
   // One statement for every send: updating the row moves updated_at, which would hide the others from a second one.
   type State = typeof replyEvent.replyState | typeof replyEvent.dmState | typeof replyEvent.linkState
   const settle = <T>(state: State, column: T) => sql`CASE WHEN ${state} = 'calling' THEN 'uncertain' ELSE ${column} END`
-  await db
+  const settled = await db
     .update(replyEvent)
     .set({
       replyState: settle(replyEvent.replyState, replyEvent.replyState),
@@ -70,6 +89,8 @@ export async function recoverReplies(now = Date.now()) {
       updatedAt: new Date(now),
     })
     .where(and(or(eq(replyEvent.replyState, 'calling'), eq(replyEvent.dmState, 'calling'), eq(replyEvent.linkState, 'calling')), stale))
+    .returning(LOGGED)
+  for (const row of settled) log('error', 'Auto-reply lost mid-call: it may have been sent', { ...fields(row), outcome: 'uncertain', failure_code: 'uncertain', failure_class: 'unknown' })
 
   // Idle: a wait that ended LOST_START ago, so a Workflow waking on time gets there first. Never while a send is
   // `calling`: touching the row would keep pushing back the settle above, and a restart would race the call.
@@ -116,15 +137,21 @@ export async function recoverReplies(now = Date.now()) {
     const lost = await db.select({ id: replyEvent.id }).from(replyEvent).where(due).orderBy(asc(replyEvent.updatedAt)).limit(BATCH)
     for (const { id } of lost) {
       // Touch it first, so a slow instance or an overlapping sweep can't starve newer ones.
-      const [claimed] = await db.update(replyEvent).set({ updatedAt: new Date(now) }).where(and(eq(replyEvent.id, id), due)).returning({ id: replyEvent.id })
+      const [claimed] = await db.update(replyEvent).set({ updatedAt: new Date(now) }).where(and(eq(replyEvent.id, id), due)).returning(LOGGED)
       if (!claimed) continue
       try {
         const outcome = await restart(first(id), params(id))
-        if (outcome === 'created') restarted++
+        if (outcome === 'created') {
+          restarted++
+          log('warn', 'Auto-reply restarted', fields(claimed))
+        }
         // Every restart ended without sending: give up on what never started.
-        if (outcome === 'exhausted') await db.batch(giveUp(id))
-      } catch {
-        console.error('Could not restart a reply')
+        if (outcome === 'exhausted') {
+          await db.batch(giveUp(id))
+          log('error', 'Auto-reply given up: every restart ended without sending', { ...fields(claimed), outcome: 'failed', failure_code: 'recovery_exhausted', failure_class: 'unknown' })
+        }
+      } catch (error) {
+        log('error', 'Auto-reply could not restart', { ...fields(claimed), ...errorCode(error) })
       }
     }
   }

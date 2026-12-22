@@ -20,7 +20,7 @@ const { pickPublicReply, recordLinkMessage, recordPrivateReply, recordPublicRepl
   await import('./send')
 const { createReplyRule, deleteReplyRule } = await import('./rules')
 const { signReplyPostback } = await import('./postback')
-const { providerRetryAt, takeReplySlot } = await import('./limits')
+const { MAX_PROVIDER_RETRIES, providerRetryAt, takeReplySlot } = await import('./limits')
 /** What the Workflow does: the send, then recording what it came to. */
 const send = async (eventId: string) => recordPublicReply(eventId, await sendPublicReply(eventId))
 const { storeTokens } = await import('#/server/social/tokens')
@@ -965,5 +965,128 @@ describe('limits and windows', () => {
     await comment('link', { from: '17841499999999989' })
     expect(rows(`SELECT count(*) AS n FROM reply_event`)).toEqual([{ n: 1 }])
     expect(rows(`SELECT status FROM reply_rule`)).toEqual([{ status: 'active' }])
+  })
+})
+
+describe('what the logs say about a send', () => {
+  type Entry = Record<string, unknown>
+  const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
+  const state = () => rows(`SELECT reply_state AS reply, dm_state AS dm FROM reply_event`)
+  let entries: Entry[]
+  beforeEach(() => {
+    entries = []
+    for (const level of ['info', 'warn', 'error'] as const) {
+      vi.spyOn(console, level).mockImplementation((entry: unknown) => void entries.push({ level, ...(entry as Entry) }))
+    }
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'A private hello'`)
+    return () => vi.restoreAllMocks()
+  })
+  const meta = (status: number, error: Entry) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ error }), { status }))
+
+  it.each([
+    ['rate', 'transient', 'retrying'],
+    ['rate_transient', 'transient', 'retrying'],
+    ['auth', 'permission', 'failed'],
+    ['permission', 'permission', 'failed'],
+    ['messages_closed', 'permission', 'failed'],
+    ['no_user', 'permanent', 'failed'],
+    ['failed', 'permanent', 'failed'],
+    ['window', 'permanent', 'failed'],
+    ['already_replied', 'permanent', 'failed'],
+    ['gone', 'unknown', 'failed'],
+    ['temporary', 'unknown', 'uncertain'],
+    ['lost', 'unknown', 'uncertain'],
+  ])('classes %s as %s and ends %s; only a transient one is sent again, once', async (failure, failureClass, outcome) => {
+    const { commentId } = await comment('link')
+    await control('/__fake/instagram/fail', { send: 'private', failure })
+    const now = Date.now()
+    const dm = async (attempt: number, at: number) => recordPrivateReply(eventId(), await sendPrivateReply(eventId(), attempt, at))
+    await dm(0, now)
+    expect(entries).toMatchObject([{ outcome, failure_class: failureClass, reply_event_id: eventId(), rule_id: 'r1', connection_id: 'c1', channel: 'private_message', attempt: 1 }])
+    // Run it twice more, as a retry and a stray restart would.
+    harness.current.sqlite.exec(`UPDATE social_connection SET status = 'active'`)
+    await dm(1, now + 3 * 60_000)
+    await dm(1, now + 3 * 60_000)
+    const sent = (await sends()).filter((s) => s.kind === 'private' && s.commentId === commentId)
+    // `lost` did go out: that is why an unclear answer is never tried again.
+    expect(sent).toHaveLength(failureClass === 'transient' || failure === 'lost' ? 1 : 0)
+    expect(entries.slice(1)).toMatchObject(failureClass === 'transient' ? [{ level: 'info', outcome: 'sent', attempt: 2 }] : [])
+  })
+
+  it("keeps Meta's status, code, subcode, type, words and trace id", async () => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'gone' })
+    await send(eventId())
+    expect(entries).toEqual([
+      {
+        level: 'error',
+        message: 'Auto-reply failed',
+        reply_event_id: eventId(),
+        rule_id: 'r1',
+        connection_id: 'c1',
+        channel: 'public_reply',
+        attempt: 1,
+        outcome: 'failed',
+        failure_code: 'failed',
+        failure_class: 'unknown',
+        platform_error_kind: 'bad_response',
+        platform_http_status: 400,
+        platform_error_code: 100,
+        platform_error_subcode: 33,
+        platform_error_type: 'OAuthException',
+        platform_error_message: expect.stringContaining('Object does not exist'),
+        platform_trace_id: 'fake',
+      },
+    ])
+  })
+
+  it('stops after the last retry', async () => {
+    await comment('link')
+    await control('/__fake/instagram/fail', { send: 'public', failure: 'rate' })
+    await recordPublicReply(eventId(), await sendPublicReply(eventId(), MAX_PROVIDER_RETRIES))
+    expect(entries).toMatchObject([{ outcome: 'failed', failure_code: 'rate_limited', failure_class: 'transient', attempt: MAX_PROVIDER_RETRIES + 1 }])
+    expect(state()).toEqual([{ reply: 'failed', dm: 'none' }])
+  })
+
+  it('never writes what Meta quotes back: the token, the comment, the message or the username', async () => {
+    await comment('link for Zoë')
+    const access = await fakeToken(REPLIES.split(' '))
+    await storeTokens('c1' as never, { accessToken: access, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }, new Date(Date.now() + 1000))
+    meta(400, { code: 100, message: `Malformed access token ${access} for maya_k: "link for Zoë" -> A private hello (access_token=abc.def) https://x.co/?t=1` })
+    await sendPrivateReply(eventId())
+    meta(400, { code: 190, message: `Malformed access token ${access} (access_token=abc.def) https://x.co/?t=1` })
+    await sendPublicReply(eventId())
+    const written = JSON.stringify(entries)
+    expect(entries.map((e) => e.platform_error_message)).toEqual(['[withheld: it quotes private text]', 'Malformed access token [token] (access_token=[token]) [link]'])
+    for (const secret of [access, 'maya_k', 'Zoë', 'private hello', 'abc.def', 'x.co']) expect(written).not.toContain(secret)
+  })
+
+  it('never follows a 5xx with a second message, even one that reads like a refused button or a rate limit', async () => {
+    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_mode = 'button', dm_button_label = 'Send it', link_url = 'https://glendy.ai', link_dm_text = 'Here', link_button_label = 'Open'`)
+    await comment('link')
+    const fetched = meta(500, { code: 100, message: 'button template' })
+    await recordPrivateReply(eventId(), await sendPrivateReply(eventId()))
+    expect(fetched).toHaveBeenCalledTimes(1)
+    expect(state()).toEqual([{ reply: 'none', dm: 'uncertain' }])
+    meta(503, { code: 4, message: 'limit' })
+    expect(await sendPublicReply(eventId())).toEqual({ state: 'uncertain', code: 'uncertain' })
+    expect(entries).toMatchObject([
+      { outcome: 'uncertain', platform_http_status: 500, platform_error_code: 100 },
+      { outcome: 'uncertain', platform_http_status: 503, platform_error_code: 4 },
+    ])
+  })
+
+  it('names a timeout, and logs a send that ends before Instagram is asked', async () => {
+    await comment('link')
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('slow', 'TimeoutError'))
+    await send(eventId())
+    vi.mocked(globalThis.fetch).mockRestore()
+    harness.current.sqlite.exec(`UPDATE reply_rule SET status = 'paused'`)
+    await sendPrivateReply(eventId())
+    expect(entries).toMatchObject([
+      { outcome: 'uncertain', platform_network_error: 'TimeoutError' },
+      { outcome: 'failed', channel: 'private_message', failure_code: 'access_ended', rule_id: 'r1' },
+    ])
   })
 })
