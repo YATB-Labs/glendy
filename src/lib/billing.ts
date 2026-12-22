@@ -17,14 +17,7 @@ export const MAX_SAFE_PLAN_QUANTITY = 1_000_000
 // Matches the maximum in the Stripe Customer Portal configuration.
 export const MAX_SELF_SERVE_UNITS = 1000
 
-export const AGENT_CALL_ENTRY_KINDS = ['starter_grant', 'purchase', 'call', 'adjustment'] as const
-
 export const formatCalls = (calls: number) => calls.toLocaleString('en-US')
-
-// Lookup values of the unused wallet, call pack and BYOM tables, which stay in D1 (src/server/db/schema.ts).
-export const WALLET_ENTRY_TYPES = ['topup', 'free_grant', 'ai_charge', 'adjustment'] as const
-export const TOPUP_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
-export const BYOM_INTERVALS = ['month', 'year'] as const
 
 // Stripe's subscription statuses.
 export const SUBSCRIPTION_STATUSES = [

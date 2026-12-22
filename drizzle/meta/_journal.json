@@ -547,6 +547,13 @@
       "when": 1797953046203,
       "tag": "0077_instagram_facebook_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1797963582196,
+      "tag": "0078_drop_retired_billing_tables",
+      "breakpoints": true
     }
   ]
 }

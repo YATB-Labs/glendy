@@ -61,7 +61,6 @@ describe('billing feature flags', () => {
 
     expect(billingEnabled()).toBe(true)
 
-    sqlite.exec(`INSERT INTO wallet_topup (id, user_id, amount_micros, status, checkout_session_id) VALUES ('tp1', 'u1', 10000000, 'open', 'cs_legacy_1')`)
     const walletHook = await receiveStripeWebhook(
       signedWebhook({
         id: 'evt_wallet_ignored',
@@ -101,11 +100,7 @@ describe('billing feature flags', () => {
     )
     expect(byomHook.status).toBe(200)
 
-    const ledgerCount = sqlite.prepare(`SELECT count(*) AS n FROM wallet_ledger`).get() as { n: number }
-    const subCount = sqlite.prepare(`SELECT count(*) AS n FROM byom_subscription`).get() as { n: number }
-    expect(ledgerCount.n).toBe(0)
-    expect(sqlite.prepare(`SELECT status FROM wallet_topup`).get()).toEqual({ status: 'open' })
-    expect(subCount.n).toBe(0)
+    expect(sqlite.prepare(`SELECT count(*) AS n FROM agent_call_subscription`).get()).toEqual({ n: 0 })
   })
 
   it('allows hosted AI only with GLENDY_AGENT_ENABLED true and billing off', () => {
