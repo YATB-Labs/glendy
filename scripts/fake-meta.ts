@@ -585,8 +585,23 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     if (req.method === 'GET' && insights) {
       if (!assets) return graphError()
       const n = Number(insights[1].slice(-3)) + 1
-      const values = { views: 100 * n, reach: 80 * n, saved: n, shares: 2 * n }
       const metrics = (q.get('metric') ?? '').split(',')
+      // Only the reels are shared to Facebook. Like Graph, the totals count Facebook too, and asking any other post for
+      // facebook_views refuses the whole request.
+      const facebook = IG_TYPES[(n - 1) % 3] === 'VIDEO' ? n : 0
+      if (!facebook && metrics.includes('facebook_views')) {
+        return json(400, { error: { message: 'Fatal', type: 'OAuthException', code: -1, error_subcode: 2207086, is_transient: false, fbtrace_id: 'fake' } })
+      }
+      const values = {
+        views: 100 * n,
+        reach: 80 * n,
+        saved: n,
+        shares: 2 * n,
+        facebook_views: 30 * facebook,
+        total_views: 100 * n + 30 * facebook,
+        total_likes: 10 * n + facebook,
+        total_comments: n + facebook,
+      }
       return json(200, { data: metrics.map((name) => ({ name, period: 'lifetime', values: [{ value: values[name as keyof typeof values] ?? 0 }] })) })
     }
     // Page endpoints answer only to the Page's own token, which the system user token hands out.

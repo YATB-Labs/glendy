@@ -30,7 +30,7 @@ const video = (id: string, views: number, cover = `https://cdn.example/${id}-${v
   isAiGenerated: false,
   postedAt: new Date('2026-11-01T00:00:00Z'),
   cover: { url: cover, expiresAt: new Date('2026-11-14T06:00:00Z') },
-  metrics: { viewCount: views, likeCount: views / 10, commentCount: 1, shareCount: 0, saveCount: null, reach: null },
+  metrics: { viewCount: views, likeCount: views / 10, commentCount: 1, shareCount: 0, saveCount: null, reach: null, instagramViewCount: null, instagramLikeCount: null, instagramCommentCount: null, facebookViewCount: null },
 })
 
 const profile = (followers: number): PlatformProfile => ({
@@ -95,6 +95,15 @@ describe('savePostPage', () => {
       { at: first.getTime(), views: 100 },
       { at: second.getTime(), views: 300 },
     ])
+  })
+
+  it("keeps an Instagram post's own counts and Facebook views beside the totals", async () => {
+    const reel = video('v1', 5312)
+    const metrics = { ...reel.metrics, instagramViewCount: 165, instagramLikeCount: 2, instagramCommentCount: 1, facebookViewCount: 5147 }
+    await savePostPage(account, 'tiktok', [{ ...reel, metrics }], first)
+    expect(
+      rows(`SELECT view_count AS total, instagram_view_count AS ig, instagram_like_count AS likes, instagram_comment_count AS comments, facebook_view_count AS fb FROM post_metric_snapshot`),
+    ).toEqual([{ total: 5312, ig: 165, likes: 2, comments: 1, fb: 5147 }])
   })
 
   it('claims a post pasted by URL before its author connected, keeping its id', async () => {

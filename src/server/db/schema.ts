@@ -577,6 +577,13 @@ export const postMetricSnapshot = sqliteTable(
     // Instagram insights only.
     saveCount: integer('save_count'),
     reach: integer('reach'),
+    // Instagram posts only, whose view, like and comment counts above are totals with Facebook and ads. Rows from before
+    // these columns hold Instagram's own counts in both places.
+    instagramViewCount: integer('instagram_view_count'),
+    instagramLikeCount: integer('instagram_like_count'),
+    instagramCommentCount: integer('instagram_comment_count'),
+    // Null when the post isn't shared to Facebook.
+    facebookViewCount: integer('facebook_view_count'),
   },
   (t) => [primaryKey({ columns: [t.postId, t.capturedAt] })],
 )
