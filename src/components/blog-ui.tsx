@@ -37,9 +37,9 @@ export function BlogCta() {
           Post more. Grow faster. Work less.
         </p>
       </div>
-      <a href="/#waitlist" className={buttonClass('primary')}>
-        {landingCopy.waitlist.cta}
-      </a>
+      <Link to="/signup" className={buttonClass('primary')}>
+        {landingCopy.cta.start}
+      </Link>
     </section>
   )
 }

@@ -3,11 +3,14 @@ paths:
   - 'src/routes/index.tsx'
   - 'src/components/landing-*.tsx'
   - 'src/components/founder.tsx'
-  - 'src/components/waitlist-form.tsx'
+  - 'src/components/carousel-editor/live-slots.tsx'
+  - 'src/lib/agent-actor.ts'
   - 'src/components/carousel.tsx'
   - 'src/lib/landing-demo.ts'
-  - 'src/lib/waitlist.ts'
-  - 'src/server/waitlist/**'
+  - 'src/lib/landing-yatb.ts'
+  - 'src/lib/landing-yatb/**'
+  - 'public/landing/**'
+  - 'src/components/platform-badge.tsx'
   - 'src/server/showcase/**'
   - 'src/routes/api/showcase/**'
   - 'src/routes/site.$.ts'
@@ -20,8 +23,8 @@ run:
 
 # Landing page
 
-The public page at `/` and its waitlist form.
+The public page at `/` and its links to sign-up.
 
-Proof: `verify:landing` checks the headline and section headings against `landingCopy`, every image, and the hero art. Joining the waitlist twice keeps one lowercased row and sends one email.
+Proof: `verify:landing` checks the headline and section headings against `landingCopy`, every image, the agent board, step 1's URL and Copy URL, steps 2 to 5 (TikTok as Soon, post now and schedule), the shared board card, the Coming soon auto-replies phone, and the Free and Monthly tiers and their prices. Get started free opens sign-up.
 
 Details: [docs/verify/landing.md](../../../../docs/verify/landing.md)
