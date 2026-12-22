@@ -136,6 +136,8 @@ export async function startByomCheckout(
           },
         },
       ],
+      allow_promotion_codes: true,
+      payment_method_collection: 'if_required',
       success_url: `${origin}/billing?byom=success`,
       cancel_url: `${origin}/billing?byom=canceled`,
     })

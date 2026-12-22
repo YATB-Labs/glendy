@@ -21,6 +21,7 @@ const {
   debitWallet,
   ensureWelcomeCredit,
   getWalletOverview,
+  getWalletTopup,
   hasWalletFunds,
   startWalletTopup,
   walletBalanceForNav,
@@ -253,6 +254,43 @@ describe('Stripe test-mode top-ups & webhooks', () => {
     const grantEntry = overview.entries.find((e) => e.entryType === 'free_grant')
     expect(topupEntry?.receiptUrl).toBe('https://invoice.stripe.com/i/test_1')
     expect(grantEntry?.amountMicros).toBe(1_000_000)
+  })
+
+  it('credits a 100%-off top-up once, with a $0 receipt and no payment or card', async () => {
+    let checkout = new URLSearchParams()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/v1/customers')) return Response.json({ id: 'cus_test_1' })
+      if (url.endsWith('/v1/checkout/sessions')) {
+        checkout = new URLSearchParams(String(init?.body))
+        return Response.json({ id: 'cs_free', livemode: false, url: 'https://checkout.stripe.com/c/pay/cs_free' })
+      }
+      if (url.endsWith('/v1/invoices/in_free')) return Response.json({ hosted_invoice_url: 'https://invoice.stripe.com/i/free' })
+      return Response.json({ error: { message: `unexpected ${url}` } }, { status: 404 })
+    })
+    const started = await startWalletTopup(dana, { amountCents: 1000 })
+    if (!started.ok) throw new Error('topup start failed')
+    expect(checkout.get('allow_promotion_codes')).toBe('true')
+
+    const object = {
+      id: 'cs_free',
+      mode: 'payment',
+      livemode: false,
+      currency: 'usd',
+      client_reference_id: started.topupId,
+      metadata: { kind: 'wallet_topup', topup_id: started.topupId },
+      payment_status: 'paid',
+      amount_subtotal: 1000,
+      amount_total: 0,
+      total_details: { amount_tax: 0 },
+      invoice: 'in_free',
+      payment_intent: null,
+    }
+    for (const id of ['evt_free_1', 'evt_free_2']) {
+      expect((await receiveStripeWebhook(webhookRequest({ id, type: 'checkout.session.completed', livemode: false, data: { object } }))).status).toBe(200)
+    }
+    expect(await walletBalanceMicros('u1')).toBe(10_000_000)
+    expect(await getWalletTopup(dana, { topupId: started.topupId })).toMatchObject({ ok: true, topup: { status: 'paid', totalCents: 0, receiptUrl: 'https://invoice.stripe.com/i/free' } })
   })
 
   it('grants the one-time $1.00 hosted welcome credit exactly once across concurrent access, onboarding, spending, and carousel deletes', async () => {

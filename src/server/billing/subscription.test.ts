@@ -121,6 +121,8 @@ describe('BYOM test-mode Checkout & guardrails', () => {
     expect(bodies[0].get('subscription_data[metadata][kind]')).toBe('byom_subscription')
     expect(bodies[0].get('success_url')).toBe('https://glendy.ai/billing?byom=success')
     expect(bodies[0].get('cancel_url')).toBe('https://glendy.ai/billing?byom=canceled')
+    expect(bodies[0].get('allow_promotion_codes')).toBe('true')
+    expect(bodies[0].get('payment_method_collection')).toBe('if_required')
 
     const yearly = await startByomCheckout(dana, { interval: 'year' })
     expect(yearly.ok).toBe(true)
