@@ -58,16 +58,16 @@ async function without(table: string, work: () => Promise<void>) {
 
 const serverExceptions = () => events.filter((e) => e.event === '$exception' && e.properties.source)
 /** Waits for the one Worker $exception from `source` and checks its frames and that no message is in it. */
-async function crash(what: string, source: string, properties: Record<string, string> = {}, timeoutMs?: number) {
-  const found = () => serverExceptions().filter((e) => e.properties.source === source)
+async function crash(what: string, source: string, properties: Record<string, string> = {}, { timeoutMs, frames = 'src/' }: { timeoutMs?: number; frames?: string } = {}) {
+  const found = () => serverExceptions().filter((e) => Object.entries({ source, ...properties }).every(([k, v]) => e.properties[k] === v))
   await until(`${what} to reach PostHog`, () => found()[0] ?? null, timeoutMs)
   await new Promise((r) => setTimeout(r, 1500)) // Time for a duplicate to arrive.
   const [first, ...more] = found()
   const list = exceptions(first)
   expect(
-    more.length === 0 && Object.entries(properties).every(([k, v]) => first.properties[k] === v) && list.every((e) => e.value === e.type) && list[0].stacktrace!.frames.some((f) => f.filename.includes('/src/')),
-    `${what} is one $exception from ${source}, with frames in src/ and no message`,
-    { count: more.length + 1, sent: Object.keys(properties).map((k) => first.properties[k]), types: list.map((e) => [e.type, e.value]), top: list[0].stacktrace?.frames.at(-1) },
+    more.length === 0 && list.every((e) => e.value === e.type) && list[0].stacktrace!.frames.some((f) => f.filename.includes(`/${frames}`)),
+    `${what} is one $exception from ${source}, with frames in ${frames} and no message`,
+    { count: more.length + 1, types: list.map((e) => [e.type, e.value]), top: list[0].stacktrace?.frames.at(-1) },
   )
 }
 
@@ -164,8 +164,19 @@ try {
   // Starts the library analysis Workflow with no AI server running: `describe` fails, is retried after 10, 20 and 40 seconds,
   // then gives up. The other checks run meanwhile.
   const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-  const { answer: uploaded } = await tool('upload_media', { brandId, dataBase64: PIXEL, name: 'pixel' })
-  if (!uploaded || uploaded.error) throw new Error(`upload_media: ${JSON.stringify(uploaded)}`)
+  const analyses = `${BASE}/cdn-cgi/local/explorer/api/workflows/glendy-asset-analyze/instances`
+  const running = async () => ((await (await fetch(analyses)).json()) as { result: { id: string }[] }).result.map((i) => i.id)
+  const upload = async (name: string) => {
+    const { answer } = await tool('upload_media', { brandId, dataBase64: PIXEL, name })
+    if (!answer || answer.error) throw new Error(`upload_media: ${JSON.stringify(answer)}`)
+  }
+  await upload('stopped')
+  // One is stopped between two attempts, as deleting a carousel stops its Workflow. That is not a failure.
+  const [stopped] = await until('the first analysis', async () => ((await running()).length ? await running() : null))
+  await new Promise((r) => setTimeout(r, 3000))
+  const terminated = await fetch(`${analyses}/${stopped}/status`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"status":"terminate"}' })
+  expect(terminated.ok, 'a Workflow is stopped while its step waits to retry', await terminated.text())
+  await upload('failing')
 
   const FUNNEL = ['signup_code_sent', 'signed_up', 'welcome_screen_viewed', 'welcome_finished', 'onboarding_step_completed', 'onboarding_completed']
   const funnel = () => events.filter((e) => FUNNEL.includes(e.event))
@@ -220,16 +231,22 @@ try {
     await crash('an MCP tool that lost its table', 'mcp_tool', { tool: 'list_carousels' })
   })
 
+  const auth = async () => (await page!.request.get(`${BASE}/api/auth/get-session?disableCookieCache=true`)).status()
+  expect((await auth()) === 200, 'the session is still good')
   await without('mcp_oauth_grant', async () => {
     const { status } = await tool('list_brands', {})
     expect(status === 500, 'a request that crashes outside a tool answers 500', status)
     await crash('a request that lost its table', 'worker')
   })
+  await without('session', async () => {
+    expect((await auth()) === 500, 'a crash inside Better Auth answers 500')
+    await crash('an auth request that lost its table', 'worker', { route: 'auth' }, { frames: 'node_modules/drizzle-orm/' }) // Better Auth's own query.
+  })
 
-  await crash('a Workflow step that failed four times', 'workflow', { step: 'describe' }, 150_000)
+  await crash('a Workflow step that failed four times', 'workflow', { step: 'describe' }, { timeoutMs: 150_000 })
 
   const reports = JSON.stringify(serverExceptions())
-  expect(serverExceptions().length === 5, 'the five crashes are the only Worker $exceptions', serverExceptions().map((e) => e.properties.source))
+  expect(serverExceptions().length === 6, 'the six crashes are the only Worker $exceptions', serverExceptions().map((e) => e.properties.source))
   expect(![crashEmail, email, token, sha256(token), 'no such table', 'select ', 'insert into'].some((secret) => reports.toLowerCase().includes(secret.toLowerCase())), 'no email, token, SQL or database message in any Worker $exception')
 
   stopWorker()

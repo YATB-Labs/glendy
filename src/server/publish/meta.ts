@@ -20,16 +20,17 @@ import {
   type ReelOptions,
 } from '#/server/social/meta'
 import { platformError } from '#/server/log'
+import { captureServerException } from '#/server/posthog'
 import { PlatformError } from '#/server/social/types'
 import { readMedia, signedMediaUrl } from './media'
 import { errorFor, PublishFailure, type PublishContext, type Publisher } from './platforms'
 
 
 /** Rethrows a Graph error as a PublishFailure that keeps Meta's code and subcode. Transient errors pass through,
- *  for the Workflow to retry or, in a `once` call, to leave the job unconfirmed. */
+ *  for the Workflow to retry or, in a `once` call, to leave the job unconfirmed. So does a bug of ours, for its report. */
 function refuse(error: unknown): never {
-  if (error instanceof PlatformError && error.kind === 'transient') throw error
-  const { code, subcode } = error instanceof PlatformError ? error.detail : {}
+  if (!(error instanceof PlatformError) || error.kind === 'transient') throw error
+  const { code, subcode } = error.detail
   const platformError = code === undefined ? null : subcode === undefined ? String(code) : `${code}/${subcode}`
   throw new PublishFailure(errorFor(error), { platformError })
 }
@@ -38,6 +39,7 @@ function refuse(error: unknown): never {
  *  `once` step. */
 const pageToken = (token: string, pageId: string) =>
   metaPageToken(token, pageId).catch((error: unknown) => {
+    captureServerException(error, 'workflow')
     throw new PublishFailure(errorFor(error), { definite: true })
   })
 

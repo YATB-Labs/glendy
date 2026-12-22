@@ -7,6 +7,7 @@ import { minutes, tiktokProblem, tiktokSettings, type TiktokCreator, type Tiktok
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { socialConnection } from '#/server/db/schema'
+import { captureServerException } from '#/server/posthog'
 import type { Actor } from '#/server/social/connect'
 import { grantedScopes } from '#/server/social/features'
 import {
@@ -38,10 +39,10 @@ function tiktokError(error: unknown): PublishError {
   return TIKTOK_ERRORS[code] ?? errorFor(error)
 }
 
-/** Rethrows a TikTok error as a PublishFailure that keeps TikTok's code. Transient errors pass through. */
+/** Rethrows a TikTok error as a PublishFailure that keeps TikTok's code. Transient errors and bugs of ours pass through. */
 function refuse(error: unknown): never {
-  if (error instanceof PlatformError && error.kind === 'transient') throw error
-  const code = error instanceof PlatformError && error.detail.code !== undefined ? String(error.detail.code) : null
+  if (!(error instanceof PlatformError) || error.kind === 'transient') throw error
+  const code = error.detail.code !== undefined ? String(error.detail.code) : null
   throw new PublishFailure(tiktokError(error), { platformError: code })
 }
 
@@ -73,6 +74,7 @@ export async function getTiktokCreator(
   try {
     return { ok: true, creator: await tiktokCreatorInfo(await publishToken(input.accountId as SocialAccountId, TIKTOK_PUBLISH_SCOPE)) }
   } catch (error) {
+    captureServerException(error, 'server_function')
     return { ok: false, error: tiktokError(error) }
   }
 }

@@ -6,6 +6,7 @@ import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { ExpectedError } from '#/server/expected-error'
+import { captureServerException } from '#/server/posthog'
 import type { TranscriptSegment } from '#/server/db/schema'
 import { normalizeAnthropicUsage, normalizeTanstackUsage, type AiUsage, type RawAnthropicUsage } from '#/server/billing/pricing'
 import type { StoredModelMessage } from './conversations'
@@ -48,6 +49,8 @@ function final(failure: AiFailure['code'], error: unknown): never {
   const http = Number(status ?? code)
   const transient = Number.isInteger(http) ? http === 429 || http >= 500 : error instanceof TypeError || /connection|timed out/i.test(`${name} ${message}`)
   if (transient) throw error
+  // A 4xx or no gateway token is our request or setup at fault, unless the model's safety system refused the picture.
+  if ((Number.isInteger(http) || message === NO_GATEWAY) && !/moderation|safety/i.test(String(message))) captureServerException(error, 'workflow', { ai_failure: failure })
   throw new AiFailure(failure, String(message ?? error).slice(0, 500))
 }
 

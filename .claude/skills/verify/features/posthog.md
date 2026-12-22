@@ -4,6 +4,7 @@ paths:
   - 'src/lib/posthog.ts'
   - 'src/start.ts'
   - 'src/server.ts'
+  - 'src/server/auth.ts'
   - 'src/server/cron.ts'
   - 'src/server/workflows.ts'
   - 'src/server/expected-error.ts'
@@ -26,8 +27,8 @@ run:
 - `waitlist_form_succeeded`
 - `$identify` with the new user's id on sign-up, and an anonymous id after Log out
 - the onboarding funnel (`docs/onboarding-funnel.md`): `signup_code_sent`, one `signed_up`, `welcome_screen_viewed`, `welcome_finished`, `onboarding_step_completed` and `onboarding_completed`, on the user's id and without an email, name, brand name or free text
-- one `$exception`, with frames in `src/` and no message, for each real Worker crash: a server function, an API route (`worker`), a cron job, an MCP tool, and a Workflow step that ran out of retries. The script makes each crash by renaming a table away in the local database, and the Workflow one by running no AI server
-- no `$exception` for bad waitlist input or for a refused MCP call (`not_found`, `invalid_input`)
+- one `$exception`, with stack frames and no message, for each real Worker crash: a server function, an API route (`worker`), Better Auth, a cron job, an MCP tool, and a Workflow step that ran out of retries. The script makes each crash by renaming a table away in the local database, and the Workflow one by running no AI server
+- no `$exception` for bad waitlist input, a refused MCP call (`not_found`, `invalid_input`), or a Workflow stopped while its step waits to retry
 - no email, token, SQL or database message in any Worker `$exception`
 - nothing sent with both variables blank
 
@@ -39,6 +40,7 @@ Not covered by a live run: a crash inside the `CarouselLive` Durable Object, and
 
 ## Gotchas
 
+- Better Auth also answers its own crashes. `logAuth` in `src/server/auth.ts` reports the errors it logs.
 - TanStack Start answers a crash in an API route with a 500 itself, so the `catch` in `src/server.ts` never sees it. The request middleware in `src/start.ts` reports it.
 - Leave no page open while a table is renamed away. An open `/mcp` page refetches and adds its own `server_function` crash.
 - posthog-js drops headless Chrome as a bot. The script sets a desktop user agent and launches Chrome with `--disable-blink-features=AutomationControlled`.

@@ -86,8 +86,9 @@ function trackedStep(step: WorkflowStep, workflow: string): WorkflowStep {
       try {
         return await real.do(name, ...args)
       } catch (error) {
-        // A timeout or an unserialisable result: the callback had nothing to report.
-        if (started && !threw) captureServerException(error, 'workflow', properties)
+        // A timeout or an unserialisable result: the callback had nothing to report. Pausing or stopping the instance
+        // isn't a failure.
+        if (started && !threw && !/^Aborting engine/.test(error instanceof Error ? error.message : '')) captureServerException(error, 'workflow', properties)
         markReported(error)
         throw error
       }

@@ -1,5 +1,6 @@
 import { env, waitUntil } from 'cloudflare:workers'
 import { betterAuth } from 'better-auth'
+import { isAPIError } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { captcha, emailOTP } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
@@ -7,11 +8,19 @@ import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { db } from './db/client'
 import { account, session, user, verification } from './db/schema'
 import { sendOtpEmail } from './email'
-import { captureFunnelEvent } from './posthog'
+import { captureFunnelEvent, captureServerException } from './posthog'
 
 export const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
 
 export const MIN_PASSWORD_LENGTH = 10
+
+/** Better Auth's log, whose errors also go to Error Tracking, except its refusals (an APIError below 500). */
+function logAuth(level: 'debug' | 'info' | 'warn' | 'error', message: string, ...args: unknown[]) {
+  const error = [message, ...args].find((arg: unknown) => arg instanceof Error)
+  if (isAPIError(error) && error.statusCode < 500) return
+  console[level](`[Better Auth]: ${message}`, ...args)
+  if (level === 'error') captureServerException(error, 'worker', { route: 'auth' })
+}
 
 export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
@@ -61,6 +70,10 @@ export const auth = betterAuth({
   // Abuse limits come from the Workers Rate Limiting binding in the /api/auth route instead.
   // Better Auth's own limiter keeps counters in isolate memory, which does not hold on Workers.
   rateLimit: { enabled: false },
+  // Better Auth answers a crash with a 500 itself, so nothing outside it sees the error. It hands the ones it caught to
+  // its logger, a failed code email included, and the rest to onAPIError.
+  logger: { log: logAuth },
+  onAPIError: { onError: (error) => logAuth('error', 'Request failed', error) },
   advanced: {
     backgroundTasks: { handler: waitUntil },
     ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },

@@ -167,7 +167,7 @@ The browser captures pageviews, waitlist form success, exceptions, and the sign-
 `captureServerException` in `src/server/posthog.ts` sends an unexpected Worker failure to PostHog once, after the response. The `source` property says where it was caught: `server_function`, `worker` (a page or API route), `cron`, `workflow`, `durable_object` or `mcp_tool`. A report has the error names and stack frames, never the message, because database and provider messages can contain tokens or personal data. Workers Logs keep the message.
 
 - A Workflow step is reported when it runs out of retries, not on each attempt. Export every Workflow through `trackWorkflow` in `src/server.ts`.
-- Throw an `ExpectedError` (`src/server/expected-error.ts`), or a class that extends it, for a failure that is not a bug, such as a platform outage or an expired login. It is not reported.
+- Throw an `ExpectedError` (`src/server/expected-error.ts`), or a class that extends it, for a failure that is not ours to fix, such as a deleted post, a refusal by a platform or an expired login. It is not reported. A wrong token, a request the AI provider rejects, or an AI or Apify outage that outlasts a step's retries is reported.
 
 ### Source maps
 

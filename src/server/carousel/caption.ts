@@ -7,6 +7,7 @@ import { chargeAiCall } from '#/server/billing/ai-charges'
 import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
 import { carouselConversation, carouselStyle, PLATFORMS } from '#/server/db/schema'
+import { captureServerException } from '#/server/posthog'
 import { askToolWithUsage, DRAFT_MODEL } from './ai'
 import { ownedDraft } from './carousels'
 import { conversationMessages, toolCalls, type StoredModelMessage } from './conversations'
@@ -212,7 +213,8 @@ export async function draftCaption(actor: Actor, input: z.input<typeof draftCapt
       maxTokens: 1024,
       failure: 'caption_failed',
     })
-  } catch {
+  } catch (error) {
+    captureServerException(error, 'server_function')
     return { ok: false, error: 'caption_failed' }
   }
 

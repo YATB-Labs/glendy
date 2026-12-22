@@ -2,6 +2,7 @@
 // awaited with run-sync or webhooks. Never log request URLs or headers: they carry the token.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import { captureServerException } from '#/server/posthog'
 import { ProcessFailure } from './failure'
 
 /** Apify's gateway answers 502/503/504 with HTML when it is busy; that, a network error or a 429 is worth a retry. */
@@ -20,9 +21,15 @@ export type ApifyRun = { id: string; status: string; datasetId: string; costUsd:
 const RUNNING = new Set(['READY', 'RUNNING'])
 export const runFinished = (status: string) => !RUNNING.has(status)
 
+/** Users see a failed scrape, and Error Tracking the misconfigured token. */
+function refused(detail: string) {
+  captureServerException(new Error(detail), 'workflow')
+  return new ProcessFailure('scrape_failed', detail)
+}
+
 async function apify(path: string, init?: RequestInit): Promise<unknown> {
   // A missing or refused token can't pass on retry, so it ends the conversion at once.
-  if (!env.APIFY_API_TOKEN) throw new ProcessFailure('scrape_failed', 'APIFY_API_TOKEN is not set')
+  if (!env.APIFY_API_TOKEN) throw refused('APIFY_API_TOKEN is not set')
   const url = new URL(`/v2${path}`, env.APIFY_API_ORIGIN)
   let response: Response
   try {
@@ -35,7 +42,7 @@ async function apify(path: string, init?: RequestInit): Promise<unknown> {
     throw new ApifyUnavailable(String(response.status))
   }
   const text = await response.text()
-  if (response.status === 401 || response.status === 403) throw new ProcessFailure('scrape_failed', `Apify refused the token (${response.status})`)
+  if (response.status === 401 || response.status === 403) throw refused(`Apify refused the token (${response.status})`)
   if (!response.ok) throw new Error(`Apify ${response.status}: ${text.slice(0, 200)}`)
   return JSON.parse(text)
 }
