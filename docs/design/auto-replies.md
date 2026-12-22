@@ -112,7 +112,7 @@ reading the account's posts since the rule from Instagram, so it needs "View pos
 imported post older than the rule skips that read. When Instagram doesn't answer or limits calls, the webhook answers 500 and Meta
 delivers the comment again. Saving another next-post rule looks for the post first too, so one whose post is out never
 blocks it. A post whose own rules already have one of the keywords, or answer any comment, is passed over: those answer
-there, and the waiting rule takes the post after it.
+there, and the waiting rule takes the first post after the rule that has room.
 
 ### Compared with ManyChat
 

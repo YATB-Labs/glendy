@@ -18,7 +18,7 @@ import { isUnique, keywordClash } from './overlap'
  */
 export async function resolveNextPosts(connectionId: string, mediaId?: string) {
   const waiting = await db
-    .select({ id: replyRule.id, keywords: replyRule.keywords, createdAt: replyRule.createdAt, igId: socialAccount.platformAccountId, accountId: socialAccount.id })
+    .select({ id: replyRule.id, createdAt: replyRule.createdAt, igId: socialAccount.platformAccountId, accountId: socialAccount.id })
     .from(replyRule)
     .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
@@ -43,22 +43,21 @@ export async function resolveNextPosts(connectionId: string, mediaId?: string) {
     if (error instanceof PlatformError && error.kind !== 'transient' && error.kind !== 'rate_limited') return
     throw error
   }
-  for (const { id, keywords, createdAt: since } of waiting) {
+  for (const { id, createdAt: since } of waiting) {
     const still = and(eq(replyRule.id, id), eq(replyRule.target, 'next_post'))
-    for (const { mediaId: next, postedAt } of media.filter((m) => m.postedAt > since)) {
+    for (const { mediaId: next } of media.filter((m) => m.postedAt > since)) {
       const scope = { connectionId, target: 'post' as const, mediaId: next }
       try {
+        // Its keywords as they are now: it can be edited while Instagram answers.
         const bound = await db
           .update(replyRule)
           .set({ target: scope.target, mediaId: next })
-          .where(and(still, sql`NOT ${keywordClash(scope, id, keywords)}`))
+          .where(and(still, sql`NOT ${keywordClash(scope, id, sql`reply_rule.keywords`)}`))
           .returning({ id: replyRule.id })
         if (bound.length) break
       } catch (error) {
         if (!isUnique(error)) throw error
       }
-      // Passed over: it waits for the post after this one from now on.
-      await db.update(replyRule).set({ createdAt: postedAt }).where(still)
     }
   }
 }

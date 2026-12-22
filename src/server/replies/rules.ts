@@ -201,7 +201,7 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
         // Milliseconds: the column default stops at seconds, and the older rule answers when keywords tie.
         createdAt: new Date(),
       }),
-      db.delete(replyRule).where(and(eq(replyRule.id, id), keywordClash(scope, id, savedKeywords(rule.trigger, rule.keywords)))).returning({ id: replyRule.id }),
+      db.delete(replyRule).where(and(eq(replyRule.id, id), keywordClash(scope, id, JSON.stringify(savedKeywords(rule.trigger, rule.keywords))))).returning({ id: replyRule.id }),
     ])
     if (undone.length) return { ...fail('keyword_taken'), keyword: takenKeyword(await rulesFor(scope), rule) }
   } catch (error) {
@@ -227,7 +227,7 @@ export async function updateReplyRule(actor: Actor, input: z.input<typeof update
         and(
           eq(replyRule.id, ruleId),
           eq(replyRule.target, own.rule.target),
-          sql`NOT ${keywordClash(own.rule, ruleId, savedKeywords(rule.trigger, rule.keywords))}`,
+          sql`NOT ${keywordClash(own.rule, ruleId, JSON.stringify(savedKeywords(rule.trigger, rule.keywords)))}`,
         ),
       )
       .returning({ id: replyRule.id })

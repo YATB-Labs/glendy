@@ -392,7 +392,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       return json(200, {})
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail-media') {
-      // 2: Instagram is down; 4: its rate limit.
+      // 2: Instagram is down; 4: its rate limit; 429: the same as a bare HTTP answer.
       failNextMedia = Number(q.get('code') ?? 2)
       return json(200, {})
     }
@@ -573,6 +573,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (failNextMedia) {
         const code = failNextMedia
         failNextMedia = 0
+        if (code === 429) return { status: 429, type: 'text/plain', body: 'Too many requests' }
         return json(code === 2 ? 500 : 400, { error: { message: 'An unexpected error has occurred', type: 'OAuthException', code, fbtrace_id: 'fake' } })
       }
       const found = sharedInstagram(media[1])

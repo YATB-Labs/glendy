@@ -233,7 +233,7 @@ describe('the webhook', () => {
       expect(targets()).toEqual([{ target: 'post', media: first, status: 'active' }])
     })
 
-    it.each(['2', '4'])('takes the comment again when Instagram did not say which post is next (error %s)', async (code) => {
+    it.each(['2', '4', '429'])('takes the comment again when Instagram did not say which post is next (error %s)', async (code) => {
       await create({})
       const media = await publish()
       await control('/__fake/instagram/fail-media', { code })
@@ -251,7 +251,7 @@ describe('the webhook', () => {
       expect(await create({ trigger: 'any_comment' })).toEqual({ ok: false, error: 'next_post_taken' })
       const media = await publish()
       expect((await create({})).ok).toBe(true)
-      expect(targets().map((r) => (r as { media: string | null }).media)).toEqual([media, null, media, null])
+      expect(targets().map((r) => (r as { media: string | null }).media ?? '').sort()).toEqual(['', '', media, media])
       harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'instagram_basic instagram_manage_comments instagram_manage_messages'`)
       expect(await create({ keywords: ['menu'] })).toEqual({ ok: false, error: 'view_off' })
     })
@@ -283,6 +283,37 @@ describe('the webhook', () => {
       for (let i = 0; i < 30; i++) await publish()
       await control('/__fake/instagram/comment', { account: STUDIO, media: first, from: FAN, text: 'guide' })
       expect(targets()).toEqual([{ target: 'post', media: first, status: 'active' }])
+    })
+
+    it('still queues the other comments of a delivery when Instagram did not answer for one', async () => {
+      await create({})
+      const media = await publish()
+      const value = (id: string, text: string, from: string) => ({ field: 'comments', value: { id, text, from: { id: from }, media: { id: media } } })
+      const body = { object: 'instagram', entry: [{ id: STUDIO, changes: [value('18000000000000801', 'guide', FAN), value('18000000000000802', 'link', '17841499999999992')] }] }
+      await control('/__fake/instagram/fail-media', {})
+      expect((await receiveInstagramWebhook(signed(body))).status).toBe(500)
+      expect(events()).toMatchObject([{ comment: '18000000000000802' }])
+      expect((await receiveInstagramWebhook(signed(body))).status).toBe(200)
+      expect(events()).toHaveLength(2)
+    })
+
+    it('checks the keywords it has when it gets its post, not the ones it had before', async () => {
+      const made = await create({})
+      if (!made.ok) throw new Error(made.error)
+      const media = await publish()
+      harness.current.sqlite.exec(`
+        INSERT INTO reply_rule (id, brand_id, connection_id, target, media_id, trigger, keywords, public_replies, status, created_by_user_id)
+          VALUES ('own', 'b1', 'c1', 'post', '${media}', 'keywords', '["menu"]', '["Mine"]', 'active', 'u1');
+      `)
+      // The edit lands while Instagram answers.
+      const real = globalThis.fetch
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+        if (String(args[0]).includes('/media?')) harness.current.sqlite.exec(`UPDATE reply_rule SET keywords = '["menu"]' WHERE id = '${made.id}'`)
+        return real(...args)
+      })
+      await control('/__fake/instagram/comment', { account: STUDIO, media, from: FAN, text: 'guide' })
+      spy.mockRestore()
+      expect(rows(`SELECT target, keywords FROM reply_rule WHERE id = '${made.id}'`)).toEqual([{ target: 'next_post', keywords: '["menu"]' }])
     })
 
     it('answers both of two comments that arrive while it gets its post', async () => {

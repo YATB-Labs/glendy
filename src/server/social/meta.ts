@@ -114,7 +114,7 @@ async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeou
   const ok = schema.safeParse(json)
   if (ok.success) return ok.data
   const error = graphError.safeParse(json)
-  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || 'bad_response'
+  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || (response.status === 429 ? 'rate_limited' : 'bad_response')
   const detail = error.success
     ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
     : {}

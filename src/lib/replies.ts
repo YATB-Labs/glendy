@@ -272,8 +272,8 @@ function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): Re
   return problems
 }
 
-/** One keyword or phrase. The editor separates them with commas, so none holds one. */
-const keywordInput = z.string().trim().min(1).max(MAX_KEYWORD_LENGTH).regex(/^[^,]*$/, 'One keyword or phrase each, without commas.')
+/** One keyword or phrase. The editor separates them with commas, so none is saved with one (a full-width one becomes one). */
+const keywordInput = z.string().trim().min(1).max(MAX_KEYWORD_LENGTH).refine((k) => !normalizeKeyword(k).includes(','), 'One keyword or phrase each, without commas.')
 
 /** What a rule says and when: everything but its account and post, which don't change once saved. A rule needs a public
  *  reply, a private message, or both. */

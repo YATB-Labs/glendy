@@ -66,6 +66,7 @@ describe('replyRuleContent', () => {
     expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['Free'] }).success).toBe(false)
     // The editor would split it in two.
     expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['no, thanks'] }).success).toBe(false)
+    expect(replyRuleContent.safeParse({ ...rule, keywords: ['one，two'] }).success).toBe(false)
   })
 
   it('needs a keyword for a keyword rule, and any number of replies', () => {
