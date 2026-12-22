@@ -160,7 +160,27 @@ Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` 
 
 The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
-The browser captures pageviews, waitlist form success, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions thrown by server functions and request handlers. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
+The browser captures pageviews, waitlist form success, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
+
+### Error Tracking
+
+`captureServerException` in `src/server/posthog.ts` sends an unexpected Worker failure to PostHog once, after the response. The `source` property says where it was caught: `server_function`, `worker` (a page or API route), `cron`, `workflow`, `durable_object` or `mcp_tool`. A report has the error names and stack frames, never the message, because database and provider messages can contain tokens or personal data. Workers Logs keep the message.
+
+- A Workflow step is reported when it runs out of retries, not on each attempt. Export every Workflow through `trackWorkflow` in `src/server.ts`.
+- Throw an `ExpectedError` (`src/server/expected-error.ts`), or a class that extends it, for a failure that is not a bug, such as a platform outage or an expired login. It is not reported.
+
+### Source maps
+
+`npm run build` uploads the browser's and the Worker's source maps to PostHog, so stack traces show the original files. The upload needs two build variables:
+
+| Name | Value |
+| --- | --- |
+| `HOG_PERSONAL_API_KEY` | A [personal API key](https://us.posthog.com/settings/user-api-keys) from the **Source map upload** preset (scope `error_tracking:write`). Store it as a secret. |
+| `HOG_PROJECT_ID` | The PostHog project ID. |
+
+For production, set both in the Cloudflare dashboard: the `glendy` Worker > **Settings** > **Build** > **Build variables and secrets**. They are not Worker runtime secrets. For PostHog EU or a self-hosted PostHog, also set `HOG_HOST`.
+
+When either variable is missing, the build prints a warning, uploads nothing and passes. A failed upload does not fail the build either. The browser's maps are deleted after the upload, so the site never serves them. The Worker's maps stay in `dist/server`, which is not public, for `wrangler deploy`.
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 

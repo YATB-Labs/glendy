@@ -3,9 +3,18 @@ paths:
   - 'src/server/posthog.ts'
   - 'src/lib/posthog.ts'
   - 'src/start.ts'
+  - 'src/server.ts'
+  - 'src/server/cron.ts'
+  - 'src/server/workflows.ts'
+  - 'src/server/expected-error.ts'
+  - 'src/server/validator-error.ts'
+  - 'vite.config.ts'
+  - 'scripts/posthog-receiver.ts'
   - 'scripts/verify-posthog.ts'
+  - 'scripts/verify-source-maps.ts'
 run:
   - npm run verify:posthog
+  - npm run verify:source-maps
 ---
 
 # PostHog
@@ -14,16 +23,24 @@ run:
 
 - a `$pageview` per route with no query or fragment in `$current_url`
 - a browser `$exception`
-- a Worker `$exception` (`source: server_function`) from bad waitlist input, with frames and without the input
 - `waitlist_form_succeeded`
 - `$identify` with the new user's id on sign-up, and an anonymous id after Log out
 - the onboarding funnel (`docs/onboarding-funnel.md`): `signup_code_sent`, one `signed_up`, `welcome_screen_viewed`, `welcome_finished`, `onboarding_step_completed` and `onboarding_completed`, on the user's id and without an email, name, brand name or free text
+- one `$exception`, with frames in `src/` and no message, for each real Worker crash: a server function, an API route (`worker`), a cron job, an MCP tool, and a Workflow step that ran out of retries. The script makes each crash by renaming a table away in the local database, and the Workflow one by running no AI server
+- no `$exception` for bad waitlist input or for a refused MCP call (`not_found`, `invalid_input`)
+- no email, token, SQL or database message in any Worker `$exception`
 - nothing sent with both variables blank
 
-Pass ends `PASS: 13 checks`. `social_account_connected` is covered by `src/server/social/connect.test.ts`.
+Pass ends `PASS: 23 checks`. The Workflow's retries take about 70 seconds. `social_account_connected` is covered by `src/server/social/connect.test.ts`.
+
+`npm run verify:source-maps` (port 3160) builds with the source map upload pointed at a local stand-in for PostHog. It checks that every chunk with source has a chunk id and an uploaded map, and that `dist/client` has no map. Then it runs that build, crashes the Worker and the browser, and maps the reported frames back to the original files with the uploaded maps. Pass ends `PASS: 5 checks`. It replaces `dist/` and deletes it at the end.
+
+Not covered by a live run: a crash inside the `CarouselLive` Durable Object, and the upload to the real PostHog API.
 
 ## Gotchas
 
+- TanStack Start answers a crash in an API route with a 500 itself, so the `catch` in `src/server.ts` never sees it. The request middleware in `src/start.ts` reports it.
+- Leave no page open while a table is renamed away. An open `/mcp` page refetches and adds its own `server_function` crash.
 - posthog-js drops headless Chrome as a bot. The script sets a desktop user agent and launches Chrome with `--disable-blink-features=AutomationControlled`.
 - posthog-js lazy-loads `exception-autocapture.js` from `<api_host>/static/`. The receiver serves it from `node_modules/posthog-js/dist`.
 - posthog-node answers need `{"results":{}}`, or the SDK logs "unreadable response".

@@ -168,7 +168,7 @@ try {
   expect(named('$mcp_unknown_tool')[0]?.properties.$mcp_tool_name === 'drop_tables', 'the unknown tool is $mcp_unknown_tool')
   const [ok, invalid] = calls
   expect(ok.properties.$mcp_intent === 'finding the brand for a new carousel' && ok.properties.$mcp_llm_model === 'claude-opus-5-5' && !('context' in (ok.properties.$mcp_parameters as object)), 'the call has its intent and model, and context is out of $mcp_parameters', ok.properties)
-  expect(invalid.properties.$mcp_is_error === true && invalid.properties.$mcp_error_type === 'validation' && named('$exception').length === 2, 'failed calls are errors with a type, each with an $exception', invalid.properties)
+  expect(invalid.properties.$mcp_is_error === true && invalid.properties.$mcp_error_type === 'validation' && named('$exception').length === 0, 'failed calls are errors with a type, without an $exception', invalid.properties)
   const sig = new URL(on.upload.result.structuredContent.uploads[0].uploadUrl).searchParams.get('sig')!
   const sent = JSON.stringify(events)
   expect(![sig, token, session!].some((secret) => sent.includes(secret)), 'no upload signature, OAuth token or session header reached PostHog')
