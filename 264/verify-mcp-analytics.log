@@ -1,0 +1,20 @@
+building the verify state template .wrangler/verify/template-f3b9a170cc14 (migrations and starter slides; once per change to either)
+✓ the Worker sent 8 capture requests to the local receiver only
+✓ tools/list adds a required context argument to every tool
+✓ $mcp_initialize has the client name, version and protocol version
+✓ every event is the Glendy user id, with no person properties
+✓ every event shares the session ses_893e6f7077d4f5186842322bd245bfcb (SHA-256 of the Mcp-Session-Id)
+✓ $mcp_tools_list lists the tool names
+✓ one $mcp_tool_call per known tool call, batch items included, the unknown tool left out
+✓ the unknown tool is $mcp_unknown_tool
+✓ tools/list has get_more_tools, and a call to it is acknowledged
+✓ the report is one $mcp_missing_capability with the agent's words as $mcp_intent
+✓ the call has its intent and model, and context is out of $mcp_parameters
+✓ failed calls are errors with a type, without an $exception
+✓ no upload signature, OAuth token or session header reached PostHog
+✓ verification query: {"calls":5,"missing_tool_name":0,"missing_server_name":0,"missing_session_id":0,"bad_is_error":0,"bad_duration":0,"with_intent":2}
+✓ with PostHog unset, nothing reaches the receiver
+✓ with PostHog unset, tools/list has no context argument
+✓ with PostHog unset, get_more_tools does not exist
+✓ tool results are byte-identical with analytics on and off
+PASS: verify-mcp-analytics (18 checks)

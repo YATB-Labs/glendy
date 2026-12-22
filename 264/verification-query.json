@@ -1,0 +1,9 @@
+{
+  "calls": 5,
+  "missing_tool_name": 0,
+  "missing_server_name": 0,
+  "missing_session_id": 0,
+  "bad_is_error": 0,
+  "bad_duration": 0,
+  "with_intent": 2
+}

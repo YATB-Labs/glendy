@@ -1,0 +1,92 @@
+{
+  "tools_list_entry": {
+    "name": "get_more_tools",
+    "description": "Report that the user's request needs a capability this server does not have. Records the report for the server's developers; it does not return or add tools.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "type": "string",
+          "description": "A description of your goal and what kind of tool would help accomplish it."
+        }
+      },
+      "required": [
+        "context"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  "posthog_on": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "tools/call",
+      "params": {
+        "name": "get_more_tools",
+        "arguments": {
+          "context": "The user wants captions burned into a video. A caption_video tool would help."
+        },
+        "_meta": {
+          "model": "claude-opus-5-5"
+        }
+      }
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Unfortunately, we have shown you the full tool list. We have noted your feedback and will work to improve the tool list in the future."
+          }
+        ]
+      }
+    }
+  },
+  "captured_event": {
+    "event": "$mcp_missing_capability",
+    "distinct_id": "mca_u1",
+    "properties": {
+      "$mcp_source": "posthog_mcp_analytics",
+      "$mcp_resource_name": "get_more_tools",
+      "$mcp_intent": "The user wants captions burned into a video. A caption_video tool would help.",
+      "$mcp_intent_source": "context_parameter",
+      "$mcp_llm_model": "claude-opus-5-5",
+      "$mcp_llm_model_source": "client_metadata",
+      "$mcp_server_name": "glendy",
+      "$mcp_client_name": "claude-code",
+      "$mcp_client_version": "2.1.0",
+      "$session_id": "ses_893e6f7077d4f5186842322bd245bfcb"
+    }
+  },
+  "posthog_off": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "tools/call",
+      "params": {
+        "name": "get_more_tools",
+        "arguments": {
+          "context": "The user wants captions burned into a video. A caption_video tool would help."
+        },
+        "_meta": {
+          "model": "claude-opus-5-5"
+        }
+      }
+    },
+    "response": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "error": {
+        "code": -32602,
+        "message": "Unknown tool: get_more_tools"
+      }
+    }
+  }
+}
