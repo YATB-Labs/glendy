@@ -150,7 +150,7 @@ export function TiktokSettingsForm({
             account: (
               <>
                 <span className="font-medium text-zinc-900">{creator.nickname}</span>
-                {creator.username && <span className="text-zinc-500"> (@{creator.username})</span>}
+                {creator.username && <span className="text-zinc-500"> (<bdi>@{creator.username}</bdi>)</span>}
               </>
             ),
           })}
@@ -222,7 +222,7 @@ export function TiktokSettingsForm({
           <div className="space-y-3 rounded-2xl border border-zinc-200 p-4">
             <div>
               <Check label={t('publishing.tiktokYourBrand')} checked={yourBrand} onChange={setYourBrand} />
-              <p className="ml-6 text-xs text-zinc-500">{t('publishing.tiktokYourBrandHint')}</p>
+              <p className="ms-6 text-xs text-zinc-500">{t('publishing.tiktokYourBrandHint')}</p>
             </div>
             <div>
               <Check
@@ -232,7 +232,7 @@ export function TiktokSettingsForm({
                 title={reason}
                 onChange={setBrandedContent}
               />
-              <p className="ml-6 text-xs text-zinc-500">{brandedBlocked ? reason : t('publishing.tiktokBrandedHint')}</p>
+              <p className="ms-6 text-xs text-zinc-500">{brandedBlocked ? reason : t('publishing.tiktokBrandedHint')}</p>
             </div>
             {label ? (
               <p role="status" className="border-t border-zinc-100 pt-3 text-sm font-medium text-zinc-800">
@@ -265,7 +265,7 @@ export function TiktokConsent({ branded }: { branded: boolean }) {
 
 /** The lock on a TikTok chip while TikTok reviews the app. */
 export const LockGlyph = () => (
-  <svg aria-hidden viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mr-1 inline-block align-[-1px]">
+  <svg aria-hidden viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="me-1 inline-block align-[-1px]">
     <rect x="3" y="7" width="10" height="7" rx="2" />
     <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
   </svg>
@@ -278,7 +278,7 @@ export function TiktokReviewBubble({ id, open }: { id: string; open: boolean }) 
     <span
       id={id}
       role="tooltip"
-      className={`absolute bottom-full left-0 z-20 mb-2.5 w-64 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-2xl border border-zinc-200 bg-white p-3 text-left shadow-lg group-hover:flex group-has-[:focus-visible]:flex motion-safe:animate-flyout-in ${open ? 'flex' : 'hidden'}`}
+      className={`absolute bottom-full start-0 z-20 mb-2.5 w-64 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-2xl border border-zinc-200 bg-white p-3 text-start shadow-lg group-hover:flex group-has-[:focus-visible]:flex motion-safe:animate-flyout-in ${open ? 'flex' : 'hidden'}`}
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 ring-1 ring-brand-100">
         <GlendyMark size={28} mood="idle" />
@@ -287,7 +287,7 @@ export function TiktokReviewBubble({ id, open }: { id: string; open: boolean }) 
         <span aria-hidden className="block text-xs font-semibold text-brand-700">{siteConfig.name}</span>
         {t('publishing.tiktokUnavailable')}
       </span>
-      <span aria-hidden className="absolute top-full left-6 size-3 -translate-y-1/2 rotate-45 border-r border-b border-zinc-200 bg-white" />
+      <span aria-hidden className="absolute top-full start-6 size-3 -translate-y-1/2 rotate-45 rtl:-rotate-45 border-e border-b border-zinc-200 bg-white" />
     </span>
   )
 }

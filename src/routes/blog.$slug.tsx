@@ -93,13 +93,13 @@ const PROSE = [
   '[&_h3]:mt-10 [&_h3]:scroll-mt-24 [&_h3]:font-display [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-zinc-950',
   '[&_p]:mt-5 [&_a]:font-medium [&_a]:text-brand-600 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-brand-700',
   '[&_strong]:font-semibold [&_strong]:text-zinc-950',
-  '[&_ul]:mt-5 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 [&_ol]:mt-5 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6',
+  '[&_ul]:mt-5 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:ps-6 [&_ol]:mt-5 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:ps-6',
   '[&_:not(pre)>code]:rounded-md [&_:not(pre)>code]:bg-zinc-100 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-[0.9em] [&_:not(pre)>code]:text-zinc-900',
   '[&_pre]:mt-6 [&_pre]:overflow-x-auto [&_pre]:rounded-2xl [&_pre]:bg-zinc-950 [&_pre]:p-5 [&_pre]:text-sm [&_pre]:leading-relaxed [&_pre]:text-zinc-100',
-  '[&_blockquote]:mt-6 [&_blockquote]:border-l-4 [&_blockquote]:border-brand-500 [&_blockquote]:pl-5 [&_blockquote]:text-zinc-600 [&_blockquote]:italic',
+  '[&_blockquote]:mt-6 [&_blockquote]:border-s-4 [&_blockquote]:border-brand-500 [&_blockquote]:ps-5 [&_blockquote]:text-zinc-600 [&_blockquote]:italic',
   '[&_img]:mt-8 [&_img]:rounded-2xl [&_img]:border [&_img]:border-zinc-200',
   '[&_.blog-table]:mt-6 [&_.blog-table]:overflow-x-auto [&_.blog-table]:rounded-2xl [&_.blog-table]:border [&_.blog-table]:border-zinc-200',
-  '[&_table]:w-full [&_table]:text-left [&_table]:text-base [&_th]:border-b [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-4 [&_th]:py-3 [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-zinc-950',
+  '[&_table]:w-full [&_table]:text-start [&_table]:text-base [&_th]:border-b [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-4 [&_th]:py-3 [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-zinc-950',
   '[&_td]:border-b [&_td]:border-zinc-100 [&_td]:px-4 [&_td]:py-3 [&_tr:last-child_td]:border-b-0',
 ].join(' ')
 
@@ -134,12 +134,12 @@ function BlogPostPage() {
           <aside className="hidden lg:block">
             <nav aria-label={t('blogPage.contents')} className="sticky top-8 text-sm">
               <p className="font-display font-bold text-zinc-950">{t('blogPage.onThisPage')}</p>
-              <ul lang="en" className="mt-3 space-y-2 border-l border-zinc-200">
+              <ul lang="en" className="mt-3 space-y-2 border-s border-zinc-200">
                 {post.toc.map((e) => (
                   <li key={e.id}>
                     <a
                       href={`#${e.id}`}
-                      className={`block text-zinc-500 hover:text-zinc-950 ${e.depth === 3 ? 'pl-7' : 'pl-4'}`}
+                      className={`block text-zinc-500 hover:text-zinc-950 ${e.depth === 3 ? 'ps-7' : 'ps-4'}`}
                     >
                       {e.text}
                     </a>

@@ -37,7 +37,7 @@ export function Sheet({ open, onClose, labelledBy, wide = false, children }: { o
       aria-labelledby={labelledBy}
       onClose={onClose}
       {...backdropClose}
-      className={`fixed inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:left-auto sm:h-[calc(100dvh-1rem)] sm:max-h-none ${wide ? 'sm:max-w-3xl' : 'sm:max-w-md'} sm:rounded-3xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out max-sm:motion-safe:starting:open:translate-y-full sm:motion-safe:starting:open:translate-x-full`}
+      className={`fixed inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:inset-y-2 sm:end-2 sm:start-auto sm:h-[calc(100dvh-1rem)] sm:max-h-none ${wide ? 'sm:max-w-3xl' : 'sm:max-w-md'} sm:rounded-3xl motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out max-sm:motion-safe:starting:open:translate-y-full sm:motion-safe:starting:open:translate-x-full sm:rtl:motion-safe:starting:open:-translate-x-full`}
     >
       {open && (
         // The scroll container takes focus when the dialog opens; it isn't a focus stop, so no ring.
@@ -73,7 +73,7 @@ export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; 
           type="button"
           aria-label={t('common.close')}
           onClick={() => dialog.current?.close()}
-          className="absolute top-3 right-3 size-11 cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:top-5 sm:right-5 sm:size-9"
+          className="absolute top-3 end-3 size-11 cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:top-5 sm:end-5 sm:size-9"
         >
           ×
         </button>

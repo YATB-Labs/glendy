@@ -40,10 +40,10 @@ export function SlideLayoutDialog({ target, aspect, palette, onPick, onEmptySlot
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
-      <h2 id={titleId} className="pr-8 text-lg font-semibold text-zinc-900">
+      <h2 id={titleId} className="pe-8 text-lg font-semibold text-zinc-900">
         {target === 'final' ? t('editor.addSlide') : t('editor.newFrame')}
       </h2>
-      <div className="mt-4 grid max-h-[65dvh] grid-cols-2 gap-3 overflow-y-auto pr-0.5 sm:grid-cols-3">
+      <div className="mt-4 grid max-h-[65dvh] grid-cols-2 gap-3 overflow-y-auto pe-0.5 sm:grid-cols-3">
         {previews.map(({ id, slide }) => (
           <button
             key={id}

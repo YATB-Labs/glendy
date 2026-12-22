@@ -234,7 +234,7 @@ function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: 
                 type="button"
                 disabled={pending !== null}
                 onClick={() => void pick(c.id)}
-                className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-2xl p-2 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-default disabled:opacity-60"
+                className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-2xl p-2 text-start transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-default disabled:opacity-60"
               >
                 <span className="shrink-0 overflow-hidden rounded-lg">
                   <CarouselSlide slide={c.cover!.slide} aspect={c.cover!.aspect} width={48} photoSrc={(id) => photoUrl(c.conversionId, id)} />

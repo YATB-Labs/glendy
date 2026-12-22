@@ -128,7 +128,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
             </Button>
           ))}
         </div>
-        <div className="flex gap-2 sm:ml-auto">
+        <div className="flex gap-2 sm:ms-auto">
           {brands.length > 1 && (
             <Picker
               label={t('uploads.pageBrand')}
@@ -206,7 +206,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
                       aria-checked={n > 0}
                       aria-label={t('uploads.pageSelect', { name: a.name })}
                       onClick={() => toggle(a)}
-                      className={`absolute top-1.5 left-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300 hover:bg-white'}`}
+                      className={`absolute top-1.5 start-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300 hover:bg-white'}`}
                     >
                       {n || ''}
                     </button>
@@ -281,9 +281,9 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 p-3 md:left-60">
+    <div className="fixed inset-x-0 bottom-0 z-20 p-3 md:start-60">
       <section aria-label={t('uploads.traySelected')} className={`relative mx-auto flex max-w-4xl flex-col gap-3 p-3 sm:flex-row sm:items-center ${CARD}`}>
-        <ol className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 pr-12 pl-1 sm:pr-0">
+        <ol className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 pe-12 ps-1 sm:pe-0">
           {selected.map((a, i) => (
             <li key={a.id} className="shrink-0">
               <button
@@ -293,7 +293,7 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
                 className="relative block size-12 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
               >
                 <img src={a.thumbnailUrl} alt="" className="size-12 rounded-xl object-cover outline-1 -outline-offset-1 outline-black/10" />
-                <span aria-hidden className="absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full bg-brand-600 text-[11px] font-semibold text-white">
+                <span aria-hidden className="absolute -top-1.5 -start-1.5 flex size-5 items-center justify-center rounded-full bg-brand-600 text-[11px] font-semibold text-white">
                   {i + 1}
                 </span>
               </button>
@@ -307,7 +307,7 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
           <Button type="button" variant="secondary" onClick={onDelete} disabled={making} className="w-auto!">
             {t('uploads.menuDelete')}
           </Button>
-          <button type="button" aria-label={t('uploads.trayClear')} onClick={onClear} className="absolute top-2 right-2 size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:static sm:size-9">
+          <button type="button" aria-label={t('uploads.trayClear')} onClick={onClear} className="absolute top-2 end-2 size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:static sm:size-9">
             ×
           </button>
         </div>
@@ -335,7 +335,7 @@ function ConfirmDelete({ brandId, selected, onDeleted, onClose }: { brandId: str
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
-      <h2 id={titleId} className="pr-8 text-lg font-semibold tracking-tight">
+      <h2 id={titleId} className="pe-8 text-lg font-semibold tracking-tight">
         {t('uploads.confirmTitle', { count })}
       </h2>
       <p className="mt-2 text-sm text-zinc-700">{t('uploads.confirmWarning')}</p>

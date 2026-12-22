@@ -64,7 +64,7 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
     >
       <SheetHeader id="carousel-viewer-title" eyebrow={carousel.eyebrow} title={carousel.title} onClose={onClose} />
 
-      <div className="relative mt-4 px-6">
+      <div dir="ltr" className="relative mt-4 px-6">
         <div
           ref={pager}
           tabIndex={0}
@@ -87,7 +87,7 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
               aria-label={t('carousels.viewerPrevious')}
               disabled={index === 0}
               onClick={() => go(index - 1)}
-              className="absolute top-1/2 left-8 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-md transition-opacity hover:bg-white disabled:opacity-0 sm:flex"
+              className="absolute top-1/2 start-8 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-md transition-opacity hover:bg-white disabled:opacity-0 sm:flex"
             >
               <Chevron flip />
             </button>
@@ -96,7 +96,7 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
               aria-label={t('carousels.viewerNext')}
               disabled={index === count - 1}
               onClick={() => go(index + 1)}
-              className="absolute top-1/2 right-8 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-md transition-opacity hover:bg-white disabled:opacity-0 sm:flex"
+              className="absolute top-1/2 end-8 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-md transition-opacity hover:bg-white disabled:opacity-0 sm:flex"
             >
               <Chevron />
             </button>
@@ -105,7 +105,7 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
       </div>
 
       {count > 1 && (
-        <div className="mt-3 flex items-center justify-center gap-1.5" aria-live="polite">
+        <div dir="ltr" className="mt-3 flex items-center justify-center gap-1.5" aria-live="polite">
           {count > MAX_DOTS && (
             <span aria-hidden className="text-sm text-zinc-500 tabular-nums">
               {index + 1} / {count}

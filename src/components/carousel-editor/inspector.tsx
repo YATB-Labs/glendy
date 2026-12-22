@@ -398,7 +398,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     <details open className="group border-b border-zinc-100 py-3 last:border-b-0">
       <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
         {title}
-        <svg aria-hidden viewBox="0 0 24 24" className="size-4 -rotate-90 fill-none stroke-zinc-400 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] group-open:rotate-0 motion-safe:transition-transform">
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4 -rotate-90 rtl:rotate-90 fill-none stroke-zinc-400 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] group-open:rotate-0 motion-safe:transition-transform">
           <path d="m6 9 6 6 6-6" />
         </svg>
       </summary>
@@ -642,7 +642,7 @@ function ArrangeSection({ slide, layer, onUpdate, onOrder, onRepeatLayer, onLive
   )
 }
 
-const MENU_ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500'
+const MENU_ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-start hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500'
 
 function MenuIcon({ children }: { children: ReactNode }) {
   return (
@@ -690,7 +690,7 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
       {open && (
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label={t('editor.replacePhoto')} className={`absolute top-full right-0 z-40 mt-2 w-64 p-2 ${CARD}`}>
+          <div role="menu" aria-label={t('editor.replacePhoto')} className={`absolute top-full end-0 z-40 mt-2 w-64 p-2 ${CARD}`}>
             {fromVideo && (
               <button type="button" role="menuitem" autoFocus onClick={() => run(fromVideo)} className={MENU_ITEM}>
                 <MenuIcon>

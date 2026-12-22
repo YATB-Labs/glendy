@@ -43,7 +43,7 @@ function PickerPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-56 lg:pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
-        ← {t('carousels.videoToCarousel')}
+        <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t('carousels.videoToCarousel')}
       </Link>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -117,7 +117,7 @@ function Picker({
               onClick={() => void navigate({ search: { account: id } })}
               className="h-9 shrink-0 rounded-full border border-zinc-200 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-100 aria-pressed:bg-brand-50 aria-pressed:font-medium aria-pressed:text-brand-700"
             >
-              {label}
+              <bdi>{label}</bdi>
             </button>
           ))}
         </div>

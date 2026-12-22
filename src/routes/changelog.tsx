@@ -47,7 +47,7 @@ function Changelog() {
         <div className="mx-auto flex h-16 max-w-[1040px] items-center gap-2 px-5 sm:px-10">
           <GlendyLogo />
           <span className="text-lg text-zinc-400">{t('changelogPage.crumb')}</span>
-          <nav aria-label={t('changelogPage.subscribe')} className="ml-auto flex gap-2">
+          <nav aria-label={t('changelogPage.subscribe')} className="ms-auto flex gap-2">
             <a href={FEED} className={`${PILL} max-sm:hidden`}>
               {'RSS'}
             </a>

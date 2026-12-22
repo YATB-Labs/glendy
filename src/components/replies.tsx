@@ -94,7 +94,7 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
       )}
       <div className="min-w-0 flex-1">
         <h2 className="flex flex-wrap items-center gap-2 font-medium">
-          {name}
+          <bdi>{name}</bdi>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pill.className}`}>{t(pill.label)}</span>
         </h2>
         <p className="mt-0.5 text-sm text-zinc-600">
@@ -303,7 +303,7 @@ export function ActivityList({ events, filtered = false }: { events: ActivityEve
             <p className="flex flex-wrap items-center gap-x-2 text-zinc-500">
               <span suppressHydrationWarning>{when.format(e.receivedAt)}</span>
               <span>
-                · {e.handle ? `@${e.handle}` : t('replies.instagramAccount')} · {t(e.target === 'all_posts' ? 'replies.allPosts' : 'replies.onePost')}
+                · <bdi>{e.handle ? `@${e.handle}` : t('replies.instagramAccount')}</bdi> · {t(e.target === 'all_posts' ? 'replies.allPosts' : 'replies.onePost')}
               </span>
             </p>
             <p>

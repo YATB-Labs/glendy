@@ -159,7 +159,7 @@ function AppHome() {
                   )}
                   <PlatformBadge platform={account.platform} />
                 </span>
-                <span className="max-w-48 truncate">{label}</span>
+                <span className="max-w-48 truncate"><bdi>{label}</bdi></span>
                 {account.status !== 'active' && (
                   <span className="size-2 rounded-full bg-amber-500" title={t('publishing.postsNeedsReconnect')} />
                 )}
@@ -221,7 +221,7 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
           <h2 className="truncate font-semibold">
             {account.profileUrl ? (
               <a href={account.profileUrl} target="_blank" rel="noreferrer" className="hover:underline">
-                {name}
+                <bdi>{name}</bdi>
               </a>
             ) : (
               name
@@ -230,7 +230,7 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
           <p className="text-sm text-zinc-500">{[PLATFORM[account.platform], ...stats].join(' · ')}</p>
         </div>
         {account.status !== 'active' && (
-          <span className="ml-auto rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">{t('publishing.postsNeedsReconnect')}</span>
+          <span className="ms-auto rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">{t('publishing.postsNeedsReconnect')}</span>
         )}
       </div>
       {!account.views && connection && viewAccess ? (

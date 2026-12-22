@@ -205,11 +205,11 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
-      <h2 id={titleId} className="pr-8 text-lg font-semibold tracking-tight">
+      <h2 id={titleId} className="pe-8 text-lg font-semibold tracking-tight">
         {t('carousels.scratchButton')}
       </h2>
       <form
-        className="mt-5 space-y-4 text-left"
+        className="mt-5 space-y-4 text-start"
         onSubmit={(e) => {
           e.preventDefault()
           void startStyled()

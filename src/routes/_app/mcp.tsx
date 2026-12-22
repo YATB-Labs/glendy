@@ -152,7 +152,7 @@ function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgai
       {open.kind === 'command' ? (
         <CopyRow text={agentCommand(open.bin, STARTER_PROMPT)} label={t('mcp.handoffCopyCommand')} />
       ) : (
-        <div className="flex items-center gap-2 rounded-2xl bg-brand-50 py-1 pr-1 pl-4 text-sm font-medium text-brand-700">
+        <div className="flex items-center gap-2 rounded-2xl bg-brand-50 py-1 pe-1 ps-4 text-sm font-medium text-brand-700">
           <span className="min-w-0 flex-1 py-2.5">{STARTER_PROMPT}</span>
           <CopyButton text={STARTER_PROMPT} label={t('mcp.handoffCopyPrompt')} />
         </div>

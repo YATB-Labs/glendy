@@ -866,7 +866,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               )}
             />
             {!desktop && sheet !== 'frame' && previewMs !== null && (
-              <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pr-1.5 pl-4 shadow-soft">
+              <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pe-1.5 ps-4 shadow-soft">
                 <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
               </div>
             )}
@@ -899,7 +899,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               </div>
             )}
             {added && !notice && (
-              <p role="status" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+              <p role="status" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pe-1.5 ps-4 text-sm text-white shadow-soft">
                 {added.text}
                 <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
                   {t('editor.undo')}
@@ -942,7 +942,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
         </section>
         {desktop && focused && (roomy || rail === null || covering) && (
-          <aside className={`shrink-0 overflow-y-auto border-zinc-100 p-4 ${covering ? 'absolute inset-y-0 left-20 z-20 w-[320px] border-r bg-white' : 'w-[340px] border-l'}`}>
+          <aside className={`shrink-0 overflow-y-auto border-zinc-100 p-4 ${covering ? 'absolute inset-y-0 start-20 z-20 w-[320px] border-e bg-white' : 'w-[340px] border-s'}`}>
             <div role="region" aria-label={t('editor.inspector')}>
               {stack()}
               <div className="mt-4 border-t border-zinc-100 pt-4">{properties}</div>
@@ -981,8 +981,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             </div>
           ) : sheet === 'edit' ? (
             <div role="region" aria-label={t('editor.inspector')}>
-              <button type="button" onClick={() => setSheet('layers')} className="mb-2 -ml-2 inline-flex h-11 items-center gap-1 rounded-full pr-3 pl-1 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500">
-                <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+              <button type="button" onClick={() => setSheet('layers')} className="mb-2 -ms-2 inline-flex h-11 items-center gap-1 rounded-full pe-3 ps-1 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                <svg aria-hidden viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
                   <path d="m15 6-6 6 6 6" />
                 </svg>
                 {t('editor.layers')}
@@ -1193,7 +1193,7 @@ function TextPanel({ onAdd }: { onAdd: (patch: Partial<TextLayer>) => void }) {
           key={p.label}
           type="button"
           onClick={() => onAdd(p.patch)}
-          className={`block w-full rounded-2xl border border-zinc-200 px-4 py-3 text-left text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 ${p.className}`}
+          className={`block w-full rounded-2xl border border-zinc-200 px-4 py-3 text-start text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 ${p.className}`}
         >
           {t(p.label)}
         </button>
