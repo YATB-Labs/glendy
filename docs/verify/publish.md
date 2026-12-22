@@ -43,7 +43,7 @@ Set `TIKTOK_DIRECT_POST_AUDITED=true` (any other value makes glendy refuse TikTo
 
 ## Driving it against real Meta (manual, needs the human)
 
-Follow `docs/verify/meta.md` to connect through the tunnel. Meta fetches the file from `BETTER_AUTH_URL`, so that must be `https://dev.glendy.ai` and the tunnel must be up while a post runs. Use a JPEG or PNG between 4:5 and 1.91:1 and a real MP4. The MP4 that verify:flow records is fragmented, and Instagram may refuse it.
+Follow `docs/verify/meta.md` to connect through the tunnel. Meta fetches the file from `BETTER_AUTH_URL`, so that must be the tunnel's origin and the tunnel must be up while a post runs. Use a JPEG or PNG between 4:5 and 1.91:1 and a real MP4. The MP4 that verify:flow records is fragmented, and Instagram may refuse it.
 
 ## Driving scheduling by hand
 

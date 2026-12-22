@@ -8,15 +8,15 @@ export const Route = createFileRoute('/terms')({
   component: TermsOfService,
 })
 
-const { name, appName, company } = siteConfig
+const { name, appName, company, host } = siteConfig
 
 function TermsOfService() {
   return (
-    <LegalPage title="Terms of Service" updated="December 21, 2026">
+    <LegalPage title="Terms of Service" updated="December 22, 2026">
       <Section id="acceptance" title="Agreement to these terms">
         <p>
           These Terms of Service ("Terms") are an agreement between you and {company}, the company that runs {appName}{' '}
-          ("{name}"), the app at glendy.ai (the "Service"). In these Terms, "we", "us" and "our" refer to {company}. By
+          ("{name}"), the app at {host} (the "Service"). In these Terms, "we", "us" and "our" refer to {company}. By
           creating an account or using the Service, you agree to these Terms and to our{' '}
           <Link to="/privacy">Privacy Policy</Link>. If you use the Service for a business or another person, you agree
           on their behalf and confirm you have the authority to do so. If you do not agree, do not use the Service.
@@ -48,11 +48,11 @@ function TermsOfService() {
           {name} to reply to comments and send messages on that account's behalf, as your rules describe.
         </p>
         <p>
-          {name} publishes only when you press Post, and only the media, caption and settings you chose, to the account
-          you chose. With auto replies on, it also posts the replies and sends the messages you wrote in your rules,
-          when a comment matches one. It never posts or messages on its own otherwise. You are responsible for your
-          posts, replies and messages, including Instagram's rules on messaging, just as if you had sent them on the
-          platform directly.
+          {name} publishes only when you press Post, at a time you schedule, or when an AI agent you connected posts or
+          schedules for you, and only the media, caption and settings chosen for that post, to the account chosen for
+          it. With auto replies on, it also posts the replies and sends the messages in your rules, when a comment
+          matches one. It never posts or messages on its own otherwise. You are responsible for your posts, replies and
+          messages, including Instagram's rules on messaging, just as if you had sent them on the platform directly.
         </p>
         <p>
           You can disconnect an account in {name} or remove {name}'s access on the platform at any time. See{' '}

@@ -1,14 +1,21 @@
 // Single place for product name and marketing copy, so branding can change without touching pages.
 const name = 'glendy'
 
+// Who runs this deployment, from the build's environment (.env.example). A deploy fails without them
+// (scripts/deploy-config.ts), so the fallbacks are only ever seen locally. Node scripts import this file too, and have
+// no import.meta.env.
+const { VITE_PUBLIC_SITE_URL, VITE_PUBLIC_COMPANY, VITE_PUBLIC_CONTACT_EMAIL } = import.meta.env ?? {}
+const url: string = VITE_PUBLIC_SITE_URL || 'https://glendy.ai'
+
 export const siteConfig = {
   name,
   // The app's name as registered with TikTok. App review needs the Privacy Policy and Terms to state it.
   appName: 'Glendy AI',
-  url: 'https://glendy.ai',
+  url,
+  host: new URL(url).host,
   repo: 'https://github.com/YATB-Labs/glendy',
-  company: 'YK Labs LLC',
-  contactEmail: 'support@yorby.ai',
+  company: (VITE_PUBLIC_COMPANY || 'Example Company') as string,
+  contactEmail: (VITE_PUBLIC_CONTACT_EMAIL || 'support@example.com') as string,
   tagline: 'Beautiful carousels from the AI you already pay for.',
   description: `${name} gives the AI subscription you already pay for a carousel studio. Connect Claude, ChatGPT, Codex or Cursor, watch it design every slide, then post or schedule it.`,
   title: `${name} | Make beautiful carousels for social media`,

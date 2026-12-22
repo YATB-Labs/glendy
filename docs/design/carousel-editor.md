@@ -460,7 +460,7 @@ Thomas cares most about this part. Four shapes were compared:
 
 | Shape | Good | Bad |
 | --- | --- | --- |
-| **A. Rows per slide and layer** (`carousel_slide`, `slide_layer`) | SQL can query single layers | Every op touches several rows, a reorder rewrites positions, layer types need nullable columns or JSON anyway, undo needs inverses per row. Yorby built this and has no undo or conflict handling |
+| **A. Rows per slide and layer** (`carousel_slide`, `slide_layer`) | SQL can query single layers | Every op touches several rows, a reorder rewrites positions, layer types need nullable columns or JSON anyway, undo needs inverses per row. An earlier editor built this and has no undo or conflict handling |
 | **B. JSON document in D1, append-only op log** | One row read and one guarded write per batch, atomic with the log row, cheap undo and attribution | No SQL into slides |
 | **C. JSON document in R2, pointer in D1** | Huge documents | Two stores to keep consistent, slower reads. Documents are small |
 | **D. A Durable Object per carousel** | Live multiplayer, writes ordered for free | More infrastructure, a second source of truth |
@@ -577,14 +577,14 @@ Accessibility:
 - Animation runs only under `motion-safe:`.
 - UI text meets AA. Text over a video frame is the creator's choice. The default style (white with a black outline) stays readable on light and dark frames alike, because the outline separates every letter from the photo. A "hard to read" hint is listed as later.
 
-## What Yorby's editor taught
+## What an earlier editor taught
 
-Yorby's `ugc-studio` carousel editor is the closest prior work. Glendy keeps three of its ideas: a chat agent beside the canvas, one shared text-layout module for the editor and the renderer, and a Chromium screenshot for export. Glendy avoids four of its problems:
+The carousel editor of an earlier app is the closest prior work. Glendy keeps three of its ideas: a chat agent beside the canvas, one shared text-layout module for the editor and the renderer, and a Chromium screenshot for export. Glendy avoids four of its problems:
 
-- **Two write paths.** Yorby's agent tools write to the database directly while the UI goes through tRPC, so validation exists twice. In Glendy, every client goes through `applyCarouselOps`.
+- **Two write paths.** Its agent tools write to the database directly while the UI goes through tRPC, so validation exists twice. In Glendy, every client goes through `applyCarouselOps`.
 - **No undo, no history, last write wins without a check.** Glendy logs every batch with its inverse and guards writes with a revision.
-- **Mixed units.** Yorby stores a normalized center, a percent width and a font size in canvas pixels, so the font size changes meaning when the shape changes. Glendy stores every size as a fraction of the slide's width.
-- **A table column per style property.** Yorby's text blocks are rows, so a new layer type needs a migration. Glendy's layers are a zod union in one document.
+- **Mixed units.** It stored a normalized center, a percent width and a font size in canvas pixels, so the font size changes meaning when the shape changes. Glendy stores every size as a fraction of the slide's width.
+- **A table column per style property.** Its text blocks are rows, so a new layer type needs a migration. Glendy's layers are a zod union in one document.
 
 ## Delivery
 

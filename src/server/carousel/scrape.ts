@@ -94,7 +94,7 @@ export function parseInstagram(raw: unknown): ScrapedPost {
   return { kind: 'image', durationMs: null, ...size, items: item('image', 0, p.images?.[0] ?? p.displayUrl, 'image/jpeg') }
 }
 
-/** The Apify actor and input for one post URL, and the parser for its dataset item (from Yorby's setup). */
+/** The Apify actor and input for one post URL, and the parser for its dataset item. */
 export const APIFY_ACTORS = {
   tiktok: {
     actor: 'OtzYfK1ndEGdwWFKQ',

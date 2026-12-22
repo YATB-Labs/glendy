@@ -3,7 +3,7 @@
 // Runs live in .wrangler/verify/run-<id>/; the newest is kept for a look after a failure, older ones are removed.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = '.wrangler/verify'
@@ -13,11 +13,7 @@ function templateKey() {
   for (const file of readdirSync('drizzle', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.sql')).sort()) {
     hash.update(file).update(readFileSync(join('drizzle', file)))
   }
-  const starters = 'public/starter-styles'
-  for (const file of readdirSync(starters, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jpg')).sort()) {
-    hash.update(file).update(String(statSync(join(starters, file)).size))
-  }
-  hash.update(readFileSync('scripts/starter-styles-r2.ts'))
+  for (const file of ['src/server/styles/starter-catalog.ts', 'scripts/starter-styles-r2.ts']) hash.update(readFileSync(file))
   return hash.digest('hex').slice(0, 12)
 }
 
@@ -26,7 +22,7 @@ function buildTemplate(dir: string) {
   rmSync(building, { recursive: true, force: true })
   console.log(`building the verify state template ${dir} (migrations and starter slides; once per change to either)`)
   execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', building], { stdio: 'ignore', env: { ...process.env, CI: '1' } })
-  execFileSync('node', ['scripts/starter-styles-r2.ts', '--persist-to', building], { stdio: 'ignore' })
+  execFileSync('node', ['scripts/starter-styles-r2.ts', '--persist-to', building], { stdio: ['ignore', 'ignore', 'inherit'] })
   renameSync(building, dir)
 }
 

@@ -1,6 +1,7 @@
-# Every key Glendy uses. Real values live in Infisical (project "Glendy", environments dev and prod).
-# Run `npm run env:pull` to write .dev.vars from Infisical dev. See docs/dev-setup.md.
-# Without Infisical access: copy this file to .dev.vars and set BETTER_AUTH_SECRET. Never commit .dev.vars.
+# The Worker's secrets, and the vars that local dev overrides. Copy this file to .dev.vars, and set BETTER_AUTH_SECRET and
+# TOKEN_ENCRYPTION_KEY. Never commit .dev.vars. With Infisical, `npm run env:pull` writes it (docs/dev-setup.md).
+# A deployment takes the same secret names from `wrangler secret bulk`, never the http://localhost values below:
+# see SELF_HOSTING.md.
 
 # 32+ random bytes. Generate with: openssl rand -base64 32
 BETTER_AUTH_SECRET=replace-me
@@ -33,7 +34,7 @@ TIKTOK_API_ORIGIN=http://localhost:3101
 TIKTOK_DIRECT_POST_AUDITED=true
 TIKTOK_PUBLISH_ENABLED=true
 
-# Glendy Meta app: Instagram accounts and Facebook Pages through Facebook Login for Business (Unified Login).
+# Your Meta app: Instagram accounts and Facebook Pages through Facebook Login for Business (Unified Login).
 # Locally these point at the fake Meta server (npm run fake:meta, started by verify:flow). The fake offers Pages
 # for the Pages configuration id below and Instagram accounts for any other.
 META_APP_ID=fake-meta-app
@@ -57,8 +58,8 @@ GLENDY_AGENT_ENABLED=true
 # Meta app. Any value locally. Deliveries are signed with META_APP_SECRET; the fake Meta server signs with it too.
 META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token
 
-# The monthly MCP call plan (the Billing page) uses the Glendy Stripe sandbox: its sk_test_ key, and the signing secret of
-# its webhook to https://dev.glendy.ai/api/webhooks/stripe (`npm run env:pull` fills both). Billing is off locally, as in
+# The monthly MCP call plan (the Billing page) uses a Stripe sandbox: its sk_test_ key, and the signing secret of its webhook
+# to /api/webhooks/stripe on your dev tunnel. Billing is off locally, as in
 # wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and MCP calls then count against 100 free a week.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
@@ -77,7 +78,7 @@ APIFY_API_TOKEN=fake-apify-token
 APIFY_API_ORIGIN=http://localhost:3103
 
 # Every model call (the carousel draft, Remove captions) goes through Cloudflare AI Gateway. Locally it is the real
-# gateway, authenticated by AI_GATEWAY_TOKEN (`npm run env:pull` fills it). Model calls spend money. To use the fake AI
+# gateway of the account in CLOUDFLARE_ACCOUNT_ID (.env.production.local), authenticated by AI_GATEWAY_TOKEN. Model calls spend money. To use the fake AI
 # server instead (npm run fake:ai, which verify:flow starts), set AI_GATEWAY_BASE_URL=http://localhost:3104.
 AI_GATEWAY_BASE_URL=
 AI_GATEWAY_TOKEN=

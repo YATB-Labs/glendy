@@ -230,7 +230,7 @@ describe('the gateway', () => {
   it('refuses to call a model with neither the fake server nor a gateway token', async () => {
     Object.assign(env, { AI_GATEWAY_BASE_URL: '', AI_GATEWAY_TOKEN: '' })
     try {
-      const detail = expect.stringContaining('set AI_GATEWAY_TOKEN (npm run env:pull), or point AI_GATEWAY_BASE_URL at the fake AI server')
+      const detail = expect.stringContaining('set the secret AI_GATEWAY_TOKEN and build with CLOUDFLARE_ACCOUNT_ID, or point AI_GATEWAY_BASE_URL at the fake AI server')
       await expect(askDraftModel(request([opening]))).rejects.toMatchObject({ code: 'script_failed', detail })
       await expect(removeCaptions(jpeg)).rejects.toMatchObject({ code: 'edit_failed', detail })
       expect(await recorded()).toEqual([])

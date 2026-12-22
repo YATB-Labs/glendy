@@ -1,14 +1,17 @@
 // Infisical is the source of truth for Glendy env vars. See docs/dev-setup.md.
-// Usage: node scripts/env.ts pull | pull:prod | push:prod [--dry-run] [--yatb] | check [--yatb] [--json] [--skip=<sources>]
+// Usage: node scripts/env.ts pull | pull:prod | push:prod [--dry-run] | check [--json] [--skip=<sources>]
+// The Infisical project and the Cloudflare account come from INFISICAL_PROJECT_ID and CLOUDFLARE_ACCOUNT_ID, in the shell
+// or .env.production.local.
 // Never prints values: only key names and counts.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { parseEnv, stripVTControlCharacters, styleText } from 'node:util'
-import { findDrift, NOT_YET_REQUIRED, SOURCE_LABELS, SOURCES, type Source } from './env-drift.ts'
-import { PRODUCTION_CONFIG, readWranglerConfig, WORKER, YATB_ACCOUNT_ID, YATB_CONFIG } from './wrangler-config.ts'
+import { unstable_readConfig } from 'wrangler'
+import { deployEnv } from './deploy-config.ts'
+import { findDrift, SOURCE_LABELS, SOURCES, type Source } from './env-drift.ts'
+import { OPTIONAL_SECRETS } from './optional-secrets.ts'
 
-const PROJECT_ID = '432f43d9-c54f-48c6-b9a5-5b9873c48183'
 const DEV_VARS = '.dev.vars'
 const PROD_MARKER = '# PROD KEYS LOADED INTO .dev.vars'
 
@@ -16,6 +19,19 @@ type InfisicalEnv = 'dev' | 'prod'
 
 /** An expected failure: printed as a message, without a stack trace. */
 class Fail extends Error {}
+
+function setting(name: 'INFISICAL_PROJECT_ID' | 'CLOUDFLARE_ACCOUNT_ID') {
+  let value: string | undefined
+  try {
+    value = deployEnv()[name]?.trim()
+  } catch (e) {
+    throw new Fail((e as Error).message)
+  }
+  if (!value) throw new Fail(`Set ${name} in your shell or in .env.production.local. See docs/dev-setup.md.`)
+  return value
+}
+
+const config = () => unstable_readConfig({ config: 'wrangler.jsonc' }, { hideWarnings: true })
 
 const banner = (text: string) => console.log(styleText(['bold', 'white', 'bgRed'], `\n  ${text}  \n`))
 const warn = (text: string) => console.log(styleText('yellow', text))
@@ -29,10 +45,11 @@ function tail(stderr: string) {
 }
 
 function infisicalExport(env: InfisicalEnv) {
+  const projectId = setting('INFISICAL_PROJECT_ID')
   // stdin is closed so a missing login fails fast instead of opening the CLI's interactive login.
   const res = spawnSync(
     'infisical',
-    ['export', `--env=${env}`, '--format=dotenv', `--projectId=${PROJECT_ID}`, '--path=/', '--silent'],
+    ['export', `--env=${env}`, '--format=dotenv', `--projectId=${projectId}`, '--path=/', '--silent'],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
   )
   if ((res.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
@@ -41,29 +58,38 @@ function infisicalExport(env: InfisicalEnv) {
   if (res.error) throw res.error
   if (res.status !== 0 || !res.stdout.trim()) {
     throw new Fail(
-      `Could not export Infisical ${env}. Run \`infisical login\` and select a profile with access to YATB Glendy (or set INFISICAL_TOKEN).`,
+      `Could not export Infisical ${env}. Run \`infisical login\` and select a profile with access to the project (or set INFISICAL_TOKEN).`,
     )
   }
   return { text: res.stdout, vars: parseEnv(res.stdout) as Record<string, string> }
 }
 
-function yatbProdVars(): Record<string, string> {
+/** Values that belong to one Cloudflare account. */
+const ACCOUNT_BOUND = ['AI_GATEWAY_TOKEN', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']
+
+/**
+ * Infisical prod's values under the Worker's names. A project that moved accounts keeps the new account's values as
+ * `NAME_YATB`. While it has any, a plain account-bound key is the old account's, so it is never used and `moved` is true.
+ */
+function prodVars(): { vars: Record<string, string>; moved: boolean } {
   const { vars } = infisicalExport('prod')
-  const { AI_GATEWAY_TOKEN_YATB, TURNSTILE_SITE_KEY_YATB, TURNSTILE_SECRET_KEY_YATB, ...workerVars } = vars
+  const suffixed = Object.entries(vars).filter(([k]) => k.endsWith('_YATB'))
+  const plain = Object.entries(vars).filter(([k]) => !k.endsWith('_YATB'))
+  const moved = suffixed.length > 0
   return {
-    ...workerVars,
-    AI_GATEWAY_TOKEN: AI_GATEWAY_TOKEN_YATB ?? '',
-    TURNSTILE_SITE_KEY: TURNSTILE_SITE_KEY_YATB ?? '',
-    TURNSTILE_SECRET_KEY: TURNSTILE_SECRET_KEY_YATB ?? '',
+    moved,
+    vars: Object.fromEntries([
+      ...plain,
+      ...(moved ? ACCOUNT_BOUND.map((k) => [k, '']) : []),
+      ...suffixed.map(([k, v]) => [k.slice(0, -'_YATB'.length), v]),
+    ]),
   }
 }
 
 const emptyKeys = (vars: Record<string, string>) => Object.keys(vars).filter((k) => !vars[k].trim()).sort()
 
-function wrangler(yatb: boolean, args: string[], options: { input?: string } = {}) {
-  const accountId = YATB_ACCOUNT_ID
-  const config = yatb ? YATB_CONFIG : PRODUCTION_CONFIG
-  const res = spawnSync('npx', ['wrangler', ...args, '--config', config], {
+function wrangler(accountId: string, args: string[], options: { input?: string } = {}) {
+  const res = spawnSync('npx', ['wrangler', ...args, '--config', 'wrangler.jsonc'], {
     encoding: 'utf8',
     input: options.input,
     stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
@@ -76,23 +102,10 @@ function wrangler(yatb: boolean, args: string[], options: { input?: string } = {
   return res.stdout ?? ''
 }
 
-function configFor(yatb: boolean) {
-  const path = yatb ? YATB_CONFIG : PRODUCTION_CONFIG
-  const accountId = YATB_ACCOUNT_ID
-  try {
-    return readWranglerConfig(path, accountId)
-  } catch {
-    throw new Fail(`Expected ${path} to configure Worker "${WORKER}" in account ${accountId}. Aborting.`)
-  }
-}
-
-function assertAccount(yatb: boolean) {
-  const { account_id: accountId } = configFor(yatb)
-  const fromShell = process.env.CLOUDFLARE_ACCOUNT_ID
-  if (fromShell && fromShell !== accountId) {
-    throw new Fail('CLOUDFLARE_ACCOUNT_ID in your shell does not match the selected account. Unset it. Aborting.')
-  }
-  const who = JSON.parse(wrangler(yatb, ['whoami', '--json'])) as { accounts?: { id: string }[] }
+/** The deployment's account, once the Wrangler login is known to reach it. */
+function assertAccount() {
+  const accountId = setting('CLOUDFLARE_ACCOUNT_ID')
+  const who = JSON.parse(wrangler(accountId, ['whoami', '--json'])) as { accounts?: { id: string }[] }
   if (!who.accounts?.some((a) => a.id === accountId)) {
     throw new Fail(`Your Wrangler login has no access to account ${accountId}. Aborting.`)
   }
@@ -134,7 +147,7 @@ async function pull(env: InfisicalEnv) {
   writeDevVars(header + text)
 
   const names = Object.keys(vars).sort()
-  console.log(`Wrote ${names.length} keys from YATB Glendy ${env} to ${DEV_VARS} (mode 600):\n${list(names)}`)
+  console.log(`Wrote ${names.length} keys from Infisical ${env} to ${DEV_VARS} (mode 600):\n${list(names)}`)
   if (env === 'prod') {
     const empty = emptyKeys(vars)
     if (empty.length) warn(`Empty in Infisical prod:\n${list(empty)}`)
@@ -145,48 +158,44 @@ async function pull(env: InfisicalEnv) {
 }
 
 async function pushProd(args: string[]) {
-  const unknown = args.filter((a) => a !== '--dry-run' && a !== '--yatb')
-  if (unknown.length) throw new Fail(`Unknown option ${unknown.join(' ')}. Use --dry-run or --yatb.`)
-  const yatb = args.includes('--yatb')
-  const dryRun = args.includes('--dry-run')
+  const unknown = args.filter((a) => a !== '--dry-run')
+  if (unknown.length) throw new Fail(`Unknown option ${unknown.join(' ')}. Use --dry-run.`)
 
-  const accountId = assertAccount(yatb)
-  const vars = yatbProdVars()
+  const accountId = assertAccount()
+  const worker = config().name!
+  const { vars, moved } = prodVars()
   const skipped = emptyKeys(vars)
   const toPush = Object.keys(vars).filter((k) => !skipped.includes(k)).sort()
-  console.log(`Worker "${WORKER}" in YATB (${accountId}).`)
+  console.log(`Worker "${worker}" in account ${accountId}.`)
   console.log(`Would push ${toPush.length} secrets from Infisical prod:\n${list(toPush)}`)
   if (skipped.length) warn(`Skipping ${skipped.length} keys with empty values in Infisical prod:\n${list(skipped)}`)
-  if (dryRun) {
+  if (args.includes('--dry-run')) {
     console.log('Dry run: wrangler secret bulk was not called.')
     return
   }
-  if (!vars.AI_GATEWAY_TOKEN.trim()) throw new Fail('Set AI_GATEWAY_TOKEN_YATB in Infisical prod before pushing to YATB.')
-  if (!vars.TURNSTILE_SITE_KEY.trim() || !vars.TURNSTILE_SECRET_KEY.trim()) {
-    throw new Fail('Set TURNSTILE_SITE_KEY_YATB and TURNSTILE_SECRET_KEY_YATB in Infisical prod before pushing to YATB.')
-  }
-  if (!toPush.length) throw new Fail('Nothing to push.')
+  const missingMoved = moved ? ACCOUNT_BOUND.filter((k) => !vars[k]?.trim()) : []
+  if (missingMoved.length) throw new Fail(`Set ${missingMoved.map((k) => `${k}_YATB`).join(', ')} in Infisical prod before pushing.`)
+  const missing = (config().secrets?.required ?? []).filter((k: string) => !vars[k]?.trim())
+  if (missing.length) throw new Fail(`Set ${missing.join(', ')} in Infisical prod before pushing.`)
 
-  if (yatb) wrangler(yatb, ['secret', 'list', '--format', 'json', '--name', WORKER])
-  await confirm(`This overwrites these secrets on Worker "${WORKER}" in account ${accountId} immediately.`, yatb ? 'glendy-yatb' : WORKER)
+  await confirm(`This overwrites these secrets on Worker "${worker}" in account ${accountId} immediately.`, worker)
   // Values go through stdin, never argv or a file.
-  wrangler(yatb, ['secret', 'bulk', '--name', WORKER], { input: JSON.stringify(Object.fromEntries(toPush.map((k) => [k, vars[k]]))) })
+  wrangler(accountId, ['secret', 'bulk', '--name', worker], { input: JSON.stringify(Object.fromEntries(toPush.map((k) => [k, vars[k]]))) })
   console.log(`Pushed ${toPush.length} secrets to account ${accountId}.`)
 }
 
 function check(args: string[]) {
   const json = args.includes('--json')
-  const yatb = args.includes('--yatb')
   const skipArg = args.find((a) => a.startsWith('--skip='))?.slice('--skip='.length)
   const skip = new Set((skipArg?.split(',') ?? []).flatMap((s) => (s === 'infisical' ? ['dev', 'prod'] : [s])))
-  const unknown = [...args.filter((a) => a !== '--json' && a !== '--yatb' && !a.startsWith('--skip=')), ...[...skip].filter((s) => !SOURCES.includes(s as Source))]
+  const unknown = [...args.filter((a) => a !== '--json' && !a.startsWith('--skip=')), ...[...skip].filter((s) => !SOURCES.includes(s as Source))]
   if (unknown.length) throw new Fail(`Unknown option or source: ${unknown.join(', ')}. Sources: infisical, ${SOURCES.join(', ')}.`)
 
   const names: Partial<Record<Source, Set<string>>> = {}
   const unavailable: Partial<Record<Source, string>> = {}
   let emptyInProd = new Set<string>()
   // wrangler.jsonc `vars` are config that .dev.vars may override (the fake TikTok origins), not secrets.
-  const vars = new Set(Object.keys(configFor(yatb).vars ?? {}))
+  const vars = new Set(Object.keys(config().vars))
   const read = (source: Source, keys: () => string[]) => {
     if (skip.has(source)) return
     try {
@@ -199,23 +208,22 @@ function check(args: string[]) {
   read('example', () => Object.keys(parseEnv(readFileSync('.dev.vars.example', 'utf8'))))
   read('dev', () => Object.keys(infisicalExport('dev').vars))
   read('prod', () => {
-    const vars = yatbProdVars()
+    const { vars } = prodVars()
     emptyInProd = new Set(emptyKeys(vars))
     return Object.keys(vars)
   })
   read('worker', () => {
-    assertAccount(yatb)
-    const secrets = JSON.parse(wrangler(yatb, ['secret', 'list', '--format', 'json', '--name', WORKER])) as { name: string }[]
+    const secrets = JSON.parse(wrangler(assertAccount(), ['secret', 'list', '--format', 'json', '--name', config().name!])) as { name: string }[]
     return secrets.map((s) => s.name)
   })
-  read('required', () => configFor(yatb).secrets?.required ?? [])
+  read('required', () => config().secrets?.required ?? [])
 
   const drift = findDrift(names, emptyInProd)
   const ok = drift.clean && !Object.keys(unavailable).length
   process.exitCode = ok ? 0 : 1
 
   if (json) {
-    console.log(JSON.stringify({ ok, ...drift, skipped: [...skip], unavailable, notYetRequired: [...NOT_YET_REQUIRED] }, null, 2))
+    console.log(JSON.stringify({ ok, ...drift, skipped: [...skip], unavailable, optional: OPTIONAL_SECRETS }, null, 2))
     return
   }
   console.log('Comparing key names (never values).')
@@ -234,7 +242,7 @@ function check(args: string[]) {
   if (drift.emptyRequiredInProd.length) {
     console.log(`✗ Required by the Worker but empty in Infisical prod, so push skips them and Infisical doesn't hold the live value:\n    ${drift.emptyRequiredInProd.join(', ')}`)
   }
-  console.log(`  Allowed to be absent from the Worker and secrets.required (optional, or not read yet): ${[...NOT_YET_REQUIRED].join(', ')}`)
+  console.log(`  Allowed to be absent from the Worker and secrets.required (optional): ${OPTIONAL_SECRETS.join(', ')}`)
   console.log(ok ? 'No drift.' : drift.clean ? 'No drift in the sources read, but some could not be read.' : 'Drift found.')
 }
 
@@ -244,7 +252,7 @@ try {
   else if (command === 'pull:prod') await pull('prod')
   else if (command === 'push:prod') await pushProd(args)
   else if (command === 'check') check(args)
-  else throw new Fail('Usage: node scripts/env.ts pull | pull:prod | push:prod [--dry-run] [--yatb] | check [--yatb] [--json] [--skip=<sources>]')
+  else throw new Fail('Usage: node scripts/env.ts pull | pull:prod | push:prod [--dry-run] | check [--json] [--skip=<sources>]')
 } catch (e) {
   if (!(e instanceof Fail)) throw e
   console.error(styleText('red', e.message))

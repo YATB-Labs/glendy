@@ -8,6 +8,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { AuthCard, Button, FormError } from '#/components/ui'
 import type { Viewer } from '#/lib/access'
 import { siteConfig } from '#/lib/site'
+import { getAppNav } from '#/server/replies/functions'
 import { approveOAuthAuthorize, denyOAuthAuthorize, inspectOAuthAuthorize } from '#/server/mcp/functions'
 import type { CheckedAuthorizeRequest } from '#/server/mcp/oauth'
 import { getViewer } from '#/server/viewer'
@@ -25,17 +26,15 @@ const searchSchema = z.object({
 
 type LoaderState =
   | { kind: 'invalid'; message: string }
-  | { kind: 'consent'; viewer: Extract<Viewer, { status: 'ready' }>; request: CheckedAuthorizeRequest }
+  | { kind: 'consent'; viewer: Extract<Viewer, { status: 'ready' }>; request: CheckedAuthorizeRequest; permissions: string[] }
 
 export const Route = createFileRoute('/oauth/authorize')({
   head: () => ({ meta: [{ title: `Connect to ${siteConfig.name}` }] }),
   validateSearch: searchSchema,
   beforeLoad: async ({ search, location }): Promise<LoaderState> => {
     const checked = await inspectOAuthAuthorize({ data: search })
-    if (!checked.ok) {
-      if ('redirectTo' in checked) throw redirect({ href: checked.redirectTo })
-      return { kind: 'invalid', message: checked.message }
-    }
+    // Anyone can register a client, so a bad request never sends the user to its address: only Allow or Cancel does.
+    if (!checked.ok) return { kind: 'invalid', message: checked.message }
     const viewer = await getViewer()
     if (viewer.status === 'anonymous') {
       throw redirect({ to: '/login', search: { next: `${location.pathname}${location.searchStr}` } })
@@ -43,7 +42,20 @@ export const Route = createFileRoute('/oauth/authorize')({
     if (viewer.status === 'needs-onboarding') {
       throw redirect({ to: '/onboarding' })
     }
-    return { kind: 'consent', viewer, request: checked.request }
+    const { autoReplies } = await getAppNav()
+    return {
+      kind: 'consent',
+      viewer,
+      request: checked.request,
+      // Everything the one `mcp` scope allows (src/server/mcp/tools.ts).
+      permissions: [
+        'Read your brands, styles, uploads, and posts',
+        'Create, edit, export, and delete carousels and styles',
+        'Add and delete uploads',
+        'Publish and schedule posts to your connected accounts',
+        ...(autoReplies ? ['Create, change, and delete your auto replies'] : []),
+      ],
+    }
   },
   component: AuthorizePage,
 })
@@ -67,7 +79,7 @@ function AuthorizePage() {
     )
   }
 
-  const { request, viewer } = state
+  const { request, viewer, permissions } = state
 
   async function onAllow() {
     setPending('allow')
@@ -123,14 +135,12 @@ function AuthorizePage() {
       </div>
 
       <ul className="space-y-1.5 text-sm text-zinc-700">
-        <li className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-brand-600" aria-hidden />
-          Read your brands, styles, and uploads
-        </li>
-        <li className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-brand-600" aria-hidden />
-          Create, edit, and export carousels on your board
-        </li>
+        {permissions.map((permission) => (
+          <li key={permission} className="flex items-center gap-2">
+            <span className="size-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />
+            {permission}
+          </li>
+        ))}
       </ul>
 
       <FormError message={error} />

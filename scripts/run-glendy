@@ -71,6 +71,12 @@ PORT=$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "80")' "$(
 say "Applying local D1 migrations"
 npm run -s db:migrate:local >/dev/null
 
+# The script puts the slides in catalog order, so the last one is there only when all are.
+if ! npx wrangler r2 object get glendy-media/starter-styles/clean-breakdown/slide-08.jpg --local --pipe >/dev/null 2>&1; then
+  say "Downloading the starter styles' slides to local R2 (once per checkout)"
+  npm run -s starters:r2 >/dev/null || say "The starter styles show no images until npm run starters:r2 succeeds"
+fi
+
 PIDS=()
 cleanup() {
   for pid in "${PIDS[@]:-}"; do [ -n "$pid" ] && kill "$pid" 2>/dev/null || true; done

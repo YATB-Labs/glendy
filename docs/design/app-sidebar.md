@@ -6,7 +6,7 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 
 | Entry     | Path         | State                                          |
 | --------- | ------------ | ---------------------------------------------- |
-| Analytics | `/analytics` | Live. The posts and connected-accounts page.   |
+| Analytics | `/posts` | Live. The posts and connected-accounts page.   |
 | Publish   | `/publish`   | Live. Uploads media and posts it to a connected account. |
 | Carousels, Carousel Styles | `/carousels`, `/styles` | Live. |
 | Uploads | `/uploads` | Live. The brand's photo library. See [media-library.md](media-library.md). |
@@ -21,7 +21,7 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 
 - `src/routes/_app.tsx` is a pathless layout. It owns the `guard('app')` check, the sidebar, and an `<Outlet />`. URLs do not change.
 - A signed-in page is a file under `src/routes/_app/`. `analytics.tsx` moves there and loses its own header and log-out code. Its content is unchanged.
-- Publish is `src/routes/_app/publish.tsx` and serves `/publish`, flat like `/analytics`.
+- Publish is `src/routes/_app/publish.tsx` and serves `/publish`, flat like `/posts`.
 
 ## Behavior
 
