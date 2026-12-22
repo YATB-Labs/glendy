@@ -1,0 +1,1 @@
+ALTER TABLE `publish_job` ADD `actor_via` text REFERENCES actor_via(code);

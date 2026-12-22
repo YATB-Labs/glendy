@@ -10,6 +10,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 // Browser Run is faked at the browser module's boundary. `bytes` is each slide's JPEG size; `fail` makes the render throw.
 const fake = vi.hoisted(() => ({ fail: false, bytes: 10 }))
@@ -101,6 +103,7 @@ const doc = (aspect: CarouselDoc['aspect'] = '4:5'): CarouselDoc => ({
 })
 
 beforeEach(async () => {
+  captured.mockClear()
   Object.assign(fake, { fail: false, bytes: 10 })
   started.EXPORT.length = 0
   started.PUBLISH.length = 0
@@ -279,6 +282,9 @@ describe('the export and the Post, in every order', () => {
     ])
     expect(started.PUBLISH).toEqual([])
     expect(rows(`SELECT count(*) AS n FROM publish_job_media`)).toEqual([{ n: 0 }])
+    expect(captured.mock.calls).toEqual(
+      ['instagram', 'facebook'].map((platform) => ['u1', { event: 'post_publish_finished', properties: { platform, status: 'failed', scheduled: false, source: 'web' } }]),
+    )
   })
 
   it('a Post after a failed export draws it again and posts', async () => {
@@ -344,6 +350,13 @@ describe('the export and the Post, in every order', () => {
       { id: fbJob, status: 'queued', error_code: null },
     ])
     expect(started.PUBLISH).toEqual([fbJob])
+  })
+
+  it("reports an agent's post as mcp", async () => {
+    fake.fail = true
+    expect(await postCarousel({ ...dana, via: 'mcp' }, post())).toMatchObject({ ok: true })
+    await runExport(exportIdOf())
+    expect(captured.mock.calls.map(([, e]) => e.properties.source)).toEqual(['mcp', 'mcp'])
   })
 
   it('deleting the carousel while it renders fails its waiting jobs', async () => {

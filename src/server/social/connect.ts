@@ -4,12 +4,13 @@ import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import { requireBrand } from '#/server/brands'
+import type { ActorVia } from '#/server/carousel/carousels'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { accountSync, OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { storeAvatar } from '#/server/sync/avatars'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
-import { captureFunnelEvent } from '#/server/posthog'
+import { captureServerException, captureUserEvent } from '#/server/posthog'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
 import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, neededScopes } from './features'
@@ -73,7 +74,8 @@ export const connectOptions = (repliesEnabled = commentAutoReplyEnabled()) =>
 export const redirectUri = (platform: CodeFlowPlatform) =>
   new URL(`/api/auth/${platform}/callback`, env.BETTER_AUTH_URL).toString()
 
-export type Actor = { userId: string }
+/** `via` is what the user acted through. Without it, the web app. */
+export type Actor = { userId: string; via?: ActorVia }
 
 export const startConnectInput = z.object({
   platform: z.enum(CODE_FLOW_PLATFORMS),
@@ -143,12 +145,14 @@ export async function startSync(accountId: SocialAccountId) {
     ])
   } catch (error) {
     console.error('Could not record the account sync', String(error))
+    captureServerException(error, 'worker')
     return
   }
   try {
     await env.ACCOUNT_SYNC.create({ id, params: { accountId } })
   } catch (error) {
     console.error('Could not start the account sync', String(error))
+    captureServerException(error, 'worker')
     await db
       .update(accountSync)
       .set({ status: 'failed', error: 'start_failed', finishedAt: new Date() })
@@ -192,7 +196,7 @@ export async function completeConnect(
     const turnedOn = new Set<ConnectFeature>()
     for (const profile of profiles) {
       const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features, repliesEnabled })
-      if (saved.outcome === 'connected') captureFunnelEvent(actor.userId, { event: 'social_account_connected', properties: { platform, during_onboarding: row.returnTo === 'onboarding' } })
+      if (saved.outcome === 'connected') captureUserEvent(actor.userId, { event: 'social_account_connected', properties: { platform, during_onboarding: row.returnTo === 'onboarding' } })
       for (const f of saved.turnedOn) turnedOn.add(f)
       await storeAvatar(saved.accountId, profile.avatarUrl)
       await startSync(saved.accountId)
@@ -213,6 +217,7 @@ export async function completeConnect(
         ? { kind: caught.kind, code: caught.detail.code, subcode: caught.detail.subcode, logId: caught.detail.logId }
         : String(caught)
     console.error(`${platform} connect failed`, detail)
+    captureServerException(caught, 'worker')
     return fail(errorFor(caught))
   }
 }

@@ -668,6 +668,8 @@ export const publishJob = sqliteTable(
     createdByUserId: text('created_by_user_id')
       .notNull()
       .references(() => user.id),
+    // What asked for this attempt, for post_publish_finished. Null for a job from before the column.
+    actorVia: text('actor_via', { enum: ACTOR_VIAS }).references(() => actorVia.code),
     caption: text('caption').notNull(),
     // The platform's settings, as its publisher's `settings` schema parsed them (src/server/publish/).
     settings: text('settings', { mode: 'json' }).notNull(),

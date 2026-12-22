@@ -11,6 +11,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
 /** What Meta's Graph API was asked, in order, what the fake containers answer, which Page photo upload
@@ -153,6 +155,7 @@ async function runWorkflow(id = jobId, failing?: string) {
 }
 
 beforeEach(() => {
+  captured.mockClear()
   created.length = 0
   createFails = false
   graph.calls.length = 0
@@ -352,6 +355,45 @@ describe('PublishWorkflow', () => {
     await postOne(dana, request())
     await runWorkflow()
     expect(await runWorkflow()).toEqual({ status: 'skipped' })
+  })
+
+  describe('post_publish_finished', () => {
+    const finished = (status: 'published' | 'failed', source: 'web' | 'mcp' = 'web') => ['u1', { event: 'post_publish_finished', properties: { platform: 'tiktok', status, scheduled: false, source } }]
+
+    it('is sent once for a published post, also when the Workflow runs again', async () => {
+      await postOne(dana, request())
+      expect(captured).not.toHaveBeenCalled()
+      await runWorkflow()
+      await runWorkflow()
+      expect(captured.mock.calls).toEqual([finished('published')])
+    })
+
+    it('says mcp when an agent posted', async () => {
+      const agent = { userId: 'u1', via: 'mcp' }
+      await postOne(agent, request())
+      await runWorkflow()
+      expect(captured.mock.calls).toEqual([finished('published', 'mcp')])
+    })
+
+    it.each([
+      ['a refusal', new PublishFailure('platform_rejected', { platformError: 'spam_risk' }), 'failed'],
+      ['a post never confirmed', new PlatformError('transient'), 'unconfirmed'],
+    ])('is failed after %s, without what the platform said', async (_, error, status) => {
+      PUBLISHERS.tiktok!.run = async (ctx) =>
+        ctx.do('post', async () => {
+          throw error
+        }, { once: true })
+      await postOne(dana, request())
+      expect(await runWorkflow()).toEqual({ status })
+      expect(captured.mock.calls).toEqual([finished('failed')])
+    })
+
+    it('leaves out the source of a job made before it was stored', async () => {
+      await postOne(dana, request())
+      harness.current.sqlite.exec(`UPDATE publish_job SET actor_via = NULL`)
+      await runWorkflow()
+      expect(captured.mock.calls).toEqual([['u1', { event: 'post_publish_finished', properties: { platform: 'tiktok', status: 'published', scheduled: false } }]])
+    })
   })
 })
 

@@ -7,6 +7,7 @@
 //     customer.subscription.created, customer.subscription.updated, customer.subscription.deleted,
 //     invoice.paid, invoice.payment_failed
 import { env } from 'cloudflare:workers'
+import { captureServerException } from '#/server/posthog'
 import { applyCallPlanStripeEvent, CALL_PLAN_KIND } from './call-plan'
 import { billingEnabled } from './flags'
 import { stripeKeyMode, verifiedEvent, type CheckoutSession } from './stripe'
@@ -44,6 +45,7 @@ export async function receiveStripeWebhook(request: Request) {
     }
   } catch (error) {
     console.error('Stripe webhook failed', { eventId: event.id, type: event.type, error: String(error) })
+    captureServerException(error, 'worker')
     return new Response(null, { status: 500 })
   }
   return new Response(null, { status: 200 })

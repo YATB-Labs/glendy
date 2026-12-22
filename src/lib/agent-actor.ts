@@ -53,7 +53,7 @@ const WEB_PALETTE: Palette = {
   scan: 'to-zinc-500/40',
 }
 
-const KNOWN_CLIENTS: { id: string; label: string; match: RegExp; palette: Palette }[] = [
+const KNOWN_CLIENTS = [
   {
     id: 'claude',
     label: 'Claude',
@@ -180,7 +180,11 @@ const KNOWN_CLIENTS: { id: string; label: string; match: RegExp; palette: Palett
       scan: 'to-slate-500/40',
     },
   },
-]
+] as const satisfies { id: string; label: string; match: RegExp; palette: Palette }[]
+export type KnownClientId = (typeof KNOWN_CLIENTS)[number]['id']
+
+/** The AI app a client's own name says it is, or undefined. */
+export const knownClient = (name: string) => KNOWN_CLIENTS.find((c) => c.match.test(name))
 
 const FALLBACK_PALETTES: Palette[] = [
   { fill: 'fill-rose-700', bg: 'bg-rose-700', stroke: 'stroke-rose-700', border: 'border-rose-700', tint: 'bg-rose-500/10', ring: 'ring-rose-600', scan: 'to-rose-500/40' },
@@ -220,7 +224,7 @@ export function actorPresentation(actor?: LiveActor): ActorStyle {
     return { id: 'web', label: 'You', isGlendy: false, ...WEB_PALETTE }
   }
   const rawName = actor.clientName.trim()
-  const known = KNOWN_CLIENTS.find((c) => c.match.test(rawName))
+  const known = knownClient(rawName)
   if (known) {
     return { id: known.id, label: known.label, isGlendy: false, ...known.palette }
   }

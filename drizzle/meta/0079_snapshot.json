@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2f8607b0-8d6d-449d-b2c9-aa39bad21204",
+  "id": "2539323f-84c2-4831-bbac-19fd7c39d224",
   "prevId": "82fc5022-6e2d-43eb-98b4-3ff2f3d16be3",
   "tables": {
     "account": {
@@ -862,31 +862,6 @@
           "primaryKey": true,
           "notNull": true,
           "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "billing_analytics_event": {
-      "name": "billing_analytics_event",
-      "columns": {
-        "event_key": {
-          "name": "event_key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
         }
       },
       "indexes": {},
@@ -5083,6 +5058,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "actor_via": {
+          "name": "actor_via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "caption": {
           "name": "caption",
           "type": "text",
@@ -5233,6 +5215,19 @@
           ],
           "columnsTo": [
             "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "publish_job_actor_via_actor_via_code_fk": {
+          "name": "publish_job_actor_via_actor_via_code_fk",
+          "tableFrom": "publish_job",
+          "tableTo": "actor_via",
+          "columnsFrom": [
+            "actor_via"
+          ],
+          "columnsTo": [
+            "code"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"

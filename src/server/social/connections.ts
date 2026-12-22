@@ -10,6 +10,7 @@ import {
   socialConnectionFeature,
   type OAUTH_RETURN_TOS,
 } from '#/server/db/schema'
+import { captureUserEvent } from '#/server/posthog'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import { accountAvatarUrl } from '#/server/sync/avatars'
 import { FEATURE_SCOPES, connectionFeatures, hasFeature } from './features'
@@ -164,12 +165,21 @@ export async function finishConnect(input: {
   return { outcome: live?.status === 'active' ? 'already_connected' : 'connected', accountId, connectionId, turnedOn }
 }
 
+/** What a statement that moves a connection to `needs_reauth` returns, for captureTokenRevoked. */
+export const CONNECTION_OWNER = { userId: socialConnection.connectedByUserId, platform: socialConnection.platform }
+
+export function captureTokenRevoked(revoked: { userId: string; platform: Platform }[]) {
+  for (const { userId, platform } of revoked) captureUserEvent(userId, { event: 'social_account_disconnected', properties: { platform, reason: 'token_revoked' } })
+}
+
 /** The platform rejected this connection's token. A database trigger deletes its tokens. */
 export async function markNeedsReauth(connectionId: ConnectionId, now = new Date()) {
-  await db
+  const revoked = await db
     .update(socialConnection)
     .set({ status: 'needs_reauth', statusChangedAt: now })
     .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active')))
+    .returning(CONNECTION_OWNER)
+  captureTokenRevoked(revoked)
 }
 
 /**

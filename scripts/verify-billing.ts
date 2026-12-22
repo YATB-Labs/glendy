@@ -299,11 +299,12 @@ async function submitCheckout(page: Page, form: FrameLocator) {
   await returned(60_000)
 }
 
+/** Pays the open Checkout with card 4242, after a card that Stripe declines. */
 async function payWithCard(page: Page) {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
   const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
   await form.getByText('Card', { exact: true }).first().click()
-  await form.locator('#payment-numberInput').fill('4242424242424242')
+  await form.locator('#payment-numberInput').fill('4000000000000002')
   await form.locator('#payment-expiryInput').fill('12 / 34')
   await form.locator('#payment-cvcInput').fill('123')
   const nameInput = form.locator('#payment-nameInput')
@@ -323,6 +324,10 @@ async function payWithCard(page: Page) {
     // Link's phone field collapses after the uncheck; a click during that layout shift misses the button.
     await form.locator('input[type=tel]').first().waitFor({ state: 'hidden' })
   }
+  await form.getByTestId('payment-form-submit-button').click()
+  await form.getByText(/declined/i).first().waitFor({ timeout: 30_000 })
+  ok('Checkout declines the first card and stays open')
+  await form.locator('#payment-numberInput').fill('4242424242424242')
   await submitCheckout(page, form)
 }
 

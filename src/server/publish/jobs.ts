@@ -1,6 +1,6 @@
 // Publish jobs: the operations behind every publishing client, and the row writes the PUBLISH Workflow makes.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { COVER_MAX_BYTES, type Cover } from '#/lib/meta-publish'
@@ -10,6 +10,7 @@ import { db } from '#/server/db/client'
 import { brand, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
+import { captureServerException, captureUserEvent } from '#/server/posthog'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
@@ -260,6 +261,7 @@ export async function checkAccount(request: {
       })
       if (problem) return { ok: false, error: problem }
     } catch (error) {
+      captureServerException(error, 'server_function')
       return { ok: false, error: errorFor(error) }
     }
   }
@@ -335,16 +337,32 @@ export async function jobForRun(jobId: string): Promise<JobForRun | null> {
   return { ...job, media: files, settings: JSON.stringify(job.settings), socialAccountId: job.socialAccountId as SocialAccountId }
 }
 
+type JobEnd = ({ status: 'published' } & Published) | { status: 'failed' | 'unconfirmed'; errorCode: PublishError; platformError?: string | null }
+
 /** Moves a job forward. Never moves a job out of a final status. */
-export async function updateJob(
-  jobId: string,
-  patch:
-    | { status: 'uploading' | 'processing'; remoteId?: string }
-    | ({ status: 'published' } & Published)
-    | { status: 'failed' | 'unconfirmed'; errorCode: PublishError; platformError: string | null },
-) {
-  await db
+export async function updateJob(jobId: string, patch: { status: 'uploading' | 'processing'; remoteId?: string } | JobEnd) {
+  const running = and(eq(publishJob.id, jobId), inArray(publishJob.status, ['queued', 'uploading', 'processing']))
+  if (patch.status === 'published' || 'errorCode' in patch) await endJobs(running, patch)
+  else await db.update(publishJob).set(patch).where(running)
+}
+
+/** Ends the jobs `where` matches, which must leave out ended ones: a repeated call then ends, and reports, none. */
+export async function endJobs(where: SQL | undefined, end: JobEnd) {
+  const ended = await db
     .update(publishJob)
-    .set(patch)
-    .where(and(eq(publishJob.id, jobId), inArray(publishJob.status, ['queued', 'uploading', 'processing'])))
+    .set(end)
+    .where(where)
+    .returning({
+      userId: publishJob.createdByUserId,
+      platform: publishJob.platform,
+      via: publishJob.actorVia,
+      // A Try again after the post's time goes out at once, so it isn't scheduled. Raw names: Drizzle drops a column's table here.
+      scheduled: sql`EXISTS (SELECT 1 FROM publish_post p WHERE p.id = publish_job.post_id AND p.scheduled_at >= publish_job.created_at)`.mapWith(Boolean),
+    })
+  for (const { userId, platform, via, scheduled } of ended) {
+    captureUserEvent(userId, {
+      event: 'post_publish_finished',
+      properties: { platform, status: end.status === 'published' ? 'published' : 'failed', scheduled, ...(via && { source: via === 'mcp' ? 'mcp' : 'web' }) },
+    })
+  }
 }

@@ -18,6 +18,9 @@ vi.mock('#/server/library/media-upload', () => ({ pruneMediaUploads: jobs.pruneM
 vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneVideoUploads }))
 vi.mock('#/server/sync/refresh', () => ({ syncConnectedAccounts: jobs.syncConnectedAccounts }))
 
+const captureServerException = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', () => ({ captureServerException }))
+
 const { CRON_JOBS, runScheduled } = await import('./cron')
 
 beforeEach(() => vi.clearAllMocks())
@@ -37,6 +40,21 @@ describe('runScheduled', () => {
     expect(jobs.syncConnectedAccounts).toHaveBeenCalledWith(now)
     expect(jobs.dispatchDuePosts).not.toHaveBeenCalled()
     expect(jobs.recoverReplies).not.toHaveBeenCalled()
+  })
+
+  it('reports every job that fails, a synchronous throw too, runs the others, and fails the run', async () => {
+    const first = new Error('first')
+    const second = new Error('second')
+    jobs.dispatchDuePosts.mockRejectedValueOnce(first)
+    jobs.recoverReplies.mockImplementationOnce(() => {
+      throw second
+    })
+    await expect(runScheduled('*/5 * * * *')).rejects.toBe(first)
+    expect(jobs.pruneVideoUploads).toHaveBeenCalledTimes(1)
+    expect(captureServerException.mock.calls).toEqual([
+      [first, 'cron', { cron: '*/5 * * * *' }],
+      [second, 'cron', { cron: '*/5 * * * *' }],
+    ])
   })
 
   it('refuses a cron nothing is mapped to', async () => {

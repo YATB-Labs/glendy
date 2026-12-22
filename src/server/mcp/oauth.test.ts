@@ -12,6 +12,9 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
+
 const {
   approveAuthorization,
   authenticateOAuthToken,
@@ -32,6 +35,7 @@ async function pkcePair(verifier = 'a'.repeat(48)) {
 }
 
 beforeEach(() => {
+  captured.mockClear()
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   ;(env as unknown as Record<string, unknown>).BETTER_AUTH_URL = 'https://glendy.ai'
   sqlite.exec(`
@@ -247,6 +251,28 @@ describe('Remote MCP OAuth 2.1 flow', () => {
     // RFC 7009 revoke kills the grant.
     await revokeOAuthToken({ token: ex2.tokens.access_token })
     expect(await authenticateOAuthToken(ex2.tokens.access_token)).toBeNull()
+  })
+
+  it.each([
+    ['Claude Connector', 'claude'],
+    ["ada@example.com's agent", 'other'],
+  ])('reports an approved %s as %s, and nothing for a refused approval or a denial', async (name, id) => {
+    const reg = await registerOAuthClient({ client_name: name, redirect_uris: ['http://127.0.0.1:43210/callback'] })
+    if (!reg.ok) throw new Error('register failed')
+    const query = {
+      response_type: 'code',
+      client_id: reg.client.client_id,
+      redirect_uri: 'http://127.0.0.1:43210/callback',
+      code_challenge: (await pkcePair()).challenge,
+      code_challenge_method: 'S256',
+      scope: 'mcp offline_access',
+      resource: 'https://glendy.ai/api/mcp',
+    }
+    await denyAuthorization(query)
+    expect(await approveAuthorization({ userId: 'u3' }, query)).toMatchObject({ ok: false })
+    expect(captured).not.toHaveBeenCalled()
+    expect(await approveAuthorization({ userId: 'u1' }, query)).toMatchObject({ ok: true })
+    expect(captured.mock.calls).toEqual([['u1', { event: 'mcp_client_authorized', properties: { client_name: id } }]])
   })
 
   it('rejects wrong PKCE verifier and expired refresh tokens', async () => {

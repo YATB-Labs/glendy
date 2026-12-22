@@ -4,11 +4,12 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, gt, isNull, lt, notInArray, or } from 'drizzle-orm'
 import { z } from 'zod'
-import type { McpClientInfo } from '#/lib/agent-actor'
+import { knownClient, type McpClientInfo } from '#/lib/agent-actor'
 import { isAllowedRedirectUri, redirectHostLabel, redirectMatches } from '#/lib/oauth-redirect'
 import { siteConfig } from '#/lib/site'
 import { db } from '#/server/db/client'
 import { mcpOauthClient, mcpOauthCode, mcpOauthGrant, user } from '#/server/db/schema'
+import { captureUserEvent } from '#/server/posthog'
 
 type Actor = { userId: string }
 
@@ -300,6 +301,7 @@ export async function approveAuthorization(
     expiresAt: new Date(now.getTime() + CODE_TTL_MS),
     createdAt: now,
   })
+  captureUserEvent(actor.userId, { event: 'mcp_client_authorized', properties: { client_name: knownClient(request.clientName)?.id ?? 'other' } })
 
   return {
     ok: true,

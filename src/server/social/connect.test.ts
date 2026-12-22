@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const captured = vi.hoisted(() => vi.fn())
-vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureFunnelEvent: captured }))
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
 
 const { completeConnect, connectOptions, startConnect, startSync } = await import('./connect')
 const { listAccounts, setFeature, startReconnect } = await import('./accounts')
