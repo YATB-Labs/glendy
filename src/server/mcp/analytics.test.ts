@@ -41,7 +41,7 @@ async function issueToken(userId: string) {
 
 type Tool = { name: string; inputSchema: { properties: Record<string, unknown>; required?: string[] } }
 type Rpc = {
-  result: { tools: Tool[]; isError: boolean; structuredContent: { error?: string; issues?: string[]; uploads: { uploadUrl: string }[]; curlExample: string } }
+  result: { tools: Tool[]; content: { type: string; text: string }[]; isError: boolean; structuredContent: { error?: string; issues?: string[]; uploads: { uploadUrl: string }[]; curlExample: string } }
   error: { code: number }
 }
 
@@ -166,6 +166,27 @@ describe('MCP analytics', () => {
     expect(named('$mcp_unknown_tool')[0].properties.$mcp_tool_name).toBe('drop_tables')
   })
 
+  it('lists get_more_tools and records a call to it as a missing capability, not a tool call', async () => {
+    await mcp(initialize)
+    const { tools } = (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).result
+    expect(tools.filter((t) => t.name === 'get_more_tools')).toHaveLength(1)
+
+    const res = await mcp(call(3, 'get_more_tools', { context: 'add captions to a video; a caption_video tool would help' }, { model: 'claude-opus-5-5' }))
+    expect(res.result.isError).toBeFalsy()
+    expect(res.result.content).toEqual([{ type: 'text', text: expect.stringContaining('noted your feedback') }])
+    const [report] = named('$mcp_missing_capability')
+    expect(report.distinct_id).toBe('u1')
+    expect(report.properties).toMatchObject({
+      $session_id: named('$mcp_initialize')[0].properties.$session_id,
+      $mcp_intent: 'add captions to a video; a caption_video tool would help',
+      $mcp_client_name: 'claude-code',
+      $mcp_llm_model: 'claude-opus-5-5',
+      $mcp_server_name: 'glendy',
+    })
+    expect(named('$mcp_tool_call')).toEqual([])
+    expect(named('$mcp_unknown_tool')).toEqual([])
+  })
+
   it('captures each call in a batch', async () => {
     await mcp([call(1, 'list_brands', {}), call(2, 'list_styles', {}), { jsonrpc: '2.0', id: 3, method: 'tools/list' }])
     expect(named('$mcp_tool_call').map((e) => e.properties.$mcp_tool_name)).toEqual(['list_brands', 'list_styles'])
@@ -200,7 +221,8 @@ describe('MCP analytics', () => {
     vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', '')
     expect((await mcp(call(3, 'list_brands', {}))).result).toEqual(withAnalytics)
     const { tools } = (await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/list' })).result
-    expect(tools.filter((t) => 'context' in t.inputSchema.properties)).toEqual([])
+    expect(tools.filter((t) => 'context' in t.inputSchema.properties || t.name === 'get_more_tools')).toEqual([])
+    expect((await mcp(call(5, 'get_more_tools', { context: 'x' }))).error.code).toBe(-32602)
     expect(fetch).not.toHaveBeenCalled()
     expect(pending).toEqual([])
   })

@@ -134,6 +134,8 @@ async function settle(count: number) {
   for (const deadline = Date.now() + 10_000; events.length < count && Date.now() < deadline; ) await new Promise((r) => setTimeout(r, 200))
 }
 
+const MISSING = 'The user wants captions burned into a video. A caption_video tool would help.'
+
 /** A journey an agent runs. It returns the answers that should not change whether analytics is on or off. */
 async function journey() {
   session = null
@@ -144,13 +146,14 @@ async function journey() {
   const unknown = await mcp(call(5, 'drop_tables', { context: 'x' }))
   const batch = await mcp([call(6, 'list_brands', {}), call(7, 'get_style', { styleId: 'missing' })])
   const upload = await mcp(call(8, 'request_media_upload', { files: [{ fileName: 'a.png', contentType: 'image/png', size: 10 }] }))
-  return { init, list, brands, invalid, unknown, batch, upload }
+  const missing = await mcp(call(9, 'get_more_tools', { context: MISSING }, { model: 'claude-opus-5-5' }))
+  return { init, list, brands, invalid, unknown, batch, upload, missing }
 }
 
 try {
   await startWorker(true)
   const on = await journey()
-  await settle(10)
+  await settle(11)
   writeFileSync(join(OUT_DIR, 'events.json'), JSON.stringify(events, null, 2))
 
   expect(requests.every((r) => r.startsWith('POST /i/v1/analytics/events')), `the Worker sent ${requests.length} capture requests to the local receiver only`, requests)
@@ -166,6 +169,9 @@ try {
   const calls = named('$mcp_tool_call')
   expect(calls.map((e) => e.properties.$mcp_tool_name).join() === 'list_brands,list_styles,list_brands,get_style,request_media_upload', 'one $mcp_tool_call per known tool call, batch items included, the unknown tool left out', calls.map((e) => e.properties.$mcp_tool_name))
   expect(named('$mcp_unknown_tool')[0]?.properties.$mcp_tool_name === 'drop_tables', 'the unknown tool is $mcp_unknown_tool')
+  const reports = named('$mcp_missing_capability')
+  expect(on.list.result.tools.some((t: { name: string }) => t.name === 'get_more_tools') && on.missing.result.content[0].text.includes('noted your feedback'), 'tools/list has get_more_tools, and a call to it is acknowledged', on.missing)
+  expect(reports.length === 1 && reports[0].properties.$mcp_intent === MISSING && reports[0].properties.$mcp_client_name === 'claude-code', "the report is one $mcp_missing_capability with the agent's words as $mcp_intent", reports)
   const [ok, invalid] = calls
   expect(ok.properties.$mcp_intent === 'finding the brand for a new carousel' && ok.properties.$mcp_llm_model === 'claude-opus-5-5' && !('context' in (ok.properties.$mcp_parameters as object)), 'the call has its intent and model, and context is out of $mcp_parameters', ok.properties)
   expect(invalid.properties.$mcp_is_error === true && invalid.properties.$mcp_error_type === 'validation' && named('$exception').length === 0, 'failed calls are errors with a type, without an $exception', invalid.properties)
@@ -195,6 +201,7 @@ try {
   await new Promise((r) => setTimeout(r, 2000))
   expect(events.length === before, 'with PostHog unset, nothing reaches the receiver')
   expect(off.list.result.tools.every((t: { inputSchema: { properties: object } }) => !('context' in t.inputSchema.properties)), 'with PostHog unset, tools/list has no context argument')
+  expect(!off.list.result.tools.some((t: { name: string }) => t.name === 'get_more_tools') && off.missing.error.code === -32602, 'with PostHog unset, get_more_tools does not exist', off.missing)
   expect(JSON.stringify(off.brands.result) === JSON.stringify(on.brands.result) && JSON.stringify(off.invalid.result) === JSON.stringify(on.invalid.result), 'tool results are byte-identical with analytics on and off')
 
   console.log(`PASS: verify-mcp-analytics (${checks} checks)`)
