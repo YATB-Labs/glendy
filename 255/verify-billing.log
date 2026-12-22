@@ -1,0 +1,174 @@
+
+> verify:billing
+> node scripts/verify-billing.ts
+
+dev server up on http://localhost:3145 with billing on
+  ✓ signed up billing+1797967970757@example.com and finished onboarding
+
+1. Free tier: 0 / 100 free MCP calls this week
+  ✓ sidebar shows Billing with no badge
+  ✓ free card shows 0 / 100
+  ✓ free card names the Monday 00:00 UTC reset
+  ✓ no pay-as-you-go copy on /billing
+
+1b. Real MCP calls: list_brands and unowned targets are free, brand calls count
+  ✓ list_brands succeeds
+  ✓ unowned target answers not_found
+  ✓ neither counts against the free allowance
+  ✓ create_carousel succeeds on Brand 1
+  ✓ it counts 1 free call
+  ✓ get_frame of a missing slide fails inside the tool
+  ✓ the failed run does not count a free call
+  ✓ free calls 2 to 100 admitted
+  ✓ 100 free calls counted
+  ✓ /billing shows 100 / 100
+
+1c. The 101st call is refused with the reset time and an upgrade link
+  ✓ 101st call isError
+  ✓ with weekly_free_limit_reached
+  ✓ naming used and limit
+  ✓ naming the Monday 00:00 UTC reset
+  ✓ pointing to /billing
+  ✓ the message says 100 / 100, when it resets, and how to subscribe
+  ✓ the refused call is not counted
+  ✓ list_brands still works when blocked
+  ✓ a second brand shares the user's spent allowance
+  ✓ blocked banner on /billing
+  ✓ /mcp pill shows 100 / 100
+
+1d. A new UTC week starts at 0
+  ✓ the first call of the new week is admitted
+  ✓ the new week counts from 1
+  ✓ last week's row keeps its 100
+  ✓ /billing shows 1 / 100
+
+2. Monthly plan: $20/month per 1M calls with card 4242
+  ✓ weekly monitor counted the 101 successful free calls on Brand 1
+  ✓ Stripe Checkout offers the quantity, starting at 1
+  ✓ a canceled Checkout subscribes nothing
+  ✓ two Checkouts are open in Stripe
+  ✓ plan card shows Active
+  ✓ subscription row is active at quantity 1
+  ✓ subscription row holds the Stripe period start
+  ✓ usage starts at 0 of 1M
+  ✓ the free card is gone for the subscribed brand
+  ✓ subscribed MCP call 1 succeeds with the free allowance spent
+  ✓ subscribed MCP call 2 succeeds with the free allowance spent
+  ✓ subscribed MCP call 3 succeeds with the free allowance spent
+  ✓ period usage counted the 3 calls
+  ✓ subscribed calls never touch the free count
+  ✓ the unsubscribed second brand is still blocked
+  ✓ weekly monitor counted 3 subscribed calls
+  ✓ /mcp says plan brands keep working while Brand 2 has no plan
+  ✓ with every brand on a plan, /mcp shows the plan pill
+  ✓ and no free-limit banner at 100 / 100 free calls
+  ✓ the free count is still spent
+
+2b. Weekly Slack alerts: 100k milestone, then exceeded 1M, once each
+  ✓ exactly two Slack alerts
+  ✓ each is chat.postMessage with the bot token, JSON and the alerts channel
+  ✓ 100k alert names the milestone, brand, plan and week
+  ✓ escalation is marked exceeded 1M
+  ✓ blocks carry the same text
+  ✓ alert log holds one sent row per threshold
+  ✓ MCP call succeeds while Slack refuses
+  ✓ the server log names the Slack error, not the token
+  ✓ ok:false leaves the 1.1M claim unsent
+
+2c. The 1M limit: the call that reaches it is admitted, the next is refused and the owner is emailed once
+  ✓ the call that reaches 1M is admitted
+  ✓ reaching the limit sends no email yet
+  ✓ the next call is refused
+  ✓ with monthly_limit_reached
+  ✓ naming used and limit
+  ✓ and pointing to /billing
+  ✓ the message offers another $20/mo unit
+  ✓ the message offers no pack
+  ✓ the free count stays untouched
+  ✓ brand-less list_brands still works when blocked
+  ✓ another blocked call
+  ✓ blocked calls do not alert again
+  ✓ the owner was emailed once about the block
+  ✓ usage shows the full limit
+
+2d. Adding a unit in the portal: Stripe charges the proration and MCP is unblocked at once
+  ✓ back from the portal, /billing already shows 2 units
+  ✓ quantity is 2 in D1
+  ✓ Stripe invoiced the proration and the saved card paid it
+  ✓ the very next MCP call is admitted
+  ✓ it counts against the expanded plan past 1M
+  ✓ the free count stays untouched
+  ✓ the call that reaches 2M is admitted
+  ✓ the next call is refused again
+
+2e. A decrease in the portal is scheduled at period end
+  ✓ Stripe schedules 2 units now, then 1
+  ✓ D1 holds 2 units until the period ends
+
+2f. Renewal: a new Stripe billing period starts a fresh count
+  ✓ Stripe sandbox resets the billing cycle
+  ✓ the first call of the new period is admitted
+  ✓ the new period counts from 1
+  ✓ the old period keeps its 2M history
+  ✓ /billing shows the new period
+
+2g. Cancel and renew in the portal
+  ✓ D1 marks the plan canceling at period end
+  ✓ still subscribed while canceling: call succeeds
+  ✓ renewing clears the cancellation in D1
+
+2g2. One unit less, then two more on a card that declines
+
+2h. Plan ends in Stripe: Brand 1 is back on the spent free allowance
+  ✓ Stripe sandbox cancels the subscription
+  ✓ MCP call after the plan ends meets the spent free allowance
+  ✓ /billing shows the free card again at 100 / 100
+
+5. The billing funnel in PostHog
+  ✓ each step sent its event once
+  ✓ delivering all 16 webhooks again sends nothing more
+  ✓ every event is on the user and the brand
+  ✓ the canceled and completed Checkouts are the three started
+  ✓ no email, name, key or Stripe URL in any event
+  posthog> free_weekly_limit_reached {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","limit":100}
+  posthog> checkout_started {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"efef6f8b-cf35-4a2c-8bef-43dace168e8f"}
+  posthog> checkout_canceled {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","checkout_id":"efef6f8b-cf35-4a2c-8bef-43dace168e8f","reason":"returned"}
+  posthog> checkout_started {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"c0915e8f-5200-4544-a06c-32c3c19ffa91"}
+  posthog> checkout_started {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"1e913c6d-a58c-4784-89cd-480d6081c78a"}
+  posthog> checkout_canceled {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","checkout_id":"c0915e8f-5200-4544-a06c-32c3c19ffa91","reason":"expired"}
+  posthog> checkout_completed {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"1e913c6d-a58c-4784-89cd-480d6081c78a","payment_status":"paid"}
+  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"update"}
+  posthog> subscription_upgraded {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":2,"list_price_cents":4000,"previous_quantity":1}
+  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"home"}
+  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"home"}
+  posthog> subscription_cancel_scheduled {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":2,"list_price_cents":4000}
+  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"home"}
+  posthog> subscription_resumed {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":2,"list_price_cents":4000}
+  posthog> subscription_downgraded {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"previous_quantity":2}
+  posthog> subscription_upgraded {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"previous_quantity":1}
+  posthog> subscription_payment_failed {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"attempt":1}
+  posthog> subscription_ended {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"reason":"cancellation_requested"}
+  ✓ the dev server logged no errors with billing on
+
+3. No SLACK_ALERTS_CHANNEL_ID secret: counted, never posted
+  ✓ MCP call succeeds without an alerts channel
+  ✓ no Slack post without the channel secret
+  ✓ no 1.2M alert claimed
+  ✓ the dev server logged no errors without the channel
+
+4. Billing off (self-hosted)
+  ✓ no Billing in the sidebar when billing off
+  ✓ /billing is 404 when billing off
+  ✓ the free allowance is spent going in
+  ✓ MCP succeeds unmetered on Brand 2 when billing off
+  ✓ self-hosted call 2 past the free allowance succeeds
+  ✓ self-hosted call 3 past the free allowance succeeds
+  ✓ self-hosted call 4 past the free allowance succeeds
+  ✓ self-hosted call 5 past the free allowance succeeds
+  ✓ self-hosted call 6 past the free allowance succeeds
+  ✓ self-hosted MCP calls write no weekly count
+  ✓ self-hosted MCP calls leave the free count alone
+  ✓ no billing event with billing off
+  ✓ the dev server logged no errors with billing off
+
+verify-billing passed: 117 checks. Media in ./.pr-artifacts/run
