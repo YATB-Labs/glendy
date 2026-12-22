@@ -2,6 +2,9 @@ import { gunzipSync } from 'node:zlib'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ExpectedError } from './expected-error'
 
+const pending = vi.hoisted(() => [] as Promise<unknown>[])
+vi.mock('cloudflare:workers', () => ({ waitUntil: (promise: Promise<unknown>) => void pending.push(promise) }))
+
 vi.stubEnv('VITE_PUBLIC_POSTHOG_PROJECT_TOKEN', 'phc_test')
 vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', 'https://ph.test')
 const { captureServerException, standIn } = await import('./posthog')
@@ -10,9 +13,9 @@ afterEach(() => vi.restoreAllMocks())
 
 const stubFetch = () => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'))
 
-/** The $exception events sent so far, once the sends have had time to leave. */
+/** The $exception events sent, once every send handed to waitUntil has finished. */
 async function sent(fetched: ReturnType<typeof stubFetch>) {
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  await Promise.all(pending.splice(0))
   const bodies = await Promise.all(
     fetched.mock.calls.map(async ([, init]) => {
       const raw = Buffer.from(await new Response(init!.body).arrayBuffer())

@@ -64,10 +64,11 @@ it('reads a check count and the failing check out of each script’s own output'
 
 it('gives every feature a run: list and paths: that each match a tracked file', () => {
   const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\n')
+  const exact = new Set(tracked) // Most paths are plain files, and matchesGlob is slow.
   const stale = features.flatMap((f) => [
     ...(f.run.length ? [] : [`${f.id}: no run:`]),
     ...(f.paths.length ? [] : [`${f.id}: no paths:`]),
-    ...f.paths.filter((p) => !p.startsWith('!') && !tracked.some((t) => matchesGlob(t, p))).map((p) => `${f.id}: ${p}`),
+    ...f.paths.filter((p) => !p.startsWith('!') && !exact.has(p) && !tracked.some((t) => matchesGlob(t, p))).map((p) => `${f.id}: ${p}`),
   ])
   expect(stale, 'fix or drop each in .claude/skills/verify/features/').toEqual([])
 })
