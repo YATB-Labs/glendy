@@ -30,6 +30,7 @@ import {
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
+import { captureServerException } from '#/server/posthog'
 import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { getRepliesOverview, repliesOverviewInput } from '#/server/replies/overview'
@@ -570,6 +571,7 @@ async function runTool(
   } catch (error) {
     // A throw would answer HTTP 500, which MCP clients and proxies show as a bad gateway with no tool result.
     console.error('MCP tool threw', { tool: name, error })
+    captureServerException(error, 'mcp_tool', { tool: name })
     return { kind: 'result', cost, isError: true, result: { ok: false, error: 'internal_error' } }
   }
   const output = isImageResult(ran) ? withContent(ran.result, ran.images.map(imageContent)) : ran

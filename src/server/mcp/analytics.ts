@@ -34,7 +34,8 @@ function analyticsClient(): PostHogMCP | undefined {
   // A dedicated client: PostHogMCP labels every event it sends `$lib: posthog-node-mcp`.
   // captureModel off: glendy already knows the model from client metadata, so tools get no `llm_model` argument.
   // enableConversationId off: agents see the exact tool results they did before.
-  return (client ??= new PostHogMCP(token, { host, requestTimeout: 2000, fetchRetryCount: 0, captureModel: false, enableConversationId: false }))
+  // enableExceptionAutocapture off: a refused call is not a bug, and a tool that throws is reported by tools.ts.
+  return (client ??= new PostHogMCP(token, { host, requestTimeout: 2000, fetchRetryCount: 0, captureModel: false, enableConversationId: false, enableExceptionAutocapture: false }))
 }
 
 /** `ses_` + the first 32 hex characters of SHA-256, the docs' rule for an HTTP session id that every replica agrees on. */
