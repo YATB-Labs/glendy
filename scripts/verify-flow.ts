@@ -682,12 +682,12 @@ async function main() {
       expectEqual(
         'connecting imports all 30 @dana.studio posts with covers and insight snapshots',
         JSON.stringify(await metaImport('17841400123456789')),
-        JSON.stringify({ posts: 30, covers: 30, snapshots: 30, views: 46_500, kinds: 'carousel:feed,image:feed,video:reel' }),
+        JSON.stringify({ posts: 30, covers: 30, snapshots: 30, views: 60_450, kinds: 'carousel:feed,image:feed,video:reel' }),
       )
       expectEqual(
         'the second shared Instagram account is imported too',
         JSON.stringify(await metaImport('17841400123456790')),
-        JSON.stringify({ posts: 3, covers: 3, snapshots: 3, views: 600, kinds: 'carousel:feed,image:feed,video:reel' }),
+        JSON.stringify({ posts: 3, covers: 3, snapshots: 3, views: 780, kinds: 'carousel:feed,image:feed,video:reel' }),
       )
       expectEqual(
         'connecting a Page imports its posts with their media types, and covers where the post has a picture',
@@ -865,6 +865,28 @@ async function main() {
           JSON.stringify([syncedAt('dana.kim'), syncRows('dana.kim', `trigger = 'refresh'`)]),
           JSON.stringify([kimSynced, 1]),
         )
+
+        // A post stored before sync read totals: its newest snapshot holds Instagram's own counts.
+        const studioPost = `(select id from post where platform_post_id = '17841400123456789000')`
+        const studioRows = () => JSON.stringify(d1Rows(`select id, (select count(*) from post where social_account_id = ${accountOf('dana.studio')}) as posts from post where id = ${studioPost}`))
+        const studioCard = () => page.getByRole('region', { name: 'Instagram @dana.studio' }).locator('li').first().locator('dl').innerText().then((t) => t.split(/\s+/).join(' '))
+        d1Rows(`update post_metric_snapshot set view_count = 100, like_count = 10, comment_count = 1 where post_id = ${studioPost}`)
+        makeStale('dana.studio')
+        const stored = studioRows()
+        await page.reload()
+        await hydrated(page, 'button[aria-pressed]')
+        await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: '@dana.studio' }).click()
+        const before = await studioCard()
+        await shots(page, 'posts-metrics-before-refresh')
+        await page.getByRole('button', { name: 'Refresh posts' }).click()
+        await page.getByRole('button', { name: 'Syncing…' }).waitFor({ timeout: 5_000 })
+        await page.getByRole('button', { name: 'Refresh posts' }).waitFor({ timeout: 90_000 })
+        expectEqual(
+          'Refresh posts updates the metrics of an Instagram reel already stored, Facebook plays included, on the same row',
+          JSON.stringify([before, await studioCard(), studioRows() === stored]),
+          JSON.stringify(['views 100 likes 10 comments 1 shares 2', 'views 130 likes 11 comments 2 shares 2', true]),
+        )
+        await shots(page, 'posts-metrics-after-refresh')
         await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: /^All/ }).click()
 
         // The 3x/day cron re-syncs every account the brand can view that wasn't synced in the last 5 minutes: @dana.kim was.

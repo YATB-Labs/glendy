@@ -296,6 +296,9 @@ const IG_SURFACES: Record<string, PlatformPost['surface']> = { FEED: 'feed', REE
 
 // The insights an Instagram post can report. Meta returns an error for a metric a media type doesn't support.
 const IG_INSIGHTS = 'views,reach,saved,shares'
+// What the Instagram app shows: a reel shared to Facebook also counts its plays, likes and comments there, and ads count.
+// `views`, `like_count` and `comments_count` are Instagram's alone.
+const IG_TOTALS = 'total_views,total_likes,total_comments'
 const insights = z.object({
   data: z.array(
     z.object({
@@ -307,15 +310,18 @@ const insights = z.object({
 })
 
 async function mediaInsights(accessToken: string, mediaId: string): Promise<Record<string, number>> {
-  try {
-    const r = await graph(`/${mediaId}/insights`, { metric: IG_INSIGHTS, access_token: accessToken }, insights)
-    return Object.fromEntries(r.data.map((m) => [m.name, m.total_value?.value ?? m.values?.[0]?.value ?? 0]))
-  } catch (error) {
-    // An unsupported metric, a post too old for insights or a missing insights permission still leaves the
-    // post's counts; only an invalid token and rate limits stop the page.
-    if (error instanceof PlatformError && (error.kind === 'bad_response' || error.kind === 'scope_missing')) return {}
-    throw error
+  // One refused metric fails the whole request, so a post that can't report totals keeps its Instagram insights.
+  for (const metric of [`${IG_INSIGHTS},${IG_TOTALS}`, IG_INSIGHTS]) {
+    try {
+      const r = await graph(`/${mediaId}/insights`, { metric, access_token: accessToken }, insights)
+      return Object.fromEntries(r.data.map((m) => [m.name, m.total_value?.value ?? m.values?.[0]?.value ?? 0]))
+    } catch (error) {
+      // An unsupported metric, a post too old for insights or a missing insights permission still leaves the
+      // post's counts; only an invalid token and rate limits stop the page.
+      if (!(error instanceof PlatformError && (error.kind === 'bad_response' || error.kind === 'scope_missing'))) throw error
+    }
   }
+  return {}
 }
 
 /** One page of an Instagram account's media, newest first, each with its insights. */
@@ -344,10 +350,10 @@ export async function metaInstagramPosts(accessToken: string, igId: string, curs
         // A video's media_url is the video itself; its thumbnail is the cover.
         cover: coverFor(m.thumbnail_url ?? (m.media_type === 'VIDEO' ? null : m.media_url), now),
         metrics: {
-          viewCount: i.views ?? null,
+          viewCount: i.total_views ?? i.views ?? null,
           // Instagram omits like_count when the owner hides likes.
-          likeCount: m.like_count ?? null,
-          commentCount: m.comments_count ?? null,
+          likeCount: i.total_likes ?? m.like_count ?? null,
+          commentCount: i.total_comments ?? m.comments_count ?? null,
           shareCount: i.shares ?? null,
           saveCount: i.saved ?? null,
           reach: i.reach ?? null,
