@@ -1,0 +1,30 @@
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+building the verify state template .wrangler/verify/template-e468c778d7d6 (migrations and starter slides; once per change to either)
+Source maps are not uploaded to PostHog: set HOG_PERSONAL_API_KEY and HOG_PROJECT_ID.
+Source maps are not uploaded to PostHog: set HOG_PERSONAL_API_KEY and HOG_PROJECT_ID.
+Source maps are not uploaded to PostHog: set HOG_PERSONAL_API_KEY and HOG_PROJECT_ID.
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+  ✓ no beacon in a build without the token
+Source maps are not uploaded to PostHog: set HOG_PERSONAL_API_KEY and HOG_PROJECT_ID.
+Source maps are not uploaded to PostHog: set HOG_PERSONAL_API_KEY and HOG_PROJECT_ID.
+Source maps are not uploaded to PostHog: set HOG_PERSONAL_API_KEY and HOG_PROJECT_ID.
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+  ✓ the beacon is in the build with the token
+  ✓ one beacon tag on the production origin, with the token and spa
+  ✓ one view for the first page and one for the client-side route after it
+  ✓ no query or fragment in a report
+  ✓ no console or hydration error
+  ✓ one view per page with Cloudflare's injected copy there too
+  ✓ no beacon on the export render pages
+  ✓ no beacon on http://localhost:3170
+  ✓ no beacon on https://dev.glendy.ai
+PASS: 10 checks
+verify: removed the fake .dev.vars it wrote
