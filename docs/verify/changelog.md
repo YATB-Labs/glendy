@@ -8,7 +8,7 @@
 - `/sitemap.xml` lists `/changelog`. Signed out, `/changelog` renders with its canonical link and `og:url`.
 - A category filter shows only that category's entries, and All shows every entry again.
 - An entry with both videos gets Long-form and Short-form tabs: a lazy YouTube embed by default, an mp4 `<video>` on Short-form. An entry with no videos shows neither tabs nor a player.
-- A new user's What's new pill has the Unread dot. The drawer opens over `/posts` with the 4 newest in-app releases and the newest expanded. Opening it clears the dot, and the dot stays cleared after a reload. Escape returns focus to the pill, a click on the workspace closes it, and See full changelog opens `/changelog`. On a phone the drawer is full width.
+- A new user's What's new pill has the Unread dot. The drawer opens over `/posts` with up to 4 of the newest in-app releases and the newest expanded. Opening it clears the dot, and the dot stays cleared after a reload. Escape returns focus to the pill, a click on the workspace closes it, and See full changelog opens `/changelog`. On a phone the drawer is full width.
 
 ## The video fixture
 

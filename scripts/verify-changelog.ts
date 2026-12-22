@@ -5,7 +5,7 @@
 // Usage: `npm run verify:changelog [-- <out-dir>]` starts its own `vite dev` on port 3153 (VERIFY_PORT) on a fresh state
 // and the fake .dev.vars.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
@@ -29,7 +29,10 @@ inApp: true
 ---
 - a bullet with \`code\` and **bold**.
 `
-const ENTRIES = readdirSync('content/changelog').filter((f) => f.endsWith('.md')).length + 1
+const files = readdirSync('content/changelog').filter((f) => f.endsWith('.md'))
+const ENTRIES = files.length + 1
+// The drawer shows at most 4 in-app releases, the fixture among them.
+const IN_DRAWER = Math.min(4, files.filter((f) => /^inApp: true$/m.test(readFileSync(`content/changelog/${f}`, 'utf8'))).length + 1)
 let failed = 0
 const check = (ok: boolean, msg: string) => {
   console.log(`${ok ? '✓' : '✗'} ${msg}`)
@@ -112,7 +115,7 @@ try {
   await page.waitForTimeout(1500)
   await shot(page, 'changelog-desktop')
   const withVideos = page.locator('li#verify-videos')
-  const noVideos = page.locator('li#posts-refresh-themselves')
+  const noVideos = page.locator('li#glendy-is-here')
   check((await withVideos.getByRole('group', { name: 'Video format' }).count()) === 1, 'an entry with both videos gets Long-form and Short-form tabs')
   check((await withVideos.locator('iframe[loading=lazy][src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"]').count()) === 1, 'Long-form is the default, a lazy YouTube embed')
   check((await noVideos.locator('iframe, video, [role=group]').count()) === 0, 'an entry with no videos has no tabs and no player')
@@ -148,7 +151,7 @@ try {
   const drawer = page.getByRole('dialog', { name: "What's new" })
   await drawer.waitFor()
   await page.waitForTimeout(1500)
-  check(new URL(page.url()).pathname === '/posts' && (await drawer.locator('ol > li').count()) === 4, 'the drawer opens over /posts with the 4 newest in-app releases')
+  check(new URL(page.url()).pathname === '/posts' && (await drawer.locator('ol > li').count()) === IN_DRAWER, `the drawer opens over /posts with the ${IN_DRAWER} newest in-app releases`)
   check((await drawer.locator('button[aria-expanded=true]').count()) === 1 && (await drawer.locator('iframe').count()) === 1, 'the newest is expanded, with its long-form video')
   check((await dot.count()) === 0, 'opening the drawer clears the dot')
   await linger(page)
