@@ -73,6 +73,7 @@ const schedule = (over: Record<string, unknown> = {}, who = dana) =>
 
 beforeEach(async () => {
   bucket.clear()
+  started.PUBLISH.length = 0
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -104,8 +105,8 @@ describe('scheduling tools', () => {
     expect(CAROUSEL_TOOL_META.cancel_scheduled_post.annotations.destructiveHint).toBe(true)
     expect(CAROUSEL_TOOL_META.list_posts.annotations.readOnlyHint).toBe(true)
     const chatSchedule = CHAT_TOOLS.find((t) => t.name === 'schedule_post')
-    expect(JSON.stringify(chatSchedule?.inputSchema)).not.toContain('carouselId')
-    expect(listMcpTools().find((t) => t.name === 'schedule_post')?.inputSchema.required).toEqual(['carouselId', 'caption', 'targets'])
+    expect(JSON.stringify(chatSchedule?.inputSchema)).not.toMatch(/carouselId|mediaIds/)
+    expect(listMcpTools().find((t) => t.name === 'schedule_post')?.inputSchema.required).toEqual(['caption', 'targets'])
   })
 
   it("lists the brand's accounts with what each needs, and nothing for another user's carousel", async () => {
@@ -162,6 +163,12 @@ describe('scheduling tools', () => {
     expect(started.PUBLISH.sort()).toEqual(now.posts.map((p) => p.jobId).sort())
   })
 
+  it('refuses the same account twice, whose two captions would make one job', async () => {
+    const call = await executeMcpTool(mcp('u1'), 'schedule_post', { carouselId: 'c1', caption: 'x', targets: [{ accountId: 'ig1', caption: 'a' }, { accountId: 'ig1', caption: 'b' }] })
+    expect(call).toMatchObject({ result: { ok: false, error: 'invalid_input' } })
+    expect(rows(`SELECT count(*) AS n FROM publish_post`)).toEqual([{ n: 0 }])
+  })
+
   it('refuses a past time, an unknown slide, and a carousel that is not yours, and saves nothing', async () => {
     expect(await schedule({ scheduledAt: days(-1) })).toEqual({ ok: false, error: 'invalid_schedule' })
     expect(await schedule({ scheduledAt: days(400) })).toEqual({ ok: false, error: 'invalid_schedule' })
@@ -181,5 +188,51 @@ describe('scheduling tools', () => {
       posts: [{ accountId: 'ig1', error: 'invalid_settings' }, { accountId: 'fb1', error: 'caption_too_long' }],
     })
     expect(rows(`SELECT count(*) AS n FROM publish_post`)).toEqual([{ n: 0 }])
+  })
+
+  describe('with an uploaded video', () => {
+    const video = (over: Record<string, unknown> = {}, who = dana) =>
+      runTool(who, 'schedule_post', { mediaIds: ['m1'], batchId: batch, scheduledAt: days(3), caption: 'Watch this', targets: [{ accountId: 'ig1' }, { accountId: 'fb1' }], ...over })
+    beforeEach(() =>
+      harness.current.sqlite.exec(`
+        INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes, duration_ms, width, height) VALUES
+          ('m1', 'b1', 'u1', 'video', 'ready', 'a.mp4', 'video/mp4', 100, 17000, 1080, 1920),
+          ('m2', 'b1', 'u1', 'video', 'uploading', 'b.mp4', 'video/mp4', 100, NULL, NULL, NULL);
+      `),
+    )
+
+    it('says what each account makes of it', async () => {
+      const result = (await runTool(dana, 'list_post_targets', { mediaIds: ['m1'] })) as { targets: { accountId: string; blocked: string | null; format: string }[] }
+      expect(result.targets.map((t) => [t.accountId, t.blocked, t.format])).toMatchObject([['ig1', null, 'reel'], ['fb1', null, 'reel'], ['tt1', 'pending_review', 'video']])
+    })
+
+    it('schedules it once per batchId, and lists it by brand', async () => {
+      const first = await video()
+      expect(first).toMatchObject({ ok: true, posts: [{ accountId: 'ig1', status: 'scheduled' }, { accountId: 'fb1', status: 'scheduled' }] })
+      expect(await video()).toMatchObject({ postId: (first as Scheduled).postId })
+      expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 2 }])
+      expect(started.PUBLISH).toEqual([])
+      expect(await runTool(dana, 'list_posts', { brandId: 'b1' })).toMatchObject({ ok: true, posts: [{ id: (first as Scheduled).postId }] })
+      expect(await runTool(eve, 'list_posts', { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+    })
+
+    it('posts it now when no time is given, with a trial reel and a frame for its cover', async () => {
+      const settings = { cover: { kind: 'frame', ms: 2000 }, trial: { shareIfGood: true } }
+      const now = (await video({ scheduledAt: undefined, targets: [{ accountId: 'ig1', settings }] })) as Scheduled
+      expect(started.PUBLISH).toEqual(now.posts.map((p) => p.jobId))
+      expect(JSON.parse(String((rows(`SELECT settings FROM publish_job`)[0] as { settings: string }).settings))).toEqual(settings)
+    })
+
+    it('refuses TikTok until its audit, a cover past the end, and files that are unfinished, foreign or mixed with a carousel', async () => {
+      expect(await video({ targets: [{ accountId: 'tt1' }] })).toMatchObject({ ok: false, posts: [{ error: 'pending_review' }] })
+      expect(await video({ targets: [{ accountId: 'ig1', settings: { cover: { kind: 'frame', ms: 17000 } } }] })).toMatchObject({ ok: false, posts: [{ error: 'invalid_settings' }] })
+      expect(await video({ targets: [{ accountId: 'ig1', settings: { cover: { kind: 'image', mediaId: 'as_gone' } } }] })).toMatchObject({ ok: false, posts: [{ error: 'invalid_settings' }] })
+      expect(await video({ mediaIds: ['m2'] })).toEqual({ ok: false, error: 'media_not_ready' })
+      expect(await video({}, eve)).toEqual({ ok: false, error: 'not_found' })
+      expect(await video({ carouselId: 'c1' })).toEqual({ ok: false, error: 'invalid_input' })
+      expect(await video({ mediaIds: undefined })).toEqual({ ok: false, error: 'invalid_input' })
+      expect(await video({ slides: [1] })).toEqual({ ok: false, error: 'invalid_input' })
+      expect(rows(`SELECT count(*) AS n FROM publish_post`)).toEqual([{ n: 0 }])
+    })
   })
 })

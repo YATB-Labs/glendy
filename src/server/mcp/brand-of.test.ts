@@ -30,6 +30,7 @@ const {
   byUploadId,
   byUploadIds,
   byUploadTarget,
+  byPostSource,
   byUploadTokens,
   byVideoId,
 } = await import('./brand-of')
@@ -135,6 +136,17 @@ describe('MCP tool brand resolution coverage', () => {
       kind: 'error',
       result: { ok: false, error: 'invalid_input', message: 'All uploadTokens must belong to the same brand.' },
     })
+
+    // A video's token is its media id. Its brand counts beside the images' brands.
+    sqlite.exec(`
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes) VALUES
+        ('m_b1', 'b1', 'u1', 'video', 'ready', 'a.mp4', 'video/mp4', 1), ('m_b2', 'b2', 'u1', 'video', 'ready', 'b.mp4', 'video/mp4', 1);
+    `)
+    expect(await byUploadTokens(ada, { uploadTokens: ['m_b1', 'as_b1'] })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byUploadTokens(ada, { uploadTokens: ['m_b2', 'as_b1'] })).toMatchObject({ kind: 'error' })
+    expect(await byPostSource(ada, { mediaIds: ['m_b1'] })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byPostSource(ada, { mediaIds: ['m_b1', 'm_b2'] })).toMatchObject({ kind: 'error' })
+    expect(await byPostSource(ada, { carouselId: 'c1', mediaIds: ['m_b1'] })).toEqual({ kind: 'unowned' })
 
     // 75 IDs exceed a single 50-item chunk and still resolve cleanly within D1's parameter ceiling.
     const manyIds = ['as_b1', ...Array.from({ length: 74 }, (_, i) => `missing_${i}`)]

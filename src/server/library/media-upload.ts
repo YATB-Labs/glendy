@@ -3,7 +3,8 @@
 // bytes never pass through a tool call and no Cloudflare credential beyond the MEDIA binding is needed. Each file is a
 // library row from the start, `uploading` until finalize checks the real bytes, stores them where every upload lives
 // and marks it ready (or `failed`), so the library's own reads, which show only ready rows, hide it until then. Staged
-// files nobody finalizes expire by the bucket's lifecycle rule on staging/ (README).
+// files nobody finalizes expire by the bucket's lifecycle rule on staging/ (README). A video goes to the brand's files
+// to publish instead of the library, in parts (../publish/agent-upload.ts).
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray, lt, or } from 'drizzle-orm'
 import { z } from 'zod'
@@ -14,6 +15,8 @@ import { startAnalysis } from './analysis'
 import { brandAssetRow, MAX_BRAND_ASSET_BYTES } from './assets'
 import { signUntil, verifyUntil } from '#/server/signing'
 import { shellQuote } from '#/lib/format'
+import { MEDIA_TYPES } from '#/lib/publish'
+import { finalizeVideoUpload, requestVideoUpload, type FinalizeVideoResult, type VideoContentType, type VideoSlot } from '#/server/publish/agent-upload'
 import { MCP_IMAGE_TYPES, readStreamBounded, sniffImageType } from './upload-media'
 
 type Actor = { userId: string }
@@ -25,17 +28,21 @@ const CLAIM_MS = 2 * 60_000
 /** Unfinished rows outlive their staging objects (one day, by the lifecycle rule) so a late finalize still answers. */
 const KEEP_UNFINISHED_MS = 7 * 86_400_000
 const MAX_FILES = 20
+const VIDEO_TYPES = MEDIA_TYPES.video.contentTypes
+const isVideo = (contentType: string): contentType is VideoContentType => (VIDEO_TYPES as readonly string[]).includes(contentType)
 
 export const requestMediaUploadInput = z.object({
   brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
   files: z
     .array(
-      z.object({
-        fileName: z.string().trim().min(1).max(1024).describe('The local path of the file, or its name. curlExample uses it as the path to upload.'),
-        contentType: z.enum(MCP_IMAGE_TYPES).describe("The file's image type."),
-        size: z.number().int().min(1).max(MAX_BRAND_ASSET_BYTES).describe("The file's exact size in bytes (max 10 MiB)."),
-        name: z.string().trim().min(1).max(120).optional().describe('Optional display name for the upload. Omit to let Glendy name it automatically.'),
-      }),
+      z
+        .object({
+          fileName: z.string().trim().min(1).max(1024).describe('The local path of the file, or its name. The upload commands use it as the path to upload.'),
+          contentType: z.enum([...MCP_IMAGE_TYPES, ...VIDEO_TYPES]).describe("The file's type. A video (MP4 or MOV) is for publishing with schedule_post; an image joins the Uploads library."),
+          size: z.number().int().min(1).max(MEDIA_TYPES.video.maxBytes).describe("The file's exact size in bytes (max 10 MiB for an image, 1 GiB for a video)."),
+          name: z.string().trim().min(1).max(120).optional().describe('Optional display name for an image. Omit to let Glendy name it automatically.'),
+        })
+        .refine((file) => isVideo(file.contentType) || file.size <= MAX_BRAND_ASSET_BYTES, { message: 'An image can be at most 10 MiB', path: ['size'] }),
     )
     .min(1)
     .max(MAX_FILES),
@@ -44,7 +51,7 @@ export const requestMediaUploadInput = z.object({
 export type UploadSlot = { fileName: string; uploadToken: string; uploadUrl: string; method: 'PUT'; headers: Record<string, string>; expiresAt: string }
 
 export type RequestMediaUploadResult =
-  | { ok: true; brandId: string; uploads: UploadSlot[]; curlExample: string }
+  | { ok: true; brandId: string; uploads: (UploadSlot | ({ fileName: string } & VideoSlot))[]; curlExample?: string }
   | { ok: false; error: 'not_found' | 'rate_limited' }
 
 export const finalizeMediaUploadInput = z.object({
@@ -52,7 +59,7 @@ export const finalizeMediaUploadInput = z.object({
 })
 
 export type FinalizeError = 'not_found' | 'not_uploaded' | 'expired' | 'in_progress' | 'size_mismatch' | 'invalid_image'
-export type FinalizeResult = { uploadToken: string } & ({ ok: true; uploadId: string; brandId: string } | { ok: false; error: FinalizeError })
+export type FinalizeResult = { uploadToken: string } & ({ ok: true; uploadId: string; brandId: string } | { ok: false; error: FinalizeError } | FinalizeVideoResult)
 type Rejection = 'size_mismatch' | 'invalid_image'
 
 const PUT_PURPOSE = 'glendy media upload put v1'
@@ -62,7 +69,7 @@ const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? 
 
 /**
  * Mints one signed PUT URL per file, to receiveMediaUpload. Each URL accepts only the file's declared content type and
- * exact size, until finalize claims it or UPLOAD_URL_SECONDS pass.
+ * exact size, until finalize claims it or UPLOAD_URL_SECONDS pass. A video gets a URL for its parts instead.
  */
 export async function requestMediaUpload(actor: Actor, raw: z.input<typeof requestMediaUploadInput>, now = new Date()): Promise<RequestMediaUploadResult> {
   const input = requestMediaUploadInput.parse(raw)
@@ -71,22 +78,24 @@ export async function requestMediaUpload(actor: Actor, raw: z.input<typeof reque
   if (env.MEDIA_UPLOAD_LIMITER && !(await env.MEDIA_UPLOAD_LIMITER.limit({ key: actor.userId })).success) return { ok: false, error: 'rate_limited' }
 
   const rows = input.files.map((file) =>
-    brandAssetRow(actor, { brandId: brand.id, fileName: baseName(file.fileName), contentType: file.contentType, sizeBytes: file.size, name: file.name }, 'uploading'),
+    isVideo(file.contentType) ? null : brandAssetRow(actor, { brandId: brand.id, fileName: baseName(file.fileName), contentType: file.contentType, sizeBytes: file.size, name: file.name }, 'uploading'),
   )
   // One statement per row: D1 caps a query at 100 bound parameters, and a row binds 12, so one multi-row insert fails past 8 files.
-  const [insert, ...inserts] = rows.map((row) => db.insert(brandAsset).values({ ...row, createdAt: now, updatedAt: now }))
-  await db.batch([insert, ...inserts])
+  const [insert, ...inserts] = rows.flatMap((row) => (row ? [db.insert(brandAsset).values({ ...row, createdAt: now, updatedAt: now })] : []))
+  if (insert) await db.batch([insert, ...inserts])
   const uploads = await Promise.all(
-    rows.map(async (row, i): Promise<UploadSlot> => {
+    rows.map(async (row, i): Promise<UploadSlot | ({ fileName: string } & VideoSlot)> => {
+      const file = input.files[i]
+      if (!row) return { fileName: file.fileName, ...(await requestVideoUpload(actor, { brandId: brand.id, path: file.fileName, fileName: baseName(file.fileName).slice(-200), contentType: file.contentType as VideoContentType, sizeBytes: file.size }, now)) }
       const headers = { 'content-type': row.contentType, 'content-length': String(row.sizeBytes) }
       const { expires, sig } = await signUntil(PUT_PURPOSE, row.id, UPLOAD_URL_SECONDS, now.getTime())
       const url = new URL(`/api/media-uploads/${row.id}`, env.BETTER_AUTH_URL)
       url.search = new URLSearchParams({ expires: String(expires), sig }).toString()
-      return { fileName: input.files[i].fileName, uploadToken: row.id, uploadUrl: url.toString(), method: 'PUT', headers, expiresAt: new Date(expires * 1000).toISOString() }
+      return { fileName: file.fileName, uploadToken: row.id, uploadUrl: url.toString(), method: 'PUT', headers, expiresAt: new Date(expires * 1000).toISOString() }
     }),
   )
-  const [first] = uploads
-  const curlExample = `curl -sS -f -X PUT ${Object.entries(first.headers).map(([k, v]) => `-H ${shellQuote(`${k}: ${v}`)}`).join(' ')} --upload-file ${shellQuote(first.fileName)} ${shellQuote(first.uploadUrl)}`
+  const first = uploads.find((upload) => 'uploadUrl' in upload)
+  const curlExample = first && `curl -sS -f -X PUT ${Object.entries(first.headers).map(([k, v]) => `-H ${shellQuote(`${k}: ${v}`)}`).join(' ')} --upload-file ${shellQuote(first.fileName)} ${shellQuote(first.uploadUrl)}`
   return { ok: true, brandId: brand.id, uploads, curlExample }
 }
 
@@ -125,6 +134,8 @@ async function decodedSize(bytes: Uint8Array<ArrayBuffer>): Promise<{ width: num
 }
 
 async function finalizeOne(actor: Actor, token: string, now: Date): Promise<FinalizeResult> {
+  // An image's token is its upload's id, "as_…"; a video's is its media id, a UUID.
+  if (!token.startsWith('as_')) return { uploadToken: token, ...(await finalizeVideoUpload(actor, token)) }
   const fail = (error: FinalizeError) => ({ uploadToken: token, ok: false as const, error })
   const read = () =>
     db
@@ -176,8 +187,8 @@ async function finalizeOne(actor: Actor, token: string, now: Date): Promise<Fina
 }
 
 /**
- * Moves each uploaded file from staging into its brand's library, with its own result: one bad file doesn't fail the
- * rest. Finalizing a token again returns the same uploadId, or the same error for a file rejected for good.
+ * Moves each uploaded image from staging into its brand's library, and makes each video ready to post, with its own
+ * result: one bad file doesn't fail the rest. Finalizing a token again returns the same uploadId, or the same error for a file rejected for good.
  */
 export async function finalizeMediaUpload(
   actor: Actor,

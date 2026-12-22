@@ -19,7 +19,7 @@ First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Comment auto-replies: each send at most once, waits for the hourly caps, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` for the caps | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
-| Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER` | `src/server/library/media-upload.ts` |
+| Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER`. A video goes up in signed parts to `/api/media/{id}/parts/{n}`, an R2 multipart upload, and becomes a `media` row to publish | `src/server/library/media-upload.ts`, `src/server/publish/agent-upload.ts` |
 | Secrets | Wrangler secrets, sourced from Infisical (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required`, [docs/dev-setup.md](docs/dev-setup.md) |
 
 KV is not used. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.
@@ -140,6 +140,16 @@ An agent with a file on its own disk uploads it in three steps, and the file nev
 3. `finalize_media_upload` with the `uploadTokens` checks each file's real bytes, adds it to the brand's Uploads and returns an `uploadId` for a `create_frame` photo layer's `photoId`. Finalizing again returns the same `uploadId`.
 
 Each URL takes only its file's declared content type and exact size, and only until the file is finalized. The URL's signature is the only credential, so this needs no Cloudflare API token. The board chat has no local disk, so only MCP clients get these two tools (`MCP_ONLY_TOOLS` in `src/server/mcp/tools.ts`). `npm run verify:mcp-local-uploads` runs the flow against a local Worker.
+
+### Upload and post a local video over MCP
+
+The same two tools take an MP4 or MOV up to 1 GiB, which goes up in 25 MiB parts:
+
+1. `request_media_upload` returns the video's `uploadCommand`, one shell line that sends every part with `curl`. A client without a shell PUTs each `partBytes` slice to `partUrl`, with `{partNumber}` counted from 1. The URL works for 6 hours, and a part can be sent again.
+2. `finalize_media_upload` joins the parts, reads the video with ffmpeg and returns a `mediaId` with its length and size. If parts are missing, it names them in `missingParts`.
+3. `list_post_targets` with `mediaIds` says which accounts can take it, and `schedule_post` with `mediaIds` posts it now, or later at `scheduledAt`. A Reel's `cover` can be a frame of the video, or a picture in Uploads by its `uploadId`.
+
+`npm run verify:mcp-video` runs the flow against a local Worker, the ffmpeg container and fake platforms. It needs Docker.
 
 ## PostHog
 
