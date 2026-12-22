@@ -176,16 +176,6 @@ describe('Remote MCP OAuth 2.1 flow', () => {
     const at1 = exchanged.tokens.access_token
     const rt1 = exchanged.tokens.refresh_token
 
-    // Replaying the authorization code fails (single-use atomic delete).
-    const replayCode = await exchangeOAuthToken({
-      grant_type: 'authorization_code',
-      code,
-      client_id: reg.client.client_id,
-      redirect_uri: 'http://127.0.0.1:43210/callback',
-      code_verifier: verifier,
-    })
-    expect(replayCode).toMatchObject({ ok: false, error: 'invalid_grant' })
-
     // Tokens are hashed in D1, never stored plaintext.
     const grantRow = sqlite.prepare(`SELECT id, access_token_hash, refresh_token_hash FROM mcp_oauth_grant`).get() as {
       id: string
@@ -250,7 +240,7 @@ describe('Remote MCP OAuth 2.1 flow', () => {
     expect(await authenticateOAuthToken(ex2.tokens.access_token)).toBeNull()
   })
 
-  it('rejects wrong PKCE verifier and expired refresh tokens', async () => {
+  it('rejects a wrong PKCE verifier, a replayed code and expired refresh tokens', async () => {
     const reg = await registerOAuthClient({ client_name: 'Test', redirect_uris: ['https://claude.ai/cb'] })
     if (!reg.ok) throw new Error('register failed')
     const { verifier, challenge } = await pkcePair('correct_verifier_for_s256_challenge_test_123456')
@@ -286,6 +276,18 @@ describe('Remote MCP OAuth 2.1 flow', () => {
       code_verifier: verifier,
     })
     if (!ex.ok) throw new Error('exchange failed')
+
+    // Someone else holds the code when it comes back a second time: it fails, and revokes the tokens it gave out.
+    const approved3 = await approveAuthorization({ userId: 'u1' }, authQuery)
+    if (!approved3.ok) throw new Error('approve3 failed')
+    const once = { grant_type: 'authorization_code', code: new URL(approved3.redirectTo).searchParams.get('code')!, client_id: reg.client.client_id, redirect_uri: 'https://claude.ai/cb', code_verifier: verifier }
+    const first = await exchangeOAuthToken(once)
+    if (!first.ok) throw new Error('first exchange failed')
+    expect(await authenticateOAuthToken(first.tokens.access_token)).not.toBeNull()
+    expect(await exchangeOAuthToken(once)).toMatchObject({ ok: false, error: 'invalid_grant' })
+    expect(await authenticateOAuthToken(first.tokens.access_token)).toBeNull()
+    expect(await authenticateOAuthToken(ex.tokens.access_token), 'the other grant is untouched').not.toBeNull()
+
     const expiredAt = new Date(Date.now() + 31 * 86_400_000)
     const expRefresh = await exchangeOAuthToken(
       { grant_type: 'refresh_token', refresh_token: ex.tokens.refresh_token, client_id: reg.client.client_id },

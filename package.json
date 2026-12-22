@@ -1,6 +1,7 @@
 {
   "name": "glendy",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "imports": {
     "#/*": "./src/*"

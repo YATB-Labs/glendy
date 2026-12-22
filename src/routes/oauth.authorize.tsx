@@ -32,10 +32,8 @@ export const Route = createFileRoute('/oauth/authorize')({
   validateSearch: searchSchema,
   beforeLoad: async ({ search, location }): Promise<LoaderState> => {
     const checked = await inspectOAuthAuthorize({ data: search })
-    if (!checked.ok) {
-      if ('redirectTo' in checked) throw redirect({ href: checked.redirectTo })
-      return { kind: 'invalid', message: checked.message }
-    }
+    // Anyone can register a client, so a bad request never sends the user to its address: only Allow or Cancel does.
+    if (!checked.ok) return { kind: 'invalid', message: checked.message }
     const viewer = await getViewer()
     if (viewer.status === 'anonymous') {
       throw redirect({ to: '/login', search: { next: `${location.pathname}${location.searchStr}` } })

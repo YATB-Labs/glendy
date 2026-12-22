@@ -375,10 +375,13 @@ export async function exchangeOAuthToken(raw: Record<string, string | undefined>
     }
 
     const codeHash = await sha256Hex(input.code)
+    // The grant's id comes from its code, so a replayed code names the grant to revoke.
+    const grantId = `mcpg_${codeHash.slice(0, 32)}`
     // Atomic single-use consumption: a replayed code sees no row.
     const consumed = await db.delete(mcpOauthCode).where(eq(mcpOauthCode.codeHash, codeHash)).returning()
     const row = consumed[0]
     if (!row) {
+      await db.update(mcpOauthGrant).set({ revokedAt: now, updatedAt: now }).where(and(eq(mcpOauthGrant.id, grantId), isNull(mcpOauthGrant.revokedAt)))
       return { ok: false, status: 400, error: 'invalid_grant', description: 'Authorization code is invalid or already used.' }
     }
     if (row.expiresAt.getTime() <= now.getTime()) {
@@ -400,7 +403,6 @@ export async function exchangeOAuthToken(raw: Record<string, string | undefined>
       return { ok: false, status: 400, error: 'invalid_grant', description: 'Account email is not verified.' }
     }
 
-    const grantId = `mcpg_${crypto.randomUUID().replaceAll('-', '')}`
     const accessToken = randomSecret(MCP_ACCESS_PREFIX)
     const refreshToken = randomSecret(MCP_REFRESH_PREFIX)
     const [accessTokenHash, refreshTokenHash] = await Promise.all([sha256Hex(accessToken), sha256Hex(refreshToken)])

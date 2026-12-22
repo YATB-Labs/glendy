@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { MAX_VIDEO_BYTES, type AssetRole } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { postAsset } from '#/server/db/schema'
+import { fetchRemote } from '#/server/remote-file'
 import { ProcessFailure } from './failure'
 import type { ScrapedItem, ScrapedPost, ScrapeSource } from './scrape'
 
@@ -41,15 +42,13 @@ export async function downloadItem(
   const existing = await findAsset(target.postId, item.role, item.ordinal)
   if (existing) return { assetId: existing.id }
 
-  const response = await fetch(item.url, { signal: AbortSignal.timeout(HEADERS_TIMEOUT_MS) })
-  if ([403, 404, 410].includes(response.status)) {
-    await response.body?.cancel()
-    return { expired: true }
+  const fetched = await fetchRemote(item.url, { accept: '*/*', timeoutMs: HEADERS_TIMEOUT_MS, platform: true })
+  if (!fetched.ok) {
+    if (fetched.status && [403, 404, 410].includes(fetched.status)) return { expired: true }
+    throw new Error(`download failed with ${fetched.status ?? fetched.error}`)
   }
-  if (!response.ok || !response.body) {
-    await response.body?.cancel()
-    throw new Error(`download failed with ${response.status}`)
-  }
+  const { response } = fetched
+  if (!response.body) throw new Error(`download failed with ${response.status} and no body`)
   const max = item.role === 'video' ? MAX_VIDEO_BYTES : MAX_OTHER_BYTES
   const length = Number(response.headers.get('content-length') ?? NaN)
   if (length > max) {

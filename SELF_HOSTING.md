@@ -215,7 +215,7 @@ By default your own agent (Claude, ChatGPT, Cursor and others) designs carousels
 
 ### Billing with Stripe
 
-Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` at its default of `false`, nothing is metered and `/billing` doesn't exist. To charge your own users, set `BILLING_ENABLED=true` and:
+Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` at its default of `false`, nothing is metered and `/billing` doesn't exist. To charge your own users, add `--var BILLING_ENABLED:true` to every deploy (`npm run deploy -- --var BILLING_ENABLED:true`) and:
 
 1. Create a price of $20 USD, monthly, per unit. Set the secret `STRIPE_CALL_PLAN_PRICE_ID` to its ID.
 2. Create a webhook to `<origin>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
@@ -269,7 +269,7 @@ When a step fails, run `npx wrangler tail glendy` and repeat it.
 | Setting | Value |
 | --- | --- |
 | Build command | `npm run check` |
-| Deploy command | `npx wrangler d1 migrations apply DB --remote --config dist/server/wrangler.json && npx wrangler deploy` |
+| Deploy command | `npx wrangler d1 migrations apply DB --remote --config dist/server/wrangler.json && npx wrangler deploy`. A deployment that [charges its users](#billing-with-stripe) adds `--var BILLING_ENABLED:true` at the end |
 | Build variables | Every value in your `.env.production.local` |
 
 The build refuses to deploy while a value is missing.

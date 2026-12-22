@@ -185,7 +185,7 @@ Production deploys on every push to `main` through [Cloudflare Workers Builds](h
 | --- | --- |
 | Production branch | `main` |
 | Build command | `npm run check` (typecheck, lint, unit tests, production build; a failure stops the deploy) |
-| Deploy command | `npx wrangler d1 migrations apply DB --remote --config dist/server/wrangler.json && npx wrangler deploy` |
+| Deploy command | `npx wrangler d1 migrations apply DB --remote --config dist/server/wrangler.json && npx wrangler deploy`. A deployment that [charges its users](SELF_HOSTING.md#billing-with-stripe) adds `--var BILLING_ENABLED:true` at the end |
 | Build variables | The names in [.env.example](.env.example), with this deployment's values. The build fails, and nothing is deployed, while one of the first two groups is missing. The optional group shows values for a new deployment, not production's. |
 | Preview builds | Off (previews would need their own secrets and database) |
 | Node | 22, from `.node-version` |
@@ -233,3 +233,7 @@ Password reset and resend endpoints are disabled in `src/server/auth.ts` (`disab
 - Onboarding steps and options: `src/routes/onboarding/`, with their server functions in `src/server/onboarding.ts`. Answers live in the `profile` and `brand` tables in `src/server/db/schema.ts`. After a schema change, run `npm run db:generate` and then `npm run db:migrate:local`.
 - Auth methods and policies: `src/server/auth.ts`.
 - Comment auto-replies: operations in `src/server/replies/`, the matcher and rule limits in `src/lib/replies.ts`, the pages under `src/routes/_app/replies.*`. Design: [docs/design/auto-replies.md](docs/design/auto-replies.md). Meta setup, App Review and go-live: [docs/app-review/meta.md](docs/app-review/meta.md#comment-auto-replies).
+
+## License
+
+[MITNC-1.0](LICENSE): MIT terms for everyone except Anthropic. It is source-available, not an OSI-approved open source license.
