@@ -1,0 +1,97 @@
+
+> verify:flow
+> node scripts/verify-flow.ts --features auth-onboarding
+
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+(node:53776) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+building the verify state template .wrangler/verify/template-38eabb87278a (migrations and starter slides; once per change to either)
+local state: .wrangler/verify/run-1797963813753
+
+Dev server start
+dev server up on http://localhost:3000
+
+(skipped) Server-side guards and auth hardening
+
+(skipped) Brand assets and social tags
+
+(skipped) SEO: canonicals, structured data, noindex and crawler files
+
+(skipped) Waitlist: join from the landing page, twice
+
+New user: sign up -> verify email -> onboarding -> app
+  ✓ sign-up code sent through EMAIL binding (code 312928)
+  ✓ no account exists until the email is proven
+  ✓ new user lands on the welcome story after entering the code
+  ✓ the story opens on the promise, and Continue moves to the next screen
+  ✓ unfinished user is sent from /posts to the welcome story
+  ✓ unfinished user is sent from /login to the welcome story
+  ✓ step 1 user cannot skip ahead to connect
+  ✓ Skip leaves the welcome story for About you
+  ✓ About you saves and moves to the brand step
+  ✓ a reload resumes on the brand step
+  ✓ brand step user cannot skip ahead to connect
+  ✓ a manager starts with an empty brand name
+  ✓ Back shows the saved brand name
+  ✓ renaming on the way back keeps one brand and shows the new name
+
+(skipped) Connecting TikTok (fake TikTok server)
+
+(skipped) Connecting Instagram and Facebook Pages (fake Meta server)
+
+(skipped) Publishing: the composer (fake TikTok and Meta servers)
+
+(skipped) Video to carousel (fake Apify server)
+
+(skipped) Uploads page: upload, naming, rename, download and the tray (fake AI server)
+
+(skipped) Managing connected accounts on /posts
+
+(skipped) Auto replies: allow replies on an Instagram account (fake Meta)
+
+(skipped) Auto replies: Reply to comments from a published Instagram post
+
+Returning user
+failure screenshot to /var/folders/w6/hmns572x1hs3gkz_1g9jnz_40000gn/T/verify-failure-1797963920349.png
+
+FAIL after 14 passing checks:
+  page.waitForURL: Timeout 30000ms exceeded.
+=========================== logs ===========================
+waiting for navigation to "http://localhost:3000/" until "load"
+============================================================
+
+--- last dev server output ---
+e OpenAPI schema for the full request)
+  GET http://localhost:3000/cdn-cgi/local/explorer/api/storage/kv/namespaces - KV namespaces
+  GET http://localhost:3000/cdn-cgi/local/explorer/api/d1/database - D1 databases
+  GET http://localhost:3000/cdn-cgi/local/explorer/api/r2/buckets - R2 buckets
+  GET http://localhost:3000/cdn-cgi/local/explorer/api/workers/durable_objects/namespaces - Durable Object namespaces
+  GET http://localhost:3000/cdn-cgi/local/explorer/api/workflows - Workflows
+  POST http://localhost:3000/cdn-cgi/local/explorer/api/local/observability/query - run a read-only SQL query (SELECT/WITH only) over captured request traces and console logs. Tables: spans, logs (read attributes via json(attributes)). Example:
+    curl -X POST http://localhost:3000/cdn-cgi/local/explorer/api/local/observability/query -H 'Content-Type: application/json' -d '{"sql":"SELECT service, name, outcome, duration_ms FROM spans WHERE parent_id IS NULL LIMIT 20"}'
+  POST http://localhost:3000/cdn-cgi/local/explorer/api/local/observability/clear - clear all captured traces and logs
+If the routes above don't cover what you need, fetch the full OpenAPI schema (large - use only as a last resort):
+  GET http://localhost:3000/cdn-cgi/local/explorer/api - OpenAPI schema
+
+1:24:45 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+send_email binding called with MessageBuilder:
+From: "glendy" <no-reply@example.com>
+To: verify+1797963813753@example.com
+Subject: Your sign-in code: 312928
+
+Text: /private/tmp/claude-501/-Users-yatb--t3-worktrees-glendy-t3-c8121cbe-f7d762ab81dd3ab6/86e855d6-5f2d-4fd5-a1d7-ab9685773907/scratchpad/mainwt/.wrangler/tmp/email/miniflare-28be14b537ef5ea79790c83690ab49fc/email-text/PUVemTGWrGS4ohtbJz5mrQKFwnfPxC6IAOma@example.com.txt
+HTML: /private/tmp/claude-501/-Users-yatb--t3-worktrees-glendy-t3-c8121cbe-f7d762ab81dd3ab6/86e855d6-5f2d-4fd5-a1d7-ab9685773907/scratchpad/mainwt/.wrangler/tmp/email/miniflare-28be14b537ef5ea79790c83690ab49fc/email-html/PUVemTGWrGS4ohtbJz5mrQKFwnfPxC6IAOma@example.com.html
+1:24:48 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:24:48 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:24:48 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:24:48 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:24:49 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:24:49 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:24:50 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+
+
+  wall checks  d1/r2(calls)  poll  sleep  section
+  17.9    0    0.0 (  0)   17.5    0.0  Dev server start
+   5.9   14    0.0 (  1)    2.8    0.0  New user: sign up -> verify email -> onboarding -> app
+  30.2    0    0.0 (  0)    0.0    0.0  Returning user
+verify: removed the fake .dev.vars it wrote

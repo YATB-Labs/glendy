@@ -3,7 +3,8 @@
 > node scripts/verify-landing.ts .pr-artifacts/218/landing
 
 verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
-(node:65839) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+building the verify state template .wrangler/verify/template-38eabb87278a (migrations and starter slides; once per change to either)
+(node:34231) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 ✓ desktop: / renders
 ✓ desktop: headline reads "Make beautiful carousels with your AI agent" to screen readers
