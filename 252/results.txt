@@ -1,29 +1,36 @@
-Merged code (main up to #251), five lanes at once, each in its own copy of the tree. Columns: exit code, seconds, checks.
-verify:mcp-styles exit 0 120s 13 (try 1)
+PR 252, commit 5c3d364d (main merged up to #254). Local fakes, no paid service.
+
+verify:styles exit 0 46s 105 (try 1)
+verify:mcp exit 0 16s 19 (try 1)
+verify:mcp-video exit 0 40s 38 (try 1)
+verify:mcp-styles exit 0 19s 13 (try 1)
+verify:mcp-replies exit 0 14s 30 (try 1)
+verify:mcp-images exit 0 19s 15 (try 1)
 verify:mcp-schedule exit 0 16s 18 (try 1)
-verify:flow exit 1 142s 0 (try 1)
-verify:mcp-video exit 1 144s 0 (try 1)
-verify:styles exit 0 155s 105 (try 1)
-verify:mcp-replies exit 0 20s 30 (try 1)
-verify:mcp-frames exit 0 30s 27 (try 1)
-verify:mcp exit 0 18s 19 (try 1)
-verify:landing exit 1 174s 86 (try 1)
-verify:mascot exit 0 18s 17 (try 1)
-verify:mcp-parallel-frames exit 0 25s 8 (try 1)
-verify:reply-logs exit 0 21s 18 (try 1)
-verify:mcp-images exit 0 25s 15 (try 1)
-verify:mcp-board-ops exit 0 20s 9 (try 1)
-verify:mcp-caption exit 0 17s 3 (try 1)
-verify:env-cli exit 0 9s 30 (try 1)
-verify:flow exit 0 257s 516 (try 2)
-Rerun of the two that failed while five dev servers started together:
-verify:mcp-video exit 0 36s 38
-verify:landing exit 0 67s 87
-npm run check (production's values set) exit 0, 1565 tests
-wrangler deploy --dry-run exit 0
+verify:posthog exit 0 114s 27 (try 1)
+verify:mascot exit 0 21s 17 (try 1)
+verify:source-maps exit 0 13s 6 (try 1)
+verify:mcp-frames exit 0 25s 27 (try 1)
+verify:mcp-board-ops exit 0 14s 9 (try 1)
+verify:mcp-parallel-frames exit 0 24s 8 (try 1)
+verify:mcp-analytics exit 0 41s 16 (try 1)
+verify:mcp-caption exit 0 12s 3 (try 1)
+verify:landing exit 0 73s 87 (try 1)
+verify:env-cli exit 0 7s 30 (try 1)
+verify:reply-logs exit 0 12s 18 (try 1)
+verify:flow exit 0 245s 516 (try 1)
+verify:posthog rerun after the last change to src/start.ts: exit 0, 27
+npm run check (production's values set) exit 0, 1594 tests
+wrangler deploy --dry-run --var BILLING_ENABLED:true exit 0
 
-The results below are from the previous merge.
+A sign-in link with a bad parameter, and a page load with the database broken:
+before: that link answers 307, location https://attacker.example/landing?error=unsupported_response_
+before: with the database broken, the page contains the SQL: true, says internal_error: false
+after: that link answers 200, location undefined
+after: a link with a bad parameter, opened signed out, ends on localhost:3187
+after: with the database broken, the page contains the SQL: false, says internal_error: true
 
+The results below are from an earlier merge.
 closed: /signup lands on /login | says "Sign-ups are closed.": true
 closed: code request 200 | sign-in with a guess 400 | a code was emailed: false
 
