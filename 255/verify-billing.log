@@ -3,7 +3,7 @@
 > node scripts/verify-billing.ts
 
 dev server up on http://localhost:3145 with billing on
-  ✓ signed up billing+1797967970757@example.com and finished onboarding
+  ✓ signed up billing+1797972254105@example.com and finished onboarding
 
 1. Free tier: 0 / 100 free MCP calls this week
   ✓ sidebar shows Billing with no badge
@@ -47,6 +47,7 @@ dev server up on http://localhost:3145 with billing on
   ✓ Stripe Checkout offers the quantity, starting at 1
   ✓ a canceled Checkout subscribes nothing
   ✓ two Checkouts are open in Stripe
+  ✓ Checkout declines the first card and stays open
   ✓ plan card shows Active
   ✓ subscription row is active at quantity 1
   ✓ subscription row holds the Stripe period start
@@ -71,6 +72,20 @@ dev server up on http://localhost:3145 with billing on
   ✓ escalation is marked exceeded 1M
   ✓ blocks carry the same text
   ✓ alert log holds one sent row per threshold
+  slack> POST /api/chat.postMessage channel=C0000000000 authorization=Bearer xoxb-…
+  slack> :chart_with_upwards_trend: *Reached 100,000 external agent calls this week*
+  slack> Brand: Bill Payer Studio (7b99eade-952f-454c-929a-7bdfde742135)
+  slack> Week (UTC): Mon 2026-12-21 – Sun 2026-12-27
+  slack> Calls this week: 100,000
+  slack> Plan: subscription (1 × 1M/mo)
+  slack> Alert: milestone
+  slack> POST /api/chat.postMessage channel=C0000000000 authorization=Bearer xoxb-…
+  slack> :rotating_light: *Exceeded 1,000,000 external agent calls this week*
+  slack> Brand: Bill Payer Studio (7b99eade-952f-454c-929a-7bdfde742135)
+  slack> Week (UTC): Mon 2026-12-21 – Sun 2026-12-27
+  slack> Calls this week: 1,000,001
+  slack> Plan: subscription (1 × 1M/mo)
+  slack> Alert: exceeded_1m (over 1M/week)
   ✓ MCP call succeeds while Slack refuses
   ✓ the server log names the Slack error, not the token
   ✓ ok:false leaves the 1.1M claim unsent
@@ -124,30 +139,30 @@ dev server up on http://localhost:3145 with billing on
   ✓ MCP call after the plan ends meets the spent free allowance
   ✓ /billing shows the free card again at 100 / 100
 
-5. The billing funnel in PostHog
+2i. The billing funnel in PostHog
   ✓ each step sent its event once
   ✓ delivering all 16 webhooks again sends nothing more
   ✓ every event is on the user and the brand
   ✓ the canceled and completed Checkouts are the three started
   ✓ no email, name, key or Stripe URL in any event
-  posthog> free_weekly_limit_reached {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","limit":100}
-  posthog> checkout_started {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"efef6f8b-cf35-4a2c-8bef-43dace168e8f"}
-  posthog> checkout_canceled {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","checkout_id":"efef6f8b-cf35-4a2c-8bef-43dace168e8f","reason":"returned"}
-  posthog> checkout_started {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"c0915e8f-5200-4544-a06c-32c3c19ffa91"}
-  posthog> checkout_started {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"1e913c6d-a58c-4784-89cd-480d6081c78a"}
-  posthog> checkout_canceled {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","checkout_id":"c0915e8f-5200-4544-a06c-32c3c19ffa91","reason":"expired"}
-  posthog> checkout_completed {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"1e913c6d-a58c-4784-89cd-480d6081c78a","payment_status":"paid"}
-  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"update"}
-  posthog> subscription_upgraded {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":2,"list_price_cents":4000,"previous_quantity":1}
-  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"home"}
-  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"home"}
-  posthog> subscription_cancel_scheduled {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":2,"list_price_cents":4000}
-  posthog> billing_portal_opened {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","flow":"home"}
-  posthog> subscription_resumed {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":2,"list_price_cents":4000}
-  posthog> subscription_downgraded {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"previous_quantity":2}
-  posthog> subscription_upgraded {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"previous_quantity":1}
-  posthog> subscription_payment_failed {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"attempt":1}
-  posthog> subscription_ended {"brand_id":"d1b86d12-9963-478a-b118-b170f387c64c","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"reason":"cancellation_requested"}
+  posthog> free_weekly_limit_reached {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","limit":100}
+  posthog> checkout_started {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"18683ae9-9fc7-4695-994a-3027329db4f8"}
+  posthog> checkout_canceled {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","checkout_id":"18683ae9-9fc7-4695-994a-3027329db4f8","reason":"returned"}
+  posthog> checkout_started {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"ff34c99c-63ba-44a7-9920-7a854a339c7f"}
+  posthog> checkout_started {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"d9b3703f-ab62-4d56-b976-f6ca51f7d94f"}
+  posthog> checkout_canceled {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","checkout_id":"ff34c99c-63ba-44a7-9920-7a854a339c7f","reason":"expired"}
+  posthog> checkout_completed {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"checkout_id":"d9b3703f-ab62-4d56-b976-f6ca51f7d94f","payment_status":"paid"}
+  posthog> billing_portal_opened {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","flow":"update"}
+  posthog> subscription_upgraded {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":2,"list_price_cents":4000,"previous_quantity":1}
+  posthog> billing_portal_opened {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","flow":"home"}
+  posthog> billing_portal_opened {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","flow":"home"}
+  posthog> subscription_cancel_scheduled {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":2,"list_price_cents":4000}
+  posthog> billing_portal_opened {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","flow":"home"}
+  posthog> subscription_resumed {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":2,"list_price_cents":4000}
+  posthog> subscription_downgraded {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":1,"list_price_cents":2000,"previous_quantity":2}
+  posthog> subscription_upgraded {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"previous_quantity":1}
+  posthog> subscription_payment_failed {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"attempt":1}
+  posthog> subscription_ended {"brand_id":"7b99eade-952f-454c-929a-7bdfde742135","plan":"agent_call_plan","quantity":3,"list_price_cents":6000,"reason":"cancellation_requested"}
   ✓ the dev server logged no errors with billing on
 
 3. No SLACK_ALERTS_CHANNEL_ID secret: counted, never posted
@@ -171,4 +186,4 @@ dev server up on http://localhost:3145 with billing on
   ✓ no billing event with billing off
   ✓ the dev server logged no errors with billing off
 
-verify-billing passed: 117 checks. Media in ./.pr-artifacts/run
+verify-billing passed: 118 checks. Media in /var/folders/82/xg12dzbd5hsd_6c8bmm9s1x00000gn/T/glendy-verify/billing-1797972254105
