@@ -48,6 +48,7 @@
     "verify:mcp-local-uploads": "node scripts/verify-mcp-local-uploads.ts",
     "verify:mcp-video": "node scripts/verify-mcp-video.ts",
     "verify:billing": "node scripts/verify-billing.ts",
+    "verify:billing-promo": "node scripts/verify-billing.ts promo",
     "record:carousel": "node scripts/record-carousel.ts",
     "record:replies": "node scripts/record-replies.ts",
     "og:image": "node scripts/og-image.ts",

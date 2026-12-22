@@ -260,6 +260,9 @@ export async function startCallPlanCheckout(
       metadata,
       subscription_data: { metadata, description: `${siteConfig.name} MCP calls for ${owned.name}` },
       line_items: [{ price: priceId, quantity, adjustable_quantity: { enabled: true, minimum: 1, maximum: MAX_SELF_SERVE_UNITS } }],
+      allow_promotion_codes: true,
+      // Stripe asks for a card by default, even when a 100%-off code leaves nothing due.
+      payment_method_collection: 'if_required',
       success_url: billingUrl(owned.id, '&plan=success'),
       cancel_url: billingUrl(owned.id, '&plan=canceled'),
     })
