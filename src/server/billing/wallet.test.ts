@@ -54,7 +54,7 @@ beforeEach(() => {
   testEnv.AI_WALLET_ENABLED = 'true'
   testEnv.BYOM_ENABLED = 'false'
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
-  testEnv.STRIPE_SECRET_KEY = 'sk_test_unit_123'
+  testEnv.STRIPE_SECRET_KEY = 'sk_test_unit123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   testEnv.MEDIA = { list: async () => ({ objects: [], truncated: false }), delete: async () => undefined }
   testEnv.CAROUSEL = { get: async () => { throw new Error('missing') }, create: async () => ({ id: 'wf-1' }) }
@@ -165,22 +165,25 @@ describe('wallet ledger invariants', () => {
 })
 
 describe('Stripe test-mode top-ups & webhooks', () => {
-  it('refuses live Stripe secret keys before calling fetch and rejects live-mode webhook events', async () => {
-    ;(env as unknown as Record<string, unknown>).STRIPE_SECRET_KEY = 'sk_live_danger_do_not_use'
+  it('fails closed on a malformed key before fetch and refuses events of the other mode', async () => {
+    const testEnv = env as unknown as Record<string, unknown>
+    testEnv.STRIPE_SECRET_KEY = 'sk_live_danger_do_not_use'
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const failed = await startWalletTopup(dana, { amountCents: 1000 })
-    expect(failed).toEqual({ ok: false, error: 'checkout_failed' })
+    expect(await startWalletTopup(dana, { amountCents: 1000 })).toEqual({ ok: false, error: 'checkout_failed' })
     expect(fetchSpy).not.toHaveBeenCalled()
 
-    const liveWebhook = await receiveStripeWebhook(
+    const event = (livemode: boolean) =>
       webhookRequest({
-        id: 'evt_live',
+        id: `evt_${livemode}`,
         type: 'checkout.session.completed',
-        livemode: true,
-        data: { object: { id: 'cs_live', client_reference_id: 'top1', payment_status: 'paid', livemode: true } },
-      }),
-    )
-    expect(liveWebhook.status).toBe(400)
+        livemode,
+        data: { object: { id: 'cs_x', client_reference_id: 'top1', payment_status: 'paid', livemode } },
+      })
+    expect((await receiveStripeWebhook(event(false))).status).toBe(500)
+    testEnv.STRIPE_SECRET_KEY = 'sk_test_unit123'
+    expect((await receiveStripeWebhook(event(true))).status).toBe(400)
+    testEnv.STRIPE_SECRET_KEY = 'sk_live_unit123'
+    expect((await receiveStripeWebhook(event(false))).status).toBe(400)
   })
 
   it('starts a test Checkout session, credits wallet once on redelivered webhooks, and enriches receipt & card', async () => {
@@ -189,7 +192,7 @@ describe('Stripe test-mode top-ups & webhooks', () => {
       const url = String(input)
       if (url.endsWith('/v1/customers')) return Response.json({ id: 'cus_test_1' })
       if (url.endsWith('/v1/checkout/sessions')) {
-        return Response.json({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' })
+        return Response.json({ id: 'cs_test_1', livemode: false, url: 'https://checkout.stripe.com/c/pay/cs_test_1' })
       }
       if (url.endsWith('/v1/invoices/in_test_1')) {
         if (invoiceFailsOnce) {

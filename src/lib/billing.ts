@@ -22,6 +22,8 @@ export const AI_PRICING_VERSION = '2026-12'
 export const CALL_PLAN_UNIT_CENTS = 2000
 export const CALLS_PER_PLAN_UNIT = 1_000_000
 export const MAX_SAFE_PLAN_QUANTITY = 1_000_000
+// Matches the maximum in the Stripe Customer Portal configuration.
+export const MAX_SELF_SERVE_UNITS = 1000
 
 export const AGENT_CALL_ENTRY_KINDS = ['starter_grant', 'purchase', 'call', 'adjustment'] as const
 export type AgentCallEntryKind = (typeof AGENT_CALL_ENTRY_KINDS)[number]

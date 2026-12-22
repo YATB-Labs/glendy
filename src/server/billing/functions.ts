@@ -6,10 +6,8 @@ import {
   callPlanBrandInput,
   getCallPlan,
   openCallPlanPortal,
-  setCallPlanCancelAtPeriodEnd,
-  setCallPlanCancelInput,
-  setCallPlanQuantity,
-  setCallPlanQuantityInput,
+  openCallPlanPortalInput,
+  refreshCallPlan,
   startCallPlanCheckout,
   startCallPlanCheckoutInput,
 } from './call-plan'
@@ -67,14 +65,10 @@ export const subscribeCallPlan = createServerFn({ method: 'POST' })
   .validator(startCallPlanCheckoutInput)
   .handler(async ({ data }) => startCallPlanCheckout(await actor(), data))
 
-export const changeCallPlanQuantity = createServerFn({ method: 'POST' })
-  .validator(setCallPlanQuantityInput)
-  .handler(async ({ data }) => setCallPlanQuantity(await actor(), data))
-
-export const toggleCallPlanCancel = createServerFn({ method: 'POST' })
-  .validator(setCallPlanCancelInput)
-  .handler(async ({ data }) => setCallPlanCancelAtPeriodEnd(await actor(), data))
-
 export const manageCallPlan = createServerFn({ method: 'POST' })
-  .validator(callPlanBrandInput)
+  .validator(openCallPlanPortalInput)
   .handler(async ({ data }) => openCallPlanPortal(await actor(), data))
+
+export const refreshPlan = createServerFn({ method: 'POST' })
+  .validator(callPlanBrandInput)
+  .handler(async ({ data }) => refreshCallPlan(await actor(), data))

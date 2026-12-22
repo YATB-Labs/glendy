@@ -1,4 +1,5 @@
-// Minimal Stripe API client over fetch (test mode only). Refuses live keys before making any request.
+// Minimal Stripe API client over fetch. The key's mode (test or live) fixes the livemode every Stripe object must carry;
+// a missing or malformed key fails closed before any request.
 import { env } from 'cloudflare:workers'
 
 export class StripeError extends Error {
@@ -25,8 +26,24 @@ export function formEncode(params: Record<string, unknown>) {
   return out
 }
 
-export function isTestStripeKey(key: string | undefined): boolean {
-  return Boolean(key && /^(sk|rk)_test_/.test(key))
+export type StripeMode = 'test' | 'live'
+
+/** The mode a Stripe secret or restricted key works in; null when missing or malformed. */
+export function stripeKeyMode(key: string | undefined): StripeMode | null {
+  return (/^(?:sk|rk)_(test|live)_[0-9A-Za-z]+$/.exec(key ?? '')?.[1] as StripeMode | undefined) ?? null
+}
+
+/** The livemode every Stripe object must carry, from STRIPE_SECRET_KEY. Throws StripeError on a missing or malformed key. */
+export function expectedLivemode(): boolean {
+  const mode = stripeKeyMode(env.STRIPE_SECRET_KEY)
+  if (!mode) throw new StripeError('STRIPE_SECRET_KEY is missing or not an sk_/rk_ test or live key')
+  return mode === 'live'
+}
+
+/** The configured call plan Price ID (optional Worker secret), or null when unset or not `price_…`. */
+export function callPlanPriceId(): string | null {
+  const id = (env as { STRIPE_CALL_PLAN_PRICE_ID?: string }).STRIPE_CALL_PLAN_PRICE_ID?.trim()
+  return id?.startsWith('price_') ? id : null
 }
 
 export async function stripeRequest<T>(
@@ -35,9 +52,8 @@ export async function stripeRequest<T>(
   params: Record<string, unknown> = {},
   idempotencyKey?: string,
 ): Promise<T> {
+  expectedLivemode()
   const key = env.STRIPE_SECRET_KEY
-  if (!key) throw new StripeError('STRIPE_SECRET_KEY is not set')
-  if (!isTestStripeKey(key)) throw new StripeError('Stripe test mode key required (sk_test_ or rk_test_); live keys are refused')
   const body = formEncode(params)
   const url = `https://api.stripe.com${path}${method === 'GET' && body.size ? `?${body}` : ''}`
   const response = await fetch(url, {
@@ -86,9 +102,10 @@ export type StripeSubscriptionItem = {
   current_period_start?: number | null
   current_period_end?: number | null
   price?: {
+    id?: string
     currency?: string | null
     unit_amount?: number | null
-    recurring?: { interval?: string | null } | null
+    recurring?: { interval?: string | null; interval_count?: number | null } | null
   } | null
 }
 
@@ -98,6 +115,7 @@ export type StripeSubscription = {
   status: string
   livemode?: boolean
   cancel_at_period_end?: boolean
+  cancel_at?: number | null
   current_period_start?: number | null
   current_period_end?: number | null
   canceled_at?: number | null
@@ -133,8 +151,8 @@ export const getSubscription = (subscriptionId: string) =>
 export const updateSubscription = (subscriptionId: string, params: Record<string, unknown>) =>
   stripeRequest<StripeSubscription>('POST', `/v1/subscriptions/${subscriptionId}`, params)
 
-export const createBillingPortalSession = (customer: string, returnUrl: string) =>
-  stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl })
+export const createBillingPortalSession = (customer: string, returnUrl: string, params: Record<string, unknown> = {}) =>
+  stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl, ...params })
 
 export const invoiceUrl = (invoiceId: string) =>
   stripeRequest<{ hosted_invoice_url: string | null }>('GET', `/v1/invoices/${invoiceId}`).then((i) => i.hosted_invoice_url)

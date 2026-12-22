@@ -104,7 +104,7 @@ To remove a key, delete it from Infisical, `.dev.vars.example` and `secrets.requ
 
 Infisical is the reference. For each source, the check reports the keys that are **missing** (in Infisical, not in the source) and the keys that are **extra** (in the source, not in Infisical). It also reports each required key whose Infisical `prod` value is empty. Push skips that key, so the live value exists only on the Worker.
 
-Keys in `NOT_YET_REQUIRED` (`scripts/env-drift.ts`) can be missing from the Worker and from `secrets.required`: keys in Infisical before any code reads them, and keys the code reads only when they are set. Today that list is `META_WEBHOOK_VERIFY_TOKEN`, `SLACK_BOT_TOKEN` and `SLACK_ALERTS_CHANNEL_ID`, which `vite.config.ts` declares for `vite dev` alone so `.dev.vars` still reaches the local Worker. They stay out of `secrets.required` because a required name without a Worker secret fails `wrangler deploy`.
+Keys in `NOT_YET_REQUIRED` (`scripts/env-drift.ts`) can be missing from the Worker and from `secrets.required`: keys in Infisical before any code reads them, and keys the code reads only when they are set. Today that list is `META_WEBHOOK_VERIFY_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_ALERTS_CHANNEL_ID` and `STRIPE_CALL_PLAN_PRICE_ID`, which `vite.config.ts` declares for `vite dev` alone so `.dev.vars` still reaches the local Worker. They stay out of `secrets.required` because a required name without a Worker secret fails `wrangler deploy`.
 
 | Option | Effect |
 | --- | --- |
