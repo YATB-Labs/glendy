@@ -18,8 +18,7 @@ function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string
     vars.TIKTOK_AUTH_ORIGIN === `http://localhost:${FAKE_TIKTOK_PORT}` &&
     vars.META_AUTH_ORIGIN === `http://localhost:${FAKE_META_PORT}` &&
     vars.APIFY_API_ORIGIN === `http://localhost:${FAKE_APIFY_PORT}` &&
-    vars.AI_GATEWAY_BASE_URL === `http://localhost:${FAKE_AI_PORT}` &&
-    vars.AI_WALLET_ENABLED === 'true'
+    vars.AI_GATEWAY_BASE_URL === `http://localhost:${FAKE_AI_PORT}`
   )
 }
 
@@ -61,8 +60,6 @@ export function installFakeDevVarsForVerify(authUrl?: string) {
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
     .replace(/^AI_GATEWAY_BASE_URL=.*$/m, `AI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}`)
   if (authUrl) s = s.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${authUrl}`)
-  // The hosted-AI MCP tools (draft_caption and the rest) run only with the wallet flag on; here they hit the fake AI server.
-  s = `${s.replace(/^AI_WALLET_ENABLED=.*\n?/m, '').trimEnd()}\nAI_WALLET_ENABLED=true\n`
   writeMode600(DEV_VARS, s)
   console.log(
     'verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.',

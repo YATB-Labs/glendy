@@ -31,7 +31,7 @@ type Post = Account['posts'][number]
 
 const PLATFORM: Record<Account['platform'], string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
-const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' })
+const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
 type Refresh = { kind: 'idle' } | { kind: 'syncing' } | { kind: 'slow' } | { kind: 'failed' }
 const REFRESH_MESSAGE = {

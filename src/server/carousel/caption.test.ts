@@ -1,7 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
-import { DRAFT_MODEL } from '#/server/carousel/ai'
 import { migratedDrizzle } from '#/server/db/test-db'
 import { startFakeAi } from '../../../scripts/fake-ai.ts'
 
@@ -20,7 +19,6 @@ vi.mock('#/server/carousel/processor', () => ({
 const { clampCaption, draftCaption } = await import('./caption')
 const { createScratchCarousel } = await import('./carousels')
 const { runTool } = await import('./tools')
-const { creditWallet, debitWallet, walletBalanceMicros } = await import('#/server/billing/wallet')
 
 const dana = { userId: 'u1' }
 const other = { userId: 'u2' }
@@ -72,8 +70,7 @@ function seedCarousel(opts: { id?: string; conversionId?: string | null; status?
 beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
-  testEnv.BILLING_ENABLED = 'true'
-  testEnv.AI_WALLET_ENABLED = 'true'
+  testEnv.BILLING_ENABLED = 'false'
   testEnv.AI_GATEWAY_BASE_URL = fakeAiOrigin
   testEnv.AI_GATEWAY_TOKEN = ''
 
@@ -105,35 +102,21 @@ describe('clampCaption', () => {
 })
 
 describe('draftCaption', () => {
-  it('checks ownership, draft status, and slide ordinals before charging', async () => {
+  it('checks ownership, draft status, and slide ordinals', async () => {
     seedCarousel()
     seedCarousel({ id: 'c_gen', status: 'generating' })
-    await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:1' })
 
-    expect(await draftCaption(other, { carouselId: 'c1', requestId: crypto.randomUUID(), maxLength: 2200 })).toEqual({ ok: false, error: 'not_found' })
-    expect(await draftCaption(dana, { carouselId: 'c_gen', requestId: crypto.randomUUID(), maxLength: 2200 })).toEqual({ ok: false, error: 'not_draft' })
-    expect(await draftCaption(dana, { carouselId: 'c1', requestId: crypto.randomUUID(), ordinals: [0, 99], maxLength: 2200 })).toEqual({ ok: false, error: 'bad_slides' })
-    expect(await draftCaption(dana, { carouselId: 'c1', requestId: crypto.randomUUID(), ordinals: [1, 1], maxLength: 2200 })).toEqual({ ok: false, error: 'bad_slides' })
-    expect(await walletBalanceMicros('u1')).toBe(1_000_000)
+    expect(await draftCaption(other, { carouselId: 'c1', maxLength: 2200 })).toEqual({ ok: false, error: 'not_found' })
+    expect(await draftCaption(dana, { carouselId: 'c_gen', maxLength: 2200 })).toEqual({ ok: false, error: 'not_draft' })
+    expect(await draftCaption(dana, { carouselId: 'c1', ordinals: [0, 99], maxLength: 2200 })).toEqual({ ok: false, error: 'bad_slides' })
+    expect(await draftCaption(dana, { carouselId: 'c1', ordinals: [1, 1], maxLength: 2200 })).toEqual({ ok: false, error: 'bad_slides' })
   })
 
-  it('returns insufficient_funds before calling the model when the wallet is empty', async () => {
+  it('drafts a caption from selected slides and respects maxLength', async () => {
     seedCarousel()
-    await creditWallet({ userId: 'u1', entryType: 'free_grant', amountMicros: 1_000_000, idempotencyKey: 'free_grant:welcome:u1' })
-    await debitWallet({ userId: 'u1', entryType: 'ai_charge', amountMicros: 1_000_000, idempotencyKey: 'ai:drain' })
 
-    const res = await draftCaption(dana, { carouselId: 'c1', requestId: crypto.randomUUID(), maxLength: 2200 })
-    expect(res).toEqual({ ok: false, error: 'insufficient_funds' })
-  })
-
-  it('drafts a caption from selected slides, records an idempotent caption_draft charge, and respects maxLength', async () => {
-    seedCarousel()
-    await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:draft' })
-
-    const requestId = crypto.randomUUID()
     const res = await draftCaption(dana, {
       carouselId: 'c1',
-      requestId,
       ordinals: [1, 2],
       platform: 'tiktok',
       maxLength: 80,
@@ -142,26 +125,10 @@ describe('draftCaption', () => {
     if (!res.ok) return
     expect(res.caption.length).toBeLessThanOrEqual(80)
     expect(res.caption).toContain('Steam the oven for the first 20 minutes')
-
-    const balanceAfter = await walletBalanceMicros('u1')
-    // Top-up ($1.00) + auto welcome credit ($1.00) minus the caption_draft charge.
-    expect(balanceAfter).toBeLessThan(2_000_000)
-
-    const ledgerRow = sqlite
-      .prepare(`SELECT entry_type, carousel_id, metadata FROM wallet_ledger WHERE idempotency_key = ?`)
-      .get(`ai:caption:u1:c1:${requestId}`) as { entry_type: string; carousel_id: string; metadata: string }
-    expect(ledgerRow.entry_type).toBe('ai_charge')
-    expect(ledgerRow.carousel_id).toBe('c1')
-    expect(JSON.parse(ledgerRow.metadata)).toMatchObject({
-      kind: 'ai_charge',
-      operation: 'caption_draft',
-      model: DRAFT_MODEL,
-    })
   })
 
   it('includes the transcript and brand style instructions from the newest successful get_style call in the model prompt', async () => {
     seedCarousel()
-    await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:style' })
 
     sqlite.exec(`
       INSERT INTO carousel_style (id, brand_id, title, instructions, created_by_user_id)
@@ -232,7 +199,7 @@ describe('draftCaption', () => {
     })
 
     try {
-      const res = await draftCaption(dana, { carouselId: 'c1', requestId: crypto.randomUUID(), platform: 'instagram', maxLength: 2200 })
+      const res = await draftCaption(dana, { carouselId: 'c1', platform: 'instagram', maxLength: 2200 })
       expect(res.ok).toBe(true)
       expect(seenBodies).toHaveLength(1)
       expect(seenBodies[0]).toContain('Warm, punchy sentences. End with one question for bakers.')
@@ -247,14 +214,13 @@ describe('draftCaption', () => {
   it('works for a scratch carousel without a transcript or style and returns caption_failed on provider error', async () => {
     const scratch = await createScratchCarousel(dana, { title: 'Quick Tips' })
     if (!scratch.ok) throw new Error('scratch failed')
-    await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:scratch' })
 
-    const okRes = await draftCaption(dana, { carouselId: scratch.carousel.id, requestId: crypto.randomUUID(), maxLength: 2200 })
+    const okRes = await draftCaption(dana, { carouselId: scratch.carousel.id, maxLength: 2200 })
     expect(okRes.ok).toBe(true)
 
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('upstream error', { status: 503 }))
     try {
-      const failRes = await draftCaption(dana, { carouselId: scratch.carousel.id, requestId: crypto.randomUUID(), maxLength: 2200 })
+      const failRes = await draftCaption(dana, { carouselId: scratch.carousel.id, maxLength: 2200 })
       expect(failRes).toEqual({ ok: false, error: 'caption_failed' })
     } finally {
       spy.mockRestore()
@@ -263,31 +229,21 @@ describe('draftCaption', () => {
 })
 
 describe('the draft_caption tool', () => {
-  const ledgerRows = (carouselId = 'c1') => (sqlite.prepare(`SELECT COUNT(*) AS n FROM wallet_ledger WHERE carousel_id = ?`).get(carouselId) as { n: number }).n
-
-  it('returns a caption for the slides the creator numbers, and a retried batch charges once', async () => {
+  it('returns a caption for the slides the creator numbers, and a retried batch returns the same one', async () => {
     seedCarousel()
-    await creditWallet({ userId: 'u1', entryType: 'topup', amountMicros: 1_000_000, idempotencyKey: 'topup:tool' })
     const call = { carouselId: 'c1', batchId: crypto.randomUUID(), slides: [2, 3], platform: 'instagram', maxLength: 300 }
 
     const first = await runTool(dana, 'draft_caption', call)
     expect(first).toMatchObject({ ok: true, caption: expect.stringContaining('Steam the oven for the first 20 minutes') })
-    const balance = await walletBalanceMicros('u1')
-    expect(ledgerRows()).toBe(1)
 
     expect(await runTool(dana, 'draft_caption', call)).toEqual(first)
-    expect(await walletBalanceMicros('u1')).toBe(balance)
-    expect(ledgerRows()).toBe(1)
   })
 
-  it('names typed errors: another creator, a slide that is not there, and an empty wallet', async () => {
+  it('names typed errors: another creator and a slide that is not there', async () => {
     seedCarousel()
     expect(await runTool(other, 'draft_caption', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await runTool(other, 'draft_caption', { carouselId: 'c1', slides: [1] })).toEqual({ ok: false, error: 'not_found' })
     expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [0] })).toMatchObject({ ok: false, error: 'invalid_input' })
-    await creditWallet({ userId: 'u1', entryType: 'free_grant', amountMicros: 1_000_000, idempotencyKey: 'free_grant:welcome:u1' })
-    await debitWallet({ userId: 'u1', entryType: 'ai_charge', amountMicros: 1_000_000, idempotencyKey: 'ai:drain' })
     expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [9] })).toEqual({ ok: false, error: 'bad_slides' })
-    expect(await runTool(dana, 'draft_caption', { carouselId: 'c1' })).toEqual({ ok: false, error: 'insufficient_funds' })
   })
 })

@@ -22,7 +22,7 @@ const shortDateFmt = new Intl.DateTimeFormat('en', { month: 'short', day: 'numer
 
 function McpPage() {
   const { agents, endpoint, usage } = Route.useLoaderData()
-  const planBrands = usage ? planBrandsOf(usage) : 'none'
+  const planBrands = usage?.planBrands
   const router = useRouter()
   const disconnect = useServerFn(disconnectMcpAgent)
 
@@ -67,7 +67,7 @@ function McpPage() {
           {usage && <UsagePill usage={usage} />}
         </div>
 
-        {usage && !usage.unlimited && planBrands !== 'all' && usage.used >= usage.limit && (
+        {usage && planBrands !== 'all' && usage.used >= usage.limit && (
           <div
             role="status"
             data-testid="mcp-quota-exhausted-banner"
@@ -174,10 +174,8 @@ function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgai
 
 type Usage = NonNullable<Awaited<ReturnType<typeof fetchMcpPage>>['usage']>
 
-const planBrandsOf = (usage: Usage) => ('planBrands' in usage ? usage.planBrands : 'none')
-
 function UsagePill({ usage }: { usage: Usage }) {
-  if (!usage.unlimited && planBrandsOf(usage) === 'all') {
+  if (usage.planBrands === 'all') {
     return (
       <Link
         to="/billing"
@@ -186,13 +184,6 @@ function UsagePill({ usage }: { usage: Usage }) {
       >
         Monthly plan
       </Link>
-    )
-  }
-  if (usage.unlimited) {
-    return (
-      <span data-testid="mcp-usage-pill" className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">
-        Unlimited external agent calls
-      </span>
     )
   }
   const exhausted = usage.used >= usage.limit

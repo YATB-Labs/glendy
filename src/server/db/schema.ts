@@ -9,7 +9,7 @@ import type { FontName } from '#/lib/brand-kit'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
-import { AGENT_CALL_ENTRY_KINDS, BYOM_INTERVALS, BYOM_SUBSCRIPTION_STATUSES, TOPUP_STATUSES, WALLET_ENTRY_TYPES, type WalletEntryMetadata } from '#/lib/billing'
+import { SUBSCRIPTION_STATUSES } from '#/lib/billing'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -220,11 +220,7 @@ export const takeStatus = lookupTable('take_status', TAKE_STATUSES)
 export const TAKE_ORIGINS = ['original', 'generated'] as const
 export const takeOrigin = lookupTable('take_origin', TAKE_ORIGINS)
 export const questionStatus = lookupTable('question_status', QUESTION_STATUSES)
-export const walletEntryType = lookupTable('wallet_entry_type', WALLET_ENTRY_TYPES)
-export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUSES)
-export const byomInterval = lookupTable('byom_interval', BYOM_INTERVALS)
-export const byomSubscriptionStatus = lookupTable('byom_subscription_status', BYOM_SUBSCRIPTION_STATUSES)
-export const agentCallEntryKind = lookupTable('agent_call_entry_kind', AGENT_CALL_ENTRY_KINDS)
+export const byomSubscriptionStatus = lookupTable('byom_subscription_status', SUBSCRIPTION_STATUSES)
 // Internal weekly usage alerts (src/server/billing/weekly-usage.ts): every 100k calls, and once past 1M in a week.
 export const AGENT_CALL_ALERT_KINDS = ['milestone', 'exceeded_1m'] as const
 export const agentCallAlertKind = lookupTable('agent_call_alert_kind', AGENT_CALL_ALERT_KINDS)
@@ -268,11 +264,7 @@ export const LOOKUP_TABLES = [
   [takeStatus, TAKE_STATUSES],
   [takeOrigin, TAKE_ORIGINS],
   [questionStatus, QUESTION_STATUSES],
-  [walletEntryType, WALLET_ENTRY_TYPES],
-  [walletTopupStatus, TOPUP_STATUSES],
-  [byomInterval, BYOM_INTERVALS],
-  [byomSubscriptionStatus, BYOM_SUBSCRIPTION_STATUSES],
-  [agentCallEntryKind, AGENT_CALL_ENTRY_KINDS],
+  [byomSubscriptionStatus, SUBSCRIPTION_STATUSES],
   [agentCallAlertKind, AGENT_CALL_ALERT_KINDS],
 ] as const
 
@@ -1477,11 +1469,7 @@ export const replyRate = sqliteTable(
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 )
 
-// Legacy prepaid carousel tables from 0057 (frozen; kept for backward-compatible D1 migrations).
-type LegacyCarouselLine = { tier: number; lo: number; hi: number; count: number; cents: number }
-const LEGACY_PURCHASE_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
-
-// The Stripe customer behind a user's billing activity, and their latest saved card.
+// The Stripe customer behind a user's subscriptions. The card columns are unused since the wallet was retired.
 export const billingCustomer = sqliteTable('billing_customer', {
   userId: text('user_id')
     .primaryKey()
@@ -1493,98 +1481,6 @@ export const billingCustomer = sqliteTable('billing_customer', {
   cardExpYear: integer('card_exp_year'),
   ...timestamps,
 })
-
-// Frozen legacy table (0057): one Stripe Checkout of prepaid carousels.
-export const carouselPurchase = sqliteTable(
-  'carousel_purchase',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    quantity: integer('quantity').notNull(),
-    lines: text('lines', { mode: 'json' }).$type<LegacyCarouselLine[]>().notNull(),
-    subtotalCents: integer('subtotal_cents').notNull(),
-    status: text('status', { enum: LEGACY_PURCHASE_STATUSES }).notNull(),
-    checkoutSessionId: text('checkout_session_id').unique(),
-    checkoutUrl: text('checkout_url'),
-    totalCents: integer('total_cents'),
-    taxCents: integer('tax_cents'),
-    receiptUrl: text('receipt_url'),
-    paidAt: ms('paid_at'),
-    ...timestamps,
-  },
-  (t) => [
-    index('carousel_purchase_user_time_idx').on(t.userId, t.createdAt),
-    check('carousel_purchase_quantity', sql`${t.quantity} > 0`),
-  ],
-)
-
-// Frozen legacy table (0057): one carousel's charge.
-export const carouselCharge = sqliteTable(
-  'carousel_charge',
-  {
-    carouselId: text('carousel_id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    createdAt: timestamps.createdAt,
-  },
-  (t) => [index('carousel_charge_user_idx').on(t.userId)],
-)
-
-// Prepaid wallet (src/server/billing/wallet.ts). The ledger is append-only (UPDATE/DELETE blocked by triggers in 0059),
-// idempotent by `idempotency_key`, and stores amounts in integer microdollars ($1 = 1_000_000). Neither `user_id` nor
-// `carousel_id` cascades, so deleting carousels or accounts never erases financial history.
-export const walletLedger = sqliteTable(
-  'wallet_ledger',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id').notNull(),
-    entryType: text('entry_type', { enum: WALLET_ENTRY_TYPES })
-      .notNull()
-      .references(() => walletEntryType.code),
-    amountMicros: integer('amount_micros').notNull(),
-    idempotencyKey: text('idempotency_key').notNull().unique(),
-    referenceId: text('reference_id'),
-    carouselId: text('carousel_id'),
-    metadata: text('metadata', { mode: 'json' }).$type<WalletEntryMetadata>().notNull().default(sql`'{}'`),
-    createdAt: timestamps.createdAt,
-  },
-  (t) => [
-    index('wallet_ledger_user_time_idx').on(t.userId, t.createdAt, t.id),
-    index('wallet_ledger_carousel_idx')
-      .on(t.carouselId)
-      .where(sql`${t.carouselId} IS NOT NULL`),
-    check('wallet_ledger_amount_nonzero', sql`${t.amountMicros} <> 0`),
-  ],
-)
-
-// Mutable Stripe Checkout lifecycle for wallet top-ups. Settling to `paid` appends one idempotent credit to wallet_ledger.
-export const walletTopup = sqliteTable(
-  'wallet_topup',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    amountMicros: integer('amount_micros').notNull(),
-    status: text('status', { enum: TOPUP_STATUSES })
-      .notNull()
-      .references(() => walletTopupStatus.code),
-    checkoutSessionId: text('checkout_session_id').unique(),
-    checkoutUrl: text('checkout_url'),
-    totalCents: integer('total_cents'),
-    taxCents: integer('tax_cents'),
-    receiptUrl: text('receipt_url'),
-    paidAt: ms('paid_at'),
-    ...timestamps,
-  },
-  (t) => [
-    index('wallet_topup_user_time_idx').on(t.userId, t.createdAt),
-    check('wallet_topup_amount_valid', sql`${t.amountMicros} > 0 AND ${t.amountMicros} % 10000 = 0`),
-  ],
-)
 
 // Remote MCP OAuth 2.1 clients, single-use authorization codes, and active grants (src/server/mcp/oauth.ts).
 // Codes, access tokens, and refresh tokens are stored only as SHA-256 hex digests.
@@ -1644,117 +1540,6 @@ export const mcpOauthGrant = sqliteTable(
   ],
 )
 
-// Weekly MCP tool call counter per user (ISO Monday 00:00 UTC windows) for the free tier (src/server/mcp/quota.ts).
-export const mcpWeeklyUsage = sqliteTable(
-  'mcp_weekly_usage',
-  {
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    weekStartMs: integer('week_start_ms').notNull(),
-    callCount: integer('call_count').notNull(),
-    updatedAt: timestamps.updatedAt,
-  },
-  (t) => [
-    primaryKey({ columns: [t.userId, t.weekStartMs] }),
-    check('mcp_weekly_usage_count_valid', sql`${t.callCount} > 0`),
-  ],
-)
-
-// BYOM (Bring Your Own Model) subscriptions ($10/month or $100/year, Stripe test mode only).
-// One row per Stripe subscription; users with an active/trialing row get unlimited MCP calls (src/server/billing/subscription.ts).
-export const byomSubscription = sqliteTable(
-  'byom_subscription',
-  {
-    stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    stripeCustomerId: text('stripe_customer_id').notNull(),
-    stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),
-    interval: text('interval', { enum: BYOM_INTERVALS })
-      .notNull()
-      .references(() => byomInterval.code),
-    amountCents: integer('amount_cents').notNull(),
-    status: text('status', { enum: BYOM_SUBSCRIPTION_STATUSES })
-      .notNull()
-      .references(() => byomSubscriptionStatus.code),
-    cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
-    currentPeriodEnd: ms('current_period_end'),
-    canceledAt: ms('canceled_at'),
-    endedAt: ms('ended_at'),
-    stripeSyncedAt: ms('stripe_synced_at').notNull(),
-    ...timestamps,
-  },
-  (t) => [
-    index('byom_subscription_user_idx').on(t.userId, t.status, t.currentPeriodEnd),
-    check('byom_subscription_amount_valid', sql`${t.amountCents} > 0`),
-  ],
-)
-
-// Retired prepaid external agent call packs (0067). Nothing reads or writes these tables; existing rows stay in D1.
-export const agentCallBalance = sqliteTable(
-  'agent_call_balance',
-  {
-    brandId: text('brand_id')
-      .primaryKey()
-      .references(() => brand.id, { onDelete: 'cascade' }),
-    calls: integer('calls').notNull().default(0),
-    updatedAt: timestamps.updatedAt,
-  },
-  (t) => [check('agent_call_balance_nonneg', sql`${t.calls} >= 0`)],
-)
-
-// Retired with the packs. UPDATE/DELETE stay blocked by triggers; no FKs, so brand or user deletion never hits them.
-export const agentCallLedger = sqliteTable(
-  'agent_call_ledger',
-  {
-    id: text('id').primaryKey(),
-    brandId: text('brand_id').notNull(),
-    userId: text('user_id'),
-    kind: text('kind', { enum: AGENT_CALL_ENTRY_KINDS })
-      .notNull()
-      .references(() => agentCallEntryKind.code),
-    calls: integer('calls').notNull(),
-    idempotencyKey: text('idempotency_key').notNull().unique(),
-    referenceId: text('reference_id'),
-    tool: text('tool'),
-    createdAt: timestamps.createdAt,
-  },
-  (t) => [
-    index('agent_call_ledger_brand_time_idx').on(t.brandId, t.createdAt, t.id),
-    check('agent_call_ledger_calls_nonzero', sql`${t.calls} <> 0`),
-  ],
-)
-
-// Retired with the packs. No FK on brand_id so payment records survive brand deletion for reconciliation.
-export const agentCallPurchase = sqliteTable(
-  'agent_call_purchase',
-  {
-    id: text('id').primaryKey(),
-    brandId: text('brand_id').notNull(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    amountCents: integer('amount_cents').notNull(),
-    calls: integer('calls').notNull(),
-    status: text('status', { enum: TOPUP_STATUSES })
-      .notNull()
-      .references(() => walletTopupStatus.code),
-    checkoutSessionId: text('checkout_session_id').unique(),
-    checkoutUrl: text('checkout_url'),
-    totalCents: integer('total_cents'),
-    taxCents: integer('tax_cents'),
-    receiptUrl: text('receipt_url'),
-    paidAt: ms('paid_at'),
-    ...timestamps,
-  },
-  (t) => [
-    index('agent_call_purchase_brand_time_idx').on(t.brandId, t.createdAt),
-    check('agent_call_purchase_valid', sql`${t.amountCents} >= 500 AND ${t.amountCents} % 100 = 0 AND ${t.calls} = ${t.amountCents} * 10`),
-  ],
-)
-
 // One row per Stripe subscription, so a brand keeps its history. Checkout refuses a second live one per brand.
 // Statuses reuse Stripe's set in byom_subscription_status. No FK on brand_id so payment records survive brand deletion.
 export const agentCallSubscription = sqliteTable(
@@ -1767,7 +1552,7 @@ export const agentCallSubscription = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     stripeCustomerId: text('stripe_customer_id').notNull(),
     stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),
-    status: text('status', { enum: BYOM_SUBSCRIPTION_STATUSES })
+    status: text('status', { enum: SUBSCRIPTION_STATUSES })
       .notNull()
       .references(() => byomSubscriptionStatus.code),
     quantity: integer('quantity').notNull().default(1),

@@ -119,8 +119,6 @@ const count = (table: string) => (sqlite.prepare(`SELECT count(*) AS n FROM ${ta
 beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   testEnv.BILLING_ENABLED = 'true'
-  testEnv.AI_WALLET_ENABLED = 'false'
-  testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
   testEnv.STRIPE_SECRET_KEY = 'sk_test_callplan123'
@@ -158,12 +156,9 @@ describe('Call plan entitlement', () => {
     expect((await admitPlanCall('b2', now)).kind).toBe('none')
   })
 
-  it('is off while billing is off or legacy BYOM mode is on', async () => {
+  it('is off while billing is off', async () => {
     insertSub('sub_x', 'active', Date.now() + DAY_MS)
     testEnv.BILLING_ENABLED = 'false'
-    expect((await admitPlanCall('b1')).kind).toBe('none')
-    testEnv.BILLING_ENABLED = 'true'
-    testEnv.BYOM_ENABLED = 'true'
     expect((await admitPlanCall('b1')).kind).toBe('none')
     expect(count('agent_call_period_usage')).toBe(0)
   })
@@ -438,18 +433,12 @@ describe('Call plan webhooks and sync', () => {
     expect(subRow()?.brand_id).toBe('b1')
   })
 
-  it('leaves BYOM events to their own handler', async () => {
+  it('ignores events of the retired BYOM subscription', async () => {
     const fetchSpy = stubStripe({ sub_byom: makeSub({ id: 'sub_byom', metadata: { kind: 'byom_subscription', user_id: 'u1', interval: 'month' } }) })
     await webhook({ id: 'evt_b', type: 'customer.subscription.updated', data: { object: { id: 'sub_byom', metadata: { kind: 'byom_subscription' } } } })
     await webhook({ id: 'evt_i', type: 'invoice.paid', data: { object: { id: 'in_b', subscription: 'sub_byom' } } })
     expect(fetchSpy).toHaveLength(0)
-    expect(count('agent_call_subscription') + count('byom_subscription')).toBe(0)
-
-    testEnv.BYOM_ENABLED = 'true'
-    const subs = { sub_unl_1: makeSub() }
-    stubStripe(subs)
-    await webhook({ id: 'evt_u', type: 'customer.subscription.updated', data: { object: makeSub() } })
-    expect(count('agent_call_subscription') + count('byom_subscription')).toBe(0)
+    expect(count('agent_call_subscription')).toBe(0)
   })
 })
 

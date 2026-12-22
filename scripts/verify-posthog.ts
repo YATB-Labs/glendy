@@ -207,7 +207,7 @@ try {
   })
   const CRON = '*/5 * * * *'
   const cron = () => fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(CRON)}`)
-  await without('mcp_weekly_usage', async () => {
+  await without('agent_call_free_weekly_usage', async () => {
     await cron()
     await crash('a cron job that lost its table', 'cron', { cron: CRON })
   })

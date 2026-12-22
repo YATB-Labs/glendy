@@ -1,13 +1,13 @@
 // MCP tool catalog and single execution choke point. Reuses the carousel board/slide tools from
 // src/server/carousel/tools.ts and layers brand, carousel lifecycle, style, conversion, and export tools on top.
-// Every MCP tools/call flows through executeMcpTool so later PRs can enforce weekly quotas and BYOM rules in one place.
+// Every MCP tools/call flows through executeMcpTool so metering and gating stay in one place.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
 import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
-import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
+import { billingEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -72,7 +72,6 @@ import {
 } from './brand-of'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
-import { consumeMcpCall } from './quota'
 
 export type McpToolCost = 'free' | 'model'
 
@@ -437,7 +436,7 @@ let cachedExternalOnlyDescriptors: McpToolDescriptor[] | undefined
 
 /** Tool definitions formatted for MCP `tools/list`, with hosted AI tools omitted while hosted AI is disabled. */
 export function listMcpTools(): McpToolDescriptor[] {
-  if (hostedMcpAiEnabled()) {
+  if (hostedAiEnabled()) {
     if (!cachedAllDescriptors) {
       cachedAllDescriptors = MCP_TOOLS.map(({ tool, annotations }) => ({
         name: tool.name,
@@ -503,7 +502,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (!entry) return { kind: 'unknown_tool' }
   // Without the flag an auto-reply tool doesn't exist: no metering, no parse, the same answer as a made-up name.
   if (AUTO_REPLY_TOOL_NAMES.has(name) && !(await commentAutoReplyEnabledForUser(actor.userId))) return { kind: 'unknown_tool' }
-  if (entry.cost === 'model' && !hostedMcpAiEnabled()) {
+  if (entry.cost === 'model' && !hostedAiEnabled()) {
     return hostedAiDisabledResult(name)
   }
   const parsed = entry.tool.input.safeParse(rawArgs ?? {})
@@ -520,11 +519,11 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
     }
   }
   const cost = typeof entry.cost === 'string' ? entry.cost : entry.cost(parsed.data as never)
-  if (cost === 'model' && !hostedMcpAiEnabled()) {
+  if (cost === 'model' && !hostedAiEnabled()) {
     return hostedAiDisabledResult(name)
   }
   let admitted: AdmittedAgentCall | null = null
-  if (agentCallsEnabled()) {
+  if (billingEnabled()) {
     if (entry.brand !== 'none') {
       const resolved = await entry.brand(actor, parsed.data as never)
       if (resolved.kind === 'error') {
@@ -545,11 +544,6 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         }
         admitted = admission.call
       }
-    }
-  } else if (byomEnabled()) {
-    const quota = await consumeMcpCall(actor)
-    if (!quota.ok) {
-      return { kind: 'result', cost, isError: true, result: quota }
     }
   }
   const answer = await runTool(entry, actor, name, parsed.data, cost)

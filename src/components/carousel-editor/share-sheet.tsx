@@ -155,7 +155,6 @@ export function ShareSheet({
       return await draftPostCaption({
         data: {
           carouselId,
-          requestId: crypto.randomUUID(),
           ordinals: picked,
           platform: target.platform,
           maxLength: target.maxLength,

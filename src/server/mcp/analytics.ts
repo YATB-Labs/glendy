@@ -44,8 +44,8 @@ async function sessionIdFor(key: string): Promise<string> {
   return `ses_${Buffer.from(digest).toString('hex').slice(0, 32)}`
 }
 
-// glendy's own error codes are stable and low-cardinality; the docs' shared labels replace these three.
-const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', internal_error: 'internal', mcp_quota_exceeded: 'rate_limited' }
+// glendy's own error codes are stable and low-cardinality; the docs' shared labels replace these two.
+const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', internal_error: 'internal' }
 
 function swallow<T>(fn: () => T): T | undefined {
   try {

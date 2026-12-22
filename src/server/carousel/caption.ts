@@ -1,14 +1,12 @@
 // Draft a social post caption for a carousel from its selected slides, source video transcript (if any), and the
-// brand style instructions the carousel used. Single forced-tool call billed through chargeAiCall.
+// brand style instructions the carousel used. Single forced-tool call.
 import { and, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
-import { chargeAiCall } from '#/server/billing/ai-charges'
-import { hasWalletFunds } from '#/server/billing/wallet'
 import { db } from '#/server/db/client'
 import { carouselConversation, carouselStyle, PLATFORMS } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
-import { askToolWithUsage, DRAFT_MODEL } from './ai'
+import { askTool, DRAFT_MODEL } from './ai'
 import { ownedDraft } from './carousels'
 import { conversationMessages, toolCalls, type StoredModelMessage } from './conversations'
 import { slideWords } from './take-agent'
@@ -26,8 +24,6 @@ const PLATFORM_NAMES = {
 
 export const draftCaptionInput = z.object({
   carouselId: z.string().min(1),
-  /** One UUID per draft click so a retried charge is idempotent. */
-  requestId: z.uuid(),
   /** 0-based slide ordinals to summarize; defaults to every slide in the carousel. */
   ordinals: z.array(z.number().int().min(0)).min(1).max(35).optional(),
   /** Target platform when drafting an account-specific caption; omit for the shared All caption. */
@@ -36,7 +32,7 @@ export const draftCaptionInput = z.object({
   maxLength: z.number().int().min(1).max(LONGEST_CAPTION).default(2200),
 })
 
-export type DraftCaptionError = 'not_found' | 'not_draft' | 'bad_slides' | 'insufficient_funds' | 'caption_failed'
+export type DraftCaptionError = 'not_found' | 'not_draft' | 'bad_slides' | 'caption_failed'
 
 export type DraftCaptionResult = { ok: true; caption: string } | { ok: false; error: DraftCaptionError }
 
@@ -169,7 +165,7 @@ function buildUserContext(opts: {
 }
 
 /**
- * Drafts a social post caption for the creator's carousel, charging the wallet through `chargeAiCall`.
+ * Drafts a social post caption for the creator's carousel.
  */
 export async function draftCaption(actor: Actor, input: z.input<typeof draftCaptionInput>): Promise<DraftCaptionResult> {
   const parsed = draftCaptionInput.parse(input)
@@ -181,8 +177,6 @@ export async function draftCaption(actor: Actor, input: z.input<typeof draftCapt
   if (ordinals.length === 0 || new Set(ordinals).size !== ordinals.length || ordinals.some((i) => i < 0 || i >= totalSlides)) {
     return { ok: false, error: 'bad_slides' }
   }
-
-  if (!(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
 
   const [segments, style] = await Promise.all([transcriptOf(row.conversionId), carouselStyleInstructions(row.brandId, row.id)])
   const slides = ordinals.map((i) => slideWords(row.doc.slides[i]))
@@ -202,9 +196,9 @@ export async function draftCaption(actor: Actor, input: z.input<typeof draftCapt
     maxLength: parsed.maxLength,
   })
 
-  let answer: Awaited<ReturnType<typeof askToolWithUsage<z.infer<typeof CaptionAnswer>>>>
+  let answer: Awaited<ReturnType<typeof askTool<z.infer<typeof CaptionAnswer>>>>
   try {
-    answer = await askToolWithUsage({
+    answer = await askTool({
       model: DRAFT_MODEL,
       tool: CAPTION_TOOL,
       schema: CaptionAnswer,
@@ -218,16 +212,5 @@ export async function draftCaption(actor: Actor, input: z.input<typeof draftCapt
     return { ok: false, error: 'caption_failed' }
   }
 
-  await chargeAiCall({
-    userId: actor.userId,
-    carouselId: row.id,
-    idempotencyKey: `ai:caption:${actor.userId}:${row.id}:${parsed.requestId}`,
-    referenceId: parsed.requestId,
-    operation: 'caption_draft',
-    model: DRAFT_MODEL,
-    usage: answer.usage,
-    gatewayLogId: answer.gatewayLogId,
-  })
-
-  return { ok: true, caption: clampCaption(answer.value.caption, parsed.maxLength) }
+  return { ok: true, caption: clampCaption(answer.caption, parsed.maxLength) }
 }
