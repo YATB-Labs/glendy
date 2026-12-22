@@ -1,0 +1,77 @@
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+
+A rate limit is transient
+✓ 1 log entry for the event in the console and the same in PostHog
+✓ it is logged as retrying, with when
+
+The failure of 2026-12-22: 100/33, then 100/2534014
+✓ 2 log entries for the event in the console and the same in PostHog
+✓ the public reply says why
+✓ the private message says why
+[
+  {
+    "level": "ERROR",
+    "message": "Auto-reply failed",
+    "reply_event_id": "737d0650-1567-4d9f-ba34-e9e36e2176dd",
+    "rule_id": "vl_r1",
+    "connection_id": "vl_c1",
+    "channel": "public_reply",
+    "attempt": 1,
+    "outcome": "failed",
+    "failure_code": "failed",
+    "failure_class": "unknown",
+    "platform_error_kind": "bad_response",
+    "platform_http_status": 400,
+    "platform_error_code": 100,
+    "platform_error_subcode": 33,
+    "platform_error_type": "OAuthException",
+    "platform_error_message": "Unsupported post request. Object does not exist, cannot be loaded due to missing permissions, or does not support this operation",
+    "platform_trace_id": "fake"
+  },
+  {
+    "level": "ERROR",
+    "message": "Auto-reply failed",
+    "reply_event_id": "737d0650-1567-4d9f-ba34-e9e36e2176dd",
+    "rule_id": "vl_r1",
+    "connection_id": "vl_c1",
+    "channel": "private_message",
+    "attempt": 1,
+    "outcome": "failed",
+    "failure_code": "failed",
+    "failure_class": "permanent",
+    "platform_error_kind": "bad_response",
+    "platform_http_status": 400,
+    "platform_error_code": 100,
+    "platform_error_subcode": 2534014,
+    "platform_error_type": "OAuthException",
+    "platform_error_message": "The requested user cannot be found.",
+    "platform_trace_id": "fake"
+  }
+]
+
+An answer lost after it posted
+✓ 2 log entries for the event in the console and the same in PostHog
+✓ both are uncertain, never transient
+
+PostHog hangs
+✓ the private message still went out, 253 ms after the comment, before the log's two-second limit
+✓ Cloudflare still has the failure
+
+The rate limit, two minutes later
+✓ the reply went out once, then the message once
+✓ 2 log entries for the event in the console and the same in PostHog
+✓ the retry that worked is logged as attempt 2
+
+A lost permission
+✓ 2 log entries for the event in the console and the same in PostHog
+✓ it is a permission failure
+
+Across the run
+✓ nothing went out twice, and nothing refused went out
+✓ PostHog gets the project token the app already has
+✓ no access token in either log
+✓ no comment in either log
+✓ no username in either log
+✓ no message in either log
+PASS: verify-reply-logs (20 checks)
+verify: removed the fake .dev.vars it wrote
