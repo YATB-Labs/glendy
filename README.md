@@ -58,7 +58,7 @@ Or run the parts yourself:
 ```sh
 cp .dev.vars.example .dev.vars        # then set BETTER_AUTH_SECRET and TOKEN_ENCRYPTION_KEY: openssl rand -base64 32
 npm run db:migrate:local              # creates the local D1 database under .wrangler/
-npm run starters:r2                   # the starter styles' slides, in local R2
+npm run starters:r2                   # downloads the starter styles' slides to local R2
 npm run fake:tiktok                   # fake TikTok on :3101, for connecting accounts locally
 npm run fake:meta                     # fake Meta (Instagram and Facebook Pages) on :3102
 npm run fake:apify                    # fake Apify on :3103
@@ -102,7 +102,7 @@ Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deploy
 | `DB` | Binding | D1 database `glendy-db` |
 | `EMAIL` | Binding | Email Service sender |
 | `AUTH_LIMITER`, `OTP_LIMITER` | Binding | Rate limits (30 auth POSTs and 5 code sends per minute, per IP and path) |
-| `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private: platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). The one exception is the marketing site's files under `site/`, such as the founder photo at `site/founder/thomas.jpg`, which `/site/{key}` serves to anyone. They are not in the repo. For local dev, copy one from the real bucket with `wrangler r2 object get glendy-media/site/founder/thomas.jpg --remote --file thomas.jpg`, then `wrangler r2 object put glendy-media/site/founder/thomas.jpg --file thomas.jpg --content-type image/jpeg --local`. |
+| `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private: platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). Two prefixes are public, and their files are not in the repo: the starter styles' slides under `starter-styles/`, which `/starter-styles/{key}` serves, and the marketing site's files under `site/`, such as the founder photo at `site/founder/thomas.jpg`, which `/site/{key}` serves. For local dev, copy one from the real bucket with `wrangler r2 object get glendy-media/site/founder/thomas.jpg --remote --file thomas.jpg`, then `wrangler r2 object put glendy-media/site/founder/thomas.jpg --file thomas.jpg --content-type image/jpeg --local`. |
 | `MEDIA_UPLOAD_LIMITER` | Binding | Rate limit on `request_media_upload`: 20 calls per minute per user, each up to 20 files and 5 video URLs |
 | `ACCOUNT_SYNC` | Binding | Workflow `glendy-account-sync`: imports an account's profile, posts and metrics after it connects |
 | `PUBLISH` | Binding | Workflow `glendy-publish`: posts one `publish_job` to its platform and records each status |

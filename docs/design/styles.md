@@ -267,7 +267,7 @@ brands/{brandId}/styles/{styleId}/{imageId}
 
 Under the brand prefix, so deleting a style is one prefix delete.
 
-A starter's slides are static files in `public/starter-styles/{slug}/slide-NN.jpg`, shared by every brand. Their image rows hold `asset:/starter-styles/{slug}/slide-NN.jpg#{imageId}` (the suffix keeps `r2_key` unique), the image route redirects to the static file, and removing one never touches R2. The draft model reads one shared R2 copy at `starter-styles/{slug}/slide-NN.jpg`, put there by `npm run starters:r2` (`--remote` for production). Bytes reach the browser only through `GET /api/styles/$styleId/images/$imageId`, which checks ownership through `styleImageKey` and answers with `cache-control: private`.
+A starter's slides are one shared copy in R2 at `starter-styles/{slug}/slide-NN.jpg`, put there by `npm run starters:r2` (`--remote` for production) and served to anyone at `/starter-styles/{slug}/slide-NN.jpg`. They are not in git. Their image rows hold `asset:/starter-styles/{slug}/slide-NN.jpg#{imageId}` (the suffix keeps `r2_key` unique), the image route redirects to the shared copy, and removing one never touches R2. The draft model reads the same copy. Every other image's bytes reach the browser only through `GET /api/styles/$styleId/images/$imageId`, which checks ownership through `styleImageKey` and answers with `cache-control: private`.
 
 ## Operations (headless)
 

@@ -3,6 +3,7 @@ paths:
   - 'src/server/styles/**'
   - 'src/routes/_app/styles.*'
   - 'src/routes/api/styles/**'
+  - 'src/routes/starter-styles.$.ts'
   - 'src/components/styles.tsx'
   - 'src/components/style-*.tsx'
   - 'src/components/inspiration-carousels.tsx'

@@ -215,8 +215,8 @@ and captions naming each permission as it is used. Use the creator's professiona
 
 ### Proposed privacy policy and terms updates
 
-Not applied: `src/routes/privacy.tsx` and `src/routes/terms.tsx` are unchanged. Today both pages say glendy never
-comments or messages, which auto-replies contradict, so these changes must ship before the flag is turned on.
+Applied to `src/routes/privacy.tsx` and `src/routes/terms.tsx`. Since December 22, 2026 their sentences about posting also
+name scheduled posts and posts from an AI agent the creator connected.
 
 Privacy policy (`src/routes/privacy.tsx`):
 

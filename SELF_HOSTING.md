@@ -130,7 +130,7 @@ npm run starters:r2 -- --remote
 rm .prod.vars
 ```
 
-The first command builds, applies the database migrations and deploys the Worker with its secrets. The first deploy also uploads the container image, which takes a few minutes. The second copies the starter styles' slides into your bucket.
+The first command builds, applies the database migrations and deploys the Worker with its secrets. The first deploy also uploads the container image, which takes a few minutes. The second downloads the starter styles' slides, which are not in git, and puts them in your bucket. Until it runs, those styles show no images.
 
 Later deploys are just `npm run deploy`. Secrets stay on the Worker.
 
@@ -297,7 +297,7 @@ Bindings are declared in `wrangler.jsonc`. "Deploy" means `npm run deploy` creat
 | Workers, Static Assets | The app | Deploy |
 | Custom Domains | The app's address, from `VITE_PUBLIC_SITE_URL` | Deploy |
 | D1 (`DB`) | All data, sessions included | Step 2.2. Deploy applies the migrations. |
-| R2 (`MEDIA`, `BLOG_MEDIA`) | Uploads, covers, exports and blog images | Step 2.2. No CORS, no public access. |
+| R2 (`MEDIA`, `BLOG_MEDIA`) | Uploads, covers, exports, starter slides and blog images | Step 2.2. No CORS, no public access. |
 | Vectorize (`ASSET_INDEX`) | Search in Uploads | Step 2.2. No metadata index. |
 | Workers AI (`AI`) | Transcripts, and embeddings for upload search | Nothing for transcripts. Upload search needs the [AI Gateway](#turn-videos-into-carousels). |
 | AI Gateway | Text and image models | [Dashboard](#turn-videos-into-carousels) |

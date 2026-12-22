@@ -153,7 +153,7 @@ async function starters(page: Page, brandId: string) {
   await imagesLoaded(page.locator('ul:has(li[data-tile])'), 10)
   const [first] = imagesOf(styleId)
   const redirect = await page.request.get(`${BASE}/api/styles/${styleId}/images/${first.id}`, { maxRedirects: 0 })
-  expectEqual('a starter slide redirects to its static file', `${redirect.status()} ${redirect.headers().location}`, `302 ${BASE}/starter-styles/editorial-spotlight/slide-01.jpg`)
+  expectEqual('a starter slide redirects to its shared copy', `${redirect.status()} ${redirect.headers().location}`, `302 ${BASE}/starter-styles/editorial-spotlight/slide-01.jpg`)
   await shot(page, 'desktop-starter-editor')
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   const dialog = page.getByRole('alertdialog')

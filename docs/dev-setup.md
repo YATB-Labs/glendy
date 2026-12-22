@@ -33,7 +33,7 @@ Set these two once, in your shell profile or in `.env.production.local` (copied 
 
 3. Install and start [Docker Desktop](https://docs.docker.com/desktop/) (or another Docker engine). `npm run dev` builds and runs the video-to-carousel ffmpeg container (`containers/media/`) locally. On Apple Silicon the first build runs under emulation and takes several minutes; later starts reuse it.
 
-   Or run `scripts/run-glendy` (also `npm run run-glendy`). It starts OrbStack on macOS (or uses Docker Engine on Linux), creates a fake-server `.dev.vars` if there is none, applies local migrations, starts the fake TikTok, Meta, Apify and AI servers that `.dev.vars` points at, and starts the app. Ctrl-C stops everything it started.
+   Or run `scripts/run-glendy` (also `npm run run-glendy`). It starts OrbStack on macOS (or uses Docker Engine on Linux), creates a fake-server `.dev.vars` if there is none, applies local migrations, downloads the starter styles' slides, starts the fake TikTok, Meta, Apify and AI servers that `.dev.vars` points at, and starts the app. Ctrl-C stops everything it started.
 
 4. Install dependencies, pull your dev keys, and start the app:
 
@@ -41,6 +41,7 @@ Set these two once, in your shell profile or in `.env.production.local` (copied 
    npm install
    npm run env:pull           # writes .dev.vars from Infisical dev
    npm run db:migrate:local   # creates the local D1 database under .wrangler/
+   npm run starters:r2        # downloads the starter styles' slides to local R2
    npm run dev                # http://localhost:3000
    ```
 

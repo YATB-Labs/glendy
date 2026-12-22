@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { expect, it } from 'vitest'
+import { STARTER_STYLES } from '#/server/styles/starter-catalog'
 import { liveStatus, type ConversationMessageView, type ConversationPart } from './carousel'
 import { CarouselDoc, slidePhotos } from './carousel-doc'
 import { DEMO_CAROUSEL, DEMO_MESSAGES, DEMO_POSTS, DEMO_SHOWCASE, DEMO_VIDEO, coverSrc, demoPhotoSrc, replayFrames } from './landing-demo'
@@ -64,5 +65,7 @@ it('ships the real carousels as valid docs, with every photo they use and every 
     const photos = JSON.stringify(doc).match(/ph_[a-z0-9]+/gi) ?? []
     for (const id of photos) expect(existsSync(`public${photoSrc(id)}`), id).toBe(true)
   }
-  for (const src of [...YATB_REELS, ...YATB_UPLOADS, ...YATB_POSTED, YATB_AVATAR, ...YATB_STYLES.flatMap((s) => s.slides)]) expect(existsSync(`public${src}`), src).toBe(true)
+  // The starter styles' slides are in R2; the rest is in public/.
+  const starters = new Set(STARTER_STYLES.flatMap((s) => s.slides.map((slide) => slide.path)))
+  for (const src of [...YATB_REELS, ...YATB_UPLOADS, ...YATB_POSTED, YATB_AVATAR, ...YATB_STYLES.flatMap((s) => s.slides)]) expect(starters.has(src) || existsSync(`public${src}`), src).toBe(true)
 })

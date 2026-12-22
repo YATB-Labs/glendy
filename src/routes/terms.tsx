@@ -12,7 +12,7 @@ const { name, appName, company, host } = siteConfig
 
 function TermsOfService() {
   return (
-    <LegalPage title="Terms of Service" updated="December 21, 2026">
+    <LegalPage title="Terms of Service" updated="December 22, 2026">
       <Section id="acceptance" title="Agreement to these terms">
         <p>
           These Terms of Service ("Terms") are an agreement between you and {company}, the company that runs {appName}{' '}
@@ -48,11 +48,11 @@ function TermsOfService() {
           {name} to reply to comments and send messages on that account's behalf, as your rules describe.
         </p>
         <p>
-          {name} publishes only when you press Post, and only the media, caption and settings you chose, to the account
-          you chose. With auto replies on, it also posts the replies and sends the messages you wrote in your rules,
-          when a comment matches one. It never posts or messages on its own otherwise. You are responsible for your
-          posts, replies and messages, including Instagram's rules on messaging, just as if you had sent them on the
-          platform directly.
+          {name} publishes only when you press Post, at a time you schedule, or when an AI agent you connected posts or
+          schedules for you, and only the media, caption and settings chosen for that post, to the account chosen for
+          it. With auto replies on, it also posts the replies and sends the messages in your rules, when a comment
+          matches one. It never posts or messages on its own otherwise. You are responsible for your posts, replies and
+          messages, including Instagram's rules on messaging, just as if you had sent them on the platform directly.
         </p>
         <p>
           You can disconnect an account in {name} or remove {name}'s access on the platform at any time. See{' '}
