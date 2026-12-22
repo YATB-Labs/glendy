@@ -561,6 +561,13 @@
       "when": 1797968169739,
       "tag": "0079_publish_job_actor_via",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "6",
+      "when": 1797971128042,
+      "tag": "0080_billing_analytics_event",
+      "breakpoints": true
     }
   ]
 }

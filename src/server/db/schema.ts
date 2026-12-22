@@ -1608,6 +1608,13 @@ export const agentCallLimitAlert = sqliteTable(
   (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs, t.limitCalls] })],
 )
 
+// One row per billing event already sent to PostHog, so a repeated Stripe delivery is not counted again
+// (src/server/billing/analytics.ts).
+export const billingAnalyticsEvent = sqliteTable('billing_analytics_event', {
+  eventKey: text('event_key').primaryKey(),
+  createdAt: timestamps.createdAt,
+})
+
 // Every admitted metered MCP call per brand per Monday 00:00 UTC week, on either plan (src/server/billing/weekly-usage.ts).
 export const agentCallWeeklyUsage = sqliteTable(
   'agent_call_weekly_usage',
