@@ -182,7 +182,7 @@ async function signUp(browser: Browser) {
   await tiktok.getByText('@dana.kim is connected.').waitFor()
   await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Continue' }).click()
-  await page.waitForURL(`${BASE}/posts`)
+  await page.waitForURL(`${BASE}/mcp`)
   const state = await context.storageState()
   await context.close()
   return state

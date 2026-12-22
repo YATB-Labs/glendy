@@ -100,7 +100,7 @@ try {
   await s.getByRole('button', { name: 'Continue' }).click()
   await s.waitForURL(`${BASE}/onboarding/connect`)
   await s.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-  await s.waitForURL(`${BASE}/posts`)
+  await s.waitForURL(`${BASE}/mcp`)
   const storageState = await setup.storageState()
   await setup.close()
 
