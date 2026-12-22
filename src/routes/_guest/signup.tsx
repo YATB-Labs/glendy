@@ -5,6 +5,7 @@ import { CodeForm, GoogleButton, SendCodeForm, useGoHome } from '#/components/au
 import { AuthCard, Field } from '#/components/ui'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
+import { posthog } from '#/lib/posthog'
 import { setInitialPassword } from '#/server/viewer'
 
 export const Route = createFileRoute('/_guest/signup')({
@@ -43,7 +44,10 @@ function SignupPage() {
       <GoogleButton />
       <SendCodeForm
         submitLabel="Create account"
-        onSent={(email, form) => setPending({ email, password: String(form.get('password')) })}
+        onSent={(email, form) => {
+          posthog.capture('signup_code_sent')
+          setPending({ email, password: String(form.get('password')) })
+        }}
       >
         <Field
           label="Password"

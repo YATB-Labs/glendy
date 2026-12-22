@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { BrandKitSchema, dedupe, type FontName } from '#/lib/brand-kit'
 import { db } from './db/client'
 import { brand } from './db/schema'
+import { captureFunnelEvent } from './posthog'
 import { addStarterStyles } from './styles/starters'
 
 /** The brand, if `userId` owns it. Every route or server function that takes a brand id goes through this. */
@@ -72,6 +73,7 @@ export async function saveBrand(actor: { userId: string }, input: z.infer<typeof
     if (inserted.length > 0) {
       // Not worth failing onboarding over: Carousel Styles offers every missing starter.
       await addStarterStyles(brandId, actor.userId).catch((error) => console.error('Starter styles failed', { brandId, error: String(error) }))
+      captureFunnelEvent(actor.userId, { event: 'onboarding_step_completed', properties: { step: 'brand' } })
     }
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, error: 'name_taken' }

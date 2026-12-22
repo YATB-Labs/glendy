@@ -7,7 +7,7 @@ A new user sees this story once the account exists and before onboarding's first
 - The story is the route `/onboarding/welcome` (`src/routes/onboarding_.welcome.tsx`). The route is outside the `/onboarding` layout so that it can fill the screen.
 - `/onboarding` sends a user to the story until About you is saved (`onboardingEntry` in `src/lib/access.ts`). After that, it sends them to the step they are on. A user who has finished onboarding is redirected to `/posts` and never sees the story.
 - Skip and the last screen's button both go to `/onboarding/you`. A user can also open `/onboarding/you` directly.
-- Nothing records that the story was seen. A user who reloads `/onboarding` before saving About you sees it again.
+- The app does not store that the story was seen. PostHog gets each screen viewed and how the story ended ([onboarding-funnel.md](onboarding-funnel.md)). A user who reloads `/onboarding` before saving About you sees it again.
 
 ## Screens
 

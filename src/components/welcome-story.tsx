@@ -8,6 +8,7 @@ import { Button, GlendyLogo } from '#/components/ui'
 import { pickerPosts } from '#/components/landing-demo'
 import { SCENES, STAGE } from '#/components/welcome-scenes'
 import { DESKTOP_SCENES, DESKTOP_STAGE, DESKTOP_STAGE_OF } from '#/components/welcome-scenes-desktop'
+import { posthog, usePostHogIdentity } from '#/lib/posthog'
 import { WELCOME_SCREENS } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 import type { ShowcasePost } from '#/server/showcase/posts'
@@ -42,13 +43,23 @@ function Stage({ label, canvas, children }: { label: string; canvas: { width: nu
  * The story, start to finish, on the showcase's posts and carousel (the snapshot's posts without enough live ones, as
  * the landing page's picker does). `onDone` runs on Skip and after the last screen.
  */
-export function WelcomeStory({ showcase, carousel, onDone }: { showcase: ShowcasePost[]; carousel: ShowcaseCarousel; onDone: () => void }) {
+export function WelcomeStory({ userId, showcase, carousel, onDone }: { userId: string | undefined; showcase: ShowcasePost[]; carousel: ShowcaseCarousel; onDone: () => void }) {
   const posts = useMemo(() => pickerPosts(showcase), [showcase])
   const [at, setAt] = useState(0)
   const desktop = useDesktop()
   const last = WELCOME_SCREENS.length - 1
   const screen = WELCOME_SCREENS[at]
+  const finish = (outcome: 'completed' | 'skipped') => {
+    posthog.capture('welcome_finished', { screen: screen.id, screen_number: at + 1, outcome })
+    onDone()
+  }
   const Scene = (desktop ? DESKTOP_SCENES : SCENES)[screen.id]
+
+  // Identified here, not in the route: a parent's effects run after these, so the first screen would count for whoever used this browser last.
+  usePostHogIdentity(userId)
+  useEffect(() => {
+    posthog.capture('welcome_screen_viewed', { screen: WELCOME_SCREENS[at].id, screen_number: at + 1 })
+  }, [at])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -84,7 +95,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
           </div>
           <button
             type="button"
-            onClick={onDone}
+            onClick={() => finish('skipped')}
             className="-mr-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:col-start-1 lg:row-start-1 lg:mt-4 lg:mr-7 lg:justify-self-end"
           >
             Skip
@@ -102,7 +113,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
           <Scene posts={posts} carousel={carousel} />
         </Stage>
         <div className="lg:col-start-1 lg:row-start-5 lg:mx-10 lg:flex lg:gap-2">
-          <Button className="lg:w-auto lg:min-w-40" onClick={() => (at === last ? onDone() : setAt(at + 1))}>
+          <Button className="lg:w-auto lg:min-w-40" onClick={() => (at === last ? finish('completed') : setAt(at + 1))}>
             {at === last ? 'Get started' : 'Continue'}
           </Button>
           {at > 0 && (
