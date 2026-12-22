@@ -51,12 +51,7 @@ function LoginPage() {
             </Link>
           </>
         ) : (
-          <>
-            Invite-only during beta.{' '}
-            <Link to="/" className="font-medium text-brand-600 hover:text-brand-700">
-              Join the waitlist
-            </Link>
-          </>
+          'Sign-ups are closed.'
         )
       }
     >

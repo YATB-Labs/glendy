@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { listBrandAssets, listBrandAssetsInput, searchBrandAssets, searchBrandAssetsInput, uploadBrandAsset, uploadBrandAssetInput } from '#/server/library/assets'
-import { verifiedUser } from '#/server/session'
+import { isSameOrigin, verifiedUser } from '#/server/session'
 
 const STATUS = { not_found: 404, unsupported_type: 415, empty_file: 400, too_large: 413 } as const
 
@@ -38,8 +38,7 @@ export const Route = createFileRoute('/api/brands/$brandId/assets')({
         return result.ok ? Response.json(result) : Response.json({ error: result.error }, { status: STATUS[result.error] })
       },
       POST: async ({ request, params }) => {
-        const site = request.headers.get('sec-fetch-site')
-        if (site && site !== 'same-origin') return new Response('Forbidden', { status: 403 })
+        if (!isSameOrigin(request)) return new Response('Forbidden', { status: 403 })
         const user = await verifiedUser({ fresh: true })
         if (!user) return Response.json({ error: 'not_found' }, { status: 401 })
         const form = await request.formData().catch(() => null)

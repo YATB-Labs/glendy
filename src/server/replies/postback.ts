@@ -1,6 +1,6 @@
 // Ask first's button payload (docs/design/auto-replies.md, "Ask first"): the reply_event id, signed together with the
 // Instagram account it was sent from, so a tap can only name an event of the account it reached, and a forged or
-// copied payload names none. Ported from socialqueue's postback-payload.ts.
+// copied payload names none.
 import { env } from 'cloudflare:workers'
 
 const PREFIX = 'gl:reply:'

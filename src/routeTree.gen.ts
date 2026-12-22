@@ -44,6 +44,7 @@ import { Route as OnboardingConnectRouteImport } from './routes/onboarding/conne
 import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding_.welcome'
 import { Route as SiteSplatRouteImport } from './routes/site.$'
+import { Route as StarterStylesSplatRouteImport } from './routes/starter-styles.$'
 import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
 import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
@@ -264,6 +265,11 @@ const OnboardingWelcomeRoute = OnboardingWelcomeRouteImport.update({
 const SiteSplatRoute = SiteSplatRouteImport.update({
   id: '/site/$',
   path: '/site/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StarterStylesSplatRoute = StarterStylesSplatRouteImport.update({
+  id: '/starter-styles/$',
+  path: '/starter-styles/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppCarouselsIndexRoute = AppCarouselsIndexRouteImport.update({
@@ -547,6 +553,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
+  '/starter-styles/$': typeof StarterStylesSplatRoute
   '/blog/': typeof BlogIndexRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
@@ -626,6 +633,7 @@ export interface FileRoutesByTo {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
+  '/starter-styles/$': typeof StarterStylesSplatRoute
   '/blog': typeof BlogIndexRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
@@ -710,6 +718,7 @@ export interface FileRoutesById {
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding_/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
+  '/starter-styles/$': typeof StarterStylesSplatRoute
   '/blog/': typeof BlogIndexRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
@@ -793,6 +802,7 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding/welcome'
     | '/site/$'
+    | '/starter-styles/$'
     | '/blog/'
     | '/onboarding/'
     | '/carousels/$conversionId'
@@ -872,6 +882,7 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding/welcome'
     | '/site/$'
+    | '/starter-styles/$'
     | '/blog'
     | '/onboarding'
     | '/carousels/$conversionId'
@@ -955,6 +966,7 @@ export interface FileRouteTypes {
     | '/onboarding/you'
     | '/onboarding_/welcome'
     | '/site/$'
+    | '/starter-styles/$'
     | '/blog/'
     | '/onboarding/'
     | '/_app/carousels/$conversionId'
@@ -1026,6 +1038,7 @@ export interface RootRouteChildren {
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OnboardingWelcomeRoute: typeof OnboardingWelcomeRoute
   SiteSplatRoute: typeof SiteSplatRoute
+  StarterStylesSplatRoute: typeof StarterStylesSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
@@ -1302,6 +1315,13 @@ declare module '@tanstack/react-router' {
       path: '/site/$'
       fullPath: '/site/$'
       preLoaderRoute: typeof SiteSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/starter-styles/$': {
+      id: '/starter-styles/$'
+      path: '/starter-styles/$'
+      fullPath: '/starter-styles/$'
+      preLoaderRoute: typeof StarterStylesSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/carousels/': {
@@ -1807,6 +1827,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OnboardingWelcomeRoute: OnboardingWelcomeRoute,
   SiteSplatRoute: SiteSplatRoute,
+  StarterStylesSplatRoute: StarterStylesSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,

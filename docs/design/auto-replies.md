@@ -4,9 +4,6 @@ A person comments a keyword (or anything) on the creator's Instagram post. glend
 the comment, sends that person one private message with an optional link, or both. "Ask first" sends a button first and
 the link after the tap. Instagram only.
 
-Ported from socialqueue's replies (YK-Labs-Inc/socialqueue PRs #36 to #45, `docs/studio-ux/ig-keyword-replies-plan.md`),
-without Studio, Connect, organizations, the vault or Flagship.
-
 ## Flag
 
 Glendy evaluates the server-only PostHog flag `comment-auto-reply` using the signed-in user's internal ID as
@@ -199,7 +196,7 @@ with an optional `https:` link (`link_url`) on its own line after the text. A ru
   `messages_closed` (10 with "allow access to messages": the account's setting, which never marks the token dead).
   A plain 10 or 190 is `reconnect`.
 - Not proven live: glendy uses Unified Login, so the call goes to `graph.facebook.com/{ig-id}/messages` with the system
-  user token. Socialqueue proved the same body on Instagram Login (`graph.instagram.com`).
+  user token. An earlier app proved the same body on Instagram Login (`graph.instagram.com`).
 
 ## Ask first
 
@@ -220,14 +217,14 @@ private reply before the person answers, so the link comes in a second message o
   the event is under 30 days old and has no tap yet, the rule is still active and Ask first, the connection can answer,
   and the tap is the sent message's: `link_state = 'none' AND dm_state = 'sent' AND dm_message_id IS NOT NULL AND
   (dm_message_id = mid OR (recipient.id = entry.id AND dm_recipient_id = sender.id))`. The second branch is
-  socialqueue's #44/#45 fix: Instagram can report the tap with another message id. A tap older than 24 hours is ignored.
+  Instagram can report the tap with another message id. A tap older than 24 hours is ignored.
 - A tap that arrives while the button message is still being recorded (`dm_state` `calling`) answers 500, so Meta
   delivers it again. Ids and payloads are never logged.
 - The claim starts `REPLY` with instance id `{event}-link`, which sends the link message to `postback_sender_id` with a
   `web_url` button, at most once like every send, within 24 hours of the tap (`window_closed` after). It counts against
   the hourly private cap.
 - Not proven live: the button template on a private reply, the postback's `mid` and `recipient` on Unified Login, and
-  the refusal's code and words. socialqueue proved the flow on Instagram Login only.
+  the refusal's code and words. The flow was proven on Instagram Login only.
 
 ## Watermark
 

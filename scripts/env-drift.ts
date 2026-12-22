@@ -1,4 +1,5 @@
 // Pure drift comparison for `npm run env:check`. Compares key names only, never values.
+import { OPTIONAL_SECRETS } from './optional-secrets.ts'
 
 export const SOURCES = ['example', 'dev', 'prod', 'worker', 'required'] as const
 export type Source = (typeof SOURCES)[number]
@@ -10,12 +11,6 @@ export const SOURCE_LABELS: Record<Source, string> = {
   worker: 'Worker secrets (wrangler secret list)',
   required: 'wrangler.jsonc secrets.required',
 }
-
-// Keys stored in Infisical that may be absent from the Worker and from `secrets.required`: ones no code
-// reads yet, and ones the code treats as optional (vite.config.ts declares those for local dev only).
-// A required name with no Worker secret fails `wrangler deploy`, and push skips empty prod values.
-// Remove a key from this list when you add it to `secrets.required`.
-export const NOT_YET_REQUIRED = new Set<string>(['META_WEBHOOK_VERIFY_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_ALERTS_CHANNEL_ID', 'STRIPE_CALL_PLAN_PRICE_ID'])
 
 export interface SourceDrift {
   source: Source
@@ -41,7 +36,7 @@ export function findDrift(names: Partial<Record<Source, Set<string>>>, emptyInPr
 
   const sources = read.map((source) => {
     const have = names[source]!
-    const mayLack = source === 'worker' || source === 'required' ? NOT_YET_REQUIRED : new Set<string>()
+    const mayLack = new Set(source === 'worker' || source === 'required' ? OPTIONAL_SECRETS : [])
     return {
       source,
       missing: [...truth].filter((k) => !have.has(k) && !mayLack.has(k)).sort(),

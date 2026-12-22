@@ -18,12 +18,14 @@ export const tiktokPublishEnabled = () => String(env[FEATURE_FLAGS.tiktokPublish
 export const tiktokDirectPostAudited = () => String(env[FEATURE_FLAGS.tiktokDirectPostAudited.workerVar]) === 'true'
 
 export const tiktokConfigured = () => Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET)
+/** The app's own credentials. Empty when unset, which TikTok refuses. */
+const client = () => ({ client_key: env.TIKTOK_CLIENT_KEY ?? '', client_secret: env.TIKTOK_CLIENT_SECRET ?? '' })
 
 /** `scopes`: neededScopes() for the user's selection. */
 export function tiktokAuthorizeUrl(state: string, redirectUri: string, scopes: readonly string[]) {
   const url = new URL('/v2/auth/authorize/', env.TIKTOK_AUTH_ORIGIN)
   url.search = new URLSearchParams({
-    client_key: env.TIKTOK_CLIENT_KEY,
+    client_key: client().client_key,
     scope: scopes.join(','),
     response_type: 'code',
     redirect_uri: redirectUri,
@@ -70,7 +72,7 @@ async function tokenRequest(form: Record<string, string>): Promise<Grant> {
   const body = await send('/v2/oauth/token/', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY, client_secret: env.TIKTOK_CLIENT_SECRET, ...form }),
+    body: new URLSearchParams({ ...client(), ...form }),
   })
   const ok = tokenResponse.safeParse(body)
   if (ok.success) {
@@ -103,7 +105,7 @@ export async function tiktokRevoke(accessToken: string): Promise<void> {
   const body = await send('/v2/oauth/revoke/', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY, client_secret: env.TIKTOK_CLIENT_SECRET, token: accessToken }),
+    body: new URLSearchParams({ ...client(), token: accessToken }),
   })
   const error = tokenError.safeParse(body)
   if (error.success) throw new PlatformError('bad_response', { code: error.data.error, logId: error.data.log_id })

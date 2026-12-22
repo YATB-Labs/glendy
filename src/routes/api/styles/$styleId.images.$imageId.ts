@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { MAX_IMAGE_BYTES, type StyleError } from '#/lib/styles'
 import { streamObject } from '#/server/r2-response'
-import { verifiedUser } from '#/server/session'
+import { isSameOrigin, verifiedUser } from '#/server/session'
 import { isStarterAssetKey, starterAssetPath } from '#/server/styles/starters'
 import { addStyleImage, addStyleImageInput, styleImageKey } from '#/server/styles/styles'
 
@@ -41,8 +41,7 @@ export const Route = createFileRoute('/api/styles/$styleId/images/$imageId')({
         return streamObject(image, { 'cache-control': 'private, max-age=31536000, immutable' })
       },
       POST: async ({ request, params }) => {
-        const site = request.headers.get('sec-fetch-site')
-        if (site && site !== 'same-origin') return new Response('Forbidden', { status: 403 })
+        if (!isSameOrigin(request)) return new Response('Forbidden', { status: 403 })
         const user = await verifiedUser({ fresh: true })
         if (!user) return Response.json({ error: 'not_found' }, { status: 401 })
         if (Number(request.headers.get('content-length') ?? Infinity) > MAX_IMAGE_BYTES) return refuse('too_large')

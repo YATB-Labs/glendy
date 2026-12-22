@@ -695,7 +695,7 @@ describe('Ask first', () => {
     expect(harness.started).toEqual([])
   })
 
-  it('matches a tap reported with another message id by its sender and recipient, in either envelope (socialqueue #44, #45)', async () => {
+  it('matches a tap reported with another message id by its sender and recipient, in either envelope', async () => {
     const { commentId } = await comment('link')
     await opening(eventId())
     await tap(commentId, { mid: 'other', format: 'changes' })

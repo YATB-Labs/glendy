@@ -38,6 +38,8 @@ afterAll(() => {
 
 const bucket = new Map<string, { body: ArrayBuffer; contentType?: string }>()
 Object.assign(env, {
+  // The test server stands in for the platform, as the fake ones do in local development.
+  TIKTOK_API_ORIGIN: origin,
   MEDIA: {
     put: async (key: string, body: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }) => {
       bucket.set(key, { body, contentType: options?.httpMetadata?.contentType })

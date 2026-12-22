@@ -23,22 +23,22 @@ Set `TIKTOK_DIRECT_POST_AUDITED=true` for the fake. It pulls video from `video_u
 
 ## Driving it against real TikTok (manual, needs the human)
 
-TikTok only redirects to registered https URLs, so a live connect goes through the Cloudflare Tunnel at `https://dev.glendy.ai` and the Glendy Dev sandbox app (client key `sbawmmvyeppkq1gpz3`, redirect `https://dev.glendy.ai/api/auth/tiktok/callback`). Do the prerequisites in order. Don't start the connect until the human confirms each one.
+TikTok only redirects to registered https URLs, so a live connect goes through a Cloudflare Tunnel to port 3000 on a hostname you own (`https://<dev-host>` below) and a sandbox of your TikTok app with the redirect `https://<dev-host>/api/auth/tiktok/callback`. Do the prerequisites in order. Don't start the connect until the human confirms each one.
 
-1. **Sandbox tester.** The TikTok account under test must be added as a sandbox tester of the Glendy Dev sandbox app in the TikTok developer portal (developers.tiktok.com → Glendy → Sandbox → Glendy Dev → Target users). An account that isn't a tester gets an error from TikTok on the consent screen.
+1. **Sandbox tester.** The TikTok account under test must be added as a target user of the sandbox in the TikTok developer portal (developers.tiktok.com → your app → Sandbox → Target users). An account that isn't a tester gets an error from TikTok on the consent screen.
 2. **Signed in to that account.** Ask the human to open tiktok.com in the same browser they'll use for Glendy and confirm they're signed in to that exact account. TikTok's consent screen authorizes whichever account is signed in.
-3. **Point `.dev.vars` at real TikTok.** `BETTER_AUTH_URL=https://dev.glendy.ai`, `TIKTOK_AUTH_ORIGIN=https://www.tiktok.com`, `TIKTOK_API_ORIGIN=https://open.tiktokapis.com`, and the sandbox app's real `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`. Keep a copy of the previous file first, never print it, and don't run `fake:tiktok`.
-4. **Start the app and the tunnel.** `npm run dev` on port 3000, then `cloudflared tunnel --config ~/.cloudflared/glendy-dev.yml run`. Ready when `curl -s -o /dev/null -w '%{http_code}' https://dev.glendy.ai/` prints `200`.
+3. **Point `.dev.vars` at real TikTok.** `BETTER_AUTH_URL=https://<dev-host>`, `TIKTOK_AUTH_ORIGIN=https://www.tiktok.com`, `TIKTOK_API_ORIGIN=https://open.tiktokapis.com`, and the sandbox app's real `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`. Keep a copy of the previous file first, never print it, and don't run `fake:tiktok`.
+4. **Start the app and the tunnel.** `npm run dev` on port 3000, then `cloudflared tunnel run <your-tunnel>`. Ready when `curl -s -o /dev/null -w '%{http_code}' https://<dev-host>/` prints `200`.
 5. **Start from a clean account.** If the account was connected before, delete its hub row so the connect counts as new: `npx wrangler d1 execute DB --local --command "delete from social_account where handle = '<handle>'"`. That removes its connection, tokens and posts.
 
-Then the human signs in at `https://dev.glendy.ai` (email code or password; Google won't work on that origin), goes to `/onboarding/connect`, and adds the TikTok account. Prove the import from D1. It's done when `last_synced_at` is set:
+Then the human signs in at `https://<dev-host>` (email code or password; Google won't work on that origin), goes to `/onboarding/connect`, and adds the TikTok account. Prove the import from D1. It's done when `last_synced_at` is set:
 
 ```sh
 npx wrangler d1 execute DB --local --json --command "select a.last_synced_at, a.post_count, (select count(*) from post p where p.social_account_id = a.id) as posts, (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers from social_account a where a.handle = '<handle>'"
 npx wrangler r2 object get "glendy-media/<cover_key>" --local --pipe | file -
 ```
 
-For live video or photo testing set `TIKTOK_DIRECT_POST_AUDITED=true` (glendy refuses TikTok posts with `pending_review` otherwise; connect and sync still work), though TikTok still limits an unaudited app to private posts. Verify the media host on this client and keep `TIKTOK_PUBLISH_ENABLED=true` and connect with `video.publish` ticked; keep `BETTER_AUTH_URL` on `https://dev.glendy.ai`, because TikTok pulls each file from a signed `${BETTER_AUTH_URL}/api/media/{id}/file` URL and refuses a host outside its verified domains (`url_ownership_unverified`); and pick Only me while the app is unaudited, which posts only private and to a private account (`unaudited_client_can_only_post_to_private_accounts`). A private post finishes with no public id, so its row has no View post link.
+For live video or photo testing set `TIKTOK_DIRECT_POST_AUDITED=true` (glendy refuses TikTok posts with `pending_review` otherwise; connect and sync still work), though TikTok still limits an unaudited app to private posts. Verify the media host on this client and keep `TIKTOK_PUBLISH_ENABLED=true` and connect with `video.publish` ticked; keep `BETTER_AUTH_URL` on `https://<dev-host>`, because TikTok pulls each file from a signed `${BETTER_AUTH_URL}/api/media/{id}/file` URL and refuses a host outside its verified domains (`url_ownership_unverified`); and pick Only me while the app is unaudited, which posts only private and to a private account (`unaudited_client_can_only_post_to_private_accounts`). A private post finishes with no public id, so its row has no View post link.
 
 Expect `posts` near `post_count` (TikTok lists only public posts), `covers` near `posts`, and the R2 object to be an image. A cover whose TikTok URL returns an error stays null and is retried on the next sync. The server log shows `Skipped a cover` for it.
 
@@ -47,4 +47,4 @@ Expect `posts` near `post_count` (TikTok lists only public posts), `covers` near
 - `verify:flow` refuses to start unless `TIKTOK_AUTH_ORIGIN` points at the fake. Switch `.dev.vars` back after a live run.
 - The hub account is shared across runs, so `verify:flow` counts only the snapshots taken since its own connect.
 - Photo carousels come back from TikTok's video list as ordinary items with `duration`, `width` and `height` of 0. They're stored with `media_type = 'video'`.
-- The tunnel and the Glendy Dev app live in the YK Labs Cloudflare account and the `glendy.ai` zone only. Never add `dev.glendy.ai` as a route in `wrangler.jsonc`.
+- Vite answers the tunnel's hostname because it is `BETTER_AUTH_URL`'s. Never make it a route of the deployed Worker.

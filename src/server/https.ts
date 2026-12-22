@@ -1,8 +1,6 @@
 import { siteConfig } from '#/lib/site'
 
-const productionHost = new URL(siteConfig.url).hostname
-
-export const isProductionHost = (url: URL) => url.hostname === productionHost
+export const isProductionHost = (url: URL) => url.host === siteConfig.host
 
 /** The https URL to redirect to, or null. Only the production host is redirected, never localhost or the dev tunnel. */
 export function httpsRedirect(url: URL): string | null {

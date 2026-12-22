@@ -7,15 +7,15 @@ export const Route = createFileRoute('/privacy')({
   component: PrivacyPolicy,
 })
 
-const { name, appName, company } = siteConfig
+const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 15, 2026">
+    <LegalPage title="Privacy Policy" updated="December 22, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
-          the app at glendy.ai. {name} helps creators see how their content performs and publish new posts to TikTok,
+          the app at {host}. {name} helps creators see how their content performs and publish new posts to TikTok,
           Instagram and Facebook. This policy explains what information {name} collects, how we use it, who we share
           it with, and how you can delete it.
         </p>
@@ -23,8 +23,9 @@ function PrivacyPolicy() {
         <ul>
           <li>We use your data to run {name} for you: to show you your own analytics and to publish posts you submit.</li>
           <li>
-            {name} posts to your accounts only when you press Post, and replies to comments only by the auto-reply rules
-            you write and turn on. It never posts, comments or messages otherwise.
+            {name} posts to your accounts only when you press Post, at a time you schedule, or when an AI agent you
+            connected posts or schedules for you. It replies to comments only by the auto-reply rules that you, or that
+            agent, write and turn on. It never posts, comments or messages otherwise.
           </li>
           <li>We do not sell your data, and we do not use it for advertising.</li>
           <li>
@@ -68,8 +69,8 @@ function PrivacyPolicy() {
           </li>
         </ul>
         <p>
-          If you allow posting (TikTok's video.publish permission), {name} uses it only to publish videos and
-          photos you choose to post, with the text and settings you select.
+          If you allow posting (TikTok's video.publish permission), {name} uses it only to publish the videos and
+          photos that you, or an AI agent you connected, choose to post, with the text and settings chosen for that post.
         </p>
         <p>
           <strong>Instagram accounts and Facebook Pages you connect.</strong> {name} connects to Instagram and
@@ -85,12 +86,12 @@ function PrivacyPolicy() {
           <li>instagram_manage_insights, to read insights about your posts and account, such as reach and saves.</li>
           <li>instagram_content_publish, to publish photos and Reels you submit.</li>
           <li>
-            instagram_manage_comments, to receive comments on your posts and post the replies you wrote in your
-            auto-reply rules.
+            instagram_manage_comments, to receive comments on your posts and post the replies in your auto-reply
+            rules.
           </li>
           <li>
-            instagram_manage_messages, to send the private message you wrote to a person who commented, and, with Ask
-            first, the link after they tap its button.
+            instagram_manage_messages, to send the private message in your auto-reply rule to a person who commented,
+            and, with Ask first, the link after they tap its button.
           </li>
           <li>pages_show_list, to list the Facebook Pages you shared with {name}.</li>
           <li>
@@ -140,8 +141,9 @@ function PrivacyPolicy() {
         <ul>
           <li>To show you analytics about your own accounts and posts.</li>
           <li>
-            To publish the posts you submit. {name} sends a post to a platform only after you press Post, and only to
-            the account you chose.
+            To publish the posts you submit. {name} sends a post to a platform only when you press Post, at the time you
+            scheduled, or when an AI agent you connected posts or schedules it for you, and only to the account chosen
+            for that post.
           </li>
           <li>
             To send the replies and private messages your auto-reply rules describe, when a comment on your Instagram
@@ -178,7 +180,7 @@ function PrivacyPolicy() {
           <li>
             <strong>TikTok and Meta</strong>, only for accounts you connect. {name} calls their official APIs with your
             access tokens, and sends them the media, caption and settings of each post you submit, and, for your
-            auto-reply rules, the replies and messages you wrote and the comment they answer. A published post is
+            auto-reply rules, the replies and messages in them and the comment they answer. A published post is
             visible on the platform according to the audience you chose.
           </li>
           <li>

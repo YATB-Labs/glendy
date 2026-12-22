@@ -3,9 +3,13 @@ import { env } from 'cloudflare:workers'
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { post } from '#/server/db/schema'
+import { fetchRemote } from '#/server/remote-file'
 import type { SocialAccountId } from '#/server/social/types'
 
 const MAX_BYTES = 10 * 1024 * 1024
+const DOWNLOAD_TIMEOUT_MS = 30_000
+/** Whether a content type is a photo's. Not SVG: files are served from our own origin, where an SVG can run script. */
+export const isPhotoType = (type: string) => /^image\/(jpeg|png|webp|gif|avif|heic|heif)\s*(;|$)/i.test(type)
 
 // Grouped by account, so deleting an account's data is one prefix delete.
 export const coverKey = (accountId: SocialAccountId, postId: string) => `accounts/${accountId}/posts/${postId}/cover`
@@ -38,11 +42,16 @@ async function download(accountId: SocialAccountId, postId: string, url: string 
   if (!url) return null
   const key = coverKey(accountId, postId)
   try {
-    const response = await fetch(url)
+    const fetched = await fetchRemote(url, { accept: 'image/*', timeoutMs: DOWNLOAD_TIMEOUT_MS, platform: true })
+    if (!fetched.ok) {
+      console.warn('Skipped a cover', { postId, status: fetched.status ?? fetched.error })
+      return null
+    }
+    const { response } = fetched
     const type = response.headers.get('content-type') ?? ''
     const length = Number(response.headers.get('content-length') ?? 0)
-    // An error page or an oversized file is not a cover.
-    if (!response.ok || !type.startsWith('image/') || length > MAX_BYTES) {
+    // Only a photo of a sane size is a cover.
+    if (!isPhotoType(type) || length > MAX_BYTES) {
       await response.body?.cancel()
       console.warn('Skipped a cover', { postId, status: response.status, type })
       return null

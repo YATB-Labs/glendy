@@ -1,6 +1,6 @@
 # Sign-up, email code and onboarding
 
-A new visitor creates an account with email and password, proves the email with a 6-digit code, sees the welcome story, and completes three onboarding steps (About you, Brand, Connect) before reaching `/analytics`.
+A new visitor creates an account with email and password, proves the email with a 6-digit code, sees the welcome story, and completes three onboarding steps (About you, Brand, Connect) before reaching `/posts`.
 
 ## Sub-features
 

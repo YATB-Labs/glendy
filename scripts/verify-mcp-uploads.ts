@@ -32,11 +32,11 @@ const future = Date.now() + 3600_000
 
 // Five photos, uploaded a minute apart so newest/oldest order is fixed.
 const PHOTOS = [
-  ['up_1', 'Desk flat lay', 'public/starter-styles/clean-breakdown/slide-01.jpg'],
-  ['up_2', 'Coffee close-up', 'public/starter-styles/editorial-guide/slide-01.jpg'],
-  ['up_3', 'City at night', 'public/starter-styles/editorial-spotlight/slide-01.jpg'],
-  ['up_4', 'Notebook sketch', 'public/starter-styles/scrapbook-editorial/slide-01.jpg'],
-  ['up_5', 'Two friends talking', 'public/starter-styles/split-dialogue/slide-01.jpg'],
+  ['up_1', 'Desk flat lay', '.wrangler/starter-styles/clean-breakdown/slide-01.jpg'],
+  ['up_2', 'Coffee close-up', '.wrangler/starter-styles/editorial-guide/slide-01.jpg'],
+  ['up_3', 'City at night', '.wrangler/starter-styles/editorial-spotlight/slide-01.jpg'],
+  ['up_4', 'Notebook sketch', '.wrangler/starter-styles/scrapbook-editorial/slide-01.jpg'],
+  ['up_5', 'Two friends talking', '.wrangler/starter-styles/split-dialogue/slide-01.jpg'],
 ] as const
 const start = Date.now() - 3600_000
 const rows = PHOTOS.map(([id, name, file], i) => {

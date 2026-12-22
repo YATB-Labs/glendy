@@ -7,8 +7,11 @@ const keys = new Map<string, Promise<CryptoKey>>()
 function key(purpose: string) {
   let found = keys.get(purpose)
   if (!found) {
+    const secret = Buffer.from(env.TOKEN_ENCRYPTION_KEY ?? '', 'base64')
+    // An empty or short key would make every signature forgeable.
+    if (secret.length !== 32) throw new Error('TOKEN_ENCRYPTION_KEY must be 32 bytes, base64-encoded')
     found = crypto.subtle
-      .importKey('raw', Buffer.from(env.TOKEN_ENCRYPTION_KEY, 'base64'), 'HKDF', false, ['deriveKey'])
+      .importKey('raw', secret, 'HKDF', false, ['deriveKey'])
       .then((base) =>
         crypto.subtle.deriveKey(
           { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: new TextEncoder().encode(purpose) },

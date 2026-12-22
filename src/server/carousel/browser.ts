@@ -97,7 +97,8 @@ export async function screenshotPages(
           throw error
         })
         if (!exceptionDetails) break
-        if (exceptionDetails !== 'retry') throw new Error(`${url}: ${(exceptionDetails as { exception?: { description?: string } }).exception?.description ?? 'the page failed'}`)
+        // Without the query: it holds the render token.
+        if (exceptionDetails !== 'retry') throw new Error(`${url.split('?')[0]}: ${(exceptionDetails as { exception?: { description?: string } }).exception?.description ?? 'the page failed'}`)
       }
       const { data } = await page('Page.captureScreenshot', {
         format: 'jpeg',

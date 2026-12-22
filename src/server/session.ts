@@ -23,6 +23,12 @@ export async function verifiedUser({ fresh = false } = {}) {
   return verifiedUserFromHeaders(getRequestHeaders(), { fresh })
 }
 
+/** Whether a cookie-authenticated API write comes from our own pages. A browser too old for Sec-Fetch-Site still sends Origin. */
+export function isSameOrigin(request: Request) {
+  const site = request.headers.get('sec-fetch-site')
+  return site ? site === 'same-origin' : request.headers.get('origin') === new URL(request.url).origin
+}
+
 export async function requireVerifiedUser() {
   const user = await verifiedUser({ fresh: true })
   if (!user) throw new ExpectedError('Not signed in')

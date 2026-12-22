@@ -54,7 +54,7 @@ function final(failure: AiFailure['code'], error: unknown): never {
 }
 
 // The gateway is authenticated by its token, so a call without one, or a fake server, would only fail at the gateway.
-const NO_GATEWAY = 'set AI_GATEWAY_TOKEN (npm run env:pull), or point AI_GATEWAY_BASE_URL at the fake AI server (npm run fake:ai)'
+const NO_GATEWAY = 'set the secret AI_GATEWAY_TOKEN and build with CLOUDFLARE_ACCOUNT_ID, or point AI_GATEWAY_BASE_URL at the fake AI server (npm run fake:ai)'
 
 /** The gateway's endpoint for one provider, with the gateway token header when a token is set. */
 async function gateway(provider: 'anthropic' | 'openai') {

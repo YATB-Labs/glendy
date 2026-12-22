@@ -1,6 +1,6 @@
 # Instagram and Facebook Page connect (Meta)
 
-On the Connect step, a user connects Instagram professional accounts and Facebook Pages through the Glendy Meta app's Facebook Login for Business: Meta's Instagram API with Unified Login for Instagram, and a Pages configuration for Facebook. One login can share several accounts; each becomes its own connection, and each starts the same import as TikTok (`docs/verify/tiktok.md`): the profile, every post with its metrics snapshot, and each cover copied into R2.
+On the Connect step, a user connects Instagram professional accounts and Facebook Pages through your Meta app's Facebook Login for Business: Meta's Instagram API with Unified Login for Instagram, and a Pages configuration for Facebook. One login can share several accounts; each becomes its own connection, and each starts the same import as TikTok (`docs/verify/tiktok.md`): the profile, every post with its metrics snapshot, and each cover copied into R2.
 
 ## Sub-features
 
@@ -18,9 +18,9 @@ On the Connect step, a user connects Instagram professional accounts and Faceboo
 
 ## Driving it against real Meta (manual, needs the human)
 
-1. **App role.** In Development mode only people with a role on the Glendy Meta app (App roles → Roles) can connect. Facebook sign-in works for an admin. Instagram sign-in needs the account added as an Instagram Tester and the invite accepted (instagram.com → Settings → Apps and websites → Tester Invites).
-2. **The app's setup.** Both configurations exist under Facebook Login for Business → Configurations, and `https://dev.glendy.ai/api/auth/{instagram,facebook}/callback` are in its Valid OAuth Redirect URIs.
-3. **Start the app.** `npm run env:pull` (Infisical `dev` holds the tunnel URL and the Glendy app's `META_APP_ID` and `META_APP_SECRET`), `npm run dev`, and `cloudflared tunnel --config ~/.cloudflared/glendy-dev.yml run`. Sign in at `https://dev.glendy.ai` and open `/onboarding/connect`. A finished user is sent to `/analytics`; for a local retest, set `profile.onboarding_completed_at` back to null.
+1. **App role.** In Development mode only people with a role on your Meta app (App roles → Roles) can connect. Facebook sign-in works for an admin. Instagram sign-in needs the account added as an Instagram Tester and the invite accepted (instagram.com → Settings → Apps and websites → Tester Invites).
+2. **The app's setup.** Both configurations exist under Facebook Login for Business → Configurations, and `https://<dev-host>/api/auth/{instagram,facebook}/callback` are in its Valid OAuth Redirect URIs.
+3. **Start the app.** `npm run env:pull` (Infisical `dev` holds the tunnel URL and the Glendy app's `META_APP_ID` and `META_APP_SECRET`), `npm run dev`, and `cloudflared tunnel run <your-tunnel>`. Sign in at `https://<dev-host>` and open `/onboarding/connect`. A finished user is sent to `/posts`; for a local retest, set `profile.onboarding_completed_at` back to null.
 4. **Connect.** The human clicks "+ Add an Instagram account" or "+ Add a Facebook Page", signs in to Meta (password and 2FA are theirs), and picks the **business portfolio that already owns the asset**. If Meta says the account "is not in this portfolio … it will be shared", the portfolio is the wrong one: continuing adds the asset to it. Instagram sign-in opens in a popup.
 5. **Prove it in D1.** It's done when the card says "… is connected." Check the saved rows:
 

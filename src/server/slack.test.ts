@@ -27,12 +27,12 @@ describe('postSlackMessage', () => {
   it('posts chat.postMessage with the bot token, JSON body, channel, text and blocks', async () => {
     const requests = stubSlack(200, { ok: true, ts: '1.2' })
     const blocks = [{ type: 'section', text: { type: 'mrkdwn', text: 'hi' } }]
-    expect(await postSlackMessage({ channel: 'C0CU8GFTRV4', text: 'hi', blocks })).toEqual({ ok: true })
+    expect(await postSlackMessage({ channel: 'C0000000000', text: 'hi', blocks })).toEqual({ ok: true })
     expect(requests).toHaveLength(1)
     expect(requests[0].url).toBe('https://slack.com/api/chat.postMessage')
     expect(requests[0].init.method).toBe('POST')
     expect(requests[0].init.headers).toEqual({ authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json; charset=utf-8' })
-    expect(JSON.parse(String(requests[0].init.body))).toEqual({ channel: 'C0CU8GFTRV4', text: 'hi', blocks })
+    expect(JSON.parse(String(requests[0].init.body))).toEqual({ channel: 'C0000000000', text: 'hi', blocks })
   })
 
   it('uses SLACK_API_BASE_URL when set', async () => {

@@ -1032,9 +1032,9 @@ async function main() {
       const part = (headers: Record<string, string>) =>
         statusAndLocation(`/api/media/${videoId}/parts/1`, { method: 'PUT', body: 'x', headers }).then((r) => r.status)
       expectEqual(
-        'an upload part from another site, or without a session, is refused',
-        `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({})}`,
-        '403 401',
+        'an upload part from another site, of unknown origin, or without a session, is refused',
+        `${await part({ cookie, 'sec-fetch-site': 'cross-site' })} ${await part({ cookie })} ${await part({ 'sec-fetch-site': 'same-origin' })}`,
+        '403 403 401',
       )
       if (block('Content calendar', ['calendar'])) {
         const [{ id: danaKimId }] = d1Rows(`select id from social_account where platform = 'tiktok' and handle = 'dana.kim'`)

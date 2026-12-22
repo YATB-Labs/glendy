@@ -79,7 +79,7 @@ const BASE = needsLocalOverride ? `http://localhost:${process.env.VERIFY_PORT ??
 const PORT = new URL(BASE).port || '80'
 // The internal Slack bot posts to a local mock of Slack's Web API, never to Slack.
 const SLACK_TOKEN = `xoxb-verify-${randomBytes(8).toString('hex')}`
-const SLACK_CHANNEL = 'C0CU8GFTRV4'
+const SLACK_CHANNEL = 'C0000000000'
 type SlackPost = { path: string; authorization: string; contentType: string; channel: string; text: string; blocks: unknown[] }
 const slackPosts: SlackPost[] = []
 let slackAnswer: Record<string, unknown> = { ok: true }

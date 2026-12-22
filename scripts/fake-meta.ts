@@ -172,7 +172,7 @@ const GRAPH_FAILURES: Record<Exclude<Failure, 'lost'>, { code: number; message: 
   already_replied: { code: 100, message: 'A private reply has already been sent for this comment.' },
   already_replied_messenger: { code: 10900, message: 'Activity already replied to' },
   messages_closed: { code: 10, message: 'This account does not allow access to messages.' },
-  // socialqueue's guess at a refused button: Meta documents private replies as text only. Not proven live.
+  // A guess at a refused button: Meta documents private replies as text only. Not proven live.
   template: { code: 100, message: 'This account cannot use a button template for private replies' },
 }
 
