@@ -18,3 +18,6 @@ todos.json
 
 # A deployment's secrets, on their way to `wrangler secret bulk` (SELF_HOSTING.md).
 .prod.vars*
+
+# Changelog entries live in D1. A draft here is input for `npm run changelog:publish`.
+/content/changelog/

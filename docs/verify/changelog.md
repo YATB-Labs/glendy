@@ -4,15 +4,17 @@
 
 ## What it checks
 
+- Before the first entry, `/changelog` says "No releases yet." and the app has no What's new pill.
+- Publishing a slug again updates its entry.
 - `/changelog/rss.xml` is `application/rss+xml`, passes `xmllint`, has one item per entry, newest first, each linking to `https://glendy.ai/changelog#<slug>`.
 - `/sitemap.xml` lists `/changelog`. Signed out, `/changelog` renders with its canonical link and `og:url`.
 - A category filter shows only that category's entries, and All shows every entry again.
 - An entry with both videos gets Long-form and Short-form tabs: a lazy YouTube embed by default, an mp4 `<video>` on Short-form. An entry with no videos shows neither tabs nor a player.
 - A new user's What's new pill has the Unread dot. The drawer opens over `/posts` with the 4 newest in-app releases and the newest expanded. Opening it clears the dot, and the dot stays cleared after a reload. Escape returns focus to the pill, a click on the workspace closes it, and See full changelog opens `/changelog`. On a phone the drawer is full width.
 
-## The video fixture
+## Fixtures
 
-No real entry has a video yet, so the script writes `content/changelog/2099-01-01-verify-videos.md` (a YouTube long-form and an mp4 short-form) for the run and removes it at the end. If a run is killed, delete that file before committing.
+The run's D1 starts with no entries. The script checks that empty state, then writes six drafts to a temporary folder and publishes them with `npm run changelog:publish -- --persist-to <state>`. One draft has a YouTube long-form and an mp4 short-form, and one is not in the app. It never reads or writes your local or production changelog.
 
 ## Evidence
 

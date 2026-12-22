@@ -2,16 +2,17 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { PILL, PILL_PRIMARY, ReleaseBody, ReleaseVideos } from '#/components/changelog'
 import { GlendyLogo } from '#/components/ui'
-import { CATEGORIES, formatReleaseDate, releases, type Category } from '#/lib/changelog'
+import { CATEGORIES, formatReleaseDate, type Category } from '#/lib/changelog'
 import { siteConfig } from '#/lib/site'
+import { fetchReleases } from '#/server/changelog-functions'
 
 const title = `what's new in ${siteConfig.name}`
 const description = 'Every release, with a short video and a full walkthrough from Thomas.'
 const url = `${siteConfig.url}/changelog`
 const FEED = '/changelog/rss.xml'
-const usedCategories = CATEGORIES.filter((c) => releases.some((r) => r.category.includes(c)))
 
 export const Route = createFileRoute('/changelog')({
+  loader: () => fetchReleases({ data: {} }),
   head: () => ({
     meta: [
       { title: `Changelog | ${siteConfig.name}` },
@@ -31,6 +32,8 @@ export const Route = createFileRoute('/changelog')({
 })
 
 function Changelog() {
+  const releases = Route.useLoaderData()
+  const usedCategories = CATEGORIES.filter((c) => releases.some((r) => r.category.includes(c)))
   const [category, setCategory] = useState<Category | null>(null)
   const shown = category ? releases.filter((r) => r.category.includes(category)) : releases
 
@@ -55,13 +58,17 @@ function Changelog() {
         <h1 className="font-display text-4xl leading-tight font-bold tracking-[-1px] text-zinc-950 sm:text-[44px]">{title}</h1>
         <p className="mt-3 max-w-[560px] text-[17px] leading-relaxed text-zinc-600">{description}</p>
 
-        <div role="group" aria-label="Filter by category" className="mt-8 flex flex-wrap gap-2">
-          {[null, ...usedCategories].map((c) => (
-            <button key={c ?? 'all'} type="button" aria-pressed={category === c} onClick={() => setCategory(c)} className={PILL}>
-              {c ?? 'All'}
-            </button>
-          ))}
-        </div>
+        {releases.length > 0 ? (
+          <div role="group" aria-label="Filter by category" className="mt-8 flex flex-wrap gap-2">
+            {[null, ...usedCategories].map((c) => (
+              <button key={c ?? 'all'} type="button" aria-pressed={category === c} onClick={() => setCategory(c)} className={PILL}>
+                {c ?? 'All'}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-8 text-zinc-600">No releases yet.</p>
+        )}
 
         <ol className="mt-10">
           {shown.map((release) => (

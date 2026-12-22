@@ -6,6 +6,7 @@ import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, 
 import type { McpClientInfo } from '#/lib/agent-actor'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError, TakeError } from '#/lib/carousel'
 import type { FontName } from '#/lib/brand-kit'
+import type { Category } from '#/lib/changelog'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
@@ -1643,3 +1644,19 @@ export const agentCallWeeklyAlert = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.brandId, t.weekStartMs, t.threshold] })],
 )
+
+// The public changelog and the app's What's new (src/server/changelog.ts), written by `npm run changelog:publish`.
+export const changelogEntry = sqliteTable('changelog_entry', {
+  slug: text('slug').primaryKey(),
+  title: text('title').notNull(),
+  date: text('date').notNull(),
+  version: text('version').notNull().unique(),
+  category: text('category', { mode: 'json' }).$type<Category[]>().notNull(),
+  summary: text('summary').notNull(),
+  shortVideoUrl: text('short_video_url'),
+  longVideoUrl: text('long_video_url'),
+  prNumbers: text('pr_numbers', { mode: 'json' }).$type<number[]>().notNull(),
+  inApp: integer('in_app', { mode: 'boolean' }).notNull(),
+  body: text('body').notNull(),
+  ...timestamps,
+})

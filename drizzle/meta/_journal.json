@@ -568,6 +568,13 @@
       "when": 1797971128042,
       "tag": "0080_billing_analytics_event",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "6",
+      "when": 1797973926129,
+      "tag": "0081_changelog_entry",
+      "breakpoints": true
     }
   ]
 }

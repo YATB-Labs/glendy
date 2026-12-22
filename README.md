@@ -205,6 +205,32 @@ Optional. In the Cloudflare dashboard, open **Web Analytics**, choose your site'
 
 The beacon loads only on `siteConfig.url` (`src/lib/site.ts`), never on localhost or the dev tunnel, and not on the pages rendered for exports. Cloudflare's automatic injection can stay on: the beacon stops itself when a page has a second copy.
 
+## Changelog
+
+Entries live in D1 (`changelog_entry`), not in this repository. They feed `/changelog`, its RSS feed and the app's What's new drawer. To publish one, write a Markdown file named `<yyyy-mm-dd>-<slug>.md` and run the script. `content/changelog/` is ignored by git, so drafts can go there.
+
+```md
+---
+title: faster exports
+date: 2026-12-22
+version: v1.1
+category: [Editor, Performance]
+summary: one line under the title.
+shortVideoUrl:
+longVideoUrl:
+prNumbers: []
+inApp: true
+---
+- a bullet with `code` and **bold**.
+```
+
+```sh
+npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md            # local D1
+npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --remote   # production, live at once
+```
+
+Publishing the same slug again updates the entry. The categories are `CATEGORIES` in `src/lib/changelog.ts`. `inApp: true` also shows the entry in What's new, with an unread dot. To remove an entry: `npx wrangler d1 execute DB --remote --command "DELETE FROM changelog_entry WHERE slug = 'faster-exports'"`.
+
 ## Deployments
 
 `npm run deploy` builds, applies the migrations and deploys. [SELF_HOSTING.md](SELF_HOSTING.md#2-deploy-the-core-app) covers the first deploy. The `workers.dev` and preview URLs are off on a custom domain, because sign-in only accepts the `BETTER_AUTH_URL` origin.

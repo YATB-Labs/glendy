@@ -1,4 +1,4 @@
-// The public changelog: content/changelog/<date>-<slug>.md, bundled at build time (Workers have no file system).
+// The changelog's entry format: a Markdown file with frontmatter, which `npm run changelog:publish` checks and stores in D1.
 import { z } from 'zod'
 
 export const CATEGORIES = ['MCP & Agents', 'Editor', 'Publishing', 'Performance'] as const
@@ -10,8 +10,8 @@ const frontmatter = z.object({
   version: z.string().regex(/^v\d+\.\d+$/),
   category: z.array(z.enum(CATEGORIES)).min(1),
   summary: z.string().min(1),
-  shortVideoUrl: z.url({ protocol: /^https$/ }).optional(),
-  longVideoUrl: z.url({ protocol: /^https$/ }).optional(),
+  shortVideoUrl: z.url({ protocol: /^https$/ }).nullish(),
+  longVideoUrl: z.url({ protocol: /^https$/ }).nullish(),
   prNumbers: z.array(z.number().int().positive()),
   inApp: z.boolean(),
 })
@@ -19,7 +19,8 @@ const frontmatter = z.object({
 /** A run of text in a bullet or paragraph: plain, `code` or **bold**. */
 export type Span = { text: string; style?: 'code' | 'bold' }
 export type Block = { kind: 'list'; items: Span[][] } | { kind: 'paragraph'; spans: Span[] }
-export type Release = z.infer<typeof frontmatter> & { slug: string; body: Block[] }
+/** `body` is the entry's Markdown; parseBody splits it for display. */
+export type Release = z.infer<typeof frontmatter> & { slug: string; body: string }
 
 // One `key: value` per line. Values are text, true or false, or a [comma, list]; an empty value is left out.
 function parseValue(value: string): unknown {
@@ -47,7 +48,7 @@ function spans(text: string): Span[] {
 }
 
 // Blank lines separate blocks; a block whose lines all start with "- " is a list.
-function parseBody(body: string): Block[] {
+export function parseBody(body: string): Block[] {
   return body
     .split(/\n\s*\n/)
     .map((block) => block.trim())
@@ -60,7 +61,7 @@ function parseBody(body: string): Block[] {
     })
 }
 
-/** Parses one changelog file. Throws on a malformed file, so a bad entry fails the build and the tests. */
+/** Parses one changelog file. Throws on a malformed file, so a bad entry is never published. */
 export function parseRelease(path: string, raw: string): Release {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw.replace(/\r\n/g, '\n'))
   if (!match) throw new Error(`${path}: no frontmatter`)
@@ -75,15 +76,8 @@ export function parseRelease(path: string, raw: string): Release {
   if (!parsed.success) throw new Error(`${path}: ${z.prettifyError(parsed.error)}`)
   const slug = /\d{4}-\d{2}-\d{2}-([a-z0-9-]+)\.md$/.exec(path)?.[1]
   if (!slug) throw new Error(`${path}: name it <yyyy-mm-dd>-<slug>.md`)
-  return { ...parsed.data, slug, body: parseBody(match[2]) }
+  return { ...parsed.data, slug, body: match[2].trim() }
 }
-
-const files = import.meta.glob<string>('../../content/changelog/*.md', { query: '?raw', import: 'default', eager: true })
-
-/** Every release, newest first. */
-export const releases: Release[] = Object.entries(files)
-  .map(([path, raw]) => parseRelease(path, raw))
-  .sort((a, b) => b.date.localeCompare(a.date) || b.version.localeCompare(a.version, 'en', { numeric: true }))
 
 /** "Dec 19, 2026". In UTC, so the server and the browser print the same day. */
 export const formatReleaseDate = (date: string) =>
