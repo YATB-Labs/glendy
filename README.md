@@ -229,7 +229,7 @@ npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md     
 npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --remote   # production, live at once
 ```
 
-Publishing the same slug again updates the entry. The categories are `CATEGORIES` in `src/lib/changelog.ts`. `inApp: true` also shows the entry in What's new, with an unread dot. To remove an entry: `npx wrangler d1 execute DB --remote --command "DELETE FROM changelog_entry WHERE slug = 'faster-exports'"`.
+Publishing the same slug again updates the entry. The categories are `CATEGORIES` in `src/lib/changelog.ts`. `inApp: true` also shows the entry in What's new, with an unread dot. To remove an entry: `npx wrangler d1 execute DB --remote --config dist/server/wrangler.json --command "DELETE FROM changelog_entry WHERE slug = 'faster-exports'"`.
 
 ## Deployments
 
