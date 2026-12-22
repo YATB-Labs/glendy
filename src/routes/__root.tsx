@@ -1,6 +1,7 @@
 import { PostHogProvider } from '@posthog/react'
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import '#/lib/cloudflare-web-analytics'
 import { posthog } from '#/lib/posthog'
 import { siteConfig } from '#/lib/site'
 import appCss from '../styles.css?url'

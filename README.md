@@ -160,7 +160,7 @@ Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` 
 
 The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
-The browser captures pageviews, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
+The browser captures pageviews, page leaves, Web Vitals, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
@@ -185,6 +185,16 @@ The server evaluates `comment-auto-reply` against `glendy_user_id`. The flag cur
 For production, set both in the Cloudflare dashboard: the `glendy` Worker > **Settings** > **Build** > **Build variables and secrets**. They are not Worker runtime secrets, so Infisical `prod` keeps them in the `/build` folder, which `npm run env:push:prod` does not read. To change one, edit it in both places. For PostHog EU or a self-hosted PostHog, also set `HOG_HOST`.
 
 When either variable is missing, the build prints a warning, uploads nothing and passes. A failed upload does not fail the build either. The browser's maps are deleted after the upload, or after it fails, so the site never serves them. If one cannot be deleted, the build fails. The Worker's maps stay in `dist/server`, which is not public, for `wrangler deploy`.
+
+### Privacy
+
+`src/lib/posthog.ts` cuts the query and fragment from every URL before it is sent, because they can hold tokens. UTM tags and the referring domain are separate properties, so PostHog Web Analytics can still attribute a visit. The cost is that a report can't tell apart two pages that differ only by query. Web Vitals are sent without the element selectors and resource URLs that explain a slow page.
+
+## Cloudflare Web Analytics
+
+Optional. In the Cloudflare dashboard, open **Web Analytics**, choose your site's **Manage site**, and copy the `token` from its JS snippet. Set it as `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` where you set the PostHog values. It is public, and Vite reads it at build time. Left empty, no beacon is in the build.
+
+The beacon loads only on `siteConfig.url` (`src/lib/site.ts`), never on localhost or the dev tunnel, and not on the pages rendered for exports. Cloudflare's automatic injection can stay on: the beacon stops itself when a page has a second copy.
 
 ## Deployments
 

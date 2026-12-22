@@ -11,7 +11,7 @@ const { name, appName, company } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 15, 2026">
+    <LegalPage title="Privacy Policy" updated="December 22, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
@@ -164,7 +164,8 @@ function PrivacyPolicy() {
         <ul>
           <li>
             <strong>Cloudflare</strong> hosts {name}. It runs our servers and database, stores uploaded media and
-            cover images, delivers sign-in emails, and provides Turnstile bot protection. See{' '}
+            cover images, delivers sign-in emails, provides Turnstile bot protection, and measures page visits and page
+            speed. See{' '}
             <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.
           </li>
           <li>
