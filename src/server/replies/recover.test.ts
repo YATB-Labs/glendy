@@ -62,7 +62,9 @@ const insert = (...values: string[]) =>
 describe('recoverReplies', () => {
   it('prunes comments past 30 days and old rate windows', async () => {
     insert(event('old', 'sent', null, { age: 31 * DAY }), event('new', 'sent', null))
+    harness.current.sqlite.exec(`INSERT INTO reply_answered SELECT connection_id, comment_id, media_id, commenter_id, received_at FROM reply_event`)
     await recoverReplies(NOW)
+    expect(rows(`SELECT count(*) AS n FROM reply_answered`)).toEqual([{ n: 1 }])
     expect(rows(`SELECT id FROM reply_event`)).toEqual([{ id: 'new' }])
     expect(rows(`SELECT count(*) AS n FROM reply_rate`)).toEqual([{ n: 1 }])
   })

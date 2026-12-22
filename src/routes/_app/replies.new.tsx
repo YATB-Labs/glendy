@@ -37,6 +37,7 @@ function NewRulePage() {
         mediaId,
         trigger: 'keywords',
         keywords: [],
+        excludeKeywords: [],
         publicReplies: DEFAULT_PUBLIC_REPLIES,
         dmText: null,
         linkUrl: null,

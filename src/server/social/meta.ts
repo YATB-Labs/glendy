@@ -114,7 +114,7 @@ async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeou
   const ok = schema.safeParse(json)
   if (ok.success) return ok.data
   const error = graphError.safeParse(json)
-  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || 'bad_response'
+  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || (response.status === 429 ? 'rate_limited' : 'bad_response')
   const detail = error.success
     ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
     : {}
@@ -356,6 +356,24 @@ export async function metaInstagramPosts(accessToken: string, igId: string, curs
     }),
   )
   return { posts, next: nextCursor(list) } satisfies PostPage
+}
+
+/** The posts an Instagram account published after `since`, oldest first: only their ids and when each went out. */
+export async function metaMediaSince(accessToken: string, igId: string, since: Date) {
+  const media = page(z.object({ id: z.string().min(1), timestamp: z.string() }))
+  const found: { mediaId: string; postedAt: Date }[] = []
+  for (let after: string | null = null; ; ) {
+    const list: z.infer<typeof media> = await graph(
+      `/${igId}/media`,
+      { fields: 'id,timestamp', limit: PAGE_SIZE, access_token: accessToken, ...(after ? { after } : {}) },
+      media,
+    )
+    const newer = list.data.map((m) => ({ mediaId: m.id, postedAt: graphTime(m.timestamp) })).filter((m) => m.postedAt > since)
+    found.push(...newer)
+    after = nextCursor(list)
+    // Newest first: a page that reaches back past `since` is the last one needed.
+    if (!after || newer.length < list.data.length) return found.reverse()
+  }
 }
 
 const pageToken = z.object({ access_token: z.string().min(1) })

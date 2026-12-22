@@ -84,8 +84,11 @@ export async function receiveInstagramWebhook(request: Request) {
     return empty(400)
   }
   try {
-    const received = await queueComments(delivery.comments)
-    return Response.json({ received, taps: await queueTaps(delivery.taps) })
+    // Both run whatever the other comes to; either one failing asks Meta to deliver again.
+    const [comments, taps] = await Promise.allSettled([queueComments(delivery.comments), queueTaps(delivery.taps)])
+    if (comments.status === 'rejected') throw comments.reason
+    if (taps.status === 'rejected') throw taps.reason
+    return Response.json({ received: comments.value, taps: taps.value })
   } catch {
     // Never log the error: a D1 error can carry the comment's text in its parameters.
     console.error('Instagram webhook could not be recorded')
