@@ -25,4 +25,6 @@ PostHog events that show how many users start, complete or leave a Checkout, and
 
 MCP Analytics (`$mcp_tool_call`, [mcp-analytics.md](verify/mcp-analytics.md)) records every call, refused ones included, on the same user ID. `free_weekly_limit_reached` is the first refusal of the week as one funnel step. A funnel from use to payment is `$mcp_tool_call`, `free_weekly_limit_reached`, `checkout_started`, `checkout_completed`.
 
+The saved charts are on the PostHog dashboard [Checkout and billing funnel](https://us.posthog.com/project/798425/dashboard/2546188).
+
 Properties hold IDs, numbers and fixed values only. Do not add a name, an email, card data or a Stripe URL.
