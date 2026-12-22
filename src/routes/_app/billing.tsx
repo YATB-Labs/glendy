@@ -6,10 +6,10 @@ import { CallPlanCard, CallPlanReturned } from '#/components/billing/call-plan-c
 import { FreeTierCard } from '#/components/billing/free-tier-card'
 import { useRefreshWhile } from '#/components/carousel'
 import { Picker } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { fetchBillingPage, recordCancel, refreshPlan } from '#/server/billing/functions'
 
 export const Route = createFileRoute('/_app/billing')({
-  head: () => ({ meta: [{ title: 'Billing' }] }),
   validateSearch: z.object({
     brand: z.string().optional().catch(undefined),
     plan: z.enum(['success', 'canceled']).optional().catch(undefined),
@@ -32,6 +32,7 @@ export const Route = createFileRoute('/_app/billing')({
     return { billing }
   },
   gcTime: 0,
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navBilling') }] }),
   component: BillingPage,
 })
 
@@ -39,6 +40,7 @@ function BillingPage() {
   const { billing } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = useNavigate()
+  const { t } = useI18n()
 
   const planSuccess = search.plan === 'success'
 
@@ -55,11 +57,11 @@ function BillingPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t('common.navBilling')}</h1>
         {billing.calls.brands.length > 1 && (
           <div className="w-56">
             <Picker
-              label="Brand"
+              label={t('billing.brand')}
               hideLabel
               compact
               value={billing.calls.selectedBrandId}
@@ -77,7 +79,7 @@ function BillingPage() {
         <CallPlanReturned entitled={Boolean(billing.plan?.entitled)} brandName={billing.calls.selectedBrandName} slow={gaveUp} />
       )}
       {search.plan === 'canceled' && (
-        <p className="mt-6 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">No charge. The monthly plan is still available below.</p>
+        <p className="mt-6 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">{t('billing.noCharge')}</p>
       )}
 
       {!billing.plan?.entitled && <FreeTierCard free={billing.calls.free} mascot={!billing.plan} />}

@@ -9,8 +9,9 @@ import { PLATFORM, handleOf, slideUrl, status, toViewer } from '#/components/ins
 import { Sheet, SheetHeader } from '#/components/sheet'
 import { styleImageUrl } from '#/components/styles'
 import { Button, buttonClass } from '#/components/ui'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
+import { styleName } from '#/lib/styles'
 import { fetchStyle } from '#/server/styles/functions'
 import type { StyleView } from '#/server/styles/styles'
 
@@ -21,19 +22,19 @@ const ROUND = 'size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-5
 /** One flippable deck in the quick look: an inspiration carousel, or the style's own slides. */
 type Deck = { key: string; label: string; viewer: ViewerCarousel }
 
-function decks(style: StyleView): Deck[] {
+function decks(t: I18n['t'], style: StyleView): Deck[] {
   const own: Deck[] = style.images.length
-    ? [{ key: 'own', label: `Style slides · ${style.images.length}`, viewer: ownSlides(style) }]
+    ? [{ key: 'own', label: t('styles.previewSlidesDeck', { count: style.images.length }), viewer: ownSlides(t, style) }]
     : []
   const linked = style.inspirationCarousels
     .filter((c) => c.slides.length > 0)
-    .map((c) => ({ key: c.postId, label: `${handleOf(c)} · ${plural(c.slides.length, 'slide')}`, viewer: toViewer(style.id, c) }))
+    .map((c) => ({ key: c.postId, label: `${handleOf(c)} · ${t('carousels.slideCount', { count: c.slides.length })}`, viewer: toViewer(t, style.id, c) }))
   return [...linked, ...own]
 }
 
-const ownSlides = (style: StyleView): ViewerCarousel => ({
-  title: style.title,
-  eyebrow: 'Style slides',
+const ownSlides = (t: I18n['t'], style: StyleView): ViewerCarousel => ({
+  title: styleName(style.title, t),
+  eyebrow: t('styles.previewSlides'),
   slides: style.images.map((i) => ({ id: i.id, src: styleImageUrl(style.id, i.id) })),
 })
 
@@ -52,6 +53,7 @@ export function StylePreview({
   onPick: () => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
   // The style as read, by id, so a stale read never shows under another style's name.
   const [read, setRead] = useState<{ id: string; style: StyleView | null } | null>(null)
   const [viewing, setViewing] = useState<ViewerCarousel | null>(null)
@@ -73,16 +75,16 @@ export function StylePreview({
     <>
       <Sheet open={styleId !== null} onClose={onClose} labelledBy="style-preview-title" wide={step === 'details'}>
         {style === undefined ? (
-          <Status title="Style" onClose={onClose}>
+          <Status title={t('styles.previewStyle')} onClose={onClose}>
             <GlendyMark size={40} mood="thinking" />
-            <p>Opening the style…</p>
+            <p>{t('styles.previewOpening')}</p>
           </Status>
         ) : style === null ? (
-          <Status title="Style" onClose={onClose}>
+          <Status title={t('styles.previewStyle')} onClose={onClose}>
             <GlendyMark size={40} mood="error" />
-            <p role="alert">{siteConfig.name} couldn't open this style. Check your connection and try again.</p>
+            <p role="alert">{t('styles.previewFailed')}</p>
             <Button type="button" variant="secondary" className="w-auto!" onClick={() => setAttempt((n) => n + 1)}>
-              Try again
+              {t('common.retry')}
             </Button>
           </Status>
         ) : step === 'quick' ? (
@@ -106,10 +108,11 @@ function Status({ title, onClose, children }: { title: string; onClose: () => vo
 }
 
 function PickButton({ style, picked, onPick }: { style: StyleView; picked: boolean; onPick: () => void }) {
+  const { t } = useI18n()
   if (style.isEmpty || picked) return null
   return (
     <Button type="button" onClick={onPick}>
-      Use this style
+      {t('styles.editorUse')}
     </Button>
   )
 }
@@ -129,14 +132,15 @@ function QuickLook({
   onDetails: () => void
   onView: (c: ViewerCarousel) => void
 }) {
-  const shown = decks(style)
+  const { t } = useI18n()
+  const shown = decks(t, style)
   return (
     <>
-      <SheetHeader id="style-preview-title" title={style.title} onClose={onClose} />
+      <SheetHeader id="style-preview-title" title={styleName(style.title, t)} onClose={onClose} />
       <div className="flex flex-col gap-5 px-6 pt-1 pb-6">
         {style.instructions && <p className="line-clamp-3 text-sm whitespace-pre-line text-zinc-700">{style.instructions}</p>}
         {shown.length > 0 && (
-          <section aria-label="Inspiration">
+          <section aria-label={t('styles.previewInspiration')}>
             <ul className="-mx-6 flex gap-5 overflow-x-auto px-6 pt-3 pb-1 [scrollbar-width:thin]">
               {shown.map((d) => (
                 <li key={d.key} className="w-32 flex-none">
@@ -148,7 +152,7 @@ function QuickLook({
         )}
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button type="button" variant="secondary" onClick={onDetails}>
-            View all details
+            {t('styles.previewDetails')}
           </Button>
           <PickButton style={style} picked={picked} onPick={onPick} />
         </div>
@@ -159,6 +163,7 @@ function QuickLook({
 
 /** A deck shown as a small stack: a tap flips to its next slide, and the slide count opens it in full. */
 function Stack({ deck, onOpen }: { deck: Deck; onOpen: () => void }) {
+  const { t } = useI18n()
   const [at, setAt] = useState(0)
   const slides = deck.viewer.slides
   const n = slides.length
@@ -167,7 +172,7 @@ function Stack({ deck, onOpen }: { deck: Deck; onOpen: () => void }) {
     <div className="flex flex-col gap-2">
       <button
         type="button"
-        aria-label={`${deck.label}. Showing slide ${at + 1} of ${n}. Next slide`}
+        aria-label={t('styles.previewFlip', { label: deck.label, index: at + 1, count: n })}
         onClick={() => setAt((i) => (i + 1) % n)}
         className="relative aspect-[4/5] w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
       >
@@ -207,18 +212,19 @@ function Details({
   onBack: () => void
   onView: (c: ViewerCarousel) => void
 }) {
+  const { t } = useI18n()
   return (
     <>
       <div className="flex items-start gap-2 px-6 pt-4 sm:pt-6">
-        <button type="button" aria-label="Back to quick look" onClick={onBack} className={`-ml-2 ${ROUND}`}>
+        <button type="button" aria-label={t('styles.previewBack')} onClick={onBack} className={`-ml-2 ${ROUND}`}>
           ‹
         </button>
         <div className="min-w-0 flex-1 pt-1.5 sm:pt-0.5">
           <h2 id="style-preview-title" className="truncate text-lg font-semibold">
-            {style.title}
+            {styleName(style.title, t)}
           </h2>
         </div>
-        <button type="button" aria-label="Close" onClick={onClose} className={ROUND}>
+        <button type="button" aria-label={t('common.close')} onClick={onClose} className={ROUND}>
           ×
         </button>
       </div>
@@ -226,7 +232,7 @@ function Details({
         {style.instructions && (
           <section aria-labelledby="style-guide" className="rounded-3xl bg-brand-50 px-5 py-4">
             <h3 id="style-guide" className="text-sm font-semibold text-brand-700">
-              Style guide
+              {t('styles.previewGuide')}
             </h3>
             <p className="mt-1.5 text-sm leading-6 whitespace-pre-line text-zinc-800">{style.instructions}</p>
           </section>
@@ -235,22 +241,22 @@ function Details({
         {style.inspirationCarousels.length > 0 && (
           <section aria-labelledby="style-inspiration" className="flex flex-col gap-5">
             <h3 id="style-inspiration" className="text-base font-semibold">
-              Inspiration carousels <span className="font-medium text-zinc-400">{style.inspirationCarousels.length}</span>
+              {t('styles.inspirationHeading')} <span className="font-medium text-zinc-400">{style.inspirationCarousels.length}</span>
             </h3>
             {style.inspirationCarousels.map((c) => (
               <div key={c.postId} className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <span className="text-sm font-medium">{handleOf(c)}</span>
                   <span className="text-xs text-zinc-500">
-                    {PLATFORM[c.platform]} · {status(c)}
+                    {PLATFORM[c.platform]} · {status(t, c)}
                   </span>
                   <a href={c.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-brand-700 hover:text-brand-600">
-                    Open on {PLATFORM[c.platform]} ↗
+                    {t('styles.openOn', { platform: PLATFORM[c.platform] })} ↗
                   </a>
                 </div>
                 {c.caption && <p className="line-clamp-2 text-sm text-zinc-600">{c.caption}</p>}
                 {c.slides.length > 0 && (
-                  <SlideRow label={`${handleOf(c)}'s slides`} srcs={c.slides.map((s) => slideUrl(style.id, s.assetId))} onOpen={(start) => onView({ ...toViewer(style.id, c), start })} />
+                  <SlideRow label={t('styles.previewAuthorSlides', { handle: handleOf(c) })} srcs={c.slides.map((s) => slideUrl(style.id, s.assetId))} onOpen={(start) => onView({ ...toViewer(t, style.id, c), start })} />
                 )}
               </div>
             ))}
@@ -260,15 +266,15 @@ function Details({
         {style.images.length > 0 && (
           <section aria-labelledby="style-slides" className="flex flex-col gap-3">
             <h3 id="style-slides" className="text-base font-semibold">
-              Style slides <span className="font-medium text-zinc-400">{style.images.length}</span>
+              {t('styles.previewSlides')} <span className="font-medium text-zinc-400">{style.images.length}</span>
             </h3>
-            <SlideRow label="Style slides" srcs={style.images.map((i) => styleImageUrl(style.id, i.id))} onOpen={(start) => onView({ ...ownSlides(style), start })} />
+            <SlideRow label={t('styles.previewSlides')} srcs={style.images.map((i) => styleImageUrl(style.id, i.id))} onOpen={(start) => onView({ ...ownSlides(t, style), start })} />
           </section>
         )}
       </div>
       <div className="sticky bottom-0 flex flex-col gap-2 border-t border-zinc-100 bg-white px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:flex-row">
         <Link to="/styles/$styleId" params={{ styleId: style.id }} className={`${buttonClass('secondary')} w-full`}>
-          Edit style
+          {t('styles.menuEdit')}
         </Link>
         <PickButton style={style} picked={picked} onPick={onPick} />
       </div>
@@ -277,13 +283,14 @@ function Details({
 }
 
 function SlideRow({ label, srcs, onOpen }: { label: string; srcs: string[]; onOpen: (start: number) => void }) {
+  const { t } = useI18n()
   return (
     <ul aria-label={label} className="-mx-6 flex snap-x gap-2.5 overflow-x-auto px-6 pb-1 [scrollbar-width:thin]">
       {srcs.map((src, i) => (
         <li key={src} className="w-40 flex-none snap-start sm:w-36">
           <button
             type="button"
-            aria-label={`Open slide ${i + 1}`}
+            aria-label={t('styles.previewOpenSlide', { index: i + 1 })}
             onClick={() => onOpen(i)}
             className="block aspect-[4/5] w-full cursor-zoom-in overflow-hidden rounded-2xl bg-zinc-100 ring-1 ring-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
           >

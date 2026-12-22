@@ -2,19 +2,13 @@
 // form (client) and the TikTok publisher (server), so the server refuses what the form would never send.
 // https://developers.tiktok.com/doc/content-sharing-guidelines
 import { z } from 'zod'
+import type { PlainKey } from '#/i18n/translate'
 import { coverFrame } from './meta-publish'
 import type { MediaKind, PublishError } from './publish'
 import { whatAccountGets, type MediaFacts, type TargetReason } from './publish-rules'
 
 export const TIKTOK_PRIVACY_LEVELS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] as const
 export type TiktokPrivacyLevel = (typeof TIKTOK_PRIVACY_LEVELS)[number]
-
-export const PRIVACY_LABEL: Record<TiktokPrivacyLevel, string> = {
-  PUBLIC_TO_EVERYONE: 'Everyone',
-  MUTUAL_FOLLOW_FRIENDS: 'Friends',
-  FOLLOWER_OF_CREATOR: 'Followers',
-  SELF_ONLY: 'Only me',
-}
 
 /** What creator_info says about the account right now. Queried before every post. */
 export type TiktokCreator = {
@@ -88,10 +82,9 @@ export function tiktokProblem(creator: TiktokCreator, settings: TiktokSettings, 
 }
 
 /** The label TikTok puts on the post (guideline 3a), or null without a disclosure. */
-export function disclosureLabel(s: Pick<TiktokSettings, 'yourBrand' | 'brandedContent'>, kind: MediaKind) {
-  const noun = kind === 'image' ? 'photo' : 'video'
-  if (s.brandedContent) return `Your ${noun} will be labeled as 'Paid partnership'`
-  if (s.yourBrand) return `Your ${noun} will be labeled as 'Promotional content'`
+export function disclosureLabel(s: Pick<TiktokSettings, 'yourBrand' | 'brandedContent'>, kind: MediaKind): PlainKey | null {
+  if (s.brandedContent) return kind === 'image' ? 'publishing.tiktokPaidPhoto' : 'publishing.tiktokPaidVideo'
+  if (s.yourBrand) return kind === 'image' ? 'publishing.tiktokPromoPhoto' : 'publishing.tiktokPromoVideo'
   return null
 }
 

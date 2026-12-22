@@ -71,8 +71,8 @@ export function defaultScheduleAt(day?: Day, now = new Date()): string {
 }
 
 /** Short label for the browser's local timezone, e.g. "EST" or "PDT". */
-export function localTimeZoneShort(date = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en', { timeZoneName: 'short' }).formatToParts(date)
+export function localTimeZoneShort(date: Date, locale: string): string {
+  const parts = new Intl.DateTimeFormat(locale, { timeZoneName: 'short' }).formatToParts(date)
   return parts.find((p) => p.type === 'timeZoneName')?.value ?? ''
 }
 

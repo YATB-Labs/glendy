@@ -2,8 +2,8 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { useI18n } from '#/i18n/react'
 import { formatReleaseDate, parseBody, videoEmbed, type Release, type Span } from '#/lib/changelog'
-import { siteConfig } from '#/lib/site'
 import { GlendyMark } from './glendy-mark'
 
 const PILL_SHAPE =
@@ -32,7 +32,7 @@ function Spans({ spans }: { spans: Span[] }) {
 
 export function ReleaseBody({ body, className }: { body: string; className: string }) {
   return (
-    <div className={`space-y-3 text-zinc-700 ${className}`}>
+    <div lang="en" className={`space-y-3 text-zinc-700 ${className}`}>
       {parseBody(body).map((block, i) =>
         block.kind === 'list' ? (
           <ul key={i} className="list-disc space-y-1 pl-5 marker:text-zinc-300">
@@ -53,9 +53,9 @@ export function ReleaseBody({ body, className }: { body: string; className: stri
 }
 
 type Format = 'long' | 'short'
-const FORMATS: { format: Format; field: 'longVideoUrl' | 'shortVideoUrl'; label: string }[] = [
-  { format: 'long', field: 'longVideoUrl', label: 'Long-form · YouTube' },
-  { format: 'short', field: 'shortVideoUrl', label: 'Short-form · 9:16' },
+const FORMATS: { format: Format; field: 'longVideoUrl' | 'shortVideoUrl'; label: 'changelogPage.videoLong' | 'changelogPage.videoShort' }[] = [
+  { format: 'long', field: 'longVideoUrl', label: 'changelogPage.videoLong' },
+  { format: 'short', field: 'shortVideoUrl', label: 'changelogPage.videoShort' },
 ]
 const videosOf = (release: Release) =>
   FORMATS.flatMap(({ format, field, label }) => {
@@ -86,6 +86,7 @@ export function VideoPlayer({ url, format, title }: { url: string; format: Forma
 
 /** A release's videos: a long or short tab when it has both, one player when it has one, nothing when it has none. */
 export function ReleaseVideos({ release }: { release: Release }) {
+  const { t } = useI18n()
   const videos = videosOf(release)
   const [picked, setPicked] = useState<Format>(videos[0]?.format ?? 'long')
   const shown = videos.find((v) => v.format === picked)
@@ -93,15 +94,15 @@ export function ReleaseVideos({ release }: { release: Release }) {
   return (
     <div className="space-y-3">
       {videos.length > 1 && (
-        <div role="group" aria-label="Video format" className="flex gap-2">
+        <div role="group" aria-label={t('changelogPage.videoFormat')} className="flex gap-2">
           {videos.map((v) => (
             <button key={v.format} type="button" aria-pressed={v.format === picked} onClick={() => setPicked(v.format)} className={`${PILL_TOGGLE} h-7 text-xs`}>
-              {v.label}
+              {t(v.label)}
             </button>
           ))}
         </div>
       )}
-      <VideoPlayer url={shown.url} format={shown.format} title={`${release.title} (${shown.label})`} />
+      <VideoPlayer url={shown.url} format={shown.format} title={`${release.title} (${t(shown.label)})`} />
     </div>
   )
 }
@@ -131,6 +132,7 @@ function markSeen(latest: string) {
 
 /** The sidebar's What's new pill and the drawer it opens over the workspace. `releases` is newest first, with at least one. */
 export function WhatsNew({ releases }: { releases: Release[] }) {
+  const { t } = useI18n()
   const latest = releases[0].slug
   const pill = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -154,8 +156,8 @@ export function WhatsNew({ releases }: { releases: Release[] }) {
         className="group flex h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
       >
         <GlendyMark size={20} animated={false} />
-        What's new
-        {unread && <span role="img" aria-label="Unread" className="ml-auto size-2 flex-none rounded-full bg-brand-500" />}
+        {t('changelogPage.whatsNew')}
+        {unread && <span role="img" aria-label={t('changelogPage.unread')} className="ml-auto size-2 flex-none rounded-full bg-brand-500" />}
       </button>
       {open && <WhatsNewDrawer releases={releases} pill={pill} onClose={() => setOpen(false)} />}
     </>
@@ -163,6 +165,7 @@ export function WhatsNew({ releases }: { releases: Release[] }) {
 }
 
 function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const { t, locale } = useI18n()
   const panel = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState<string | undefined>(releases[0].slug)
@@ -194,18 +197,18 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill
     <div
       ref={panel}
       role="dialog"
-      aria-label="What's new"
+      aria-label={t('changelogPage.whatsNew')}
       className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-zinc-200 bg-white shadow-[-16px_0_40px_-24px_rgb(9_9_11/0.35)] sm:w-[380px] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:starting:translate-x-full"
     >
       <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-2">
         <div>
-          <h2 className="font-display text-xl font-[650] tracking-tight text-zinc-950">What's new</h2>
-          <p className="mt-0.5 text-xs text-zinc-500">Latest releases in {siteConfig.name}</p>
+          <h2 className="font-display text-xl font-[650] tracking-tight text-zinc-950">{t('changelogPage.whatsNew')}</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">{t('changelogPage.latest')}</p>
         </div>
         <button
           ref={closeButton}
           type="button"
-          aria-label="Close"
+          aria-label={t('common.close')}
           onClick={() => dismiss(true)}
           className="grid size-8 flex-none cursor-pointer place-items-center rounded-full border border-zinc-200 text-lg leading-none text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
@@ -225,13 +228,13 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill
                 className="w-full cursor-pointer py-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 <span className="block text-xs text-zinc-500">
-                  {formatReleaseDate(release.date)} · {release.version}
+                  {formatReleaseDate(release.date, locale)} · {release.version}
                 </span>
-                <span className="mt-0.5 block text-base font-semibold text-zinc-950">{release.title}</span>
+                <span lang="en" className="mt-0.5 block text-base font-semibold text-zinc-950">{release.title}</span>
               </button>
               {isOpen && (
                 <div className="space-y-3 pb-4">
-                  <p className="text-sm leading-[1.55] text-zinc-600">{release.summary}</p>
+                  <p lang="en" className="text-sm leading-[1.55] text-zinc-600">{release.summary}</p>
                   {video && <VideoPlayer url={video.url} format={video.format} title={release.title} />}
                   <ReleaseBody body={release.body} className="text-[13.5px] leading-[1.6]" />
                 </div>
@@ -242,7 +245,7 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill
       </ol>
       <div className="border-t border-zinc-200 p-4">
         <Link to="/changelog" className="flex h-10 w-full items-center justify-center rounded-full bg-zinc-950 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
-          See full changelog
+          {t('changelogPage.seeAll')}
         </Link>
       </div>
     </div>,

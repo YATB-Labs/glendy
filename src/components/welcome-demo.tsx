@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Cover, titleLine } from '#/components/carousel'
 import { Conversation } from '#/components/carousel-editor/conversation'
-import { LayerFeed, Slots, chipOf } from '#/components/carousel-editor/live-slots'
+import { LayerFeed, LiveChip, Slots } from '#/components/carousel-editor/live-slots'
 import { SourceContext, useSize, type EditorSource } from '#/components/carousel-editor/shared'
 import { CarouselSlide } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
+import { useI18n } from '#/i18n/react'
 import { blockReason } from '#/lib/carousel'
 import { ASPECT_RATIO } from '#/lib/carousel-doc'
 import { DEMO_POSTS, coverSrc, demoPhotoSrc, replayFrames } from '#/lib/landing-demo'
@@ -78,6 +79,7 @@ function useOnScreen<T extends HTMLElement>() {
  */
 /** `compact` is the hero's shorter editor, without the layer feed, with glendy perched on top saying what it is doing. */
 export function BuildDemo({ label, carousel, compact = false }: { label: string; carousel: ShowcaseCarousel; compact?: boolean }) {
+  const { t } = useI18n()
   const frames = useMemo(() => replayFrames(carousel.doc, carousel.messages), [carousel])
   // It starts, and starts over, with the outline's slots laid out and slide 1 being built, not at the request.
   const start = Math.max(0, frames.findIndex((f) => f.progress.building?.some((b) => b.index === 0)))
@@ -96,8 +98,8 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
     }, frames[at].ms)
     return () => clearTimeout(next)
   }, [at, shown, still, frames, start])
-  const videoLine = titleLine({ ...carousel.video, accountName: null, mediaType: 'video', surface: null })
-  const chip = frame.done ? 'Draft ready' : chipOf(frame.progress, null)
+  const videoLine = titleLine({ ...carousel.video, accountName: null, mediaType: 'video', surface: null }, t)
+  const chip = frame.done ? t('welcome.draftReady') : <LiveChip progress={frame.progress} prep={null} />
   return (
     <div ref={ref} role="img" aria-label={label} className="relative w-full">
       {compact && (
@@ -113,7 +115,7 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
             <SourceContext value={DEMO_SOURCE}>
               <div aria-hidden className={`flex overflow-hidden rounded-3xl border border-zinc-200 bg-white text-left shadow-soft ${compact ? 'h-[560px]' : 'h-[780px]'}`}>
                 <aside className={`shrink-0 overflow-y-auto border-r border-zinc-100 p-4 ${wide ? 'w-64' : 'w-52'}`}>
-                  <Conversation messages={frame.messages} videoLine={videoLine} waiting={frame.done ? undefined : 'Thinking'} />
+                  <Conversation messages={frame.messages} videoLine={videoLine} waiting={frame.done ? undefined : t('welcome.thinking')} />
                 </aside>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
@@ -121,7 +123,7 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
                     {!compact && <span className="ml-auto shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{chip}</span>}
                   </div>
                   <div className="min-h-0 flex-1 overflow-hidden bg-zinc-50 p-5">
-                    {frame.progress.plan ? <Slots key={round} progress={frame.progress} photoSrc={demoPhotoSrc} /> : <p className="pt-24 text-center text-sm text-zinc-600">Watching your video and reading your style.</p>}
+                    {frame.progress.plan ? <Slots key={round} progress={frame.progress} photoSrc={demoPhotoSrc} /> : <p className="pt-24 text-center text-sm text-zinc-600">{t('welcome.watching')}</p>}
                   </div>
                 </div>
                 {wide && (

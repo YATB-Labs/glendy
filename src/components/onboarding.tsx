@@ -1,5 +1,6 @@
 import { redirect } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
 import { CARD } from '#/components/ui'
 import { ONBOARDING_STEPS, onboardingStepRedirect, type OnboardingStep, type Viewer } from '#/lib/access'
 
@@ -29,11 +30,12 @@ export function OnboardingCard({
   subtitle?: ReactNode
   children: ReactNode
 }) {
+  const { t } = useI18n()
   const index = ONBOARDING_STEPS.indexOf(step)
   return (
     <div className={`w-full max-w-md p-6 sm:p-8 ${CARD}`}>
       <p className="text-xs font-medium text-zinc-500">
-        Step {index + 1} of {ONBOARDING_STEPS.length}
+        {t('onboarding.stepOf', { step: index + 1, total: ONBOARDING_STEPS.length })}
       </p>
       <div className="mt-2 flex gap-1.5">
         {ONBOARDING_STEPS.map((s, i) => (

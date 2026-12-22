@@ -5,6 +5,8 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -13,7 +15,7 @@ import { siteConfig } from '#/lib/site'
 import { SourceVideo } from './source-video'
 
 /** One item on the editor's rail. With a `panel` it opens that panel beside the rail; without one it runs `onClick`. */
-export type RailItem = { label: string; icon: ReactNode; title?: string; disabled?: boolean } & (
+export type RailItem = { id?: string; label: string; icon: ReactNode; title?: string; disabled?: boolean } & (
   | { panel: ReactNode; onClick?: never }
   | { panel?: never; onClick: () => void }
 )
@@ -28,9 +30,9 @@ type EditorPageProps = {
   phonePanel?: boolean
   floatingTools?: boolean
   onGlendyClick?: () => void
-  /** The open panel's label, for a page that opens a panel itself, as Replace opens Uploads. */
+  /** The open panel's id (its label when it has none), for a page that opens a panel itself, as Replace opens Uploads. */
   open?: string | null
-  onOpen?: (label: string | null) => void
+  onOpen?: (id: string | null) => void
   children: ReactNode
 }
 
@@ -43,6 +45,7 @@ const RAIL_ITEM =
  * strip, so the editor covers it and keeps its own back link.
  */
 export function EditorPage({ panel, mood, tools = [], phonePanel = false, floatingTools = false, onGlendyClick, open: controlled, onOpen, children }: EditorPageProps) {
+  const { t } = useI18n()
   const [uncontrolled, setUncontrolled] = useState<string | null>(floatingTools || panel == null ? null : siteConfig.name)
   const open = controlled === undefined ? uncontrolled : controlled
   const setOpen = onOpen ?? setUncontrolled
@@ -51,7 +54,7 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
     ? [{ ...mark, onClick: () => { setOpen(null); onGlendyClick?.() } }]
     : panel == null ? [] : [{ ...mark, panel }]
   const items: RailItem[] = [...glendy, ...tools]
-  const current = items.find((item) => item.onClick === undefined && item.label === open)
+  const current = items.find((item) => item.onClick === undefined && (item.id ?? item.label) === open)
   const railRef = useRef<HTMLElement>(null)
   const flyoutRef = useRef<HTMLElement>(null)
   const flyout = floatingTools ? current?.label : undefined
@@ -77,13 +80,13 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
   }, [flyout])
   const pick = (item: RailItem) => {
     if (item.onClick) return item.onClick()
-    setOpen(item === current ? null : item.label)
+    setOpen(item === current ? null : (item.id ?? item.label))
   }
   return (
     <div className={`relative flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 ${phonePanel ? 'max-lg:flex-col-reverse' : ''}`}>
-      <nav ref={railRef} aria-label="Editor tools" className={`${floatingTools ? 'flex w-14 sm:w-20' : 'hidden w-20 lg:flex'} shrink-0 flex-col items-center gap-1 border-r border-zinc-100 py-3`}>
+      <nav ref={railRef} aria-label={t('editor.tools')} className={`${floatingTools ? 'flex w-14 sm:w-20' : 'hidden w-20 lg:flex'} shrink-0 flex-col items-center gap-1 border-r border-zinc-100 py-3`}>
         {floatingTools && (
-          <Link to="/carousels" aria-label="Back to Video to carousel" className={`${RAIL_ITEM} mb-2 max-w-full md:hidden`}>
+          <Link to="/carousels" aria-label={t('editor.backToCarousels')} className={`${RAIL_ITEM} mb-2 max-w-full md:hidden`}>
             <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
           </Link>
         )}
@@ -123,9 +126,9 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
   )
 }
 
-const SAVE_COPY: Record<SyncState['save'], string> = { saved: 'Saved', saving: 'Saving…', retrying: 'Not saved. Retrying.' }
+const SAVE_COPY = { saved: 'editor.saveSaved', saving: 'common.saving', retrying: 'editor.saveRetrying' } as const satisfies Record<SyncState['save'], PlainKey>
 
-const ASPECT_NAMES: Record<Aspect, string> = { '4:5': 'Portrait', '1:1': 'Square', '9:16': 'Tall' }
+const ASPECT_NAMES = { '4:5': 'editor.aspectPortrait', '1:1': 'editor.aspectSquare', '9:16': 'editor.aspectTall' } as const satisfies Record<Aspect, PlainKey>
 
 const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 text-base font-semibold sm:h-9 sm:px-3'
 
@@ -145,14 +148,15 @@ type TopBarProps = {
 }
 
 export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitleFocus, whenSaved, children }: TopBarProps) {
+  const { t } = useI18n()
   const [draftTitle, setDraftTitle] = useState<string | null>(null)
   // Phones: back, title, undo, redo and Share on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
       <Link
         to="/carousels"
-        aria-label="Back to Video to carousel"
-        title="Back to Video to carousel"
+        aria-label={t('editor.backToCarousels')}
+        title={t('editor.backToCarousels')}
         className={`flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9 ${hidePhoneBack ? 'max-md:hidden' : ''}`}
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
@@ -160,7 +164,7 @@ export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitl
       <div className="flex min-w-0 flex-1 items-center sm:max-w-80 sm:basis-56">
         {onTitle ? (
           <input
-            aria-label="Carousel title"
+            aria-label={t('editor.titleLabel')}
             value={draftTitle ?? title}
             maxLength={120}
             onFocus={() => {
@@ -199,47 +203,49 @@ type EditControlsProps = {
 
 /** A draft's header controls: save state, undo and redo, the original post, the slide shape and Share. */
 export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onShare }: EditControlsProps) {
+  const { t } = useI18n()
   return (
     <>
       {/* As wide as "Saving…", so a save never rewraps the header and moves the board. */}
       <span role="status" className="hidden min-w-14 text-xs whitespace-nowrap text-zinc-500 sm:block">
-        {SAVE_COPY[save]}
+        {t(SAVE_COPY[save])}
       </span>
-      <button type="button" aria-label="Undo" onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:ml-auto sm:size-9`} title="Undo (⌘Z)">
+      <button type="button" aria-label={t('editor.undo')} onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:ml-auto sm:size-9`} title={t('editor.undoHint')}>
         <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
       </button>
-      <button type="button" aria-label="Redo" onClick={onRedo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:size-9`} title="Redo (⇧⌘Z)">
+      <button type="button" aria-label={t('editor.redo')} onClick={onRedo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:size-9`} title={t('editor.redoHint')}>
         <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
       </button>
       <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
         <SourceVideo />
         <Picker
-          label="Slide shape"
+          label={t('editor.aspectLabel')}
           hideLabel
           compact
           value={aspect}
-          options={ASPECTS.map((a) => ({ value: a, label: `${a} ${ASPECT_NAMES[a]}` }))}
+          options={ASPECTS.map((a) => ({ value: a, label: `${a} ${t(ASPECT_NAMES[a])}` }))}
           onChange={(value) => onAspect(value as Aspect)}
         />
         <span role="status" className="text-xs text-zinc-500 sm:hidden">
-          {SAVE_COPY[save]}
+          {t(SAVE_COPY[save])}
         </span>
       </div>
       <button type="button" onClick={onShare} className={buttonClass('primary', 'sm')}>
-        Share
+        {t('editor.share')}
       </button>
     </>
   )
 }
 
-function copyTitle(base: string, aspect?: Aspect) {
-  const suffix = aspect ? ` (${aspect})` : ' (copy)'
+function copyTitle(t: I18n['t'], base: string, aspect?: Aspect) {
+  const suffix = aspect ? ` (${aspect})` : t('editor.copySuffix')
   const trimmed = base.trim()
-  return `${trimmed.slice(0, 120 - suffix.length).trimEnd() || 'Untitled carousel'}${suffix}`
+  return `${trimmed.slice(0, 120 - suffix.length).trimEnd() || t('editor.untitled')}${suffix}`
 }
 
 /** The title menu: Duplicate, Copy as another aspect ratio, and Delete. */
 function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'carousel' | 'title' | 'aspect' | 'whenSaved'>) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -257,7 +263,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
         data: {
           carouselId: carousel.id,
           aspect: targetAspect,
-          title: copyTitle(title, targetAspect),
+          title: copyTitle(t, title, targetAspect),
           requestId: crypto.randomUUID(),
         },
       }).catch(() => null)
@@ -265,7 +271,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
         setOpen(false)
         await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
       } else {
-        setError(`${siteConfig.name} couldn't copy it. Try again.`)
+        setError(t('editor.errorCopy'))
       }
     } finally {
       setPending(false)
@@ -282,7 +288,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
       () => false,
     )
     if (done) await navigate({ to: '/carousels/$conversionId', params: { conversionId } })
-    else setError(`${siteConfig.name} couldn't delete it. Try again.`)
+    else setError(t('editor.errorDelete'))
     setPending(false)
   }
 
@@ -298,7 +304,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
     >
       <button
         type="button"
-        aria-label="Carousel menu"
+        aria-label={t('editor.menuLabel')}
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => (setOpen((v) => !v), setConfirming(false), setError(null))}
@@ -311,16 +317,16 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
       {open && (
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label="Carousel" className={`absolute top-full left-0 z-40 mt-2 w-72 p-2 ${CARD}`}>
+          <div role="menu" aria-label={t('editor.carousel')} className={`absolute top-full left-0 z-40 mt-2 w-72 p-2 ${CARD}`}>
             {confirming ? (
-              <div role="group" aria-label="Delete this carousel" className="px-3 py-1">
-                <p className="text-sm text-zinc-700">Delete this carousel? Its slides and edits go with it.</p>
+              <div role="group" aria-label={t('editor.deleteCarouselGroup')} className="px-3 py-1">
+                <p className="text-sm text-zinc-700">{t('editor.deleteCarouselConfirm')}</p>
                 <div className="mt-2 flex gap-2">
                   <button type="button" onClick={remove} disabled={pending} className={buttonClass('danger', 'sm')}>
-                    {pending ? 'Deleting…' : 'Yes, delete'}
+                    {pending ? t('editor.deleting') : t('editor.confirmDelete')}
                   </button>
                   <button type="button" onClick={() => setConfirming(false)} disabled={pending} className={buttonClass('secondary', 'sm')}>
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </div>
@@ -329,7 +335,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
                 {canCopy && (
                   <>
                     <button type="button" role="menuitem" onClick={() => void duplicate()} disabled={pending} className={`${item} text-zinc-900`}>
-                      Duplicate
+                      {t('editor.duplicate')}
                     </button>
                     {ASPECTS.filter((a) => a !== aspect).map((target) => (
                       <button
@@ -340,14 +346,14 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
                         disabled={pending}
                         className={`${item} text-zinc-900`}
                       >
-                        Copy as {target} {ASPECT_NAMES[target]}
+                        {t('editor.copyAs', { aspect: target, name: t(ASPECT_NAMES[target]) })}
                       </button>
                     ))}
                     <div role="separator" className="my-1 border-t border-zinc-100" />
                   </>
                 )}
                 <button type="button" role="menuitem" onClick={() => setConfirming(true)} disabled={pending} className={`${item} text-red-700`}>
-                  Delete carousel
+                  {t('editor.deleteCarousel')}
                 </button>
               </>
             )}

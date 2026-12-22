@@ -3,7 +3,6 @@ import { RuleEditor } from '#/components/reply-rules'
 import { getRepliesPage, getRule } from '#/server/replies/functions'
 
 export const Route = createFileRoute('/_app/replies/$ruleId')({
-  head: () => ({ meta: [{ title: 'Edit rule' }] }),
   loader: async ({ params }) => {
     const [page, found] = await Promise.all([getRepliesPage({ data: {} }), getRule({ data: { ruleId: params.ruleId } })])
     if (!page.ok || !found.ok) throw notFound()
@@ -13,6 +12,7 @@ export const Route = createFileRoute('/_app/replies/$ruleId')({
     return { brandId: page.brand.id, canRemoveWatermark: page.canRemoveWatermark, account, rule: found.rule, caption }
   },
   gcTime: 0,
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('replies.editRule') }] }),
   component: EditRulePage,
 })
 

@@ -1,6 +1,7 @@
 // Modals: a sheet on the right on desktop and a dialog in the middle, both from the bottom on phones. Escape or a
 // click outside closes them and calls onClose.
 import { useEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
 
 /**
  * Handlers for a modal `<dialog>` that close it on a click outside, on its backdrop. The press has to start outside
@@ -54,6 +55,7 @@ export function Sheet({ open, onClose, labelledBy, wide = false, children }: { o
  * or a click outside closes it and calls onClose, so the owner unmounts it.
  */
 export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
   useEffect(() => dialog.current?.showModal(), [])
@@ -69,7 +71,7 @@ export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; 
       <div className="relative p-6 sm:p-8">
         <button
           type="button"
-          aria-label="Close"
+          aria-label={t('common.close')}
           onClick={() => dialog.current?.close()}
           className="absolute top-3 right-3 size-11 cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:top-5 sm:right-5 sm:size-9"
         >
@@ -83,6 +85,7 @@ export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; 
 
 /** The sheet's title row with its close button. */
 export function SheetHeader({ id, eyebrow, title, onClose }: { id: string; eyebrow?: string; title: string; onClose: () => void }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-start justify-between gap-3 px-6 pt-4 sm:pt-6">
       <div className="min-w-0">
@@ -91,7 +94,7 @@ export function SheetHeader({ id, eyebrow, title, onClose }: { id: string; eyebr
           {title}
         </h2>
       </div>
-      <button type="button" aria-label="Close" onClick={onClose} className="size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
+      <button type="button" aria-label={t('common.close')} onClick={onClose} className="size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
         ×
       </button>
     </div>

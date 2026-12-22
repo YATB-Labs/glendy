@@ -3,6 +3,8 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import {
   ASPECT_RATIO,
   BOARD_ID,
@@ -57,7 +59,6 @@ import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { SlideLayoutDialog } from './slide-layout-dialog'
 import { addLayoutOps, extractSlidePalette, type SlideLayoutId, type SlideLayoutTarget } from '#/lib/slide-layouts'
-import { plural } from '#/lib/format'
 import { NONE, Photos, SourceContext, layerSelection, layersSelection, momentOf, selectedIds, selectionKey, useSource, type EditorSource, type PhotoInfos, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace, measureLayerFrames, type BoardView } from './workspace'
@@ -65,42 +66,42 @@ import { siteConfig } from '#/lib/site'
 
 export type { EditorSource } from './shared'
 
-const PROBLEM_COPY: Record<SyncProblem | 'out_of_range' | 'frame_failed', string> = {
-  slide_not_found: 'That slide is gone. It may have been removed somewhere else.',
-  layer_not_found: 'That layer is gone. It may have been removed somewhere else.',
-  last_slide: 'A carousel needs at least one slide.',
-  too_many_layers: 'A slide holds up to 100 layers.',
-  id_taken: 'That change was already made.',
-  photo_not_found: "That photo isn't from this video.",
-  invalid_value: `${siteConfig.name} couldn't save that value. Try another.`,
-  not_found: 'This carousel is gone. It may have been deleted.',
-  not_draft: "This carousel can't be edited right now.",
-  nothing_to_undo: 'Nothing to undo yet.',
-  nothing_to_redo: 'Nothing to redo.',
-  conflict: `That slide changed since, so ${siteConfig.name} can't undo it.`,
-  stale_revision: 'Updated elsewhere — showing the latest version.',
-  out_of_range: 'That moment is past the end of the video.',
-  frame_failed: `${siteConfig.name} couldn't cut that frame from your video. Try again.`,
-  unreachable: `${siteConfig.name} couldn't reach the server, so that didn't happen. Try again.`,
-}
+const PROBLEM_COPY = {
+  slide_not_found: 'editor.problemSlideGone',
+  layer_not_found: 'editor.problemLayerGone',
+  last_slide: 'editor.problemLastSlide',
+  too_many_layers: 'editor.problemTooManyLayers',
+  id_taken: 'editor.problemAlreadyMade',
+  photo_not_found: 'editor.problemPhotoNotFromVideo',
+  invalid_value: 'editor.problemInvalidValue',
+  not_found: 'editor.problemCarouselGone',
+  not_draft: 'editor.problemNotDraft',
+  nothing_to_undo: 'editor.problemNothingToUndo',
+  nothing_to_redo: 'editor.problemNothingToRedo',
+  conflict: 'editor.problemConflict',
+  stale_revision: 'editor.problemStale',
+  out_of_range: 'editor.problemPastEnd',
+  frame_failed: 'editor.problemFrameFailed',
+  unreachable: 'editor.problemUnreachable',
+} as const satisfies Record<SyncProblem | 'out_of_range' | 'frame_failed', PlainKey>
 
 /** Why slides from another carousel didn't come in. */
-const IMPORT_COPY: Record<ImportFramesError | 'unreachable', string> = {
-  invalid_input: `${siteConfig.name} couldn't import those slides. Try again.`,
-  invalid_op: `${siteConfig.name} couldn't import those slides. Try again.`,
+const IMPORT_COPY = {
+  invalid_input: 'editor.importFailed',
+  invalid_op: 'editor.importFailed',
   not_found: PROBLEM_COPY.not_found,
   not_draft: PROBLEM_COPY.not_draft,
-  source_not_found: 'That carousel is gone. Pick another.',
-  source_not_draft: "That carousel isn't ready yet. Try again when it's done.",
-  frame_not_found: 'Some of those slides are gone from that carousel. Pick again.',
+  source_not_found: 'editor.importSourceGone',
+  source_not_draft: 'editor.importSourceNotDraft',
+  frame_not_found: 'editor.importFrameGone',
   slide_not_found: PROBLEM_COPY.slide_not_found,
-  photo_missing: "A photo on one of those slides is missing, so it can't come along.",
-  doc_too_large: 'This carousel is full. Remove a frame or import fewer.',
+  photo_missing: 'editor.importPhotoMissing',
+  doc_too_large: 'editor.importTooLarge',
   unreachable: PROBLEM_COPY.unreachable,
-}
+} as const satisfies Record<ImportFramesError | 'unreachable', PlainKey>
 
 /** Why a photo from Uploads didn't go on the slide. */
-const PICK_COPY = { not_found: 'That photo is gone from your uploads.', not_ready: 'That photo is still uploading. Try it again in a moment.' } as const
+const PICK_COPY = { not_found: 'editor.pickGone', not_ready: 'editor.pickNotReady' } as const satisfies Record<string, PlainKey>
 
 export type CarouselEditorProps = {
   carousel: CarouselView
@@ -170,6 +171,7 @@ const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }
   [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
 
 function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
+  const { t } = useI18n()
   // Glendy's own agent is off at launch, and its chat with it.
   const glendyAgent = useGlendyAgentEnabled()
   const { conversionId, videoUrl, durationMs } = useSource()
@@ -181,7 +183,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     carousel.id,
     sync,
     chat ?? { messages, turns: [], writing: [], questions: [], busy: false },
-    () => setFlash({ text: PROBLEM_COPY.not_found }),
+    () => setFlash({ text: t(PROBLEM_COPY.not_found) }),
     { chatEnabled: glendyAgent },
   )
   const editBase = useRef<number | null>(null)
@@ -233,7 +235,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const slotIndex = finalSlots(doc).indexOf(slide.id)
   const linked = focused && slideIndex >= 0
   const loose = slide.id === BOARD_ID
-  const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Frame'
+  const frameLabel = loose ? t('editor.looseLayers') : linked ? t('editor.slideNumber', { number: (slotIndex >= 0 ? slotIndex : slideIndex) + 1 }) : t('editor.frame')
   const activeIds = selectedIds(selection)
   const selectedLayers = slide.layers.filter((l) => activeIds.includes(l.id))
   // Narrower than roomy, a selected layer's inspector covers the open tool panel, so the board never moves mid-drag.
@@ -263,8 +265,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     flash?.text ??
     (problem && problem.id !== dismissed
       ? activeConflict && activeConflict.kind !== 'ops'
-        ? `Updated elsewhere — press ${activeConflict.kind === 'undo' ? 'Undo' : 'Redo'} again to revert the latest change.`
-        : PROBLEM_COPY[problem.code]
+        ? t(activeConflict.kind === 'undo' ? 'editor.pressUndo' : 'editor.pressRedo')
+        : t(PROBLEM_COPY[problem.code])
       : null)
   useEffect(() => {
     if (!problem) return
@@ -339,7 +341,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const removeSlot = (index: number) => dispatch({ op: 'slot.remove', index })
   const pickEmptySlot = (index: number) => {
     if (focused && !linked && !loose) arrangeFrames({ op: 'slide.link', slideId: slide.id, toIndex: index, swap: true })
-    else setFlash({ text: 'Drag any frame onto this empty slide, or select a frame and pick this slide in the sidebar.' })
+    else setFlash({ text: t('editor.emptySlotHint') })
   }
   function reparent(layerId: string, from: string, to: string, at: { x: number; y: number }) {
     const ops = reparentOps(doc, layerId, from, to, at.x, at.y)
@@ -363,7 +365,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   function moveSlide(id: string, toIndex: number) {
     if (toIndex < 0 || toIndex >= doc.slides.length) return
     const from = doc.slides.findIndex((s) => s.id === id)
-    if (from >= 0 && arrangeFrames({ op: 'slide.move', slideId: id, toIndex })) setAnnouncement(`Slide ${from + 1} moved to position ${toIndex + 1}`)
+    if (from >= 0 && arrangeFrames({ op: 'slide.move', slideId: id, toIndex })) setAnnouncement(t('editor.movedSlide', { from: from + 1, to: toIndex + 1 }))
   }
   function addLayer(next: Layer, id = slide.id) {
     if (!dispatch({ op: 'layer.add', slideId: id, layer: next })) return
@@ -387,12 +389,12 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     addLayer({ ...structuredClone(target), id: newId('ly'), x: round(target.x + PASTE_OFFSET), y: round(target.y + PASTE_OFFSET) })
   const copyLayer = (target: Layer) => {
     clipboard.current = toClipboard(target, slide.id, 'copy')
-    setAnnouncement('Copied layer')
+    setAnnouncement(t('editor.copiedLayer'))
   }
   const cutLayer = (target: Layer) => {
     if (!removeLayer(target)) return
     clipboard.current = toClipboard(target, slide.id, 'cut')
-    setAnnouncement('Cut layer')
+    setAnnouncement(t('editor.cutLayer'))
   }
   const pasteLayer = () => {
     if (!clipboard.current) return
@@ -403,7 +405,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     })
     if (!addLayer(pasted, targetId)) return
     clipboard.current = next
-    setAnnouncement('Pasted layer')
+    setAnnouncement(t('editor.pastedLayer'))
   }
   const removeLayers = (targets: Layer[]) => {
     if (targets.length > 0 && dispatch(...targets.map((target) => ({ op: 'layer.remove' as const, slideId: slide.id, layerId: target.id })))) {
@@ -434,7 +436,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       learn(frame.photoId, { timeMs: frame.timeMs, name: null })
       return { photoId: frame.photoId, timeMs: frame.timeMs }
     }
-    say(PROBLEM_COPY[frame?.error ?? 'unreachable'])
+    say(t(PROBLEM_COPY[frame?.error ?? 'unreachable']))
     return null
   }
 
@@ -449,7 +451,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     setSelection(layerSelection(next.id))
     // A frame docks its timeline where the toast would sit, and the timeline already shows what was added.
     const number = now.slides.findIndex((s) => s.id === slideId) + 1
-    setAdded(p.timeMs === null && number > 0 ? { text: `Added to Slide ${number}` } : null)
+    setAdded(p.timeMs === null && number > 0 ? { text: t('editor.addedToSlide', { number }) } : null)
   }
 
   /** Swaps what a photo layer shows, keeping its box and its place in the stack. */
@@ -461,7 +463,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   /** Puts an upload on a slide: in the photo layer `swap` names, or as a new one. */
   async function putUpload(asset: BrandAssetView, place: { slideId: string; at?: { x: number; y: number }; swap?: string }) {
     const picked = await pickUpload({ data: { carouselId: carousel.id, assetId: asset.id } }).catch(() => null)
-    if (!picked?.ok) return say(picked ? PICK_COPY[picked.error] : PROBLEM_COPY.unreachable)
+    if (!picked?.ok) return say(t(picked ? PICK_COPY[picked.error] : PROBLEM_COPY.unreachable))
     learn(picked.photoId, { timeMs: null, name: asset.name })
     const p = { photoId: picked.photoId, timeMs: null }
     if (place.swap) await swapPhoto({ slideId: place.slideId, layerId: place.swap }, p)
@@ -501,14 +503,14 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   async function importFrom(input: { batchId: string; sourceCarouselId: string; frameIds: string[]; addToCarousel: boolean; x?: number; y?: number }) {
     await sync.whenSaved()
     const result = await importCarouselFrames({ data: { carouselId: carousel.id, ...input } }).catch(() => null)
-    if (!result?.ok) return IMPORT_COPY[result?.error ?? 'unreachable']
+    if (!result?.ok) return t(IMPORT_COPY[result?.error ?? 'unreachable'])
     sync.resync({ doc: result.doc, revision: result.revision })
     const first = result.frameIds[0]
     if (first) {
       selectSlide(first)
       board.current?.focus(first)
     }
-    const text = `Imported ${plural(result.frameIds.length, 'slide')}`
+    const text = t('editor.imported', { count: result.frameIds.length })
     setAdded({ text })
     setAnnouncement(text)
     return null
@@ -523,7 +525,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   function openUploads() {
     if (!desktop) return setSheet('uploads')
     if (covering) setSelection(NONE)
-    setRail('Uploads')
+    setRail('uploads')
   }
 
   const replace = photo && {
@@ -547,9 +549,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   function repeatLayer(target: Layer) {
     const ops = repeatLayerOps(sync.getState().doc, slide.id, target)
     if (!ops.length || !dispatch(...ops)) return
-    const text = linked
-      ? `Added to ${ops.length} other ${ops.length === 1 ? 'slide' : 'slides'}`
-      : `Added to ${ops.length} ${ops.length === 1 ? 'slide' : 'slides'}`
+    const text = t(linked ? 'editor.addedToOthers' : 'editor.addedToCount', { count: ops.length })
     setAdded({ text })
     setAnnouncement(text)
   }
@@ -564,7 +564,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (frame?.ok) {
       learn(frame.photoId, { timeMs: frame.timeMs, name: null })
       await swapPhoto(target, frame)
-    } else say(PROBLEM_COPY[frame?.error ?? 'unreachable'])
+    } else say(t(PROBLEM_COPY[frame?.error ?? 'unreachable']))
     setCapturing(false)
     if (frame?.ok) setPreviewMs(null)
   }
@@ -760,19 +760,20 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onOpen={(tool) => {
         if (!roomy) select(NONE)
         setRail(covering ? (tool ?? rail) : tool)
-        if (tool !== 'Uploads') setSwapTarget(null)
+        if (tool !== 'uploads') setSwapTarget(null)
       }}
       mood="happy"
       panel={chatPanel}
       tools={[
-        { label: 'Text', icon: <TextIcon />, panel: <TextPanel onAdd={(patch) => onToolAdd(defaultTextLayer(patch))} /> },
-        { label: 'Elements', icon: <ElementsIcon />, panel: <ElementsPanel onAdd={(shape) => onToolAdd(defaultShapeLayer(shape, doc.aspect))} /> },
+        { id: 'text', label: t('editor.toolText'), icon: <TextIcon />, panel: <TextPanel onAdd={(patch) => onToolAdd(defaultTextLayer(patch))} /> },
+        { id: 'elements', label: t('editor.toolElements'), icon: <ElementsIcon />, panel: <ElementsPanel onAdd={(shape) => onToolAdd(defaultShapeLayer(shape, doc.aspect))} /> },
         {
-          label: 'Uploads',
+          id: 'uploads',
+          label: t('common.navUploads'),
           icon: <UploadsIcon />,
           panel: uploadsPanel,
         },
-        { label: 'Carousels', icon: <CarouselsIcon />, panel: carouselsPanel },
+        { id: 'carousels', label: t('common.navCarousels'), icon: <CarouselsIcon />, panel: carouselsPanel },
       ]}
     >
       <TopBar
@@ -800,7 +801,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         />
       </TopBar>
       <div className="flex min-h-0 flex-1">
-        <section aria-label="Carousel workspace" className="flex min-w-0 flex-1 flex-col bg-zinc-50">
+        <section aria-label={t('editor.workspaceLabel')} className="flex min-w-0 flex-1 flex-col bg-zinc-50">
           <FinalStrip
             doc={doc}
             current={focused ? slide.id : null}
@@ -870,15 +871,15 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               </div>
             )}
             {placing && (
-              <div role="dialog" aria-label="Add this photo to which slide?" className={`absolute inset-x-4 top-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] p-4 ${CARD}`}>
-                <p className="text-sm font-semibold">Add this photo to which slide?</p>
+              <div role="dialog" aria-label={t('editor.placeTitle')} className={`absolute inset-x-4 top-4 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] p-4 ${CARD}`}>
+                <p className="text-sm font-semibold">{t('editor.placeTitle')}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {doc.slides.map((s, i) => (
                     <button
                       key={s.id}
                       type="button"
                       autoFocus={i === 0}
-                      aria-label={`Slide ${i + 1}`}
+                      aria-label={t('editor.slideNumber', { number: i + 1 })}
                       onClick={() => place(s.id)}
                       onPointerEnter={() => setOutlined(s.id)}
                       onPointerLeave={() => setOutlined(null)}
@@ -890,9 +891,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
                   ))}
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-4">
-                  <p className="text-xs text-zinc-600">Or drag it onto a slide.</p>
+                  <p className="text-xs text-zinc-600">{t('editor.placeDrag')}</p>
                   <button type="button" onClick={() => (setPlacing(false), setOutlined(null))} className={buttonClass('secondary', 'sm')}>
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </div>
@@ -901,7 +902,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               <p role="status" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
                 {added.text}
                 <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
-                  Undo
+                  {t('editor.undo')}
                 </button>
               </p>
             )}
@@ -920,7 +921,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
                     }}
                     className="rounded-full bg-red-800 px-3 py-1 text-xs font-semibold text-white hover:bg-red-900 focus-visible:outline-2 focus-visible:outline-red-800"
                   >
-                    Apply mine
+                    {t('editor.applyMine')}
                   </button>
                 )}
                 <button
@@ -930,7 +931,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
                     if (problem) setDismissed(problem.id)
                     sync.clearConflict()
                   }}
-                  aria-label="Dismiss"
+                  aria-label={t('editor.dismiss')}
                   className="text-red-800/70 hover:text-red-900"
                 >
                   ×
@@ -942,7 +943,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         </section>
         {desktop && focused && (roomy || rail === null || covering) && (
           <aside className={`shrink-0 overflow-y-auto border-zinc-100 p-4 ${covering ? 'absolute inset-y-0 left-20 z-20 w-[320px] border-r bg-white' : 'w-[340px] border-l'}`}>
-            <div role="region" aria-label="Inspector">
+            <div role="region" aria-label={t('editor.inspector')}>
               {stack()}
               <div className="mt-4 border-t border-zinc-100 pt-4">{properties}</div>
             </div>
@@ -975,16 +976,16 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           ) : sheet === 'frame' && fromVideo ? (
             timeline
           ) : sheet === 'layers' ? (
-            <div role="region" aria-label="Inspector">
+            <div role="region" aria-label={t('editor.inspector')}>
               {stack(() => setSheet('edit'))}
             </div>
           ) : sheet === 'edit' ? (
-            <div role="region" aria-label="Inspector">
+            <div role="region" aria-label={t('editor.inspector')}>
               <button type="button" onClick={() => setSheet('layers')} className="mb-2 -ml-2 inline-flex h-11 items-center gap-1 rounded-full pr-3 pl-1 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500">
                 <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
                   <path d="m15 6-6 6 6 6" />
                 </svg>
-                Layers
+                {t('editor.layers')}
               </button>
               {properties}
             </div>
@@ -1031,6 +1032,7 @@ type EditorChatProps = {
 
 /** Glendy's panel in the editor: docked on the left rail alongside the board. */
 function EditorChat({ carousel, doc, chat, poll, videoLine, whenSaved }: EditorChatProps) {
+  const { t } = useI18n()
   const send = async ({ text, requestKey }: SentAsk) => {
     await whenSaved()
     const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey, text } }).catch(() => null)
@@ -1046,7 +1048,7 @@ function EditorChat({ carousel, doc, chat, poll, videoLine, whenSaved }: EditorC
       videoLine={videoLine}
       summary={drafted ? <DraftNote doc={doc} /> : undefined}
       empty={<ScratchEmpty />}
-      placeholder={`Ask ${siteConfig.name}…`}
+      placeholder={t('editor.ask')}
       onSend={send}
       canRetry={(turn) => turn.slideId === null || doc.slides.some((slide) => slide.id === turn.slideId)}
       onAnswered={() => void poll()}
@@ -1056,17 +1058,19 @@ function EditorChat({ carousel, doc, chat, poll, videoLine, whenSaved }: EditorC
 
 /** Glendy's note once the draft is ready: how many slides it made. */
 function DraftNote({ doc }: { doc: CarouselDoc }) {
+  const { t } = useI18n()
   return (
-    <p className="rounded-2xl bg-zinc-50 p-4 text-sm">Your draft is ready with {plural(doc.slides.length, 'slide')}.</p>
+    <p className="rounded-2xl bg-zinc-50 p-4 text-sm">{t('editor.draftReady', { count: doc.slides.length })}</p>
   )
 }
 
 /** Invitation in Glendy's panel on a blank from-scratch carousel before the first ask. */
 function ScratchEmpty() {
+  const { t } = useI18n()
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
       <GlendyMark size={40} mood="idle" />
-      <p className="text-sm font-semibold text-zinc-900">What are we making?</p>
+      <p className="text-sm font-semibold text-zinc-900">{t('editor.scratchEmpty')}</p>
     </div>
   )
 }
@@ -1085,10 +1089,19 @@ type DockProps = {
   children: ReactNode
 }
 
-const SHEET_LABEL: Record<Sheet, string> = { chat: siteConfig.name, elements: 'Elements', uploads: 'Uploads', carousels: 'Carousels', frame: 'Frame', layers: 'Layers', edit: 'Edit' }
+const SHEET_LABEL = {
+  elements: 'editor.toolElements',
+  uploads: 'common.navUploads',
+  carousels: 'common.navCarousels',
+  frame: 'editor.dockFrame',
+  layers: 'editor.layers',
+  edit: 'editor.edit',
+} as const satisfies Record<Exclude<Sheet, 'chat'>, PlainKey>
 
 /** Phones get every tool: a bar along the bottom, and a sheet above it for Glendy's chat, elements, uploads, the frame timeline, the layer stack or a layer's properties. */
 function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onText, children }: DockProps) {
+  const { t } = useI18n()
+  const sheetName = sheet === null ? undefined : sheet === 'chat' ? siteConfig.name : t(SHEET_LABEL[sheet])
   const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-[11px] font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500'
   const tall = sheet === 'chat' || sheet === 'uploads' || sheet === 'carousels'
   return (
@@ -1096,7 +1109,7 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onTex
     <div className="relative z-10 border-t border-zinc-100 bg-white">
       {children && (
         <section
-          aria-label={sheet ? SHEET_LABEL[sheet] : undefined}
+          aria-label={sheetName}
           className={
             tall
               ? 'flex h-[58dvh] flex-col rounded-t-3xl pt-2 shadow-[0_-8px_24px_-12px_rgb(49_87_208/0.3)]'
@@ -1107,11 +1120,11 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onTex
           {tall ? (
             <>
               <div className="mb-2 flex shrink-0 items-center justify-between px-4">
-                <h2 className="text-sm font-semibold text-zinc-900">{SHEET_LABEL[sheet]}</h2>
+                <h2 className="text-sm font-semibold text-zinc-900">{sheetName}</h2>
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Close"
+                  aria-label={t('common.close')}
                   className="flex size-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
                 >
                   ×
@@ -1124,7 +1137,7 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onTex
           )}
         </section>
       )}
-      <fieldset role="toolbar" aria-label="Tools" className="flex min-w-0 gap-0.5 px-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+      <fieldset role="toolbar" aria-label={t('editor.dockTools')} className="flex min-w-0 gap-0.5 px-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
         {chat && (
           <button
             type="button"
@@ -1137,27 +1150,27 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onTex
           </button>
         )}
         <button type="button" onClick={onText} className={tool}>
-          Text
+          {t('editor.toolText')}
         </button>
         <button type="button" aria-pressed={sheet === 'elements'} onClick={() => onSheet('elements')} className={tool}>
-          Elements
+          {t('editor.toolElements')}
         </button>
         <button type="button" aria-pressed={sheet === 'uploads'} onClick={() => onSheet('uploads')} className={tool}>
-          Uploads
+          {t('common.navUploads')}
         </button>
         <button type="button" aria-pressed={sheet === 'carousels'} onClick={() => onSheet('carousels')} className={tool}>
-          Carousels
+          {t('common.navCarousels')}
         </button>
         {frame && (
           <button type="button" aria-pressed={sheet === 'frame'} onClick={() => onSheet('frame')} className={tool}>
-            Frame
+            {t('editor.dockFrame')}
           </button>
         )}
         <button type="button" disabled={disabled} aria-pressed={sheet === 'layers'} onClick={() => onSheet('layers')} className={tool}>
-          Layers
+          {t('editor.layers')}
         </button>
         <button type="button" disabled={disabled} aria-pressed={sheet === 'edit'} onClick={() => onSheet('edit')} className={tool}>
-          Edit
+          {t('editor.edit')}
         </button>
       </fieldset>
     </div>
@@ -1165,13 +1178,14 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onTex
 }
 
 // Canva-style presets: each adds a text layer in the default style at a heading, subheading or body size.
-const TEXT_PRESETS: { label: string; className: string; patch: Partial<TextLayer> }[] = [
-  { label: 'Add a heading', className: 'text-xl font-extrabold', patch: { y: 0.28 } },
-  { label: 'Add a subheading', className: 'text-base font-bold', patch: { text: 'Your subheading', size: 0.045, weight: 700, y: 0.44 } },
-  { label: 'Add a little body text', className: 'text-sm', patch: { text: 'Your body text', size: 0.032, weight: 400, y: 0.62 } },
+const TEXT_PRESETS: { label: PlainKey; className: string; patch: Partial<TextLayer> }[] = [
+  { label: 'editor.presetHeading', className: 'text-xl font-extrabold', patch: { y: 0.28 } },
+  { label: 'editor.presetSubheading', className: 'text-base font-bold', patch: { text: 'Your subheading', size: 0.045, weight: 700, y: 0.44 } },
+  { label: 'editor.presetBody', className: 'text-sm', patch: { text: 'Your body text', size: 0.032, weight: 400, y: 0.62 } },
 ]
 
 function TextPanel({ onAdd }: { onAdd: (patch: Partial<TextLayer>) => void }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-2">
       {TEXT_PRESETS.map((p) => (
@@ -1181,20 +1195,21 @@ function TextPanel({ onAdd }: { onAdd: (patch: Partial<TextLayer>) => void }) {
           onClick={() => onAdd(p.patch)}
           className={`block w-full rounded-2xl border border-zinc-200 px-4 py-3 text-left text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 ${p.className}`}
         >
-          {p.label}
+          {t(p.label)}
         </button>
       ))}
     </div>
   )
 }
 
-const SHAPES: { shape: ShapeLayer['shape']; label: string; icon: ReactNode }[] = [
-  { shape: 'rect', label: 'Box', icon: <rect x="4" y="4" width="16" height="16" rx="4" /> },
-  { shape: 'ellipse', label: 'Circle', icon: <circle cx="12" cy="12" r="8" /> },
-  { shape: 'line', label: 'Line', icon: <path d="M4 12h16" /> },
+const SHAPES: { shape: ShapeLayer['shape']; label: PlainKey; add: PlainKey; icon: ReactNode }[] = [
+  { shape: 'rect', label: 'editor.shapeBox', add: 'editor.addBox', icon: <rect x="4" y="4" width="16" height="16" rx="4" /> },
+  { shape: 'ellipse', label: 'editor.shapeCircle', add: 'editor.addCircle', icon: <circle cx="12" cy="12" r="8" /> },
+  { shape: 'line', label: 'editor.shapeLine', add: 'editor.addLine', icon: <path d="M4 12h16" /> },
   {
     shape: 'arrow',
-    label: 'Arrow',
+    label: 'editor.shapeArrow',
+    add: 'editor.addArrow',
     icon: (
       <>
         <path d="M4 12h16" />
@@ -1205,20 +1220,21 @@ const SHAPES: { shape: ShapeLayer['shape']; label: string; icon: ReactNode }[] =
 ]
 
 function ElementsPanel({ onAdd }: { onAdd: (shape: ShapeLayer['shape']) => void }) {
+  const { t } = useI18n()
   return (
     <div className="grid grid-cols-2 gap-2">
-      {SHAPES.map(({ shape, label, icon }) => (
+      {SHAPES.map(({ shape, label, add, icon }) => (
         <button
           key={shape}
           type="button"
           onClick={() => onAdd(shape)}
-          aria-label={`Add a ${label.toLowerCase()}`}
+          aria-label={t(add)}
           className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-zinc-200 px-3 py-4 text-zinc-900 transition-colors not-disabled:hover:border-brand-500 not-disabled:hover:bg-brand-50 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
           <svg aria-hidden viewBox="0 0 24 24" className="size-8 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
             {icon}
           </svg>
-          <span className="text-sm font-semibold">{label}</span>
+          <span className="text-sm font-semibold">{t(label)}</span>
         </button>
       ))}
     </div>

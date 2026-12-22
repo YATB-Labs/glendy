@@ -1,5 +1,5 @@
 import type { StyleView } from '#/server/styles/styles'
-import { MAX_IMAGES, UNTITLED, fileRefusalCopy, refusal, type StyleError } from './styles'
+import { MAX_IMAGES, UNTITLED, refusal, type StyleError } from './styles'
 
 export type FileLike = { name: string; type: string; size: number }
 
@@ -32,8 +32,10 @@ export type StyleSessionState = {
   tiles: Tile[]
   save: 'pristine' | 'saving' | 'saved' | 'retrying'
   problem: 'deleted' | 'too_many_styles' | 'too_long' | null
-  refused: { lines: string[]; overflow: number } | null
+  refused: { files: RefusedFile[]; overflow: number } | null
 }
+
+export type RefusedFile = { name: string; size: number; error: StyleError }
 
 export const SAVE_DELAY_MS = 600
 export const UPLOADS_AT_ONCE = 3
@@ -175,8 +177,8 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
       set({ problem: 'deleted' })
     } else {
       drop(imageId)
-      const lines = [...(state.refused?.lines ?? []), fileRefusalCopy(file, result.error)]
-      set({ refused: { lines, overflow: state.refused?.overflow ?? 0 } })
+      const refusedFiles = [...(state.refused?.files ?? []), { name: file.name, size: file.size, error: result.error }]
+      set({ refused: { files: refusedFiles, overflow: state.refused?.overflow ?? 0 } })
     }
     pump()
     settle()
@@ -234,13 +236,13 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
     ensureCreated,
     addFiles(added: F[]) {
       if (state.problem === 'deleted') return
-      const lines: string[] = []
+      const rejected: RefusedFile[] = []
       let room = MAX_IMAGES - state.tiles.length
       let overflow = 0
       const tiles: Tile[] = []
       for (const file of added) {
         const refused = refusal(file)
-        if (refused) lines.push(fileRefusalCopy(file, refused))
+        if (refused) rejected.push({ name: file.name, size: file.size, error: refused })
         else if (room <= 0) overflow++
         else {
           room--
@@ -249,7 +251,7 @@ export function createStyleSession<F extends FileLike>(id: string, initial: Styl
           tiles.push({ id: imageId, status: 'queued', progress: 0, src: options.preview(file), width: null, height: null })
         }
       }
-      set({ tiles: [...state.tiles, ...tiles], refused: lines.length || overflow ? { lines, overflow } : null })
+      set({ tiles: [...state.tiles, ...tiles], refused: rejected.length || overflow ? { files: rejected, overflow } : null })
       if (tiles.length === 0) return
       if (state.save !== 'pristine') set({ save: 'saving' })
       void ensureCreated().then((ok) => {

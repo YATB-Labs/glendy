@@ -1,5 +1,6 @@
 // Handing a video to the creator's own agent: which agents we know how to open, how each connects, and the prompts.
 // Which clients have a live grant comes from the server.
+import type { PlainKey } from '#/i18n/translate'
 import { shellQuote } from './format'
 import { siteConfig } from './site'
 
@@ -13,11 +14,11 @@ type Open =
 
 type ConnectStep = {
   /** Instruction text. `**x**` renders bold (a UI label in the other app), `` `x` `` renders as inline code. */
-  text: string
-  copy?: { text: (endpoint: string) => string; label: string }
-  link?: { url: (endpoint: string) => string; label: string }
+  text: PlainKey
+  copy?: { text: (endpoint: string) => string; label: PlainKey }
+  link?: { url: (endpoint: string) => string; label: PlainKey }
 }
-export type Connect = { steps: ConnectStep[]; note?: string }
+export type Connect = { steps: ConnectStep[]; note?: PlainKey }
 
 const name = siteConfig.name
 const prompted = (base: string) => (prompt: string) => `${base}${encodeURIComponent(prompt)}`
@@ -29,12 +30,12 @@ export const HANDOFF_AGENTS = {
     open: { kind: 'link', url: prompted('https://claude.ai/new?q=') },
     connect: {
       steps: [
-        { text: 'Copy the URL', copy: { text: (e) => e, label: 'Copy URL' } },
-        { text: 'In Claude, open **Customize → Connectors**, then **+ Add → Add custom connector**' },
-        { text: 'Paste the URL, click **Continue**, leave sign-in on **OAuth**, then **Add**' },
-        { text: `Click **Connect** and sign in to ${name}` },
+        { text: 'mcp.stepCopyUrl', copy: { text: (e) => e, label: 'mcp.copyUrl' } },
+        { text: 'mcp.claudeOpen' },
+        { text: 'mcp.claudePaste' },
+        { text: 'mcp.claudeSignIn' },
       ],
-      note: 'Free plans can add one custom connector. On Team or Enterprise, an owner adds it in Organization settings → Connectors.',
+      note: 'mcp.claudeNote',
     },
   },
   chatgpt: {
@@ -43,12 +44,12 @@ export const HANDOFF_AGENTS = {
     open: { kind: 'link', url: prompted('https://chatgpt.com/?q=') },
     connect: {
       steps: [
-        { text: 'Copy the URL', copy: { text: (e) => e, label: 'Copy URL' } },
-        { text: 'In ChatGPT on the web, open **Plugins**, then **+ → Add custom MCP server**' },
-        { text: `Name it ${name}, paste the URL as **Server URL**, choose **OAuth**` },
-        { text: `Click **Create as a plugin**, then sign in to ${name}` },
+        { text: 'mcp.stepCopyUrl', copy: { text: (e) => e, label: 'mcp.copyUrl' } },
+        { text: 'mcp.chatgptOpen' },
+        { text: 'mcp.chatgptName' },
+        { text: 'mcp.chatgptCreate' },
       ],
-      note: 'Needs a ChatGPT Business, Enterprise, or Edu workspace.',
+      note: 'mcp.chatgptNote',
     },
   },
   cursor: {
@@ -58,8 +59,8 @@ export const HANDOFF_AGENTS = {
     connect: {
       steps: [
         {
-          text: `Add ${name} to Cursor, then sign in`,
-          link: { url: (e) => `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${btoa(JSON.stringify({ url: e }))}`, label: 'Add to Cursor' },
+          text: 'mcp.cursorAdd',
+          link: { url: (e) => `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${btoa(JSON.stringify({ url: e }))}`, label: 'mcp.cursorAddButton' },
         },
       ],
     },
@@ -70,8 +71,8 @@ export const HANDOFF_AGENTS = {
     open: { kind: 'command', bin: 'claude' },
     connect: {
       steps: [
-        { text: 'Run this in your terminal', copy: { text: (e) => `claude mcp add --transport http ${name} ${e}`, label: 'Copy command' } },
-        { text: `Start \`claude\`, run \`/mcp\`, pick ${name}, and sign in` },
+        { text: 'mcp.terminalRun', copy: { text: (e) => `claude mcp add --transport http ${name} ${e}`, label: 'mcp.handoffCopyCommand' } },
+        { text: 'mcp.claudeCodeSignIn' },
       ],
     },
   },
@@ -81,8 +82,8 @@ export const HANDOFF_AGENTS = {
     open: { kind: 'command', bin: 'codex' },
     connect: {
       steps: [
-        { text: 'Add the server', copy: { text: (e) => `codex mcp add ${name} --url ${e}`, label: 'Copy command' } },
-        { text: 'Sign in', copy: { text: () => `codex mcp login ${name}`, label: 'Copy command' } },
+        { text: 'mcp.codexAdd', copy: { text: (e) => `codex mcp add ${name} --url ${e}`, label: 'mcp.handoffCopyCommand' } },
+        { text: 'mcp.codexSignIn', copy: { text: () => `codex mcp login ${name}`, label: 'mcp.handoffCopyCommand' } },
       ],
     },
   },
@@ -92,9 +93,9 @@ export const HANDOFF_AGENTS = {
     open: { kind: 'copy' },
     connect: {
       steps: [
-        { text: 'Server URL (Streamable HTTP)', copy: { text: (e) => e, label: 'Copy URL' } },
-        { text: 'Sign-in is OAuth. Your client finds it from the URL.' },
-        { text: 'For clients configured with JSON', copy: { text: (e) => `{\n  "mcpServers": {\n    "${name}": { "url": "${e}" }\n  }\n}`, label: 'Copy JSON' } },
+        { text: 'mcp.otherUrl', copy: { text: (e) => e, label: 'mcp.copyUrl' } },
+        { text: 'mcp.otherOauth' },
+        { text: 'mcp.otherJson', copy: { text: (e) => `{\n  "mcpServers": {\n    "${name}": { "url": "${e}" }\n  }\n}`, label: 'mcp.copyJson' } },
       ],
     },
   },
@@ -143,6 +144,9 @@ Use the ${name} tools:
 Write the slides yourself. Don't call generate_carousel.
 When you're done, send me the url from get_carousel.`
 }
+
+/** What the MCP page offers to send once an agent is connected. English: it is written for the agent. */
+export const STARTER_PROMPT = `Get me up to speed on ${name}.`
 
 /** What a terminal agent runs to start with the prompt. */
 export const agentCommand = (bin: 'claude' | 'codex', prompt: string) => `${bin} ${shellQuote(prompt)}`

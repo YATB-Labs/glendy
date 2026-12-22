@@ -8,19 +8,20 @@ import { Dialog } from '#/components/sheet'
 import { Button, CARD, FormError, INPUT, Picker } from '#/components/ui'
 import { AssetMenu, AssetTile, PendingTile, useUploads, type UploadSort, type UploadUsed } from '#/components/uploads'
 import { UploadDetail } from '#/components/uploads-detail'
-import { siteConfig } from '#/lib/site'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import { startScratchCarousel } from '#/server/carousel/functions'
 import type { BrandAssetView } from '#/server/library/assets'
 import { deleteBrandAssetsFn } from '#/server/library/functions'
 
-const USED_CHIPS: { value: UploadUsed; label: string }[] = [
-  { value: 'any', label: 'All' },
-  { value: 'used', label: 'In a carousel' },
-  { value: 'unused', label: 'Not used yet' },
+const USED_CHIPS: { value: UploadUsed; key: PlainKey }[] = [
+  { value: 'any', key: 'common.all' },
+  { value: 'used', key: 'uploads.filterUsed' },
+  { value: 'unused', key: 'uploads.filterUnused' },
 ]
-const SORTS: { value: UploadSort; label: string }[] = [
-  { value: 'newest', label: 'Newest first' },
-  { value: 'oldest', label: 'Oldest first' },
+const SORTS: { value: UploadSort; key: PlainKey }[] = [
+  { value: 'newest', key: 'uploads.sortNewest' },
+  { value: 'oldest', key: 'uploads.sortOldest' },
 ]
 const GRID = 'columns-2 gap-3 sm:columns-3 lg:columns-4 xl:columns-5'
 // The grid beside the open sidebar, a column narrower.
@@ -28,6 +29,7 @@ const GRID_BESIDE = 'columns-2 gap-3 sm:columns-3 xl:columns-4'
 const SKELETON_HEIGHTS = ['h-40', 'h-56', 'h-48', 'h-64', 'h-44', 'h-52', 'h-40', 'h-60', 'h-48', 'h-56']
 
 export function UploadsLibrary({ brands }: { brands: { id: string; name: string }[] }) {
+  const { t } = useI18n()
   const [brandId, setBrandId] = useState(brands[0].id)
   const [sort, setSort] = useState<UploadSort>('newest')
   const [used, setUsed] = useState<UploadUsed>('any')
@@ -91,7 +93,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
   return (
     <main className={`mx-auto px-4 pt-10 ${open ? 'max-w-7xl' : 'max-w-6xl'} ${selected.length ? 'pb-48 sm:pb-36' : 'pb-20'}`}>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Uploads</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t('common.navUploads')}</h1>
         <input
           ref={picker}
           type="file"
@@ -106,7 +108,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
           }}
         />
         <Button type="button" className="w-auto!" onClick={() => picker.current?.click()}>
-          Upload files
+          {t('uploads.pageUploadFiles')}
         </Button>
       </div>
 
@@ -115,21 +117,21 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
           type="search"
           value={query}
           onChange={(e) => uploads.setQuery(e.target.value)}
-          placeholder="Search your uploads"
-          aria-label="Search your uploads"
+          placeholder={t('uploads.pageSearch')}
+          aria-label={t('uploads.pageSearch')}
           className={`${INPUT} w-full sm:w-72`}
         />
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={t('uploads.pageShow')} className="flex flex-wrap gap-2">
           {USED_CHIPS.map((chip) => (
             <Button key={chip.value} type="button" size="sm" variant={used === chip.value ? 'primary' : 'secondary'} aria-pressed={used === chip.value} className="w-auto!" onClick={() => setUsed(chip.value)}>
-              {chip.label}
+              {t(chip.key)}
             </Button>
           ))}
         </div>
         <div className="flex gap-2 sm:ml-auto">
           {brands.length > 1 && (
             <Picker
-              label="Brand"
+              label={t('uploads.pageBrand')}
               hideLabel
               compact
               value={brandId}
@@ -141,7 +143,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
               }}
             />
           )}
-          <Picker label="Sort" hideLabel compact value={sort} options={SORTS} onChange={(v) => setSort(v as UploadSort)} disabled={searching} />
+          <Picker label={t('uploads.pageSort')} hideLabel compact value={sort} options={SORTS.map((s) => ({ value: s.value, label: t(s.key) }))} onChange={(v) => setSort(v as UploadSort)} disabled={searching} />
         </div>
       </div>
 
@@ -161,13 +163,13 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
                   <FormError message={error} />
                 </div>
                 <Button type="button" variant="secondary" className="mt-4 w-auto!" onClick={uploads.reload}>
-                  Try again
+                  {t('common.retry')}
                 </Button>
               </div>
             ) : (
               <>
                 <p role="status" className="sr-only">
-                  Loading your uploads
+                  {t('uploads.pageLoading')}
                 </p>
                 <ul aria-hidden className={open ? GRID_BESIDE : GRID}>
                   {SKELETON_HEIGHTS.map((height, i) => (
@@ -181,16 +183,12 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
               <GlendyMark size={72} className="mx-auto" />
               <p className="mt-4 text-sm text-zinc-700">
                 {searching
-                  ? `Nothing matches “${query.trim()}”.`
-                  : used === 'used'
-                    ? 'No upload is in a carousel yet.'
-                    : used === 'unused'
-                      ? 'Every upload has found a carousel.'
-                      : 'Nothing here yet. Drop photos anywhere on this page and they’ll wait here for your next carousel.'}
+                  ? t('uploads.pageNoMatch', { query: query.trim() })
+                  : t(used === 'used' ? 'uploads.pageNoneUsed' : used === 'unused' ? 'uploads.pageAllUsed' : 'uploads.pageEmpty')}
               </p>
             </div>
           ) : (
-            <ul aria-label={searching ? 'Search results' : 'Your uploads'} className={open ? GRID_BESIDE : GRID}>
+            <ul aria-label={t(searching ? 'uploads.pageResults' : 'uploads.pageYourUploads')} className={open ? GRID_BESIDE : GRID}>
               {!searching && pending.map((p) => <PendingTile key={p.key} item={p} />)}
               {shown.map((a) => {
                 const n = numberOf(a.id)
@@ -198,7 +196,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
                   <AssetTile key={a.id} asset={a} frame={n ? 'ring-4 ring-brand-500' : open?.id === a.id ? 'ring-2 ring-zinc-900' : ''}>
                     <button
                       type="button"
-                      aria-label={`Open ${a.name}`}
+                      aria-label={t('uploads.pageOpen', { name: a.name })}
                       onClick={() => setOpen(a)}
                       className="absolute inset-0 cursor-pointer rounded-2xl hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"
                     />
@@ -206,7 +204,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
                       type="button"
                       role="checkbox"
                       aria-checked={n > 0}
-                      aria-label={`Select ${a.name}`}
+                      aria-label={t('uploads.pageSelect', { name: a.name })}
                       onClick={() => toggle(a)}
                       className={`absolute top-1.5 left-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-40 ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300 hover:bg-white'}`}
                     >
@@ -221,7 +219,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
           {!searching && uploads.next && (
             <div className="mt-2 flex justify-center">
               <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => void uploads.more()}>
-                Show more
+                {t('uploads.pageShowMore')}
               </Button>
             </div>
           )}
@@ -253,7 +251,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
       )}
       {dragging && (
         <div aria-hidden className="pointer-events-none fixed inset-2 z-30 flex items-center justify-center rounded-3xl bg-brand-50/80 outline-2 outline-brand-500 outline-dashed">
-          <p className="rounded-full bg-white px-5 py-2 text-sm font-medium text-brand-700 shadow-sm">Drop to upload</p>
+          <p className="rounded-full bg-white px-5 py-2 text-sm font-medium text-brand-700 shadow-sm">{t('uploads.pageDrop')}</p>
         </div>
       )}
     </main>
@@ -262,6 +260,7 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
 
 /** The photos picked, in the order they'll be slides, with what to do with them. */
 function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: string; selected: BrandAssetView[]; onRemove: (asset: BrandAssetView) => void; onClear: () => void; onDelete: () => void }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const create = useServerFn(startScratchCarousel)
   const [making, setMaking] = useState(false)
@@ -275,21 +274,21 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
     const uploadIds = selected.map((a) => a.id)
     const key = uploadIds.join()
     if (request.current.key !== key) request.current = { key, id: crypto.randomUUID() }
-    const result = await create({ data: { brandId, uploadIds, requestId: request.current.id } }).catch(() => null)
+    const result = await create({ data: { brandId, title: t('carousels.untitledCarousel'), uploadIds, requestId: request.current.id } }).catch(() => null)
     if (result?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
     setMaking(false)
-    setError(result?.error === 'upload_not_found' ? 'One of these uploads is gone. Take it out of the tray and try again.' : `${siteConfig.name} couldn’t start your carousel. Try again.`)
+    setError(t(result?.error === 'upload_not_found' ? 'uploads.trayGone' : 'uploads.trayFailed'))
   }
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-20 p-3 md:left-60">
-      <section aria-label="Selected uploads" className={`relative mx-auto flex max-w-4xl flex-col gap-3 p-3 sm:flex-row sm:items-center ${CARD}`}>
+      <section aria-label={t('uploads.traySelected')} className={`relative mx-auto flex max-w-4xl flex-col gap-3 p-3 sm:flex-row sm:items-center ${CARD}`}>
         <ol className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 pr-12 pl-1 sm:pr-0">
           {selected.map((a, i) => (
             <li key={a.id} className="shrink-0">
               <button
                 type="button"
-                aria-label={`Take ${a.name}, number ${i + 1}, out of the tray`}
+                aria-label={t('uploads.trayTakeOut', { name: a.name, number: i + 1 })}
                 onClick={() => onRemove(a)}
                 className="relative block size-12 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
               >
@@ -303,12 +302,12 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
         </ol>
         <div className="flex items-center gap-2">
           <Button type="button" onClick={() => void make()} disabled={making} className="flex-1 sm:w-auto sm:flex-none">
-            {making ? 'Opening board…' : `Make a carousel with ${selected.length}`}
+            {making ? t('uploads.trayOpening') : t('uploads.trayMake', { count: selected.length })}
           </Button>
           <Button type="button" variant="secondary" onClick={onDelete} disabled={making} className="w-auto!">
-            Delete…
+            {t('uploads.menuDelete')}
           </Button>
-          <button type="button" aria-label="Clear selection" onClick={onClear} className="absolute top-2 right-2 size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:static sm:size-9">
+          <button type="button" aria-label={t('uploads.trayClear')} onClick={onClear} className="absolute top-2 right-2 size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:static sm:size-9">
             ×
           </button>
         </div>
@@ -319,10 +318,11 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
 }
 
 function ConfirmDelete({ brandId, selected, onDeleted, onClose }: { brandId: string; selected: BrandAssetView[]; onDeleted: (ids: string[]) => void; onClose: () => void }) {
+  const { t } = useI18n()
   const titleId = useId()
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const count = `${selected.length} ${selected.length === 1 ? 'upload' : 'uploads'}`
+  const count = selected.length
 
   async function remove() {
     setDeleting(true)
@@ -330,20 +330,20 @@ function ConfirmDelete({ brandId, selected, onDeleted, onClose }: { brandId: str
     const result = await deleteBrandAssetsFn({ data: { brandId, assetIds: selected.map((a) => a.id) } }).catch(() => null)
     if (result?.ok) return onDeleted([...result.deleted, ...result.missing])
     setDeleting(false)
-    setError('It didn’t delete. Check your connection and try again.')
+    setError(t('uploads.deleteFailed'))
   }
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
       <h2 id={titleId} className="pr-8 text-lg font-semibold tracking-tight">
-        Delete {count}?
+        {t('uploads.confirmTitle', { count })}
       </h2>
-      <p className="mt-2 text-sm text-zinc-700">They’re gone for good, from your uploads and from search. Carousels that already use them keep their copies.</p>
+      <p className="mt-2 text-sm text-zinc-700">{t('uploads.confirmWarning')}</p>
       <div className="mt-4">
         <FormError message={error} />
       </div>
       <Button type="button" variant="danger" className="mt-4" onClick={() => void remove()} disabled={deleting}>
-        {deleting ? 'Deleting…' : `Delete ${count}`}
+        {deleting ? t('uploads.deleting') : t('uploads.confirmButton', { count })}
       </Button>
     </Dialog>
   )

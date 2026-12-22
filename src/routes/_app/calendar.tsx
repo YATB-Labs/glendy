@@ -9,6 +9,8 @@ import { ComposerDialog } from '#/components/composer/composer-dialog'
 import { ListView, MonthGrid, PhoneWeek, WeekGrid } from '#/components/calendar/views'
 import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import { byDay, calendarSearch, dateOf, dayOf, step, visibleDays, windowOf, type CalendarSearch, type Day, type Range } from '#/lib/calendar'
 import type { PostDetail, PostView } from '#/server/publish/posts'
 import { getPosts } from '#/server/publish/functions'
@@ -29,7 +31,7 @@ export const Route = createFileRoute('/_app/calendar')({
     return { accounts, posts: posts.posts, nextCursor: posts.nextCursor, anchor, now: Date.now() }
   },
   gcTime: 0,
-  head: () => ({ meta: [{ title: 'Content calendar' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navCalendar') }] }),
   component: CalendarPage,
 })
 
@@ -41,11 +43,11 @@ function useToday() {
   return hydrated ? dayOf(new Date()) : null
 }
 
-const monthTitle = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' })
-const span = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
-const weekTitle = (days: Day[]) => span.formatRange(dateOf(days[0]), dateOf(days[6]))
-
 function CalendarPage() {
+  const { t, locale } = useI18n()
+  const monthTitle = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
+  const span = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+  const weekTitle = (days: Day[]) => span.formatRange(dateOf(days[0]), dateOf(days[6]))
   const data = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -105,11 +107,11 @@ function CalendarPage() {
         <GlendyMark size={32} />
         {hasAccounts ? (
           <button type="button" onClick={() => setComposer({ prefill: null })} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline">
-            + New post
+            {t('publishing.calendarNewPost')}
           </button>
         ) : (
           <button type="button" onClick={() => setAccountsOpen(true)} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline">
-            Connect an account
+            {t('publishing.calendarConnect')}
           </button>
         )}
       </div>
@@ -118,20 +120,20 @@ function CalendarPage() {
   return (
     <main className="flex min-h-dvh flex-col px-4 py-6 md:px-10 md:py-8">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-2 text-2xl font-semibold tracking-tight">Content calendar</h1>
-        <Segments label="View" items={[['calendar', 'Calendar', { view: undefined, statuses: undefined, sources: undefined }], ['list', 'List', { view: 'list' }]]} value={view} />
+        <h1 className="mr-2 text-2xl font-semibold tracking-tight">{t('common.navCalendar')}</h1>
+        <Segments label={t('publishing.calendarView')} items={[['calendar', 'publishing.calendarViewCalendar', { view: undefined, statuses: undefined, sources: undefined }], ['list', 'publishing.calendarViewList', { view: 'list' }]]} value={view} />
         <div className="flex-1" />
         {view === 'calendar' && (
           <>
-            <Segments label="Range" className="hidden md:flex" items={[['month', 'Month', { range: undefined }], ['week', 'Week', { range: 'week' }]]} value={range} />
+            <Segments label={t('publishing.calendarRange')} className="hidden md:flex" items={[['month', 'publishing.calendarMonth', { range: undefined }], ['week', 'publishing.calendarWeek', { range: 'week' }]]} value={range} />
             <Stepper className="hidden md:flex" unit={range} title={range === 'month' ? monthTitle.format(dateOf(anchor)) : weekTitle(days)} to={(by) => ({ date: step(range, anchor, by) })} />
             <Link from={Route.fullPath} search={(s) => ({ ...s, date: today ?? undefined })} className={`${buttonClass('secondary', 'sm')} max-md:hidden`}>
-              Today
+              {t('publishing.calendarToday')}
             </Link>
           </>
         )}
         <button type="button" onClick={() => (hasAccounts ? setComposer({ prefill: null }) : setAccountsOpen(true))} className={buttonClass('primary', 'sm')}>
-          + New post
+          {t('publishing.calendarNewPost')}
         </button>
       </div>
 
@@ -144,7 +146,7 @@ function CalendarPage() {
             today && (
               <div className="mt-16 flex flex-col items-center gap-3 text-center text-sm text-zinc-600">
                 <GlendyMark size={48} />
-                {search.accounts || search.statuses || search.sources ? 'No posts match these filters.' : 'No posts yet.'}
+                {t(search.accounts || search.statuses || search.sources ? 'publishing.calendarNoMatches' : 'publishing.calendarNoPosts')}
               </div>
             )
           )}
@@ -174,7 +176,8 @@ function CalendarPage() {
 }
 
 /** A pill of links, one per choice, that set the URL. */
-function Segments<T extends string>({ label, items, value, className = 'flex' }: { label: string; items: [T, string, Partial<CalendarSearch>][]; value: T; className?: string }) {
+function Segments<T extends string>({ label, items, value, className = 'flex' }: { label: string; items: [T, PlainKey, Partial<CalendarSearch>][]; value: T; className?: string }) {
+  const { t } = useI18n()
   return (
     <nav aria-label={label} className={`${className} gap-1 rounded-full bg-zinc-100 p-1`}>
       {items.map(([key, name, patch]) => (
@@ -185,7 +188,7 @@ function Segments<T extends string>({ label, items, value, className = 'flex' }:
           aria-current={key === value ? 'true' : undefined}
           className="inline-flex h-9 items-center rounded-full px-3.5 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current]:bg-white aria-[current]:text-zinc-900 aria-[current]:shadow-sm sm:h-8"
         >
-          {name}
+          {t(name)}
         </Link>
       ))}
     </nav>
@@ -194,11 +197,16 @@ function Segments<T extends string>({ label, items, value, className = 'flex' }:
 
 /** ‹ title ›: the month or week before and after. */
 function Stepper({ unit, title, to, className }: { unit: Range; title: ReactNode; to: (by: 1 | -1) => Partial<CalendarSearch>; className: string }) {
+  const { t } = useI18n()
+  const labels = {
+    month: { [-1]: 'publishing.calendarPreviousMonth', [1]: 'publishing.calendarNextMonth' },
+    week: { [-1]: 'publishing.calendarPreviousWeek', [1]: 'publishing.calendarNextWeek' },
+  } as const
   const arrow = (by: 1 | -1) => (
     <Link
       from={Route.fullPath}
       search={(s) => ({ ...s, ...to(by) })}
-      aria-label={`${by < 0 ? 'Previous' : 'Next'} ${unit}`}
+      aria-label={t(labels[unit][by])}
       className="inline-flex size-11 items-center justify-center rounded-full text-lg text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
     >
       {by < 0 ? '‹' : '›'}

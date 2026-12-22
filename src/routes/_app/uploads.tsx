@@ -3,7 +3,7 @@ import { UploadsLibrary } from '#/components/uploads-library'
 import { fetchBrands } from '#/server/brand-functions'
 
 export const Route = createFileRoute('/_app/uploads')({
-  head: () => ({ meta: [{ title: 'Uploads' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navUploads') }] }),
   loader: async () => {
     const { brands } = await fetchBrands()
     if (brands.length === 0) throw new Error('No brand')

@@ -203,6 +203,16 @@ export const privateReplyText = (text: string, link: string | null, watermark: b
 export const buttonMessageText = (text: string, watermark: boolean) =>
   fitSigned(text, watermark ? SIGN_OFF : '', text, fitsButtonText)
 
+/** `code` and its values are for the editor's words; `message` is the server's English. */
+export type ReplyProblem = { message: string } & (
+  | { code: 'reply_or_message' | 'message_for_link' | 'link_https' | 'message_bytes' | 'keyword_missing' | 'button_missing' | 'first_message_missing' | 'link_missing' | 'link_message_missing' }
+  | { code: 'reply_length' | 'message_and_link_length' | 'link_message_and_link_length' | 'button_length' | 'first_message_length' | 'link_message_length'; limit: number }
+  | { code: 'keyword_excluded'; keyword: string }
+)
+type ReplyContentProblem = ReplyProblem & {
+  path: 'keywords' | 'excludeKeywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'
+}
+
 /** What's wrong with a rule's content, field by field, or nothing. The editor and the zod schema share it. `watermark`:
  *  whether sends will carry the sign-off, which takes room from each text. */
 export function replyContentProblems(value: {
@@ -217,55 +227,60 @@ export function replyContentProblems(value: {
   linkDmText?: string | null
   linkButtonLabel?: string | null
   watermark: boolean
-}): { path: 'keywords' | 'excludeKeywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
-  const problems: ReturnType<typeof replyContentProblems> = []
+}): ReplyContentProblem[] {
+  const problems: ReplyContentProblem[] = []
   const limit = replyLimits(value.watermark).publicReply
-  const publicReplies = value.publicReplies.some((r) => r.length > limit) ? [{ path: 'publicReplies' as const, message: `Keep each reply to ${limit} characters.` }] : []
+  const publicReplies: ReplyContentProblem[] = value.publicReplies.some((r) => r.length > limit)
+    ? [{ path: 'publicReplies', code: 'reply_length', limit, message: `Keep each reply to ${limit} characters.` }]
+    : []
   if (value.dmMode === 'button') return problems.concat(keywordProblems(value), publicReplies, askFirstProblems(value))
   problems.push(...keywordProblems(value), ...publicReplies)
-  if (value.publicReplies.length === 0 && !value.dmText) problems.push({ path: 'publicReplies', message: 'Add a reply or a private message.' })
-  if (value.linkUrl && !value.dmText) problems.push({ path: 'dmText', message: 'Add a message to send with the link.' })
-  if (value.linkUrl && !validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
+  if (value.publicReplies.length === 0 && !value.dmText) problems.push({ path: 'publicReplies', code: 'reply_or_message', message: 'Add a reply or a private message.' })
+  if (value.linkUrl && !value.dmText) problems.push({ path: 'dmText', code: 'message_for_link', message: 'Add a message to send with the link.' })
+  if (value.linkUrl && !validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', code: 'link_https', message: 'Use an https:// link.' })
   const sent = value.dmText ? composePrivate(value.dmText, value.linkUrl, value.watermark) : ''
-  if (value.dmText && !fitsPrivateReply(sent)) problems.push({ path: 'dmText', message: tooLong(sent, 'the message and its link', value.watermark) })
+  if (value.dmText && !fitsPrivateReply(sent)) problems.push({ path: 'dmText', ...tooLong(sent, 'message_and_link_length', value.watermark) })
   return problems
 }
 
 /** Why a private message doesn't fit: too many characters, or too many bytes for that many. */
-const tooLong = (sent: string, what: string, watermark: boolean) =>
-  sent.length > MAX_MESSAGE_LENGTH
-    ? `Keep ${what} to ${replyLimits(watermark).message} characters.`
-    : 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.'
+const tooLong = (sent: string, code: 'message_and_link_length' | 'link_message_and_link_length', watermark: boolean): ReplyProblem => {
+  if (sent.length <= MAX_MESSAGE_LENGTH) return { code: 'message_bytes', message: 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.' }
+  const limit = replyLimits(watermark).message
+  const what = code === 'message_and_link_length' ? 'the message and its link' : 'the link message and its link'
+  return { code, limit, message: `Keep ${what} to ${limit} characters.` }
+}
 
-function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }) {
+function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }): ReplyContentProblem[] {
   const keywords = savedKeywords(value.trigger, value.keywords)
-  if (value.trigger === 'keywords' && keywords.length === 0) return [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
+  if (value.trigger === 'keywords' && keywords.length === 0) return [{ path: 'keywords', code: 'keyword_missing', message: 'Add a keyword, or choose Any comment.' }]
   // Such a keyword could never match.
   const never = keywords.find((k) => matchComment(k, 'keywords', value.excludeKeywords).matched)
-  return never ? [{ path: 'excludeKeywords' as const, message: `Your excluded words rule out the keyword “${never}”. Change one of them.` }] : []
+  return never ? [{ path: 'excludeKeywords', code: 'keyword_excluded', keyword: never, message: `Your excluded words rule out the keyword “${never}”. Change one of them.` }] : []
 }
 
 /** Ask first needs the whole conversation: the first message and its button, then the link message, its link and button.
  *  The link message, with the link, must also fit one private message: it goes out that way if Instagram refuses the
  *  button. */
-function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): ReturnType<typeof replyContentProblems> {
-  const problems: ReturnType<typeof replyContentProblems> = []
+function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): ReplyContentProblem[] {
+  const problems: ReplyContentProblem[] = []
   const max = replyLimits(value.watermark).buttonText
   const label = (path: 'dmButtonLabel' | 'linkButtonLabel', text: string | null | undefined) => {
-    if (!text) problems.push({ path, message: 'Add the button’s label.' })
-    else if (text.length > MAX_BUTTON_LABEL_LENGTH) problems.push({ path, message: `Keep the button to ${MAX_BUTTON_LABEL_LENGTH} characters.` })
+    if (!text) problems.push({ path, code: 'button_missing', message: 'Add the button’s label.' })
+    else if (text.length > MAX_BUTTON_LABEL_LENGTH)
+      problems.push({ path, code: 'button_length', limit: MAX_BUTTON_LABEL_LENGTH, message: `Keep the button to ${MAX_BUTTON_LABEL_LENGTH} characters.` })
   }
-  if (!value.dmText) problems.push({ path: 'dmText', message: 'Add the first message.' })
-  else if (value.dmText.length > max) problems.push({ path: 'dmText', message: `Keep the first message to ${max} characters.` })
+  if (!value.dmText) problems.push({ path: 'dmText', code: 'first_message_missing', message: 'Add the first message.' })
+  else if (value.dmText.length > max) problems.push({ path: 'dmText', code: 'first_message_length', limit: max, message: `Keep the first message to ${max} characters.` })
   label('dmButtonLabel', value.dmButtonLabel)
-  if (!value.linkUrl) problems.push({ path: 'linkUrl', message: 'Add the link to send after the tap.' })
-  else if (!validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
-  if (!value.linkDmText) problems.push({ path: 'linkDmText', message: 'Add the message that comes with the link.' })
+  if (!value.linkUrl) problems.push({ path: 'linkUrl', code: 'link_missing', message: 'Add the link to send after the tap.' })
+  else if (!validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', code: 'link_https', message: 'Use an https:// link.' })
+  if (!value.linkDmText) problems.push({ path: 'linkDmText', code: 'link_message_missing', message: 'Add the message that comes with the link.' })
   else if (value.linkDmText.length > max) {
-    problems.push({ path: 'linkDmText', message: `Keep the link message to ${max} characters.` })
+    problems.push({ path: 'linkDmText', code: 'link_message_length', limit: max, message: `Keep the link message to ${max} characters.` })
   } else if (value.linkUrl) {
     const fallback = composePrivate(value.linkDmText, value.linkUrl, value.watermark)
-    if (!fitsPrivateReply(fallback)) problems.push({ path: 'linkDmText', message: tooLong(fallback, 'the link message and its link', value.watermark) })
+    if (!fitsPrivateReply(fallback)) problems.push({ path: 'linkDmText', ...tooLong(fallback, 'link_message_and_link_length', value.watermark) })
   }
   label('linkButtonLabel', value.linkButtonLabel)
   return problems
@@ -296,6 +311,3 @@ export const replyRuleContent = z
     for (const p of replyContentProblems(value)) ctx.addIssue({ code: 'custom', path: [p.path], message: p.message })
   })
 export type ReplyRuleContent = z.infer<typeof replyRuleContent>
-
-/** Starting replies in the editor: three, because identical replies under every comment look like spam. */
-export const DEFAULT_PUBLIC_REPLIES = ['Thank you! 💙', 'So glad you’re here!', 'Appreciate you ✨']

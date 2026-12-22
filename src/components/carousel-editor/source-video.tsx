@@ -3,9 +3,11 @@
 // changes a slide; picking a slide's moment stays with the frame timeline.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CARD, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { useSource } from './shared'
 
 export function SourceVideo() {
+  const { t } = useI18n()
   const { videoUrl } = useSource()
   const video = useRef<HTMLVideoElement>(null)
   const [open, setOpen] = useState(false)
@@ -68,28 +70,28 @@ export function SourceVideo() {
         <span aria-hidden className="text-brand-600">
           ▶
         </span>
-        Original post
+        {t('editor.sourceTitle')}
       </button>
       {/* Always mounted, so the video keeps its place between opens and keeps playing once popped out. */}
-      <section id="source-video" aria-label="Original post" hidden={!open} className={`absolute top-full left-0 z-40 mt-2 w-72 p-3 sm:right-0 sm:left-auto sm:w-75 ${CARD}`}>
+      <section id="source-video" aria-label={t('editor.sourceTitle')} hidden={!open} className={`absolute top-full left-0 z-40 mt-2 w-72 p-3 sm:right-0 sm:left-auto sm:w-75 ${CARD}`}>
         <div className="flex items-center gap-1 pb-2 pl-1.5">
-          <h2 className="flex-1 text-sm font-semibold">Original post</h2>
+          <h2 className="flex-1 text-sm font-semibold">{t('editor.sourceTitle')}</h2>
           {canPop && (
             <button type="button" onClick={popOut} className={buttonClass('secondary', 'sm')}>
-              Pop out
+              {t('editor.sourcePopOut')}
             </button>
           )}
           <button
             type="button"
             onClick={close}
-            aria-label="Close original post"
+            aria-label={t('editor.sourceClose')}
             className="flex size-11 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
           >
             ×
           </button>
         </div>
         <video ref={video} src={videoUrl} controls playsInline preload="metadata" className="max-h-[60dvh] w-full rounded-2xl bg-zinc-900" />
-        {canPop && <p className="mt-2 px-1 text-xs text-zinc-500">Pop out keeps it playing in its own window while you edit.</p>}
+        {canPop && <p className="mt-2 px-1 text-xs text-zinc-500">{t('editor.sourcePopHint')}</p>}
       </section>
     </div>
   )

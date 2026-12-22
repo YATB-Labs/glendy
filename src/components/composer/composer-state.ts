@@ -2,6 +2,7 @@
 // accounts are turned off, the shared caption and cover, and each account's own caption, cover and settings. What each account gets is
 // derived from it on every render with the shared rules (whatAccountGets), never stored, so an account that can't take
 // the files greys out and keeps its pick and its overrides: fix the files and it comes back as it was.
+import type { PlainKey } from '#/i18n/translate'
 import type { MediaKind } from '#/lib/publish'
 import { whatAccountGets, type MediaFacts, type PostFormat, type TargetReason } from '#/lib/publish-rules'
 import type { Cover, Trial } from '#/lib/meta-publish'
@@ -295,17 +296,17 @@ export const postTargets = (choices: Choice[], jobIds: Record<string, string>, f
       settings: settingsOf(c, frameJpegs),
     }))
 
-export const FORMAT_LABEL: Record<PostFormat, string> = {
-  photo: 'photo',
-  carousel: 'carousel',
-  reel: 'reel',
-  video: 'video',
-  photo_post: 'photo post',
-  multi_photo: 'multi-photo',
-}
+export const FORMAT_LABEL = {
+  photo: 'publishing.formatPhoto',
+  carousel: 'publishing.formatCarousel',
+  reel: 'publishing.formatReel',
+  video: 'publishing.formatVideo',
+  photo_post: 'publishing.formatPhotoPost',
+  multi_photo: 'publishing.formatMultiPhoto',
+} as const satisfies Record<PostFormat, PlainKey>
 
 /** An upload's problem, for its tile and the line under the strip. */
-export const UPLOAD_ERROR: Record<NonNullable<Item['failed']>, string> = {
-  too_large: 'Over the size limit',
-  upload: "Didn't upload",
-}
+export const UPLOAD_ERROR = {
+  too_large: 'publishing.composerTooLarge',
+  upload: 'publishing.composerUploadFailed',
+} as const satisfies Record<NonNullable<Item['failed']>, PlainKey>

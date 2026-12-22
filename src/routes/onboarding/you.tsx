@@ -3,9 +3,10 @@ import { useServerFn } from '@tanstack/react-start'
 import { useState, type FormEvent } from 'react'
 import { Choice, OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, Field, FormError, Picker } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import type { ReferralSource, UseCase } from '#/server/db/schema'
 import { getOnboardingAnswers, saveAboutYou } from '#/server/onboarding'
-import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/onboarding/you')({
   beforeLoad: ({ context }) => stepGuard('you', context.viewer),
@@ -16,24 +17,26 @@ export const Route = createFileRoute('/onboarding/you')({
 })
 
 // 'exploring' is no longer offered, but stays a valid use case for the profiles that chose it.
-const USE_CASE_OPTIONS: Array<{ value: UseCase; label: string; hint?: string }> = [
-  { value: 'creator', label: 'Myself', hint: "I'm the creator" },
-  { value: 'manager', label: 'Creators or brands I manage', hint: 'Agency or manager' },
-]
+const USE_CASE_OPTIONS = [
+  { value: 'creator', label: 'onboarding.useCaseCreator', hint: 'onboarding.useCaseCreatorHint' },
+  { value: 'manager', label: 'onboarding.useCaseManager', hint: 'onboarding.useCaseManagerHint' },
+] as const satisfies readonly { value: UseCase; label: PlainKey; hint: PlainKey }[]
 
-const REFERRAL_LABELS: Record<ReferralSource, string> = {
-  tiktok: 'TikTok',
-  instagram: 'Instagram',
-  youtube: 'YouTube',
-  x: 'X (Twitter)',
-  linkedin: 'LinkedIn',
-  search: 'Google or another search engine',
-  friend: 'A friend or colleague',
-  podcast_newsletter: 'A podcast or newsletter',
-  other: 'Somewhere else',
+// A platform's name is the same in every language; the rest are keys.
+const REFERRAL_LABELS: Record<ReferralSource, { name: string } | { key: PlainKey }> = {
+  tiktok: { name: 'TikTok' },
+  instagram: { name: 'Instagram' },
+  youtube: { name: 'YouTube' },
+  x: { name: 'X (Twitter)' },
+  linkedin: { name: 'LinkedIn' },
+  search: { key: 'onboarding.referralSearch' },
+  friend: { key: 'onboarding.referralFriend' },
+  podcast_newsletter: { key: 'onboarding.referralPodcast' },
+  other: { key: 'onboarding.referralOther' },
 }
 
 function AboutYou() {
+  const { t } = useI18n()
   const saved = Route.useLoaderData()
   const navigate = useNavigate()
   const save = useServerFn(saveAboutYou)
@@ -54,16 +57,16 @@ function AboutYou() {
       await save({ data: { displayName, useCase, referralSource, referralDetail } })
       await navigate({ to: STEP_PATH.brand })
     } catch {
-      setError('Could not save. Try again.')
+      setError(t('onboarding.saveFailed'))
       setPending(false)
     }
   }
 
   return (
-    <OnboardingCard step="you" title={`Welcome to ${siteConfig.name}`}>
+    <OnboardingCard step="you" title={t('onboarding.youTitle')}>
       <form onSubmit={onSubmit} className="space-y-5">
         <Field
-          label="Your name"
+          label={t('onboarding.yourName')}
           name="displayName"
           autoComplete="name"
           maxLength={80}
@@ -72,28 +75,28 @@ function AboutYou() {
           onChange={(e) => setDisplayName(e.target.value)}
         />
         <fieldset className="space-y-2">
-          <legend className="mb-1.5 text-sm font-medium text-zinc-700">Who are you making content for?</legend>
+          <legend className="mb-1.5 text-sm font-medium text-zinc-700">{t('onboarding.useCaseQuestion')}</legend>
           {USE_CASE_OPTIONS.map((option) => (
             <Choice
               key={option.value}
               name="useCase"
               checked={useCase === option.value}
               onChange={() => setUseCase(option.value)}
-              label={option.label}
-              hint={option.hint}
+              label={t(option.label)}
+              hint={t(option.hint)}
             />
           ))}
         </fieldset>
         <Picker
-          label={`How did you hear about ${siteConfig.name}?`}
-          placeholder="Choose one"
+          label={t('onboarding.referralQuestion')}
+          placeholder={t('onboarding.referralPlaceholder')}
           value={referralSource}
-          options={Object.entries(REFERRAL_LABELS).map(([value, label]) => ({ value, label }))}
+          options={Object.entries(REFERRAL_LABELS).map(([value, label]) => ({ value, label: 'key' in label ? t(label.key) : label.name }))}
           onChange={(value) => setReferralSource(value as ReferralSource)}
         />
         {referralSource === 'other' && (
           <Field
-            label="Where? (optional)"
+            label={t('onboarding.referralDetail')}
             name="referralDetail"
             maxLength={200}
             value={referralDetail}
@@ -102,7 +105,7 @@ function AboutYou() {
         )}
         <FormError message={error} />
         <Button type="submit" disabled={pending || !canContinue}>
-          Continue
+          {t('common.continue')}
         </Button>
       </form>
     </OnboardingCard>

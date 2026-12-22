@@ -6,22 +6,15 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { Dots, InspirationCarousels, slideUrl } from '#/components/inspiration-carousels'
 import { MadeCarousels } from '#/components/made-carousels'
 import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { createStyleSession, type StyleSession, type StyleTransport, type Tile } from '#/lib/style-session'
-import { IMAGE_TYPES, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, STYLE_ERRORS, STYLE_ERROR_COPY, UNTITLED } from '#/lib/styles'
+import { IMAGE_TYPES, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, STYLE_ERRORS, STYLE_ERROR_KEY, fileRefusalCopy, styleName } from '#/lib/styles'
 import { addStarters, fetchStyle, removeImage, removeStyle, reorderImages, saveStyle, startStyle } from '#/server/styles/functions'
 import type { StarterOffer } from '#/server/styles/starters'
 import type { StyleFanTile, StyleListItem, StyleView } from '#/server/styles/styles'
 
 export const styleImageUrl = (styleId: string, imageId: string) => `/api/styles/${styleId}/images/${imageId}`
-
-const INSTRUCTIONS_PLACEHOLDER = `Describe the style the way you'd brief a designer. For example:
-
-Talk like a friend texting you. Short sentences, no corporate words.
-One big idea per slide, text in the top third.
-Cream backgrounds with one pop of tomato red.
-Slide 1 is a bold claim or a question. No emojis or hashtags on slides.`
 
 function Plus() {
   return (
@@ -77,34 +70,41 @@ function Fan({ srcs }: { srcs: string[] }) {
 }
 
 
-function summary(style: StyleListItem) {
-  if (style.isEmpty) return 'Empty so far. Add a slide or some instructions.'
-  const parts = [style.imageCount && plural(style.imageCount, 'slide'), style.carouselCount && plural(style.carouselCount, 'carousel')].filter(Boolean)
+function summary(i18n: I18n, style: StyleListItem) {
+  const { t } = i18n
+  if (style.isEmpty) return t('styles.cardEmpty')
+  const parts = [
+    style.imageCount && t('carousels.slideCount', { count: style.imageCount }),
+    style.carouselCount && t('carousels.carouselCount', { count: style.carouselCount }),
+  ].filter(Boolean)
   const untouched = new Date(style.updatedAt).getTime() === new Date(style.createdAt).getTime()
-  return `${parts.join(' · ') || 'Instructions only'} · ${style.starter && untouched ? `${siteConfig.name} starter` : `edited ${ago(new Date(style.updatedAt))}`}`
+  return `${parts.join(' · ') || t('styles.cardInstructionsOnly')} · ${style.starter && untouched ? t('styles.cardStarter') : t('styles.cardEdited', { when: ago(i18n, new Date(style.updatedAt)) })}`
 }
 
 function NewStyleLink({ count }: { count: number }) {
+  const { t } = useI18n()
   if (count >= MAX_STYLES) {
     return (
       <div className="flex flex-col items-end gap-1">
         <button type="button" disabled className={buttonClass()}>
           <Plus />
-          New style
+          {t('styles.newStyle')}
         </button>
-        <p className="text-xs text-zinc-500">{STYLE_ERROR_COPY.too_many_styles}</p>
+        <p className="text-xs text-zinc-500">{t(STYLE_ERROR_KEY.too_many_styles)}</p>
       </div>
     )
   }
   return (
     <Link to="/styles/new" className={buttonClass()}>
       <Plus />
-      New style
+      {t('styles.newStyle')}
     </Link>
   )
 }
 
 export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; starters: StarterOffer[] }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const router = useRouter()
   // Styles just added from a starter: outlined, and the first scrolled into view, since they land at the top.
   const [fresh, setFresh] = useState<string[]>([])
@@ -112,18 +112,18 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
     <main className="mx-auto max-w-5xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Carousel Styles</h1>
-          <p className="mt-1 text-sm text-zinc-600">Styles {siteConfig.name} follows when it writes your first draft.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('common.navStyles')}</h1>
+          <p className="mt-1 text-sm text-zinc-600">{t('styles.librarySubtitle')}</p>
         </div>
         {styles.length > 0 && <NewStyleLink count={styles.length} />}
       </div>
       {styles.length === 0 ? (
         <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
           <GlendyMark size={72} mood="happy" className="mx-auto" />
-          <h2 className="mt-4 text-lg font-semibold tracking-tight">What’s your style?</h2>
+          <h2 className="mt-4 text-lg font-semibold tracking-tight">{t('styles.libraryEmptyTitle')}</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            Show {siteConfig.name} the slides you wish you’d made and say what you love about them. Your first drafts start out looking like you.
-            {starters.length > 0 && ' Or start from one of the starters below.'}
+            {t('styles.libraryEmptyBody')}
+            {starters.length > 0 && t('styles.libraryEmptyStarters')}
           </p>
           <div className="mt-6">
             <NewStyleLink count={0} />
@@ -144,9 +144,9 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
                 <div className="flex h-36 items-center justify-center rounded-2xl bg-zinc-50 group-hover:bg-white">
                   <Fan srcs={style.fan.map((tile) => tileUrl(style.id, tile))} />
                 </div>
-                <span className="mt-4 truncate font-medium text-zinc-900">{style.title}</span>
+                <span className="mt-4 truncate font-medium text-zinc-900">{styleName(style.title, t)}</span>
                 <span suppressHydrationWarning className="mt-0.5 truncate text-sm text-zinc-500">
-                  {fresh.includes(style.id) ? 'Just added · make it yours' : summary(style)}
+                  {fresh.includes(style.id) ? t('styles.libraryJustAdded') : summary(i18n, style)}
                 </span>
                 {style.instructions && <span className="mt-2 line-clamp-2 text-sm text-zinc-600">{style.instructions}</span>}
               </Link>
@@ -172,6 +172,7 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
 
 /** A library card's ⋯ menu: Edit, and Delete with its confirmation in the same popover. Sits over the card's link. */
 function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: () => Promise<void> }) {
+  const { t } = useI18n()
   const [step, setStep] = useState<'closed' | 'menu' | 'confirm' | 'deleting'>('closed')
   const close = () => setStep((s) => (s === 'deleting' ? s : 'closed'))
   const item = 'flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
@@ -196,7 +197,7 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
     >
       <button
         type="button"
-        aria-label={`More for ${style.title}`}
+        aria-label={t('styles.moreFor', { name: styleName(style.title, t) })}
         aria-expanded={step !== 'closed'}
         aria-haspopup="true"
         onClick={() => setStep((s) => (s === 'closed' ? 'menu' : 'closed'))}
@@ -208,30 +209,28 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={close} />
           {step === 'menu' ? (
-            <div role="menu" aria-label={style.title} className={`absolute top-full right-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
+            <div role="menu" aria-label={styleName(style.title, t)} className={`absolute top-full right-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
               <Link role="menuitem" ref={focus} to="/styles/$styleId" params={{ styleId: style.id }} className={item}>
-                Edit style
+                {t('styles.menuEdit')}
               </Link>
               <button type="button" role="menuitem" onClick={() => setStep('confirm')} className={`${item} text-red-700`}>
-                Delete style…
+                {t('styles.menuDelete')}
               </button>
             </div>
           ) : (
             <div role="alertdialog" aria-labelledby={`delete-${style.id}`} aria-describedby={`delete-detail-${style.id}`} className={`absolute top-full right-0 z-40 mt-1 w-72 p-4 ${CARD}`}>
               <p id={`delete-${style.id}`} className="font-semibold tracking-tight">
-                Delete “{style.title}”?
+                {t('styles.deleteTitle', { title: styleName(style.title, t) })}
               </p>
               <p id={`delete-detail-${style.id}`} className="mt-1 text-sm text-zinc-600">
-                {style.starter
-                  ? `It’s one of ${siteConfig.name}’s starters, so you can add it back anytime from Starter styles.`
-                  : `Its ${plural(style.imageCount, 'reference slide')} and instructions go with it. Carousels you already made keep their look.`}
+                {style.starter ? t('styles.deleteStarter') : t('styles.deleteDetail', { count: style.imageCount })}
               </p>
               <div className="mt-3 flex gap-2">
                 <button type="button" ref={focus} onClick={close} disabled={step === 'deleting'} className={buttonClass('secondary', 'sm')}>
-                  Keep it
+                  {t('styles.deleteKeep')}
                 </button>
                 <button type="button" onClick={remove} disabled={step === 'deleting'} className={buttonClass('danger', 'sm')}>
-                  {step === 'deleting' ? 'Deleting…' : 'Delete style'}
+                  {step === 'deleting' ? t('styles.deletePending') : t('styles.deleteConfirm')}
                 </button>
               </div>
             </div>
@@ -243,6 +242,7 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
 }
 
 function StarterShelf({ starters, room, onAdded }: { starters: StarterOffer[]; room: number; onAdded: (styleIds: string[]) => Promise<void> }) {
+  const { t } = useI18n()
   // Which starter is being added ('all' for every one), and the copy of a refusal.
   const [adding, setAdding] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -251,7 +251,7 @@ function StarterShelf({ starters, room, onAdded }: { starters: StarterOffer[]; r
     setProblem(null)
     const result = await addStarters({ data: { slugs } }).catch(() => null)
     if (result?.ok) await onAdded(result.styleIds)
-    else setProblem(result ? STYLE_ERROR_COPY[result.error] : "Couldn't add that. Check your connection and try again.")
+    else setProblem(t(result ? STYLE_ERROR_KEY[result.error] : 'styles.starterAddFailed'))
     setAdding(null)
   }
   return (
@@ -259,13 +259,13 @@ function StarterShelf({ starters, room, onAdded }: { starters: StarterOffer[]; r
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="starters-heading" className="text-lg font-semibold tracking-tight">
-            Starter styles
+            {t('styles.starterHeading')}
           </h2>
-          <p className="mt-1 text-sm text-zinc-600">Ready-made looks from {siteConfig.name}. Add one, then make it yours.</p>
+          <p className="mt-1 text-sm text-zinc-600">{t('styles.starterSubtitle')}</p>
         </div>
         {starters.length > 1 && room >= starters.length && (
           <button type="button" onClick={() => add()} disabled={adding !== null} className={buttonClass('secondary', 'sm')}>
-            {adding === 'all' ? 'Adding…' : `Add all ${starters.length}`}
+            {adding === 'all' ? t('styles.starterAdding') : t('styles.starterAddAll', { count: starters.length })}
           </button>
         )}
       </div>
@@ -281,21 +281,21 @@ function StarterShelf({ starters, room, onAdded }: { starters: StarterOffer[]; r
               type="button"
               onClick={() => add([starter.slug])}
               disabled={adding !== null || room < 1}
-              aria-label={`Add ${starter.title} to your styles`}
+              aria-label={t('styles.starterAdd', { title: starter.title })}
               className="group flex h-full w-full flex-col items-center overflow-hidden rounded-3xl border border-dashed border-zinc-200 p-3 text-center transition-colors hover:border-brand-500 hover:bg-brand-50/40 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <div className="flex h-32 w-full items-center justify-center rounded-2xl bg-zinc-50 group-hover:bg-white">
                 <Fan srcs={starter.covers} />
               </div>
               <span className="mt-3 line-clamp-2 text-sm font-medium text-zinc-900">{starter.title}</span>
-              <span className="mt-0.5 text-xs text-zinc-500">{plural(starter.slideCount, 'slide')}</span>
+              <span className="mt-0.5 text-xs text-zinc-500">{t('carousels.slideCount', { count: starter.slideCount })}</span>
               <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
                 {adding === starter.slug || adding === 'all' ? (
-                  'Adding…'
+                  t('styles.starterAdding')
                 ) : (
                   <>
                     <Plus />
-                    Add
+                    {t('common.add')}
                   </>
                 )}
               </span>
@@ -374,11 +374,14 @@ function useStyleSession(id: string, initial: StyleView | null, onCreated?: (sty
 }
 
 const SAVE_COPY = {
-  pristine: 'Starts saving once you add something',
-  saving: 'Saving…',
-  saved: 'Saved',
-  retrying: "Couldn't save. Retrying…",
-}
+  pristine: 'styles.savePristine',
+  saving: 'common.saving',
+  saved: 'styles.saveSaved',
+  retrying: 'styles.saveRetrying',
+} as const satisfies Record<string, PlainKey>
+
+/** The session's problems by their error code. */
+const PROBLEM_KEY = { deleted: STYLE_ERROR_KEY.not_found, too_many_styles: STYLE_ERROR_KEY.too_many_styles, too_long: STYLE_ERROR_KEY.too_long }
 
 const imageFiles = (list: FileList | null | undefined) => [...(list ?? [])]
 
@@ -397,6 +400,7 @@ export function StyleEditor({
   onCreated?: (styleId: string) => void
   onUse?: () => void
 }) {
+  const { t, locale } = useI18n()
   const [session, state] = useStyleSession(id, initial, onCreated)
   const [using, setUsing] = useState(false)
   useEffect(() => {
@@ -464,7 +468,7 @@ export function StyleEditor({
   }
 
   const full = state.tiles.length >= MAX_IMAGES
-  const shownTitle = state.title.trim() || UNTITLED
+  const shownTitle = state.title.trim() || t('styles.untitled')
   async function confirmDelete() {
     setDeleting(true)
     session.dispose()
@@ -478,7 +482,7 @@ export function StyleEditor({
     <Root className={onUse ? 'flex-1 px-6 pb-6' : 'mx-auto max-w-5xl px-4 pt-8 pb-20'}>
       {!onUse && (
         <Link to="/styles" className="text-sm font-medium text-brand-700 hover:underline">
-          ← Carousel Styles
+          ← {t('common.navStyles')}
         </Link>
       )}
 
@@ -488,19 +492,17 @@ export function StyleEditor({
             <GlendyMark size={48} mood="error" className="hidden sm:block" />
             <div className="min-w-0 flex-1">
               <h2 id="delete-title" className="text-lg font-semibold tracking-tight">
-                Delete “{shownTitle}”?
+                {t('styles.deleteTitle', { title: shownTitle })}
               </h2>
               <p id="delete-detail" className="mt-1 text-sm text-zinc-600">
-                {initial?.starter
-                  ? 'Carousels you already made with it keep their look. It’s one of ' + siteConfig.name + '’s starters, so you can add it back anytime from Starter styles.'
-                  : `Its ${plural(state.tiles.length, 'reference slide')} and instructions go with it. Carousels you already made with this style keep their look.`}
+                {initial?.starter ? t('styles.editorDeleteStarter') : t('styles.editorDeleteDetail', { count: state.tiles.length })}
               </p>
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                 <button type="button" onClick={() => setConfirming(false)} disabled={deleting} className={buttonClass('secondary', 'sm')}>
-                  Keep it
+                  {t('styles.deleteKeep')}
                 </button>
                 <button type="button" onClick={confirmDelete} disabled={deleting} className={buttonClass('danger', 'sm')}>
-                  {deleting ? 'Deleting…' : 'Delete style'}
+                  {deleting ? t('styles.deletePending') : t('styles.deleteConfirm')}
                 </button>
               </div>
             </div>
@@ -511,7 +513,7 @@ export function StyleEditor({
       <div className="mt-4 flex flex-wrap items-start gap-3">
         <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
           <label htmlFor="style-title" className="sr-only">
-            Style name
+            {t('styles.editorName')}
           </label>
           <input
             id="style-title"
@@ -519,23 +521,23 @@ export function StyleEditor({
             onChange={(e) => session.setTitle(e.target.value)}
             onBlur={session.flush}
             maxLength={MAX_TITLE}
-            placeholder="Name this style"
+            placeholder={t('styles.editorNamePlaceholder')}
             autoComplete="off"
             className="-mx-3 w-full rounded-2xl border border-transparent px-3 py-1 text-2xl font-semibold tracking-tight placeholder:text-zinc-300 hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none"
           />
           {state.problem ? (
             <p role="alert" className="mt-1 text-sm text-red-700">
-              {STYLE_ERROR_COPY[state.problem]}
+              {t(PROBLEM_KEY[state.problem])}
             </p>
           ) : (
             <p aria-live="polite" data-save={state.save} className="mt-1 text-sm text-zinc-500">
-              {SAVE_COPY[state.save]}
+              {t(SAVE_COPY[state.save])}
             </p>
           )}
         </div>
         {state.created && !confirming && !onUse && (
           <button type="button" onClick={() => setConfirming(true)} className={buttonClass('secondary', 'sm')}>
-            Delete
+            {t('common.delete')}
           </button>
         )}
       </div>
@@ -546,13 +548,13 @@ export function StyleEditor({
       <section aria-labelledby="slides-heading" className="mt-10">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="slides-heading" className="text-lg font-semibold tracking-tight">
-            Inspiration images
+            {t('styles.editorImages')}
           </h2>
           <span className={`text-sm ${full ? 'font-medium text-brand-700' : 'text-zinc-500'}`}>
-            {state.tiles.length} of {MAX_IMAGES}
+            {t('styles.editorCount', { count: state.tiles.length, max: MAX_IMAGES })}
           </span>
         </div>
-        <p className="mt-1 text-sm text-zinc-600">Single screenshots. Drag to reorder; the first one is the cover.</p>
+        <p className="mt-1 text-sm text-zinc-600">{t('styles.editorImagesHint')}</p>
 
         {state.tiles.length === 0 ? (
           <DropZone big dragging={dragFiles !== null} onFiles={session.addFiles} />
@@ -562,26 +564,26 @@ export function StyleEditor({
 
         {dragFiles !== null && state.tiles.length > 0 && !full && (
           <p className="mt-3 text-center text-sm font-medium text-brand-700">
-            Let go to add {dragFiles} {dragFiles === 1 ? 'slide' : 'slides'}
+            {t('styles.editorLetGo', { count: dragFiles })}
           </p>
         )}
         {state.refused && (
           <div role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-            {state.refused.lines.length > 0 && (
+            {state.refused.files.length > 0 && (
               <>
                 <p className="font-medium">
-                  {state.refused.lines.length} {state.refused.lines.length === 1 ? 'file' : 'files'} didn’t make it in
+                  {t('styles.editorRefused', { count: state.refused.files.length })}
                 </p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                  {state.refused.lines.map((line) => (
+                  {state.refused.files.map((file) => fileRefusalCopy(t, file, file.error)).map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
               </>
             )}
             {state.refused.overflow > 0 && (
-              <p className={state.refused.lines.length ? 'mt-2' : ''}>
-                {state.refused.overflow} {state.refused.overflow === 1 ? 'slide' : 'slides'} didn’t fit. A style holds {MAX_IMAGES}.
+              <p className={state.refused.files.length ? 'mt-2' : ''}>
+                {t('styles.editorOverflow', { count: state.refused.overflow, max: MAX_IMAGES })}
               </p>
             )}
           </div>
@@ -589,17 +591,17 @@ export function StyleEditor({
         {full && (
           <p className="mt-4 flex items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-700">
             <GlendyMark size={28} mood="happy" />
-            {STYLE_ERROR_COPY.too_many_images}
+            {t(STYLE_ERROR_KEY.too_many_images)}
           </p>
         )}
       </section>
 
       <section aria-labelledby="instructions-heading" className="mt-10">
         <h2 id="instructions-heading" className="text-lg font-semibold tracking-tight">
-          <label htmlFor="instructions">Instructions</label>
+          <label htmlFor="instructions">{t('styles.editorInstructions')}</label>
         </h2>
         <p className="mt-1 text-sm text-zinc-600">
-          In your own words: tone, layout, type, color, do's and don'ts, anything {siteConfig.name} should know.
+          {t('styles.editorInstructionsHint')}
         </p>
         <textarea
           id="instructions"
@@ -608,12 +610,12 @@ export function StyleEditor({
           onBlur={session.flush}
           rows={10}
           maxLength={MAX_INSTRUCTIONS}
-          placeholder={INSTRUCTIONS_PLACEHOLDER}
+          placeholder={t('styles.editorInstructionsPlaceholder')}
           className={`mt-4 resize-y text-sm leading-relaxed ${TEXTAREA}`}
         />
         {state.instructions.length > MAX_INSTRUCTIONS * 0.9 && (
           <p className="mt-1.5 text-right text-xs text-zinc-500">
-            {state.instructions.length.toLocaleString()} / {MAX_INSTRUCTIONS.toLocaleString()}
+            {state.instructions.length.toLocaleString(locale)} / {MAX_INSTRUCTIONS.toLocaleString(locale)}
           </p>
         )}
       </section>
@@ -627,7 +629,7 @@ export function StyleEditor({
               setUsing(true)
             }}
           >
-            {using ? 'Saving…' : state.created ? 'Use this style' : 'Add something to use this style'}
+            {using ? t('common.saving') : t(state.created ? 'styles.editorUse' : 'styles.editorUseEmpty')}
           </Button>
         </div>
       )}
@@ -636,18 +638,20 @@ export function StyleEditor({
 }
 
 export function StyleGone() {
+  const { t } = useI18n()
   return (
     <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
       <GlendyMark size={64} mood="error" className="mx-auto" />
-      <h1 className="mt-4 text-lg font-semibold tracking-tight">{STYLE_ERROR_COPY.not_found}</h1>
+      <h1 className="mt-4 text-lg font-semibold tracking-tight">{t(STYLE_ERROR_KEY.not_found)}</h1>
       <Link to="/styles" className={`mt-6 ${buttonClass('secondary')}`}>
-        Back to Styles
+        {t('styles.goneBack')}
       </Link>
     </div>
   )
 }
 
 function DropZone({ big = false, dragging, onFiles }: { big?: boolean; dragging: boolean; onFiles: (files: File[]) => void }) {
+  const { t, rich } = useI18n()
   return (
     <label
       className={`flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed text-center transition-colors focus-within:outline-2 focus-within:outline-brand-500 ${
@@ -658,7 +662,7 @@ function DropZone({ big = false, dragging, onFiles }: { big?: boolean; dragging:
         type="file"
         multiple
         accept={IMAGE_TYPES.join(',')}
-        aria-label={big ? 'Choose files' : 'Add slides'}
+        aria-label={t(big ? 'styles.dropChoose' : 'styles.dropAddSlides')}
         className="sr-only"
         onChange={(e) => {
           onFiles(imageFiles(e.target.files))
@@ -668,9 +672,9 @@ function DropZone({ big = false, dragging, onFiles }: { big?: boolean; dragging:
       {big ? (
         <>
           <GlendyMark size={56} mood={dragging ? 'happy' : 'idle'} />
-          <p className="mt-3 font-medium text-zinc-900">{dragging ? 'Ooh, let go!' : 'Drop slides you love'}</p>
+          <p className="mt-3 font-medium text-zinc-900">{t(dragging ? 'styles.dropLetGo' : 'styles.dropTitle')}</p>
           <p className="mt-1 text-sm text-zinc-600">
-            or <span className="font-medium text-brand-700">choose files</span>, or paste a screenshot. JPEG, PNG or WebP, up to 10 MB each, 20 in all.
+            {rich('styles.dropBody', { pick: (words) => <span className="font-medium text-brand-700">{words}</span> })}
           </p>
         </>
       ) : (
@@ -678,7 +682,7 @@ function DropZone({ big = false, dragging, onFiles }: { big?: boolean; dragging:
           <span className="flex size-9 items-center justify-center rounded-full bg-zinc-100 text-zinc-600">
             <Plus />
           </span>
-          <span className="mt-2 text-xs font-medium text-zinc-600">Add slides</span>
+          <span className="mt-2 text-xs font-medium text-zinc-600">{t('styles.dropAddSlides')}</span>
         </>
       )}
     </label>
@@ -688,6 +692,7 @@ function DropZone({ big = false, dragging, onFiles }: { big?: boolean; dragging:
 type Drag = { id: string; pointerId: number; x: number; y: number; active: boolean; hold?: ReturnType<typeof setTimeout> }
 
 function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession<File>; tiles: Tile[]; dragging: boolean; onFiles: (files: File[]) => void }) {
+  const { t } = useI18n()
   const [lifted, setLifted] = useState<string | null>(null)
   const drag = useRef<Drag | null>(null)
   const elements = useRef(new Map<string, HTMLLIElement>())
@@ -773,7 +778,7 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
           }}
           onPointerDown={(e) => start(e, tile.id)}
           tabIndex={0}
-          aria-label={`Slide ${index + 1} of ${tiles.length}. Arrow keys move it.`}
+          aria-label={t('styles.tileLabel', { index: index + 1, count: tiles.length })}
           onKeyDown={(e) => moveWithKeys(e, index, tile.id)}
           data-tile={tile.id}
           className={`group relative cursor-grab touch-manipulation select-none rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${lifted === tile.id ? 'z-10 cursor-grabbing motion-safe:scale-105 motion-safe:rotate-2 shadow-xl' : ''} transition-transform motion-reduce:transition-none`}
@@ -781,21 +786,21 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
           <div className={`overflow-hidden rounded-2xl ring-1 ring-black/5 ${lifted === tile.id ? 'ring-3 ring-brand-500' : ''}`}>
             <img
               src={tile.src}
-              alt={`Slide ${index + 1}`}
+              alt={t('styles.tileAlt', { index: index + 1 })}
               draggable={false}
               className={`aspect-[4/5] w-full object-cover ${tile.status === 'ready' ? '' : 'opacity-50'}`}
             />
           </div>
           {index === 0 && tile.status === 'ready' && (
-            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">Cover</span>
+            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">{t('styles.tileCover')}</span>
           )}
           {tile.status === 'ready' && tile.width !== null && tile.height !== null && Math.min(tile.width, tile.height) < 320 && (
             <span className="absolute inset-x-1.5 top-1.5 mr-8 rounded-xl bg-white/90 px-2 py-1 text-[11px] leading-tight text-zinc-700">
-              Tiny! {siteConfig.name} may not see much in this one.
+              {t('styles.tileTiny')}
             </span>
           )}
           {(tile.status === 'uploading' || tile.status === 'queued') && (
-            <div className="absolute inset-x-2 bottom-2" role="progressbar" aria-label={`Uploading slide ${index + 1}`} aria-valuenow={Math.round(tile.progress * 100)}>
+            <div className="absolute inset-x-2 bottom-2" role="progressbar" aria-label={t('styles.tileUploading', { index: index + 1 })} aria-valuenow={Math.round(tile.progress * 100)}>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/80">
                 <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${tile.progress * 100}%` }} />
               </div>
@@ -803,15 +808,15 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
           )}
           {tile.status === 'failed' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/80 p-2 text-center">
-              <p className="text-xs font-medium text-red-700">Upload failed</p>
+              <p className="text-xs font-medium text-red-700">{t('styles.tileFailed')}</p>
               <button type="button" onClick={() => session.retry(tile.id)} className={buttonClass('secondary', 'sm')}>
-                Retry
+                {t('styles.tileRetry')}
               </button>
             </div>
           )}
           <button
             type="button"
-            aria-label={`Remove slide ${index + 1}`}
+            aria-label={t('styles.tileRemove', { index: index + 1 })}
             onClick={() => session.remove(tile.id)}
             className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-500 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-100"
           >

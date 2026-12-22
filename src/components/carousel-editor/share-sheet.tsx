@@ -7,15 +7,16 @@ import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { EXPORT_SIZE, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
-import { siteConfig } from '#/lib/site'
 import { MAX_TITLE } from '#/lib/styles'
 import type { ExportView } from '#/server/carousel/exports'
 import { draftPostCaption } from '#/server/carousel/functions'
 import { Confetti } from './confetti'
 import { FeedPreview } from './feed-preview'
-import { FAILURE_COPY, renderExport, type Failure } from './share-export'
+import { FAILURE_KEYS, renderExport, type Failure } from './share-export'
 import { targetName } from '#/components/publish'
 import { choicesFor, composerReducer, emptyComposer, parseSchedule } from '#/components/composer/composer-state'
 import type { MediaFacts } from '#/lib/publish-rules'
@@ -43,19 +44,20 @@ function download(url: string | null) {
   link.click()
 }
 
-const downloadLabel = (n: number) => (n === 0 ? 'Pick a slide' : n === 1 ? 'Download slide' : `Download ${n} slides (.zip)`)
+const downloadLabel = (n: number, t: I18n['t']) => (n === 0 ? t('editorPanels.sharePickSlide') : t('editorPanels.shareDownload', { count: n }))
 
 const TABS = [
-  ['download', 'Download'],
-  ['post', 'Post'],
-  ['style', 'Save as style'],
-] as const
+  ['download', 'editorPanels.shareTabDownload'],
+  ['post', 'editorPanels.shareTabPost'],
+  ['style', 'editorPanels.shareTabStyle'],
+] as const satisfies [string, PlainKey][]
 type Tab = (typeof TABS)[number][0]
 
 /** Download | Post | Save as style, as a WAI-ARIA tab list: the arrow keys move between them. */
 function Tabs({ tab, disabled, onTab }: { tab: Tab; disabled: boolean; onTab: (tab: Tab) => void }) {
+  const { t } = useI18n()
   return (
-    <div role="tablist" aria-label="Share" className="mt-4 grid grid-cols-3 gap-1 rounded-full bg-zinc-100 p-1">
+    <div role="tablist" aria-label={t('editorPanels.shareTitle')} className="mt-4 grid grid-cols-3 gap-1 rounded-full bg-zinc-100 p-1">
       {TABS.map(([id, label]) => (
         <button
           key={id}
@@ -76,7 +78,7 @@ function Tabs({ tab, disabled, onTab }: { tab: Tab; disabled: boolean; onTab: (t
           }}
           className="h-9 truncate rounded-full px-2 text-sm font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
         >
-          {label}
+          {t(label)}
         </button>
       ))}
     </div>
@@ -98,13 +100,13 @@ export function ShareSheet({
   initialPreview?: boolean
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const { conversionId } = useSource()
   const [step, setStep] = useState<Step>({ at: 'start' })
   const all = doc.slides.map((_, i) => i)
   const total = all.length
   const [picked, setPicked] = useState(all)
   const [width, height] = EXPORT_SIZE[doc.aspect]
-  const count = `${total} ${total === 1 ? 'slide' : 'slides'}`
   const rendering = step.at === 'rendering'
   const [tab, setTab] = useState<Tab>('download')
   const [previewing, setPreviewing] = useState(() => Boolean(initialPreview && all.length > 0))
@@ -191,13 +193,13 @@ export function ShareSheet({
           {step.export.first && <Confetti />}
           <GlendyMark size={72} mood="happy" />
           <h2 id="share-heading" className="mt-4 text-xl font-semibold tracking-tight">
-            {step.export.first ? 'Your first carousel is ready' : 'Your carousel is ready'}
+            {t(step.export.first ? 'editorPanels.shareFirstReady' : 'editorPanels.shareReady')}
           </h2>
           <p className="mt-1 text-sm text-zinc-600">
-            {picked.length === 1 ? `1 slide as a ${width} × ${height} JPEG.` : `${picked.length} slides as ${width} × ${height} JPEGs in one zip.`} The download has started.
+            {t('editorPanels.shareDownloadStarted', { count: picked.length, width, height })}
           </p>
           <a href={downloadUrl(step.export, picked) ?? undefined} download className={`mt-6 w-full ${buttonClass('primary')}`}>
-            {downloadLabel(picked.length)}
+            {downloadLabel(picked.length, t)}
           </a>
         </div>
       ) : styleStep.at === 'result' ? (
@@ -229,12 +231,12 @@ export function ShareSheet({
                 }}
                 className="mt-6"
               >
-                Download instead
+                {t('editorPanels.shareDownloadInstead')}
               </Button>
             ) : (
               post.scheduledAt && (
                 <Link to="/calendar" onClick={onClose} className={`mt-6 w-full ${buttonClass('secondary')}`}>
-                  See it in your calendar
+                  {t('editorPanels.shareSeeCalendar')}
                 </Link>
               )
             )
@@ -243,21 +245,21 @@ export function ShareSheet({
       ) : (
         <>
           <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
-            Share
+            {t('editorPanels.shareTitle')}
           </h2>
           <Tabs tab={tab} disabled={rendering || saving} onTab={setTab} />
           <div className="mt-4 flex items-center justify-end gap-3 text-sm text-zinc-600">
             <span aria-live="polite" className="mr-auto tabular-nums">
-              {picked.length} of {total}
+              {t('editorPanels.nOfTotal', { number: picked.length, total })}
             </span>
             <button type="button" disabled={rendering || saving || picked.length === 0} onClick={() => setPreviewing(true)} className={buttonClass('secondary', 'sm')}>
-              Preview
+              {t('common.preview')}
             </button>
             <button type="button" disabled={rendering || saving} onClick={() => setPicked(picked.length === total ? [] : all)} className={buttonClass('secondary', 'sm')}>
-              {picked.length === total ? 'Select none' : 'Select all'}
+              {t(picked.length === total ? 'editorPanels.shareSelectNone' : 'editorPanels.shareSelectAll')}
             </button>
           </div>
-          <ol aria-label="Slides in order" className="mt-3 flex gap-3 overflow-x-auto p-1 pb-2">
+          <ol aria-label={t('editorPanels.shareSlidesInOrder')} className="mt-3 flex gap-3 overflow-x-auto p-1 pb-2">
             {doc.slides.map((s, i) => {
               const on = picked.includes(i)
               return (
@@ -265,7 +267,7 @@ export function ShareSheet({
                   <button
                     type="button"
                     aria-pressed={on}
-                    aria-label={`Slide ${i + 1}`}
+                    aria-label={t('editorPanels.slideNumber', { number: i + 1 })}
                     disabled={rendering || saving}
                     onClick={() => toggle(i)}
                     className="relative block cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-default"
@@ -280,7 +282,7 @@ export function ShareSheet({
                         </svg>
                       )}
                     </span>
-                    <span className="mt-1 block text-center text-xs text-zinc-500 tabular-nums">{String(i + 1).padStart(2, '0')}.jpg</span>
+                    <span className="mt-1 block text-center text-xs text-zinc-500 tabular-nums">{String(i + 1).padStart(2, '0')}{'.jpg'}</span>
                   </button>
                 </li>
               )
@@ -291,11 +293,11 @@ export function ShareSheet({
               <>
                 {step.at === 'failed' && (
                   <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-                    {siteConfig.name} couldn't export your carousel. {FAILURE_COPY[step.error]} Your slides are unchanged, so try again.
+                    {t('editorPanels.shareExportFailed', { reason: t(FAILURE_KEYS[step.error]) })}
                   </p>
                 )}
                 <p role="status" className="mt-4 text-sm text-zinc-600 empty:hidden">
-                  {rendering ? `Drawing ${count} at full size. A few seconds each.` : ''}
+                  {rendering ? t('editorPanels.shareDrawing', { count: total }) : ''}
                 </p>
               </>
             ) : tab === 'style' ? (
@@ -322,11 +324,11 @@ export function ShareSheet({
                   onReload={reloadTargets}
                   onDraftCaption={handleDraftCaption}
                   draftCaptionDisabled={picked.length === 0}
-                  reasons={{ bad_aspect_ratio: `Instagram carousels can't be ${doc.aspect}. Change the shape at the top of the editor.` }}
+                  reasons={{ bad_aspect_ratio: t('editorPanels.shareBadAspect', { aspect: doc.aspect }) }}
                 >
                   {post.at === 'failed' && (
                     <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-                      {siteConfig.name} couldn't post your carousel. {FAILURE_COPY[post.error]} Your slides are unchanged, so try again.
+                      {t('editorPanels.sharePostFailed', { reason: t(FAILURE_KEYS[post.error]) })}
                     </p>
                   )}
                 </PostForm>
@@ -335,11 +337,11 @@ export function ShareSheet({
           </div>
           {tab === 'download' ? (
             <Button onClick={() => void run()} disabled={rendering || picked.length === 0} className="mt-6">
-              {rendering ? 'Exporting…' : step.at === 'failed' ? 'Try again' : downloadLabel(picked.length)}
+              {rendering ? t('editorPanels.shareExporting') : step.at === 'failed' ? t('common.retry') : downloadLabel(picked.length, t)}
             </Button>
           ) : tab === 'style' ? (
             <Button onClick={() => void startStyle()} disabled={saving || !styleReady(styles, styleChoice, newStyleId, picked, total)} className="mt-6">
-              {saving ? 'Saving…' : 'Save to selected styles'}
+              {t(saving ? 'common.saving' : 'editorPanels.shareSaveStyles')}
             </Button>
           ) : (
             <Button
@@ -347,7 +349,7 @@ export function ShareSheet({
               disabled={active.length === 0 || picked.length === 0 || active.some((c) => c.needs) || (draft.scheduledAt !== null && parseSchedule(draft.scheduledAt) === null)}
               className="mt-6"
             >
-              {picked.length === 0 ? 'Pick a slide' : postLabel(active, draft.scheduledAt !== null)}
+              {picked.length === 0 ? t('editorPanels.sharePickSlide') : postLabel(t, active, draft.scheduledAt !== null)}
             </Button>
           )}
         </>
@@ -358,7 +360,7 @@ export function ShareSheet({
         slides={picked.map((i) => doc.slides[i]).filter((s): s is (typeof doc.slides)[number] => Boolean(s))}
         aspect={doc.aspect}
         caption={draft.caption}
-        accounts={active.map((c) => ({ platform: c.target.platform, name: targetName(c.target), caption: c.caption }))}
+        accounts={active.map((c) => ({ platform: c.target.platform, name: targetName(c.target, t('publishing.account')), caption: c.caption }))}
         onClose={() => setPreviewing(false)}
       />
     )}

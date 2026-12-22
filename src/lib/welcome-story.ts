@@ -1,5 +1,6 @@
 // The welcome story a new user sees before onboarding's first step (docs/onboarding-story.md): its screens, and the
 // data its scenes add to the showcase's posts and carousel (src/server/showcase/), which the scenes run the app's components on.
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { HANDOFF_AGENTS } from '#/lib/agent-handoff'
 import type { Slide } from '#/lib/carousel-doc'
 import type { FontName } from '#/lib/brand-kit'
@@ -10,24 +11,14 @@ import type { Platform, SocialAccountId } from '#/server/social/types'
 
 /** Each screen: its headline, a line under it on the screens that need one, and what its scene shows, for a reader who can't see it. */
 export const WELCOME_SCREENS = [
-  {
-    id: 'promise',
-    headline: siteConfig.tagline,
-    line: `Create beautiful carousels with ${siteConfig.name}.`,
-    shows: 'One video becomes two posts: the video, and a carousel made from it.',
-  },
-  {
-    id: 'agent',
-    headline: 'Made to pair with your AI subscription',
-    line: `Connect the one you already use. It runs ${siteConfig.name} for you.`,
-    shows: `Claude, ChatGPT, Claude Code and Codex CLI. Each, connected to ${siteConfig.name}, makes a carousel from a video, and the carousel opens in ${siteConfig.name} beside the chat.`,
-  },
-  { id: 'posts', headline: 'All your posts in one place', shows: 'The posts of a connected account in a grid. One video is picked and converted to a carousel.' },
-  { id: 'carousel', headline: `${siteConfig.name} turns a video into a carousel`, shows: `${siteConfig.name} designing a carousel from a video, slide by slide.` },
-  { id: 'scratch', headline: 'Or start a carousel from scratch', shows: `On the Carousels page, Create from scratch opens a dialog. A style is picked, a topic is typed, and ${siteConfig.name} drafts the carousel slide by slide.` },
-  { id: 'look', headline: 'Save your look once, reuse it everywhere', shows: 'A slide changes as a Carousel Style and a Brand kit color are picked. Uploads holds photos and videos to reuse.' },
-  { id: 'calendar', headline: 'Post now, or schedule it for later', shows: 'A carousel is scheduled to three accounts for Thursday at 9:00 AM and appears on the content calendar.' },
-  { id: 'setup', headline: 'Four quick steps to set up', shows: 'About you, your brand, your accounts, and connecting your AI.' },
+  { id: 'promise', headline: 'welcome.promiseHeadline', line: 'welcome.promiseLine', shows: 'welcome.promiseShows' },
+  { id: 'agent', headline: 'welcome.agentHeadline', line: 'welcome.agentLine', shows: 'welcome.agentShows' },
+  { id: 'posts', headline: 'welcome.postsHeadline', shows: 'welcome.postsShows' },
+  { id: 'carousel', headline: 'welcome.carouselHeadline', shows: 'welcome.carouselShows' },
+  { id: 'scratch', headline: 'welcome.scratchHeadline', shows: 'welcome.scratchShows' },
+  { id: 'look', headline: 'welcome.lookHeadline', shows: 'welcome.lookShows' },
+  { id: 'calendar', headline: 'welcome.calendarHeadline', shows: 'welcome.calendarShows' },
+  { id: 'setup', headline: 'welcome.setupHeadline', shows: 'welcome.setupShows' },
 ] as const
 
 export type WelcomeScreenId = (typeof WELCOME_SCREENS)[number]['id']
@@ -67,7 +58,7 @@ export function restyle(slide: Slide, look: Look): Slide {
 }
 
 /** The look scene's second and third styles, and brand kit, all invented. The first style is the carousel's own. */
-export const DEMO_STYLES = ['Bold poster', 'Soft note']
+export const DEMO_STYLES = ['welcome.styleBoldPoster', 'welcome.styleSoftNote'] as const satisfies readonly PlainKey[]
 export const DEMO_KIT: { colors: string[]; font: FontName } = { colors: ['#e11d48', '#15803d', '#fbbf24'], font: 'Anton' }
 
 /** The slide the look scene restyles: the last with an accent to recolor, since a closing slide is mostly type. Else the first. */
@@ -119,20 +110,15 @@ export function demoWeek(carousel: { title: string; handle: string; slides: numb
   }
 }
 
-/** The scratch scene's topic, as a creator would type one. */
-export const DEMO_TOPIC = 'AI agents that handle the annoying parts of life'
-
 /**
- * The agent scene's job: what the creator asks, the tools of the MCP server (src/server/mcp/tools.ts) the agent calls,
- * with `frame` once per slide, and its answer.
+ * The agent scene's job: the tools of the MCP server (src/server/mcp/tools.ts) the agent calls, with `frame` once per
+ * slide, and where the carousel opens.
  */
 export const DEMO_AGENT = {
-  request: (style: string | null) => `Turn my top video this month into a carousel${style ? ` in my ${style} style` : ''}.`,
   tools: ['list_convertible_posts', 'get_style', 'create_carousel'],
   frame: 'create_frame',
   /** Where the carousel opens in the browser beside the chat. */
   address: `${new URL(siteConfig.url).host}/carousels/d15b6a7c-58bf-403f-948f-ff08df137cb4`,
-  reply: (slides: number) => `Your carousel is ready: ${slides} slides in your style. It is open in ${siteConfig.name} to edit or post.`,
 }
 
 /**
@@ -144,14 +130,14 @@ export type AgentSkin = {
   label: string
   mark: 'claude' | 'openai'
   kind: 'app' | 'terminal'
-  /** The window's title, and the composer's placeholder. */
+  /** The window's title, and the composer's placeholder. A terminal's words are its product's, which speaks English only. */
   title: string
-  placeholder: string
+  placeholder: (t: I18n['t']) => string
   /** A terminal's banner, prompt sign and the hint under its prompt. */
   banner?: string
   prompt?: string
   hint?: string
-  tool: (name: string) => string
+  tool: (name: string, t: I18n['t']) => string
   /** The window's font, and the one the agent's answer is set in. */
   font: string
   voice: string
@@ -169,7 +155,7 @@ export const AGENT_SKINS: AgentSkin[] = [
     mark: 'claude',
     kind: 'app',
     title: 'Claude',
-    placeholder: 'Reply to Claude',
+    placeholder: (t) => t('welcome.replyToClaude'),
     tool: (name) => name,
     font: SANS,
     voice: SERIF,
@@ -181,8 +167,8 @@ export const AGENT_SKINS: AgentSkin[] = [
     mark: 'openai',
     kind: 'app',
     title: 'ChatGPT',
-    placeholder: 'Ask anything',
-    tool: (name) => `Called ${name}`,
+    placeholder: (t) => t('welcome.askAnything'),
+    tool: (name, t) => t('welcome.calledTool', { name }),
     font: SANS,
     voice: SANS,
     colors: { window: '#ffffff', bar: '#f9f9f9', line: '#e5e5e5', text: '#0d0d0d', muted: '#6e6e6e', bubble: '#f4f4f4', field: '#ffffff', accent: '#0d0d0d', onAccent: '#ffffff', mark: '#0d0d0d', ok: '#6e6e6e' },
@@ -193,7 +179,7 @@ export const AGENT_SKINS: AgentSkin[] = [
     mark: 'claude',
     kind: 'terminal',
     title: 'claude',
-    placeholder: '',
+    placeholder: () => '',
     banner: 'Welcome to Claude Code',
     prompt: '>',
     hint: '? for shortcuts',
@@ -208,7 +194,7 @@ export const AGENT_SKINS: AgentSkin[] = [
     mark: 'openai',
     kind: 'terminal',
     title: 'codex',
-    placeholder: 'Ask Codex to do anything',
+    placeholder: () => 'Ask Codex to do anything',
     banner: 'OpenAI Codex',
     prompt: '›',
     hint: '? for shortcuts',
@@ -219,10 +205,10 @@ export const AGENT_SKINS: AgentSkin[] = [
   },
 ]
 
-export const SETUP_STEPS = ['About you', 'Your brand', 'Your accounts', 'Connect your AI']
+export const SETUP_STEPS = ['welcome.setupAbout', 'welcome.setupBrand', 'welcome.setupAccounts', 'welcome.setupAi'] as const satisfies readonly PlainKey[]
 
 /** The app's sidebar as the desktop scenes draw it: the labels of NAV in src/routes/_app.tsx. */
-export const DEMO_NAV = ['Content calendar', 'Posts', 'Carousels', 'Carousel Styles', 'Uploads', 'Brand kit', 'MCP'] as const
+export const DEMO_NAV = ['common.navCalendar', 'common.navPosts', 'common.navCarousels', 'common.navStyles', 'common.navUploads', 'common.navBrand', 'common.navMcp'] as const satisfies readonly PlainKey[]
 
 /** The agent scene's job at one beat: which agent the window is dressed as, and how far the chat and the carousel have come. */
 export type AgentJob = {

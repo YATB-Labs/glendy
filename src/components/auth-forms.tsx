@@ -1,5 +1,6 @@
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { safeNextPath } from '#/lib/oauth-redirect'
 import { useTurnstile } from './turnstile'
@@ -19,6 +20,7 @@ export function useGoHome(next?: string) {
 }
 
 export function GoogleButton({ next }: { next?: string }) {
+  const { t } = useI18n()
   const { googleEnabled } = usePublicConfig()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +31,7 @@ export function GoogleButton({ next }: { next?: string }) {
     setError(null)
     const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: safeNextPath(next) ?? '/posts' })
     if (error) {
-      setError(authErrorMessage(error))
+      setError(authErrorMessage(t, error))
       setPending(false)
     }
   }
@@ -37,10 +39,10 @@ export function GoogleButton({ next }: { next?: string }) {
   return (
     <>
       <Button type="button" variant="secondary" onClick={onClick} disabled={pending}>
-        Continue with Google
+        {t('auth.continueGoogle')}
       </Button>
       <FormError message={error} />
-      <Divider label="or" />
+      <Divider label={t('auth.or')} />
     </>
   )
 }
@@ -58,6 +60,7 @@ export function SendCodeForm({
   children?: ReactNode
   onSent: (email: string, form: FormData) => void
 }) {
+  const { t } = useI18n()
   const { turnstileSiteKey } = usePublicConfig()
   const turnstile = useTurnstile(turnstileSiteKey)
   const [pending, setPending] = useState(false)
@@ -75,13 +78,13 @@ export function SendCodeForm({
     )
     turnstile.reset()
     setPending(false)
-    if (error) return setError(authErrorMessage(error))
+    if (error) return setError(authErrorMessage(t, error))
     onSent(email, form)
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="Email" name="email" type="email" autoComplete="email" required />
+      <Field label={t('auth.email')} name="email" type="email" autoComplete="email" required />
       {children}
       {turnstile.widget}
       <FormError message={error} />
@@ -103,6 +106,7 @@ export function CodeForm({
   onSubmit: (otp: string) => Promise<string | null>
   onBack: () => void
 }) {
+  const { t, rich } = useI18n()
   const [otp, setOtp] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -117,10 +121,10 @@ export function CodeForm({
   return (
     <form onSubmit={handle} className="space-y-4">
       <p className="text-sm text-zinc-600">
-        We sent a 6-digit code to <span className="font-medium text-zinc-900">{email}</span>.
+        {rich('auth.codeSent', { email: <span className="font-medium text-zinc-900">{email}</span> })}
       </p>
       <Field
-        label="Code"
+        label={t('auth.code')}
         name="otp"
         inputMode="numeric"
         autoComplete="one-time-code"
@@ -136,7 +140,7 @@ export function CodeForm({
         {submitLabel}
       </Button>
       <button type="button" onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
-        Use a different email
+        {t('auth.otherEmail')}
       </button>
     </form>
   )

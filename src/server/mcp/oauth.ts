@@ -204,6 +204,8 @@ function buildCallbackUrl(redirectUri: string, params: Record<string, string | n
   return url.toString()
 }
 
+export type AuthorizeError = 'invalid_client' | 'invalid_redirect_uri' | 'invalid_request' | 'unsupported_response_type' | 'invalid_scope' | 'invalid_target' | 'unverified_email'
+
 /**
  * Validates an `/oauth/authorize` query.
  * - Invalid `client_id` or `redirect_uri` NEVER returns a `redirectTo` (prevents open redirects).
@@ -278,7 +280,7 @@ export async function approveAuthorization(
   actor: Actor,
   input: AuthorizeRequestInput,
   now = new Date(),
-): Promise<{ ok: true; redirectTo: string } | { ok: false; error: string; message: string; redirectTo?: string }> {
+): Promise<{ ok: true; redirectTo: string } | { ok: false; error: AuthorizeError; message: string; redirectTo?: string }> {
   const checked = await checkAuthorizeRequest(input)
   if (!checked.ok) return checked
   const { request } = checked
@@ -312,7 +314,7 @@ export async function approveAuthorization(
 /** Handles clicking Cancel on the consent screen. */
 export async function denyAuthorization(
   input: AuthorizeRequestInput,
-): Promise<{ ok: true; redirectTo: string } | { ok: false; error: string; message: string }> {
+): Promise<{ ok: true; redirectTo: string } | { ok: false; error: AuthorizeError; message: string }> {
   const checked = await checkAuthorizeRequest(input)
   if (!checked.ok) {
     if ('redirectTo' in checked) return { ok: true, redirectTo: checked.redirectTo }

@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { titleLine } from '#/components/carousel'
 import { CarouselEditor } from '#/components/carousel-editor/editor'
 import { BrandKitContext } from '#/components/carousel-editor/shared'
+import { useI18n } from '#/i18n/react'
 import { slideFontLinks } from '#/lib/fonts'
 import { fetchCarouselChat, fetchCarouselEditor } from '#/server/carousel/functions'
 
@@ -10,15 +11,16 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
   loader: async ({ params }) => {
     const [result, chat] = await Promise.all([fetchCarouselEditor({ data: params }), fetchCarouselChat({ data: { carouselId: params.carouselId } })])
     if (!result.ok) throw notFound()
-    return { ...result, chat: chat.ok ? chat.chat : null, videoLine: titleLine(result.post) }
+    return { ...result, chat: chat.ok ? chat.chat : null }
   },
   gcTime: 0,
-  head: ({ loaderData }) => ({ meta: [{ title: loaderData?.carousel.title || 'Carousel' }], links: slideFontLinks }),
+  head: ({ loaderData, match: { context: { i18n: { t } } } }) => ({ meta: [{ title: loaderData?.carousel.title || t('editor.carousel') }], links: slideFontLinks }),
   component: CarouselPage,
 })
 
 function CarouselPage() {
-  const { carousel, doc, brandKit, source, post, videoLine, messages, chat, conversion, photos } = Route.useLoaderData()
+  const { t } = useI18n()
+  const { carousel, doc, brandKit, source, post, messages, chat, conversion, photos } = Route.useLoaderData()
   return (
     <BrandKitContext value={brandKit}>
       <CarouselEditor
@@ -31,7 +33,7 @@ function CarouselPage() {
         source={source}
         post={post}
         conversion={conversion}
-        videoLine={videoLine}
+        videoLine={titleLine(post, t)}
         photos={photos}
       />
     </BrandKitContext>

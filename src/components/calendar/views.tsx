@@ -1,10 +1,10 @@
 // The calendar's views of posts: a month grid, a week of stacks, a phone's week strip with the day's agenda, and a list.
 // Each shows one item per post (not per account) and opens the post's sheet when picked.
 import { useState, type ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { addDays, dateOf, dayOf, postTime, type Day } from '#/lib/calendar'
-import { plural } from '#/lib/format'
 import type { PostStatus } from '#/lib/publish'
-import { siteConfig } from '#/lib/site'
 import type { PostView } from '#/server/publish/posts'
 import type { Platform } from '#/server/social/types'
 import { PlatformBadge } from '../platform-badge'
@@ -13,34 +13,33 @@ import { CARD, buttonClass } from '../ui'
 
 export type OpenPost = (post: PostView) => void
 
-const time = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' })
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' })
-const longDay = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'short', day: 'numeric' })
-const shortDay = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' })
+const timeFormat = (locale: string) => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' })
+const weekdayFormat = (locale: string) => new Intl.DateTimeFormat(locale, { weekday: 'short' })
+const longDayFormat = (locale: string) => new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'short', day: 'numeric' })
 
-export const POST_STATUS: Record<PostStatus, { label: string; dot: string; text: string }> = {
-  scheduled: { label: 'Scheduled', dot: 'border-2 border-brand-600 bg-white', text: 'text-brand-700' },
-  posting: { label: 'Posting', dot: 'bg-brand-500', text: 'text-brand-700' },
-  published: { label: 'Posted', dot: 'bg-emerald-500', text: 'text-emerald-700' },
-  partial: { label: "Didn't all post", dot: 'bg-red-600', text: 'text-red-700' },
-  unconfirmed: { label: 'Not confirmed', dot: 'bg-amber-500', text: 'text-amber-700' },
-  failed: { label: "Didn't post", dot: 'bg-red-600', text: 'text-red-700' },
+export const POST_STATUS: Record<PostStatus, { label: PlainKey; dot: string; text: string }> = {
+  scheduled: { label: 'publishing.viewsStatusScheduled', dot: 'border-2 border-brand-600 bg-white', text: 'text-brand-700' },
+  posting: { label: 'publishing.viewsStatusPosting', dot: 'bg-brand-500', text: 'text-brand-700' },
+  published: { label: 'publishing.viewsStatusPosted', dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  partial: { label: 'publishing.viewsStatusPartial', dot: 'bg-red-600', text: 'text-red-700' },
+  unconfirmed: { label: 'publishing.viewsStatusUnconfirmed', dot: 'bg-amber-500', text: 'text-amber-700' },
+  failed: { label: 'publishing.viewsStatusFailed', dot: 'bg-red-600', text: 'text-red-700' },
 }
 const PLATFORM_DOT: Record<Platform, string> = { instagram: 'bg-pink-600', facebook: 'bg-brand-600', tiktok: 'bg-zinc-900' }
 
 /** "Posted", or "1 of 3 didn't post" when only some did. */
-export function statusLabel(post: PostView) {
-  if (post.status !== 'partial') return POST_STATUS[post.status].label
-  return `${post.accounts.filter((a) => a.status !== 'published').length} of ${post.accounts.length} didn't post`
+export function statusLabel(t: I18n['t'], post: PostView) {
+  if (post.status !== 'partial') return t(POST_STATUS[post.status].label)
+  return t('publishing.viewsStatusSomeFailed', { count: post.accounts.filter((a) => a.status !== 'published').length, total: post.accounts.length })
 }
 
 /** The caption's first line, or what the post is when it has none. */
-export const titleOf = (post: PostView) => post.caption.split('\n')[0].trim() || kindOf(post)
-export const kindOf = (post: PostView) =>
-  post.mediaCount > 1 ? `Carousel · ${plural(post.mediaCount, 'slide')}` : post.cover.kind === 'video' ? 'Video' : 'Photo'
+export const titleOf = (t: I18n['t'], post: PostView) => post.caption.split('\n')[0].trim() || kindText(t, post)
+export const kindText = (t: I18n['t'], post: PostView) =>
+  post.mediaCount > 1 ? t('publishing.viewsCarouselSlides', { count: post.mediaCount }) : t(post.cover.kind === 'video' ? 'publishing.viewsVideo' : 'publishing.viewsPhoto')
 export const accountName = (a: PostView['accounts'][number]) =>
   a.accountName ? (a.platform === 'facebook' ? a.accountName : `@${a.accountName}`) : PLATFORM_LABEL[a.platform]
-export const SOURCE_LABEL = { carousel: `Made in ${siteConfig.name}`, upload: 'Upload' } as const
+export const SOURCE_LABEL = { carousel: 'publishing.viewsSourceCarousel', upload: 'publishing.viewsSourceUpload' } as const
 
 /** A video's poster frame under a play mark; the play tile alone until it loads, or when the video has none. */
 function VideoThumb({ mediaId, className }: { mediaId: string | null; className: string }) {
@@ -78,14 +77,16 @@ function PlatformDots({ post }: { post: PostView }) {
   )
 }
 
-const StatusDot = ({ post }: { post: PostView }) => (
-  <span role="img" aria-label={statusLabel(post)} className={`size-2 flex-none rounded-full ${POST_STATUS[post.status].dot} ${post.status === 'posting' ? 'motion-safe:animate-pulse' : ''}`} />
-)
+function StatusDot({ post }: { post: PostView }) {
+  const { t } = useI18n()
+  return <span role="img" aria-label={statusLabel(t, post)} className={`size-2 flex-none rounded-full ${POST_STATUS[post.status].dot} ${post.status === 'posting' ? 'motion-safe:animate-pulse' : ''}`} />
+}
 
 const trouble = (post: PostView) => post.status === 'failed' || post.status === 'partial'
 
 /** One post in a month cell: cover, time and title, platforms, status. */
 function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
+  const { t, locale } = useI18n()
   return (
     <button
       type="button"
@@ -94,10 +95,10 @@ function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
     >
       <Thumb post={post} className="h-6.5 w-5.5 rounded-md" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate font-medium text-zinc-900">{titleOf(post)}</span>
+        <span className="truncate font-medium text-zinc-900">{titleOf(t, post)}</span>
         <span className="flex items-center gap-1.5 text-zinc-500">
           <PlatformDots post={post} />
-          {time.format(postTime(post))}
+          {timeFormat(locale).format(postTime(post))}
         </span>
       </span>
       <StatusDot post={post} />
@@ -110,6 +111,8 @@ export type DrawThumb = (post: PostView, className: string) => ReactNode
 
 /** A row: the list's, the phone agenda's and the busy day's. */
 export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpen: OpenPost; detail?: boolean; thumb?: DrawThumb }) {
+  const { t, locale } = useI18n()
+  const time = timeFormat(locale)
   const failed = post.accounts.filter((a) => a.status === 'failed')
   return (
     <button
@@ -120,17 +123,17 @@ export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpe
       {(thumb ?? defaultThumb)(post, detail ? 'h-15 w-12 rounded-xl' : 'h-12.5 w-10 rounded-xl')}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium text-zinc-900">{titleOf(post)}</span>
+          <span className="truncate text-sm font-medium text-zinc-900">{titleOf(t, post)}</span>
           {detail && (
             <span className={`hidden flex-none rounded-full px-2 py-0.5 text-xs font-medium sm:inline ${post.source === 'carousel' ? 'bg-brand-50 text-brand-700' : 'bg-zinc-100 text-zinc-700'}`}>
-              {SOURCE_LABEL[post.source]}
+              {t(SOURCE_LABEL[post.source])}
             </span>
           )}
         </span>
         <span className="mt-0.5 block truncate text-xs text-zinc-500">
-          {detail ? kindOf(post) : `${time.format(postTime(post))} · ${kindOf(post)}`}
+          {detail ? kindText(t, post) : `${time.format(postTime(post))} · ${kindText(t, post)}`}
         </span>
-        {detail && failed.length > 0 && <span className="mt-0.5 block truncate text-xs text-red-700">Didn't post to {failed.map(accountName).join(', ')}</span>}
+        {detail && failed.length > 0 && <span className="mt-0.5 block truncate text-xs text-red-700">{t('publishing.viewsFailedOn', { names: failed.map(accountName).join(', ') })}</span>}
       </span>
       {detail && (
         <span className="hidden -space-x-1.5 sm:flex" aria-hidden>
@@ -145,7 +148,7 @@ export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpe
       <span className="flex w-28 flex-none flex-col items-end gap-0.5 text-xs">
         <span className={`inline-flex items-center gap-1.5 font-medium ${POST_STATUS[post.status].text}`}>
           <span className={`size-1.5 rounded-full bg-current ${post.status === 'posting' ? 'motion-safe:animate-pulse' : ''}`} />
-          {statusLabel(post)}
+          {statusLabel(t, post)}
         </span>
         {detail && <span className="text-zinc-500">{time.format(postTime(post))}</span>}
       </span>
@@ -157,10 +160,11 @@ export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpe
  *  are no posts at all. */
 /** A day's + : a new post, on today or any future day. */
 function NewOnDay({ onNew }: { onNew: () => void }) {
+  const { t } = useI18n()
   return (
     <button
       type="button"
-      aria-label="New post on this day"
+      aria-label={t('publishing.viewsNewOnDay')}
       onClick={onNew}
       className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-dashed border-zinc-400 bg-white text-sm text-zinc-600 hover:border-brand-500 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
     >
@@ -170,6 +174,9 @@ function NewOnDay({ onNew }: { onNew: () => void }) {
 }
 
 export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null }) {
+  const { locale } = useI18n()
+  const weekday = weekdayFormat(locale)
+  const longDay = longDayFormat(locale)
   return (
     <div className="mt-3 flex flex-1 flex-col">
       <div className="grid grid-cols-7 text-xs font-medium text-zinc-500">
@@ -210,15 +217,17 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
 
 /** "+N more" and the popover of the whole day. */
 function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen: OpenPost }) {
+  const { t, locale } = useI18n()
+  const longDay = longDayFormat(locale)
   const id = `day-${day}`
   return (
     <>
       <button type="button" popoverTarget={id} className="cursor-pointer self-start rounded-full px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
-        +{posts.length - 2} more
+        {t('publishing.viewsMore', { count: posts.length - 2 })}
       </button>
       <div id={id} popover="auto" aria-label={longDay.format(dateOf(day))} className={`m-auto w-[min(22rem,calc(100vw-2rem))] p-4 backdrop:bg-zinc-900/10 ${CARD}`}>
         <p className="text-sm font-semibold">
-          {longDay.format(dateOf(day))} <span className="font-normal text-zinc-500">· {plural(posts.length, 'post')}</span>
+          {longDay.format(dateOf(day))} <span className="font-normal text-zinc-500">· {t('publishing.viewsPostCount', { count: posts.length })}</span>
         </p>
         <ul className="mt-3 space-y-2">
           {posts.map((post) => (
@@ -234,6 +243,10 @@ function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen
 
 /** A week: one column per day, every post stacked. */
 export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = defaultThumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null; thumb?: DrawThumb }) {
+  const { t, locale } = useI18n()
+  const time = timeFormat(locale)
+  const weekday = weekdayFormat(locale)
+  const longDay = longDayFormat(locale)
   return (
     <div className="mt-6 grid flex-1 grid-cols-7 gap-2">
       {days.map((day) => {
@@ -259,10 +272,10 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
                 {thumb(post, 'h-16 w-full rounded-xl')}
                 <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-0.5 text-xs">
                   <span className="font-semibold">{time.format(postTime(post))}</span>
-                  <span className="truncate text-zinc-600">{titleOf(post)}</span>
+                  <span className="truncate text-zinc-600">{titleOf(t, post)}</span>
                   <span className="flex items-center gap-1">
                     <PlatformDots post={post} />
-                    <span className={`ml-1 truncate font-medium ${POST_STATUS[post.status].text}`}>{statusLabel(post)}</span>
+                    <span className={`ml-1 truncate font-medium ${POST_STATUS[post.status].text}`}>{statusLabel(t, post)}</span>
                   </span>
                 </span>
               </button>
@@ -276,12 +289,15 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
 
 /** Phones: the week as a strip of days with a dot per post, and the picked day's posts below. */
 export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; thumb?: DrawThumb }) {
+  const { t, locale } = useI18n()
+  const weekday = weekdayFormat(locale)
+  const longDay = longDayFormat(locale)
   const [picked, setPicked] = useState<Day | null>(null)
   const day = picked && days.includes(picked) ? picked : today && days.includes(today) ? today : days[0]
   const items = posts.get(day) ?? []
   return (
     <div className="mt-3">
-      <div role="tablist" aria-label="Days" className="grid grid-cols-7 gap-1">
+      <div role="tablist" aria-label={t('publishing.viewsDays')} className="grid grid-cols-7 gap-1">
         {days.map((d) => {
           const date = dateOf(d)
           return (
@@ -307,7 +323,7 @@ export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: 
       </div>
       <h2 className="mt-5 mb-2 ml-0.5 text-sm font-semibold text-zinc-500">
         {longDay.format(dateOf(day))}
-        {items.length > 0 && ` · ${plural(items.length, 'post')}`}
+        {items.length > 0 && ` · ${t('publishing.viewsPostCount', { count: items.length })}`}
       </h2>
       {day === today && items.length === 0 && empty}
       <ul className="space-y-2">
@@ -323,6 +339,8 @@ export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: 
 
 /** Every post, newest first, under its day. */
 export function ListView({ posts, today, onOpen, more }: { posts: PostView[]; today: Day | null; onOpen: OpenPost; more: (() => void) | null }) {
+  const { t, locale } = useI18n()
+  const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' })
   const groups: [Day, PostView[]][] = []
   for (const post of posts) {
     const day = dayOf(postTime(post))
@@ -331,9 +349,9 @@ export function ListView({ posts, today, onOpen, more }: { posts: PostView[]; to
   }
   const label = (day: Day) => {
     const date = shortDay.format(dateOf(day))
-    if (day === today) return `Today · ${date}`
-    if (today && day === addDays(today, 1)) return `Tomorrow · ${date}`
-    if (today && day === addDays(today, -1)) return `Yesterday · ${date}`
+    if (day === today) return t('publishing.viewsToday', { date })
+    if (today && day === addDays(today, 1)) return t('publishing.viewsTomorrow', { date })
+    if (today && day === addDays(today, -1)) return t('publishing.viewsYesterday', { date })
     return date
   }
   return (
@@ -353,7 +371,7 @@ export function ListView({ posts, today, onOpen, more }: { posts: PostView[]; to
       {more && (
         <div className="mt-6 flex justify-center">
           <button type="button" onClick={more} className={buttonClass('secondary', 'sm')}>
-            Load more
+            {t('publishing.viewsLoadMore')}
           </button>
         </div>
       )}
