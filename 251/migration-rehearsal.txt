@@ -1,0 +1,15 @@
+Local D1 with every migration up to 0077 and rows in the call pack ledger, as production has.
+
+## drizzle-kit's order
+generated base exit 0
+generated seed exit 0 (owner=owner_user_id)
+generated drop exit 1
+✘ [ERROR] FOREIGN KEY constraint failed: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_FOREIGNKEY)
+        "retired_left": 13,        "users": 1,        "brands": 1,        "customers": 1,        "subs": 1,        "free_calls": 5,        "fk_errors": 0
+
+## The order in 0078
+ordered base exit 0
+ordered seed exit 0 (owner=owner_user_id)
+ordered drop exit 0
+│ 0078_drop_retired_billing_tables.sql │ ✅     │
+        "retired_left": 0,        "users": 1,        "brands": 1,        "customers": 1,        "subs": 1,        "free_calls": 5,        "fk_errors": 0
