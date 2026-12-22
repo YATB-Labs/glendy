@@ -682,12 +682,12 @@ async function main() {
       expectEqual(
         'connecting imports all 30 @dana.studio posts with covers and insight snapshots',
         JSON.stringify(await metaImport('17841400123456789')),
-        JSON.stringify({ posts: 30, covers: 30, snapshots: 30, views: 60_450, kinds: 'carousel:feed,image:feed,video:reel' }),
+        JSON.stringify({ posts: 30, covers: 30, snapshots: 30, views: 50_850, kinds: 'carousel:feed,image:feed,video:reel' }),
       )
       expectEqual(
         'the second shared Instagram account is imported too',
         JSON.stringify(await metaImport('17841400123456790')),
-        JSON.stringify({ posts: 3, covers: 3, snapshots: 3, views: 780, kinds: 'carousel:feed,image:feed,video:reel' }),
+        JSON.stringify({ posts: 3, covers: 3, snapshots: 3, views: 630, kinds: 'carousel:feed,image:feed,video:reel' }),
       )
       expectEqual(
         'connecting a Page imports its posts with their media types, and covers where the post has a picture',
@@ -885,6 +885,14 @@ async function main() {
           'Refresh posts updates the metrics of an Instagram reel already stored, Facebook plays included, on the same row',
           JSON.stringify([before, await studioCard(), studioRows() === stored]),
           JSON.stringify(['views 100 likes 10 comments 1 shares 2', 'views 130 likes 11 comments 2 shares 2', true]),
+        )
+        expectEqual(
+          "D1 keeps the reel's Instagram counts and Facebook views beside the totals, and no Facebook views for a post that isn't there",
+          JSON.stringify(['000', '001'].map((n) => d1Rows(
+            `select view_count as total, instagram_view_count as ig, instagram_like_count as likes, instagram_comment_count as comments, facebook_view_count as fb
+             from post_metric_snapshot where post_id = (select id from post where platform_post_id = '17841400123456789${n}') order by captured_at desc limit 1`,
+          )[0])),
+          JSON.stringify([{ total: 130, ig: 100, likes: 10, comments: 1, fb: 30 }, { total: 200, ig: 200, likes: 20, comments: 2, fb: null }]),
         )
         await shots(page, 'posts-metrics-after-refresh')
         await page.getByRole('group', { name: 'Filter by account' }).getByRole('button', { name: /^All/ }).click()

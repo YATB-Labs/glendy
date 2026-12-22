@@ -296,8 +296,8 @@ const IG_SURFACES: Record<string, PlatformPost['surface']> = { FEED: 'feed', REE
 
 // The insights an Instagram post can report. Meta returns an error for a metric a media type doesn't support.
 const IG_INSIGHTS = 'views,reach,saved,shares'
-// What the Instagram app shows: a reel shared to Facebook also counts its plays, likes and comments there, and ads count.
-// `views`, `like_count` and `comments_count` are Instagram's alone.
+// What the Instagram app shows: Instagram, Facebook and ads together. `views`, `like_count` and `comments_count` are
+// Instagram's alone.
 const IG_TOTALS = 'total_views,total_likes,total_comments'
 const insights = z.object({
   data: z.array(
@@ -310,8 +310,9 @@ const insights = z.object({
 })
 
 async function mediaInsights(accessToken: string, mediaId: string): Promise<Record<string, number>> {
-  // One refused metric fails the whole request, so a post that can't report totals keeps its Instagram insights.
-  for (const metric of [`${IG_INSIGHTS},${IG_TOTALS}`, IG_INSIGHTS]) {
+  // One refused metric fails the whole request, so ask for less each time: a post not shared to Facebook refuses
+  // facebook_views, and one that can't report totals keeps its Instagram insights.
+  for (const metric of [`${IG_INSIGHTS},${IG_TOTALS},facebook_views`, `${IG_INSIGHTS},${IG_TOTALS}`, IG_INSIGHTS]) {
     try {
       const r = await graph(`/${mediaId}/insights`, { metric, access_token: accessToken }, insights)
       return Object.fromEntries(r.data.map((m) => [m.name, m.total_value?.value ?? m.values?.[0]?.value ?? 0]))
@@ -357,6 +358,10 @@ export async function metaInstagramPosts(accessToken: string, igId: string, curs
           shareCount: i.shares ?? null,
           saveCount: i.saved ?? null,
           reach: i.reach ?? null,
+          instagramViewCount: i.views ?? null,
+          instagramLikeCount: m.like_count ?? null,
+          instagramCommentCount: m.comments_count ?? null,
+          facebookViewCount: i.facebook_views ?? null,
         },
       }
     }),
@@ -449,6 +454,10 @@ export async function metaPagePosts(accessToken: string, pageId: string, cursor:
         shareCount: p.shares?.count ?? 0,
         saveCount: null,
         reach: null,
+        instagramViewCount: null,
+        instagramLikeCount: null,
+        instagramCommentCount: null,
+        facebookViewCount: null,
       },
     }),
   )

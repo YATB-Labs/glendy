@@ -71,6 +71,10 @@ export async function savePostPage(accountId: SocialAccountId, platform: Platfor
               shareCount: sql`${m.shareCount}`.as('share_count'),
               saveCount: sql`${m.saveCount}`.as('save_count'),
               reach: sql`${m.reach}`.as('reach'),
+              instagramViewCount: sql`${m.instagramViewCount}`.as('instagram_view_count'),
+              instagramLikeCount: sql`${m.instagramLikeCount}`.as('instagram_like_count'),
+              instagramCommentCount: sql`${m.instagramCommentCount}`.as('instagram_comment_count'),
+              facebookViewCount: sql`${m.facebookViewCount}`.as('facebook_view_count'),
             })
             .from(post)
             .where(and(eq(post.platform, platform), eq(post.platformPostId, p.platformPostId))),
