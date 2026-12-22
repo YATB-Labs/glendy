@@ -2,12 +2,12 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
-import { ConnectSteps, MainAction, PromptCard, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
+import { ConnectSteps, MainAction, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
 import { VideoPlayer } from '#/components/changelog'
 import { GlendyMark } from '#/components/glendy-mark'
-import { Button, buttonClass, CARD, FormError } from '#/components/ui'
+import { Button, buttonClass, CARD, CopyButton, FormError } from '#/components/ui'
 import { ONBOARDING_PROMPT } from '#/lib/agent-guide'
-import { agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, type HandoffAgentId } from '#/lib/agent-handoff'
+import { agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, previewOf, type HandoffAgentId } from '#/lib/agent-handoff'
 import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
@@ -107,7 +107,7 @@ function McpPage() {
           <Connected agent={agentId} onSetupAgain={() => setSetupAgain(true)} />
         ) : (
           <>
-            <ConnectSteps agent={agentId} endpoint={endpoint} />
+            <ConnectSteps agent={agentId} endpoint={endpoint} lastStep={<OnboardingPrompt />} />
             {waiting && (
               <div className="border-t border-zinc-100 pt-4">
                 <WaitingForSignIn label={HANDOFF_AGENTS[agentId].label} />
@@ -117,7 +117,6 @@ function McpPage() {
         )}
       </section>
 
-      <OnboardingPrompt agent={agentId} ready={connected || agentId === 'other'} />
       <VideoTutorial />
 
       <section aria-labelledby="connected-agents-heading" className="mt-8">
@@ -146,32 +145,41 @@ function McpPage() {
   )
 }
 
-/** The moment it works. The onboarding prompt below is the next step. */
+/** The moment it works: the onboarding prompt, and the way to send it. */
 function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgain: () => void }) {
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <GlendyMark size={44} mood="happy" />
         <p className="text-lg font-semibold tracking-tight">{HANDOFF_AGENTS[agent].label} is connected</p>
+        <button type="button" onClick={onSetupAgain} className="ml-auto cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
+          Set up again
+        </button>
       </div>
-      <button type="button" onClick={onSetupAgain} className="cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
-        Set up again
-      </button>
+      <div className="space-y-2 text-sm font-medium">
+        <OnboardingPrompt />
+      </div>
+      <MainAction key={agent} agent={agent} prompt={ONBOARDING_PROMPT} />
     </div>
   )
 }
 
-/** Always here to copy. A connected agent also gets the button that opens it with the prompt. */
-function OnboardingPrompt({ agent, ready }: { agent: HandoffAgentId; ready: boolean }) {
+/** The last step of connecting: the first-session prompt, its first lines with the rest behind Show all. */
+function OnboardingPrompt() {
   const [full, setFull] = useState(false)
   return (
-    <section aria-labelledby="onboarding-prompt-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
-      <h2 id="onboarding-prompt-heading" className="text-base font-semibold">
-        First-time onboarding prompt
-      </h2>
-      <PromptCard prompt={ONBOARDING_PROMPT} full={full} onFull={setFull} />
-      {ready ? <MainAction key={agent} agent={agent} prompt={ONBOARDING_PROMPT} /> : <p className="text-xs text-zinc-600">Connect your agent, then paste this into a new chat.</p>}
-    </section>
+    <>
+      <p>Paste this prompt into a new chat</p>
+      <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pr-1 pl-4 font-mono text-xs font-normal text-zinc-900 ring-1 ring-zinc-900/5">
+        <div className="min-w-0 flex-1 py-2.5">
+          <pre className="max-h-64 overflow-y-auto break-words whitespace-pre-wrap">{full ? ONBOARDING_PROMPT : previewOf(ONBOARDING_PROMPT)}</pre>
+          <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="mt-1 cursor-pointer font-sans font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            {full ? 'Show less' : 'Show all'}
+          </button>
+        </div>
+        <CopyButton text={ONBOARDING_PROMPT} label="Copy prompt" />
+      </div>
+    </>
   )
 }
 

@@ -2,7 +2,7 @@
 // prompt, a way into the creator's agent, and a wait for it to join the blank board Convert saved.
 import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { ERROR_COPY, Cover, START_ERROR_COPY, STEP_OF, STEPS } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -171,7 +171,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
 }
 
 /** The prompt's first lines, with the rest behind Show all, and a copy icon. Always shown: it is what the agent gets. */
-export function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: boolean; onFull: (full: boolean) => void; onCopy?: () => void }) {
+function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: boolean; onFull: (full: boolean) => void; onCopy?: () => void }) {
   const preview = previewOf(prompt)
   const cut = preview !== prompt
   return (
@@ -262,29 +262,36 @@ export function CopyRow({ text, label }: { text: string; label: string }) {
   )
 }
 
-/** How to connect an agent, from the registry: numbered steps, a copy row or link under the ones that need it, then the note. */
-export function ConnectSteps({ agent, endpoint }: { agent: HandoffAgentId; endpoint: string }) {
+function NumberedStep({ n, children }: { n: number; children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="grid size-6 flex-none place-items-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600 tabular-nums">{n}</span>
+      <div className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm text-zinc-700">{children}</div>
+    </li>
+  )
+}
+
+/** How to connect an agent, from the registry: numbered steps, a copy row or link under the ones that need it, then the note. `lastStep` adds a step after them. */
+export function ConnectSteps({ agent, endpoint, lastStep }: { agent: HandoffAgentId; endpoint: string; lastStep?: ReactNode }) {
   const { steps, note }: Connect = HANDOFF_AGENTS[agent].connect
   const url = absoluteUrl(endpoint)
   return (
     <div className="space-y-3">
       <ol className="space-y-4">
         {steps.map((step, i) => (
-          <li key={i} className="flex gap-3">
-            <span className="grid size-6 flex-none place-items-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600 tabular-nums">{i + 1}</span>
-            <div className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm text-zinc-700">
-              <p>
-                <Markup text={step.text} />
-              </p>
-              {step.copy && <CopyRow text={step.copy.text(url)} label={step.copy.label} />}
-              {step.link && (
-                <a href={step.link.url(url)} className={buttonClass()}>
-                  {step.link.label}
-                </a>
-              )}
-            </div>
-          </li>
+          <NumberedStep key={i} n={i + 1}>
+            <p>
+              <Markup text={step.text} />
+            </p>
+            {step.copy && <CopyRow text={step.copy.text(url)} label={step.copy.label} />}
+            {step.link && (
+              <a href={step.link.url(url)} className={buttonClass()}>
+                {step.link.label}
+              </a>
+            )}
+          </NumberedStep>
         ))}
+        {lastStep && <NumberedStep n={steps.length + 1}>{lastStep}</NumberedStep>}
       </ol>
       {note && <p className="text-xs text-zinc-500">{note}</p>}
     </div>
