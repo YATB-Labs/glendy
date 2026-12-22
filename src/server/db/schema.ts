@@ -22,7 +22,7 @@ const timestamps = {
     .$onUpdate(() => new Date()),
 }
 
-// The landing page's waitlist: one row per address, stored lowercased, and the form it came from.
+// The landing page's waitlist from before sign-ups opened: one row per address, lowercased, and the form it came from.
 export const waitlist = sqliteTable('waitlist', {
   id: text('id').primaryKey(),
   email: text('email').notNull().unique(),

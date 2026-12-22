@@ -23,27 +23,6 @@ export async function sendOtpEmail(to: string, otp: string, purpose: OtpPurpose)
   })
 }
 
-// Sent from Thomas's own address (glendy.ai mail lands in his inbox), so a reply reaches him.
-const WAITLIST_FROM = 'thomas@glendy.ai'
-
-/** The confirmation an address gets once, when it joins the waitlist. */
-export async function sendWaitlistEmail(to: string) {
-  const { name } = siteConfig
-  const lines = [
-    'Hey there!',
-    `Thanks so much for joining the waitlist for ${name} — I can't wait for you to try it out.`,
-    "I'll send an email out once it's ready to test out, so make sure that we don't end up in your spam inbox.",
-    'YourAverageTechBro',
-  ]
-  await env.EMAIL.send({
-    from: { email: WAITLIST_FROM, name: 'YourAverageTechBro' },
-    to,
-    subject: `You're on the ${name} waitlist`,
-    text: lines.join('\n\n'),
-    html: lines.map((l) => `<p>${l}</p>`).join(''),
-  })
-}
-
 export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {
   const { brandName, limit, billingUrl } = input
   const safeName = brandName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)

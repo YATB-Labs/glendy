@@ -1,13 +1,13 @@
 // PostHog end to end against a local capture receiver, on a fresh local Worker (port 3150, VERIFY_PORT to change):
-// pageviews with the query and fragment stripped, waitlist_form_succeeded, identify on sign-up, the onboarding funnel's events in
-// order (docs/onboarding-funnel.md), an anonymous id after Log out, a browser $exception, one scrubbed Worker $exception for each real crash (a server function, a request, cron, an MCP tool, a
-// Workflow step that ran out of retries) and none for a refusal, and nothing sent with the PostHog variables blank.
+// pageviews with the query and fragment stripped, identify on sign-up, the onboarding funnel's events in order
+// (docs/onboarding-funnel.md), an anonymous id after Log out, a browser $exception, one scrubbed Worker $exception for each
+// real crash (a server function, a request, Better Auth, cron, an MCP tool, a Workflow step that ran out of retries) and
+// none for a refusal, and nothing sent with the PostHog variables blank.
 // The crashes are real: a table each path reads is renamed away for the call. posthog-js drops headless Chrome as a bot, so
 // Chrome runs with a desktop user agent and without the AutomationControlled flag. Exits non-zero at the first failed check.
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { chromium, type Page } from 'playwright-core'
-import { landingCopy } from '../src/lib/site.ts'
 import { exceptions, startReceiver, type Event } from './posthog-receiver.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { codeSentTo, d1Rows, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
@@ -89,31 +89,14 @@ try {
   expect(Boolean(thrown), 'a thrown browser error is a $exception')
 
   await page.goto(`${BASE}/`)
-  const hero = page.locator('form').filter({ has: page.getByLabel(landingCopy.waitlist.label) }).first()
-  const field = hero.getByLabel(landingCopy.waitlist.label)
-  await hydrated(page, '#waitlist-hero')
-  await hero.evaluate((form) => form.setAttribute('novalidate', ''))
-  await field.fill('not-an-email-verify')
-  const join = hero.getByRole('button', { name: landingCopy.waitlist.cta })
-  await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
-  await join.click()
-  // The refusal reaches the form before the crash below, whose event would come after it.
-  await hero.getByRole('alert').waitFor()
-  const refused = serverExceptions().length
-
-  const crashEmail = `waitlist-crash+${Date.now()}@example.com`
-  await without('waitlist', async () => {
-    await field.fill(crashEmail)
-    await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
-    await join.click()
-    await crash('a server function that lost its table', 'server_function')
+  // A server function's bad input, sent from the page the way its client stub would: vite dev serves the module.
+  const refused = await page.evaluate(async () => {
+    const viewer = '/src/server/viewer.ts'
+    const { setInitialPassword } = (await import(/* @vite-ignore */ viewer)) as { setInitialPassword: (a: { data: { password: string } }) => Promise<unknown> }
+    return setInitialPassword({ data: { password: 'pw-verify' } }).then(() => false, () => true)
   })
-  expect(refused === 0, 'bad waitlist input is refused without an $exception')
-  await field.fill(`waitlist+${Date.now()}@example.com`)
-  await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
-  await join.click()
-  const joined = await event('waitlist_form_succeeded', (e) => e.event === 'waitlist_form_succeeded')
-  expect(joined.properties.source === 'hero', 'joining the waitlist captures waitlist_form_succeeded from the hero form', joined.properties.source)
+  await new Promise((r) => setTimeout(r, 1500))
+  expect(refused && serverExceptions().length === 0, 'bad input to a server function is refused without an $exception')
 
   const email = `posthog+${Date.now()}@example.com`
   await page.goto(`${BASE}/signup`)
@@ -213,7 +196,15 @@ try {
   const sentFunnel = JSON.stringify(funnel())
   expect(![email, 'Verify Private', 'verify private detail'].some((secret) => sentFunnel.includes(secret)), 'no email, name, brand name or free text in the funnel events')
 
-  await page.goto('about:blank') // An open page would crash on the missing tables too.
+  await page.goto(`${BASE}/privacy`, { waitUntil: 'networkidle' }) // It preloads /mcp, which reads the table too.
+  await without('mcp_oauth_grant', async () => {
+    await page!.evaluate(async () => {
+      const mcp = '/src/server/mcp/functions.ts'
+      const { fetchConnectedAgents } = (await import(/* @vite-ignore */ mcp)) as { fetchConnectedAgents: () => Promise<unknown> }
+      await fetchConnectedAgents().catch(() => undefined)
+    })
+    await crash('a server function that lost its table', 'server_function')
+  })
   const CRON = '*/5 * * * *'
   const cron = () => fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(CRON)}`)
   await without('mcp_weekly_usage', async () => {
@@ -247,7 +238,7 @@ try {
 
   const reports = JSON.stringify(serverExceptions())
   expect(serverExceptions().length === 6, 'the six crashes are the only Worker $exceptions', serverExceptions().map((e) => e.properties.source))
-  expect(![crashEmail, email, token, sha256(token), 'no such table', 'select ', 'insert into'].some((secret) => reports.toLowerCase().includes(secret.toLowerCase())), 'no email, token, SQL or database message in any Worker $exception')
+  expect(!['pw-verify', email, token, sha256(token), 'no such table', 'select ', 'insert into'].some((secret) => reports.toLowerCase().includes(secret.toLowerCase())), 'no email, token, SQL or database message in any Worker $exception')
 
   stopWorker()
   await page.context().close()

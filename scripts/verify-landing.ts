@@ -1,13 +1,14 @@
 // Drives the landing page at `/` in installed Chrome at desktop (1280) and phone (390) widths: the headline and
-// every section from src/lib/site.ts render, nothing scrolls sideways, the CTAs and footer links go where they
-// should, and the art holds still under reduced motion. With an output dir it also saves full-page screenshots
+// every section from src/lib/site.ts render, the agent board and the step demos work, nothing scrolls sideways, the
+// CTAs and footer links go where they should, and the art holds still under reduced motion. With an output dir it also saves full-page screenshots
 // and a scroll-through recording per width as mp4 and GIF (recording needs ffmpeg).
 // Usage: `npm run verify:landing [-- <out-dir>]` starts its own `vite dev` on port 3152 (VERIFY_PORT) on a fresh state and the
 // fake .dev.vars. LANDING_URL drives a server that is already running instead.
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { chromium, type Page } from 'playwright-core'
-import { founderPhoto, landingCopy as copy } from '../src/lib/site.ts'
+import { YATB_REELS, YATB_STYLES, YATB_TAKES } from '../src/lib/landing-yatb.ts'
+import { founderPhoto, landingCopy as copy, siteConfig } from '../src/lib/site.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
@@ -43,7 +44,6 @@ async function scrollThrough(page: Page) {
     await page.waitForTimeout(16)
   }
   await page.waitForTimeout(800)
-  // Back to the top: from the bottom, scrolling up to step 1 leaves the pinned step 2 and 3 cards over it.
   await page.evaluate(() => scrollTo(0, 0))
 }
 
@@ -51,16 +51,22 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
   for (const [name, width, height] of WIDTHS) {
     const viewport = { width, height }
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 2, ...(OUT ? { recordVideo: { dir: `${OUT}/raw-${name}`, size: viewport } } : {}) })
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'], ...(OUT ? { recordVideo: { dir: `${OUT}/raw-${name}`, size: viewport } } : {}) })
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push(e.message))
-    // networkidle never comes: the waitlist form's Turnstile frame keeps polling. Load, then let the demos fetch.
+    // Load, then let the demos fetch.
     const res = await page.goto(BASE, { waitUntil: 'load' })
     await page.waitForTimeout(1500)
     check(res?.status() === 200, `${name}: / renders`)
-    check((await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim() === copy.hero.headline, `${name}: headline reads "${copy.hero.headline}"`)
+    const { headline } = copy.hero
+    check((await page.getByRole('heading', { level: 1, name: headline.label }).count()) === 1, `${name}: headline reads "${headline.label}" to screen readers`)
+    const shown = () => page.locator('h1 [data-shown]').getAttribute('data-agent')
+    const firstAgent = await shown()
+    await page.waitForTimeout(2600)
+    check(firstAgent !== (await shown()), `${name}: the headline's agent changes (${firstAgent}, then ${await shown()})`)
     const headings = await page.locator('h2, h3').allInnerTexts()
-    const expected = [copy.how.title, ...copy.how.steps.map((s) => s.title), copy.buildIt.title, copy.founder.heading, copy.final.title]
+    const cards = Object.values(copy.features.cards).map((c) => c.title)
+    const expected = [copy.how.title, ...copy.how.steps.map((s) => s.title), copy.features.title, ...cards, copy.pricing.title, copy.buildIt.title, copy.faq.title, copy.founder.heading, copy.final.title]
     check(expected.every((h) => headings.includes(h)), `${name}: every section heading from landingCopy is on the page`)
     check((await page.getByText('Placeholder', { exact: true }).count()) === 0, `${name}: no placeholder cards are left`)
     const broken = await page.evaluate(() => [...document.images].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src))
@@ -68,71 +74,127 @@ try {
     const letterPhoto = await page.locator('#founder').getByRole('img', { name: copy.founder.byline }).getAttribute('src')
     const photos = await page.locator(`img[src="${founderPhoto}"]`).count()
     const photo = await page.request.get(new URL(founderPhoto, BASE).href)
-    check(letterPhoto === founderPhoto && photos === 3 && photo.ok() && /immutable/.test(photo.headers()['cache-control'] ?? ''), `${name}: the founder letter, the hero's proof line and its feed avatar show ${founderPhoto} from R2, cached as immutable (${photos} on the page)`)
-    const hero = page.getByRole('figure', { name: copy.heroArt.label })
-    check(await hero.isVisible(), `${name}: the video-to-carousel art has a text alternative`)
-    // The page clips sideways overflow, so a too-wide hero would not scroll; it would run off the screen instead.
-    check(await hero.evaluate((el) => [...el.querySelectorAll('figure > *')].every((c) => c.getBoundingClientRect().right <= innerWidth)), `${name}: all three hero panels fit the screen`)
-    const heroTrack = hero.locator('[tabindex="0"]')
-    const slides = await heroTrack.getByRole('img', { name: /^Slide \d+ of / }).count()
-    await heroTrack.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: 'instant' }))
-    await page.waitForTimeout(300)
-    check(slides > 1 && (await heroTrack.evaluate((el) => el.scrollLeft)) > 0, `${name}: the hero's ${slides} carousel slides scroll sideways`)
+    check(letterPhoto === founderPhoto && photos === 2 && photo.ok() && /immutable/.test(photo.headers()['cache-control'] ?? ''), `${name}: the founder letter and the hero's proof line show ${founderPhoto} from R2, cached as immutable (${photos} on the page)`)
+    // The hero board: the founder's two AI-Native Dev carousels, a row each, with Claude, ChatGPT and Cursor drawing slides of both.
+    const board = page.getByRole('img', { name: copy.hero.board })
+    check(await board.isVisible(), `${name}: the agent board has a text alternative`)
+    // The page clips sideways overflow, so a too-wide board would not scroll; it would run off the screen instead.
+    check(await board.evaluate((el) => el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0), `${name}: the agent board fits the screen`)
+    // It plays only once 30% of it is on screen, which on a laptop is below the hero's fold.
+    await board.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await page.waitForTimeout(1000)
+    const actors = await board.locator('[data-cursor-actor]').evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('data-cursor-actor')))].sort())
+    check(actors.join() === 'chatgpt,claude,cursor', `${name}: Claude, ChatGPT and Cursor each have a pointer on the board (${actors.join(', ')})`)
+    const perTake = await board.locator('section').evaluateAll((rows) => rows.map((r) => new Set([...r.querySelectorAll('[data-cursor-actor]')].map((e) => e.getAttribute('data-cursor-actor'))).size))
+    check(perTake.length === YATB_TAKES.length && perTake.every((n) => n > 1), `${name}: several agents build each of the ${YATB_TAKES.length} carousels at once (${perTake.join(', ')} per row)`)
+    const drawn = () => board.locator('[data-cursor-layer]').evaluateAll((els) => els.map((e) => `${e.closest('li')?.querySelector('p')?.textContent}:${e.getAttribute('data-cursor-layer')}`).join())
+    const before = await drawn()
+    await page.waitForTimeout(1500)
+    const after = await drawn()
+    check(before !== after, `${name}: the agents' pointers move from layer to layer as they draw (${before} → ${after})`)
     check(await page.getByText(copy.hero.proof).isVisible(), `${name}: the hero says who builds it`)
-    check((await page.getByRole('link', { name: copy.waitlist.cta, exact: true }).getAttribute('href')) === '#waitlist', `${name}: the header's "${copy.waitlist.cta}" goes to the hero's form`)
-    check((await page.getByLabel(copy.waitlist.label, { exact: true }).count()) === 2, `${name}: the hero and the closing section each have a waitlist form`)
+    const header = page.locator('header')
+    check((await header.getByRole('link', { name: copy.cta.signup, exact: true }).getAttribute('href')) === '/signup' && (await header.getByRole('link', { name: copy.cta.login, exact: true }).getAttribute('href')) === '/login', `${name}: the header's "${copy.cta.signup}" goes to /signup and "${copy.cta.login}" to /login`)
+    const starts = await page.getByRole('main').getByRole('link', { name: copy.cta.start, exact: true }).evaluateAll((links) => links.map((a) => a.getAttribute('href')))
+    check(starts.length === 2 + copy.pricing.tiers.length && starts.every((href) => href === '/signup'), `${name}: the hero, each pricing tier and the closing section have "${copy.cta.start}" to /signup (${starts.length})`)
+    check((await page.locator('input[type=email]').count()) === 0, `${name}: no waitlist form is left`)
     check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, `${name}: nothing scrolls sideways`)
     const howLink = page.getByRole('link', { name: copy.hero.secondary })
     check((await howLink.isVisible()) && (await howLink.getAttribute('href')) === '#how', `${name}: "${copy.hero.secondary}" links to the steps`)
     if (OUT) {
-      await page.waitForTimeout(1200)
-      await page.screenshot({ path: `${OUT}/landing-${name}.png`, fullPage: true })
+      // Scrolled through first, so the lazy images below the fold are in the screenshot.
       await scrollThrough(page)
+      await page.waitForTimeout(1200)
+      // CSS scale: at 2x a phone-width page runs past Chrome's 16384px capture limit and repeats its top.
+      await page.screenshot({ path: `${OUT}/landing-${name}.png`, fullPage: true, scale: 'css' })
     }
-    // The three how-it-works demos run the app's own components on the showcase, live or from the bundled snapshot.
-    const [pickStep, buildStep, swipeStep] = copy.how.steps
-    const picker = page.getByRole('region', { name: pickStep.demo })
+    const [connectStep, pickStep, styleStep, buildStep, shareStep] = copy.how.steps
+    const connect = page.getByRole('group', { name: connectStep.demo })
+    await connect.scrollIntoViewIfNeeded()
+    check((await connect.getByTestId('mcp-endpoint-url').innerText()) === `${siteConfig.url}/api/mcp`, `${name}: step 1 shows ${siteConfig.url}/api/mcp over the agent apps`)
+    await connect.getByRole('button', { name: 'Copy URL' }).click()
+    const copied = await connect.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 3000 }).then(() => page.evaluate(() => navigator.clipboard.readText()), () => '')
+    check(copied === `${siteConfig.url}/api/mcp`, `${name}: Copy URL in step 1 copies the server URL and says Copied`)
+    // The step demos' insides are aria-hidden; each reads as its one text alternative.
+    const picker = page.getByRole('img', { name: pickStep.demo })
     await picker.scrollIntoViewIfNeeded()
-    const showcase = await picker.locator('img[src^="/api/showcase/"]').count()
-    console.log(`  (${name}: picker shows ${showcase ? `${showcase} live showcase covers` : 'the snapshot posts'})`)
-    // The hero plays the bundled clip of the source video, and the snapshot carousel's cover is a bundled photo.
-    const media = await hero.locator('video, img[data-slide-photo]').evaluateAll((els) => els.flatMap((el) => [el.getAttribute('src'), el.getAttribute('poster')]).filter((src) => src !== null))
-    const loaded = await Promise.all([...new Set(media)].map(async (src) => (await page.request.get(new URL(src, BASE).href)).ok()))
-    check(loaded.length >= 2 && loaded.every(Boolean), `${name}: the hero's video, its poster and its slides' photos load (${[...new Set(media)].join(', ')})`)
-    const second = picker.locator('button[aria-pressed="false"]').first()
-    const caption = (await second.locator('p').first().innerText()).trim()
-    await second.click()
-    check((await picker.getByText(caption, { exact: true }).count()) === 2, `${name}: picking "${caption.slice(0, 40)}" in the picker demo shows it in the phone preview`)
-    const stepTwoTop = await page.locator('#how > ol').evaluate((ol) => ol.getBoundingClientRect().top + scrollY + (ol.children[0] as HTMLElement).offsetHeight)
-    await picker.getByRole('button', { name: 'Convert to carousel' }).click()
-    await page.waitForFunction((top) => Math.abs(scrollY - top) < 4, stepTwoTop, { timeout: 5000 }).catch(() => {})
-    check(Math.abs((await page.evaluate(() => scrollY)) - stepTwoTop) < 4, `${name}: Convert in the picker demo scrolls to step 2`)
-    const builder = page.getByRole('img', { name: buildStep.demo })
-    // The replay starts with the request and Glendy's first notes; wait for its first layer, then for more.
-    await builder.locator('[data-layer-box]').first().waitFor({ state: 'attached', timeout: 30000 }).catch(() => {})
-    const before = await builder.locator('[data-layer-box]').count()
-    // Between slides it reads a reply and checks the slide, so the next layers can take several seconds.
-    let after = before
-    for (let i = 0; i < 40 && after <= before; i++) {
-      await page.waitForTimeout(500)
-      after = await builder.locator('[data-layer-box]').count()
+    const reels = await picker.locator('img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')))
+    const pickerText = await picker.innerText()
+    check(reels.join() === YATB_REELS.join() && pickerText.includes(copy.how.picker.scratch) && pickerText.includes(copy.how.picker.make), `${name}: step 2 shows Start from scratch, the ${YATB_REELS.length} real Reels and "${copy.how.picker.make}"`)
+    const styles = page.getByRole('img', { name: styleStep.demo })
+    await styles.scrollIntoViewIfNeeded()
+    const rows = await styles.locator('li').allInnerTexts()
+    check(rows.length === YATB_STYLES.length && rows[0].includes(copy.how.styles.yours), `${name}: step 3 lists ${rows.length} styles, the creator's own first and marked "${copy.how.styles.yours}"`)
+    const build = page.getByRole('img', { name: buildStep.demo })
+    await build.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const ask = () => build.locator('xpath=..').locator('[aria-hidden] img[src^="/agents/"]').getAttribute('src')
+    const firstAsk = await ask()
+    await page.waitForTimeout(2900)
+    check((await build.locator('[data-cursor-actor]').count()) > 1 && firstAsk !== (await ask()), `${name}: step 4's board is building while a different agent asks for a change (${firstAsk}, then ${await ask()})`)
+    const share = page.getByRole('img', { name: shareStep.demo })
+    await share.scrollIntoViewIfNeeded()
+    const { share: words } = copy.how
+    // TikTok's row: its badge (the TikTok glyph's path), Soon, and no check mark (its path starts m3.5 8.5).
+    const soon = await share.locator('li').evaluateAll((rows, word) => rows.filter((r) => r.textContent?.includes(word)).map((r) => r.innerHTML.includes('M11.4 3.2') && !r.innerHTML.includes('m3.5 8.5')), words.soon)
+    const outcomes = new Set<string>()
+    for (let t = 0; t < 10 && outcomes.size < 2; t++) {
+      const text = await share.innerText()
+      if (text.includes(words.posted)) outcomes.add('posted')
+      if (text.includes(words.scheduled)) outcomes.add('scheduled')
+      await page.waitForTimeout(900)
     }
-    check(before > 0 && after > before, `${name}: the build demo draws more layers as it plays (${before}, then ${after})`)
-    const swiper = page.getByRole('region', { name: swipeStep.demo })
-    await swiper.scrollIntoViewIfNeeded()
-    await swiper.getByRole('button', { name: 'Next slide' }).click()
-    await page.waitForTimeout(800)
-    const moved = await swiper.locator('[tabindex="0"]').evaluate((el) => el.scrollLeft)
-    check(moved > 0 && (await swiper.getByRole('img', { name: /^Slide 1 of / }).count()) === 1, `${name}: Next scrolls the swipe demo's slides`)
+    check(soon.length === 1 && soon[0], `${name}: step 5 shows TikTok as "${words.soon}", not as a place it posts`)
+    check(outcomes.size === 2, `${name}: step 5 posts now and schedules for later (${[...outcomes].join(', ')})`)
+    check((await page.locator('header a[href="#pricing"]').textContent()) === copy.pricing.nav, `${name}: the header's "${copy.pricing.nav}" goes to the pricing`)
+    // Pricing: free and monthly, with their prices.
+    const pricing = await page.locator('#pricing').innerText()
+    check(copy.pricing.tiers.every((t) => [t.name, t.price, t.per, `${t.calls} ${t.callsPer}`].every((text) => pricing.includes(text))), `${name}: pricing shows ${copy.pricing.tiers.map((t) => `${t.name} at ${t.price} ${t.per} with ${t.calls} ${t.callsPer}`).join(', ')}`)
+    const star = await page.getByRole('link', { name: copy.buildIt.star }).getAttribute('href')
+    check(star === siteConfig.repo, `${name}: "${copy.buildIt.star}" links to the repo (${star})`)
+    // FAQ: every question, closed until clicked, and the same questions in the FAQPage structured data.
+    const faq = page.locator('#faq')
+    check((await page.locator('header a[href="#faq"]').textContent()) === copy.faq.nav, `${name}: the header's "${copy.faq.nav}" goes to the FAQ`)
+    const questions = await faq.locator('summary').allInnerTexts()
+    check(copy.faq.items.every((f) => questions.some((q) => q.startsWith(f.q))), `${name}: the FAQ asks all ${copy.faq.items.length} questions`)
+    const first = copy.faq.items[0]
+    const answer = faq.getByText(first.a)
+    const hiddenBefore = !(await answer.isVisible())
+    await faq.getByText(first.q).click()
+    check(hiddenBefore && (await answer.isVisible()), `${name}: "${first.q}" opens to its answer`)
+    const ld = await page.locator('script[type="application/ld+json"]').allTextContents()
+    const faqLd = ld.flatMap((t) => JSON.parse(t)['@graph'] ?? []).find((n: { '@type': string }) => n['@type'] === 'FAQPage')
+    check(faqLd?.mainEntity?.length === copy.faq.items.length, `${name}: the FAQPage structured data lists ${faqLd?.mainEntity?.length} questions`)
+    // The shared board: you and Claude each have a pointer; Claude rewrites the headline, then sees the photo you moved.
+    const { board: shared, soon: replies } = copy.features
+    const sharedBoard = page.getByRole('img', { name: shared.demo })
+    await sharedBoard.scrollIntoViewIfNeeded()
+    const pointers = await sharedBoard.locator('span.rounded-full.whitespace-nowrap').allInnerTexts()
+    const seen = new Set<string>()
+    for (let t = 0; t < 14 && seen.size < 2; t++) {
+      const text = await sharedBoard.evaluate((el) => [...el.querySelectorAll('p, div')].filter((e) => getComputedStyle(e).opacity !== '0').map((e) => e.textContent).join('|'))
+      if (text.includes(shared.after[1])) seen.add('rewrote')
+      if (text.includes(shared.saw)) seen.add('saw')
+      await page.waitForTimeout(700)
+    }
+    check(pointers.length === 2 && pointers.includes('You') && pointers.includes('Claude'), `${name}: the shared board has your pointer and Claude's (${pointers.join(', ')})`)
+    check(seen.size === 2, `${name}: on the shared board Claude rewrites the headline, then sees the photo you moved (${[...seen].join(', ')})`)
+    // Comment auto-replies: a band marked Coming soon, with a phone where the reply and the DM come in.
+    const phone = page.getByRole('img', { name: replies.demo })
+    await phone.scrollIntoViewIfNeeded()
+    const band = phone.locator('xpath=..')
+    check((await band.getByText(replies.badge, { exact: true }).isVisible()) && (await band.getByText(replies.title, { exact: true }).isVisible()), `${name}: comment auto-replies show only as ${replies.badge}`)
+    const ratio = await phone.locator('div').first().evaluate((el) => el.getBoundingClientRect().height / el.getBoundingClientRect().width)
+    check(ratio > 2 && ratio < 2.3, `${name}: the auto-replies phone has a phone's proportions (${ratio.toFixed(2)}:1)`)
+    let dm = false
+    for (let t = 0; t < 12 && !dm; t++) {
+      dm = await phone.getByText(replies.dm).evaluate((el) => getComputedStyle(el.parentElement!.parentElement!).opacity === '1')
+      await page.waitForTimeout(600)
+    }
+    check(dm && (await phone.getByText(replies.reply).isVisible()), `${name}: the phone shows the reply to the comment and the DM`)
     await page.evaluate(() => scrollTo(0, 0))
-    const form = page.locator('#waitlist')
-    await form.getByLabel(copy.waitlist.label).fill(`landing+${Date.now()}-${name}@example.com`)
-    const join = form.getByRole('button', { name: copy.waitlist.cta })
-    await join.waitFor()
-    for (let i = 0; i < 50 && !(await join.isEnabled()); i++) await page.waitForTimeout(200)
-    await join.click()
-    const joined = await page.getByRole('status').filter({ hasText: copy.waitlist.joined }).waitFor({ timeout: 10_000 }).then(() => true, () => false)
-    check(joined, `${name}: joining the waitlist from the hero shows "${copy.waitlist.joined}"`)
+    await page.getByRole('main').getByRole('link', { name: copy.cta.start, exact: true }).first().click()
+    const signup = await page.getByRole('heading', { name: 'Create your account' }).waitFor({ timeout: 10_000 }).then(() => true, () => false)
+    check(signup && page.url() === `${BASE}/signup`, `${name}: the hero's "${copy.cta.start}" opens sign-up`)
     for (const legal of ['privacy', 'terms']) {
       check((await page.goto(`${BASE}/${legal}`))?.status() === 200, `${name}: /${legal} still renders`)
     }
@@ -154,12 +216,19 @@ try {
     check(reducedMotion === 'reduce' ? running === 0 : running > 0, `CSS animations ${reducedMotion === 'reduce' ? 'are off under reduced motion' : 'play by default'} (${running} running)`)
     const panels = copy.how.steps.length
     const pinned = await page.evaluate(() => [...document.querySelectorAll('main ol > li')].filter((li) => getComputedStyle(li).position === 'sticky').length)
-    check(pinned === (reducedMotion === 'reduce' ? 0 : panels), `the ${panels} how-it-works panels ${reducedMotion === 'reduce' ? 'stack plainly under reduced motion' : 'pin as you scroll'} (${pinned} pinned)`)
+    check(pinned === 0, `the ${panels} how-it-works steps scroll as plain sections (${pinned} pinned)`)
     if (reducedMotion === 'reduce') {
-      const builder = page.getByRole('img', { name: copy.how.steps[1].demo })
-      const slides = await page.getByRole('region', { name: copy.how.steps[2].demo }).getByRole('img', { name: /^Slide \d+ of / }).count()
-      const shown = await builder.locator('[role="img"][aria-label^="Slide "]').count()
-      check(shown === slides && (await builder.locator('[data-cursor]').count()) === 0, `the build demo shows the finished ${slides} slides, still, under reduced motion (${shown} shown)`)
+      const board = page.getByRole('img', { name: copy.hero.board })
+      await board.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await page.waitForTimeout(500)
+      const layers = () => board.locator('[data-layer-box]').count()
+      const first = await layers()
+      await page.waitForTimeout(1500)
+      const held = await page.locator('h1 [data-shown]').getAttribute('data-agent')
+      await page.waitForTimeout(2600)
+      check(held === 'claude' && (await page.locator('h1 [data-shown]').getAttribute('data-agent')) === held, `the headline holds on Claude under reduced motion`)
+      const resting = await board.locator('section').evaluateAll((rows) => rows.map((r) => r.querySelectorAll('[data-cursor-actor]').length))
+      check(first > 0 && (await layers()) === first && resting.length === YATB_TAKES.length && resting.every((n) => n > 1), `the agent board holds still under reduced motion, its slides whole and several pointers resting on each take (${resting.join(', ')}; ${first} layers)`)
     }
     await page.close()
   }
