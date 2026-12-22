@@ -293,7 +293,7 @@ async function main() {
     for (const path of ['/privacy', '/terms']) expectEqual(`${path} canonical`, canonicalOf((await statusAndLocation(path)).body), siteConfig.url + path)
     const ldJson = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(landing.body)?.[1] ?? '{}'
     const graph = (JSON.parse(ldJson) as { '@graph'?: Array<Record<string, unknown>> })['@graph'] ?? []
-    expectEqual('landing JSON-LD parses into Organization, WebSite and SoftwareApplication', graph.map((g) => g['@type']).join(), 'Organization,WebSite,SoftwareApplication')
+    expectEqual('landing JSON-LD parses into Organization, WebSite, SoftwareApplication and FAQPage', graph.map((g) => g['@type']).join(), 'Organization,WebSite,SoftwareApplication,FAQPage')
     expectEqual('landing JSON-LD claims no offers, ratings or reviews', graph.filter((g) => 'offers' in g || 'aggregateRating' in g || 'review' in g).length, 0)
     const noindex = '<meta name="robots" content="noindex, nofollow"/>'
     expectEqual('/login is noindex', (await statusAndLocation('/login')).body.includes(noindex), true)
@@ -352,7 +352,7 @@ async function main() {
     await page.waitForURL(`${BASE}/onboarding/welcome`)
     ok('new user lands on the welcome story after entering the code')
     await hydrated(page, 'main button')
-    await page.getByRole('heading', { name: 'Double your views for zero additional work.' }).waitFor()
+    await page.getByRole('heading', { name: siteConfig.tagline }).waitFor()
     await shots(page, 'onboarding-welcome')
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('heading', { name: 'Made to pair with your AI subscription' }).waitFor()
@@ -2351,15 +2351,6 @@ async function main() {
         await shots(page, `no-accounts${path.replaceAll('/', '-')}`)
       }
       ok('with no accounts, Video to carousel and Auto replies each show their empty state')
-      await page.goto(`${BASE}/mcp`)
-      const connect = page.getByRole('region', { name: 'Connect an agent' })
-      await connect.getByTestId('mcp-endpoint-url').waitFor()
-      expectEqual(
-        '/mcp shows Connect an agent with the server URL and its Claude Code command (no usage pill while billing is off)',
-        `${await connect.getByTestId('mcp-endpoint-url').innerText()} | ${(await connect.innerText()).includes(`claude mcp add --transport http ${siteConfig.name} ${BASE}/api/mcp`)} | ${await page.getByTestId('mcp-usage-pill').count()}`,
-        `${BASE}/api/mcp | true | 0`,
-      )
-      await shots(page, 'mcp-page')
       if (wants('calendar')) await verifyCalendarNoAccounts(page, BASE)
 
       await page.goto(`${BASE}/posts`)

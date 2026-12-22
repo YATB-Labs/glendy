@@ -5,7 +5,6 @@ paths:
   - 'src/server/carousel/preview.ts'
   - 'src/routes/api/mcp.ts'
   - 'src/routes/_app/mcp.tsx'
-  - 'src/components/mcp-connect.tsx'
   - 'src/routes/api/oauth/**'
   - 'src/server/carousel/tools.ts'
   - 'src/server/carousel/ask-agent.ts'

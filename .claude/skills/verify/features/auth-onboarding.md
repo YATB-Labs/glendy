@@ -10,6 +10,7 @@ paths:
   - 'src/components/onboarding.tsx'
   - 'src/components/welcome-story.tsx'
   - 'src/components/welcome-scenes.tsx'
+  - 'src/components/welcome-demo.tsx'
   - 'src/lib/welcome-story.ts'
   - 'src/components/auth-forms.tsx'
   - 'src/lib/auth-client.ts'

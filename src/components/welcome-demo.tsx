@@ -1,15 +1,12 @@
 // The welcome story's demos: the app's own picker, draft editor and slide renderer, run on the showcase's real
 // posts and carousel (src/server/showcase/), or on the snapshot of them (src/lib/landing-demo.ts), instead of a session. Each is laid out at the width the app uses and scaled to fit its panel.
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { BLOCK_COPY, Cover, day, duration, kindLabel, titleLine } from '#/components/carousel'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Cover, titleLine } from '#/components/carousel'
 import { Conversation } from '#/components/carousel-editor/conversation'
 import { LayerFeed, Slots, chipOf } from '#/components/carousel-editor/live-slots'
-import { MiniButton, SourceContext, useSize, type EditorSource } from '#/components/carousel-editor/shared'
+import { SourceContext, useSize, type EditorSource } from '#/components/carousel-editor/shared'
 import { CarouselSlide } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
-import { PhonePreview, PostCard } from '#/components/post-card'
-import { Button, Picker } from '#/components/ui'
-import { siteConfig } from '#/lib/site'
 import { blockReason } from '#/lib/carousel'
 import { ASPECT_RATIO } from '#/lib/carousel-doc'
 import { DEMO_POSTS, coverSrc, demoPhotoSrc, replayFrames } from '#/lib/landing-demo'

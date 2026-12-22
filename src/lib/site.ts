@@ -37,6 +37,16 @@ export const landingCopy = {
     proof: `Built by YourAverageTechBro, a creator with ${thousands(founderCounts.tiktok.followers)} followers on TikTok, ${thousands(founderCounts.instagram.followers)} on Instagram, and ${thousands(founderCounts.youtube.followers)} subscribers on YouTube`,
     board: `A ${name} board with two carousels from YourAverageTechBro’s How to Become an AI-Native Dev series, a row each, where Claude, ChatGPT and Cursor design both at once, each with its own colored pointer.`,
   },
+  // The welcome story's (src/components/welcome-scenes*.tsx) words for the video, the build and the finished carousel.
+  heroArt: {
+    label: `Thomas's TikTok, ${name} designing a carousel from it, and the finished carousel to swipe through.`,
+    video: 'Your video',
+    videoNote: 'Posted like always',
+    build: `${name} converts it to a carousel`,
+    buildDemo: `${name} designing the carousel from the video, slide by slide, its cursor drawing each layer.`,
+    carousel: `The carousel ${name} made`,
+    carouselNote: 'A second post, ready to go',
+  },
   how: {
     title: 'How it works',
     steps: [

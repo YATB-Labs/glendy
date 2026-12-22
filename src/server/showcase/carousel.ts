@@ -1,9 +1,11 @@
-// The showcase carousel: one finished draft, named by SHOWCASE_CAROUSEL, that the public landing page shows agents
-// designing and lets visitors swipe. Public with no actor, so it reaches only a draft made from a showcase post (a
-// video of the SHOWCASE_ACCOUNT account, still connected), and only its slides.
+// The showcase carousel: one finished draft, named by SHOWCASE_CAROUSEL, that the public landing page replays being
+// built and lets visitors swipe. Public with no actor, so it reaches only a draft made from a showcase post (a video
+// of the SHOWCASE_ACCOUNT account, still connected), and only its slides and its draft conversation.
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
+import type { ConversationMessageView } from '#/lib/carousel'
 import { CarouselDoc, finalCarousel, slidePhotos } from '#/lib/carousel-doc'
+import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
 import { db } from '#/server/db/client'
 import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
@@ -11,9 +13,16 @@ import { showcaseAccount, showcaseOnly } from './posts'
 export type ShowcaseCarousel = {
   title: string
   doc: CarouselDoc
-  /** The showcase post it was made from, and its video. */
+  /** The showcase post it was made from, so the picker can start on it, and its video. */
   postId: string
   video: { platform: (typeof PLATFORMS)[number]; handle: string; caption: string | null; durationMs: number | null; hasCover: boolean }
+  /** The style the draft used, as its get_style step named it. */
+  styleTitle: string | null
+  /**
+   * The draft conversation as the editor shows it once done, and the same with every step still under way, part for
+   * part, so a replay can show each step's "Writing slide 2" before its "Wrote slide 2".
+   */
+  messages: { done: ConversationMessageView[]; doing: ConversationMessageView[] }
 }
 
 /**
@@ -37,8 +46,14 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
   // shortcut: a slide photo needs its own public route; add one if the showcase should ever have photos.
   if (doc.data.slides.some((s) => slidePhotos(s).length)) return { ok: false, error: 'has_photos' }
 
+  const rows = await conversationMessages(draftConversationId(id))
+  // Without the calls' results, and with every call under way, the same messages read as the steps being taken.
+  const calls = rows.flatMap(toolCalls)
+  const pending = rows.map((r) => ({ ...r, content: r.content.filter((m) => m.role !== 'tool') }))
+  const doing = messageViews(pending, { seq: -1, thinking: false, parts: [], status: Object.fromEntries(calls.map((c) => [c.id, 'running' as const])) })
+  const styleTitle = rows.flatMap((r) => r.content).find((m) => m.role === 'tool' && typeof m.metadata?.styleTitle === 'string')?.metadata?.styleTitle
   return {
     ok: true,
-    carousel: { title: row.title || doc.data.title, doc: finalCarousel(doc.data), postId: row.postId, video: { platform: row.platform, handle: row.handle ?? account.handle, caption: row.caption ?? row.postTitle, durationMs: row.durationMs, hasCover: true } },
+    carousel: { title: row.title || doc.data.title, doc: finalCarousel(doc.data), postId: row.postId, video: { platform: row.platform, handle: row.handle ?? account.handle, caption: row.caption ?? row.postTitle, durationMs: row.durationMs, hasCover: true }, styleTitle: typeof styleTitle === 'string' ? styleTitle : null, messages: { done: messageViews(rows), doing } },
   }
 }
