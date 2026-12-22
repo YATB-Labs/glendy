@@ -4,7 +4,8 @@
 import { z } from 'zod'
 import { siteConfig } from './site'
 
-export const REPLY_TARGETS = ['all_posts', 'post'] as const
+/** `next_post` waits for the first post published after the rule was made, then becomes a `post` rule for it. */
+export const REPLY_TARGETS = ['all_posts', 'post', 'next_post'] as const
 export const REPLY_TRIGGERS = ['keywords', 'any_comment'] as const
 export const REPLY_RULE_STATUSES = ['active', 'paused'] as const
 /** How the private message goes out: `text` with the link, or `button` (Ask first): a message with a button, then the
@@ -50,9 +51,7 @@ export const REPLY_HOURLY_LIMITS = { public: 300, private: 150 } as const
 type ReplyTarget = (typeof REPLY_TARGETS)[number]
 export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number]
 
-export const MAX_KEYWORDS = 20
 export const MAX_KEYWORD_LENGTH = 50
-export const MAX_PUBLIC_REPLIES = 3
 export const MAX_PUBLIC_REPLY_LENGTH = 300
 /** Instagram's private reply limits, the link included. */
 export const MAX_MESSAGE_LENGTH = 900
@@ -61,16 +60,19 @@ export const MAX_LINK_LENGTH = 2000
 /** Ask first: a button message's text and its button's label, Instagram's limits. */
 export const MAX_BUTTON_TEXT_LENGTH = 640
 export const MAX_BUTTON_LABEL_LENGTH = 20
-/** Per Instagram account: one all-posts rule and up to this many single-post rules. */
-export const MAX_POST_RULES = 50
 
 /** What a rule operation can refuse with. The editor maps each to copy. */
 export type ReplyRuleError =
   | 'not_found'
   | 'replies_off'
+  // The account already has an Any comment rule for all posts, for this post, or waiting for the next post.
   | 'all_posts_taken'
   | 'post_taken'
-  | 'too_many_post_rules'
+  | 'next_post_taken'
+  // A rule for the next post reads the account's posts, which needs "View posts".
+  | 'view_off'
+  // Another rule for the same posts has one of these keywords; the result names it.
+  | 'keyword_taken'
   | 'account_taken'
   // Turning the watermark off needs a paid plan for the brand.
   | 'plan_required'
@@ -110,17 +112,35 @@ export function matchComment(comment: string, trigger: ReplyTrigger, keywords: r
   return { matched: false }
 }
 
-/** The rule that answers a comment: an active rule for its post first, then the all-posts rule. */
-export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[] }>(
+/** Whether a rule answers a comment: its trigger matches, and the comment holds none of its excluded words. */
+export function matchRule(
+  comment: string,
+  rule: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] },
+): { matched: boolean; keyword?: string; excluded?: string } {
+  const excluded = matchComment(comment, 'keywords', rule.excludeKeywords).keyword
+  return excluded ? { matched: false, excluded } : matchComment(comment, rule.trigger, rule.keywords)
+}
+
+/**
+ * The one rule that answers a comment, of those that match it: a rule for its post before one for all posts, then the
+ * longest matching keyword (so "guide" never hides "free guide"), then Any comment. Pass the account's active rules
+ * oldest first: that order breaks ties.
+ */
+export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }>(
   mediaId: string,
   comment: string,
   rules: readonly T[],
 ): T | undefined {
-  const matches = (rule: T) => matchComment(comment, rule.trigger, rule.keywords).matched
-  return (
-    rules.find((rule) => rule.target === 'post' && rule.mediaId === mediaId && matches(rule)) ??
-    rules.find((rule) => rule.target === 'all_posts' && matches(rule))
-  )
+  // The longest matching keyword's length, 0 for Any comment, -1 for no match.
+  const matched = (rule: T) => {
+    if (!matchRule(comment, rule).matched) return -1
+    return rule.trigger === 'any_comment' ? 0 : Math.max(...rule.keywords.filter((k) => matchComment(comment, 'keywords', [k]).matched).map((k) => k.length))
+  }
+  return rules
+    .filter((rule) => rule.target === 'all_posts' || rule.mediaId === mediaId)
+    .map((rule) => ({ rule, post: Number(rule.target === 'post'), length: matched(rule) }))
+    .filter((r) => r.length >= 0)
+    .sort((a, b) => b.post - a.post || b.length - a.length)[0]?.rule
 }
 
 /** Keywords as saved: normalized, deduplicated, none for "any comment". */
@@ -189,6 +209,7 @@ export const buttonMessageText = (text: string, watermark: boolean) =>
 export function replyContentProblems(value: {
   trigger: ReplyTrigger
   keywords: readonly string[]
+  excludeKeywords: readonly string[]
   publicReplies: readonly string[]
   dmText: string | null
   linkUrl: string | null
@@ -197,7 +218,7 @@ export function replyContentProblems(value: {
   linkDmText?: string | null
   linkButtonLabel?: string | null
   watermark: boolean
-}): { path: 'keywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
+}): { path: 'keywords' | 'excludeKeywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
   const problems: ReturnType<typeof replyContentProblems> = []
   const limit = replyLimits(value.watermark).publicReply
   const publicReplies = value.publicReplies.some((r) => r.length > limit) ? [{ path: 'publicReplies' as const, message: `Keep each reply to ${limit} characters.` }] : []
@@ -217,10 +238,12 @@ const tooLong = (sent: string, what: string, watermark: boolean) =>
     ? `Keep ${what} to ${replyLimits(watermark).message} characters.`
     : 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.'
 
-function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[] }) {
-  return value.trigger === 'keywords' && savedKeywords('keywords', value.keywords).length === 0
-    ? [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
-    : []
+function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }) {
+  const keywords = savedKeywords(value.trigger, value.keywords)
+  if (value.trigger === 'keywords' && keywords.length === 0) return [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
+  // Such a keyword could never match.
+  const never = keywords.find((k) => matchComment(k, 'keywords', value.excludeKeywords).matched)
+  return never ? [{ path: 'excludeKeywords' as const, message: `Your excluded words rule out the keyword “${never}”. Change one of them.` }] : []
 }
 
 /** Ask first needs the whole conversation: the first message and its button, then the link message, its link and button.
@@ -249,13 +272,18 @@ function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): Re
   return problems
 }
 
+/** One keyword or phrase. The editor separates them with commas, so none is saved with one (a full-width one becomes one). */
+const keywordInput = z.string().trim().min(1).max(MAX_KEYWORD_LENGTH).refine((k) => !normalizeKeyword(k).includes(','), 'One keyword or phrase each, without commas.')
+
 /** What a rule says and when: everything but its account and post, which don't change once saved. A rule needs a public
  *  reply, a private message, or both. */
 export const replyRuleContent = z
   .object({
     trigger: z.enum(REPLY_TRIGGERS),
-    keywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)).max(MAX_KEYWORDS),
-    publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)).max(MAX_PUBLIC_REPLIES),
+    keywords: z.array(keywordInput),
+    /** A comment holding one of these gets nothing from this rule. */
+    excludeKeywords: z.array(keywordInput).default([]),
+    publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)),
     dmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkUrl: z.string().trim().min(1).max(MAX_LINK_LENGTH).nullable().default(null),
     dmMode: z.enum(REPLY_DM_MODES).default('text'),

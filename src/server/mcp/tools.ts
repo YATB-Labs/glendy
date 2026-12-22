@@ -211,14 +211,14 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_auto_reply_rule',
-    `Creates an auto-reply rule, switched on, for a connected Instagram account (connectionId from get_auto_replies): target all_posts, or post with a mediaId from list_auto_reply_posts. A matching comment (trigger keywords or any_comment) gets one of publicReplies, a private message (dmText, with an optional linkUrl), or both. dmMode button (Ask first) sends dmText with a dmButtonLabel button, then linkDmText and linkUrl behind linkButtonLabel after the tap. ${WATERMARK_RULE} Errors: not_found, replies_off (allow replies on the account first), account_taken (another brand answers this account), all_posts_taken, post_taken, too_many_post_rules, plan_required.`,
+    `Creates an auto-reply rule, switched on, for a connected Instagram account (connectionId from get_auto_replies): target all_posts, post with a mediaId from list_auto_reply_posts, or next_post (waits for the first post published after the rule, then becomes a post rule for it; needs View posts). All posts, each single post and the next post take any number of rules, each with its own keywords, and at most one for any_comment. One rule answers a comment: a rule for its post before one for all_posts, then the longest matching keyword (the oldest rule on a tie), then any_comment. Each rule answers a person once per post, so a second comment with another rule's keyword is answered too; any_comment only answers a person nothing answered on that post yet. A comment holding one of the rule's excludeKeywords gets nothing from that rule. A matching comment (trigger keywords or any_comment) gets one of publicReplies, a private message (dmText, with an optional linkUrl), or both. dmMode button (Ask first) sends dmText with a dmButtonLabel button, then linkDmText and linkUrl behind linkButtonLabel after the tap. ${WATERMARK_RULE} Errors: not_found, replies_off (allow replies on the account first), view_off (next_post needs View posts on the account), account_taken (another brand answers this account), keyword_taken (another rule for the same posts has the returned keyword), all_posts_taken, post_taken or next_post_taken (those posts already have an any_comment rule), plan_required.`,
     createReplyRuleInput,
     { cost: 'free', annotations: { openWorldHint: false }, brand: byOptionalBrand },
     (actor, input) => createReplyRule(actor, input),
   ),
   makeTool(
     'update_auto_reply_rule',
-    `Replaces an auto-reply rule's whole content: send rule as get_auto_reply_rule returns it, with your changes, since a left-out field takes its default. The account, target and post stay. ${WATERMARK_RULE} Errors: not_found, plan_required.`,
+    `Replaces an auto-reply rule's whole content: send rule as get_auto_reply_rule returns it, with your changes, since a left-out field takes its default. The account, target and post stay. ${WATERMARK_RULE} Errors: not_found, keyword_taken (another rule for the same posts has the returned keyword), all_posts_taken, post_taken or next_post_taken (those posts already have an any_comment rule), plan_required.`,
     updateReplyRuleInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byReplyRuleId },
     (actor, input) => updateReplyRule(actor, input),
@@ -232,7 +232,7 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'delete_auto_reply_rule',
-    'Permanently deletes an auto-reply rule and its activity. Errors: not_found.',
+    'Permanently deletes an auto-reply rule and its activity. The comments it answered are never answered again. Errors: not_found.',
     replyRuleIdInput,
     { cost: 'free', annotations: { destructiveHint: true, openWorldHint: false }, brand: byReplyRuleId },
     (actor, input) => deleteReplyRule(actor, input),

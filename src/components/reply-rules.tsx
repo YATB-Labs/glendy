@@ -4,11 +4,9 @@ import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type ReactNode } from 'react'
 import {
   buttonMessageText,
-  matchComment,
+  matchRule,
   MAX_BUTTON_LABEL_LENGTH,
   MAX_KEYWORD_LENGTH,
-  MAX_KEYWORDS,
-  MAX_PUBLIC_REPLIES,
   MAX_LINK_LENGTH,
   privateReplyText,
   publicReplyText,
@@ -31,12 +29,17 @@ type Rule = Account['rules'][number]
 const RULE_ERROR: Record<ReplyRuleError, string> = {
   not_found: "That rule or post isn't here any more. Reload and try again.",
   replies_off: `${siteConfig.name} can't answer comments on this account right now. Check its state on Auto replies.`,
-  all_posts_taken: 'This account already has a rule for all posts. Edit that one.',
-  post_taken: 'This post already has a rule. Edit that one.',
-  too_many_post_rules: 'This account already has 50 post rules. Delete one first.',
+  all_posts_taken: 'This account already has an Any comment rule for all posts. Edit that one.',
+  post_taken: 'This post already has an Any comment rule. Edit that one.',
+  next_post_taken: 'An Any comment rule is already waiting for the next post. Edit that one.',
+  view_off: 'The next post needs “View posts” on this account. Turn it on in Accounts, then save.',
+  keyword_taken: 'Another rule for the same posts already uses one of these keywords. Remove it from one of them.',
   account_taken: `Another ${siteConfig.name} brand already answers this account's comments. Pause its rules there first.`,
   plan_required: `Turning off “sent with ${WATERMARK_HOST}” needs a paid plan for this brand. Turn it back on to save.`,
 }
+
+const ruleError = ({ error, keyword }: { error: ReplyRuleError; keyword?: string }) =>
+  keyword ? `Another rule for the same posts already uses “${keyword}”. Remove it from one of them.` : RULE_ERROR[error]
 
 const keywordList = (text: string) =>
   text
@@ -44,9 +47,16 @@ const keywordList = (text: string) =>
     .map((k) => k.trim())
     .filter(Boolean)
 
-function triggerText(rule: Pick<Rule, 'trigger' | 'keywords'>) {
-  return rule.trigger === 'any_comment' ? 'Any comment' : rule.keywords.map((k) => `“${k}”`).join(', ')
+const quoted = (words: string[]) => words.map((k) => `“${k}”`).join(', ')
+
+function triggerText(rule: Pick<Rule, 'trigger' | 'keywords' | 'excludeKeywords'>) {
+  const text = rule.trigger === 'any_comment' ? 'Any comment' : quoted(rule.keywords)
+  return rule.excludeKeywords.length ? `${text}, except ${quoted(rule.excludeKeywords)}` : text
 }
+
+/** The posts a rule answers on, as the rules list and the editor name them. */
+const targetText = (target: Rule['target'], caption?: string | null) =>
+  target === 'all_posts' ? 'All posts' : target === 'next_post' ? 'Next post' : caption || 'One post'
 
 function PostThumb({ postId, hasCover }: { postId: string | null; hasCover: boolean }) {
   return postId && hasCover ? (
@@ -64,14 +74,14 @@ function RuleRow({ rule }: { rule: Rule }) {
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const label = rule.target === 'all_posts' ? 'All posts' : rule.caption || 'One post'
+  const label = targetText(rule.target, rule.caption)
 
-  async function run(action: () => Promise<{ ok: true } | { ok: false; error: ReplyRuleError }>) {
+  async function run(action: () => Promise<{ ok: true } | { ok: false; error: ReplyRuleError; keyword?: string }>) {
     setPending(true)
     setError(null)
     try {
       const result = await action()
-      if (!result.ok) setError(RULE_ERROR[result.error])
+      if (!result.ok) setError(ruleError(result))
       await router.invalidate()
     } catch {
       setError("That didn't go through. Try again.")
@@ -81,12 +91,12 @@ function RuleRow({ rule }: { rule: Rule }) {
   }
 
   return (
-    <li aria-label={`Rule: ${label}`} className="space-y-2 py-3">
+    <li aria-label={`Rule: ${label}, ${triggerText(rule)}`} className="space-y-2 py-3">
       <div className="flex flex-wrap items-center gap-3">
         {rule.target === 'post' && <PostThumb postId={rule.postId} hasCover={rule.hasCover} />}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[70%] flex-1 sm:min-w-0">
           <p className="truncate text-sm font-medium">{label}</p>
-          <p className="truncate text-sm text-zinc-600">
+          <p className="text-sm wrap-anywhere text-zinc-600 sm:truncate">
             {triggerText(rule)}
             {rule.dmText && (rule.dmMode === 'button' ? ' · asks first, then sends a link' : ' · sends a message')}
           </p>
@@ -281,11 +291,12 @@ type RuleEditorProps = {
   initial: {
     id?: string
     connectionId: string
-    target: 'all_posts' | 'post'
+    target: Rule['target']
     mediaId: string | null
     caption?: string | null
     trigger: ReplyTrigger
     keywords: string[]
+    excludeKeywords: string[]
     publicReplies: string[]
     dmText: string | null
     linkUrl: string | null
@@ -308,6 +319,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
   const [mediaId, setMediaId] = useState(initial.mediaId)
   const [trigger, setTrigger] = useState(initial.trigger)
   const [keywordText, setKeywordText] = useState(initial.keywords.join(', '))
+  const [excludeText, setExcludeText] = useState(initial.excludeKeywords.join(', '))
   const [replies, setReplies] = useState(initial.publicReplies)
   const ids = useId()
   const [dmText, setDmText] = useState(initial.dmText ?? '')
@@ -328,12 +340,14 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
   // What would be saved: no keywords for Any comment, whatever the hidden field still holds. The same checks as
   // replyRuleContent, so the server never refuses what the form let through.
   const keywords = trigger === 'keywords' ? keywordList(keywordText) : []
+  const excludeKeywords = keywordList(excludeText)
   const accountHandle = accounts.find((a) => a.connectionId === connectionId)?.handle
   const handle = accountHandle ?? 'you'
-  const test = sample.trim() ? matchComment(sample, trigger, keywords) : null
+  const test = sample.trim() ? matchRule(sample, { trigger, keywords, excludeKeywords }) : null
   const rule = {
     trigger,
     keywords,
+    excludeKeywords,
     publicReplies: replies.map((r) => r.trim()).filter(Boolean),
     dmText: dmText.trim() || null,
     linkUrl: ((askFirst || dmText.trim()) && linkUrl.trim()) || null,
@@ -344,12 +358,10 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
     watermark,
   }
   const missing =
-    keywords.length > MAX_KEYWORDS
-      ? `Keep it to ${MAX_KEYWORDS} keywords.`
-      : keywords.some((k) => k.length > MAX_KEYWORD_LENGTH)
-        ? `Keep each keyword to ${MAX_KEYWORD_LENGTH} characters.`
-        : (replyContentProblems({ ...rule, linkUrl: linkUrl.trim() || null })[0]?.message ??
-          (target === 'post' && !mediaId ? 'Choose the post.' : null))
+    [...keywords, ...excludeKeywords].some((k) => k.length > MAX_KEYWORD_LENGTH)
+      ? `Keep each keyword to ${MAX_KEYWORD_LENGTH} characters.`
+      : (replyContentProblems({ ...rule, linkUrl: linkUrl.trim() || null })[0]?.message ??
+        (target === 'post' && !mediaId ? 'Choose the post.' : null))
 
   async function save() {
     if (missing) return setError(missing)
@@ -362,11 +374,11 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             data: {
               brandId,
               connectionId,
-              rule: target === 'post' && mediaId ? { ...rule, target, mediaId } : { ...rule, target: 'all_posts' },
+              rule: target === 'post' ? { ...rule, target, mediaId: mediaId! } : { ...rule, target },
             },
           })
       if (!result.ok) {
-        setError(RULE_ERROR[result.error])
+        setError(ruleError(result))
         setPending(false)
         return
       }
@@ -409,9 +421,9 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             )}
           </Section>
 
-          <Section title="Posts" hint="A rule for one post answers before the rule for all posts.">
+          <Section title="Posts" hint="A rule for one post answers first, then the longest matching keyword, then Any comment.">
             {editing ? (
-              <p className="text-sm text-zinc-700">{target === 'all_posts' ? 'All posts' : initial.caption || 'One post'}</p>
+              <p className="text-sm text-zinc-700">{targetText(target, initial.caption)}</p>
             ) : (
               <>
                 <div className="flex flex-wrap gap-4">
@@ -420,6 +432,9 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
                   </Choice>
                   <Choice name="target" checked={target === 'post'} onChange={() => setTarget('post')}>
                     One post
+                  </Choice>
+                  <Choice name="target" checked={target === 'next_post'} onChange={() => setTarget('next_post')}>
+                    Next post
                   </Choice>
                 </div>
                 {target === 'post' && <PostPicker key={connectionId} brandId={brandId} connectionId={connectionId} picked={mediaId} onPick={setMediaId} />}
@@ -453,6 +468,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
                 </span>
               </div>
             )}
+            <Field label="Exclude words (optional)" value={excludeText} onChange={(e) => setExcludeText(e.target.value)} placeholder="price, refund" />
             <div className="text-sm">
               <label className="block">
                 <span className="mb-1.5 block font-medium text-zinc-700">Try a comment</span>
@@ -460,7 +476,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
               </label>
               {test && (
                 <span role="status" className={`mt-1.5 block ${test.matched ? 'text-emerald-700' : 'text-zinc-600'}`}>
-                  {test.matched ? (test.keyword ? `✓ Matches “${test.keyword}”` : '✓ Matches') : 'No match: this comment gets no reply.'}
+                  {test.matched ? (test.keyword ? `✓ Matches “${test.keyword}”` : '✓ Matches') : test.excluded ? `No reply: “${test.excluded}” is excluded.` : 'No match: this comment gets no reply.'}
                 </span>
               )}
             </div>
@@ -488,11 +504,9 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
                 )}
               </div>
             ))}
-            {replies.length < MAX_PUBLIC_REPLIES && (
-              <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => setReplies((now) => [...now, ''])}>
-                Add a reply
-              </Button>
-            )}
+            <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => setReplies((now) => [...now, ''])}>
+              Add a reply
+            </Button>
           </Section>
 
           <Section title="Private message" hint="Instagram allows one private message for each comment, within 7 days of it. Leave it empty to only reply.">
@@ -594,7 +608,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             <span className="font-medium">maya_k</span> {sample.trim() || (trigger === 'keywords' ? `${keywords[0] ?? 'link'} please!` : 'Love this!')}
           </div>
           {test && !test.matched ? (
-            <p className="text-sm text-zinc-500">No reply: the comment has none of your keywords.</p>
+            <p className="text-sm text-zinc-500">No reply: {test.excluded ? `“${test.excluded}” is excluded.` : 'the comment has none of your keywords.'}</p>
           ) : (
             <>
               {rule.publicReplies.length > 0 && (

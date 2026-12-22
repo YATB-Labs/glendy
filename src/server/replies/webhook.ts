@@ -1,12 +1,13 @@
 // Instagram webhook deliveries (docs/design/auto-replies.md, "Webhook"): parse, drop loops, match, record, and start a
 // send. The route (src/routes/api/webhooks/instagram.ts, webhook-route.ts) verifies the request first. Comment text and
 // usernames are stored, never logged.
-import { and, asc, eq, exists, gte, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, gte, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { platformId, POSTBACK_REPLY_WINDOW_MS, REPLY_RETENTION_MS, selectReplyRule } from '#/lib/replies'
+import { matchRule, platformId, POSTBACK_REPLY_WINDOW_MS, REPLY_RETENTION_MS, selectReplyRule, type ReplyTrigger } from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import { repliesGranted } from './eligible'
+import { resolveNextPosts } from './next-post'
 import { verifyReplyPostback } from './postback'
 import { startLinkJob, startReplyJob } from './workflow'
 
@@ -104,7 +105,8 @@ async function candidateRules(accountId: string) {
         repliesGranted(),
       ),
     )
-    .orderBy(asc(socialConnection.createdAt), asc(socialConnection.id))
+    // Rules oldest first, as selectReplyRule takes them.
+    .orderBy(asc(socialConnection.createdAt), asc(socialConnection.id), asc(replyRule.createdAt), asc(replyRule.id))
   // One brand answers an account's comments (account_taken in rules.ts). Should two get active rules at the same moment,
   // the oldest connection answers, so a person never gets two answers.
   const first = rows[0]?.rule.connectionId
@@ -112,12 +114,32 @@ async function candidateRules(accountId: string) {
 }
 
 /**
- * Records each comment a rule matches and starts its send. The insert is the claim: a replayed delivery or a second
- * comment by the same person on the same post inserts nothing, and a comment id we created ourselves never matches.
- * A Workflow that fails to start is restarted by the recovery sweep. Returns how many were queued.
+ * SQL: something already answered this comment on this Instagram account, through any brand's connection and even if its
+ * rule was deleted since; or the comment is our own public reply; or, for an Any comment rule, the person already got an
+ * answer on that post.
+ */
+function alreadyAnswered(c: InstagramComment, rule: { connectionId: string; trigger: ReplyTrigger }, eventId: string) {
+  const sameAccount = sql`(SELECT c2.id FROM social_connection c1 JOIN social_connection c2 ON c2.social_account_id = c1.social_account_id WHERE c1.id = ${rule.connectionId})`
+  const person = sql`a.media_id = ${c.media.id} AND a.commenter_id = ${c.from.id}`
+  // One EXISTS for each, so each uses its index.
+  const event = (match: SQL) => sql`EXISTS (SELECT 1 FROM reply_event a WHERE a.connection_id IN ${sameAccount} AND ${match} AND a.id <> ${eventId})`
+  const deleted = (match: SQL) => sql`EXISTS (SELECT 1 FROM reply_answered a WHERE a.connection_id IN ${sameAccount} AND ${match})`
+  const comment = sql`a.comment_id = ${c.id}`
+  const checks = [event(comment), event(sql`a.reply_comment_id = ${c.id}`), deleted(comment)]
+  if (rule.trigger === 'any_comment') checks.push(event(person), deleted(person))
+  return or(...checks)
+}
+
+/**
+ * Records each comment a rule matches and starts its send. The insert is the claim: a replayed delivery, or a person's
+ * second comment on a post for the same rule, inserts nothing. A second keyword's rule does answer them; an Any comment
+ * rule only answers a person nothing answered on that post yet. A comment id we created ourselves never matches.
+ * A Workflow that fails to start is restarted by the recovery sweep. Returns how many were queued. When Instagram can't
+ * say which post is next for one comment, it still queues the others, then throws, so Meta delivers them all again.
  */
 export async function queueComments(comments: InstagramComment[], now = new Date()) {
   let queued = 0
+  let unresolved: unknown
   const rulesFor = new Map<string, Awaited<ReturnType<typeof candidateRules>>>()
   for (const c of comments) {
     let rules = rulesFor.get(c.accountId)
@@ -125,40 +147,50 @@ export async function queueComments(comments: InstagramComment[], now = new Date
       rules = await candidateRules(c.accountId)
       rulesFor.set(c.accountId, rules)
     }
+    const waiting = rules.find((r) => r.target === 'next_post' && matchRule(c.text, r).matched)
+    if (waiting) {
+      try {
+        await resolveNextPosts(waiting.connectionId, c.media.id)
+      } catch (error) {
+        unresolved = error
+        continue
+      }
+      // Read again even when nothing changed here: another delivery may have given the rule its post just now.
+      rules = await candidateRules(c.accountId)
+      rulesFor.set(c.accountId, rules)
+    }
     const rule = selectReplyRule(c.media.id, c.text, rules)
     if (!rule) continue
-    // Our own public reply arrives as a comment too; it is never answered.
-    const ours = await db
-      .select({ id: replyEvent.id })
-      .from(replyEvent)
-      .where(and(eq(replyEvent.connectionId, rule.connectionId), eq(replyEvent.replyCommentId, c.id)))
-      .get()
-    if (ours) continue
     const id = crypto.randomUUID()
-    const [inserted] = await db
-      .insert(replyEvent)
-      .values({
-        id,
-        brandId: rule.brandId,
-        connectionId: rule.connectionId,
-        ruleId: rule.id,
-        commentId: c.id,
-        mediaId: c.media.id,
-        commenterId: c.from.id,
-        commenterUsername: c.from.username || null,
-        commentText: [...c.text].slice(0, 300).join(''),
-        receivedAt: now,
-        // A message-only rule has no public reply to send.
-        replyState: rule.publicReplies.length ? 'none' : 'skipped',
-        dmState: rule.dmText ? 'none' : null,
-      })
-      .onConflictDoNothing()
-      .returning({ id: replyEvent.id })
-    if (!inserted) continue
+    // One transaction: a comment already answered, or whose rule is being deleted right now, never keeps its event.
+    const [[inserted], [undone]] = await db.batch([
+      db
+        .insert(replyEvent)
+        .values({
+          id,
+          brandId: rule.brandId,
+          connectionId: rule.connectionId,
+          ruleId: rule.id,
+          commentId: c.id,
+          mediaId: c.media.id,
+          commenterId: c.from.id,
+          commenterUsername: c.from.username || null,
+          commentText: [...c.text].slice(0, 300).join(''),
+          receivedAt: now,
+          // A message-only rule has no public reply to send.
+          replyState: rule.publicReplies.length ? 'none' : 'skipped',
+          dmState: rule.dmText ? 'none' : null,
+        })
+        .onConflictDoNothing()
+        .returning({ id: replyEvent.id }),
+      db.delete(replyEvent).where(and(eq(replyEvent.id, id), alreadyAnswered(c, rule, id))).returning({ id: replyEvent.id }),
+    ])
+    if (!inserted || undone) continue
     queued++
     // Never the error: it can carry the instance id. The sweep starts it again.
     await startReplyJob(id).catch(() => console.error('Could not start a reply'))
   }
+  if (unresolved) throw unresolved
   return queued
 }
 

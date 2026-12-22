@@ -1744,10 +1744,6 @@ async function main() {
         ]),
       )
       await openEditor(studioReplies.getByRole('link', { name: 'New rule' }).click())
-      await page.getByLabel('Keywords').fill('link')
-      await page.getByRole('button', { name: 'Save rule' }).click()
-      await page.getByRole('alert').filter({ hasText: 'This account already has a rule for all posts. Edit that one.' }).waitFor()
-      ok('a second all-posts rule for the account is refused with what to do instead')
       await page.getByRole('radio', { name: 'One post' }).check()
       await page.getByRole('button', { name: 'Choose post' }).click()
       const firstPost = page.getByRole('list', { name: 'Posts' }).getByRole('button').first()
@@ -1836,6 +1832,129 @@ async function main() {
       await activityRow.getByText('Replied').waitFor()
       await shots(page, 'replies-activity')
       ok('Activity lists the comment and that it was replied to')
+
+      section('Auto replies: many rules for all posts')
+      await page.goto(`${BASE}/replies`)
+      const newRule = () => openEditor(page.getByRole('link', { name: 'New rule' }).first().click())
+      await newRule()
+      await page.getByLabel('Keywords').fill('guide')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      const guideRule = page.getByRole('listitem', { name: 'Rule: All posts' }).filter({ hasText: '“guide”' })
+      await guideRule.waitFor()
+      await shots(page, 'replies-rules-two-all-posts')
+      expectEqual(
+        'a second rule for all posts, with its own keyword, is created and listed',
+        JSON.stringify(replyRules().map((r) => [r.target, r.trigger, r.keywords])),
+        JSON.stringify([['all_posts', 'any_comment', '[]'], ['all_posts', 'keywords', '["guide"]']]),
+      )
+      await newRule()
+      await page.getByLabel('Keywords').fill('Guide')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.getByRole('alert').filter({ hasText: 'Another rule for the same posts already uses “guide”. Remove it from one of them.' }).waitFor()
+      ok('a rule for all posts that reuses a keyword is refused, naming it')
+      await shots(page, 'replies-rule-keyword-taken')
+      const guideAsk = await igComment('Guide please', { from: '17841499999990005', username: 'gus.g' })
+      await until('the guide rule’s reply', async () => (await fakeSends()).find((x) => x.commentId === guideAsk.commentId) ?? null, 30_000)
+      expectEqual(
+        'its keyword is answered by it, ahead of the older Any comment rule',
+        JSON.stringify(
+          d1Rows(
+            `select r.keywords from reply_event e join reply_rule r on r.id = e.rule_id where e.brand_id in (${thisBrand}) and e.comment_id = '${guideAsk.commentId}'`,
+          ),
+        ),
+        JSON.stringify([{ keywords: '["guide"]' }]),
+      )
+      await page.goto(`${BASE}/replies`)
+      await newRule()
+      await page.getByLabel('Keywords').fill('free guide')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      const freeGuideRule = page.getByRole('listitem', { name: 'Rule: All posts, “free guide”' })
+      await freeGuideRule.waitFor()
+      await shots(page, 'replies-rules-many-all-posts')
+      const freeAsk = await igComment('The free guide please', { from: '17841499999990006', username: 'fay.f' })
+      await until('the free guide rule’s reply', async () => (await fakeSends()).find((x) => x.commentId === freeAsk.commentId) ?? null, 30_000)
+      expectEqual(
+        'a comment two keywords match is answered once, by the longer one, though its rule is newer',
+        JSON.stringify(
+          d1Rows(
+            `select r.keywords from reply_event e join reply_rule r on r.id = e.rule_id where e.brand_id in (${thisBrand}) and e.comment_id = '${freeAsk.commentId}'`,
+          ),
+        ),
+        JSON.stringify([{ keywords: '["free guide"]' }]),
+      )
+      const guideAgain = await igComment('Oh, the free guide too', { from: '17841499999990005', username: 'gus.g' })
+      await until('the free guide rule’s reply to the same person', async () => (await fakeSends()).find((x) => x.commentId === guideAgain.commentId) ?? null, 30_000)
+      await igComment('Thank you!', { from: '17841499999990005', username: 'gus.g' })
+      expectEqual(
+        'the same person gets both keywords’ answers on one post, and Any comment stays quiet after them',
+        JSON.stringify(
+          d1Rows(
+            `select r.keywords from reply_event e join reply_rule r on r.id = e.rule_id where e.brand_id in (${thisBrand}) and e.commenter_id = '17841499999990005' order by e.created_at, r.created_at`,
+          ),
+        ),
+        JSON.stringify([{ keywords: '["guide"]' }, { keywords: '["free guide"]' }]),
+      )
+      await page.goto(`${BASE}/replies`)
+      await newRule()
+      const manyWords = Array.from({ length: 24 }, (_, i) => `keyword ${i + 1}`)
+      await page.getByLabel('Keywords').fill(manyWords.join(', '))
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      const longRule = page.getByRole('listitem', { name: 'Rule: All posts, “keyword 1”' })
+      await longRule.waitFor()
+      const listed = longRule.getByText('“keyword 24”')
+      const clipped = () => listed.evaluate((el) => el.scrollWidth > el.clientWidth)
+      const wide = page.viewportSize()!
+      await page.setViewportSize({ width: 390, height: 844 })
+      expectEqual('a rule with 24 keywords saves, and a phone shows them all, wrapped', await clipped(), false)
+      if (process.env.VERIFY_SHOTS) await longRule.screenshot({ path: `${process.env.VERIFY_SHOTS}/replies-rule-long-keywords-row-390.png` })
+      await page.setViewportSize(wide)
+      expectEqual('a wide screen keeps them on one line', await clipped(), true)
+      await shots(page, 'replies-rule-long-keywords')
+      // Later steps find the one rule named "All posts".
+      for (const extra of [guideRule, freeGuideRule, longRule]) {
+        await extra.getByRole('button', { name: 'Delete' }).click()
+        await extra.getByRole('button', { name: 'Delete rule' }).click()
+        await extra.waitFor({ state: 'detached' })
+      }
+
+      section('Auto replies: the next post, excluded words, and a deleted rule')
+      await page.goto(`${BASE}/replies`)
+      await newRule()
+      await page.getByRole('radio', { name: 'Next post' }).check()
+      await page.getByLabel('Keywords').fill('menu')
+      await page.getByLabel('Exclude words (optional)').fill('Refund')
+      await page.getByLabel('Try a comment').fill('menu refund?')
+      await page.getByRole('status').filter({ hasText: 'No reply: “Refund” is excluded.' }).waitFor()
+      ok('the editor says an excluded word stops the reply')
+      await shots(page, 'replies-rule-next-post')
+      await page.getByRole('button', { name: 'Save rule' }).click()
+      await page.waitForURL(`${BASE}/replies`)
+      await page.getByRole('listitem', { name: 'Rule: Next post, “menu”, except “refund”' }).waitFor()
+      await shots(page, 'replies-rules-next-post')
+      ok('a rule for the next post is listed, with its excluded word')
+      const answeredBy = (commentId: string) =>
+        JSON.stringify(d1Rows(`select r.trigger, r.target, r.media_id as media from reply_event e join reply_rule r on r.id = e.rule_id where e.brand_id in (${thisBrand}) and e.comment_id = '${commentId}'`))
+      const { mediaId: nextPost } = (await fakeIg('/__fake/instagram/publish', { account: studioId, caption: 'Fresh post' })) as { mediaId: string }
+      const oldPostAsk = await igComment('menu', { from: '17841499999990007', username: 'ola.o' })
+      expectEqual('a comment on an older post is not its business: Any comment answers', answeredBy(oldPostAsk.commentId), JSON.stringify([{ trigger: 'any_comment', target: 'all_posts', media: null }]))
+      const menuAsk = await igComment('Menu please', { media: nextPost, from: '17841499999990007', username: 'ola.o' })
+      await until('the next-post rule’s reply', async () => (await fakeSends()).find((x) => x.commentId === menuAsk.commentId) ?? null, 30_000)
+      expectEqual('once a post goes out, the rule becomes that post’s and answers there', answeredBy(menuAsk.commentId), JSON.stringify([{ trigger: 'keywords', target: 'post', media: nextPost }]))
+      const refundAsk = await igComment('menu refund', { media: nextPost, from: '17841499999990008', username: 'rae.r' })
+      expectEqual('a comment with the excluded word falls to the next matching rule', answeredBy(refundAsk.commentId), JSON.stringify([{ trigger: 'any_comment', target: 'all_posts', media: null }]))
+      await until('the reply to be recorded', () => (d1Rows(`select reply_state as state from reply_event where brand_id in (${thisBrand}) and comment_id = '${menuAsk.commentId}'`)[0]?.state === 'sent' ? true : null))
+      await page.goto(`${BASE}/replies`)
+      const menuRule = page.getByRole('listitem', { name: 'Rule: One post, “menu”, except “refund”' })
+      await menuRule.getByRole('button', { name: 'Delete' }).click()
+      await menuRule.getByRole('button', { name: 'Delete rule' }).click()
+      await menuRule.waitFor({ state: 'detached' })
+      const sentBefore = (await fakeSends()).length
+      expectEqual('the deleted rule’s comment is delivered again', JSON.stringify(await fakeIg('/__fake/instagram/redeliver', { comment: menuAsk.commentId })), '{"status":200}')
+      await sleep(2_000)
+      expectEqual('and is never answered twice, though Any comment matches it', `${answeredBy(menuAsk.commentId)} ${(await fakeSends()).length - sentBefore}`, '[] 0')
 
       section('Auto replies: a private message with a link')
       await page.goto(`${BASE}/replies`)

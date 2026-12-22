@@ -1176,11 +1176,11 @@ describe('comment auto-reply MCP tools', () => {
     expect(rule).toMatchObject({ result: { isError: false, structuredContent: { ok: true, rule: { id: 'rr1', target: 'all_posts', publicReplies: ['Thanks!'] } } } })
     expect(await callTool(other, 'get_auto_reply_rule', { ruleId: 'rr1' })).toMatchObject({ result: { isError: true, structuredContent: { ok: false, error: 'not_found' } } })
 
-    // The create input stays a plain object schema at the top, with the rule's two targets spelled out.
+    // The create input stays a plain object schema at the top, with the rule's three targets spelled out.
     const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 3, method: 'tools/list' })
     const create = (res as { result: { tools: { name: string; inputSchema: { type: string; properties: { rule: { oneOf: unknown[] } } } }[] } }).result.tools.find((t) => t.name === 'create_auto_reply_rule')
     expect(create?.inputSchema.type).toBe('object')
-    expect(create?.inputSchema.properties.rule.oneOf).toHaveLength(2)
+    expect(create?.inputSchema.properties.rule.oneOf).toHaveLength(3)
   })
 
   it("follows each user's PostHog flag", async () => {
