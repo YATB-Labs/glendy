@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useSize } from '#/components/carousel-editor/shared'
 import { Button, GlendyLogo } from '#/components/ui'
-import { pickerPosts } from '#/components/landing-demo'
+import { pickerPosts } from '#/components/welcome-demo'
 import { SCENES, STAGE } from '#/components/welcome-scenes'
 import { DESKTOP_SCENES, DESKTOP_STAGE, DESKTOP_STAGE_OF } from '#/components/welcome-scenes-desktop'
 import { posthog, usePostHogIdentity } from '#/lib/posthog'

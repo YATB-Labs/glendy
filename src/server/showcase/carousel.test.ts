@@ -19,13 +19,6 @@ const { getShowcaseCarousel } = await import('./carousel')
 // The generated Env types these as wrangler.jsonc's values; tests set others.
 const configure = (account: string | undefined, carousel: string | undefined) => Object.assign(env, { SHOWCASE_ACCOUNT: account, SHOWCASE_CAROUSEL: carousel })
 
-const call = (id: string, name: string, args: object) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
-const MESSAGES = [
-  [0, 'user', [{ role: 'user', content: 'Turn this video into an Instagram carousel in my style, yatb.' }]],
-  [1, 'assistant', [{ role: 'assistant', content: 'On it.', toolCalls: [call('t1', 'get_style', { title: 'yatb' }), call('t2', 'write_slide', { index: 0 })] }]],
-  [2, 'user', [{ role: 'tool', toolCallId: 't1', content: '{}', metadata: { styleTitle: 'yatb' } }, { role: 'tool', toolCallId: 't2', content: '{}' }]],
-] as const
-
 beforeEach(() => {
   configure('tiktok:dana.cooks', 'k1')
   harness.current = migratedDrizzle()
@@ -46,20 +39,14 @@ beforeEach(() => {
       ('k2', 'v1', 'b1', 'u1', 'generating', '', '${doc}'),
       ('k3', 'v1', 'b1', 'u1', 'draft', 'With a photo', '${photo}'),
       ('kx', 'vx', 'b2', 'u2', 'draft', 'Not ours', '${doc}');
-    INSERT INTO carousel_conversation (id, carousel_id, title, created_by_user_id) VALUES ('draft-k1', 'k1', 'Convert to carousel', 'u1');
   `)
-  const insert = harness.current.sqlite.prepare('INSERT INTO carousel_message (id, conversation_id, seq, role, content) VALUES (?, ?, ?, ?, ?)')
-  for (const [seq, role, content] of MESSAGES) insert.run(`m${seq}`, 'draft-k1', seq, role, JSON.stringify(content))
 })
 
-it('returns the showcase draft with its conversation done and under way, part for part', async () => {
-  const result = await getShowcaseCarousel()
-  if (!result.ok) throw new Error(result.error)
-  const { messages, ...rest } = result.carousel
-  expect(rest).toEqual({ title: '3 AI agents I use', doc: DEMO_CAROUSEL, postId: 'p1', video: { platform: 'tiktok', handle: 'dana.cooks', caption: '3 AI agents', durationMs: 153000, hasCover: true }, styleTitle: 'yatb' })
-  const steps = (views: typeof messages.done) => views.flatMap((m) => m.parts).map((p) => (p.type === 'step' ? [p.label, p.status] : p.text))
-  expect(steps(messages.done)).toEqual(['Turn this video into an Instagram carousel in my style, yatb.', 'On it.', ['Read your style: yatb', 'done'], ['Wrote slide 1', 'done']])
-  expect(steps(messages.doing)).toEqual(['Turn this video into an Instagram carousel in my style, yatb.', 'On it.', ['Reading your style', 'running'], ['Writing slide 1', 'running']])
+it('returns the showcase draft with its video', async () => {
+  expect(await getShowcaseCarousel()).toEqual({
+    ok: true,
+    carousel: { title: '3 AI agents I use', doc: DEMO_CAROUSEL, postId: 'p1', video: { platform: 'tiktok', handle: 'dana.cooks', caption: '3 AI agents', durationMs: 153000, hasCover: true } },
+  })
 })
 
 it("is not found for a draft still being written, or one made from another account's video", async () => {

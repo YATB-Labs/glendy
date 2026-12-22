@@ -1,6 +1,2 @@
-/** The landing page forms an address can join the waitlist from. */
+/** The landing page forms an address joined the waitlist from, before sign-ups opened. The rows are kept. */
 export const WAITLIST_SOURCES = ['hero', 'closing'] as const
-export type WaitlistSource = (typeof WAITLIST_SOURCES)[number]
-
-/** Why joining failed. The landing page maps each code to copy in `landingCopy.waitlist`. */
-export type WaitlistError = 'rate_limited' | 'captcha_failed'

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { WeekGrid } from '#/components/calendar/views'
 import { GlendyMark } from '#/components/glendy-mark'
-import { BuildDemo, PickerCover } from '#/components/landing-demo'
+import { BuildDemo, PickerCover } from '#/components/welcome-demo'
 import { PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Button, buttonClass } from '#/components/ui'

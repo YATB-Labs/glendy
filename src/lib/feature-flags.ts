@@ -1,6 +1,6 @@
 export const FEATURE_FLAGS = {
   signIn: true,
-  signUp: import.meta.env.DEV,
+  signUp: true,
   tiktokPublish: { workerVar: 'TIKTOK_PUBLISH_ENABLED' },
   tiktokDirectPostAudited: { workerVar: 'TIKTOK_DIRECT_POST_AUDITED' },
   // Off at launch: Convert hands the video to the creator's own agent. On: Glendy's built-in agent drafts and chats.

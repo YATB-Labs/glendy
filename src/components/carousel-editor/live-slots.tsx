@@ -26,7 +26,7 @@ export function chipOf(progress: CarouselProgress | null, prep: string | null) {
 }
 
 /** An agent's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
-function Pointer({
+export function Pointer({
   named,
   label,
   actorStyle,
@@ -60,7 +60,7 @@ function Pointer({
 }
 
 /** A selection with marching ants and corner handles. */
-function Selection({ actorStyle, className = '', style }: { actorStyle: ActorStyle; className?: string; style?: CSSProperties }) {
+export function Selection({ actorStyle, className = '', style }: { actorStyle: ActorStyle; className?: string; style?: CSSProperties }) {
   return (
     <span className={`absolute ${actorStyle.tint} ${className}`} style={style}>
       <svg className="absolute inset-0 size-full overflow-visible">

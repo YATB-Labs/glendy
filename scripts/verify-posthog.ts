@@ -1,5 +1,5 @@
 // PostHog end to end against a local capture receiver, on a fresh local Worker (port 3150, VERIFY_PORT to change):
-// pageviews with the query and fragment stripped, waitlist_form_succeeded, identify on sign-up, the onboarding funnel's events in
+// pageviews with the query and fragment stripped, identify on sign-up, the onboarding funnel's events in
 // order (docs/onboarding-funnel.md), an anonymous id after Log out, a browser
 // $exception, a Worker $exception from a server function's bad input (frames, no input), and nothing sent with the
 // PostHog variables blank. posthog-js drops headless Chrome as a bot, so Chrome runs with a desktop user agent and
@@ -9,7 +9,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { gunzipSync } from 'node:zlib'
 import { chromium, type Page } from 'playwright-core'
-import { landingCopy } from '../src/lib/site.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { codeSentTo, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
@@ -96,23 +95,16 @@ try {
   expect(Boolean(thrown), 'a thrown browser error is a $exception')
 
   await page.goto(`${BASE}/`)
-  const hero = page.locator('form').filter({ has: page.getByLabel(landingCopy.waitlist.label) }).first()
-  const field = hero.getByLabel(landingCopy.waitlist.label)
-  await hydrated(page, '#waitlist-hero')
-  await hero.evaluate((form) => form.setAttribute('novalidate', ''))
-  await field.fill('not-an-email-verify')
-  const join = hero.getByRole('button', { name: landingCopy.waitlist.cta })
-  await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
-  await join.click()
+  // A server function's bad input, sent from the page the way its client stub would: vite dev serves the module.
+  const secret = 'pw-verify'
+  await page.evaluate(async (password) => {
+    const viewer = '/src/server/viewer.ts'
+    const { setInitialPassword } = (await import(/* @vite-ignore */ viewer)) as { setInitialPassword: (a: { data: { password: string } }) => Promise<unknown> }
+    await setInitialPassword({ data: { password } }).catch(() => undefined)
+  }, secret)
   const worker = await event('a Worker $exception', (e) => e.event === '$exception' && e.properties.source === 'server_function')
   const body = JSON.stringify(worker)
-  expect(/"(filename|function)"/.test(body) && !body.includes('not-an-email-verify'), 'bad waitlist input: a Worker $exception (server_function) with stack frames and without the input', worker.properties.$exception_list)
-
-  await field.fill(`waitlist+${Date.now()}@example.com`)
-  await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
-  await join.click()
-  const joined = await event('waitlist_form_succeeded', (e) => e.event === 'waitlist_form_succeeded')
-  expect(joined.properties.source === 'hero', 'joining the waitlist captures waitlist_form_succeeded from the hero form', joined.properties.source)
+  expect(/"(filename|function)"/.test(body) && !body.includes(secret), 'bad input to a server function: a Worker $exception (server_function) with stack frames and without the input', worker.properties.$exception_list)
 
   const email = `posthog+${Date.now()}@example.com`
   await page.goto(`${BASE}/signup`)

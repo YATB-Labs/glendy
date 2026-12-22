@@ -222,7 +222,7 @@ async function main() {
   const landing = await statusAndLocation('/')
   if (block('Server-side guards and auth hardening', ['login-guards'])) {
     expectEqual('landing renders', landing.status, 200)
-    expectEqual('landing has the waitlist form', landing.body.includes('id="waitlist"'), true)
+    expectEqual('landing links to sign-up', landing.body.includes('href="/signup"'), true)
     expectEqual('anonymous /posts redirects to /login', (await statusAndLocation('/posts')).location, '/login')
     expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
     const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
@@ -302,7 +302,7 @@ async function main() {
     const crawlerFiles: Array<[string, string, string]> = [
       ['/robots.txt', 'text/plain; charset=utf-8', `Sitemap: ${siteConfig.url}/sitemap.xml`],
       ['/sitemap.xml', 'application/xml; charset=utf-8', `<loc>${siteConfig.url}/terms</loc>`],
-      ['/llms.txt', 'text/plain; charset=utf-8', `[privacy policy](${siteConfig.url}/privacy)`],
+      ['/llms.txt', 'text/plain; charset=utf-8', `start free at ${siteConfig.url}/signup`],
     ]
     for (const [path, type, line] of crawlerFiles) {
       const res = await fetch(BASE + path)
@@ -328,23 +328,12 @@ async function main() {
       }
     }
 
-    if (block('Waitlist: join from the landing page, twice', ['landing'])) {
-      const waitlister = `waitlist+${run}@example.com`
-      const confirmations = () => [...serverLog.matchAll(new RegExp(`To: ${waitlister.replace(/[.+]/g, '\\$&')}\\s+Subject: You're on the ${siteConfig.name} waitlist`, 'g'))].length
-      for (const typed of [waitlister.toUpperCase(), waitlister]) {
-        await page.goto(BASE)
-        const form = page.locator('#waitlist')
-        await form.getByLabel(landingCopy.waitlist.label).fill(typed)
-        const join = form.getByRole('button', { name: landingCopy.waitlist.cta })
-        await until('Turnstile token for the waitlist', async () => ((await join.isEnabled()) ? true : null))
-        await join.click()
-        await page.getByRole('status').filter({ hasText: landingCopy.waitlist.joined }).waitFor()
-        await until('the waitlist confirmation email', () => (confirmations() ? true : null))
-      }
-      await shots(page, 'landing-joined')
-      ok('joining the waitlist shows the joined message')
-      expectEqual('the waitlist keeps one row, lowercased, from the hero form', JSON.stringify(d1Rows(`select email, source from waitlist where lower(email) = '${waitlister}'`)), JSON.stringify([{ email: waitlister, source: 'hero' }]))
-      expectEqual('joining again sends no second confirmation email', confirmations(), 1)
+    if (block('Landing: Get started opens sign-up', ['landing'])) {
+      await page.goto(BASE)
+      await page.getByRole('main').getByRole('link', { name: landingCopy.cta.start }).first().click()
+      await page.waitForURL(`${BASE}/signup`)
+      await page.getByRole('heading', { name: 'Create your account' }).waitFor()
+      ok(`the hero's "${landingCopy.cta.start}" opens /signup`)
     }
 
     section('New user: sign up -> verify email -> onboarding -> app')
@@ -2362,6 +2351,15 @@ async function main() {
         await shots(page, `no-accounts${path.replaceAll('/', '-')}`)
       }
       ok('with no accounts, Video to carousel and Auto replies each show their empty state')
+      await page.goto(`${BASE}/mcp`)
+      const connect = page.getByRole('region', { name: 'Connect an agent' })
+      await connect.getByTestId('mcp-endpoint-url').waitFor()
+      expectEqual(
+        '/mcp shows Connect an agent with the server URL and its Claude Code command (no usage pill while billing is off)',
+        `${await connect.getByTestId('mcp-endpoint-url').innerText()} | ${(await connect.innerText()).includes(`claude mcp add --transport http ${siteConfig.name} ${BASE}/api/mcp`)} | ${await page.getByTestId('mcp-usage-pill').count()}`,
+        `${BASE}/api/mcp | true | 0`,
+      )
+      await shots(page, 'mcp-page')
       if (wants('calendar')) await verifyCalendarNoAccounts(page, BASE)
 
       await page.goto(`${BASE}/posts`)
