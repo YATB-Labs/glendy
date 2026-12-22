@@ -1,9 +1,7 @@
-// The legacy BYOM subscription card stays gated behind BYOM_ENABLED.
 // Absent (404) while BILLING_ENABLED is off (self-hosted builds).
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { ByomCard, ByomReturned } from '#/components/billing/legacy-billing'
 import { CallPlanCard, CallPlanReturned } from '#/components/billing/call-plan-card'
 import { FreeTierCard } from '#/components/billing/free-tier-card'
 import { useRefreshWhile } from '#/components/carousel'
@@ -14,7 +12,6 @@ export const Route = createFileRoute('/_app/billing')({
   head: () => ({ meta: [{ title: 'Billing' }] }),
   validateSearch: z.object({
     brand: z.string().optional().catch(undefined),
-    byom: z.enum(['success', 'canceled']).optional().catch(undefined),
     plan: z.enum(['success', 'canceled']).optional().catch(undefined),
     portal: z.literal('returned').optional().catch(undefined),
   }),
@@ -38,9 +35,7 @@ function BillingPage() {
   const search = Route.useSearch()
   const navigate = useNavigate()
 
-  const byomSuccess = search.byom === 'success'
-  const byomCanceled = search.byom === 'canceled'
-  const planSuccess = search.plan === 'success' && Boolean(billing.calls)
+  const planSuccess = search.plan === 'success'
 
   const [gaveUp, setGaveUp] = useState(false)
 
@@ -49,15 +44,14 @@ function BillingPage() {
     return () => clearTimeout(timer)
   }, [])
 
-  const polling =
-    ((byomSuccess && !billing.byom?.subscription?.entitled) || (planSuccess && !billing.plan?.entitled)) && !gaveUp
+  const polling = planSuccess && !billing.plan?.entitled && !gaveUp
   useRefreshWhile(polling, 1500)
 
   return (
     <main className="mx-auto max-w-3xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
-        {billing.calls && billing.calls.brands.length > 1 && (
+        {billing.calls.brands.length > 1 && (
           <div className="w-56">
             <Picker
               label="Brand"
@@ -74,30 +68,20 @@ function BillingPage() {
         )}
       </div>
 
-      {byomSuccess && <ByomReturned entitled={Boolean(billing.byom?.subscription?.entitled)} slow={gaveUp} />}
-      {planSuccess && billing.calls && (
+      {planSuccess && (
         <CallPlanReturned entitled={Boolean(billing.plan?.entitled)} brandName={billing.calls.selectedBrandName} slow={gaveUp} />
       )}
-      {search.plan === 'canceled' && billing.calls && (
+      {search.plan === 'canceled' && (
         <p className="mt-6 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">No charge. The monthly plan is still available below.</p>
       )}
-      {byomCanceled && (
-        <p className="mt-6 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">
-          No charge. Choose a BYOM plan below whenever you're ready.
-        </p>
-      )}
 
-      {billing.calls && !billing.plan?.entitled && <FreeTierCard free={billing.calls.free} mascot={!billing.plan} />}
-      {billing.calls && (
-        <CallPlanCard
-          key={billing.calls.selectedBrandId}
-          brandId={billing.calls.selectedBrandId}
-          brandName={billing.calls.selectedBrandName}
-          plan={billing.plan}
-        />
-      )}
-
-      {billing.byom && <ByomCard subscription={billing.byom.subscription} />}
+      {!billing.plan?.entitled && <FreeTierCard free={billing.calls.free} mascot={!billing.plan} />}
+      <CallPlanCard
+        key={billing.calls.selectedBrandId}
+        brandId={billing.calls.selectedBrandId}
+        brandName={billing.calls.selectedBrandName}
+        plan={billing.plan}
+      />
     </main>
   )
 }

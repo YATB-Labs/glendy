@@ -19,10 +19,10 @@
 // 4. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP calls succeed unmetered past 100.
 // Usage: npm run verify:billing
 //
-// Promotion codes (npm run verify:billing-promo, its own state): a sandbox 100%-off code redeemed in each Checkout (monthly
-// plan, BYOM), which then asks for no card. The plan turns on, takes a unit and renews at $0; BYOM turns on. The coupon and
-// customer are deleted at the end. Run it after verify:billing, not alongside: both rewrite .dev.vars and hear every event
-// of the one sandbox account.
+// Promotion codes (npm run verify:billing-promo, its own state): a sandbox 100%-off code redeemed in the monthly plan's
+// Checkout, which then asks for no card. The plan turns on, takes a unit and renews at $0. The coupon and customer are
+// deleted at the end. Run it after verify:billing, not alongside: both rewrite .dev.vars and hear every event of the one
+// sandbox account.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -116,13 +116,12 @@ process.env.VERIFY_STATE = stateDir
 
 let serverLog = ''
 let server: ChildProcess | undefined
-async function startServer(billing: boolean, byom = false) {
+async function startServer(billing: boolean) {
   const childEnv = {
     ...process.env,
     GLENDY_LOCAL_BINDINGS: '1',
     VERIFY_STATE: stateDir,
     BILLING_ENABLED: billing ? 'true' : 'false',
-    BYOM_ENABLED: String(byom),
   } as unknown as NodeJS.ProcessEnv
   const child = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: childEnv })
   child.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -709,22 +708,11 @@ async function promoJourney(page: Page, code: string) {
   expectEqual('the next renewal is 2 units at nothing due', `${renewal.subtotal}:${renewal.amount_due}`, '4000:0')
   await shot(page, 'plan-free-two-units')
 
-  console.log('\n2. BYOM subscription with the code (BYOM_ENABLED)')
-  await stopServer()
-  await startServer(true, true)
-  await page.goto(`${BASE}/billing`)
-  await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Subscribe · $10/month' }).click()
-  await redeemFree(page, code, 'byom')
-  await page.getByText('BYOM is active.').waitFor({ timeout: 30_000 })
-  expectEqual('the BYOM row is active', d1Rows(`select status from byom_subscription`)[0].status, 'active')
-  await shot(page, 'byom-active-free')
-
   const sessions = await stripeGet<{ data: { payment_status: string; amount_total: number; payment_intent: string | null }[] }>(`/v1/checkout/sessions?customer=${customer}`)
   expectEqual(
-    'Stripe reports both Checkouts paid at $0 with no PaymentIntent',
+    'Stripe reports the Checkout paid at $0 with no PaymentIntent',
     sessions.data.map((s) => `${s.payment_status}:${s.amount_total}:${s.payment_intent}`).join(','),
-    'paid:0:null,paid:0:null',
+    'paid:0:null',
   )
 }
 

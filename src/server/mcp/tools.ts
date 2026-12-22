@@ -1,13 +1,13 @@
 // MCP tool catalog and single execution choke point. Reuses the carousel board/slide tools from
 // src/server/carousel/tools.ts and layers brand, carousel lifecycle, style, conversion, and export tools on top.
-// Every MCP tools/call flows through executeMcpTool so later PRs can enforce weekly quotas and BYOM rules in one place.
+// Every MCP tools/call flows through executeMcpTool so metering and gating stay in one place.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
 import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
-import { agentCallsEnabled, byomEnabled, hostedAiEnabled } from '#/server/billing/flags'
+import { billingEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -71,7 +71,6 @@ import {
 } from './brand-of'
 import type { McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
-import { consumeMcpCall } from './quota'
 
 export type McpToolCost = 'free' | 'model'
 
@@ -523,7 +522,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
     return hostedAiDisabledResult(name)
   }
   let admitted: AdmittedAgentCall | null = null
-  if (agentCallsEnabled()) {
+  if (billingEnabled()) {
     if (entry.brand !== 'none') {
       const resolved = await entry.brand(actor, parsed.data as never)
       if (resolved.kind === 'error') {
@@ -544,11 +543,6 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         }
         admitted = admission.call
       }
-    }
-  } else if (byomEnabled()) {
-    const quota = await consumeMcpCall(actor)
-    if (!quota.ok) {
-      return { kind: 'result', cost, isError: true, result: quota }
     }
   }
   const answer = await runTool(entry, actor, name, parsed.data, cost)

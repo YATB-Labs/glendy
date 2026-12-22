@@ -1,7 +1,7 @@
 // Server functions for MCP connected agents and browser OAuth consent.
 import { createServerFn } from '@tanstack/react-start'
 import { getMcpCallsStatus } from '#/server/billing/agent-calls'
-import { agentCallsEnabled } from '#/server/billing/flags'
+import { billingEnabled } from '#/server/billing/flags'
 import { requireVerifiedUser } from '#/server/session'
 import {
   approveAuthorization,
@@ -13,7 +13,6 @@ import {
   listConnectedAgents,
   mcpResource,
 } from './oauth'
-import { getMcpUsage } from './quota'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -29,7 +28,7 @@ export const fetchMcpPage = createServerFn({ method: 'GET' }).handler(async () =
   const who = await actor()
   const [{ agents }, usage] = await Promise.all([
     listConnectedAgents(who),
-    agentCallsEnabled() ? getMcpCallsStatus(who).then((status) => ({ unlimited: false as const, ...status })) : getMcpUsage(who),
+    billingEnabled() ? getMcpCallsStatus(who) : null,
   ])
   return { agents, endpoint: endpointOf(), usage }
 })

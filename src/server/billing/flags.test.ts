@@ -12,10 +12,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { agentCallsEnabled, billingEnabled, byomEnabled, glendyAgentEnabled, hostedAiEnabled } = await import('./flags')
-const { getByomSubscription, hasActiveByomSubscription, startByomCheckout } = await import('./subscription')
+const { billingEnabled, glendyAgentEnabled, hostedAiEnabled } = await import('./flags')
 const { receiveStripeWebhook } = await import('./webhook-route')
-const { consumeMcpCall, getMcpUsage } = await import('#/server/mcp/quota')
 
 const WEBHOOK_SECRET = 'whsec_flags_unit_secret'
 
@@ -34,7 +32,6 @@ beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BILLING_ENABLED = 'false'
-  testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.STRIPE_SECRET_KEY = 'sk_test_flags123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
@@ -46,17 +43,11 @@ beforeEach(() => {
 })
 
 describe('billing feature flags', () => {
-  it('disables all billing modes when BILLING_ENABLED is false even if BYOM_ENABLED is true', async () => {
+  it('answers 404 to Stripe while BILLING_ENABLED is false', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'false'
-    testEnv.BYOM_ENABLED = 'true'
 
     expect(billingEnabled()).toBe(false)
-    expect(byomEnabled()).toBe(false)
-    expect(agentCallsEnabled()).toBe(false)
-
-    expect(await hasActiveByomSubscription('u1')).toBe(false)
-    expect(await getMcpUsage({ userId: 'u1' })).toBeNull()
 
     const webhook = await receiveStripeWebhook(
       signedWebhook({ id: 'evt_off', type: 'checkout.session.completed', livemode: false, data: { object: { id: 'cs_1', mode: 'payment' } } }),
@@ -64,23 +55,12 @@ describe('billing feature flags', () => {
     expect(webhook.status).toBe(404)
   })
 
-  it('keeps BYOM dormant when BYOM_ENABLED is off, and ignores a wallet top-up event', async () => {
+  it('ignores Stripe events of the retired wallet and BYOM subscription', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'true'
-    testEnv.BYOM_ENABLED = 'false'
 
     expect(billingEnabled()).toBe(true)
-    expect(byomEnabled()).toBe(false)
-    expect(agentCallsEnabled()).toBe(true)
 
-    // BYOM subscription and weekly quota are bypassed and write zero rows.
-    expect(await hasActiveByomSubscription('u1')).toBe(false)
-    expect(await getByomSubscription({ userId: 'u1' })).toEqual({ ok: false, error: 'billing_off' })
-    expect(await startByomCheckout({ userId: 'u1' }, { interval: 'month' })).toEqual({ ok: false, error: 'billing_off' })
-    expect(await getMcpUsage({ userId: 'u1' })).toBeNull()
-    expect(await consumeMcpCall({ userId: 'u1' })).toEqual({ ok: true, used: null, limit: null })
-
-    // Stripe webhooks for BYOM and the removed wallet return 200 without mutating D1.
     sqlite.exec(`INSERT INTO wallet_topup (id, user_id, amount_micros, status, checkout_session_id) VALUES ('tp1', 'u1', 10000000, 'open', 'cs_legacy_1')`)
     const walletHook = await receiveStripeWebhook(
       signedWebhook({
@@ -123,11 +103,9 @@ describe('billing feature flags', () => {
 
     const ledgerCount = sqlite.prepare(`SELECT count(*) AS n FROM wallet_ledger`).get() as { n: number }
     const subCount = sqlite.prepare(`SELECT count(*) AS n FROM byom_subscription`).get() as { n: number }
-    const quotaCount = sqlite.prepare(`SELECT count(*) AS n FROM mcp_weekly_usage`).get() as { n: number }
     expect(ledgerCount.n).toBe(0)
     expect(sqlite.prepare(`SELECT status FROM wallet_topup`).get()).toEqual({ status: 'open' })
     expect(subCount.n).toBe(0)
-    expect(quotaCount.n).toBe(0)
   })
 
   it('allows hosted AI only with GLENDY_AGENT_ENABLED true and billing off', () => {

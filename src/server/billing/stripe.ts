@@ -141,9 +141,6 @@ export const createCheckoutSession = (idempotencyKey: string, params: Record<str
 export const getSubscription = (subscriptionId: string) =>
   stripeRequest<StripeSubscription>('GET', `/v1/subscriptions/${subscriptionId}`)
 
-export const updateSubscription = (subscriptionId: string, params: Record<string, unknown>) =>
-  stripeRequest<StripeSubscription>('POST', `/v1/subscriptions/${subscriptionId}`, params)
-
 export const createBillingPortalSession = (customer: string, returnUrl: string, params: Record<string, unknown> = {}) =>
   stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl, ...params })
 

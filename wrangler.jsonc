@@ -52,8 +52,6 @@
 		// "true" enables hosted billing (100 free MCP calls a week, brand monthly MCP plans) and shows /billing.
 		// Off for self-hosted builds: no metering, no gating, /billing returns 404.
 		"BILLING_ENABLED": "false",
-		// Dec 16 BYOM subscription & weekly MCP quota (#137). Kept disabled behind a flag for initial launch.
-		"BYOM_ENABLED": "false",
 		// Internal Slack bot (src/server/slack.ts): the optional secrets SLACK_BOT_TOKEN and SLACK_ALERTS_CHANNEL_ID, set in
 		// production only, so self-hosted builds stay silent. SLACK_API_BASE_URL replaces https://slack.com/api
 		// (verify:billing points it at a local mock); empty uses Slack.

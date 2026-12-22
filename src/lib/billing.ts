@@ -22,19 +22,13 @@ export type AgentCallEntryKind = (typeof AGENT_CALL_ENTRY_KINDS)[number]
 
 export const formatCalls = (calls: number) => calls.toLocaleString('en-US')
 
-// Lookup values of the unused wallet and call pack tables, which stay in D1 (src/server/db/schema.ts).
+// Lookup values of the unused wallet, call pack and BYOM tables, which stay in D1 (src/server/db/schema.ts).
 export const WALLET_ENTRY_TYPES = ['topup', 'free_grant', 'ai_charge', 'adjustment'] as const
 export const TOPUP_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
-
-// BYOM (Bring Your Own Model) subscription plans: flat $10/month or $100/year for unlimited external-agent MCP calls.
 export const BYOM_INTERVALS = ['month', 'year'] as const
-export type ByomInterval = (typeof BYOM_INTERVALS)[number]
-export const BYOM_PRICE_CENTS: Record<ByomInterval, number> = {
-  month: 1000,
-  year: 10_000,
-}
 
-export const BYOM_SUBSCRIPTION_STATUSES = [
+// Stripe's subscription statuses.
+export const SUBSCRIPTION_STATUSES = [
   'incomplete',
   'incomplete_expired',
   'trialing',
@@ -44,14 +38,6 @@ export const BYOM_SUBSCRIPTION_STATUSES = [
   'unpaid',
   'paused',
 ] as const
-export type ByomSubscriptionStatus = (typeof BYOM_SUBSCRIPTION_STATUSES)[number]
-export const BYOM_ENTITLED_STATUSES = ['active', 'trialing'] as const satisfies readonly ByomSubscriptionStatus[]
-export const BYOM_TERMINAL_STATUSES = ['canceled', 'incomplete_expired'] as const satisfies readonly ByomSubscriptionStatus[]
-
-const dollars = (cents: number) => {
-  const sign = cents < 0 ? '-' : ''
-  return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`
-}
-
-/** Whole dollars without cents when exact: $10, $10.50. */
-export const shortDollars = (cents: number) => (cents % 100 === 0 ? `${cents < 0 ? '-' : ''}$${Math.abs(cents) / 100}` : dollars(cents))
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number]
+export const ENTITLED_STATUSES = ['active', 'trialing'] as const satisfies readonly SubscriptionStatus[]
+export const TERMINAL_STATUSES = ['canceled', 'incomplete_expired'] as const satisfies readonly SubscriptionStatus[]

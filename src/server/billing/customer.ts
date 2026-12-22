@@ -1,10 +1,8 @@
-// The Stripe customer behind a user's subscriptions (the monthly call plan and BYOM).
+// The Stripe customer behind a user's monthly call plans.
 import { eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { billingCustomer, user } from '#/server/db/schema'
 import { createCustomer } from './stripe'
-
-export type BillingActor = { userId: string }
 
 export async function stripeCustomer(userId: string): Promise<string> {
   const saved = await db.select({ id: billingCustomer.stripeCustomerId }).from(billingCustomer).where(eq(billingCustomer.userId, userId)).get()

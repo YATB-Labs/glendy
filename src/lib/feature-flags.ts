@@ -7,5 +7,4 @@ export const FEATURE_FLAGS = {
   glendyAgent: { workerVar: 'GLENDY_AGENT_ENABLED' },
   commentAutoReply: { posthogKey: 'comment-auto-reply', workerVar: 'COMMENT_AUTO_REPLY_ENABLED' },
   billing: { workerVar: 'BILLING_ENABLED' },
-  byom: { workerVar: 'BYOM_ENABLED' },
 } as const

@@ -238,7 +238,7 @@ rule (`reply_rule.watermark`, on by default).
   `\n\nthis message was sent with glendy.ai`, and so does every private message: the text DM after its link line, Ask first's first message, the link
   message after the tap, and the link sent as text when Instagram refuses the button. Button labels stay as written.
 - Who may turn it off: `canRemoveReplyWatermark(brandId)` in `src/server/replies/watermark.ts`. True while billing is
-  off (self-hosted, `agentCallsEnabled()` false), otherwise only when one of the brand's `agent_call_subscription` rows
+  off (self-hosted, `billingEnabled()` false), otherwise only when one of the brand's `agent_call_subscription` rows
   passes `isCallPlanEntitled` (active or trialing, within 48 hours of the period end). The editor, saving a rule
   (`plan_required` otherwise) and every send ask it.
 - Send time decides: each send signs when the rule's watermark is on or the brand may not remove it, asked before the

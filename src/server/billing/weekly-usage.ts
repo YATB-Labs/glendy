@@ -9,7 +9,7 @@ import { formatCalls, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallWeeklyAlert, agentCallWeeklyUsage, brand, type AGENT_CALL_ALERT_KINDS } from '#/server/db/schema'
 import { postSlackMessage, slackReady } from '#/server/slack'
-import { agentCallsEnabled } from './flags'
+import { billingEnabled } from './flags'
 
 export const WEEKLY_MILESTONE_CALLS = 100_000
 export const WEEKLY_ESCALATION_CALLS = 1_000_000
@@ -40,7 +40,7 @@ const alertsChannel = () => (env as { SLACK_ALERTS_CHANNEL_ID?: string }).SLACK_
 
 /** Adds one successful call to `brandId`'s weekly count and sends any alert it makes due. Never throws. */
 export async function recordAgentCall(brandId: string, plan: AgentCallPlan, now = new Date()): Promise<void> {
-  if (!agentCallsEnabled()) return
+  if (!billingEnabled()) return
   try {
     const { startMs } = agentCallWeek(now)
     const [row] = await db

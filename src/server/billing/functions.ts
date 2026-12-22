@@ -11,15 +11,7 @@ import {
   startCallPlanCheckout,
   startCallPlanCheckoutInput,
 } from './call-plan'
-import { agentCallsEnabled, billingEnabled, byomEnabled } from './flags'
-import {
-  createByomPortalSession,
-  getByomSubscription,
-  setByomCancelAtPeriodEnd,
-  setByomCancelInput,
-  startByomCheckout,
-  startByomCheckoutInput,
-} from './subscription'
+import { billingEnabled } from './flags'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -28,27 +20,11 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
     const who = await actor()
-    const [calls, byom] = await Promise.all([
-      agentCallsEnabled() ? getBrandCallsOverview(who, data) : Promise.resolve(null),
-      byomEnabled() ? getByomSubscription(who) : Promise.resolve(null),
-    ])
-    if (calls && !calls.ok && calls.error === 'not_found') return { ok: false as const, error: 'not_found' as const }
-    const callsOk = calls && calls.ok ? calls : null
-    const byomOk = byom && byom.ok ? { subscription: byom.subscription } : null
-    if (!callsOk && !byomOk) return { ok: false as const, error: 'billing_off' as const }
-    const plan = callsOk ? await getCallPlan(who, { brandId: callsOk.selectedBrandId }) : null
-    return { ok: true as const, calls: callsOk, plan: plan?.ok ? plan.plan : null, byom: byomOk }
+    const calls = await getBrandCallsOverview(who, data)
+    if (!calls.ok) return { ok: false as const, error: calls.error }
+    const plan = await getCallPlan(who, { brandId: calls.selectedBrandId })
+    return { ok: true as const, calls, plan: plan.ok ? plan.plan : null }
   })
-
-export const subscribeByom = createServerFn({ method: 'POST' })
-  .validator(startByomCheckoutInput)
-  .handler(async ({ data }) => startByomCheckout(await actor(), data))
-
-export const toggleByomCancel = createServerFn({ method: 'POST' })
-  .validator(setByomCancelInput)
-  .handler(async ({ data }) => setByomCancelAtPeriodEnd(await actor(), data))
-
-export const openByomPortal = createServerFn({ method: 'POST' }).handler(async () => createByomPortalSession(await actor()))
 
 export const subscribeCallPlan = createServerFn({ method: 'POST' })
   .validator(startCallPlanCheckoutInput)
