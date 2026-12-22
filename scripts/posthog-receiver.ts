@@ -30,8 +30,10 @@ export async function startReceiver() {
       res.setHeader('access-control-allow-headers', req.headers['access-control-request-headers'] ?? '*')
       if (req.method === 'OPTIONS') return res.writeHead(204).end()
       seen.requests++
-      const asset = `node_modules/posthog-js/dist/${url.pathname.replace(/^\/static\//, '')}`
+      const asset = `node_modules/posthog-js/dist/${url.pathname.replace(/^\/static\/([\d.]+\/)?/, '')}`
       if (url.pathname.startsWith('/static/') && existsSync(asset)) return res.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(asset))
+      // Without gzip, posthog-js sends JSON, whose CORS preflight the browser drops as a page unloads, and $pageleave with it.
+      if (url.pathname.startsWith('/array/')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{"supportedCompression":["gzip","gzip-js"]}')
       if (url.pathname.startsWith('/flags')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{"flags":{},"featureFlags":{},"featureFlagPayloads":{},"errorsWhileComputingFlags":false}')
       const raw = chunks.length ? decode(Buffer.concat(chunks), url) : ''
       if (raw.trim().startsWith('{') || raw.trim().startsWith('[')) {

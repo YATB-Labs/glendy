@@ -1,6 +1,7 @@
 import { PostHogProvider } from '@posthog/react'
 import { HeadContent, Scripts, createRootRoute, useMatches } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
+import '#/lib/cloudflare-web-analytics'
 import { identifyUser, posthog } from '#/lib/posthog'
 import { siteConfig } from '#/lib/site'
 import { getUserId } from '#/server/viewer'
