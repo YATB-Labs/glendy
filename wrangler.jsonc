@@ -69,8 +69,6 @@
 		// The account that owns the gateway, for the gateway's URL. vite.config.ts sets it from CLOUDFLARE_ACCOUNT_ID.
 		"AI_GATEWAY_ACCOUNT_ID": "",
 		"AI_GATEWAY_BASE_URL": "",
-		// Sender of the waitlist confirmation. Empty uses EMAIL_FROM.
-		"WAITLIST_EMAIL_FROM": "",
 		// Seconds between a Workflow's checks on work it polls (a scrape, a post's processing, a platform's publish).
 		// Empty is 10. .dev.vars sets 1, since the fake platforms answer at once (src/server/workflows.ts).
 		"WORKFLOW_POLL_SECONDS": "",

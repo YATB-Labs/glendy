@@ -1,24 +1,23 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
-import { GlendyMark } from '#/components/glendy-mark'
-import { HeroArt } from '#/components/landing-art'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { Founder } from '#/components/founder'
-import { BuildDemo, PickerDemo, SwipeDemo } from '#/components/landing-demo'
+import { Pricing } from '#/components/landing-pricing'
+import { AGENT_BG, AgentBoard, BoardDemo, BuildDemo, ConnectDemo, PickDemo, RepliesDemo, ShareDemo, StyleDemo, StylesDemo, UploadsDemo } from '#/components/landing-demo'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
 import { slideFontLinks } from '#/lib/fonts'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
+import { YATB_TAKES } from '#/lib/landing-yatb'
 import { homeJsonLd } from '#/lib/seo'
 import { getShowcase } from '#/server/showcase/functions'
-import { getPublicConfig } from '#/server/viewer'
-import { WaitlistForm } from '#/components/waitlist-form'
 import { founderPhoto, landingCopy as copy, siteConfig } from '#/lib/site'
 
 // The demos draw slides, so the page links the fonts slides use.
 export const Route = createFileRoute('/')({
-  // The demos show the showcase's videos and carousel; without them, the bundled snapshot of them.
+  // The founder section shows the showcase’s real covers.
   loader: async () => {
-    const [showcase, { turnstileSiteKey }] = await Promise.all([getShowcase().catch(() => null), getPublicConfig()])
-    return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE, turnstileSiteKey }
+    const showcase = await getShowcase().catch(() => null)
+    return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }
   },
   head: () => ({
     meta: [{ title: siteConfig.title }, { property: 'og:title', content: siteConfig.title }, { name: 'twitter:title', content: siteConfig.title }, { 'script:ld+json': homeJsonLd }],
@@ -39,33 +38,38 @@ type Panel = { title: string; body: string; art: ReactNode }
 
 // Full-screen cards that pin while you scroll, each next one sliding up over the last and leaving a sliver of
 // the ones under it showing. Pure CSS sticky, so under reduced motion they are plain cards one after another.
-function PanelStack({ section, label, panels }: { section: string; label: string; panels: Panel[] }) {
+function Steps({ panels }: { panels: Panel[] }) {
   return (
-    <ol>
+    <ol className="mx-auto max-w-7xl space-y-16 px-4 pt-12 pb-20 sm:space-y-24 sm:pb-28">
       {panels.map((panel, i) => (
-        <li key={panel.title} style={{ paddingTop: `${1 + i * 0.75}rem` }} className="top-0 flex h-svh flex-col px-4 pb-4 motion-safe:sticky">
-          <article className={`mx-auto grid min-h-0 w-full max-w-7xl flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-6 p-6 sm:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:grid-rows-1 lg:gap-10 lg:p-12 ${CARD}`}>
-            <div className="relative isolate self-center">
-              <span aria-hidden className="absolute -top-4 -left-1 -z-10 font-display text-[7rem] leading-none font-extrabold text-brand-50 select-none sm:-top-10 sm:text-[11rem]">
-                {String(i + 1).padStart(2, '0')}
-              </span>
-              <p className="text-sm font-semibold text-brand-600">
-                {section} · {label} {i + 1} of {panels.length}
-              </p>
-              <h3 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">{panel.title}</h3>
-              <p className="mt-4 max-w-md text-lg text-pretty text-zinc-600">{panel.body}</p>
-            </div>
-            <div className="grid min-h-0 grid-cols-1 place-items-center">{panel.art}</div>
-          </article>
+        <li key={panel.title} className={`grid items-center gap-8 lg:gap-14 ${i % 2 ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'}`}>
+          <div className={i % 2 ? 'lg:order-last' : ''}>
+            <h3 className="font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">{panel.title}</h3>
+            <p className="mt-4 max-w-md text-lg text-pretty text-zinc-600">{panel.body}</p>
+          </div>
+          <div className={`grid min-h-[28rem] grid-cols-1 place-items-center overflow-hidden p-6 sm:min-h-[36rem] sm:p-10 ${CARD}`}>{panel.art}</div>
         </li>
       ))}
     </ol>
   )
 }
 
+/** A feature: its picture on a soft panel, then its name and what it does. */
+function Feature({ title, body, art }: { title: string; body: string; art: ReactNode }) {
+  return (
+    <li className={`flex flex-col p-4 ${CARD}`}>
+      <div className="grid h-80 place-items-center overflow-hidden rounded-[1.25rem] bg-zinc-50 px-6">{art}</div>
+      <div className="px-2 pt-5 pb-2">
+        <h3 className="font-display text-2xl font-extrabold tracking-tight text-balance">{title}</h3>
+        <p className="mt-2 text-pretty text-zinc-600">{body}</p>
+      </div>
+    </li>
+  )
+}
+
 function Landing() {
-  const { hero, how, buildIt, final, waitlist } = copy
-  const { showcase, carousel, turnstileSiteKey } = Route.useLoaderData()
+  const { hero, how, features, pricing, buildIt, faq, final, cta } = copy
+  const { showcase, carousel } = Route.useLoaderData()
   const cover = (id: string) => `/api/showcase/${id}/cover`
   const covers = showcase.filter((p) => p.id !== carousel.postId).slice(0, 2).map((p) => cover(p.id))
   return (
@@ -77,14 +81,23 @@ function Landing() {
             <a href="#how" className="hover:text-zinc-900">
               {how.title}
             </a>
+            <a href="#pricing" className="hover:text-zinc-900">
+              {pricing.nav}
+            </a>
+            <a href="#faq" className="hover:text-zinc-900">
+              {faq.nav}
+            </a>
             <a href="#founder" className="hover:text-zinc-900">
               {copy.founder.nav}
             </a>
           </nav>
           <nav aria-label="Account" className="ml-auto flex items-center gap-2 text-sm sm:gap-4">
-            <a href="#waitlist" className={buttonClass('primary', 'sm')}>
-              {waitlist.cta}
-            </a>
+            <Link to="/login" className="font-medium text-zinc-600 hover:text-zinc-900">
+              {cta.login}
+            </Link>
+            <Link to="/signup" className={buttonClass('primary', 'sm')}>
+              {cta.signup}
+            </Link>
           </nav>
         </div>
       </header>
@@ -92,10 +105,12 @@ function Landing() {
       <main className="flex-1">
         <section className="px-4 pt-12 pb-16 sm:pt-20 sm:pb-24">
           <div className="mx-auto max-w-3xl text-center">
-            <h1 className="text-[2.5rem] leading-[1.05] font-semibold tracking-[-0.035em] text-balance text-zinc-950 sm:text-6xl">{hero.headline}</h1>
+            <AgentHeadline />
             <p className="mx-auto mt-5 max-w-xl text-lg text-pretty text-zinc-600 sm:text-xl">{hero.subhead}</p>
-            <div className="mt-8 flex flex-col items-center gap-5">
-              <WaitlistForm id="waitlist" source="hero" siteKey={turnstileSiteKey} />
+            <div className="mt-8 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-7">
+              <Link to="/signup" className={`${buttonClass('primary')} max-sm:w-full`}>
+                {cta.start}
+              </Link>
               <a href="#how" className="font-medium text-zinc-900 hover:text-brand-700">
                 {hero.secondary} <span aria-hidden>→</span>
               </a>
@@ -105,8 +120,8 @@ function Landing() {
               {hero.proof}
             </p>
           </div>
-          <div className="mt-14 sm:mt-16">
-            <HeroArt carousel={carousel} />
+          <div className="mx-auto mt-14 max-w-[88rem] sm:mt-16">
+            <AgentBoard label={hero.board} takes={YATB_TAKES} />
           </div>
         </section>
 
@@ -114,24 +129,80 @@ function Landing() {
           <div className="px-4 pt-20 pb-4 sm:pt-24">
             <SectionHeading title={how.title} />
           </div>
-          <PanelStack section={how.title} label={how.panelLabel} panels={[
-              { ...how.steps[0], art: <PickerDemo label={how.steps[0].demo} showcase={showcase} carousel={carousel} /> },
-              { ...how.steps[1], art: <BuildDemo label={how.steps[1].demo} carousel={carousel} /> },
-              { ...how.steps[2], art: <SwipeDemo label={how.steps[2].demo} carousel={carousel} /> },
+          <Steps panels={[
+              { ...how.steps[0], art: <ConnectDemo label={how.steps[0].demo} endpoint={`${siteConfig.url}/api/mcp`} /> },
+              { ...how.steps[1], art: <PickDemo label={how.steps[1].demo} /> },
+              { ...how.steps[2], art: <StyleDemo label={how.steps[2].demo} /> },
+              { ...how.steps[3], art: <BuildDemo label={how.steps[3].demo} /> },
+              { ...how.steps[4], art: <ShareDemo label={how.steps[4].demo} /> },
             ]} />
         </section>
 
-        <section aria-labelledby="build-it-heading" className="px-4 py-16 sm:py-20">
+        <section aria-labelledby="features-heading" className="px-4 pt-20 pb-4 sm:pt-28">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2 id="features-heading" className="font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
+              {features.title}
+            </h2>
+          </div>
+          <ul className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-3">
+            <Feature {...features.cards.board} art={<BoardDemo />} />
+            <Feature {...features.cards.styles} art={<StylesDemo />} />
+            <Feature {...features.cards.uploads} art={<UploadsDemo />} />
+          </ul>
+          <div className="mx-auto mt-5 grid max-w-6xl items-center gap-8 rounded-[2rem] border-2 border-dashed border-zinc-200 p-6 sm:p-10 md:grid-cols-2 md:px-16">
+            <div>
+              <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">{features.soon.badge}</span>
+              <h3 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-balance sm:text-4xl">{features.soon.title}</h3>
+              <p className="mt-3 max-w-sm text-pretty text-zinc-600">{features.soon.body}</p>
+            </div>
+            <RepliesDemo />
+          </div>
+        </section>
+
+        <Pricing />
+
+        <section aria-labelledby="build-it-heading" className="px-4 pb-16 sm:pb-20">
           <div className="relative isolate mx-auto grid max-w-6xl items-center gap-8 overflow-hidden rounded-[2.75rem] bg-brand-600 px-6 py-10 text-white sm:px-14 sm:py-14 lg:grid-cols-2 lg:gap-14">
             <div aria-hidden className="absolute -top-24 -right-20 -z-10 size-64 rounded-full bg-white/10" />
+            <h2 id="build-it-heading" className="font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
+              {buildIt.title}
+            </h2>
             <div>
-              <h2 id="build-it-heading" className="font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
-                {buildIt.title}
-              </h2>
-            </div>
-            <div className="space-y-4">
               <p className="text-xl font-semibold text-pretty">{buildIt.answer}</p>
-              <p className="text-pretty text-white/85">{buildIt.detail}</p>
+              <p className="mt-4 text-pretty text-white/85">{buildIt.body}</p>
+              <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4">
+                <a href={siteConfig.repo} className={buttonClass('inverse')}>
+                  <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-current">
+                    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+                  </svg>
+                  {buildIt.star}
+                </a>
+                <Link to="/signup" className="group inline-flex items-center gap-1.5 text-sm font-medium text-white hover:text-brand-100">
+                  {buildIt.hosted}
+                  <span aria-hidden className="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5">→</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-4 px-4 pb-16 sm:pb-20">
+          <div className="mx-auto max-w-3xl">
+            <h2 id="faq-heading" className="text-center font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
+              {faq.title}
+            </h2>
+            <div className="mt-10 divide-y divide-zinc-200 border-y border-zinc-200">
+              {faq.items.map((f) => (
+                <details key={f.q} className="group py-4">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-lg font-bold text-zinc-950 [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <span aria-hidden className="text-zinc-400 transition-transform group-open:rotate-45 motion-reduce:transition-none">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-3 text-pretty text-zinc-700">{f.a}</p>
+                </details>
+              ))}
             </div>
           </div>
         </section>
@@ -146,9 +217,9 @@ function Landing() {
               <GlendyMark size={84} mood="happy" />
             </span>
             <h2 className="mx-auto mt-8 max-w-2xl font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">{final.title}</h2>
-            <div className="mt-8">
-              <WaitlistForm source="closing" siteKey={turnstileSiteKey} blue />
-            </div>
+            <Link to="/signup" className={`mt-8 ${buttonClass('inverse')}`}>
+              {cta.start}
+            </Link>
           </div>
         </section>
       </main>
@@ -169,5 +240,57 @@ function Landing() {
         </div>
       </footer>
     </div>
+  )
+}
+
+/** "Make beautiful carousels with [agent]": the agent's logo and name cycle in a pill of its brand color. Holds on the first under reduced motion. */
+function AgentHeadline() {
+  const { lead, with: joiner, agents, label } = copy.hero.headline
+  const reduced = useReducedMotion()
+  const [at, setAt] = useState(0)
+  useEffect(() => {
+    if (reduced) return
+    const id = setInterval(() => setAt((i) => (i + 1) % agents.length), 2400)
+    return () => clearInterval(id)
+  }, [reduced, agents.length])
+  // The slot takes the shown name's width, so the words around it close up; again once the font has loaded.
+  const names = useRef<(HTMLSpanElement | null)[]>([])
+  const [width, setWidth] = useState<number>()
+  useEffect(() => {
+    const measure = () => setWidth(names.current[at]?.offsetWidth)
+    measure()
+    void document.fonts.ready.then(measure)
+  }, [at])
+
+  return (
+    <h1 className="text-[2.5rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance text-zinc-950 sm:text-6xl">
+      <span className="sr-only">{label}</span>
+      <span aria-hidden>
+        {lead}{' '}
+        {/* The agent's line stands apart from sm up, so the line above never reflows as the name changes. */}
+        <br className="max-sm:hidden" />
+        {joiner}{' '}
+        {/* Every name sits in one grid cell; before it is measured the slot has the widest one's width. */}
+        <span className="inline-grid grid-cols-[100%] motion-safe:transition-[width] motion-safe:duration-500" style={{ width }}>
+          {agents.map((name, i) => {
+            const id = name.toLowerCase()
+            return (
+              <span
+                key={name}
+                ref={(el) => {
+                  names.current[i] = el
+                }}
+                data-agent={id}
+                data-shown={i === at || undefined}
+                className={`inline-flex items-center gap-[0.14em] justify-self-start rounded-[0.32em] py-[0.02em] pr-[0.22em] pl-[0.14em] whitespace-nowrap text-white transition duration-500 [grid-area:1/1] ${AGENT_BG[id] ?? 'bg-zinc-950'} ${i === at ? '' : 'translate-y-[0.3em] opacity-0'}`}
+              >
+                <img src={`/agents/${id}.svg`} alt="" className="size-[0.72em] shrink-0" />
+                {name}
+              </span>
+            )
+          })}
+        </span>
+      </span>
+    </h1>
   )
 }

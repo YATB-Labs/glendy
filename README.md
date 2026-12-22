@@ -21,7 +21,6 @@ Glendy helps creators plan, make and publish content. It turns a TikTok or Insta
 | Hosting and server code | Workers (with Static Assets) | `wrangler.jsonc`, `vite.config.ts` |
 | Database | D1, binding `DB` | `src/server/db/`, `drizzle/` migrations |
 | Sign-in codes and email verification | Email Service, `send_email` binding `EMAIL` | `src/server/email.ts` |
-| Landing page waitlist and its confirmation email | D1 `waitlist` table, `EMAIL`, Turnstile, `OTP_LIMITER` | `src/server/waitlist/` |
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Comment auto-replies: each send at most once, waits for the hourly caps, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` for the caps | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
@@ -120,12 +119,11 @@ Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deploy
 | `META_WEBHOOK_VERIFY_TOKEN` | Before the webhook or auto replies go on | The verify token typed into the Meta app's Instagram webhook (callback `<origin>/api/webhooks/instagram`). `GET /api/webhooks/instagram` echoes Meta's challenge only when it matches, and answers 403 while it is unset. Deliveries are verified with `META_APP_SECRET` (`x-hub-signature-256`). Any value locally. |
 | `META_APP_ID`, `META_APP_SECRET` | No | The Meta app. Without it, the Instagram and Facebook cards are hidden. Instagram accounts and Facebook Pages connect through its Facebook Login for Business (Instagram API with Unified Login). Locally they can be any value: the fake server accepts them. |
 | `TOKEN_ENCRYPTION_KEY` | Yes | Seals social-account OAuth tokens in D1 (AES-256-GCM). `openssl rand -base64 32`. Changing it without rotation makes every stored token unreadable. |
-| `SLACK_BOT_TOKEN`, `SLACK_ALERTS_CHANNEL_ID` | No | `SLACK_BOT_TOKEN` is the bot token (`xoxb-…`) of the internal Slack app, the glendy internal support agent (`src/server/slack.ts`, `chat.postMessage`). Today it posts the weekly external agent call alerts (`src/server/billing/weekly-usage.ts`): one each time a brand reaches a multiple of 100,000 calls in a Monday–Sunday UTC week, and one escalation past 1,000,000, to the channel `SLACK_ALERTS_CHANNEL_ID`. Either one empty sends nothing. Setup: create a Slack app, add the bot scope `chat:write`, install it, invite the bot to the channel, and set both secrets. The token is never logged. |
+| `SLACK_BOT_TOKEN`, `SLACK_ALERTS_CHANNEL_ID` | No | `SLACK_BOT_TOKEN` is the bot token (`xoxb-…`) of a Slack app in your workspace (`src/server/slack.ts`, `chat.postMessage`). Today it posts the weekly external agent call alerts (`src/server/billing/weekly-usage.ts`): one each time a brand reaches a multiple of 100,000 calls in a Monday–Sunday UTC week, and one escalation past 1,000,000, to the channel `SLACK_ALERTS_CHANNEL_ID`. Either one empty sends nothing. Setup: create a Slack app, add the bot scope `chat:write`, install it, invite the bot to the channel, and set both secrets. The token is never logged. |
 | `TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The old key, so tokens sealed with it still open. Every refresh re-seals with the current key. Remove it once no token uses the old key. |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | No | The TikTok app (Login Kit and Display API). An empty key hides the TikTok card. Locally they can be any value: the fake server accepts them. |
 | `APIFY_API_TOKEN` | No | Fetches a post's video to convert. Without it, Convert fails. |
 | `AI_GATEWAY_TOKEN` | No | Authenticates every model call to the AI Gateway. Without it, model features fail. |
-| `WAITLIST_EMAIL_FROM` | `vars` | Sender of the waitlist confirmation. Empty uses `EMAIL_FROM`. |
 | `TIKTOK_PUBLISH_ENABLED` | `vars` | Enables requesting `video.publish` for Direct Post. The active client must have that scope. Verify the media domain before publishing. |
 | `TIKTOK_DIRECT_POST_AUDITED` | `vars` | Defaults to `"false"` while the Direct Post audit is pending. While not `"true"`, glendy refuses every TikTok post with `pending_review` (connect and sync still work); set `"true"` after the active app passes audit, when using the local fake, or for live posting tests. See [TikTok review](docs/app-review/tiktok.md). |
 | `TIKTOK_AUTH_ORIGIN`, `TIKTOK_API_ORIGIN` | `vars` | TikTok's origins, set in `wrangler.jsonc`. `.dev.vars` overrides them to `http://localhost:3101` for the fake TikTok server, because TikTok only redirects to registered https URLs. |
@@ -171,7 +169,7 @@ Set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the pu
 
 The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
-The browser captures pageviews, waitlist form success, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions thrown by server functions and request handlers. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
+The browser captures pageviews, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions thrown by server functions and request handlers. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
@@ -212,7 +210,7 @@ The migrations command needs `--config`: `wrangler.jsonc` alone has no database 
 
 After any successful sign-in, the client navigates to `/posts`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
 
-Existing users can always sign in on `/login`. New users can sign up under `vite dev`, and on a deployment built with `VITE_PUBLIC_SIGN_UP_ENABLED=true`. Otherwise `/signup` redirects to the landing page. The switch is in `src/lib/feature-flags.ts`.
+Existing users can always sign in on `/login`. New users can sign up unless the deployment was built with `VITE_PUBLIC_SIGN_UP_ENABLED=false`. Then `/signup` redirects to `/login`. The switch is in `src/lib/feature-flags.ts`.
 
 Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the welcome story at `/onboarding/welcome` ([docs/onboarding-story.md](docs/onboarding-story.md)) until About you is saved, and to the current step after that. Earlier steps stay open for Back, and later steps redirect to the current one.
 

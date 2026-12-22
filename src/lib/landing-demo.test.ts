@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { liveStatus, type ConversationMessageView, type ConversationPart } from './carousel'
 import { CarouselDoc, slidePhotos } from './carousel-doc'
 import { DEMO_CAROUSEL, DEMO_MESSAGES, DEMO_POSTS, DEMO_SHOWCASE, DEMO_VIDEO, coverSrc, demoPhotoSrc, replayFrames } from './landing-demo'
+import { YATB_AVATAR, YATB_POSTED, YATB_REELS, YATB_STYLES, YATB_TAKES, YATB_UPLOADS } from './landing-yatb'
 
 it('makes a carousel the editor and renderer accept', () => {
   expect(CarouselDoc.parse(DEMO_CAROUSEL)).toEqual(DEMO_CAROUSEL)
@@ -55,4 +56,13 @@ it('replays a conversation of several turns and ignores steps on slides the caro
   expect(frames.some((f) => stepsOf(f.messages).some((s) => s.label === 'Writing slide 9' && s.status === 'writing'))).toBe(true)
   expect(frames.at(-1)!.messages).toEqual(done)
   expect(frames.at(-1)!.progress.slides).toEqual(doc.slides)
+})
+
+it('ships the real carousels as valid docs, with every photo they use and every image the demos show', () => {
+  for (const { doc, photoSrc } of YATB_TAKES) {
+    expect(CarouselDoc.parse(doc)).toEqual(doc)
+    const photos = JSON.stringify(doc).match(/ph_[a-z0-9]+/gi) ?? []
+    for (const id of photos) expect(existsSync(`public${photoSrc(id)}`), id).toBe(true)
+  }
+  for (const src of [...YATB_REELS, ...YATB_UPLOADS, ...YATB_POSTED, YATB_AVATAR, ...YATB_STYLES.flatMap((s) => s.slides)]) expect(existsSync(`public${src}`), src).toBe(true)
 })

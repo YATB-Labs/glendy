@@ -21,11 +21,11 @@ ${name} is built by Thomas, the tech creator YourAverageTechBro, who has made ov
 
 ## status
 
-${name} hasn't launched yet. join the waitlist at ${url}/.
+sign-ups are open. start free at ${url}/signup.
 
 ## pages
 
-- [home](${url}/): what ${name} does, and the waitlist
+- [home](${url}/): what ${name} does, and its pricing
 - [changelog](${url}/changelog): every release, newest first
 - [privacy policy](${url}/privacy)
 - [terms of service](${url}/terms)

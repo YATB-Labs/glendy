@@ -9,6 +9,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { landingCopy } from '../src/lib/site.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
@@ -137,6 +138,8 @@ try {
     check((await page.locator('h1').count()) === 1, `${name}: /blog has one h1`)
     check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, `${name}: /blog does not scroll sideways`)
     if (OUT) await page.screenshot({ path: `${OUT}/blog-index-${name}.png`, fullPage: true })
+    const cta = await page.getByRole('link', { name: landingCopy.cta.start }).getAttribute('href')
+    check(cta === '/signup', `${name}: the CTA's "${landingCopy.cta.start}" goes to /signup (${cta})`)
 
     const cards = () => page.locator('main a[href^="/blog/"]').count()
     const all = await cards()

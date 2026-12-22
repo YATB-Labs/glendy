@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { CALL_PLAN_UNIT_CENTS, formatCalls } from '#/lib/billing'
-import { landingCopy, siteConfig } from '#/lib/site'
+import { siteConfig } from '#/lib/site'
 
 type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email'
 
@@ -20,27 +20,6 @@ export async function sendOtpEmail(to: string, otp: string, purpose: OtpPurpose)
     subject,
     text,
     html: `<p>Your ${siteConfig.name} code is</p><p style="font-size:28px;font-weight:600;letter-spacing:6px">${otp}</p><p>It expires in 5 minutes. If you didn't request it, you can ignore this email.</p>`,
-  })
-}
-
-const WAITLIST_SENDER = landingCopy.waitlist.sender
-
-/** The confirmation an address gets once, when it joins the waitlist. */
-export async function sendWaitlistEmail(to: string) {
-  const { name } = siteConfig
-  const lines = [
-    'Hey there!',
-    `Thanks so much for joining the waitlist for ${name} — I can't wait for you to try it out.`,
-    "I'll send an email out once it's ready to test out, so make sure that we don't end up in your spam inbox.",
-    WAITLIST_SENDER,
-  ]
-  await env.EMAIL.send({
-    // An address someone reads, so a reply reaches them.
-    from: { email: env.WAITLIST_EMAIL_FROM || env.EMAIL_FROM, name: WAITLIST_SENDER },
-    to,
-    subject: `You're on the ${name} waitlist`,
-    text: lines.join('\n\n'),
-    html: lines.map((l) => `<p>${l}</p>`).join(''),
   })
 }
 

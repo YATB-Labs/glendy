@@ -136,7 +136,7 @@ Later deploys are just `npm run deploy`. Secrets stay on the Worker.
 
 ### 2.7 Create your account, then close sign-up
 
-Open `/signup` on your site and create your account. To keep others out, set `VITE_PUBLIC_SIGN_UP_ENABLED=` (empty) in `.env.production.local` and run `npm run deploy` again. Existing accounts still sign in.
+Open `/signup` on your site and create your account. Until you close sign-up, anyone who finds the site can do the same. To close it, set `VITE_PUBLIC_SIGN_UP_ENABLED=false` in `.env.production.local` and run `npm run deploy` again. Existing accounts still sign in.
 
 ## 3. Turn on integrations
 
@@ -256,7 +256,7 @@ When a step fails, run `npx wrangler tail glendy` and repeat it.
 | --- | --- |
 | "Invalid origin" on sign-in | `BETTER_AUTH_URL` isn't exactly the address in the browser. |
 | No email | The sender's domain isn't enabled for Email Service, or the account isn't on Workers Paid. |
-| `/signup` goes to the home page | `VITE_PUBLIC_SIGN_UP_ENABLED` wasn't `true` when you built. |
+| `/signup` goes to `/login` | `VITE_PUBLIC_SIGN_UP_ENABLED` was `false` when you built. |
 | "TOKEN_ENCRYPTION_KEY must be 32 bytes" | The secret isn't `openssl rand -base64 32` output. |
 | The deploy fails on the container | Docker isn't running. |
 
@@ -282,7 +282,7 @@ The build refuses to deploy while a value is missing.
 
 ## Make it yours
 
-The landing page, its demos and the founder letter are Glendy's own marketing. Before you share your site with others:
+The landing page, its prices, its demos and the founder letter are Glendy's own marketing. Before you share your site with others:
 
 - Edit the product name and landing copy in `src/lib/site.ts`.
 - Have the Privacy Policy and Terms (`src/routes/privacy.tsx`, `src/routes/terms.tsx`) reviewed. They take your company, contact email and host from `.env.production.local`, but describe Glendy's practices.

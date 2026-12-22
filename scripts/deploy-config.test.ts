@@ -20,7 +20,6 @@ const env = {
   META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID: '',
   META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID: '',
   META_PAGES_CONFIG_ID: '',
-  WAITLIST_EMAIL_FROM: '',
 }
 const applied = (over: Record<string, string | undefined> = {}) => {
   const c = config()

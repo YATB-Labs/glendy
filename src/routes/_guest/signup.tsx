@@ -10,7 +10,7 @@ import { setInitialPassword } from '#/server/viewer'
 
 export const Route = createFileRoute('/_guest/signup')({
   beforeLoad: () => {
-    if (!FEATURE_FLAGS.signUp) throw redirect({ to: '/' })
+    if (!FEATURE_FLAGS.signUp) throw redirect({ to: '/login' })
   },
   head: () => ({ meta: [{ title: 'Create account' }] }),
   component: SignupPage,
