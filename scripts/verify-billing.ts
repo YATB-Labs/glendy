@@ -31,7 +31,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
-import { chromium, type Browser, type Page } from 'playwright-core'
+import { chromium, type Browser, type FrameLocator, type Page } from 'playwright-core'
 import { mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, skipWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
@@ -253,6 +253,18 @@ async function startWebhookGate() {
 }
 let gate: Awaited<ReturnType<typeof startWebhookGate>>
 
+// Stripe's page resizes the form's iframe late, so a click can miss the button: click again while it still waits for one.
+async function submitCheckout(page: Page, form: FrameLocator) {
+  const submit = form.getByTestId('payment-form-submit-button')
+  const returned = (timeout: number) => page.waitForURL(`${BASE}/billing?*`, { timeout })
+  for (let i = 0; i < 2; i++) {
+    await submit.click()
+    if (await returned(15_000).then(() => true, () => false)) return
+    if (!(await submit.isEnabled({ timeout: 1_000 }).catch(() => false))) break
+  }
+  await returned(60_000)
+}
+
 async function payWithCard(page: Page) {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
   const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
@@ -277,8 +289,7 @@ async function payWithCard(page: Page) {
     // Link's phone field collapses after the uncheck; a click during that layout shift misses the button.
     await form.locator('input[type=tel]').first().waitFor({ state: 'hidden' })
   }
-  await form.getByTestId('payment-form-submit-button').click()
-  await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
+  await submitCheckout(page, form)
 }
 
 async function cancelCheckout(page: Page) {
@@ -318,8 +329,7 @@ async function redeemFree(page: Page, code: string, name: string) {
   await cardOption.waitFor({ state: 'hidden' })
   ok(`${name}: Checkout takes the code and stops asking for a card`)
   await shot(page, `${name}-promo-applied`)
-  await form.getByTestId('payment-form-submit-button').click()
-  await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
+  await submitCheckout(page, form)
 }
 
 // The Customer Portal's controls are links styled as buttons, so match either role.
@@ -523,6 +533,8 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   d1Rows(`update agent_call_weekly_usage set call_count = 99999 where brand_id = ${sql(brand1Id)}`)
   await Promise.all([0, 1, 2].map((i) => mcpCall(token, 60 + i, 'list_styles', { brandId: brand1Id })))
   await until('100k alert', async () => slackPosts.length >= 1 || null, 10_000)
+  // The next line writes to the server's own D1 file, and a write that overlaps the server's fails it with SQLITE_BUSY.
+  await until('100k alert saved as sent', () => d1Rows(`select 1 from agent_call_weekly_alert where threshold = 100000 and sent_at is not null`).length || null, 10_000)
   d1Rows(`update agent_call_weekly_usage set call_count = 1000000 where brand_id = ${sql(brand1Id)}`)
   await Promise.all([0, 1, 2].map((i) => mcpCall(token, 70 + i, 'list_styles', { brandId: brand1Id })))
   await until('1M escalation', async () => slackPosts.length >= 2 || null, 10_000)
