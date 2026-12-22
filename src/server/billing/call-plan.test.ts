@@ -195,6 +195,8 @@ describe('Call plan Checkout and portal', () => {
     expect(session.get('subscription_data[metadata][kind]')).toBe('agent_call_plan')
     expect(session.get('subscription_data[metadata][brand_id]')).toBe('b1')
     expect(session.get('success_url')).toBe('https://glendy.ai/billing?brand=b1&plan=success')
+    expect(session.get('allow_promotion_codes')).toBe('true')
+    expect(session.get('payment_method_collection')).toBe('if_required')
 
     insertSub('sub_x', 'active', Date.now() + DAY_MS)
     expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'already_subscribed' })
@@ -342,6 +344,24 @@ describe('Call plan webhooks and sync', () => {
     await webhook({ id: 'evt_5', type: 'customer.subscription.updated', data: { object: makeSub({ status: 'active' }) } })
     expect(subRow()?.status).toBe('canceled')
     expect(await getCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: true, plan: null })
+  })
+
+  it('turns the plan on for a 100%-off Checkout with nothing paid and no card', async () => {
+    stubStripe({ sub_unl_1: makeSub({ default_payment_method: null, discounts: ['di_free'] }) })
+    const session = {
+      id: 'cs_free',
+      mode: 'subscription',
+      livemode: false,
+      metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1' },
+      subscription: 'sub_unl_1',
+      payment_status: 'paid',
+      amount_subtotal: 2000,
+      amount_total: 0,
+      payment_intent: null,
+    }
+    expect((await webhook({ id: 'evt_free', type: 'checkout.session.completed', data: { object: session } })).status).toBe(200)
+    expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1', quantity: 1, stripe_checkout_session_id: 'cs_free' })
+    expect((await admitPlanCall('b1')).kind).toBe('admitted')
   })
 
   it('records a subscription from customer.subscription.created alone, and answers 500 while the Price ID is unset', async () => {

@@ -18,6 +18,11 @@
 // 3. No SLACK_ALERTS_CHANNEL_ID secret: calls are counted, nothing is posted.
 // 4. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP calls succeed unmetered past 100.
 // Usage: npm run verify:billing
+//
+// Promotion codes (npm run verify:billing-promo, its own state): a sandbox 100%-off code redeemed in each Checkout (monthly
+// plan, wallet top-up, BYOM), which then asks for no card. The plan turns on, takes a unit and renews at $0; the wallet is
+// credited; BYOM turns on. The coupon and customer are deleted at the end. Run it after verify:billing, not alongside: both
+// rewrite .dev.vars and hear every event of the one sandbox account.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -26,9 +31,9 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
-import { chromium, type Page } from 'playwright-core'
+import { chromium, type Browser, type Page } from 'playwright-core'
 import { mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, submitWhenTurnstileReady, until, skipWelcomeStory } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, skipWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const origDevVars = readFileSync('.dev.vars', 'utf8')
@@ -99,6 +104,8 @@ function writeDevVars(channel: boolean) {
 }
 writeDevVars(true)
 
+// `promo` runs only the promotion code journey, on its own state.
+const PROMO = process.argv[2] === 'promo'
 const run = Date.now()
 const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `billing-${run}`)
 const user = { email: `billing+${run}@example.com`, password: 'verify-password-123', name: 'Bill Payer' }
@@ -109,14 +116,14 @@ process.env.VERIFY_STATE = stateDir
 
 let serverLog = ''
 let server: ChildProcess | undefined
-async function startServer(billing: boolean) {
+async function startServer(billing: boolean, byom = false) {
   const childEnv = {
     ...process.env,
     GLENDY_LOCAL_BINDINGS: '1',
     VERIFY_STATE: stateDir,
     BILLING_ENABLED: billing ? 'true' : 'false',
-    AI_WALLET_ENABLED: 'false',
-    BYOM_ENABLED: 'false',
+    AI_WALLET_ENABLED: String(PROMO),
+    BYOM_ENABLED: String(byom),
   } as unknown as NodeJS.ProcessEnv
   const child = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: childEnv })
   child.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -287,6 +294,36 @@ async function stripeGet<T>(path: string) {
   const res = await fetch(`https://api.stripe.com${path}`, { headers: { authorization: `Bearer ${stripeKey}` } })
   if (!res.ok) throw new Error(`Stripe GET ${path} answered ${res.status}`)
   return (await res.json()) as T
+}
+
+async function stripeWrite<T>(method: 'POST' | 'DELETE', path: string, params: Record<string, string> = {}) {
+  const res = await fetch(`https://api.stripe.com${path}`, { method, headers: { authorization: `Bearer ${stripeKey}` }, body: new URLSearchParams(params) })
+  if (!res.ok) throw new Error(`Stripe ${method} ${path} answered ${res.status}: ${await res.text()}`)
+  return (await res.json()) as T
+}
+
+/** Redeems a 100%-off code on the open Checkout, which then asks for no card, and completes it. */
+async function redeemFree(page: Page, code: string, name: string) {
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
+  const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
+  const cardOption = form.getByText('Card', { exact: true }).first()
+  await cardOption.waitFor()
+  const box = page.locator('#promotionCode')
+  const apply = page.getByTestId('promotion-code-apply-button')
+  await box.fill('NOTACODE')
+  await shot(page, `${name}-promo-box`)
+  await apply.click()
+  await page.getByText(/code is invalid/i).waitFor()
+  await sleep(500) // Stripe fades the message in
+  await shot(page, `${name}-promo-invalid`)
+  await box.fill(code)
+  await apply.click()
+  await page.getByText('100% off').first().waitFor()
+  await cardOption.waitFor({ state: 'hidden' })
+  ok(`${name}: Checkout takes the code and stops asking for a card`)
+  await shot(page, `${name}-promo-applied`)
+  await form.getByTestId('payment-form-submit-button').click()
+  await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
 }
 
 // The Customer Portal's controls are links styled as buttons, so match either role.
@@ -641,6 +678,68 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await shot(page, 'plan-ended')
 }
 
+async function promoJourney(page: Page, code: string) {
+  await signUp(page)
+  const brandId = String(d1Rows(`select id from brand where owner_user_id = ${sql(userId())}`)[0].id)
+  const token = seedMcpToken()
+  await gate.release()
+
+  console.log('\n1. Monthly plan with a 100%-off code and no card')
+  await page.goto(`${BASE}/billing?brand=${encodeURIComponent(brandId)}`)
+  await hydrated(page, 'button')
+  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).click()
+  await redeemFree(page, code, 'plan')
+  await page.getByText(/The monthly plan is on for/).waitFor({ timeout: 30_000 })
+  expectEqual('plan card shows Active', await page.getByTestId('call-plan-status').innerText(), 'Active')
+  expectEqual('subscription row is active at quantity 1', `${subStatus(brandId)}:${planRow(brandId).quantity}`, 'active:1')
+  await shot(page, 'plan-active-free')
+  expectEqual('an MCP call succeeds', (await mcpCall(token, 1, 'list_styles', { brandId })).isError, false)
+  expectEqual('it draws on the plan, not the free allowance', `${periodUsed(brandId)}:${freeUsed()}`, '1:0')
+
+  const { id: subId, customer } = d1Rows(`select stripe_subscription_id as id, stripe_customer_id as customer from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
+  const invoices = await stripeGet<{ data: { status: string; amount_paid: number }[] }>(`/v1/invoices?subscription=${subId}`)
+  expectEqual('Stripe settled a $0 invoice', invoices.data.map((i) => `${i.status}:${i.amount_paid}`).join(','), 'paid:0')
+  expectEqual('Stripe holds no payment method', (await stripeGet<{ data: unknown[] }>(`/v1/customers/${customer}/payment_methods`)).data.length, 0)
+
+  console.log('\n1b. The free plan takes more units and renews without a card')
+  await page.getByRole('button', { name: 'Add calls' }).click()
+  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
+  await changeUnits(page, 'increment', /^Confirm/)
+  await page.waitForURL(`${BASE}/billing?*portal=returned*`, { timeout: 60_000 })
+  await hydrated(page, 'button')
+  expectEqual('2 units, still active', `${subStatus(brandId)}:${planRow(brandId).quantity}`, 'active:2')
+  const renewal = await stripeWrite<{ subtotal: number; amount_due: number }>('POST', '/v1/invoices/create_preview', { subscription: String(subId) })
+  expectEqual('the next renewal is 2 units at nothing due', `${renewal.subtotal}:${renewal.amount_due}`, '4000:0')
+  await shot(page, 'plan-free-two-units')
+
+  console.log('\n2. One-time wallet top-up with the code (AI_WALLET_ENABLED)')
+  const balance = await text(page, 'wallet-balance')
+  await page.getByRole('button', { name: 'Add $10' }).click()
+  await redeemFree(page, code, 'topup')
+  await page.getByText('$10 added to your wallet.').waitFor({ timeout: 30_000 })
+  expectEqual('the wallet goes from the $1 welcome credit to $11', `${balance} > ${await text(page, 'wallet-balance')}`, '$1.00 > $11.00')
+  expectEqual('the top-up is paid at a $0 total', d1Rows(`select status || ':' || total_cents as t from wallet_topup`)[0].t, 'paid:0')
+  await shot(page, 'topup-credited-free')
+
+  console.log('\n3. BYOM subscription with the code (BYOM_ENABLED)')
+  await stopServer()
+  await startServer(true, true)
+  await page.goto(`${BASE}/billing`)
+  await hydrated(page, 'button')
+  await page.getByRole('button', { name: 'Subscribe · $10/month' }).click()
+  await redeemFree(page, code, 'byom')
+  await page.getByText('BYOM is active.').waitFor({ timeout: 30_000 })
+  expectEqual('the BYOM row is active', d1Rows(`select status from byom_subscription`)[0].status, 'active')
+  await shot(page, 'byom-active-free')
+
+  const sessions = await stripeGet<{ data: { payment_status: string; amount_total: number; payment_intent: string | null }[] }>(`/v1/checkout/sessions?customer=${customer}`)
+  expectEqual(
+    'Stripe reports all three Checkouts paid at $0 with no PaymentIntent',
+    sessions.data.map((s) => `${s.payment_status}:${s.amount_total}:${s.payment_intent}`).join(','),
+    'paid:0:null,paid:0:null,paid:0:null',
+  )
+}
+
 let errorsFrom = 0
 function expectNoErrors(name: string) {
   const errors = serverLog.slice(errorsFrom).split('\n').filter((line) => /\b(Error|TypeError|Uncaught)\b/.test(line))
@@ -648,28 +747,56 @@ function expectNoErrors(name: string) {
   expectEqual(name, errors.join('\n'), '')
 }
 
+/** Runs a journey in a recorded context and returns its signed-in state. */
+async function recorded(browser: Browser, name: string, drive: (page: Page) => Promise<void>) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, recordVideo: { dir: join(MEDIA, 'video'), size: { width: 1280, height: 900 } } })
+  const page = await context.newPage()
+  try {
+    await drive(page)
+    return await context.storageState()
+  } finally {
+    const video = page.video()
+    await context.close()
+    if (video) renameSync(await video.path(), join(MEDIA, `${name}.webm`))
+  }
+}
+
+async function promoMain() {
+  await startServer(true)
+  gate = await startWebhookGate()
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  let coupon: { id: string } | undefined
+  try {
+    // The key is a test key (checked above), so the coupon only ever exists in the sandbox.
+    coupon = await stripeWrite<{ id: string }>('POST', '/v1/coupons', { percent_off: '100', duration: 'forever', name: 'verify:billing' })
+    const code = `VERIFY${run}`
+    await stripeWrite('POST', '/v1/promotion_codes', { 'promotion[type]': 'coupon', 'promotion[coupon]': coupon.id, code })
+    await recorded(browser, 'promo', (page) => promoJourney(page, code))
+  } finally {
+    await browser.close()
+    gate.close()
+    // Deleting the customer cancels its subscriptions.
+    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+    if (coupon) await stripeWrite('DELETE', `/v1/coupons/${coupon.id}`)
+  }
+  expectNoErrors('the dev server logged no errors')
+  console.log(`\nverify-billing promo passed: ${checksPassed()} checks. Media in ${MEDIA}`)
+}
+
 async function main() {
   await startServer(true)
   console.log(`dev server up on ${BASE} with billing on`)
   gate = await startWebhookGate()
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
-  let storageState: Awaited<ReturnType<import('playwright-core').BrowserContext['storageState']>> | undefined
-  let journeyResult: { token: string; brand1Id: string; brand2Id: string }
+  let journeyResult!: Awaited<ReturnType<typeof journey>>
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, recordVideo: { dir: join(MEDIA, 'video'), size: { width: 1280, height: 900 } } })
-    const page = await context.newPage()
-    try {
+    const storageState = await recorded(browser, 'billing', async (page) => {
       journeyResult = await journey(page)
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(`${BASE}/billing`)
       await hydrated(page, 'button')
       await shot(page, 'phone-billing')
-    } finally {
-      storageState = await context.storageState()
-      const video = page.video()
-      await context.close()
-      if (video) renameSync(await video.path(), join(MEDIA, 'billing.webm'))
-    }
+    })
 
     expectNoErrors('the dev server logged no errors with billing on')
     console.log('\n3. No SLACK_ALERTS_CHANNEL_ID secret: counted, never posted')
@@ -718,7 +845,7 @@ async function main() {
 }
 
 try {
-  await main()
+  await (PROMO ? promoMain() : main())
 } catch (error) {
   console.error('\nFAILED:', error instanceof Error ? error.message : error)
   console.error('\nLast server output:\n', serverLog.slice(-3000))

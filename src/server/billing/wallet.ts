@@ -313,6 +313,7 @@ export async function startWalletTopup(
       ],
       invoice_creation: { enabled: true, invoice_data: { metadata: { kind: 'wallet_topup', topup_id: id } } },
       payment_intent_data: { setup_future_usage: 'off_session', metadata: { kind: 'wallet_topup', topup_id: id } },
+      allow_promotion_codes: true,
       success_url: `${origin}/billing?topup=${id}`,
       cancel_url: `${origin}/billing?canceled=${id}`,
     })
