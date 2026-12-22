@@ -1,6 +1,7 @@
 // Pure stateless MCP Streamable HTTP JSON-RPC 2.0 protocol handler. No Request, headers, or cookies.
 import { Buffer } from 'node:buffer'
 import type { McpClientInfo } from '#/lib/agent-actor'
+import { GETTING_STARTED, GETTING_STARTED_MESSAGE, GUIDE, GUIDE_URI, SERVER_INSTRUCTIONS } from '#/lib/agent-guide'
 import { siteConfig } from '#/lib/site'
 import type { McpAnalytics } from './analytics'
 import type { McpActor } from './oauth'
@@ -51,15 +52,8 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 export const SERVER_VERSION = '0.1.0'
 
-const SERVER_INSTRUCTIONS = [
-  'glendy carousel board & creation server.',
-  'Workflow: list_brands -> create_carousel (blank freeform board with 1 linked slide) or list_carousels -> create_frame / update_frame / update_carousel (import_frames copies frames from another carousel of the brand) -> export_carousel -> get_export.',
-  'Images: for a file on your local disk, call request_media_upload, PUT the file with the returned curl command, then finalize_media_upload; its uploadId works as a photoId in create_frame. Use upload_media only for an image at a public URL or a small inline image.',
-  'Videos: to post a video from your local disk, call request_media_upload, run its uploadCommand, then finalize_media_upload; for a video at a public URL, give request_media_upload its videoUrls and call finalize_media_upload. The mediaId goes in the mediaIds of list_post_targets and schedule_post, which posts now or at scheduledAt.',
-  'Visual context: get_style returns style instructions and reference images; get_frame returns one frame or slide as an image with its layers; get_photo returns any photo by id (an upload "as_…" or a carousel photo "ph_…"), uncropped.',
-  'Coordinates: get_carousel returns boxes in px (1080 wide); create_frame and update_frame take fractional x/w/h of frame width and y of frame height. Loose board elements live on frameId "bd_board000".',
-  'Always pass a UUID batchId on write calls when retrying, and pass the specific revision number to undo_carousel so you only undo your own edit.',
-].join(' ')
+const PROMPTS = [{ name: GETTING_STARTED, title: `Get started with ${siteConfig.name}`, description: 'A guided first session: set up, find a style, collect photos and make a first carousel.' }]
+const RESOURCES = [{ uri: GUIDE_URI, name: 'getting-started', title: `Getting started with ${siteConfig.name}`, description: `How to use every part of ${siteConfig.name}, and the first-session script for a new creator.`, mimeType: 'text/markdown' }]
 
 // Transparent PNGs from `npm run brand:assets`, so clients draw the mascot without a white box behind it.
 const SERVER_ICONS = (
@@ -141,7 +135,7 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
       options.analytics?.initialize(clientInfo, protocolVersion)
       return rpcOk(id, {
         protocolVersion,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } },
         serverInfo: { name: siteConfig.name, version: SERVER_VERSION, icons: SERVER_ICONS },
         instructions: SERVER_INSTRUCTIONS,
       })
@@ -181,6 +175,23 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
       }
       call?.finish(response, effectiveActor.client?.model)
       return rpcOk(id, response)
+    }
+    case 'prompts/list':
+      return rpcOk(id, { prompts: PROMPTS })
+    case 'prompts/get': {
+      const prompt = PROMPTS.find((p) => p.name === params.name)
+      if (!prompt) return rpcErr(id, -32602, `Unknown prompt: ${String(params.name)}`)
+      return rpcOk(id, { description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text: GETTING_STARTED_MESSAGE } }] })
+    }
+    case 'resources/list':
+      return rpcOk(id, { resources: RESOURCES })
+    // Clients that see the resources capability ask for templates too.
+    case 'resources/templates/list':
+      return rpcOk(id, { resourceTemplates: [] })
+    case 'resources/read': {
+      const resource = RESOURCES.find((r) => r.uri === params.uri)
+      if (!resource) return rpcErr(id, -32002, 'Resource not found', { uri: params.uri })
+      return rpcOk(id, { contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: GUIDE }] })
     }
     default:
       return rpcErr(id, -32601, `Method not found: ${raw.method}`)
