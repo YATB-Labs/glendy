@@ -171,7 +171,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
 }
 
 /** The prompt's first lines, with the rest behind Show all, and a copy icon. Always shown: it is what the agent gets. */
-function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: boolean; onFull: (full: boolean) => void; onCopy?: () => void }) {
+export function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: boolean; onFull: (full: boolean) => void; onCopy?: () => void }) {
   const preview = previewOf(prompt)
   const cut = preview !== prompt
   return (
@@ -191,13 +191,13 @@ function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: bo
 }
 
 /** The one main action for a connected agent: open it with the prompt, or copy what to paste. */
-function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; prompt: string; onUse: () => void }) {
+export function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; prompt: string; onUse?: () => void }) {
   const { label, open } = HANDOFF_AGENTS[agent]
   const [copied, setCopied] = useState(false)
   const copy = (text: string) => {
     void navigator.clipboard.writeText(text)
     setCopied(true)
-    onUse()
+    onUse?.()
   }
   if (open.kind === 'link') {
     return (

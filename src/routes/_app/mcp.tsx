@@ -1,11 +1,13 @@
-// MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, and connected agents.
+// MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, the first-session prompt, the video tutorial, and connected agents.
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
-import { ConnectSteps, CopyRow, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
+import { ConnectSteps, MainAction, PromptCard, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
+import { VideoPlayer } from '#/components/changelog'
 import { GlendyMark } from '#/components/glendy-mark'
-import { Button, buttonClass, CARD, CopyButton, FormError } from '#/components/ui'
-import { agentCommand, agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, type HandoffAgentId } from '#/lib/agent-handoff'
+import { Button, buttonClass, CARD, FormError } from '#/components/ui'
+import { ONBOARDING_PROMPT } from '#/lib/agent-guide'
+import { agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, type HandoffAgentId } from '#/lib/agent-handoff'
 import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
@@ -115,6 +117,9 @@ function McpPage() {
         )}
       </section>
 
+      <OnboardingPrompt agent={agentId} ready={connected || agentId === 'other'} />
+      <VideoTutorial />
+
       <section aria-labelledby="connected-agents-heading" className="mt-8">
         <h2 id="connected-agents-heading" className="text-base font-semibold">
           Connected agents
@@ -141,34 +146,48 @@ function McpPage() {
   )
 }
 
-const STARTER_PROMPT = `Get me up to speed on ${siteConfig.name}.`
-
-/** The moment it works: the starter prompt, and the way to send it. */
+/** The moment it works. The onboarding prompt below is the next step. */
 function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgain: () => void }) {
-  const { label, open } = HANDOFF_AGENTS[agent]
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <GlendyMark size={44} mood="happy" />
-        <p className="text-lg font-semibold tracking-tight">{label} is connected</p>
+        <p className="text-lg font-semibold tracking-tight">{HANDOFF_AGENTS[agent].label} is connected</p>
       </div>
-      {open.kind === 'command' ? (
-        <CopyRow text={agentCommand(open.bin, STARTER_PROMPT)} label="Copy command" />
-      ) : (
-        <div className="flex items-center gap-2 rounded-2xl bg-brand-50 py-1 pr-1 pl-4 text-sm font-medium text-brand-700">
-          <span className="min-w-0 flex-1 py-2.5">{STARTER_PROMPT}</span>
-          <CopyButton text={STARTER_PROMPT} label="Copy prompt" />
-        </div>
-      )}
-      {open.kind === 'link' && (
-        <a href={open.url(STARTER_PROMPT)} target="_blank" rel="noreferrer" className={buttonClass('primary')}>
-          Ask {label} ↗
-        </a>
-      )}
       <button type="button" onClick={onSetupAgain} className="cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
         Set up again
       </button>
     </div>
+  )
+}
+
+/** Always here to copy. A connected agent also gets the button that opens it with the prompt. */
+function OnboardingPrompt({ agent, ready }: { agent: HandoffAgentId; ready: boolean }) {
+  const [full, setFull] = useState(false)
+  return (
+    <section aria-labelledby="onboarding-prompt-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
+      <h2 id="onboarding-prompt-heading" className="text-base font-semibold">
+        First-time onboarding prompt
+      </h2>
+      <PromptCard prompt={ONBOARDING_PROMPT} full={full} onFull={setFull} />
+      {ready ? <MainAction key={agent} agent={agent} prompt={ONBOARDING_PROMPT} /> : <p className="text-xs text-zinc-600">Connect your agent, then paste this into a new chat.</p>}
+    </section>
+  )
+}
+
+function VideoTutorial() {
+  const url = siteConfig.tutorialVideoUrl
+  return (
+    <section aria-labelledby="video-tutorial-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
+      <h2 id="video-tutorial-heading" className="text-base font-semibold">
+        Video tutorial
+      </h2>
+      {url ? (
+        <VideoPlayer url={url} format="long" title={`How to use ${siteConfig.name}`} />
+      ) : (
+        <p className="rounded-[20px] border-2 border-dashed border-zinc-200 p-4 text-sm font-medium text-zinc-600">Coming soon</p>
+      )}
+    </section>
   )
 }
 

@@ -698,7 +698,7 @@ async function main() {
       await page.getByRole('heading', { name: 'MCP' }).waitFor()
       await page.getByRole('tab', { name: 'Claude', exact: true }).waitFor()
       await shots(page, 'mcp-after-onboarding')
-      // An agent's sign-in lands while the page waits: the tab flips to connected with the starter prompt.
+      // An agent's sign-in lands while the page waits: the tab flips to connected with the onboarding prompt's command.
       await page.getByRole('tab', { name: 'Claude Code' }).click()
       await page.getByText('Waiting for Claude Code to sign in…').waitFor()
       const grantExpiry = Date.now() + 3600_000
@@ -708,10 +708,10 @@ async function main() {
          select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${grantExpiry}, 'vf_rt', ${grantExpiry} from user where email = '${user.email}'`,
       )
       await page.getByText('Claude Code is connected').waitFor({ timeout: 10_000 })
-      await page.getByText("claude 'Get me up to speed on glendy.'").waitFor()
+      await page.getByText("claude 'I'\\''m new to glendy.").waitFor()
       await page.locator('li').filter({ hasText: 'claude-code' }).waitFor()
       await shots(page, 'mcp-agent-connected')
-      ok('/mcp waits for the sign-in, then shows Claude Code connected with the starter prompt and in Connected agents')
+      ok('/mcp waits for the sign-in, then shows Claude Code connected with the onboarding prompt and in Connected agents')
       // Leave no grant or remembered tab behind for the hand-off checks later on.
       d1Rows(`delete from mcp_oauth_grant where id = 'vf_grant'`)
       d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
