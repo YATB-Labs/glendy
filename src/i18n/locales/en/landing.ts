@@ -1,4 +1,4 @@
-import { siteConfig } from '#/lib/site.ts'
+import { siteConfig } from '../../../lib/site.ts'
 
 // The public landing page at `/`, top to bottom. scripts/verify-*.ts read this file in plain Node.
 export default {
