@@ -251,6 +251,10 @@ export async function tiktokListPosts(accessToken: string, cursor: string | null
         shareCount: v.share_count ?? null,
         saveCount: null,
         reach: null,
+        instagramViewCount: null,
+        instagramLikeCount: null,
+        instagramCommentCount: null,
+        facebookViewCount: null,
       },
     })),
   }

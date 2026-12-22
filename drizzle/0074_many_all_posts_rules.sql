@@ -1,0 +1,2 @@
+DROP INDEX `reply_rule_all_posts_unique`;--> statement-breakpoint
+CREATE UNIQUE INDEX `reply_rule_any_comment_unique` ON `reply_rule` (`connection_id`) WHERE "reply_rule"."target" = 'all_posts' AND "reply_rule"."trigger" = 'any_comment';

@@ -30,6 +30,22 @@ import {
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
+import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
+import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
+import { getRepliesOverview, repliesOverviewInput } from '#/server/replies/overview'
+import {
+  createReplyRule,
+  createReplyRuleInput,
+  deleteReplyRule,
+  getReplyRule,
+  listReplyPosts,
+  listReplyPostsInput,
+  replyRuleIdInput,
+  setReplyRuleStatus,
+  setReplyRuleStatusInput,
+  updateReplyRule,
+  updateReplyRuleInput,
+} from '#/server/replies/rules'
 import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
@@ -42,7 +58,9 @@ import {
   byOptionalBrand,
   byPhotoEditId,
   byPhotoId,
+  byPostSource,
   byPublishPostId,
+  byReplyRuleId,
   byStyleId,
   byUploadId,
   byUploadIds,
@@ -112,9 +130,9 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   list_carousel_revisions: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
   get_photo: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }, brand: byPhotoId as ToolBrandResolver },
   get_frame: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
-  list_post_targets: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
-  schedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true }, brand: byCarouselId as ToolBrandResolver },
-  list_posts: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
+  list_post_targets: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byPostSource as ToolBrandResolver },
+  schedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true }, brand: byPostSource as ToolBrandResolver },
+  list_posts: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byBrandTarget as ToolBrandResolver },
   reschedule_post: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byPublishPostId as ToolBrandResolver },
   cancel_scheduled_post: { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, brand: byPublishPostId as ToolBrandResolver },
 }
@@ -157,6 +175,71 @@ const generateCarouselMcpInput = z.object({
 const retryCarouselMcpInput = z.object({
   carouselId: z.string().min(1).describe('Failed carousel id to retry generating.'),
 })
+
+const WATERMARK_RULE =
+  'watermark (default true) adds the glendy.ai sign-off to its replies and messages; only a brand with a paid plan may set it false, otherwise the call returns plan_required.'
+
+/** Comment auto-reply tools: listed and callable only for a user with the comment-auto-reply flag (executeMcpTool). */
+const AUTO_REPLY_TOOLS: readonly McpTool[] = [
+  makeTool(
+    'get_auto_replies',
+    "Reads a brand's comment auto-replies: each connected Instagram account (connectionId) with its replies state and its rules. Omit brandId for the first brand.",
+    repliesOverviewInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => getRepliesOverview(actor, input),
+  ),
+  makeTool(
+    'list_auto_reply_activity',
+    'Lists the comments auto-replies matched in the last 30 days, newest first, with how each public reply, private message and link message went. Filter by connectionId or outcome; pass next as cursor for the next page. Omit brandId for the first brand.',
+    listReplyActivityInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => listReplyActivity(actor, input),
+  ),
+  makeTool(
+    'list_auto_reply_posts',
+    "Lists an Instagram account's imported posts, newest first, to pick one post (mediaId) for a rule. Empty without View posts on the account: then only all_posts rules work. Pass next as cursor for the next page.",
+    listReplyPostsInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => listReplyPosts(actor, input),
+  ),
+  makeTool(
+    'get_auto_reply_rule',
+    'Reads one auto-reply rule by ruleId (from get_auto_replies) with its whole content, in the shape update_auto_reply_rule takes.',
+    replyRuleIdInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => getReplyRule(actor, input),
+  ),
+  makeTool(
+    'create_auto_reply_rule',
+    `Creates an auto-reply rule, switched on, for a connected Instagram account (connectionId from get_auto_replies): target all_posts, post with a mediaId from list_auto_reply_posts, or next_post (waits for the first post published after the rule, then becomes a post rule for it; needs View posts). All posts, each single post and the next post take any number of rules, each with its own keywords, and at most one for any_comment. One rule answers a comment: a rule for its post before one for all_posts, then the longest matching keyword (the oldest rule on a tie), then any_comment. Each rule answers a person once per post, so a second comment with another rule's keyword is answered too; any_comment only answers a person nothing answered on that post yet. A comment holding one of the rule's excludeKeywords gets nothing from that rule. A matching comment (trigger keywords or any_comment) gets one of publicReplies, a private message (dmText, with an optional linkUrl), or both. dmMode button (Ask first) sends dmText with a dmButtonLabel button, then linkDmText and linkUrl behind linkButtonLabel after the tap. ${WATERMARK_RULE} Errors: not_found, replies_off (allow replies on the account first), view_off (next_post needs View posts on the account), account_taken (another brand answers this account), keyword_taken (another rule for the same posts has the returned keyword), all_posts_taken, post_taken or next_post_taken (those posts already have an any_comment rule), plan_required.`,
+    createReplyRuleInput,
+    { cost: 'free', annotations: { openWorldHint: false }, brand: byOptionalBrand },
+    (actor, input) => createReplyRule(actor, input),
+  ),
+  makeTool(
+    'update_auto_reply_rule',
+    `Replaces an auto-reply rule's whole content: send rule as get_auto_reply_rule returns it, with your changes, since a left-out field takes its default. The account, target and post stay. ${WATERMARK_RULE} Errors: not_found, keyword_taken (another rule for the same posts has the returned keyword), all_posts_taken, post_taken or next_post_taken (those posts already have an any_comment rule), plan_required.`,
+    updateReplyRuleInput,
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => updateReplyRule(actor, input),
+  ),
+  makeTool(
+    'set_auto_reply_rule_status',
+    'Pauses (paused) or resumes (active) an auto-reply rule. Resuming needs an account that can answer comments. Errors: not_found, replies_off, account_taken.',
+    setReplyRuleStatusInput,
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => setReplyRuleStatus(actor, input),
+  ),
+  makeTool(
+    'delete_auto_reply_rule',
+    'Permanently deletes an auto-reply rule and its activity. The comments it answered are never answered again. Errors: not_found.',
+    replyRuleIdInput,
+    { cost: 'free', annotations: { destructiveHint: true, openWorldHint: false }, brand: byReplyRuleId },
+    (actor, input) => deleteReplyRule(actor, input),
+  ),
+]
+
+const AUTO_REPLY_TOOL_NAMES = new Set(AUTO_REPLY_TOOLS.map((entry) => entry.tool.name))
 
 /**
  * Tools only MCP clients get. The board chat works on its open carousel, so account-wide tools stay out of it, and it
@@ -311,18 +394,19 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_media_upload',
-    "Starts uploading JPEG, PNG, WebP, GIF, or AVIF files from your local disk into the brand's Uploads library (max 10 MiB each, 20 per call). Returns one signed PUT URL per file: PUT the file right away, since the URLs expire in 15 minutes, and send the returned headers exactly as given, because each URL takes only its file's declared type and exact size. curlExample is the real command for the first file. The file goes straight to storage and never passes through the MCP. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
+    "Starts uploads of up to 20 files from your local disk (files), and of videos at public URLs (videoUrls). Files can be images (JPEG, PNG, WebP, GIF or AVIF, max 10 MiB each) into the brand's Uploads library, and videos (MP4 or MOV, max 1 GiB each) to publish with schedule_post. An image gets one signed PUT URL: PUT the file right away, since it expires in 15 minutes, and send the returned headers exactly as given, because the URL takes only the file's declared type and exact size. curlExample is the real command for the first image. A video goes up in parts: run its uploadCommand, or PUT each partBytes slice (the last is shorter) to partUrl with {partNumber} counted from 1; a part can be sent again, until expiresAt. The files go straight to storage and never pass through the MCP. A video in videoUrls needs nothing sent: Glendy downloads it. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
     requestMediaUploadInput.extend({ carouselId: uploadCarouselId }),
-    { cost: 'free', annotations: { openWorldHint: false }, brand: byUploadTarget },
+    { cost: 'free', annotations: { openWorldHint: true }, brand: byUploadTarget },
     (actor, input) => inUploadBrand(actor, input, (target) => requestMediaUpload(actor, target)),
   ),
   makeTool(
     'finalize_media_upload',
-    "Adds files you PUT with request_media_upload's URLs to the brand's Uploads library. Glendy checks each file's real bytes and gives each token its own result: an uploadId, usable at once as a photoId in create_frame and update_frame, or an error (not_uploaded, expired, size_mismatch, invalid_image, not_found). Glendy names and indexes each upload for list_uploads in the background. Finalizing a token again returns the same uploadId.",
+    "Finishes the uploads request_media_upload started: files you PUT, and videos Glendy downloads from videoUrls. Glendy checks each file's real bytes and gives each token its own result. An image joins the brand's Uploads library: an uploadId, usable at once as a photoId in create_frame and update_frame, or an error (not_uploaded, expired, size_mismatch, invalid_image, not_found); Glendy names and indexes it for list_uploads in the background. A video gets a mediaId for list_post_targets and schedule_post, with its length and size, or an error (not_uploaded with the missingParts to send, bad_part: send every part again, invalid_video, not_found, or processing_failed: finalize again). A video from videoUrls can also answer in_progress (still downloading after a 20 second wait: finalize again), fetch_failed (the link did not work, or its host was down), blocked_url (not a public HTTPS link) or too_large; these and invalid_video are final for that token, so call request_media_upload again to try the link again. Finalizing a token again returns the same id.",
     finalizeMediaUploadInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byUploadTokens },
     (actor, input) => finalizeMediaUpload(actor, input),
   ),
+  ...AUTO_REPLY_TOOLS,
 ]
 
 export const MCP_TOOLS: readonly McpTool[] = [
@@ -383,6 +467,12 @@ export function listMcpTools(): McpToolDescriptor[] {
   return cachedExternalOnlyDescriptors
 }
 
+/** MCP `tools/list` for one user: the auto-reply tools only with the user's comment-auto-reply flag. */
+export async function listMcpToolsFor(actor: McpActor): Promise<McpToolDescriptor[]> {
+  const tools = listMcpTools()
+  return (await commentAutoReplyEnabledForUser(actor.userId)) ? tools : tools.filter((tool) => !AUTO_REPLY_TOOL_NAMES.has(tool.name))
+}
+
 function hostedAiDisabledResult(name: string): McpToolDispatchResult {
   return {
     kind: 'result',
@@ -410,6 +500,8 @@ export type McpToolDispatchResult =
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
   if (!entry) return { kind: 'unknown_tool' }
+  // Without the flag an auto-reply tool doesn't exist: no metering, no parse, the same answer as a made-up name.
+  if (AUTO_REPLY_TOOL_NAMES.has(name) && !(await commentAutoReplyEnabledForUser(actor.userId))) return { kind: 'unknown_tool' }
   if (entry.cost === 'model' && !hostedMcpAiEnabled()) {
     return hostedAiDisabledResult(name)
   }

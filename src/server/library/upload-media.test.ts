@@ -9,7 +9,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { MAX_INLINE_UPLOAD_BYTES, sniffImageType, uploadMedia, validateRemoteImageUrl } = await import('./upload-media')
+const { MAX_INLINE_UPLOAD_BYTES, sniffImageType, uploadMedia } = await import('./upload-media')
+const { validateRemoteUrl } = await import('#/server/remote-file')
 const { MAX_BRAND_ASSET_BYTES } = await import('./assets')
 
 const dana = { userId: 'u1' }
@@ -60,10 +61,10 @@ describe('sniffImageType', () => {
   })
 })
 
-describe('validateRemoteImageUrl (SSRF protection)', () => {
+describe('validateRemoteUrl (SSRF protection)', () => {
   it('allows public HTTPS URLs and blocks private, loopback, IP-literal, non-HTTPS, and self hosts', () => {
-    expect(validateRemoteImageUrl('https://cdn.example.com/photos/hero.jpg')?.hostname).toBe('cdn.example.com')
-    expect(validateRemoteImageUrl('https://cdn.example.com:443/hero.png')?.hostname).toBe('cdn.example.com')
+    expect(validateRemoteUrl('https://cdn.example.com/photos/hero.jpg')?.hostname).toBe('cdn.example.com')
+    expect(validateRemoteUrl('https://cdn.example.com:443/hero.png')?.hostname).toBe('cdn.example.com')
 
     const blocked = [
       'http://cdn.example.com/hero.png',
@@ -88,7 +89,7 @@ describe('validateRemoteImageUrl (SSRF protection)', () => {
       'https://app.example.test/photo.png',
     ]
     for (const url of blocked) {
-      expect(validateRemoteImageUrl(url), url).toBeNull()
+      expect(validateRemoteUrl(url), url).toBeNull()
     }
   })
 })

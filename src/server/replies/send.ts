@@ -3,9 +3,11 @@
 // answer after the move ends `uncertain`, never a second send.
 import { and, eq, gte, inArray, isNotNull } from 'drizzle-orm'
 import {
+  buttonMessageText,
   POSTBACK_REPLY_WINDOW_MS,
   PRIVATE_REPLY_WINDOW_MS,
   privateReplyText,
+  publicReplyText,
   REPLY_RETENTION_MS,
   type ReplyFailure,
   type ReplySendState,
@@ -19,6 +21,7 @@ import { commentAutoReplyEnabled } from './flag'
 import { repliesGranted } from './eligible'
 import { providerRetryAt, takeReplySlot } from './limits'
 import { signReplyPostback } from './postback'
+import { canRemoveReplyWatermark } from './watermark'
 
 /** One of the rule's replies, the same for a comment every time: the first four bytes of SHA-256(comment id), mod n. */
 export async function pickPublicReply(commentId: string, replies: readonly string[]) {
@@ -99,6 +102,8 @@ async function runnable(eventId: string, now: Date) {
       dmButtonLabel: replyRule.dmButtonLabel,
       linkDmText: replyRule.linkDmText,
       linkButtonLabel: replyRule.linkButtonLabel,
+      watermark: replyRule.watermark,
+      brandId: replyRule.brandId,
       igId: socialAccount.platformAccountId,
     })
     .from(replyEvent)
@@ -124,7 +129,8 @@ type Row = NonNullable<Awaited<ReturnType<typeof runnable>>>
 type Write = { state: ReplySendState; code: ReplyFailure | null; waitUntil?: Date | null }
 const waitColumn = (v: Write) => (v.waitUntil !== undefined ? { waitUntil: v.waitUntil } : {})
 
-/** The three sends a matched comment can get, the columns each one writes, its window and what it sends. */
+/** The three sends a matched comment can get, the columns each one writes, its window and what it sends. Each `call`
+ *  builds its text from the rule now, with the sign-off when `watermark`, so a message carries it once. */
 const CHANNELS = {
   reply: {
     kind: 'public',
@@ -136,9 +142,13 @@ const CHANNELS = {
     ready: (row: Row) => row.publicReplies.length > 0,
     write: (v: Write) => ({ replyState: v.state, failureCode: v.code, ...waitColumn(v) }),
     sent: (o: Sent) => ({ replyState: 'sent' as const, replyCommentId: o.messageId, failureCode: null, waitUntil: null }),
-    call: async (row: Row, token: string): Promise<Sent> => ({
+    call: async (row: Row, token: string, watermark: boolean): Promise<Sent> => ({
       state: 'sent',
-      messageId: await metaReplyToComment(token, row.event.commentId, await pickPublicReply(row.event.commentId, row.publicReplies)),
+      messageId: await metaReplyToComment(
+        token,
+        row.event.commentId,
+        publicReplyText(await pickPublicReply(row.event.commentId, row.publicReplies), watermark),
+      ),
     }),
   },
   dm: {
@@ -160,19 +170,20 @@ const CHANNELS = {
       ...(o.askFirst === 'button' ? { linkState: 'none' as const } : {}),
       ...(o.askFirst === 'sent_as_text' ? { linkState: 'skipped' as const, linkFailureCode: 'sent_as_text' as const } : {}),
     }),
-    call: async (row: Row, token: string): Promise<Sent> => {
+    call: async (row: Row, token: string, watermark: boolean): Promise<Sent> => {
       const { igId, event } = row
       if (row.dmMode !== 'button') {
-        return { state: 'sent', ...(await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.dmText!, row.linkUrl))) }
+        return { state: 'sent', ...(await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.dmText!, row.linkUrl, watermark))) }
       }
       try {
         const payload = await signReplyPostback(igId, event.id)
-        const sent = await metaPrivateButtonReply(token, igId, event.commentId, row.dmText!, row.dmButtonLabel!, payload)
+        const text = buttonMessageText(row.dmText!, watermark)
+        const sent = await metaPrivateButtonReply(token, igId, event.commentId, text, row.dmButtonLabel!, payload)
         return { state: 'sent', ...sent, askFirst: 'button' }
       } catch (error) {
         if (!buttonRefused(error)) throw error
         // A refusal left the one private reply unused: the link goes out in it, as text.
-        const sent = await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.linkDmText!, row.linkUrl))
+        const sent = await metaPrivateReply(token, igId, event.commentId, privateReplyText(row.linkDmText!, row.linkUrl, watermark))
         return { state: 'sent', ...sent, askFirst: 'sent_as_text' }
       }
     },
@@ -188,9 +199,16 @@ const CHANNELS = {
     ready: (row: Row) => row.dmMode === 'button' && Boolean(row.linkDmText && row.linkUrl && row.linkButtonLabel),
     write: (v: Write) => ({ linkState: v.state, linkFailureCode: v.code, ...waitColumn(v) }),
     sent: (o: Sent) => ({ linkState: 'sent' as const, linkMessageId: o.messageId, linkFailureCode: null, waitUntil: null }),
-    call: async (row: Row, token: string): Promise<Sent> => ({
+    call: async (row: Row, token: string, watermark: boolean): Promise<Sent> => ({
       state: 'sent',
-      messageId: await metaLinkMessage(token, row.igId, row.event.postbackSenderId!, row.linkDmText!, row.linkButtonLabel!, row.linkUrl!),
+      messageId: await metaLinkMessage(
+        token,
+        row.igId,
+        row.event.postbackSenderId!,
+        buttonMessageText(row.linkDmText!, watermark),
+        row.linkButtonLabel!,
+        row.linkUrl!,
+      ),
     }),
   },
 } as const
@@ -229,6 +247,9 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
   if (waitUntil && waitUntil > now) {
     return { state: 'waiting', until: waitUntil, code: current.code === 'waiting_provider_limit' ? current.code : 'waiting_limit' }
   }
+  // Asked before the claim, so a failed read leaves the send `none` for the recovery sweep, never `uncertain`. A lapsed
+  // plan signs again; it never stops the send.
+  const watermark = row.watermark || !(await canRemoveReplyWatermark(row.brandId, now))
   const slot = await takeReplySlot(c.kind, row.igId, now)
   if (!slot.ok) return waitFor(slot.retryAt, 'waiting_limit')
   const claimed = await db
@@ -240,7 +261,7 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
   const grant = await connectionGrant(row.event.connectionId as ConnectionId)
   if (!grant) return { state: 'failed', code: 'access_ended' }
   try {
-    return await c.call(row, grant.accessToken)
+    return await c.call(row, grant.accessToken, watermark)
   } catch (error) {
     console.error(
       `Instagram ${c.kind} reply failed`,

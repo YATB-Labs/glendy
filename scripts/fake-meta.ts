@@ -216,6 +216,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   // Comment auto-replies: each account's subscribed fields, and a switch that fails the next subscribe.
   const subscriptions = new Map<string, string>()
   let failNextSubscribe = false
+  let failNextMedia = 0
+  const newMedia: { accountId: string; item: ReturnType<typeof fakeInstagramMedia>[number] }[] = []
   // Posting: a switch that makes the next carousel container fail, as Instagram does for a post it refuses, and one that
   // refuses the next Page video thumbnail, as Graph does without pages_manage_engagement.
   let failNextCarousel = false
@@ -377,6 +379,22 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const posted = await postComment(c)
       if (q.get('back')) return { status: 303, location: q.get('back')! }
       return json(200, posted)
+    }
+    // A post published in the Instagram app just now, at the top of the account's media.
+    if (req.method === 'POST' && path === '/__fake/instagram/publish') {
+      const id = newId()
+      const item = { ...fakeInstagramMedia('studio', port)[1], id, caption: q.get('caption') ?? '', permalink: `https://www.instagram.com/p/fake${id}/`, timestamp: graphTime(Math.ceil(Date.now() / 1000) * 1000) }
+      newMedia.unshift({ accountId: q.get('account') ?? '', item })
+      return json(200, { mediaId: id })
+    }
+    if (req.method === 'DELETE' && path === '/__fake/instagram/publish') {
+      newMedia.length = 0
+      return json(200, {})
+    }
+    if (req.method === 'POST' && path === '/__fake/instagram/fail-media') {
+      // 2: Instagram is down; 4: its rate limit; 429: the same as a bare HTTP answer.
+      failNextMedia = Number(q.get('code') ?? 2)
+      return json(200, {})
     }
     if (req.method === 'POST' && path === '/__fake/instagram/redeliver') {
       const body = deliveries.get(q.get('comment') ?? '')
@@ -552,17 +570,38 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
 
     const media = /^\/(\d+)\/media$/.exec(path)
     if (req.method === 'GET' && media) {
+      if (failNextMedia) {
+        const code = failNextMedia
+        failNextMedia = 0
+        if (code === 429) return { status: 429, type: 'text/plain', body: 'Too many requests' }
+        return json(code === 2 ? 500 : 400, { error: { message: 'An unexpected error has occurred', type: 'OAuthException', code, fbtrace_id: 'fake' } })
+      }
       const found = sharedInstagram(media[1])
       if (!found) return graphError()
-      const items = fakeInstagramMedia(found[0] as keyof typeof FAKE_INSTAGRAM_ACCOUNTS, port)
+      const items = [...newMedia.filter((p) => p.accountId === media[1]).map((p) => p.item), ...fakeInstagramMedia(found[0] as keyof typeof FAKE_INSTAGRAM_ACCOUNTS, port)]
       return json(200, paged(items, q.get('after'), limit))
     }
     const insights = /^\/(\d+)\/insights$/.exec(path)
     if (req.method === 'GET' && insights) {
       if (!assets) return graphError()
       const n = Number(insights[1].slice(-3)) + 1
-      const values = { views: 100 * n, reach: 80 * n, saved: n, shares: 2 * n }
       const metrics = (q.get('metric') ?? '').split(',')
+      // Only the reels are shared to Facebook. Like Graph, the totals count Facebook too, and asking any other post for
+      // facebook_views refuses the whole request.
+      const facebook = IG_TYPES[(n - 1) % 3] === 'VIDEO' ? n : 0
+      if (!facebook && metrics.includes('facebook_views')) {
+        return json(400, { error: { message: 'Fatal', type: 'OAuthException', code: -1, error_subcode: 2207086, is_transient: false, fbtrace_id: 'fake' } })
+      }
+      const values = {
+        views: 100 * n,
+        reach: 80 * n,
+        saved: n,
+        shares: 2 * n,
+        facebook_views: 30 * facebook,
+        total_views: 100 * n + 30 * facebook,
+        total_likes: 10 * n + facebook,
+        total_comments: n + facebook,
+      }
       return json(200, { data: metrics.map((name) => ({ name, period: 'lifetime', values: [{ value: values[name as keyof typeof values] ?? 0 }] })) })
     }
     // Page endpoints answer only to the Page's own token, which the system user token hands out.

@@ -1,8 +1,16 @@
 // The browser-free adapter for Stripe's webhook (src/routes/api/webhooks/stripe.ts).
-// Verifies the signature, refuses live-mode events, and dispatches test-mode billing events.
+// Verifies the signature, requires the event's livemode to match STRIPE_SECRET_KEY's mode, and dispatches billing events.
+//
+// Events the endpoint must subscribe to in Stripe (one endpoint per mode, each with its own signing secret):
+//   Launch call plan (BILLING_ENABLED, BYOM_ENABLED off):
+//     checkout.session.completed, checkout.session.async_payment_succeeded,
+//     customer.subscription.created, customer.subscription.updated, customer.subscription.deleted,
+//     invoice.paid, invoice.payment_failed
+//   Legacy wallet (AI_WALLET_ENABLED) adds: checkout.session.async_payment_failed, checkout.session.expired
+import { env } from 'cloudflare:workers'
 import { applyCallPlanStripeEvent, CALL_PLAN_KIND } from './call-plan'
 import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from './flags'
-import { verifiedEvent, type CheckoutSession } from './stripe'
+import { stripeKeyMode, verifiedEvent, type CheckoutSession } from './stripe'
 import { applyByomStripeEvent } from './subscription'
 import { applyWalletCheckoutEvent } from './wallet'
 
@@ -16,8 +24,13 @@ export async function receiveStripeWebhook(request: Request) {
   if (raw.length > MAX_WEBHOOK_BYTES) return new Response(null, { status: 413 })
   const event = await verifiedEvent(raw, request.headers.get('stripe-signature'))
   if (!event) return new Response(null, { status: 400 })
-  if (event.livemode === true) {
-    console.warn('Refused live-mode Stripe webhook event in test-only billing', { eventId: event.id, type: event.type })
+  const mode = stripeKeyMode(env.STRIPE_SECRET_KEY)
+  if (!mode) {
+    console.error('Stripe webhook cannot run: STRIPE_SECRET_KEY is missing or malformed', { eventId: event.id, type: event.type })
+    return new Response(null, { status: 500 })
+  }
+  if (event.livemode !== (mode === 'live')) {
+    console.warn('Refused Stripe webhook event whose livemode does not match the key', { eventId: event.id, type: event.type, keyMode: mode })
     return new Response(null, { status: 400 })
   }
   try {

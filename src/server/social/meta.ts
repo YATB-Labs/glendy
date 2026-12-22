@@ -114,7 +114,7 @@ async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeou
   const ok = schema.safeParse(json)
   if (ok.success) return ok.data
   const error = graphError.safeParse(json)
-  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || 'bad_response'
+  const kind = (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || (response.status === 429 ? 'rate_limited' : 'bad_response')
   const detail = error.success
     ? { code: error.data.error.code, subcode: error.data.error.error_subcode, logId: error.data.error.fbtrace_id, message: error.data.error.message }
     : {}
@@ -296,6 +296,9 @@ const IG_SURFACES: Record<string, PlatformPost['surface']> = { FEED: 'feed', REE
 
 // The insights an Instagram post can report. Meta returns an error for a metric a media type doesn't support.
 const IG_INSIGHTS = 'views,reach,saved,shares'
+// What the Instagram app shows: Instagram, Facebook and ads together. `views`, `like_count` and `comments_count` are
+// Instagram's alone.
+const IG_TOTALS = 'total_views,total_likes,total_comments'
 const insights = z.object({
   data: z.array(
     z.object({
@@ -307,15 +310,19 @@ const insights = z.object({
 })
 
 async function mediaInsights(accessToken: string, mediaId: string): Promise<Record<string, number>> {
-  try {
-    const r = await graph(`/${mediaId}/insights`, { metric: IG_INSIGHTS, access_token: accessToken }, insights)
-    return Object.fromEntries(r.data.map((m) => [m.name, m.total_value?.value ?? m.values?.[0]?.value ?? 0]))
-  } catch (error) {
-    // An unsupported metric, a post too old for insights or a missing insights permission still leaves the
-    // post's counts; only an invalid token and rate limits stop the page.
-    if (error instanceof PlatformError && (error.kind === 'bad_response' || error.kind === 'scope_missing')) return {}
-    throw error
+  // One refused metric fails the whole request, so ask for less each time: a post not shared to Facebook refuses
+  // facebook_views, and one that can't report totals keeps its Instagram insights.
+  for (const metric of [`${IG_INSIGHTS},${IG_TOTALS},facebook_views`, `${IG_INSIGHTS},${IG_TOTALS}`, IG_INSIGHTS]) {
+    try {
+      const r = await graph(`/${mediaId}/insights`, { metric, access_token: accessToken }, insights)
+      return Object.fromEntries(r.data.map((m) => [m.name, m.total_value?.value ?? m.values?.[0]?.value ?? 0]))
+    } catch (error) {
+      // An unsupported metric, a post too old for insights or a missing insights permission still leaves the
+      // post's counts; only an invalid token and rate limits stop the page.
+      if (!(error instanceof PlatformError && (error.kind === 'bad_response' || error.kind === 'scope_missing'))) throw error
+    }
   }
+  return {}
 }
 
 /** One page of an Instagram account's media, newest first, each with its insights. */
@@ -344,18 +351,40 @@ export async function metaInstagramPosts(accessToken: string, igId: string, curs
         // A video's media_url is the video itself; its thumbnail is the cover.
         cover: coverFor(m.thumbnail_url ?? (m.media_type === 'VIDEO' ? null : m.media_url), now),
         metrics: {
-          viewCount: i.views ?? null,
+          viewCount: i.total_views ?? i.views ?? null,
           // Instagram omits like_count when the owner hides likes.
-          likeCount: m.like_count ?? null,
-          commentCount: m.comments_count ?? null,
+          likeCount: i.total_likes ?? m.like_count ?? null,
+          commentCount: i.total_comments ?? m.comments_count ?? null,
           shareCount: i.shares ?? null,
           saveCount: i.saved ?? null,
           reach: i.reach ?? null,
+          instagramViewCount: i.views ?? null,
+          instagramLikeCount: m.like_count ?? null,
+          instagramCommentCount: m.comments_count ?? null,
+          facebookViewCount: i.facebook_views ?? null,
         },
       }
     }),
   )
   return { posts, next: nextCursor(list) } satisfies PostPage
+}
+
+/** The posts an Instagram account published after `since`, oldest first: only their ids and when each went out. */
+export async function metaMediaSince(accessToken: string, igId: string, since: Date) {
+  const media = page(z.object({ id: z.string().min(1), timestamp: z.string() }))
+  const found: { mediaId: string; postedAt: Date }[] = []
+  for (let after: string | null = null; ; ) {
+    const list: z.infer<typeof media> = await graph(
+      `/${igId}/media`,
+      { fields: 'id,timestamp', limit: PAGE_SIZE, access_token: accessToken, ...(after ? { after } : {}) },
+      media,
+    )
+    const newer = list.data.map((m) => ({ mediaId: m.id, postedAt: graphTime(m.timestamp) })).filter((m) => m.postedAt > since)
+    found.push(...newer)
+    after = nextCursor(list)
+    // Newest first: a page that reaches back past `since` is the last one needed.
+    if (!after || newer.length < list.data.length) return found.reverse()
+  }
 }
 
 const pageToken = z.object({ access_token: z.string().min(1) })
@@ -425,6 +454,10 @@ export async function metaPagePosts(accessToken: string, pageId: string, cursor:
         shareCount: p.shares?.count ?? 0,
         saveCount: null,
         reach: null,
+        instagramViewCount: null,
+        instagramLikeCount: null,
+        instagramCommentCount: null,
+        facebookViewCount: null,
       },
     }),
   )

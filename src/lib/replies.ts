@@ -2,8 +2,10 @@
 // its input, and the matcher, so the editor's test field and preview can never disagree with what the server sends.
 // Ported from socialqueue's src/lib/replies.ts.
 import { z } from 'zod'
+import { siteConfig } from './site'
 
-export const REPLY_TARGETS = ['all_posts', 'post'] as const
+/** `next_post` waits for the first post published after the rule was made, then becomes a `post` rule for it. */
+export const REPLY_TARGETS = ['all_posts', 'post', 'next_post'] as const
 export const REPLY_TRIGGERS = ['keywords', 'any_comment'] as const
 export const REPLY_RULE_STATUSES = ['active', 'paused'] as const
 /** How the private message goes out: `text` with the link, or `button` (Ask first): a message with a button, then the
@@ -49,9 +51,7 @@ export const REPLY_HOURLY_LIMITS = { public: 300, private: 150 } as const
 type ReplyTarget = (typeof REPLY_TARGETS)[number]
 export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number]
 
-export const MAX_KEYWORDS = 20
 export const MAX_KEYWORD_LENGTH = 50
-export const MAX_PUBLIC_REPLIES = 3
 export const MAX_PUBLIC_REPLY_LENGTH = 300
 /** Instagram's private reply limits, the link included. */
 export const MAX_MESSAGE_LENGTH = 900
@@ -60,11 +60,22 @@ export const MAX_LINK_LENGTH = 2000
 /** Ask first: a button message's text and its button's label, Instagram's limits. */
 export const MAX_BUTTON_TEXT_LENGTH = 640
 export const MAX_BUTTON_LABEL_LENGTH = 20
-/** Per Instagram account: one all-posts rule and up to this many single-post rules. */
-export const MAX_POST_RULES = 50
 
 /** What a rule operation can refuse with. The editor maps each to copy. */
-export type ReplyRuleError = 'not_found' | 'replies_off' | 'all_posts_taken' | 'post_taken' | 'too_many_post_rules' | 'account_taken'
+export type ReplyRuleError =
+  | 'not_found'
+  | 'replies_off'
+  // The account already has an Any comment rule for all posts, for this post, or waiting for the next post.
+  | 'all_posts_taken'
+  | 'post_taken'
+  | 'next_post_taken'
+  // A rule for the next post reads the account's posts, which needs "View posts".
+  | 'view_off'
+  // Another rule for the same posts has one of these keywords; the result names it.
+  | 'keyword_taken'
+  | 'account_taken'
+  // Turning the watermark off needs a paid plan for the brand.
+  | 'plan_required'
 
 /** An Instagram media id, as a comment webhook names it. */
 export const platformId = z.string().regex(/^\d{1,40}$/)
@@ -101,17 +112,35 @@ export function matchComment(comment: string, trigger: ReplyTrigger, keywords: r
   return { matched: false }
 }
 
-/** The rule that answers a comment: an active rule for its post first, then the all-posts rule. */
-export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[] }>(
+/** Whether a rule answers a comment: its trigger matches, and the comment holds none of its excluded words. */
+export function matchRule(
+  comment: string,
+  rule: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] },
+): { matched: boolean; keyword?: string; excluded?: string } {
+  const excluded = matchComment(comment, 'keywords', rule.excludeKeywords).keyword
+  return excluded ? { matched: false, excluded } : matchComment(comment, rule.trigger, rule.keywords)
+}
+
+/**
+ * The one rule that answers a comment, of those that match it: a rule for its post before one for all posts, then the
+ * longest matching keyword (so "guide" never hides "free guide"), then Any comment. Pass the account's active rules
+ * oldest first: that order breaks ties.
+ */
+export function selectReplyRule<T extends { target: ReplyTarget; mediaId: string | null; trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }>(
   mediaId: string,
   comment: string,
   rules: readonly T[],
 ): T | undefined {
-  const matches = (rule: T) => matchComment(comment, rule.trigger, rule.keywords).matched
-  return (
-    rules.find((rule) => rule.target === 'post' && rule.mediaId === mediaId && matches(rule)) ??
-    rules.find((rule) => rule.target === 'all_posts' && matches(rule))
-  )
+  // The longest matching keyword's length, 0 for Any comment, -1 for no match.
+  const matched = (rule: T) => {
+    if (!matchRule(comment, rule).matched) return -1
+    return rule.trigger === 'any_comment' ? 0 : Math.max(...rule.keywords.filter((k) => matchComment(comment, 'keywords', [k]).matched).map((k) => k.length))
+  }
+  return rules
+    .filter((rule) => rule.target === 'all_posts' || rule.mediaId === mediaId)
+    .map((rule) => ({ rule, post: Number(rule.target === 'post'), length: matched(rule) }))
+    .filter((r) => r.length >= 0)
+    .sort((a, b) => b.post - a.post || b.length - a.length)[0]?.rule
 }
 
 /** Keywords as saved: normalized, deduplicated, none for "any comment". */
@@ -129,16 +158,58 @@ export function validReplyLink(value: string) {
   }
 }
 
-/** The private message as sent: the link on its own line after the text. */
-export const privateReplyText = (text: string, link: string | null) => (link ? `${text}\n${link}` : text)
+// The watermark (docs/design/auto-replies.md, "Watermark"): always the last line of what glendy sends.
+export const WATERMARK_HOST = new URL(siteConfig.url).host.toLowerCase()
+export const SIGN_OFF = `\n\nthis message was sent with ${WATERMARK_HOST}`
+
+/** How long each text a creator writes may be, with room kept for the sign-off when the watermark is on. */
+export const replyLimits = (watermark: boolean) => ({
+  publicReply: MAX_PUBLIC_REPLY_LENGTH - (watermark ? SIGN_OFF.length : 0),
+  message: MAX_MESSAGE_LENGTH - (watermark ? SIGN_OFF.length : 0),
+  buttonText: MAX_BUTTON_TEXT_LENGTH - (watermark ? SIGN_OFF.length : 0),
+})
 
 /** Whether a private message fits Instagram: 900 characters and 1,000 bytes, the link included. */
 const fitsPrivateReply = (text: string) => text.length <= MAX_MESSAGE_LENGTH && new TextEncoder().encode(text).length <= MAX_MESSAGE_BYTES
+const fitsButtonText = (text: string) => text.length <= MAX_BUTTON_TEXT_LENGTH
 
-/** What's wrong with a rule's content, field by field, or nothing. The editor and the zod schema share it. */
+/** The private message, uncut: the text, the link on its own line, then the sign-off. */
+const composePrivate = (text: string, link: string | null, watermark: boolean) =>
+  text + (link ? `\n${link}` : '') + (watermark ? SIGN_OFF : '')
+
+/**
+ * `body + tail` when it fits, else the body cut by whole characters and ended with "…". A rule saved before its
+ * watermark came back (a lapsed plan) can be too long for the sign-off; the link and sign-off are never cut, and if even
+ * that can't fit, the message goes out unsigned, as it was validated. The watermark never fails a send.
+ */
+function fitSigned(body: string, tail: string, unsigned: string, fits: (text: string) => boolean) {
+  if (fits(body + tail)) return body + tail
+  const chars = Array.from(new Intl.Segmenter().segment(body), (s) => s.segment)
+  while (chars.length) {
+    chars.pop()
+    const cut = chars.join('').trimEnd() + '…' + tail
+    if (fits(cut)) return cut
+  }
+  return unsigned
+}
+
+/** The public reply as posted: with the sign-off when the watermark is on. Never cut: Instagram allows 2,200. */
+export const publicReplyText = (reply: string, watermark: boolean) => (watermark ? reply + SIGN_OFF : reply)
+
+/** The private message as sent: the link on its own line after the text, then the sign-off when the watermark is on. */
+export const privateReplyText = (text: string, link: string | null, watermark: boolean) =>
+  fitSigned(text, composePrivate('', link, watermark), composePrivate(text, link, false), fitsPrivateReply)
+
+/** An Ask first message's text as sent, under Instagram's 640: with the sign-off when the watermark is on. */
+export const buttonMessageText = (text: string, watermark: boolean) =>
+  fitSigned(text, watermark ? SIGN_OFF : '', text, fitsButtonText)
+
+/** What's wrong with a rule's content, field by field, or nothing. The editor and the zod schema share it. `watermark`:
+ *  whether sends will carry the sign-off, which takes room from each text. */
 export function replyContentProblems(value: {
   trigger: ReplyTrigger
   keywords: readonly string[]
+  excludeKeywords: readonly string[]
   publicReplies: readonly string[]
   dmText: string | null
   linkUrl: string | null
@@ -146,28 +217,33 @@ export function replyContentProblems(value: {
   dmButtonLabel?: string | null
   linkDmText?: string | null
   linkButtonLabel?: string | null
-}): { path: 'keywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
+  watermark: boolean
+}): { path: 'keywords' | 'excludeKeywords' | 'publicReplies' | 'dmText' | 'linkUrl' | 'dmButtonLabel' | 'linkDmText' | 'linkButtonLabel'; message: string }[] {
   const problems: ReturnType<typeof replyContentProblems> = []
-  if (value.dmMode === 'button') return problems.concat(keywordProblems(value), askFirstProblems(value))
-  problems.push(...keywordProblems(value))
+  const limit = replyLimits(value.watermark).publicReply
+  const publicReplies = value.publicReplies.some((r) => r.length > limit) ? [{ path: 'publicReplies' as const, message: `Keep each reply to ${limit} characters.` }] : []
+  if (value.dmMode === 'button') return problems.concat(keywordProblems(value), publicReplies, askFirstProblems(value))
+  problems.push(...keywordProblems(value), ...publicReplies)
   if (value.publicReplies.length === 0 && !value.dmText) problems.push({ path: 'publicReplies', message: 'Add a reply or a private message.' })
   if (value.linkUrl && !value.dmText) problems.push({ path: 'dmText', message: 'Add a message to send with the link.' })
   if (value.linkUrl && !validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
-  const sent = value.dmText ? privateReplyText(value.dmText, value.linkUrl) : ''
-  if (value.dmText && !fitsPrivateReply(sent)) problems.push({ path: 'dmText', message: tooLong(sent, 'the message and its link') })
+  const sent = value.dmText ? composePrivate(value.dmText, value.linkUrl, value.watermark) : ''
+  if (value.dmText && !fitsPrivateReply(sent)) problems.push({ path: 'dmText', message: tooLong(sent, 'the message and its link', value.watermark) })
   return problems
 }
 
 /** Why a private message doesn't fit: too many characters, or too many bytes for that many. */
-const tooLong = (sent: string, what: string) =>
+const tooLong = (sent: string, what: string, watermark: boolean) =>
   sent.length > MAX_MESSAGE_LENGTH
-    ? `Keep ${what} to ${MAX_MESSAGE_LENGTH} characters.`
+    ? `Keep ${what} to ${replyLimits(watermark).message} characters.`
     : 'Shorten the message: emoji and accented letters take more room, and Instagram counts bytes too.'
 
-function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[] }) {
-  return value.trigger === 'keywords' && savedKeywords('keywords', value.keywords).length === 0
-    ? [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
-    : []
+function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly string[]; excludeKeywords: readonly string[] }) {
+  const keywords = savedKeywords(value.trigger, value.keywords)
+  if (value.trigger === 'keywords' && keywords.length === 0) return [{ path: 'keywords' as const, message: 'Add a keyword, or choose Any comment.' }]
+  // Such a keyword could never match.
+  const never = keywords.find((k) => matchComment(k, 'keywords', value.excludeKeywords).matched)
+  return never ? [{ path: 'excludeKeywords' as const, message: `Your excluded words rule out the keyword “${never}”. Change one of them.` }] : []
 }
 
 /** Ask first needs the whole conversation: the first message and its button, then the link message, its link and button.
@@ -175,38 +251,47 @@ function keywordProblems(value: { trigger: ReplyTrigger; keywords: readonly stri
  *  button. */
 function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): ReturnType<typeof replyContentProblems> {
   const problems: ReturnType<typeof replyContentProblems> = []
+  const max = replyLimits(value.watermark).buttonText
   const label = (path: 'dmButtonLabel' | 'linkButtonLabel', text: string | null | undefined) => {
     if (!text) problems.push({ path, message: 'Add the button’s label.' })
     else if (text.length > MAX_BUTTON_LABEL_LENGTH) problems.push({ path, message: `Keep the button to ${MAX_BUTTON_LABEL_LENGTH} characters.` })
   }
   if (!value.dmText) problems.push({ path: 'dmText', message: 'Add the first message.' })
-  else if (value.dmText.length > MAX_BUTTON_TEXT_LENGTH) problems.push({ path: 'dmText', message: `Keep the first message to ${MAX_BUTTON_TEXT_LENGTH} characters.` })
+  else if (value.dmText.length > max) problems.push({ path: 'dmText', message: `Keep the first message to ${max} characters.` })
   label('dmButtonLabel', value.dmButtonLabel)
   if (!value.linkUrl) problems.push({ path: 'linkUrl', message: 'Add the link to send after the tap.' })
   else if (!validReplyLink(value.linkUrl)) problems.push({ path: 'linkUrl', message: 'Use an https:// link.' })
   if (!value.linkDmText) problems.push({ path: 'linkDmText', message: 'Add the message that comes with the link.' })
-  else if (value.linkDmText.length > MAX_BUTTON_TEXT_LENGTH) {
-    problems.push({ path: 'linkDmText', message: `Keep the link message to ${MAX_BUTTON_TEXT_LENGTH} characters.` })
-  } else if (value.linkUrl && !fitsPrivateReply(privateReplyText(value.linkDmText, value.linkUrl))) {
-    problems.push({ path: 'linkDmText', message: tooLong(privateReplyText(value.linkDmText, value.linkUrl), 'the link message and its link') })
+  else if (value.linkDmText.length > max) {
+    problems.push({ path: 'linkDmText', message: `Keep the link message to ${max} characters.` })
+  } else if (value.linkUrl) {
+    const fallback = composePrivate(value.linkDmText, value.linkUrl, value.watermark)
+    if (!fitsPrivateReply(fallback)) problems.push({ path: 'linkDmText', message: tooLong(fallback, 'the link message and its link', value.watermark) })
   }
   label('linkButtonLabel', value.linkButtonLabel)
   return problems
 }
+
+/** One keyword or phrase. The editor separates them with commas, so none is saved with one (a full-width one becomes one). */
+const keywordInput = z.string().trim().min(1).max(MAX_KEYWORD_LENGTH).refine((k) => !normalizeKeyword(k).includes(','), 'One keyword or phrase each, without commas.')
 
 /** What a rule says and when: everything but its account and post, which don't change once saved. A rule needs a public
  *  reply, a private message, or both. */
 export const replyRuleContent = z
   .object({
     trigger: z.enum(REPLY_TRIGGERS),
-    keywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)).max(MAX_KEYWORDS),
-    publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)).max(MAX_PUBLIC_REPLIES),
+    keywords: z.array(keywordInput),
+    /** A comment holding one of these gets nothing from this rule. */
+    excludeKeywords: z.array(keywordInput).default([]),
+    publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)),
     dmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkUrl: z.string().trim().min(1).max(MAX_LINK_LENGTH).nullable().default(null),
     dmMode: z.enum(REPLY_DM_MODES).default('text'),
     dmButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
     linkDmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
+    /** Sign what glendy sends. Turning it off needs a paid plan, checked by the operations and again at send time. */
+    watermark: z.boolean().default(true),
   })
   .superRefine((value, ctx) => {
     for (const p of replyContentProblems(value)) ctx.addIssue({ code: 'custom', path: [p.path], message: p.message })

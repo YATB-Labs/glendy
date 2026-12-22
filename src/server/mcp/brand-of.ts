@@ -11,9 +11,11 @@ import {
   carouselExport,
   carouselPhoto,
   carouselStyle,
+  media,
   photoEdit,
   postAsset,
   publishPost,
+  replyRule,
   videoConversion,
 } from '#/server/db/schema'
 import type { McpActor } from './oauth'
@@ -166,17 +168,23 @@ export async function byUploadId(actor: McpActor, input: { uploadId: string }): 
   return found(row?.brandId)
 }
 
-/** Resolves a batch of `brand_asset` IDs in D1-safe chunks; rejects multi-brand batches cleanly. */
-async function byAssetIdList(actor: McpActor, ids: readonly string[], fieldName: string): Promise<ResolvedToolBrand> {
-  const brandIds = new Set<string>()
+/** The brands of the owned rows among `ids`, read in D1-safe chunks. */
+async function brandsOf(actor: McpActor, table: typeof brandAsset | typeof media, ids: readonly string[]) {
+  const brandIds: string[] = []
   for (const chunk of chunkIds(ids)) {
     const rows = await db
-      .select({ brandId: brandAsset.brandId })
-      .from(brandAsset)
-      .innerJoin(brand, eq(brand.id, brandAsset.brandId))
-      .where(and(inArray(brandAsset.id, chunk), eq(brand.ownerUserId, actor.userId)))
-    for (const r of rows) brandIds.add(r.brandId)
+      .select({ brandId: table.brandId })
+      .from(table)
+      .innerJoin(brand, eq(brand.id, table.brandId))
+      .where(and(inArray(table.id, chunk), eq(brand.ownerUserId, actor.userId)))
+    brandIds.push(...rows.map((r) => r.brandId))
   }
+  return brandIds
+}
+
+/** The one brand of a batch; rejects multi-brand batches cleanly. */
+function oneBrand(owned: readonly string[], fieldName: string): ResolvedToolBrand {
+  const brandIds = new Set(owned)
   if (brandIds.size === 0) return { kind: 'unowned' }
   if (brandIds.size > 1) {
     return {
@@ -188,10 +196,18 @@ async function byAssetIdList(actor: McpActor, ids: readonly string[], fieldName:
 }
 
 /** `delete_uploads`: all owned `uploadIds` must belong to one brand; empty owned set stays uncharged. */
-export const byUploadIds = (actor: McpActor, input: { uploadIds: string[] }) => byAssetIdList(actor, input.uploadIds, 'uploadIds')
+export const byUploadIds = async (actor: McpActor, input: { uploadIds: string[] }) => oneBrand(await brandsOf(actor, brandAsset, input.uploadIds), 'uploadIds')
 
-/** `finalize_media_upload`: tokens are `brand_asset.id`; all owned tokens must belong to one brand. */
-export const byUploadTokens = (actor: McpActor, input: { uploadTokens: string[] }) => byAssetIdList(actor, input.uploadTokens, 'uploadTokens')
+/** `finalize_media_upload`: tokens are `brand_asset.id` (images) or `media.id` (videos); all owned tokens must belong to one brand. */
+export const byUploadTokens = async (actor: McpActor, input: { uploadTokens: string[] }) =>
+  oneBrand([...(await brandsOf(actor, brandAsset, input.uploadTokens)), ...(await brandsOf(actor, media, input.uploadTokens))], 'uploadTokens')
+
+/** `list_post_targets` / `schedule_post`: exactly one of `carouselId` or `mediaIds`, whose files must be of one brand. */
+export async function byPostSource(actor: McpActor, input: { carouselId?: string; mediaIds?: string[] }): Promise<ResolvedToolBrand> {
+  if ((input.carouselId === undefined) === (input.mediaIds === undefined)) return { kind: 'unowned' }
+  if (input.carouselId !== undefined) return byCarouselId(actor, { carouselId: input.carouselId })
+  return oneBrand(await brandsOf(actor, media, input.mediaIds ?? []), 'mediaIds')
+}
 
 /** `postId` -> owned `publish_post.brand_id`. */
 export async function byPublishPostId(actor: McpActor, input: { postId: string }): Promise<ResolvedToolBrand> {
@@ -200,6 +216,17 @@ export async function byPublishPostId(actor: McpActor, input: { postId: string }
     .from(publishPost)
     .innerJoin(brand, eq(brand.id, publishPost.brandId))
     .where(and(eq(publishPost.id, input.postId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `ruleId` -> owned `reply_rule.brand_id`. */
+export async function byReplyRuleId(actor: McpActor, input: { ruleId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: replyRule.brandId })
+    .from(replyRule)
+    .innerJoin(brand, eq(brand.id, replyRule.brandId))
+    .where(and(eq(replyRule.id, input.ruleId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return found(row?.brandId)
 }

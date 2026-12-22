@@ -9,6 +9,7 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
+vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('images never reach the container')) }))
 
 const { finalizeMediaUpload, pruneMediaUploads, receiveMediaUpload, requestMediaUpload, UPLOAD_URL_SECONDS } = await import('./media-upload')
 const { listBrandAssets } = await import('./assets')
@@ -23,7 +24,9 @@ const NOT_AN_IMAGE = new TextEncoder().encode('%PDF-1.7 renamed to photo.jpg')
 const objects = new Map<string, Uint8Array>()
 const stagedCount = () => [...objects.keys()].filter((key) => key.startsWith('staging/')).length
 
-type Slot = { uploadToken: string; uploadUrl: string; headers: Record<string, string> }
+type Slot = Extract<Extract<Awaited<ReturnType<typeof requestMediaUpload>>, { ok: true }>['uploads'][number], { uploadUrl: string }>
+/** Every file here is an image; agent-upload.test.ts covers videos. */
+const isImage = (upload: Slot | object): upload is Slot => 'uploadUrl' in upload
 /** PUTs bytes to a slot's URL, as curl does: the slot's headers, with content-length from the body. */
 const put = (slot: Slot, bytes: Uint8Array, headers: Record<string, string> = {}, now?: Date) =>
   receiveMediaUpload(slot.uploadToken, new Request(slot.uploadUrl, { method: 'PUT', headers: { 'content-type': slot.headers['content-type'], ...headers }, body: bytes as Uint8Array<ArrayBuffer> }), now)
@@ -75,7 +78,7 @@ const png = (overrides: Record<string, unknown> = {}) => ({ fileName: '/Users/da
 async function requested(actor = dana, files = [png()], brandId?: string) {
   const result = await requestMediaUpload(actor, { brandId, files })
   if (!result.ok) throw new Error(result.error)
-  return result
+  return { ...result, uploads: result.uploads.filter(isImage) }
 }
 
 describe('requestMediaUpload', () => {
@@ -85,7 +88,7 @@ describe('requestMediaUpload', () => {
     if (!result.ok) throw new Error(result.error)
     expect(result.brandId).toBe('b3')
     expect(result.uploads).toHaveLength(2)
-    const [first] = result.uploads
+    const [first] = result.uploads.filter(isImage)
     const url = new URL(first.uploadUrl)
     expect(url.origin + url.pathname).toBe(`https://glendy.test/api/media-uploads/${first.uploadToken}`)
     expect(url.searchParams.get('expires')).toBe(String(now.getTime() / 1000 + UPLOAD_URL_SECONDS))
@@ -160,8 +163,8 @@ describe('finalizeMediaUpload', () => {
     const { uploads } = await requested(dana, [png({ name: 'Hero shot' })])
     await put(uploads[0], PNG)
     const first = await finalizeMediaUpload(dana, { uploadTokens: [uploads[0].uploadToken] })
-    expect(first.results[0]).toMatchObject({ ok: true, brandId: 'b1', uploadId: expect.stringMatching(/^as_/) })
-    const uploadId = first.results[0].ok ? first.results[0].uploadId : ''
+    expect(first.results[0]).toMatchObject({ ok: true, brandId: 'b1', uploadId: uploads[0].uploadToken })
+    const uploadId = uploads[0].uploadToken
     expect(harness.current.sqlite.prepare('SELECT file_name, name, content_type, width, height FROM brand_asset WHERE id = ?').get(uploadId)).toEqual({
       file_name: 'hero.png',
       name: 'Hero shot',
@@ -189,7 +192,7 @@ describe('finalizeMediaUpload', () => {
     const first = await requestMediaUpload(dana, { files: [png()] }, at(0))
     const second = await requestMediaUpload(dana, { files: [png({ fileName: 'later.png' })] }, at(1))
     if (!first.ok || !second.ok) throw new Error('request failed')
-    const [a, b] = [first.uploads[0], second.uploads[0]]
+    const [a, b] = [...first.uploads, ...second.uploads].filter(isImage)
     for (const u of [a, b]) await put(u, PNG)
     await finalizeMediaUpload(dana, { uploadTokens: [b.uploadToken] }, at(2))
     await finalizeMediaUpload(dana, { uploadTokens: [a.uploadToken] }, at(3))

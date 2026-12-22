@@ -40,7 +40,7 @@ beforeEach(() => {
   testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
-  testEnv.STRIPE_SECRET_KEY = 'sk_test_flags_123'
+  testEnv.STRIPE_SECRET_KEY = 'sk_test_flags123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
   sqlite.exec(`

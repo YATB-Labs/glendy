@@ -512,6 +512,41 @@
       "when": 1797808021612,
       "tag": "0072_free_weekly_agent_calls",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1797875766975,
+      "tag": "0073_reply_watermark",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1797886723959,
+      "tag": "0074_many_all_posts_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1797892513825,
+      "tag": "0075_unlimited_reply_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1797896843819,
+      "tag": "0076_reply_parity",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "6",
+      "when": 1797953046203,
+      "tag": "0077_instagram_facebook_metrics",
+      "breakpoints": true
     }
   ]
 }

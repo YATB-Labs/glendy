@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm'
 import { REPLY_RETENTION_MS } from '#/lib/replies'
 import { db } from '#/server/db/client'
-import { replyEvent, socialConnection } from '#/server/db/schema'
+import { replyAnswered, replyEvent, socialConnection } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from './flag'
 import { pruneReplyRates } from './limits'
 import { linkInstanceId, type ReplyParams } from './workflow'
@@ -48,6 +48,7 @@ export async function recoverReplies(now = Date.now()) {
   // Turning the flag off after it was on leaves activity unpruned until it is on again.
   if (!commentAutoReplyEnabled()) return { restarted: 0 }
   await db.delete(replyEvent).where(lt(replyEvent.receivedAt, new Date(now - REPLY_RETENTION_MS)))
+  await db.delete(replyAnswered).where(lt(replyAnswered.receivedAt, new Date(now - REPLY_RETENTION_MS)))
   // A comment queued while its account was being disconnected can land after the disconnect's cleanup.
   const disconnected = db.select({ id: socialConnection.id }).from(socialConnection).where(eq(socialConnection.status, 'disconnected'))
   await db.delete(replyEvent).where(inArray(replyEvent.connectionId, disconnected))

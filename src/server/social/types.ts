@@ -53,6 +53,7 @@ export type PlatformProfile = {
 }
 
 export type PostMetrics = {
+  /** On Instagram, viewCount, likeCount and commentCount are totals: Instagram, Facebook and ads. */
   viewCount: number | null
   likeCount: number | null
   commentCount: number | null
@@ -60,6 +61,11 @@ export type PostMetrics = {
   /** Instagram insights only. */
   saveCount: number | null
   reach: number | null
+  /** Instagram posts only: the counts on Instagram alone, and the views on Facebook, null when it isn't shared there. */
+  instagramViewCount: number | null
+  instagramLikeCount: number | null
+  instagramCommentCount: number | null
+  facebookViewCount: number | null
 }
 
 /** A post as the official API lists it: identity, content details, a short-lived cover URL, and its metrics now. */

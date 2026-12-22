@@ -2,7 +2,7 @@
 
 Behind the server-side PostHog flag `comment-auto-reply`. The end-to-end harness enables it with
 `COMMENT_AUTO_REPLY_ENABLED=true` in `.dev.vars`. On `/replies` a creator
-allows replies on an Instagram account, writes rules (all posts or one post, keywords or any comment), and sees what
+allows replies on an Instagram account, writes rules (all posts, one post or the next post; keywords or any comment; excluded words), and sees what
 each matched comment got on `/replies/activity`. A matched comment gets one public reply, one private message with an
 optional link, or "Ask first": a message with a button, then the link after the tap. Design:
 `docs/design/auto-replies.md`. Meta setup and review: `docs/app-review/meta.md#comment-auto-replies`.
@@ -12,10 +12,12 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Allow replies (`src/server/replies/access.ts`, `subscription.ts`): a targeted reconnect for the account's features
   plus `replies`, then `POST /{ig-id}/subscribed_apps`; the account's state (Replies on, Not confirmed with Try again,
   Replies off, Needs reconnect) is derived on each read (`overview.ts`).
-- Rules (`rules.ts`, `src/lib/replies.ts`): create, edit, pause, resume, delete; one all-posts rule and up to 50 post
-  rules per connection; one brand per Instagram account (`account_taken`); the editor's test field and preview run the
+- Rules (`rules.ts`, `src/lib/replies.ts`): create, edit, pause, resume, delete; any number of keyword rules for all posts and for
+  each post (no keyword shared by two rules for the same posts), and one Any comment rule for each; one brand per Instagram account (`account_taken`); the editor's test field and preview run the
   same matcher as the server. A rule for one post takes an imported post (needs View posts) or one the brand published
   through `/publish` ("Reply to comments" on it).
+- Next post (`next-post.ts`): a waiting rule takes the first post published after it when a comment arrives; needs View
+  posts. Deleting a rule keeps the ids of the comments it answered (`reply_answered`), so none is answered twice.
 - Webhook (`src/routes/api/webhooks/instagram.ts`, `webhook-route.ts`, `webhook.ts`): GET verification with
   `META_WEBHOOK_VERIFY_TOKEN`, signed POST (`META_APP_SECRET`), comments and Ask first taps (both envelopes).
 - Sends (`send.ts`, `workflow.ts`, binding `REPLY`): public reply, private message, Ask first's link, each at most once
@@ -24,6 +26,14 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Recovery and retention (`recover.ts`, Cron Trigger every five minutes): settles stuck calls as `uncertain`,
   restarts lost starts, deletes activity after 30 days; disconnecting deletes the account's activity (`forget.ts`).
 - Activity (`activity.ts`, `src/routes/_app/replies.activity.tsx`): filters by account and outcome, pages back.
+- Watermark (`src/server/replies/watermark.ts`, the builders in `src/lib/replies.ts`): each public reply and
+  each private message ends with `this message was sent with glendy.ai` as its
+  last line, while the rule's `watermark` is on (the default). `canRemoveReplyWatermark(brandId)` lets a brand turn it
+  off when billing is off (self-hosted) or the brand has an entitled call plan; the editor locks it on otherwise, the
+  save refuses `plan_required`, and every send re-checks, so a lapsed plan signs the next sends again.
+- MCP tools (`src/server/mcp/tools.ts`): `get_auto_replies`, `list_auto_reply_activity`, `list_auto_reply_posts`,
+  `get_auto_reply_rule`, `create_auto_reply_rule`, `update_auto_reply_rule`, `set_auto_reply_rule_status`,
+  `delete_auto_reply_rule` over the same operations; listed and callable only for a user with the flag.
 - The flag off for a user hides the sidebar entry and `/replies`, removes the permission picker and access switches,
   and refuses "Manage comments" at connect. System work continues while PostHog is configured.
 
@@ -40,6 +50,8 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 | Control | Does |
 | --- | --- |
 | `/__fake/instagram/comment?account=&media=&from=&username=&text=&parent=&field=comment_id` | Posts a comment and delivers its signed webhook; `field=comment_id` names the id as Unified Login does |
+| `/__fake/instagram/publish?account=&caption=` | Publishes a post now, as if from the Instagram app, for a rule waiting for the next post; `DELETE` removes them |
+| `/__fake/instagram/fail-media?code=4` | Makes the next read of an account's posts fail: 2 (down, the default), 4 (rate limit) or 429 (a bare HTTP 429) |
 | `/__fake/instagram/redeliver?comment=` | Delivers that comment's webhook again |
 | `/__fake/instagram/tap?comment=&format=changes&mid=other&recipient=none&sender=` | Taps the Ask first button sent for the comment, in `messaging[]` or as a `messaging_postbacks` change, optionally with another message id, no recipient, or another sender |
 | `/__fake/instagram/fail?send=public\|private\|link&failure=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template` |
@@ -48,10 +60,26 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 | `GET /__fake/subscriptions`, `DELETE /__fake/subscriptions` | Each account's subscribed fields; clear them |
 | `GET /__fake/instagram` | A page to post comments and tap buttons by hand |
 
-Look for the `✓` lines under the "Auto replies: …" groups: allow replies, rules, the webhook and public replies, a
+Look for the `✓` lines under the "Auto replies: …" groups: allow replies, rules, the webhook and public replies,
+many rules for all posts (the longest matching keyword answers), the next post with an excluded word and a deleted rule's
+comment delivered again, a
 private message with a link, the hourly cap, Ask first, and Reply to comments from a published Instagram post. Every
 D1 lookup there is scoped to the run's user, and the run empties `reply_rate` for the fake account first: the fake's
 comment ids and its Instagram account repeat across runs.
+
+The last group, "Auto replies: the glendy.ai sign-off, and removing it on a paid plan", checks the sends above carry
+the sign-off, then restarts the Worker with `BILLING_ENABLED=true` on the same state: the editor locks the sign-off on
+with a See plans link to `/billing?brand=<id>`, an `agent_call_subscription` row it inserts (`active`) unlocks it, the
+public reply, the text message, Ask first's first message and the link after the tap then reach the fake exactly as
+written, and once the row is `canceled` the next comment is answered and signed again though D1 still says off. It
+restarts without billing before the publish group. Screenshots: `replies-sign-off-free`, `replies-sign-off-paid-off`,
+`replies-sign-off-lapsed`.
+
+`npm run verify:mcp-replies` (port 3147) drives the MCP tools on a fresh local Worker with billing on and the flag
+decided per user by a local PostHog `/flags` stand-in (`COMMENT_AUTO_REPLY_ENABLED=false` in its `.dev.vars`): the user
+without the flag lists none of the tools and gets `Unknown tool` for one, unmetered; the user with it lists and calls
+them, gets `plan_required` turning the watermark off on a free brand, succeeds with an active plan, and gets
+`plan_required` again once the plan lapses. Pass ends `PASS: verify-mcp-replies`.
 
 To check the rollout, set `COMMENT_AUTO_REPLY_ENABLED=false` in `.dev.vars` and configure a test PostHog project in
 `.env.local`. Set `comment-auto-reply` to match one test user's `glendy_user_id`. In the local Worker, sign in with that

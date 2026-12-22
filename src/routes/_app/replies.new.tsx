@@ -18,17 +18,18 @@ export const Route = createFileRoute('/_app/replies/new')({
     // An account named that can't answer comments yet: /replies says why, with Allow replies.
     if (deps.connection && !named) throw redirect({ to: '/replies' })
     // A post belongs to the account it came with; without that account, start from all posts.
-    return { brandId: page.brand.id, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
+    return { brandId: page.brand.id, canRemoveWatermark: page.canRemoveWatermark, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
   },
   gcTime: 0,
   component: NewRulePage,
 })
 
 function NewRulePage() {
-  const { brandId, accounts, connectionId, mediaId } = Route.useLoaderData()
+  const { brandId, canRemoveWatermark, accounts, connectionId, mediaId } = Route.useLoaderData()
   return (
     <RuleEditor
       brandId={brandId}
+      canRemoveWatermark={canRemoveWatermark}
       accounts={accounts}
       initial={{
         connectionId,
@@ -36,6 +37,7 @@ function NewRulePage() {
         mediaId,
         trigger: 'keywords',
         keywords: [],
+        excludeKeywords: [],
         publicReplies: DEFAULT_PUBLIC_REPLIES,
         dmText: null,
         linkUrl: null,

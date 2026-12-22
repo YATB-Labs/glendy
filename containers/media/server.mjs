@@ -28,15 +28,23 @@ function run(command, args) {
     child.stdout.on('data', (d) => (stdout += d))
     child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-4000)))
     child.on('error', reject)
-    child.on('close', (code) => (code === 0 ? resolve(stdout) : reject(new Failure(500, 'ffmpeg_failed', stderr.trim().split('\n').slice(-3).join(' | ')))))
+    // No code means a signal ended it, such as when memory ran out, which says nothing about the video.
+    child.on('close', (code) => (code === 0 ? resolve(stdout) : reject(new Failure(500, code === null ? 'ffmpeg_killed' : 'ffmpeg_failed', stderr.trim().split('\n').slice(-3).join(' | ')))))
   })
 }
 
-/** The source video on local disk, downloaded once per instance. Keys are R2 keys of downloaded post videos. */
+const downloads = new Map()
+
+/** The source video on local disk, downloaded once per instance, however many requests ask at the same time. Keys are R2 keys of downloaded post videos, or of videos uploaded to publish. */
 async function source(key) {
-  if (typeof key !== 'string' || !key.includes('/source/')) throw new Failure(400, 'bad_source', 'source must be a source video key')
+  if (typeof key !== 'string' || !/\/(source|media)\//.test(key)) throw new Failure(400, 'bad_source', 'source must be a source video key')
   const path = `/tmp/${encodeURIComponent(key)}`
   if (existsSync(path)) return path
+  if (!downloads.has(key)) downloads.set(key, download(key, path).finally(() => downloads.delete(key)))
+  return downloads.get(key)
+}
+
+async function download(key, path) {
   const response = await fetch(`http://r2.internal/${key}`)
   if (!response.ok || !response.body) throw new Failure(response.status === 404 ? 404 : 502, 'source_unavailable', `R2 answered ${response.status}`)
   await pipeline(Readable.fromWeb(response.body), createWriteStream(`${path}.part`))

@@ -23,8 +23,8 @@ export const MakeVersionsInput = z.object({
     .describe('One entry for each slide to make versions of.'),
 })
 
-/** Fields the chat does not ask for: it fills in the carousel it is about and a batch id per call (so a retried step applies once), and a kit is always its carousel's brand's. */
-export const FILLED = new Set(['carouselId', 'batchId', 'brandId'])
+/** Fields the chat does not ask for: it fills in the carousel it is about and a batch id per call (so a retried step applies once), a kit is always its carousel's brand's, and a post is always the carousel, never uploaded files. */
+export const FILLED = new Set(['carouselId', 'batchId', 'brandId', 'mediaIds'])
 
 /** Reads the chat may point at another carousel of the brand, by carouselId. Every other tool works on the open carousel only. */
 export const READS_ANY_CAROUSEL = new Set(['get_carousel', 'get_frame'])

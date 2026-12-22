@@ -108,6 +108,9 @@
 	"workflows": [
 		{ "name": "glendy-account-sync", "binding": "ACCOUNT_SYNC", "class_name": "AccountSyncWorkflow" },
 		{ "name": "glendy-publish", "binding": "PUBLISH", "class_name": "PublishWorkflow" },
+		// Videos an agent gives by public URL, one instance per video (src/server/publish/import-video.ts). Each holds 8 MiB
+		// or more while it downloads, and instances can share a Worker's 128 MB; those past the limit wait their turn.
+		{ "name": "glendy-video-import", "binding": "VIDEO_IMPORT", "class_name": "VideoImportWorkflow", "concurrency": { "limit": 10 } },
 		{ "name": "glendy-process", "binding": "PROCESS", "class_name": "PostWorkflow" },
 		{ "name": "glendy-convert", "binding": "CONVERT", "class_name": "ConversionWorkflow" },
 		{ "name": "glendy-carousel", "binding": "CAROUSEL", "class_name": "CarouselWorkflow" },
@@ -142,7 +145,7 @@
 			"simple": { "limit": 120, "period": 60 }
 		},
 		{
-			// request_media_upload calls per user (each mints up to 20 upload URLs).
+			// request_media_upload calls per user (each mints up to 20 upload URLs and starts up to 5 video downloads).
 			"name": "MEDIA_UPLOAD_LIMITER",
 			"namespace_id": "1004",
 			"simple": { "limit": 20, "period": 60 }

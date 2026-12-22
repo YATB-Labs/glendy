@@ -8,6 +8,7 @@ const jobs = vi.hoisted(() => ({
   pruneOldMcpUsage: vi.fn(async () => {}),
   pruneOldFreeCallUsage: vi.fn(async () => {}),
   pruneMediaUploads: vi.fn(async () => {}),
+  pruneVideoUploads: vi.fn(async () => {}),
   syncConnectedAccounts: vi.fn(async () => []),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
@@ -16,6 +17,7 @@ vi.mock('#/server/mcp/oauth', () => ({ pruneExpiredOAuthRows: jobs.pruneExpiredO
 vi.mock('#/server/mcp/quota', () => ({ pruneOldMcpUsage: jobs.pruneOldMcpUsage }))
 vi.mock('#/server/billing/agent-calls', () => ({ pruneOldFreeCallUsage: jobs.pruneOldFreeCallUsage }))
 vi.mock('#/server/library/media-upload', () => ({ pruneMediaUploads: jobs.pruneMediaUploads }))
+vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneVideoUploads }))
 vi.mock('#/server/sync/refresh', () => ({ syncConnectedAccounts: jobs.syncConnectedAccounts }))
 
 const { CRON_JOBS, runScheduled } = await import('./cron')
@@ -25,7 +27,7 @@ beforeEach(() => vi.clearAllMocks())
 describe('runScheduled', () => {
   it('runs the sweep every five minutes and does not sync accounts', async () => {
     await runScheduled('*/5 * * * *')
-    for (const name of ['dispatchDuePosts', 'recoverReplies', 'pruneExpiredOAuthRows', 'pruneOldMcpUsage', 'pruneOldFreeCallUsage', 'pruneMediaUploads'] as const) {
+    for (const name of ['dispatchDuePosts', 'recoverReplies', 'pruneExpiredOAuthRows', 'pruneOldMcpUsage', 'pruneOldFreeCallUsage', 'pruneMediaUploads', 'pruneVideoUploads'] as const) {
       expect(jobs[name], name).toHaveBeenCalledTimes(1)
     }
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()
