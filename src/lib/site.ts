@@ -20,7 +20,7 @@ export const siteConfig = {
   description: `${name} gives the AI subscription you already pay for a carousel studio. Connect Claude, ChatGPT, Codex or Cursor, watch it design every slide, then post or schedule it.`,
   title: `${name} | Make beautiful carousels for social media`,
   /** The "How to use" video on the MCP page: a YouTube, Vimeo or video file link. Null shows "Coming soon". */
-  tutorialVideoUrl: null as string | null,
+  tutorialVideoUrl: 'https://www.youtube.com/watch?v=m3B72pSNXDY' as string | null,
 } as const
 
 /** Thomas's headshot, in R2 (src/routes/site.$.ts). Its bytes are cached as immutable, so a new photo needs a new key. */
