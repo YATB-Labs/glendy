@@ -1,4 +1,5 @@
 import { cloudflare } from '@cloudflare/vite-plugin'
+import posthog from '@posthog/rollup-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
@@ -9,6 +10,23 @@ import { blogMdx } from './mdx.config.ts'
 // secret the deployed Worker lacks fails the deploy). Declared for `vite dev` alone: with secrets.required set, wrangler
 // passes only declared names from .dev.vars to the local Worker.
 const OPTIONAL_SECRETS = ['META_WEBHOOK_VERIFY_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_ALERTS_CHANNEL_ID', 'STRIPE_CALL_PLAN_PRICE_ID']
+
+// Uploads one environment's source maps to PostHog Error Tracking during `vite build` (README.md, "PostHog"). hog, the CLI
+// the plugin runs, reads HOG_PERSONAL_API_KEY itself. A failed upload never fails the build.
+const uploadSourceMaps = (environment: 'client' | 'ssr', deleteAfterUpload: boolean) => ({
+  ...posthog({ projectId: process.env.HOG_PROJECT_ID, sourcemaps: { releaseName: 'glendy', releaseVersion: process.env.WORKERS_CI_COMMIT_SHA, deleteAfterUpload, failOnError: false } }),
+  applyToEnvironment: ({ name }: { name: string }) => name === environment,
+})
+
+function sourceMapUploads(command: string) {
+  if (command !== 'build') return []
+  if (!process.env.HOG_PERSONAL_API_KEY || !process.env.HOG_PROJECT_ID) {
+    console.warn('Source maps are not uploaded to PostHog: set HOG_PERSONAL_API_KEY and HOG_PROJECT_ID.')
+    return []
+  }
+  // dist/client is public, so its maps are deleted. dist/server isn't, and `wrangler deploy` sends its maps to Cloudflare.
+  return [uploadSourceMaps('client', true), uploadSourceMaps('ssr', false)]
+}
 
 export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
@@ -44,5 +62,6 @@ export default defineConfig(({ command }) => ({
     blogMdx(),
     tanstackStart(),
     viteReact({ include: /\.(mdx|[jt]sx?)$/ }),
+    sourceMapUploads(command),
   ],
 }))
