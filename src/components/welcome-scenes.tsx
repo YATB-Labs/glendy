@@ -3,7 +3,7 @@
 // reduced motion it starts there. Each is laid out on a fixed canvas that the story's stage scales to fit. These are the
 // phone's; welcome-scenes-desktop.tsx lays the same beats and parts out for a desktop.
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { PhoneWeek, kindOf, type DrawThumb } from '#/components/calendar/views'
+import { PhoneWeek, kindText, type DrawThumb } from '#/components/calendar/views'
 import { Cover } from '#/components/carousel'
 import { CarouselSlide } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
@@ -12,12 +12,13 @@ import { PlatformBadge } from '#/components/platform-badge'
 import { PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Button, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
 import { addDays, byDay, dayOf } from '#/lib/calendar'
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { DEMO_SHOWCASE, DEMO_VIDEO, coverSrc, demoPhotoSrc } from '#/lib/landing-demo'
-import { landingCopy, siteConfig } from '#/lib/site'
 import { AgentBrowser, AgentChat, AgentSwitcher, skinVars, useAgentJob } from '#/components/welcome-agent'
-import { DEMO_KIT, DEMO_STYLES, DEMO_TOPIC, SETUP_STEPS, demoWeek, lookSlideOf, lookSlides, type WelcomeScreenId } from '#/lib/welcome-story'
+import { DEMO_KIT, DEMO_STYLES, SETUP_STEPS, demoWeek, lookSlideOf, lookSlides, type WelcomeScreenId } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
 /** What the scenes show: the showcase's posts and carousel, or the snapshot of them (pickerPosts, DEMO_SHOWCASE). */
@@ -89,7 +90,7 @@ export const PROMISE_MS = [900, 1100, 900]
 /** The video on its own, then the carousel dealt out next to it: two posts from one. */
 function TwoPosts({ posts, carousel }: StoryData) {
   const beat = useBeat(PROMISE_MS)
-  const { heroArt } = landingCopy
+  const { t } = useI18n()
   const { doc } = carousel
   const fan = doc.slides.slice(0, 3)
   return (
@@ -104,16 +105,16 @@ function TwoPosts({ posts, carousel }: StoryData) {
         </div>
       ))}
       <div className={`absolute top-[296px] left-[20px] w-[140px] text-center ${arrive(beat >= 2)}`}>
-        <p className="text-sm font-semibold">{heroArt.video}</p>
-        <p className="text-xs text-zinc-500">{heroArt.videoNote}</p>
+        <p className="text-sm font-semibold">{t('welcome.video')}</p>
+        <p className="text-xs text-zinc-500">{t('welcome.videoNote')}</p>
       </div>
       <div className={`absolute top-[296px] left-[184px] w-[168px] text-center ${arrive(beat >= 2)}`}>
-        <p className="text-sm font-semibold">{heroArt.carousel}</p>
-        <p className="text-xs text-zinc-500">{heroArt.carouselNote}</p>
+        <p className="text-sm font-semibold">{t('welcome.madeCarousel')}</p>
+        <p className="text-xs text-zinc-500">{t('welcome.madeCarouselNote')}</p>
       </div>
       <div className="absolute inset-x-0 top-[400px] flex items-center justify-center gap-2">
         <GlendyMark size={72} mood={beat >= 3 ? 'happy' : 'idle'} />
-        <span className={`${CHIP} ${arrive(beat >= 3)}`}>One video, two posts</span>
+        <span className={`${CHIP} ${arrive(beat >= 3)}`}>{t('welcome.twoPosts')}</span>
       </div>
     </>
   )
@@ -126,6 +127,7 @@ const POSTS_SHOWN = 8
 /** The creator's posts; the video the carousel is made from is picked and converted. */
 function Posts({ posts, carousel }: StoryData) {
   const beat = useBeat(POSTS_MS)
+  const { t } = useI18n()
   const shown = posts.slice(0, POSTS_SHOWN)
   const pick = Math.max(0, shown.findIndex((p) => p.id === carousel.postId))
   return (
@@ -145,7 +147,7 @@ function Posts({ posts, carousel }: StoryData) {
         ))}
       </ul>
       <div className={`absolute inset-x-14 bottom-5 rounded-full shadow-xl ${arrive(beat >= 3)} ${beat >= 4 ? 'scale-95' : ''}`}>
-        <Button>Convert to carousel</Button>
+        <Button>{t('welcome.convert')}</Button>
       </div>
       <Cursor {...(beat >= 4 ? { x: 190, y: 476 } : beat >= 2 ? { x: 58 + (pick % 4) * 84, y: pick < 4 ? 130 : 320 } : { x: 300, y: 400 })} press={beat >= 3} />
     </>
@@ -154,9 +156,10 @@ function Posts({ posts, carousel }: StoryData) {
 
 /** The draft editor designing the demo carousel, as the landing page plays it. */
 function Carousel({ carousel }: StoryData) {
+  const { t } = useI18n()
   return (
     <div className="absolute inset-x-0 top-24">
-      <BuildDemo label={landingCopy.heroArt.buildDemo} carousel={carousel} compact />
+      <BuildDemo label={t('welcome.buildDemo')} carousel={carousel} compact />
     </div>
   )
 }
@@ -165,16 +168,17 @@ export const SCRATCH_MS = [600, 500, 700, 500, 1000, 700]
 export const scratchDrafted = (beat: number) => beat >= SCRATCH_MS.length
 
 /** The style names the scenes list: the carousel's own, then the made-up ones. */
-const stylesOf = (carousel: ShowcaseCarousel) => [carousel.styleTitle ?? 'Your style', ...DEMO_STYLES]
+const stylesOf = (carousel: ShowcaseCarousel, t: I18n['t']) => [carousel.styleTitle ?? t('welcome.yourStyle'), ...DEMO_STYLES.map((key) => t(key))]
 
 /** The Carousels page's Create from scratch button, pressed on its beat. */
 export function ScratchButton({ beat }: { beat: number }) {
+  const { t } = useI18n()
   return (
     <span className={`${buttonClass('primary', 'sm')} ${beat === 1 ? 'scale-95' : ''}`}>
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
         <path d="M8 3v10M3 8h10" />
       </svg>
-      Create from scratch
+      {t('welcome.createFromScratch')}
     </span>
   )
 }
@@ -184,18 +188,19 @@ export function ScratchButton({ beat }: { beat: number }) {
  * (measured from the dialog's corner), picks a style, types a topic and starts the draft. `className` places it.
  */
 export function ScratchDialog({ beat, carousel, from, className, zoom }: { beat: number; carousel: ShowcaseCarousel; from: { x: number; y: number }; className: string; zoom?: number }) {
+  const { t } = useI18n()
   const { slides } = useLook(carousel, 0)
   const styled = beat >= 3
-  const options = [{ label: 'Blank', detail: 'Start on an empty slide', slide: null }, ...stylesOf(carousel).map((label, i) => ({ label, detail: null, slide: slides[i] }))]
+  const options = [{ label: t('welcome.blank'), detail: t('welcome.blankDetail'), slide: null }, ...stylesOf(carousel, t).map((label, i) => ({ label, detail: null, slide: slides[i] }))]
   return (
     <div className={`absolute w-[312px] ${className}`} style={{ zoom }}>
       <div className={`space-y-2.5 rounded-3xl bg-white p-4 shadow-xl ring-1 ring-zinc-900/10 ${arrive(beat >= 2 && !scratchDrafted(beat))}`}>
         <p className="flex items-center justify-between text-sm font-semibold">
-          Create from scratch
+          {t('welcome.createFromScratch')}
           <span className="text-base leading-none font-normal text-zinc-400">×</span>
         </p>
         <div>
-          <p className="mb-1 text-[11px] font-medium text-zinc-700">Style</p>
+          <p className="mb-1 text-[11px] font-medium text-zinc-700">{t('welcome.style')}</p>
           <ul className="rounded-2xl border border-zinc-200 p-1">
             {options.map((o, i) => (
               <li key={o.label} className={`flex h-9 items-center gap-2 rounded-xl px-2 ${MOVE} ${i === (styled ? 1 : 0) ? 'bg-brand-50 text-brand-700' : 'text-zinc-800'}`}>
@@ -207,16 +212,16 @@ export function ScratchDialog({ beat, carousel, from, className, zoom }: { beat:
           </ul>
         </div>
         <div className={arrive(styled)}>
-          <p className="mb-1 text-[11px] font-medium text-zinc-700">Topic</p>
+          <p className="mb-1 text-[11px] font-medium text-zinc-700">{t('welcome.topic')}</p>
           <p className="h-9 rounded-full border border-zinc-200 px-3 text-[11px] leading-9 text-zinc-800">
             <span className="block truncate motion-safe:transition-[clip-path] motion-safe:duration-1000 motion-safe:ease-linear" style={{ clipPath: beat >= 4 ? 'inset(0)' : 'inset(0 100% 0 0)' }}>
-              {DEMO_TOPIC}
+              {t('welcome.demoTopic')}
             </span>
           </p>
         </div>
         <div className="flex gap-2">
-          <Button className={`motion-safe:transition-transform ${beat === 5 ? 'scale-95' : ''}`}>{styled ? `Draft with ${siteConfig.name}` : 'Start blank'}</Button>
-          {styled && <span className={`${buttonClass('secondary')} flex-none`}>Start blank</span>}
+          <Button className={`motion-safe:transition-transform ${beat === 5 ? 'scale-95' : ''}`}>{t(styled ? 'welcome.draftWith' : 'welcome.startBlank')}</Button>
+          {styled && <span className={`${buttonClass('secondary')} flex-none`}>{t('welcome.startBlank')}</span>}
         </div>
       </div>
       <Cursor {...(beat >= 4 ? { x: 142, y: 306 } : beat >= 2 ? { x: 150, y: 124 } : beat === 1 ? from : { x: from.x - 60, y: from.y + 160 })} press={beat === 1 || beat === 3 || beat === 5} hidden={scratchDrafted(beat)} />
@@ -226,13 +231,14 @@ export function ScratchDialog({ beat, carousel, from, className, zoom }: { beat:
 
 /** The Carousels page: Create from scratch opens its dialog, and the carousel Glendy drafts for the topic arrives slide by slide. */
 function Scratch({ carousel }: StoryData) {
+  const { t } = useI18n()
   const beat = useBeat(SCRATCH_MS)
   const { doc } = carousel
   const drafted = scratchDrafted(beat)
   return (
     <>
       <div className="absolute inset-x-4 top-2 flex items-center justify-between">
-        <p className="text-lg font-semibold tracking-tight">Carousels</p>
+        <p className="text-lg font-semibold tracking-tight">{t('common.navCarousels')}</p>
         <ScratchButton beat={beat} />
       </div>
       <p className={`absolute inset-x-4 top-[58px] truncate text-sm font-semibold ${arrive(drafted)}`}>{carousel.title}</p>
@@ -262,10 +268,11 @@ function Shelf({ title, active, children }: { title: string; active: boolean; ch
 
 /** The look scene's three shelves: Carousel Styles, the Brand kit and Uploads, each lit on its beat. `className` places them; `zoom` draws them larger on the desktop canvas. */
 export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & { beat: number; className: string; zoom?: number }) {
-  const styles = stylesOf(carousel)
+  const { t } = useI18n()
+  const styles = stylesOf(carousel, t)
   return (
     <div className={`absolute flex flex-col gap-2.5 ${className}`} style={{ zoom }}>
-      <Shelf title="Carousel Styles" active={beat === 1}>
+      <Shelf title={t('common.navStyles')} active={beat === 1}>
         {styles.map((name, i) => (
           <span
             key={name}
@@ -275,7 +282,7 @@ export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & 
           </span>
         ))}
       </Shelf>
-      <Shelf title="Brand kit" active={beat === 2}>
+      <Shelf title={t('common.navBrand')} active={beat === 2}>
         {DEMO_KIT.colors.map((color, i) => (
           <span
             key={color}
@@ -287,7 +294,7 @@ export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & 
           {DEMO_KIT.font}
         </span>
       </Shelf>
-      <Shelf title="Uploads" active={beat === 3}>
+      <Shelf title={t('common.navUploads')} active={beat === 3}>
         {posts.slice(0, 6).map((p, i) => (
           <span key={p.id} className={`flex size-8 items-end overflow-hidden rounded-lg ${arrive(beat >= 3)}`} style={stagger(i)}>
             <PickerCover post={p} className="w-full" />
@@ -321,10 +328,10 @@ function Look({ posts, carousel }: StoryData) {
 }
 
 export const CALENDAR_MS = [700, 800, 1100, 900, 800, 700]
-const whenFormat = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 /** The calendar scene's week, and what its beats say: when the post is scheduled for, and whether it has been sent. */
 export function useWeek({ posts, carousel }: StoryData, beat: number) {
+  const { locale } = useI18n()
   const { doc, video } = carousel
   const week = useMemo(
     () => demoWeek({ title: carousel.title, handle: video.handle, slides: doc.slides.length }, posts.filter((p) => p.id !== carousel.postId)),
@@ -348,7 +355,7 @@ export function useWeek({ posts, carousel }: StoryData, beat: number) {
     thumb,
     sent,
     days: Array.from({ length: 7 }, (_, i) => addDays(dayOf(week.start), i)),
-    when: whenFormat.format(week.scheduled.createdAt),
+    when: new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(week.scheduled.createdAt),
     // The scheduled day is the calendar's "today", so the week opens on it.
     today: dayOf(week.scheduled.createdAt),
     byDays: byDay(sent ? [...week.posted, week.scheduled] : week.posted),
@@ -357,6 +364,7 @@ export function useWeek({ posts, carousel }: StoryData, beat: number) {
 
 /** The New post composer, 312px wide, and the cursor that works it: accounts, caption, Schedule, send. `className` places it. */
 export function Composer({ beat, posts, carousel, className, zoom }: StoryData & { beat: number; className: string; zoom?: number }) {
+  const { t } = useI18n()
   const { week, when, sent } = useWeek({ posts, carousel }, beat)
   const { doc, video } = carousel
   const scheduling = beat >= 3
@@ -364,12 +372,12 @@ export function Composer({ beat, posts, carousel, className, zoom }: StoryData &
   return (
     <div className={`absolute w-[312px] ${className}`} style={{ zoom }}>
       <div className={`space-y-2.5 rounded-3xl bg-white p-4 shadow-xl ring-1 ring-zinc-900/10 ${MOVE} ${sent ? 'translate-y-4 scale-95 opacity-0' : ''}`}>
-        <p className="text-sm font-semibold">New post</p>
+        <p className="text-sm font-semibold">{t('welcome.newPost')}</p>
         <div className="flex items-center gap-3">
           <StorySlide slide={doc.slides[0]} aspect={doc.aspect} width={48} className="flex-none rounded-lg" />
           <div className="min-w-0">
             <p className="truncate text-xs font-medium">{carousel.title}</p>
-            <p className="text-[11px] text-zinc-500">{kindOf(week.scheduled)}</p>
+            <p className="text-[11px] text-zinc-500">{kindText(t, week.scheduled)}</p>
           </div>
         </div>
         <div className="flex gap-1.5">
@@ -394,13 +402,13 @@ export function Composer({ beat, posts, carousel, className, zoom }: StoryData &
         </p>
         <div className="flex items-center gap-2 text-[11px] font-medium">
           <div className="flex w-[136px] flex-none rounded-full bg-zinc-100 p-0.5">
-            <span className={segment(!scheduling)}>Post now</span>
-            <span className={segment(scheduling)}>Schedule</span>
+            <span className={segment(!scheduling)}>{t('welcome.postNow')}</span>
+            <span className={segment(scheduling)}>{t('welcome.schedule')}</span>
           </div>
           <span className={`h-8 flex-1 rounded-full border border-zinc-200 text-center leading-8 whitespace-nowrap text-zinc-800 ${arrive(scheduling)}`}>{when}</span>
         </div>
         <div className={`motion-safe:transition-transform ${beat === 4 ? 'scale-95' : ''}`}>
-          <Button>{scheduling ? 'Schedule' : 'Post now'}</Button>
+          <Button>{t(scheduling ? 'welcome.schedule' : 'welcome.postNow')}</Button>
         </div>
       </div>
       <Cursor
@@ -415,6 +423,7 @@ export function Composer({ beat, posts, carousel, className, zoom }: StoryData &
 /** The composer scheduling the carousel to three accounts, then the calendar with the post on its day. */
 function Calendar(data: StoryData) {
   const beat = useBeat(CALENDAR_MS)
+  const { t } = useI18n()
   const { days, byDays, today, when, thumb } = useWeek(data, beat)
   return (
     <>
@@ -423,7 +432,7 @@ function Calendar(data: StoryData) {
       </div>
       <div className={`absolute inset-x-0 top-[250px] flex flex-col items-center gap-2 ${arrive(beat >= 6)}`}>
         <GlendyMark size={88} mood="happy" />
-        <span className={CHIP}>Scheduled for {when}</span>
+        <span className={CHIP}>{t('welcome.scheduledFor', { when })}</span>
       </div>
       <Composer beat={beat} {...data} className="top-[104px] left-6" />
     </>
@@ -452,6 +461,7 @@ export const SETUP_MS = [400, 350, 350, 350, 500]
 /** The onboarding steps that come next, and connecting an agent on /mcp after them. */
 function Setup() {
   const beat = useBeat(SETUP_MS)
+  const { t } = useI18n()
   return (
     <>
       <GlendyMark size={128} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-2 left-[116px]" />
@@ -459,7 +469,7 @@ function Setup() {
         {SETUP_STEPS.map((step, i) => (
           <li key={step} className={`absolute inset-x-9 flex h-14 items-center gap-3 rounded-full border border-zinc-100 bg-white px-3 shadow-soft ${arrive(beat >= i + 1)}`} style={{ top: 196 + i * 74 }}>
             <span className="grid size-8 place-items-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700">{i + 1}</span>
-            <span className="text-sm font-medium">{step}</span>
+            <span className="text-sm font-medium">{t(step)}</span>
           </li>
         ))}
       </ol>

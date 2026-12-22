@@ -1,5 +1,6 @@
 // The calendar's filters: account chips over the calendar (one Connect chip when there are none), and the list's
 // pickers for accounts, status and source. Both write the URL through `onChange`.
+import { useI18n } from '#/i18n/react'
 import type { CalendarSearch } from '#/lib/calendar'
 import { POST_SOURCES, POST_STATUSES } from '#/lib/publish'
 import type { AccountList } from '#/server/social/accounts'
@@ -32,20 +33,21 @@ function Avatar({ account }: { account: Account }) {
 
 /** Over the calendar: All, a chip per account, and the status colors. */
 export function AccountChips({ accounts, picked, onChange, onConnect }: { accounts: Account[]; picked: string[] | undefined; onChange: (f: Filters) => void; onConnect: () => void }) {
+  const { t } = useI18n()
   if (!accounts.length) {
     return (
       <div className="mt-5 flex border-b border-zinc-100 pb-4">
         <button type="button" onClick={onConnect} className={`${CHIP} border-dashed border-brand-500 px-4 text-brand-700 hover:bg-brand-50`}>
-          + Connect an account
+          {t('publishing.filterConnect')}
         </button>
       </div>
     )
   }
   return (
     <div className="mt-5 flex items-center gap-2 border-b border-zinc-100 pb-4">
-      <div role="group" aria-label="Filter by account" className="flex min-w-0 flex-1 flex-wrap gap-2">
+      <div role="group" aria-label={t('publishing.filterByAccount')} className="flex min-w-0 flex-1 flex-wrap gap-2">
         <button type="button" aria-pressed={!picked} onClick={() => onChange({ accounts: undefined })} className={`${CHIP} px-4 ${picked ? OFF : ON}`}>
-          All ({accounts.length})
+          {t('publishing.filterAllCount', { count: accounts.length })}
         </button>
         {accounts.map((a) => (
           <button key={a.accountId} type="button" aria-pressed={!!picked?.includes(a.accountId)} onClick={() => onChange({ accounts: toggle(picked, a.accountId) })} className={`${CHIP} px-3 ${picked?.includes(a.accountId) ? ON : OFF}`}>
@@ -58,7 +60,7 @@ export function AccountChips({ accounts, picked, onChange, onConnect }: { accoun
         {(['scheduled', 'published', 'posting', 'failed'] as const).map((s) => (
           <span key={s} className="inline-flex items-center gap-1.5">
             <span className={`size-2 rounded-full ${POST_STATUS[s].dot}`} />
-            {POST_STATUS[s].label}
+            {t(POST_STATUS[s].label)}
           </span>
         ))}
       </span>
@@ -68,6 +70,7 @@ export function AccountChips({ accounts, picked, onChange, onConnect }: { accoun
 
 /** Over the list: a picker each for accounts, status and source, and Clear. */
 export function ListFilters({ accounts, filters, onChange }: { accounts: Account[]; filters: Filters; onChange: (f: Filters) => void }) {
+  const { t } = useI18n()
   const any = !!(filters.accounts || filters.statuses || filters.sources)
   return (
     <div className="mt-5 flex items-center gap-2 border-b border-zinc-100 pb-4">
@@ -75,8 +78,8 @@ export function ListFilters({ accounts, filters, onChange }: { accounts: Account
         <Picker
           compact
           hideLabel
-          label="Accounts"
-          placeholder="All accounts"
+          label={t('publishing.filterAccounts')}
+          placeholder={t('publishing.filterAllAccounts')}
           value={filters.accounts ?? []}
           options={accounts.map((a) => ({ value: a.accountId, label: nameOf(a), icon: <Avatar account={a} /> }))}
           onChange={(v) => onChange({ accounts: toggle(filters.accounts, v) })}
@@ -84,25 +87,25 @@ export function ListFilters({ accounts, filters, onChange }: { accounts: Account
         <Picker
           compact
           hideLabel
-          label="Status"
-          placeholder="All statuses"
+          label={t('publishing.filterStatus')}
+          placeholder={t('publishing.filterAllStatuses')}
           value={filters.statuses ?? []}
-          options={POST_STATUSES.map((s) => ({ value: s, label: POST_STATUS[s].label, icon: <span className={`size-2 rounded-full ${POST_STATUS[s].dot}`} /> }))}
+          options={POST_STATUSES.map((s) => ({ value: s, label: t(POST_STATUS[s].label), icon: <span className={`size-2 rounded-full ${POST_STATUS[s].dot}`} /> }))}
           onChange={(v) => onChange({ statuses: toggle(filters.statuses, v as (typeof POST_STATUSES)[number]) })}
         />
         <Picker
           compact
           hideLabel
-          label="Source"
-          placeholder="All sources"
+          label={t('publishing.filterSource')}
+          placeholder={t('publishing.filterAllSources')}
           value={filters.sources ?? []}
-          options={POST_SOURCES.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))}
+          options={POST_SOURCES.map((s) => ({ value: s, label: t(SOURCE_LABEL[s]) }))}
           onChange={(v) => onChange({ sources: toggle(filters.sources, v as (typeof POST_SOURCES)[number]) })}
         />
       </div>
       {any && (
         <button type="button" onClick={() => onChange({ accounts: undefined, statuses: undefined, sources: undefined })} className="h-9 flex-none cursor-pointer rounded-full px-3 text-sm font-medium text-brand-700 hover:bg-brand-50">
-          Clear
+          {t('publishing.filterClear')}
         </button>
       )}
     </div>

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import en from '#/i18n/locales/en'
+import { createI18n } from '#/i18n/translate'
 import { disclosureLabel, tiktokProblem, tiktokSettings, type TiktokCreator } from './tiktok-publish'
 
 const creator: TiktokCreator = {
@@ -86,9 +88,12 @@ describe('tiktokProblem', () => {
 })
 
 describe('disclosureLabel', () => {
+  const { t } = createI18n('en', en)
+  const words = (...args: Parameters<typeof disclosureLabel>) => t(disclosureLabel(...args)!)
+
   it("labels branded content 'Paid partnership', also with Your brand, and Your brand alone 'Promotional content'", () => {
-    expect(disclosureLabel({ yourBrand: true, brandedContent: false }, 'video')).toBe("Your video will be labeled as 'Promotional content'")
-    expect(disclosureLabel({ yourBrand: false, brandedContent: true }, 'video')).toBe("Your video will be labeled as 'Paid partnership'")
-    expect(disclosureLabel({ yourBrand: true, brandedContent: true }, 'image')).toBe("Your photo will be labeled as 'Paid partnership'")
+    expect(words({ yourBrand: true, brandedContent: false }, 'video')).toBe("Your video will be labeled as 'Promotional content'")
+    expect(words({ yourBrand: false, brandedContent: true }, 'video')).toBe("Your video will be labeled as 'Paid partnership'")
+    expect(words({ yourBrand: true, brandedContent: true }, 'image')).toBe("Your photo will be labeled as 'Paid partnership'")
   })
 })

@@ -10,5 +10,9 @@ const modules = [...new Set(scripts.flatMap((f) => [...readFileSync(`scripts/${f
 it('finds the src modules the scripts load', () => expect(modules).toContain('./src/lib/carousel-doc.ts'))
 
 it.each(modules)('%s loads in plain Node', (module) => {
-  execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(module)})`], { stdio: 'pipe' })
+  // Node 24 resolves the #/ alias and Node 22 (.nvmrc, and the build that deploys) doesn't, so refuse it on both.
+  const code = `import { registerHooks } from 'node:module'
+    registerHooks({ resolve: (name, context, next) => { if (name.startsWith('#/')) throw new Error('Node 22 cannot resolve ' + name); return next(name, context) } })
+    await import(${JSON.stringify(module)})`
+  execFileSync(process.execPath, ['--input-type=module', '-e', code], { stdio: 'pipe' })
 })

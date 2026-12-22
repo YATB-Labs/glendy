@@ -8,6 +8,7 @@ import { Button, GlendyLogo } from '#/components/ui'
 import { pickerPosts } from '#/components/welcome-demo'
 import { SCENES, STAGE } from '#/components/welcome-scenes'
 import { DESKTOP_SCENES, DESKTOP_STAGE, DESKTOP_STAGE_OF } from '#/components/welcome-scenes-desktop'
+import { useI18n } from '#/i18n/react'
 import { posthog } from '#/lib/posthog'
 import { WELCOME_SCREENS } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
@@ -44,6 +45,7 @@ function Stage({ label, canvas, children }: { label: string; canvas: { width: nu
  * the landing page's picker does). `onDone` runs on Skip and after the last screen.
  */
 export function WelcomeStory({ showcase, carousel, onDone }: { showcase: ShowcasePost[]; carousel: ShowcaseCarousel; onDone: () => void }) {
+  const { t } = useI18n()
   const posts = useMemo(() => pickerPosts(showcase), [showcase])
   const [at, setAt] = useState(0)
   const desktop = useDesktop()
@@ -78,7 +80,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
         <div className="flex items-center gap-1 lg:contents">
           <button
             type="button"
-            aria-label="Back"
+            aria-label={t('common.back')}
             onClick={() => setAt(at - 1)}
             className={`-ml-3 grid size-11 cursor-pointer place-items-center rounded-full text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden ${at === 0 ? 'invisible' : ''}`}
           >
@@ -96,27 +98,27 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
             onClick={() => finish('skipped')}
             className="-mr-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:col-start-1 lg:row-start-1 lg:mt-4 lg:mr-7 lg:justify-self-end"
           >
-            Skip
+            {t('welcome.skip')}
           </button>
         </div>
         {/* A fixed height from lg, so Continue stays put as the headline's length changes. */}
         <div aria-live="polite" className="lg:col-start-1 lg:row-start-4 lg:mx-10 lg:min-h-[19rem]">
           <p className="sr-only">
-            Screen {at + 1} of {WELCOME_SCREENS.length}
+            {t('welcome.screenOf', { screen: at + 1, total: WELCOME_SCREENS.length })}
           </p>
-          <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl lg:mt-7 lg:block lg:min-h-0 lg:text-5xl">{screen.headline}</h1>
-          {'line' in screen && <p className="mt-2 text-lg text-zinc-600 lg:mt-5 lg:text-xl">{screen.line}</p>}
+          <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl lg:mt-7 lg:block lg:min-h-0 lg:text-5xl">{t(screen.headline)}</h1>
+          {'line' in screen && <p className="mt-2 text-lg text-zinc-600 lg:mt-5 lg:text-xl">{t(screen.line)}</p>}
         </div>
-        <Stage key={`${screen.id}-${desktop}`} label={screen.shows} canvas={desktop ? (DESKTOP_STAGE_OF[screen.id] ?? DESKTOP_STAGE) : STAGE}>
+        <Stage key={`${screen.id}-${desktop}`} label={t(screen.shows)} canvas={desktop ? (DESKTOP_STAGE_OF[screen.id] ?? DESKTOP_STAGE) : STAGE}>
           <Scene posts={posts} carousel={carousel} />
         </Stage>
         <div className="lg:col-start-1 lg:row-start-5 lg:mx-10 lg:flex lg:gap-2">
           <Button className="lg:w-auto lg:min-w-40" onClick={() => (at === last ? finish('completed') : setAt(at + 1))}>
-            {at === last ? 'Get started' : 'Continue'}
+            {t(at === last ? 'welcome.getStarted' : 'common.continue')}
           </Button>
           {at > 0 && (
             <Button variant="secondary" className="max-lg:hidden lg:w-auto" onClick={() => setAt(at - 1)}>
-              Back
+              {t('common.back')}
             </Button>
           )}
         </div>

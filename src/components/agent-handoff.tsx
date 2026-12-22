@@ -4,11 +4,12 @@ import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
-import { ERROR_COPY, Cover, START_ERROR_COPY, STEP_OF, STEPS } from '#/components/carousel'
+import { Cover, ERROR_KEY, START_ERROR_KEY, STEP_KEYS, STEP_OF } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { StylePicker } from '#/components/style-picker'
 import { Button, buttonClass, CopyButton, FormError } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { actorPresentation } from '#/lib/agent-actor'
 import { agentCommand, agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf, type Connect, type HandoffAgentId } from '#/lib/agent-handoff'
 import type { ConversionError, ConversionStatus } from '#/lib/carousel'
@@ -84,6 +85,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
   const [error, setError] = useState<string | null>(null)
   const start = useServerFn(startConversion)
   const agent = useHandoffAgent(phase === 'choose')
+  const { t } = useI18n()
   const info = HANDOFF_AGENTS[agent.agent]
 
   const picked = styles.find((s) => s.id === chosen)
@@ -97,7 +99,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
     if (wait) setPhase('wait')
     setError(null)
     const result = await start({ data: { brandId, postId: post.id, blankBoardId: carouselId } }).catch(() => null)
-    if (!result?.ok) return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
+    if (!result?.ok) return setError(t(result ? START_ERROR_KEY[result.error] : ERROR_KEY.unknown))
     setConversionId(result.conversion.id)
   }
 
@@ -106,9 +108,9 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
       <div className="flex items-center gap-3 pr-10">
         <Cover post={post} className="w-9 rounded-lg" />
         <div className="min-w-0">
-          <p className="text-xs text-zinc-500">Convert to carousel</p>
+          <p className="text-xs text-zinc-500">{t('mcp.handoffEyebrow')}</p>
           <h2 id={titleId} className="truncate font-semibold">
-            {post.caption || 'Untitled video'}
+            {post.caption || t('mcp.handoffUntitled')}
           </h2>
         </div>
       </div>
@@ -121,22 +123,22 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
               onChange={setChosen}
               onStylesChange={setStyles}
               onError={setStyleError}
-              noneOption={{ label: 'None', detail: 'Your agent picks a look that fits the video' }}
+              noneOption={{ label: t('mcp.handoffStyleNone'), detail: t('mcp.handoffStyleNoneDetail') }}
               defaultToNone
             />
             {styleError && <p className="text-xs text-red-700">{styleError}</p>}
           </div>
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-3">
-              <p className="text-sm font-medium">Make it with</p>
+              <p className="text-sm font-medium">{t('mcp.handoffMakeWith')}</p>
               {agent.agent !== 'other' && agent.isConnected && (
                 <p className="flex items-center gap-1.5 text-xs text-zinc-600">
                   <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
-                  {info.label} is connected
+                  {t('mcp.handoffConnected', { agent: info.label })}
                 </p>
               )}
             </div>
-            <div role="tablist" aria-label="Your agent" className="grid grid-cols-3 gap-1 rounded-3xl bg-zinc-100 p-1 text-sm">
+            <div role="tablist" aria-label={t('mcp.handoffAgentTabs')} className="grid grid-cols-3 gap-1 rounded-3xl bg-zinc-100 p-1 text-sm">
               {HANDOFF_AGENT_IDS.map((id) => (
                 <button
                   key={id}
@@ -174,16 +176,17 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
 function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: boolean; onFull: (full: boolean) => void; onCopy?: () => void }) {
   const preview = previewOf(prompt)
   const cut = preview !== prompt
+  const { t } = useI18n()
   return (
     <div className="rounded-3xl bg-zinc-50 p-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium">Prompt</p>
-        <CopyButton text={prompt} label="Copy prompt" onCopy={onCopy} className="-mr-2" />
+        <p className="text-sm font-medium">{t('mcp.handoffPrompt')}</p>
+        <CopyButton text={prompt} label={t('mcp.handoffCopyPrompt')} onCopy={onCopy} className="-mr-2" />
       </div>
       <pre className="mt-1 max-h-64 overflow-y-auto font-mono text-xs/5 whitespace-pre-wrap text-zinc-700">{full ? prompt : preview}</pre>
       {cut && (
         <button type="button" onClick={() => onFull(!full)} className="mt-1 cursor-pointer text-xs font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-          {full ? 'Show less' : `Show all ${prompt.length} characters`}
+          {full ? t('mcp.handoffShowLess') : t('mcp.handoffShowAll', { count: prompt.length })}
         </button>
       )}
     </div>
@@ -194,6 +197,7 @@ function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: bo
 export function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; prompt: string; onUse?: () => void }) {
   const { label, open } = HANDOFF_AGENTS[agent]
   const [copied, setCopied] = useState(false)
+  const { t } = useI18n()
   const copy = (text: string) => {
     void navigator.clipboard.writeText(text)
     setCopied(true)
@@ -203,9 +207,9 @@ export function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; pr
     return (
       <div className="space-y-2">
         <a href={open.url(prompt)} target="_blank" rel="noreferrer" onClick={onUse} className={`w-full ${buttonClass()}`}>
-          Open in {label} ↗
+          {t('mcp.handoffOpenIn', { agent: label })}
         </a>
-        <p className="text-center text-xs text-zinc-600">Opens a new chat with the prompt filled in. Hit send.</p>
+        <p className="text-center text-xs text-zinc-600">{t('mcp.handoffOpenHint')}</p>
       </div>
     )
   }
@@ -216,19 +220,19 @@ export function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; pr
         <div className="flex items-center gap-2 rounded-full bg-zinc-900 py-1 pr-1 pl-4 font-mono text-xs text-zinc-100">
           <span className="min-w-0 flex-1 truncate">{command}</span>
           <button type="button" onClick={() => copy(command)} className="h-9 shrink-0 cursor-pointer rounded-full bg-brand-600 px-4 font-sans text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-white">
-            {copied ? 'Copied' : 'Copy command'}
+            {t(copied ? 'common.copied' : 'mcp.handoffCopyCommand')}
           </button>
         </div>
-        <p className="text-center text-xs text-zinc-600">Paste it in your terminal. It starts with the prompt.</p>
+        <p className="text-center text-xs text-zinc-600">{t('mcp.handoffCommandHint')}</p>
       </div>
     )
   }
   return (
     <div className="space-y-2">
       <Button type="button" onClick={() => copy(prompt)}>
-        {copied ? 'Copied' : 'Copy prompt'}
+        {t(copied ? 'common.copied' : 'mcp.handoffCopyPrompt')}
       </Button>
-      <p className="text-center text-xs text-zinc-600">Paste it into a new chat with your agent.</p>
+      <p className="text-center text-xs text-zinc-600">{t('mcp.handoffPasteHint')}</p>
     </div>
   )
 }
@@ -239,7 +243,7 @@ const absoluteUrl = (endpoint: string) => (endpoint.startsWith('/') ? `${locatio
 function Markup({ text }: { text: string }) {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) =>
     part.startsWith('**') ? (
-      <strong key={i} className="font-semibold text-zinc-900">
+      <strong key={i} lang="en" className="font-semibold text-zinc-900">
         {part.slice(2, -2)}
       </strong>
     ) : part.startsWith('`') ? (
@@ -275,35 +279,37 @@ function NumberedStep({ n, children }: { n: number; children: ReactNode }) {
 export function ConnectSteps({ agent, endpoint, lastStep }: { agent: HandoffAgentId; endpoint: string; lastStep?: ReactNode }) {
   const { steps, note }: Connect = HANDOFF_AGENTS[agent].connect
   const url = absoluteUrl(endpoint)
+  const { t } = useI18n()
   return (
     <div className="space-y-3">
       <ol className="space-y-4">
         {steps.map((step, i) => (
           <NumberedStep key={i} n={i + 1}>
             <p>
-              <Markup text={step.text} />
+              <Markup text={t(step.text)} />
             </p>
-            {step.copy && <CopyRow text={step.copy.text(url)} label={step.copy.label} />}
+            {step.copy && <CopyRow text={step.copy.text(url)} label={t(step.copy.label)} />}
             {step.link && (
               <a href={step.link.url(url)} className={buttonClass()}>
-                {step.link.label}
+                {t(step.link.label)}
               </a>
             )}
           </NumberedStep>
         ))}
         {lastStep && <NumberedStep n={steps.length + 1}>{lastStep}</NumberedStep>}
       </ol>
-      {note && <p className="text-xs text-zinc-500">{note}</p>}
+      {note && <p className="text-xs text-zinc-500">{t(note)}</p>}
     </div>
   )
 }
 
 /** The amber dot and line shown until the agent's sign-in lands. */
 export function WaitingForSignIn({ label }: { label: string }) {
+  const { t } = useI18n()
   return (
     <p role="status" className="flex items-center gap-2 text-sm text-zinc-600">
       <span aria-hidden className="size-2 rounded-full bg-amber-400 motion-safe:animate-pulse" />
-      Waiting for {label} to sign in…
+      {t('mcp.handoffWaitingSignIn', { agent: label })}
     </p>
   )
 }
@@ -311,12 +317,13 @@ export function WaitingForSignIn({ label }: { label: string }) {
 /** The hand-off sheet's connect step: a heading, the steps, and the wait. */
 function ConnectStep({ agent, endpoint }: { agent: HandoffAgentId; endpoint: string }) {
   const { label } = HANDOFF_AGENTS[agent]
+  const { t } = useI18n()
   return (
     <div className="space-y-4 rounded-3xl bg-zinc-50 p-4">
       <div className="flex items-center gap-2.5">
         <GlendyMark size={32} />
         <p className="text-sm font-semibold">
-          Connect {siteConfig.name} to {label} first
+          {t('mcp.handoffConnectFirst', { agent: label })}
         </p>
       </div>
       <ConnectSteps agent={agent} endpoint={endpoint} />
@@ -351,7 +358,9 @@ function Waiting({
   const [revision, setRevision] = useState(1)
   const joined = revision > 1
   const { label } = HANDOFF_AGENTS[agent]
-  const name = agent === 'other' ? 'your agent' : label
+  const { t } = useI18n()
+  const unnamed = agent === 'other'
+  const name = unnamed ? t('mcp.handoffYourAgent') : label
 
   useEffect(() => {
     if (!conversionId || joined) return
@@ -370,16 +379,16 @@ function Waiting({
     }
   }, [conversionId, carouselId, joined, readConversion, readBoard])
 
-  const failure = startError ?? (conversion.status === 'failed' ? ERROR_COPY[conversion.errorCode ?? 'unknown'] : null)
+  const failure = startError ?? (conversion.status === 'failed' ? t(ERROR_KEY[conversion.errorCode ?? 'unknown']) : null)
   if (failure) {
     return (
       <div className="mt-5 space-y-3">
         <FormError message={failure} />
         <Button type="button" onClick={onRetry}>
-          Try again
+          {t('common.retry')}
         </Button>
         <button type="button" onClick={onChangeAgent} className="mx-auto block cursor-pointer text-sm text-zinc-600 hover:text-zinc-900">
-          Change agent
+          {t('mcp.handoffChangeAgent')}
         </button>
       </div>
     )
@@ -397,12 +406,12 @@ function Waiting({
             {name}
           </span>
           <p role="status" className="mt-3 text-lg font-semibold">
-            {name === 'your agent' ? 'Your agent' : name} is on the board
+            {unnamed ? t('mcp.handoffOnBoardYourAgent') : t('mcp.handoffOnBoard', { agent: label })}
           </p>
-          <p className="text-sm text-zinc-700">Watch it build, or close this. It keeps going.</p>
+          <p className="text-sm text-zinc-700">{t('mcp.handoffOnBoardHint')}</p>
         </div>
         <Link to="/carousels/$conversionId/$carouselId" params={{ conversionId, carouselId }} className={`w-full ${buttonClass()}`}>
-          Open the board
+          {t('mcp.handoffOpenBoard')}
         </Link>
       </div>
     )
@@ -410,16 +419,16 @@ function Waiting({
 
   const at = STEP_OF[conversion.status]
   const steps: Step[] = [
-    ...STEPS.slice(0, 3).map((s, i): Step => ({ label: s, state: i < at ? 'done' : i === at ? 'now' : 'next' })),
-    { label: `${name === 'your agent' ? 'Your agent' : name} joins the board`, state: at >= 3 ? 'now' : 'next' },
+    ...STEP_KEYS.slice(0, 3).map((key, i): Step => ({ label: t(key), state: i < at ? 'done' : i === at ? 'now' : 'next' })),
+    { label: unnamed ? t('mcp.handoffJoinsYourAgent') : t('mcp.handoffJoins', { agent: label }), state: at >= 3 ? 'now' : 'next' },
   ]
   return (
     <div className="mt-5 space-y-4">
       <div className="flex items-center gap-3 rounded-3xl bg-brand-50 p-4">
         <GlendyMark size={40} mood="thinking" />
         <div className="text-sm">
-          <p className="font-semibold text-brand-700">Waiting for {name}…</p>
-          <p className="text-zinc-700">Hit send over there. It starts once your video is ready.</p>
+          <p className="font-semibold text-brand-700">{unnamed ? t('mcp.handoffWaitingYourAgent') : t('mcp.handoffWaiting', { agent: label })}</p>
+          <p className="text-zinc-700">{t('mcp.handoffWaitingHint')}</p>
         </div>
       </div>
       <ol className="space-y-2.5 text-sm">
@@ -439,9 +448,9 @@ function Waiting({
       </ol>
       <div className="flex items-center justify-between text-sm">
         <button type="button" onClick={onChangeAgent} className="h-9 cursor-pointer rounded-full px-3 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
-          Change agent
+          {t('mcp.handoffChangeAgent')}
         </button>
-        <CopyButton text={prompt} label="Copy prompt again" />
+        <CopyButton text={prompt} label={t('mcp.handoffCopyAgain')} />
       </div>
     </div>
   )

@@ -5,9 +5,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ago } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { Button, CHECKBOX, FormError, INPUT } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import type { CarouselDoc, Slide } from '#/lib/carousel-doc'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import { fetchCarousel, fetchCarousels } from '#/server/carousel/functions'
 import { useSize } from './shared'
@@ -29,6 +28,8 @@ type CarouselsPanelProps = {
 type List = { at: 'loading' } | { at: 'failed' } | { at: 'ready'; carousels: CarouselListItem[] }
 
 export function CarouselsPanel({ carouselId, brandId, onImport }: CarouselsPanelProps) {
+  const i18n = useI18n()
+  const { t } = i18n
   const [list, setList] = useState<List>({ at: 'loading' })
   const [open, setOpen] = useState<CarouselListItem | null>(null)
   const [query, setQuery] = useState('')
@@ -47,23 +48,23 @@ export function CarouselsPanel({ carouselId, brandId, onImport }: CarouselsPanel
   if (open) return <SourceCarousel key={open.id} source={open} onBack={() => setOpen(null)} onImport={onImport} />
 
   const words = query.trim().toLowerCase()
-  const shown = list.at === 'ready' ? list.carousels.filter((c) => !words || (c.title || 'Untitled carousel').toLowerCase().includes(words)) : []
+  const shown = list.at === 'ready' ? list.carousels.filter((c) => !words || (c.title || t('editorPanels.untitledCarousel')).toLowerCase().includes(words)) : []
   return (
     <div>
-      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your carousels" aria-label="Search your carousels" className={`text-sm ${INPUT}`} />
-      {list.at === 'loading' && <p className="py-8 text-center text-sm text-zinc-500">Loading…</p>}
+      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('editorPanels.carouselsSearch')} aria-label={t('editorPanels.carouselsSearch')} className={`text-sm ${INPUT}`} />
+      {list.at === 'loading' && <p className="py-8 text-center text-sm text-zinc-500">{t('common.loading')}</p>}
       {list.at === 'failed' && (
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          <span className="flex-1">{siteConfig.name} couldn't load your carousels.</span>
+          <span className="flex-1">{t('editorPanels.carouselsLoadFailed')}</span>
           <button type="button" onClick={() => (setList({ at: 'loading' }), setAttempt((n) => n + 1))} className="font-semibold underline">
-            Try again
+            {t('common.retry')}
           </button>
         </div>
       )}
       {list.at === 'ready' && shown.length === 0 && (
-        <p className="py-8 text-center text-sm text-zinc-600">{words ? `Nothing matches “${query.trim()}”.` : 'Your other carousels show up here, ready to borrow slides from.'}</p>
+        <p className="py-8 text-center text-sm text-zinc-600">{words ? t('editorPanels.nothingMatches', { query: query.trim() }) : t('editorPanels.carouselsEmpty')}</p>
       )}
-      <ul aria-label="Your carousels" className="mt-3 flex flex-col gap-1">
+      <ul aria-label={t('editorPanels.carouselsList')} className="mt-3 flex flex-col gap-1">
         {shown.map((c) => (
           <li key={c.id}>
             <button
@@ -78,9 +79,9 @@ export function CarouselsPanel({ carouselId, brandId, onImport }: CarouselsPanel
                   </span>
                 ))}
               </span>
-              <span className="mt-2 block truncate text-sm font-semibold text-zinc-900">{c.title || 'Untitled carousel'}</span>
+              <span className="mt-2 block truncate text-sm font-semibold text-zinc-900">{c.title || t('editorPanels.untitledCarousel')}</span>
               <span className="block text-xs text-zinc-600">
-                {plural(c.slideCount ?? 0, 'slide')} · edited {ago(new Date(c.updatedAt))}
+                {t('editorPanels.carouselsMeta', { count: c.slideCount ?? 0, when: ago(i18n, new Date(c.updatedAt)) })}
               </span>
             </button>
           </li>
@@ -94,6 +95,7 @@ type Source = { at: 'loading' } | { at: 'failed' } | { at: 'ready'; doc: Carouse
 
 /** One carousel's slides, then its other board frames, to pick in order and import. */
 function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem; onBack: () => void; onImport: CarouselsPanelProps['onImport'] }) {
+  const { t } = useI18n()
   const [state, setState] = useState<Source>({ at: 'loading' })
   const [picked, setPicked] = useState<string[]>([])
   const [toCarousel, setToCarousel] = useState(true)
@@ -128,8 +130,8 @@ function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem
   const [box, size] = useSize<HTMLDivElement>()
   const thumb = Math.floor(((size.width || 288) - 16) / 3)
   const frames = doc?.board?.pool ?? []
-  const grid = (slides: Slide[], label: string) => (
-    <ul aria-label={label} className="grid grid-cols-3 gap-2">
+  const grid = (slides: Slide[], kind: 'slide' | 'frame') => (
+    <ul aria-label={t(kind === 'slide' ? 'editorPanels.carouselsSlides' : 'editorPanels.carouselsBoardFrames')} className="grid grid-cols-3 gap-2">
       {slides.map((s, i) => {
         const order = picked.indexOf(s.id)
         return (
@@ -137,7 +139,11 @@ function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem
             <button
               type="button"
               aria-pressed={order >= 0}
-              aria-label={`${label === 'Slides' ? `Slide ${i + 1}` : `Frame ${i + 1}`}${order >= 0 ? `, picked ${order + 1}` : ''}`}
+              aria-label={
+                order >= 0
+                  ? t(kind === 'slide' ? 'editorPanels.carouselsSlidePicked' : 'editorPanels.carouselsFramePicked', { number: i + 1, order: order + 1 })
+                  : t(kind === 'slide' ? 'editorPanels.slideNumber' : 'editorPanels.carouselsFrame', { number: i + 1 })
+              }
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData(FRAME_DRAG, JSON.stringify({ sourceCarouselId: source.id, frameId: s.id }))
@@ -165,18 +171,18 @@ function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
           <path d="m15 6-6 6 6 6" />
         </svg>
-        All carousels
+        {t('editorPanels.carouselsAll')}
       </button>
-      <h3 className="mt-1 mb-3 truncate text-sm font-semibold text-zinc-900">{source.title || 'Untitled carousel'}</h3>
-      {state.at === 'loading' && <p className="py-8 text-center text-sm text-zinc-500">Loading…</p>}
-      {state.at === 'failed' && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">{siteConfig.name} couldn't open that carousel. It may have been deleted.</p>}
+      <h3 className="mt-1 mb-3 truncate text-sm font-semibold text-zinc-900">{source.title || t('editorPanels.untitledCarousel')}</h3>
+      {state.at === 'loading' && <p className="py-8 text-center text-sm text-zinc-500">{t('common.loading')}</p>}
+      {state.at === 'failed' && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">{t('editorPanels.carouselsOpenFailed')}</p>}
       {doc && (
         <div className="flex-1">
-          {grid(doc.slides, 'Slides')}
+          {grid(doc.slides, 'slide')}
           {frames.length > 0 && (
             <>
-              <h4 className="mt-4 mb-2 text-xs font-semibold text-zinc-600">On the board</h4>
-              {grid(frames, 'Board frames')}
+              <h4 className="mt-4 mb-2 text-xs font-semibold text-zinc-600">{t('editorPanels.carouselsOnBoard')}</h4>
+              {grid(frames, 'frame')}
             </>
           )}
         </div>
@@ -185,11 +191,11 @@ function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem
         <div className="sticky bottom-0 -mx-4 mt-4 border-t border-zinc-100 bg-white px-4 pt-3 pb-1">
           <label className="mb-3 flex cursor-pointer items-center gap-2 text-sm text-zinc-700">
             <input type="checkbox" checked={toCarousel} onChange={(e) => setToCarousel(e.target.checked)} className={CHECKBOX} />
-            Also add to the end of Final Carousel
+            {t('editorPanels.carouselsAlsoAdd')}
           </label>
           <FormError message={error} />
           <Button type="button" disabled={picked.length === 0 || busy} onClick={() => void submit()}>
-            {busy ? 'Importing…' : picked.length ? `Import ${plural(picked.length, 'slide')}` : 'Pick slides to import'}
+            {busy ? t('editorPanels.carouselsImporting') : picked.length ? t('editorPanels.carouselsImport', { count: picked.length }) : t('editorPanels.carouselsPickToImport')}
           </Button>
         </div>
       )}

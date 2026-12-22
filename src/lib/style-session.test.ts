@@ -116,7 +116,10 @@ describe('uploads', () => {
     expect(server.of('upload').map((c) => c.imageId)).toEqual(['img-1', 'img-2', 'img-3'])
     expect(s.getState().tiles.map((t) => `${t.id}:${t.status}`)).toEqual(['img-1:uploading', 'img-2:uploading', 'img-3:uploading', 'img-4:queued'])
     expect(s.getState().refused).toEqual({
-      lines: ['b.gif: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.', 'big.png is 11 MB. The limit is 10 MB a slide.'],
+      files: [
+        { name: 'b.gif', size: 10, error: 'unsupported_type' },
+        { name: 'big.png', size: 11 * 1024 * 1024, error: 'too_large' },
+      ],
       overflow: 0,
     })
     expect(s.unsaved()).toBe(true)
@@ -134,7 +137,7 @@ describe('uploads', () => {
     const s = session(server, view(server.order()))
     s.addFiles([png('1.png'), png('2.png'), png('3.png'), png('4.png')])
     expect(s.getState().tiles).toHaveLength(20)
-    expect(s.getState().refused).toEqual({ lines: [], overflow: 2 })
+    expect(s.getState().refused).toEqual({ files: [], overflow: 2 })
   })
 
   it('marks a failed upload for Retry, and Retry sends the same image id', async () => {
@@ -157,7 +160,7 @@ describe('uploads', () => {
     await vi.runAllTimersAsync()
     await server.finish('img-1', { ok: false, error: 'unsupported_type' })
     expect(s.getState().tiles).toEqual([])
-    expect(s.getState().refused?.lines).toEqual(['fake.png: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.'])
+    expect(s.getState().refused?.files).toEqual([{ name: 'fake.png', size: 1000, error: 'unsupported_type' }])
   })
 })
 

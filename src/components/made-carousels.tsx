@@ -7,9 +7,9 @@ import { CarouselViewer, type ViewerCarousel } from '#/components/carousel-viewe
 import { CardMenu, MENU_ITEM, SlideStrip, TILE } from '#/components/inspiration-carousels'
 import { Dialog } from '#/components/sheet'
 import { CARD, buttonClass } from '#/components/ui'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
-import { MAX_CAROUSELS, STYLE_ERROR_COPY, type MadeCarouselState, type StyleError } from '#/lib/styles'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
+import { MAX_CAROUSELS, STYLE_ERROR_KEY, type MadeCarouselState, type StyleError } from '#/lib/styles'
 import { fetchCarousels, startExport } from '#/server/carousel/functions'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import { fetchStyle, removeMadeFromStyle, saveToStyle } from '#/server/styles/functions'
@@ -21,7 +21,8 @@ const PILL: Record<MadeCarouselState, string> = {
   failed: 'bg-red-50 text-red-800',
 }
 
-const status = (c: MadeCarouselView) => (c.state === 'ready' ? plural(c.slides.length, 'slide') : c.state === 'drawing' ? 'Drawing…' : "Couldn't draw")
+const status = (t: I18n['t'], c: MadeCarouselView) =>
+  c.state === 'ready' ? t('carousels.slideCount', { count: c.slides.length }) : t(c.state === 'drawing' ? 'styles.madeDrawing' : 'styles.madeDrawFailed')
 
 const load = (styleId: string) =>
   fetchStyle({ data: { styleId } })
@@ -30,10 +31,10 @@ const load = (styleId: string) =>
 
 const editorLink = (c: MadeCarouselView) => `/carousels/${c.conversionId}/${c.carouselId}`
 
-const toViewer = (c: MadeCarouselView): ViewerCarousel => ({
-  title: c.title || 'Untitled carousel',
-  eyebrow: `Made in ${siteConfig.name}`,
-  link: { href: editorLink(c), label: 'Open carousel' },
+const toViewer = (t: I18n['t'], c: MadeCarouselView): ViewerCarousel => ({
+  title: c.title || t('carousels.untitledCarousel'),
+  eyebrow: t('styles.madeEyebrow'),
+  link: { href: editorLink(c), label: t('styles.madeOpen') },
   slides: c.slides.map((s) => ({ id: String(s.ordinal), src: s.url })),
 })
 
@@ -52,6 +53,7 @@ export function MadeCarousels({
   initial: MadeCarouselView[]
   ensureCreated: () => Promise<boolean>
 }) {
+  const { t } = useI18n()
   const [carousels, setCarousels] = useState(initial)
   const [picking, setPicking] = useState(false)
   const [viewing, setViewing] = useState<string | null>(null)
@@ -83,11 +85,11 @@ export function MadeCarousels({
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-3">
           <h2 id="made-heading" className="text-lg font-semibold tracking-tight">
-            Made in {siteConfig.name}
+            {t('styles.madeIn')}
           </h2>
           {carousels.length > 0 && (
             <span className="text-sm text-zinc-500">
-              {carousels.length} of {MAX_CAROUSELS}
+              {t('styles.editorCount', { count: carousels.length, max: MAX_CAROUSELS })}
             </span>
           )}
         </div>
@@ -97,10 +99,10 @@ export function MadeCarousels({
           onClick={() => void ensureCreated().then((ok) => ok && setPicking(true))}
           className={buttonClass('secondary', 'sm')}
         >
-          Add a carousel
+          {t('styles.madeAdd')}
         </button>
       </div>
-      {full && <p className="mt-2 text-sm text-zinc-500">{STYLE_ERROR_COPY.too_many_carousels}</p>}
+      {full && <p className="mt-2 text-sm text-zinc-500">{t(STYLE_ERROR_KEY.too_many_carousels)}</p>}
 
       {carousels.length > 0 && (
         <ul className="mt-4 flex flex-col gap-3">
@@ -121,27 +123,28 @@ export function MadeCarousels({
           }}
         />
       )}
-      <CarouselViewer carousel={viewed ? toViewer(viewed) : null} onClose={() => setViewing(null)} />
+      <CarouselViewer carousel={viewed ? toViewer(t, viewed) : null} onClose={() => setViewing(null)} />
     </section>
   )
 }
 
 function MadeCard({ carousel: c, onView, onRetry, onRemove }: { carousel: MadeCarouselView; onView: () => void; onRetry: () => void; onRemove: () => void }) {
-  const title = c.title || 'Untitled carousel'
+  const { t } = useI18n()
+  const title = c.title || t('carousels.untitledCarousel')
   const viewable = c.slides.length > 0
   return (
     <li data-made-carousel={c.carouselId} className={`@container relative flex flex-col gap-3 p-4 transition-colors has-[>button:hover]:bg-zinc-50 ${CARD}`}>
       {viewable && (
-        <button type="button" onClick={onView} aria-label={`View ${title}`} className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-brand-500" />
+        <button type="button" onClick={onView} aria-label={t('styles.madeView', { title })} className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-brand-500" />
       )}
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <span className="truncate text-sm font-semibold">{title}</span>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[c.state]}`}>{status(c)}</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[c.state]}`}>{status(t, c)}</span>
         </div>
         <CardMenu label={title} onRemove={onRemove}>
           <Link role="menuitem" to="/carousels/$conversionId/$carouselId" params={{ conversionId: c.conversionId, carouselId: c.carouselId }} className={MENU_ITEM}>
-            Open carousel
+            {t('styles.madeOpen')}
           </Link>
         </CardMenu>
       </div>
@@ -155,10 +158,10 @@ function MadeCard({ carousel: c, onView, onRetry, onRemove }: { carousel: MadeCa
       )}
       {c.state === 'failed' && (
         <>
-          <p className="text-sm text-red-700">{siteConfig.name} couldn't draw these slides. Your carousel is unchanged, so try again.</p>
+          <p className="text-sm text-red-700">{t('styles.madeFailedNote')}</p>
           <div>
             <button type="button" onClick={onRetry} className={buttonClass('secondary', 'sm')}>
-              Try again
+              {t('common.retry')}
             </button>
           </div>
         </>
@@ -174,6 +177,7 @@ const CHOICES = 100
 
 /** The brand's carousels with a draft to pick from. Picking one saves it into the style with every slide. */
 function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: string; brandId: string | undefined; added: string[]; onClose: () => void; onSaved: () => void }) {
+  const { t } = useI18n()
   const [choices, setChoices] = useState<Choices>({ at: 'loading' })
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<StyleError | 'unreachable' | null>(null)
@@ -202,23 +206,23 @@ function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: 
   return (
     <Dialog labelledBy="pick-carousel-heading" onClose={onClose}>
       <h2 id="pick-carousel-heading" className="text-xl font-semibold tracking-tight">
-        Add a carousel
+        {t('styles.madeAdd')}
       </h2>
       {choices.at === 'loading' && (
         <p role="status" className="mt-4 text-sm text-zinc-600">
-          Loading your carousels…
+          {t('styles.madeLoading')}
         </p>
       )}
       {choices.at === 'failed' && (
         <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          {siteConfig.name} couldn't load your carousels. Close this and try again.
+          {t('styles.madeLoadFailed')}
         </p>
       )}
       {choices.at === 'ready' && choices.carousels.length === 0 && (
         <div className="mt-4 flex flex-col items-start gap-3">
-          <p className="text-sm text-zinc-600">No finished carousels yet.</p>
+          <p className="text-sm text-zinc-600">{t('styles.madeNone')}</p>
           <Link to="/carousels" className={buttonClass('secondary', 'sm')}>
-            Make a carousel
+            {t('styles.madeMake')}
           </Link>
         </div>
       )}
@@ -236,13 +240,13 @@ function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: 
                   <CarouselSlide slide={c.cover!.slide} aspect={c.cover!.aspect} width={48} photoSrc={(id) => photoUrl(c.conversionId, id)} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{c.title || 'Untitled carousel'}</span>
+                  <span className="block truncate text-sm font-medium">{c.title || t('carousels.untitledCarousel')}</span>
                   <span className="block text-xs text-zinc-500">
-                    {plural(c.slideCount ?? 0, 'slide')}
-                    {added.includes(c.id) && ' · Added'}
+                    {t('carousels.slideCount', { count: c.slideCount ?? 0 })}
+                    {added.includes(c.id) && ` · ${t('styles.madeAdded')}`}
                   </span>
                 </span>
-                {pending === c.id && <span className="text-xs text-zinc-500">Adding…</span>}
+                {pending === c.id && <span className="text-xs text-zinc-500">{t('styles.madeAdding')}</span>}
               </button>
             </li>
           ))}
@@ -250,7 +254,7 @@ function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: 
       )}
       {error && (
         <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          {error === 'unreachable' ? `${siteConfig.name} couldn't reach the server. Try again.` : STYLE_ERROR_COPY[error]}
+          {t(error === 'unreachable' ? 'styles.madeUnreachable' : STYLE_ERROR_KEY[error])}
         </p>
       )}
     </Dialog>

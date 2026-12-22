@@ -3,6 +3,8 @@
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
+import type { Locale } from '#/i18n/config'
+import { useI18n } from '#/i18n/react'
 import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
@@ -10,19 +12,17 @@ import { ConnectPicker, connectNotice, LABEL, MISSING_FEATURE, MISSING_VIEW, TON
 import { AccessList } from './access'
 import { useBackdropClose } from './sheet'
 import { Button, buttonClass } from './ui'
-import { siteConfig } from '#/lib/site'
 
 type Account = AccountList['accounts'][number]
 
 const PLATFORMS: Platform[] = ['tiktok', 'instagram', 'facebook']
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
 const nameOf = (a: Account) => (a.handle ? `@${a.handle}` : (a.displayName ?? LABEL[a.platform]))
 const startUrl = (platform: Platform, brandId: string, connectionId?: string) =>
   `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: 'app', ...(connectionId ? { connection: connectionId } : {}) })}`
 
-export function ago(date: Date) {
+export function ago(date: Date, locale: Locale) {
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
   const minutes = Math.round((date.getTime() - Date.now()) / 60_000)
   if (minutes > -60) return relative.format(Math.min(minutes, 0), 'minute')
   if (minutes > -24 * 60) return relative.format(Math.round(minutes / 60), 'hour')
@@ -32,6 +32,7 @@ export function ago(date: Date) {
 export function AccountsHeaderButton({ list, onClick }: { list: AccountList; onClick: () => void }) {
   const attention = list.accounts.filter((a) => a.health !== 'ok').length
   const hasAccounts = list.accounts.length > 0
+  const { t } = useI18n()
   return (
     <button
       type="button"
@@ -57,7 +58,7 @@ export function AccountsHeaderButton({ list, onClick }: { list: AccountList; onC
           )}
         </span>
       )}
-      <span>Accounts</span>
+      <span>{t('accounts.sheetButton')}</span>
       {attention > 0 ? (
         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
           <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
@@ -113,16 +114,18 @@ export function AccountsSheet({
 }
 
 function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectReturn; onClose: () => void }) {
-  const [notice, setNotice] = useState<Notice | null>(result.platform ? connectNotice(result.platform, result) : null)
+  const i18n = useI18n()
+  const { t } = i18n
+  const [notice, setNotice] = useState<Notice | null>(result.platform ? connectNotice(i18n, result.platform, result) : null)
   const shown = PLATFORMS.filter((p) => list.platforms.includes(p) || list.accounts.some((a) => a.platform === p))
 
   return (
     <div className="flex h-full flex-col gap-5 overflow-y-auto p-6">
       <div className="flex items-center justify-between">
         <h2 id="accounts-title" className="text-lg font-semibold">
-          Connected accounts
+          {t('accounts.sheetTitle')}
         </h2>
-        <button type="button" aria-label="Close" onClick={onClose} className="size-11 rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
+        <button type="button" aria-label={t('common.close')} onClick={onClose} className="size-11 rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
           ×
         </button>
       </div>
@@ -132,7 +135,7 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
         </p>
       )}
       {shown.map((platform) => (
-        <section key={platform} aria-label={`${LABEL[platform]} accounts`} className="space-y-3">
+        <section key={platform} aria-label={t('accounts.sheetPlatformLabel', { platform: LABEL[platform] })} className="space-y-3">
           <h3 className="text-sm font-semibold text-zinc-600">{LABEL[platform]}</h3>
           <ul className="space-y-3">
             {list.accounts
@@ -159,22 +162,23 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
 }
 
 function Status({ account }: { account: Account }) {
+  const { t, locale } = useI18n()
   switch (account.health) {
     case 'needs_reconnect':
-      return <span className="text-amber-800">{siteConfig.name} lost access. Reconnect to keep syncing.</span>
+      return <span className="text-amber-800">{t('accounts.sheetLostAccess')}</span>
     case 'missing_scopes':
       return (
         <span className="text-amber-800">
-          {account.missingFeatures.includes('view') ? MISSING_VIEW[account.platform] : MISSING_FEATURE[account.platform]}
+          {t(account.missingFeatures.includes('view') ? MISSING_VIEW[account.platform] : MISSING_FEATURE[account.platform])}
         </span>
       )
     case 'ok':
       return account.lastSyncedAt ? (
         <span className="text-emerald-700" suppressHydrationWarning>
-          ✓ Connected · Synced {ago(account.lastSyncedAt)}
+          {t('accounts.sheetSynced', { time: ago(account.lastSyncedAt, locale) })}
         </span>
       ) : (
-        <span className="text-zinc-600">Importing posts…</span>
+        <span className="text-zinc-600">{t('accounts.sheetImporting')}</span>
       )
   }
 }
@@ -195,15 +199,17 @@ function AccountRow({
   const [step, setStep] = useState<'idle' | 'confirm'>('idle')
   const [pending, setPending] = useState(false)
   const name = nameOf(account)
+  const { t, locale } = useI18n()
+  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
 
   async function confirm() {
     setPending(true)
     try {
       await run({ data: { brandId, connectionId: account.connectionId } })
-      onNotice({ tone: 'neutral', text: `Disconnected ${name}.` })
+      onNotice({ tone: 'neutral', text: t('accounts.sheetDisconnected', { account: name }) })
       await router.invalidate()
     } catch {
-      onNotice({ tone: 'bad', text: `Couldn't disconnect ${name}. Try again.` })
+      onNotice({ tone: 'bad', text: t('accounts.sheetDisconnectFailed', { account: name }) })
     } finally {
       setPending(false)
     }
@@ -220,7 +226,7 @@ function AccountRow({
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">
             {name}
-            {account.followerCount !== null && <span className="font-normal text-zinc-500"> · {compact.format(account.followerCount)} followers</span>}
+            {account.followerCount !== null && <span className="font-normal text-zinc-500"> · {t('accounts.followers', { count: account.followerCount, followers: compact.format(account.followerCount) })}</span>}
           </p>
           <p className="text-[13px]">
             <Status account={account} />
@@ -231,7 +237,7 @@ function AccountRow({
             href={startUrl(account.platform, brandId, account.connectionId)}
             className={buttonClass('primary', 'sm')}
           >
-            Reconnect
+            {t('accounts.reconnect')}
           </a>
         )}
         {step === 'idle' && (
@@ -240,7 +246,7 @@ function AccountRow({
             onClick={() => setStep('confirm')}
             className="text-[13px] text-zinc-600 underline hover:text-zinc-900"
           >
-            Disconnect
+            {t('accounts.disconnect')}
           </button>
         )}
       </div>
@@ -256,20 +262,20 @@ function AccountRow({
           combos={combos}
           initial={account.features}
           connectionId={account.connectionId}
-          summary={account.reconnectable ? 'Change access' : 'Reconnect: choose access'}
+          summary={t(account.reconnectable ? 'accounts.sheetChangeAccess' : 'accounts.sheetChooseAccess')}
         />
       )}
       {step === 'confirm' && (
         <div className="space-y-3 rounded-xl border border-zinc-200 p-3">
           <p className="text-sm text-zinc-700">
-            Disconnect {name}? {siteConfig.name} stops syncing it and its posts leave your Posts page. They're tucked away if you ever reconnect.
+            {t('accounts.sheetConfirm', { account: name })}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setStep('idle')} disabled={pending}>
-              Keep it
+              {t('accounts.sheetKeep')}
             </Button>
             <Button type="button" variant="danger" size="sm" className="w-auto!" onClick={confirm} disabled={pending}>
-              {pending ? 'Disconnecting…' : 'Disconnect'}
+              {t(pending ? 'accounts.disconnecting' : 'accounts.disconnect')}
             </Button>
           </div>
         </div>

@@ -4,11 +4,12 @@ import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, useGoHome, usePublicConfig } from '#/components/auth-forms'
 import { useTurnstile } from '#/components/turnstile'
 import { AuthCard, Button, Field, FormError } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 
 export const Route = createFileRoute('/_guest/login')({
-  head: () => ({ meta: [{ title: 'Log in' }, { name: 'robots', content: 'noindex, nofollow' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('auth.loginTitle') }, { name: 'robots', content: 'noindex, nofollow' }] }),
   validateSearch: z.object({ next: z.string().optional().catch(undefined) }),
   component: LoginPage,
 })
@@ -16,20 +17,21 @@ export const Route = createFileRoute('/_guest/login')({
 type Step = { kind: 'password' } | { kind: 'code-request' } | { kind: 'code-entry'; email: string }
 
 function LoginPage() {
+  const { t, rich } = useI18n()
   const { next } = Route.useSearch()
   const [step, setStep] = useState<Step>({ kind: 'password' })
   const goHome = useGoHome(next)
 
   if (step.kind === 'code-entry') {
     return (
-      <AuthCard title="Check your email">
+      <AuthCard title={t('auth.checkEmailTitle')}>
         <CodeForm
           email={step.email}
-          submitLabel="Log in"
+          submitLabel={t('auth.loginTitle')}
           onBack={() => setStep({ kind: 'code-request' })}
           onSubmit={async (otp) => {
             const { error } = await authClient.signIn.emailOtp({ email: step.email, otp })
-            if (error) return authErrorMessage(error)
+            if (error) return authErrorMessage(t, error)
             await goHome()
             return null
           }}
@@ -41,23 +43,22 @@ function LoginPage() {
   const usingCode = step.kind === 'code-request'
   return (
     <AuthCard
-      title="Log in"
+      title={t('auth.loginTitle')}
       subtitle={
-        FEATURE_FLAGS.signUp ? (
-          <>
-            New here?{' '}
-            <Link to="/signup" className="font-medium text-brand-600 hover:text-brand-700">
-              Create an account
-            </Link>
-          </>
-        ) : (
-          'Sign-ups are closed.'
-        )
+        FEATURE_FLAGS.signUp
+          ? rich('auth.newHere', {
+              link: (words) => (
+                <Link to="/signup" className="font-medium text-brand-600 hover:text-brand-700">
+                  {words}
+                </Link>
+              ),
+            })
+          : t('auth.signupsClosed')
       }
     >
       <GoogleButton next={next} />
       {usingCode ? (
-        <SendCodeForm submitLabel="Email me a code" onSent={(email) => setStep({ kind: 'code-entry', email })} />
+        <SendCodeForm submitLabel={t('auth.emailCode')} onSent={(email) => setStep({ kind: 'code-entry', email })} />
       ) : (
         <PasswordForm next={next} />
       )}
@@ -66,13 +67,14 @@ function LoginPage() {
         onClick={() => setStep(usingCode ? { kind: 'password' } : { kind: 'code-request' })}
         className="w-full text-sm text-zinc-600 hover:text-zinc-900"
       >
-        {usingCode ? 'Use a password instead' : 'Email me a login code instead'}
+        {t(usingCode ? 'auth.usePassword' : 'auth.useCode')}
       </button>
     </AuthCard>
   )
 }
 
 function PasswordForm({ next }: { next?: string }) {
+  const { t } = useI18n()
   const { turnstileSiteKey } = usePublicConfig()
   const turnstile = useTurnstile(turnstileSiteKey)
   const goHome = useGoHome(next)
@@ -90,18 +92,18 @@ function PasswordForm({ next }: { next?: string }) {
     )
     turnstile.reset()
     setPending(false)
-    if (error) return setError(authErrorMessage(error))
+    if (error) return setError(authErrorMessage(t, error))
     await goHome()
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="Email" name="email" type="email" autoComplete="email" required />
-      <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+      <Field label={t('auth.email')} name="email" type="email" autoComplete="email" required />
+      <Field label={t('auth.password')} name="password" type="password" autoComplete="current-password" required />
       {turnstile.widget}
       <FormError message={error} />
       <Button type="submit" disabled={pending || !turnstile.token}>
-        Log in
+        {t('auth.loginTitle')}
       </Button>
     </form>
   )

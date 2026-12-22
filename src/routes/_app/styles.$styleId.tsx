@@ -4,7 +4,7 @@ import { fetchStyle } from '#/server/styles/functions'
 
 export const Route = createFileRoute('/_app/styles/$styleId')({
   loader: ({ params: { styleId } }) => fetchStyle({ data: { styleId } }),
-  head: ({ loaderData }) => ({ meta: [{ title: loaderData?.ok ? loaderData.style.title : 'Carousel Styles' }] }),
+  head: ({ loaderData, match: { context: { i18n: { t } } } }) => ({ meta: [{ title: loaderData?.ok ? loaderData.style.title : t('common.navStyles') }] }),
   gcTime: 0,
   component: StylePage,
 })

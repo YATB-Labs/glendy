@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { CarouselViewer, type ViewerCarousel } from '#/components/carousel-viewer'
 import { CARD, INPUT, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
 import type { PostError } from '#/lib/carousel'
-import { siteConfig } from '#/lib/site'
-import { MAX_CAROUSELS, STYLE_ERROR_COPY, type StyleError } from '#/lib/styles'
+import { MAX_CAROUSELS, STYLE_ERROR_KEY, type StyleError } from '#/lib/styles'
 import { addCarousel, fetchStyle, removeCarousel, retryCarousel } from '#/server/styles/functions'
 import type { InspirationCarouselView } from '#/server/styles/inspiration'
 
@@ -16,26 +17,21 @@ const PILL: Record<InspirationCarouselView['state'], string> = {
   not_a_carousel: 'bg-red-50 text-red-800',
 }
 
-const NOT_A_CAROUSEL = {
-  video: "That's a video, so it can't be an inspiration carousel. Link a TikTok photo post or an Instagram carousel instead.",
-  other: "That's a single post, not a carousel. Link a TikTok photo post or an Instagram carousel instead.",
-}
+const URL_EXAMPLE = 'https://www.instagram.com/p/…'
 
-function failedCopy(code: PostError | null) {
-  return code === 'post_unavailable'
-    ? `This post is private or was deleted, so ${siteConfig.name} couldn't download it. Make it public, then try again.`
-    : `${siteConfig.name} couldn't download it this time. Try again in a few minutes.`
-}
+const NOT_A_CAROUSEL = { video: 'styles.linkVideo', other: 'styles.linkOther' } as const
+
+const failedKey = (code: PostError | null) => (code === 'post_unavailable' ? 'styles.linkUnavailable' : 'styles.linkFailed')
 
 const load = (styleId: string) =>
   fetchStyle({ data: { styleId } })
     .then((r) => (r.ok ? r.style.inspirationCarousels : null))
     .catch(() => null)
 
-export function status(c: InspirationCarouselView) {
-  if (c.state === 'ready') return `${c.slides.length} ${c.slides.length === 1 ? 'slide' : 'slides'}`
-  if (c.state === 'processing') return 'Downloading…'
-  return c.state === 'failed' ? "Couldn't download" : 'Not a carousel'
+export function status(t: I18n['t'], c: InspirationCarouselView) {
+  if (c.state === 'ready') return t('carousels.slideCount', { count: c.slides.length })
+  if (c.state === 'processing') return t('styles.statusDownloading')
+  return t(c.state === 'failed' ? 'styles.statusDownloadFailed' : 'styles.statusNotCarousel')
 }
 
 /**
@@ -43,6 +39,7 @@ export function status(c: InspirationCarouselView) {
  * `ensureCreated` saves a brand-new style first, so a link can be the first thing added.
  */
 export function InspirationCarousels({ styleId, initial, ensureCreated }: { styleId: string; initial: InspirationCarouselView[]; ensureCreated: () => Promise<boolean> }) {
+  const { t } = useI18n()
   const [carousels, setCarousels] = useState(initial)
   const [url, setUrl] = useState('')
   const [pending, setPending] = useState(false)
@@ -83,21 +80,21 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
     <section aria-labelledby="carousels-heading" className="mt-8">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="carousels-heading" className="text-lg font-semibold tracking-tight">
-          Inspiration carousels
+          {t('styles.inspirationHeading')}
         </h2>
         {carousels.length > 0 && (
           <span className="text-sm text-zinc-500">
-            {carousels.length} {carousels.length === 1 ? 'link' : 'links'} · {ready} ready
+            {t('styles.inspirationCount', { count: carousels.length, ready })}
           </span>
         )}
       </div>
       <p className="mt-1 text-sm text-zinc-600">
-        Link a TikTok or Instagram carousel. {siteConfig.name} saves its slides and caption and studies how it’s put together.
+        {t('styles.inspirationHint')}
       </p>
 
       <form onSubmit={add} className="mt-4 flex flex-wrap gap-2">
         <label htmlFor="carousel-url" className="sr-only">
-          Link to a TikTok or Instagram post
+          {t('styles.inspirationUrlLabel')}
         </label>
         <input
           id="carousel-url"
@@ -105,7 +102,7 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
           inputMode="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://www.instagram.com/p/…"
+          placeholder={URL_EXAMPLE}
           autoComplete="off"
           disabled={full}
           aria-invalid={error !== null}
@@ -113,12 +110,12 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
           className={`min-w-0 flex-[1_1_18rem] ${INPUT}`}
         />
         <button type="submit" disabled={pending || full || !url.trim()} className={buttonClass('primary')}>
-          {pending ? 'Adding…' : 'Add carousel'}
+          {pending ? t('styles.inspirationAdding') : t('styles.addCarousel')}
         </button>
       </form>
       {(error || full) && (
         <p id="carousel-url-error" role={error ? 'alert' : undefined} className={`mt-2 text-sm ${error ? 'text-red-700' : 'text-zinc-500'}`}>
-          {STYLE_ERROR_COPY[error ?? 'too_many_carousels']}
+          {t(STYLE_ERROR_KEY[error ?? 'too_many_carousels'])}
         </p>
       )}
 
@@ -136,7 +133,7 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
           ))}
         </ul>
       )}
-      <CarouselViewer carousel={viewed ? toViewer(styleId, viewed) : null} onClose={() => setViewing(null)} />
+      <CarouselViewer carousel={viewed ? toViewer(t, styleId, viewed) : null} onClose={() => setViewing(null)} />
     </section>
   )
 }
@@ -144,11 +141,11 @@ export function InspirationCarousels({ styleId, initial, ensureCreated }: { styl
 export const handleOf = (c: InspirationCarouselView) => (c.author ? `@${c.author}` : PLATFORM[c.platform])
 export const slideUrl = (styleId: string, assetId: string) => `/api/styles/${styleId}/slides/${assetId}`
 
-export const toViewer = (styleId: string, c: InspirationCarouselView): ViewerCarousel => ({
+export const toViewer = (t: I18n['t'], styleId: string, c: InspirationCarouselView): ViewerCarousel => ({
   title: handleOf(c),
-  eyebrow: `${PLATFORM[c.platform]} · ${status(c)}`,
+  eyebrow: `${PLATFORM[c.platform]} · ${status(t, c)}`,
   caption: c.caption,
-  link: { href: c.permalink, label: `Open on ${PLATFORM[c.platform]}` },
+  link: { href: c.permalink, label: t('styles.openOn', { platform: PLATFORM[c.platform] }) },
   slides: c.slides.map((s) => ({ id: s.assetId, src: slideUrl(styleId, s.assetId) })),
 })
 
@@ -202,6 +199,7 @@ export const MENU_ITEM = 'flex min-h-11 w-full items-center rounded-xl px-3 text
 
 /** A card's "more" menu: what `children` adds (menu items styled with MENU_ITEM), then Remove from style. */
 export function CardMenu({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const item = MENU_ITEM
   return (
@@ -215,7 +213,7 @@ export function CardMenu({ label, onRemove, children }: { label: string; onRemov
     >
       <button
         type="button"
-        aria-label={`More for ${label}`}
+        aria-label={t('styles.moreFor', { name: label })}
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
@@ -231,7 +229,7 @@ export function CardMenu({ label, onRemove, children }: { label: string; onRemov
               {children}
             </div>
             <button type="button" role="menuitem" onClick={() => (setOpen(false), onRemove())} className={`${item} text-red-700`}>
-              Remove from style
+              {t('styles.removeFromStyle')}
             </button>
           </div>
         </>
@@ -253,8 +251,9 @@ function CarouselCard({
   onRetry: () => void
   onRemove: () => void
 }) {
+  const { t } = useI18n()
   const handle = handleOf(c)
-  const note = c.state === 'failed' ? failedCopy(c.errorCode) : c.state === 'not_a_carousel' ? NOT_A_CAROUSEL[c.mediaType === 'video' ? 'video' : 'other'] : null
+  const note = c.state === 'failed' ? failedKey(c.errorCode) : c.state === 'not_a_carousel' ? NOT_A_CAROUSEL[c.mediaType === 'video' ? 'video' : 'other'] : null
   const viewable = c.slides.length > 0
   return (
     <li data-carousel={c.postId} className={`@container relative flex flex-col gap-3 p-4 transition-colors has-[>button:hover]:bg-zinc-50 ${CARD}`}>
@@ -262,7 +261,7 @@ function CarouselCard({
         <button
           type="button"
           onClick={onView}
-          aria-label={`View ${handle}'s carousel`}
+          aria-label={t('styles.viewAuthor', { handle })}
           className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-brand-500"
         />
       )}
@@ -271,13 +270,13 @@ function CarouselCard({
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700">{PLATFORM[c.platform]}</span>
             <span className="text-sm font-semibold">{handle}</span>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[c.state]}`}>{status(c)}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[c.state]}`}>{status(t, c)}</span>
           </div>
           {c.caption && <p className="truncate text-sm text-zinc-600">{c.caption}</p>}
         </div>
         <CardMenu label={handle} onRemove={onRemove}>
           <a role="menuitem" href={c.permalink} target="_blank" rel="noreferrer" className={MENU_ITEM}>
-            Open on {PLATFORM[c.platform]} ↗
+            {t('styles.openOn', { platform: PLATFORM[c.platform] })} ↗
           </a>
         </CardMenu>
       </div>
@@ -289,11 +288,11 @@ function CarouselCard({
           ))}
         </div>
       )}
-      {note && <p className="text-sm text-red-700">{note}</p>}
+      {note && <p className="text-sm text-red-700">{t(note)}</p>}
       {c.state === 'failed' && (
         <div>
           <button type="button" onClick={onRetry} className={buttonClass('secondary', 'sm')}>
-            Try again
+            {t('common.retry')}
           </button>
         </div>
       )}

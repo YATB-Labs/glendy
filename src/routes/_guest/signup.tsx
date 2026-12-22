@@ -3,6 +3,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { useRef, useState } from 'react'
 import { CodeForm, GoogleButton, SendCodeForm, useGoHome } from '#/components/auth-forms'
 import { AuthCard, Field } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { posthog } from '#/lib/posthog'
@@ -12,18 +13,19 @@ export const Route = createFileRoute('/_guest/signup')({
   beforeLoad: () => {
     if (!FEATURE_FLAGS.signUp) throw redirect({ to: '/login' })
   },
-  head: () => ({ meta: [{ title: 'Create account' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('auth.signupPageTitle') }] }),
   component: SignupPage,
 })
 
 const MIN_PASSWORD_LENGTH = 10
 
 function SignupPage() {
+  const { t, rich } = useI18n()
   const [pending, setPending] = useState<{ email: string; password: string } | null>(null)
 
   if (pending) {
     return (
-      <AuthCard title="Check your email">
+      <AuthCard title={t('auth.checkEmailTitle')}>
         <ConfirmCode {...pending} onBack={() => setPending(null)} />
       </AuthCard>
     )
@@ -31,26 +33,25 @@ function SignupPage() {
 
   return (
     <AuthCard
-      title="Create your account"
-      subtitle={
-        <>
-          Already have one?{' '}
+      title={t('auth.signupTitle')}
+      subtitle={rich('auth.haveAccount', {
+        link: (words) => (
           <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
-            Log in
+            {words}
           </Link>
-        </>
-      }
+        ),
+      })}
     >
       <GoogleButton />
       <SendCodeForm
-        submitLabel="Create account"
+        submitLabel={t('auth.createAccount')}
         onSent={(email, form) => {
           posthog.capture('signup_code_sent')
           setPending({ email, password: String(form.get('password')) })
         }}
       >
         <Field
-          label="Password"
+          label={t('auth.password')}
           name="password"
           type="password"
           autoComplete="new-password"
@@ -65,6 +66,7 @@ function SignupPage() {
 
 /** Proves the email with the code (which creates the account), then attaches the chosen password. */
 function ConfirmCode({ email, password, onBack }: { email: string; password: string; onBack: () => void }) {
+  const { t } = useI18n()
   const goHome = useGoHome()
   const savePassword = useServerFn(setInitialPassword)
   const signedIn = useRef(false)
@@ -72,18 +74,18 @@ function ConfirmCode({ email, password, onBack }: { email: string; password: str
   return (
     <CodeForm
       email={email}
-      submitLabel="Create account"
+      submitLabel={t('auth.createAccount')}
       onBack={onBack}
       onSubmit={async (otp) => {
         if (!signedIn.current) {
           const { error } = await authClient.signIn.emailOtp({ email, otp })
-          if (error) return authErrorMessage(error)
+          if (error) return authErrorMessage(t, error)
           signedIn.current = true
         }
         try {
           await savePassword({ data: { password } })
         } catch {
-          return 'Your account is ready, but your password was not saved. Press the button again to retry.'
+          return t('auth.passwordNotSaved')
         }
         await goHome()
         return null

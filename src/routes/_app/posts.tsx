@@ -3,14 +3,14 @@ import { useState } from 'react'
 import { AllowButton } from '#/components/access'
 import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
 import { AccountsHeaderButton, AccountsSheet, ago } from '#/components/accounts-sheet'
-import { BLOCK_SHORT } from '#/components/carousel'
+import { BLOCK_SHORT_KEY } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PlatformBadge } from '#/components/platform-badge'
 import { CARD, Button, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { getBrandOverview } from '#/server/analytics/functions'
 import type { BrandOverview } from '#/server/analytics/overview'
-import { siteConfig } from '#/lib/site'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
 import { pollPostSyncs, refreshPosts } from '#/server/sync/functions'
@@ -22,7 +22,7 @@ export const Route = createFileRoute('/_app/posts')({
     return { ...overview, accountList: accounts }
   },
   gcTime: 0,
-  head: () => ({ meta: [{ title: 'Posts' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navPosts') }] }),
   component: AppHome,
 })
 
@@ -30,13 +30,12 @@ type Account = BrandOverview['accounts'][number]
 type Post = Account['posts'][number]
 
 const PLATFORM: Record<Account['platform'], string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
-const day = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const compactFormat = (locale: string) => new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
 
 type Refresh = { kind: 'idle' } | { kind: 'syncing' } | { kind: 'slow' } | { kind: 'failed' }
 const REFRESH_MESSAGE = {
-  slow: 'Still syncing. New posts will show up soon.',
-  failed: "Couldn't refresh. Try again in a minute.",
+  slow: 'publishing.postsStillSyncing',
+  failed: 'publishing.postsRefreshFailed',
 } as const
 const POLL_MS = 2_000
 const POLL_MAX_MS = 90_000
@@ -44,6 +43,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Starts a sync for the filtered account, or every syncable one, and reloads the posts once each has finished. */
 function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accounts: Account[]; accountId: string | null }) {
+  const { t, locale } = useI18n()
   const router = useRouter()
   const [state, setState] = useState<Refresh>({ kind: 'idle' })
   const syncable = accounts.filter((a) => a.views && a.status === 'active' && (!accountId || a.id === accountId))
@@ -74,16 +74,16 @@ function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accou
   return (
     <>
       <span role="status" className="text-sm text-zinc-500">
-        {state.kind === 'slow' || state.kind === 'failed' ? REFRESH_MESSAGE[state.kind] : Number.isFinite(syncedAt) ? `Updated ${ago(new Date(syncedAt))}` : ''}
+        {state.kind === 'slow' || state.kind === 'failed' ? t(REFRESH_MESSAGE[state.kind]) : Number.isFinite(syncedAt) ? t('publishing.postsUpdated', { when: ago(new Date(syncedAt), locale) }) : ''}
       </span>
       <Button variant="secondary" size="sm" className="w-auto!" disabled={syncing} aria-busy={syncing} onClick={() => void refresh()}>
         {syncing ? (
           <>
             <GlendyMark size={18} mood="thinking" />
-            Syncing…
+            {t('publishing.postsSyncing')}
           </>
         ) : (
-          'Refresh posts'
+          t('publishing.postsRefresh')
         )}
       </Button>
     </>
@@ -91,6 +91,7 @@ function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accou
 }
 
 function AppHome() {
+  const { t } = useI18n()
   const { brand, accounts, accountList } = Route.useLoaderData()
   const result = Route.useSearch()
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -103,7 +104,7 @@ function AppHome() {
     <main className="mx-auto max-w-6xl px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Posts</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('common.navPosts')}</h1>
           <p className="mt-0.5 text-sm text-zinc-500">{brand.name}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -115,7 +116,7 @@ function AppHome() {
       {accounts.length > 0 && (
         <div
           role="group"
-          aria-label="Filter by account"
+          aria-label={t('publishing.filterByAccount')}
           className="mt-5 flex flex-wrap items-center gap-2 border-b border-zinc-100 pb-4"
         >
           <button
@@ -128,7 +129,7 @@ function AppHome() {
                 : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900'
             }`}
           >
-            All ({accounts.length})
+            {t('publishing.filterAllCount', { count: accounts.length })}
           </button>
           {accounts.map((account) => {
             const label = account.handle ? `@${account.handle}` : (account.displayName ?? PLATFORM[account.platform])
@@ -160,7 +161,7 @@ function AppHome() {
                 </span>
                 <span className="max-w-48 truncate">{label}</span>
                 {account.status !== 'active' && (
-                  <span className="size-2 rounded-full bg-amber-500" title="Needs reconnect" />
+                  <span className="size-2 rounded-full bg-amber-500" title={t('publishing.postsNeedsReconnect')} />
                 )}
               </button>
             )
@@ -170,7 +171,7 @@ function AppHome() {
             onClick={() => setSheetOpen(true)}
             className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-dashed border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-600 transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
           >
-            + Connect
+            {t('publishing.connectMore')}
           </button>
         </div>
       )}
@@ -178,10 +179,10 @@ function AppHome() {
       {accounts.length === 0 ? (
         <div className="mt-8 rounded-3xl border-2 border-dashed border-zinc-200 p-10 text-center text-sm text-zinc-500">
           <GlendyMark size={56} className="mx-auto mb-4" />
-          <p>No accounts connected yet.</p>
+          <p>{t('publishing.postsNoAccounts')}</p>
           <div className="mt-4">
             <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => setSheetOpen(true)}>
-              Connect an account
+              {t('publishing.postsConnect')}
             </Button>
           </div>
         </div>
@@ -200,11 +201,13 @@ function AppHome() {
 
 /** `connection`: the brand's connection to the account, whose access switches (the picker on) unlock its posts. */
 function AccountSection({ account, brandId, connection }: { account: Account; brandId: string; connection?: AccountList['accounts'][number] }) {
+  const { t, locale } = useI18n()
+  const compact = compactFormat(locale)
   const viewAccess = connection?.status === 'active' ? connection.access?.find((a) => a.feature === 'view') : undefined
   const name = account.handle ? `@${account.handle}` : (account.displayName ?? PLATFORM[account.platform])
   const stats = [
-    account.followerCount !== null && `${compact.format(account.followerCount)} followers`,
-    account.postCount !== null && `${compact.format(account.postCount)} posts`,
+    account.followerCount !== null && t('publishing.postsFollowers', { count: account.followerCount, number: compact.format(account.followerCount) }),
+    account.postCount !== null && t('publishing.postsPostCount', { count: account.postCount, number: compact.format(account.postCount) }),
   ].filter(Boolean)
   return (
     <section aria-label={`${PLATFORM[account.platform]} ${name}`}>
@@ -227,7 +230,7 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
           <p className="text-sm text-zinc-500">{[PLATFORM[account.platform], ...stats].join(' · ')}</p>
         </div>
         {account.status !== 'active' && (
-          <span className="ml-auto rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">Needs reconnect</span>
+          <span className="ml-auto rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">{t('publishing.postsNeedsReconnect')}</span>
         )}
       </div>
       {!account.views && connection && viewAccess ? (
@@ -238,21 +241,17 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
               <circle cx="12" cy="12" r="3" />
             </svg>
           </span>
-          <h3 className="font-semibold">{siteConfig.name} can't see these posts yet</h3>
+          <h3 className="font-semibold">{t('publishing.postsCantSee')}</h3>
           <p className="max-w-md text-sm text-zinc-600">
-            {viewAccess.state === 'declined' ? `${PLATFORM[account.platform]} didn't allow View posts last time. ` : ''}
-            {viewAccess.allow === 'local' ? 'Turn on' : 'Allow'} View posts for {name} and {siteConfig.name} brings in the profile, posts and analytics. It never posts anything.
-            {!viewAccess.allow && ` ${PLATFORM[account.platform]} can't give ${siteConfig.name} that with this account's other picks yet; change them under Accounts.`}
+            {viewAccess.state === 'declined' ? `${t('publishing.postsViewDeclined', { platform: PLATFORM[account.platform] })} ` : ''}
+            {t(viewAccess.allow === 'local' ? 'publishing.postsTurnOnView' : 'publishing.postsAllowView', { name })}
+            {!viewAccess.allow && ` ${t('publishing.postsCantAllow', { platform: PLATFORM[account.platform] })}`}
           </p>
           <AllowButton platform={account.platform} brandId={brandId} connectionId={connection.connectionId} returnTo="app" access={viewAccess} />
         </div>
       ) : account.posts.length === 0 ? (
         <p className="mt-4 rounded-3xl border-2 border-dashed border-zinc-200 p-6 text-sm text-zinc-500">
-          {!account.views
-            ? 'Viewing posts is off for this account. Reconnect it under Accounts and allow it, to see its posts here.'
-            : account.lastSyncedAt
-              ? 'No public posts yet.'
-              : 'Importing your posts… check back in a minute.'}
+          {t(!account.views ? 'publishing.postsViewOff' : account.lastSyncedAt ? 'publishing.postsNoPublic' : 'publishing.postsImporting')}
         </p>
       ) : (
         <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -266,12 +265,15 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
 }
 
 function PostCard({ post, account, brandId }: { post: Post; account: Account; brandId: string }) {
+  const { t, locale } = useI18n()
+  const compact = compactFormat(locale)
+  const day = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
   const { platform } = account
   const metrics = [
-    ['views', post.views],
-    ['likes', post.likes],
-    ['comments', post.comments],
-    ['shares', post.shares],
+    ['publishing.postsViews', post.views],
+    ['publishing.postsLikes', post.likes],
+    ['publishing.postsComments', post.comments],
+    ['publishing.postsShares', post.shares],
   ] as const
   return (
     <li className={`overflow-hidden ${CARD}`}>
@@ -285,11 +287,11 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
         )}
       </a>
       <div className="space-y-2 p-3">
-        <p className="line-clamp-2 min-h-10 text-sm text-zinc-700">{post.caption ?? 'No caption'}</p>
+        <p className="line-clamp-2 min-h-10 text-sm text-zinc-700">{post.caption ?? t('publishing.noCaption')}</p>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           {metrics.map(([label, value]) => (
             <div key={label} className="flex justify-between gap-2">
-              <dt className="text-zinc-500">{label}</dt>
+              <dt className="text-zinc-500">{t(label)}</dt>
               <dd className="font-medium text-zinc-900">{value === null ? '—' : compact.format(value)}</dd>
             </div>
           ))}
@@ -308,6 +310,7 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
 function ConvertAction({ accountId, post, brandId }: { accountId: string; post: Post; brandId: string }) {
   const glendyAgent = useGlendyAgentEnabled()
   const [handoff, setHandoff] = useState(false)
+  const { t } = useI18n()
 
   if (post.conversionId) {
     return (
@@ -316,7 +319,7 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
         params={{ conversionId: post.conversionId }}
         className={`w-full ${buttonClass('secondary', 'sm')}`}
       >
-        Open conversion
+        {t('publishing.postsOpenConversion')}
       </Link>
     )
   }
@@ -326,10 +329,10 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
     return (
       <div className="space-y-1">
         <Button type="button" variant="secondary" size="sm" disabled aria-describedby={reason}>
-          Convert to carousel
+          {t('publishing.postsConvert')}
         </Button>
         <p id={reason} className="text-center text-xs text-zinc-500">
-          {BLOCK_SHORT[post.blocked]}
+          {t(BLOCK_SHORT_KEY[post.blocked])}
         </p>
       </div>
     )
@@ -339,7 +342,7 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
     return (
       <>
         <Button type="button" variant="secondary" size="sm" onClick={() => setHandoff(true)}>
-          Convert to carousel
+          {t('publishing.postsConvert')}
         </Button>
         {handoff && <HandoffSheet brandId={brandId} post={post} onClose={() => setHandoff(false)} />}
       </>
@@ -348,7 +351,7 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
 
   return (
     <Link to="/carousels/new" search={{ account: accountId, post: post.id }} className={`w-full ${buttonClass('secondary', 'sm')}`}>
-      Convert to carousel
+      {t('publishing.postsConvert')}
     </Link>
   )
 }

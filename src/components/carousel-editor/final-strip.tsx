@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { ASPECT_RATIO, finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
 import { useSource } from './shared'
 
@@ -17,6 +18,7 @@ type Props = {
 }
 
 export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, onPickEmptySlot, onRemoveSlot, onAddSlot, onPreview }: Props) {
+  const { t } = useI18n()
   const { conversionId } = useSource()
   const [collapsed, setCollapsed] = useState(false)
   const slots = finalSlots(doc)
@@ -24,7 +26,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
   const emptyHeight = Math.round(118 / ASPECT_RATIO[doc.aspect])
 
   return (
-    <section aria-label="Final Carousel" className="z-10 shrink-0 border-b border-zinc-200 bg-white">
+    <section aria-label={t('editor.stripTitle')} className="z-10 shrink-0 border-b border-zinc-200 bg-white">
       <div className={`flex flex-wrap items-center gap-2 px-3 sm:px-4 ${collapsed ? 'py-2' : 'pt-2'}`}>
         <button
           type="button"
@@ -39,7 +41,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
           >
             <path d="m6 9 6 6 6-6" />
           </svg>
-          <span>Final Carousel</span>
+          <span>{t('editor.stripTitle')}</span>
         </button>
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium tabular-nums text-zinc-600">
           {doc.slides.length} / {slots.length}
@@ -59,7 +61,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
               <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
-            Preview
+            {t('common.preview')}
           </button>
           <button
             type="button"
@@ -69,7 +71,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
               onAddSlot()
             }}
           >
-            + Add slide
+            {t('editor.stripAddSlide')}
           </button>
         </div>
       </div>
@@ -92,15 +94,15 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                   >
                     <span style={{ width: 118, height: emptyHeight }} className="flex flex-col items-center justify-center gap-1 rounded-xl text-center text-xs text-zinc-500">
                       <span className="text-base font-semibold leading-none">+</span>
-                      <span>Drop frame</span>
+                      <span>{t('editor.stripDrop')}</span>
                     </span>
-                    <span className="px-1 pb-0.5 text-zinc-500">Slide {index + 1}</span>
+                    <span className="px-1 pb-0.5 text-zinc-500">{t('editor.slideNumber', { number: index + 1 })}</span>
                   </button>
                   {slots.length > 1 && (
                     <button
                       type="button"
-                      aria-label={`Remove empty Slide ${index + 1}`}
-                      title="Remove empty slide"
+                      aria-label={t('editor.stripRemoveEmptyLabel', { number: index + 1 })}
+                      title={t('editor.stripRemoveEmpty')}
                       onClick={() => onRemoveSlot(index)}
                       className={`${buttonClass('secondary', 'sm')} absolute top-2 right-2 h-5 w-5 p-0 text-xs opacity-100 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
                     >
@@ -125,12 +127,12 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                   <span className="pointer-events-none block shrink-0 overflow-hidden rounded-xl">
                     <CarouselSlide slide={slide} aspect={doc.aspect} width={118} photoSrc={(id) => photoUrl(conversionId, id)} />
                   </span>
-                  <span className="px-1 pb-0.5">Slide {index + 1}</span>
+                  <span className="px-1 pb-0.5">{t('editor.slideNumber', { number: index + 1 })}</span>
                 </button>
                 <button
                   type="button"
-                  aria-label={`Remove Slide ${index + 1} from carousel`}
-                  title="Remove from carousel (leaves slide empty)"
+                  aria-label={t('editor.stripRemoveLabel', { number: index + 1 })}
+                  title={t('editor.stripRemoveHint')}
                   onClick={() => onUnlink(slide.id)}
                   className={`${buttonClass('secondary', 'sm')} absolute top-2 right-2 h-5 w-5 p-0 text-xs opacity-100 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
                 >
@@ -156,6 +158,7 @@ type SlotPickerProps = {
 
 /** Right-sidebar control for placing, swapping, or removing a board slide in the Final Carousel. */
 export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRemoveFromCarousel, onHoverSlot }: SlotPickerProps) {
+  const { t } = useI18n()
   const { conversionId } = useSource()
   const slots = finalSlots(doc)
   const slidesById = new Map(doc.slides.map((s) => [s.id, s]))
@@ -167,7 +170,7 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
   return (
     <div className="mt-3 space-y-2 border-t border-zinc-100 pt-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-        {inCarousel ? 'Carousel slide' : 'Use as carousel slide'}
+        {inCarousel ? t('editor.slotInCarousel') : t('editor.slotUse')}
       </p>
       <div className="space-y-1.5">
         {slots.map((occupantId, index) => {
@@ -206,17 +209,16 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
               )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs font-semibold text-zinc-900">
-                  Slide {index + 1}
-                  {isEmpty ? ' (Empty)' : ''}
+                  {t(isEmpty ? 'editor.slotEmptyName' : 'editor.slideNumber', { number: index + 1 })}
                 </span>
                 <span className={`block truncate text-[11px] ${isEmpty ? 'font-medium text-brand-700' : 'text-zinc-500'}`}>
                   {isCurrent
-                    ? 'Current slide'
+                    ? t('editor.slotCurrent')
                     : isEmpty
-                      ? 'Fill empty slide'
+                      ? t('editor.slotFill')
                       : inCarousel
-                        ? `Move to Slide ${index + 1}`
-                        : 'Replace · current stays as frame'}
+                        ? t('editor.slotMove', { number: index + 1 })
+                        : t('editor.slotReplace')}
                 </span>
               </span>
               {isCurrent && (
@@ -239,8 +241,8 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
             +
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-xs font-semibold text-zinc-900">Add as Slide {slots.length + 1}</span>
-            <span className="block truncate text-[11px] text-zinc-500">Append a new slide</span>
+            <span className="block truncate text-xs font-semibold text-zinc-900">{t('editor.slotAdd', { number: slots.length + 1 })}</span>
+            <span className="block truncate text-[11px] text-zinc-500">{t('editor.slotAppend')}</span>
           </span>
         </button>
       </div>
@@ -250,7 +252,7 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
           onClick={onRemoveFromCarousel}
           className={`${buttonClass('secondary', 'sm')} w-full`}
         >
-          Remove from carousel
+          {t('editor.slotRemove')}
         </button>
       )}
     </div>

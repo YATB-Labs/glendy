@@ -7,7 +7,8 @@ import { PlatformBadge } from '#/components/platform-badge'
 import { ERROR_MESSAGE, PLATFORM_LABEL, STATUS_LABEL, STATUS_TONE, UNCONFIRMED_NOTE, isLive, reconnectHref, targetName, useJobs } from '#/components/publish'
 import { buttonClass, CARD } from '#/components/ui'
 import { Confetti } from '#/components/carousel-editor/confetti'
-import { plural } from '#/lib/format'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
 import type { PublishError } from '#/lib/publish'
 import { formatOf, type PostFormat } from '#/lib/publish-rules'
 import { retryPost } from '#/server/publish/functions'
@@ -15,8 +16,6 @@ import type { JobResult, JobView, PublishTarget } from '#/server/publish/jobs'
 import { FORMAT_LABEL } from './composer-state'
 
 type Errors = Partial<Record<string, PublishError>>
-
-const scheduledFormat = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
 
 /** Where a Post is once sent: sending, then following its jobs. */
 export type PostStep =
@@ -33,13 +32,14 @@ export type PostStep =
     }
 
 export function Avatar({ target, dim = false }: { target: PublishTarget; dim?: boolean }) {
+  const { t } = useI18n()
   return (
     <span className="relative flex size-9 shrink-0">
       {target.avatarUrl ? (
         <img src={target.avatarUrl} alt="" referrerPolicy="no-referrer" className={`size-9 rounded-full bg-zinc-100 object-cover ${dim ? 'opacity-50 grayscale' : ''}`} />
       ) : (
         <span className={`flex size-9 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600 uppercase ${dim ? 'opacity-50' : ''}`}>
-          {targetName(target).replace('@', '').charAt(0)}
+          {targetName(target, t('publishing.account')).replace('@', '').charAt(0)}
         </span>
       )}
       <PlatformBadge platform={target.platform} />
@@ -52,11 +52,12 @@ export const LINK = 'font-medium text-brand-700 hover:underline focus-visible:ou
 const Spinner = () => <span aria-hidden className="size-5 shrink-0 rounded-full border-2 border-brand-100 border-t-brand-600 motion-safe:animate-spin" />
 
 function Row({ target, text, tone, action }: { target: PublishTarget; text: string; tone: string; action: ReactNode }) {
+  const { t } = useI18n()
   return (
     <li className="flex items-center gap-3 px-4 py-3">
       <Avatar target={target} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-zinc-900">{targetName(target)}</p>
+        <p className="truncate text-sm font-medium text-zinc-900">{targetName(target, t('publishing.account'))}</p>
         <p role="status" className={`text-xs ${tone}`}>
           {text}
         </p>
@@ -93,13 +94,14 @@ type Props = {
 }
 
 export function PostProgress({ step, ...rest }: Props) {
+  const { t } = useI18n()
   if (step.at === 'sending') {
     return (
       <Progress
         mood="thinking"
-        title={step.scheduledAt ? 'Scheduling…' : 'Posting…'}
+        title={t(step.scheduledAt ? 'publishing.progressScheduling' : 'publishing.posting')}
         rows={step.accounts.map((target) => (
-          <Row key={target.accountId} target={target} text={rest.noun === 'carousel' ? STATUS_LABEL.preparing : 'Getting ready'} tone={STATUS_TONE.preparing} action={<Spinner />} />
+          <Row key={target.accountId} target={target} text={t(rest.noun === 'carousel' ? STATUS_LABEL.preparing : 'publishing.progressGettingReady')} tone={STATUS_TONE.preparing} action={<Spinner />} />
         ))}
       />
     )
@@ -110,31 +112,40 @@ export function PostProgress({ step, ...rest }: Props) {
 type Outcome = 'live' | 'scheduled' | 'published' | 'failed' | 'unconfirmed'
 type RowData = { target: PublishTarget; job: JobView | null; code: PublishError | null; outcome: Outcome; retrying: boolean; format: PostFormat | null }
 
-/** TikTok's guidelines require saying this once a post is sent. */
-const TIKTOK_DELAY = 'It can take a few minutes to show on your profile.'
-
 /** What an account's row says. */
-function statusOf({ target, job, code, outcome, retrying, format }: RowData) {
-  if (retrying) return { text: 'Posting…', tone: STATUS_TONE.queued }
-  const delayed = (text: string) => (target.platform === 'tiktok' ? `${text}. ${TIKTOK_DELAY}` : text)
+function statusOf(t: I18n['t'], { target, job, code, outcome, retrying, format }: RowData) {
+  if (retrying) return { text: t('publishing.posting'), tone: STATUS_TONE.queued }
+  // TikTok's guidelines require saying this once a post is sent.
+  const delayed = (status: string) => (target.platform === 'tiktok' ? t('publishing.progressTiktokDelay', { status }) : status)
   switch (outcome) {
     case 'scheduled':
-      return { text: STATUS_LABEL.scheduled, tone: STATUS_TONE.scheduled }
+      return { text: t(STATUS_LABEL.scheduled), tone: STATUS_TONE.scheduled }
     case 'published':
-      return { text: delayed(format ? `${STATUS_LABEL.published} · ${FORMAT_LABEL[format]}` : STATUS_LABEL.published), tone: STATUS_TONE.published }
+      return { text: delayed(format ? `${t(STATUS_LABEL.published)} · ${t(FORMAT_LABEL[format])}` : t(STATUS_LABEL.published)), tone: STATUS_TONE.published }
     case 'live': {
       const status = job?.status ?? 'queued'
-      const files = job && job.mediaCount > 1 ? plural(job.mediaCount, 'file') : job?.mediaKind === 'video' ? 'the video' : 'the photo'
-      return { text: status === 'processing' ? delayed(`${PLATFORM_LABEL[target.platform]} is processing ${files}`) : STATUS_LABEL[status], tone: STATUS_TONE[status] }
+      const platform = PLATFORM_LABEL[target.platform]
+      const processing = () =>
+        job && job.mediaCount > 1
+          ? t('publishing.progressProcessingFiles', { platform, count: job.mediaCount })
+          : t(job?.mediaKind === 'video' ? 'publishing.progressProcessingVideo' : 'publishing.progressProcessingPhoto', { platform })
+      return { text: status === 'processing' ? delayed(processing()) : t(STATUS_LABEL[status]), tone: STATUS_TONE[status] }
     }
     case 'failed':
-      return { text: ERROR_MESSAGE[code ?? 'unknown'], tone: STATUS_TONE.failed }
+      return { text: t(ERROR_MESSAGE[code ?? 'unknown']), tone: STATUS_TONE.failed }
     case 'unconfirmed':
-      return { text: [code && ERROR_MESSAGE[code], UNCONFIRMED_NOTE].filter(Boolean).join(' '), tone: STATUS_TONE.unconfirmed }
+      return { text: [code && t(ERROR_MESSAGE[code]), t(UNCONFIRMED_NOTE)].filter(Boolean).join(' '), tone: STATUS_TONE.unconfirmed }
   }
 }
 
+const LIVE = {
+  post: { first: 'publishing.progressFirstPostLive', later: 'publishing.progressPostLive' },
+  carousel: { first: 'publishing.progressFirstCarouselLive', later: 'publishing.progressCarouselLive' },
+} as const
+
 function Posting({ step, brandId, noun, retryMissing, onCompose, footer }: Omit<Props, 'step'> & { step: Extract<PostStep, { at: 'posting' }> }) {
+  const { t, locale } = useI18n()
+  const scheduledFormat = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
   const [jobs, setJobs] = useJobs(step.jobs)
   const [errors, setErrors] = useState(step.errors)
   const [retrying, setRetrying] = useState<string[]>([])
@@ -179,11 +190,11 @@ function Posting({ step, brandId, noun, retryMissing, onCompose, footer }: Omit<
       return (
         <span className="flex shrink-0 flex-col items-end gap-1 text-sm">
           <a href={job.permalink} target="_blank" rel="noreferrer" className={LINK}>
-            View post ↗
+            {t('publishing.viewPost')}
           </a>
           {job.replyTo && (
             <Link to="/replies/new" search={{ connection: job.replyTo.connectionId, media: job.replyTo.mediaId }} className={LINK}>
-              Reply to comments
+              {t('publishing.progressReply')}
             </Link>
           )}
         </span>
@@ -192,11 +203,11 @@ function Posting({ step, brandId, noun, retryMissing, onCompose, footer }: Omit<
     if (outcome !== 'failed') return null
     return code === 'needs_reauth' || code === 'missing_scope' ? (
       <a href={reconnectHref(target, brandId)} className={`${buttonClass('secondary', 'sm')} shrink-0`}>
-        Reconnect
+        {t('publishing.reconnect')}
       </a>
     ) : (
       <button type="button" onClick={() => void retry(target, job)} className={`${buttonClass('secondary', 'sm')} shrink-0`}>
-        Try again
+        {t('common.retry')}
       </button>
     )
   }
@@ -206,23 +217,21 @@ function Posting({ step, brandId, noun, retryMissing, onCompose, footer }: Omit<
   const allScheduled = !live && !stopped && count('scheduled') > 0
   const scheduledAt = step.scheduledAt ?? jobs.find((j) => j.scheduledAt)?.scheduledAt ?? null
   const title = live
-    ? scheduledAt
-      ? 'Scheduling…'
-      : 'Posting…'
+    ? t(scheduledAt ? 'publishing.progressScheduling' : 'publishing.posting')
     : count('failed')
-      ? `${plural(count('failed'), 'post')} didn't go out`
+      ? t('publishing.progressSomeFailed', { count: count('failed') })
       : stopped
-        ? 'Check before you post again'
+        ? t('publishing.progressCheckFirst')
         : allScheduled && scheduledAt
-          ? `Scheduled for ${scheduledFormat.format(scheduledAt)}`
-          : `Your ${step.first ? 'first ' : ''}${noun} is live`
+          ? t('publishing.progressScheduledFor', { when: scheduledFormat.format(scheduledAt) })
+          : t(LIVE[noun][step.first ? 'first' : 'later'])
   return (
     <Progress
       mood={live ? 'thinking' : stopped ? 'error' : 'happy'}
       title={title}
       confetti={!live && !stopped && !allScheduled && step.first}
       rows={rows.map((row) => (
-        <Row key={row.target.accountId} target={row.target} {...statusOf(row)} action={actionOf(row)} />
+        <Row key={row.target.accountId} target={row.target} {...statusOf(t, row)} action={actionOf(row)} />
       ))}
     >
       {footer?.(stopped)}

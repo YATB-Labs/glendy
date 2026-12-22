@@ -3,17 +3,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass, CARD, TEXTAREA } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import { answerWords, isAnswered, type Answer, type Question, type QuestionsView } from '#/lib/questions'
-import { siteConfig } from '#/lib/site'
 import { answerGlendyQuestions } from '#/server/carousel/functions'
 import { CHIP } from './glendy-chat'
 
 type Reply = { kind: 'answers'; answers: Answer[] } | { kind: 'reply'; text: string } | { kind: 'skip' }
 
-const ERRORS: Record<string, string> = {
-  not_found: 'Those questions are gone. Send a new message instead.',
-  invalid_answer: "Those answers don't fit the questions. Check them and send again.",
-  unreachable: `${siteConfig.name} couldn't get your answers. Try again.`,
+const ERRORS: Record<string, PlainKey> = {
+  not_found: 'editorPanels.questionsGone',
+  invalid_answer: 'editorPanels.questionsInvalid',
+  unreachable: 'editorPanels.questionsUnreachable',
 }
 
 /**
@@ -21,6 +22,7 @@ const ERRORS: Record<string, string> = {
  * before the next read says so.
  */
 export function useQuestions(carouselId: string, questions: QuestionsView[], onAnswered: () => void) {
+  const { t } = useI18n()
   const [sent, setSent] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const open = questions.filter((q) => q.status === 'waiting' && !sent.includes(q.id)).at(-1) ?? null
@@ -31,7 +33,7 @@ export function useQuestions(carouselId: string, questions: QuestionsView[], onA
       data: { carouselId, questionsId: open.id, answer: reply },
     }).catch(() => null)
     if (!result?.ok) {
-      setError(ERRORS[result?.error ?? 'unreachable'])
+      setError(t(ERRORS[result?.error ?? 'unreachable']))
       return false
     }
     setSent((ids) => [...ids, open.id])
@@ -51,13 +53,14 @@ function Intro({ text }: { text: string }) {
   )
 }
 
-const SAID: Partial<Record<QuestionsView['status'], string>> = {
-  skipped: 'Skipped',
-  expired: 'No answer',
+const SAID: Partial<Record<QuestionsView['status'], PlainKey>> = {
+  skipped: 'editorPanels.questionsSkipped',
+  expired: 'editorPanels.questionsExpired',
 }
 
 /** In the chat: Glendy's intro, then, once settled, the questions folded into one line and what the creator said. */
 export function QuestionsEcho({ view }: { view: QuestionsView }) {
+  const { t } = useI18n()
   if (view.status === 'waiting')
     return (
       <li>
@@ -65,13 +68,14 @@ export function QuestionsEcho({ view }: { view: QuestionsView }) {
       </li>
     )
   const { questions, answers } = view
+  const said = SAID[view.status]
   return (
     <>
       <li className="space-y-1.5">
         <Intro text={view.intro} />
         <details className="group ml-9 text-xs text-zinc-500">
           <summary className="cursor-pointer list-none rounded-full py-1 hover:text-zinc-800 [&::-webkit-details-marker]:hidden">
-            {questions.length === 1 ? questions[0].prompt : `${questions.length} questions`}{' '}
+            {questions.length === 1 ? questions[0].prompt : t('editorPanels.questionsCount', { count: questions.length })}{' '}
             <span className="inline-block group-open:rotate-90 motion-safe:transition-transform">›</span>
           </summary>
           <ul className="mt-1 space-y-0.5 pl-2">
@@ -83,16 +87,16 @@ export function QuestionsEcho({ view }: { view: QuestionsView }) {
       </li>
       <li className="ml-auto w-fit max-w-[85%]">
         {view.status === 'answered' ? (
-          <dl aria-label="Your answers" className="space-y-1 rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
+          <dl aria-label={t('editorPanels.questionsYourAnswers')} className="space-y-1 rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
             {questions.map((q, i) => (
               <div key={i} className="flex items-baseline gap-2">
                 <dt className={`${CHIP} shrink-0`}>{q.header}</dt>
-                <dd className={isAnswered(answers?.[i]) ? '' : 'text-zinc-500'}>{isAnswered(answers?.[i]) ? answerWords(q, answers?.[i]) : 'Your call'}</dd>
+                <dd className={isAnswered(answers?.[i]) ? '' : 'text-zinc-500'}>{isAnswered(answers?.[i]) ? answerWords(q, answers?.[i]) : t('editorPanels.questionsYourCall')}</dd>
               </div>
             ))}
           </dl>
         ) : (
-          <p className={`rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm ${view.reply ? '' : 'text-zinc-500'}`}>{view.reply ?? SAID[view.status]}</p>
+          <p className={`rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm ${view.reply ? '' : 'text-zinc-500'}`}>{view.reply ?? (said && t(said))}</p>
         )}
       </li>
     </>
@@ -179,6 +183,7 @@ type CardProps = {
 
 /** The questions, docked where the composer was: a tab per question, number keys to pick, Enter for the next, Esc to reply in the chat instead. */
 export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
+  const { t } = useI18n()
   const { questions } = view
   const [drafts, setDrafts] = useState<Draft[]>(() => questions.map(() => EMPTY))
   const [tab, setTab] = useState(0)
@@ -227,9 +232,9 @@ export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
     }
   }
   return (
-    <section ref={box} tabIndex={-1} aria-label={`${siteConfig.name}'s questions`} onKeyDown={onKey} className={`space-y-3 p-3 outline-none ${CARD}`}>
+    <section ref={box} tabIndex={-1} aria-label={t('editorPanels.questionsCard')} onKeyDown={onKey} className={`space-y-3 p-3 outline-none ${CARD}`}>
       {questions.length > 1 && (
-        <div role="tablist" aria-label="Questions" className="flex flex-wrap gap-1">
+        <div role="tablist" aria-label={t('editorPanels.questionsTabs')} className="flex flex-wrap gap-1">
           {questions.map((qq, i) => (
             <button
               key={i}
@@ -239,7 +244,7 @@ export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
               onClick={() => setTab(i)}
               className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition-colors ${i === tab ? 'bg-zinc-900 text-white' : done(qq, drafts[i]) ? 'bg-brand-50 text-brand-700' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}`}
             >
-              {done(qq, drafts[i]) && <span aria-label="answered">✓</span>}
+              {done(qq, drafts[i]) && <span aria-label={t('editorPanels.questionsAnswered')}>✓</span>}
               {qq.header}
             </button>
           ))}
@@ -254,7 +259,7 @@ export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
             value={d.text}
             maxLength={500}
             onChange={(e) => update({ text: e.target.value })}
-            placeholder="Type your answer"
+            placeholder={t('editorPanels.questionsPlaceholder')}
             className={`${TEXTAREA} resize-none text-sm`}
           />
         ) : (
@@ -291,15 +296,15 @@ export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
       <div className="flex items-center gap-1 border-t border-zinc-100 pt-3">
         {onReply && (
           <button type="button" onClick={onReply} className="inline-flex items-center gap-1.5 rounded-full px-1 py-1 text-xs font-medium whitespace-nowrap text-zinc-500 hover:text-zinc-900">
-            Reply in chat <Kbd>Esc</Kbd>
+            {t('editorPanels.questionsReplyInChat')} <Kbd>{'Esc'}</Kbd>
           </button>
         )}
         <span className="flex-1" />
         <button type="button" disabled={sending} onClick={() => void send({ kind: 'skip' })} className={buttonClass('secondary', 'sm')}>
-          Skip
+          {t('editorPanels.questionsSkip')}
         </button>
         <button type="button" onClick={next} disabled={sending || (q.kind !== 'text' && !done(q, d))} className={buttonClass('primary', 'sm')}>
-          {last ? 'Send' : 'Next'}
+          {t(last ? 'editorPanels.questionsSend' : 'editorPanels.questionsNext')}
         </button>
       </div>
     </section>
@@ -323,6 +328,7 @@ function SomethingElse({
   n: number
   field: RefObject<HTMLInputElement | null>
 }) {
+  const { t } = useI18n()
   const on = d.picked.includes(OTHER)
   const before = useRef<number[]>([])
   const pick = () => {
@@ -344,8 +350,8 @@ function SomethingElse({
       <NumberBadge n={n} on={on} />
       <input
         ref={field}
-        aria-label={`Something else: ${q.prompt}`}
-        placeholder={on ? 'Type your answer' : 'Something else…'}
+        aria-label={t('editorPanels.questionsOtherLabel', { question: q.prompt })}
+        placeholder={t(on ? 'editorPanels.questionsPlaceholder' : 'editorPanels.questionsOther')}
         value={d.text}
         onFocus={pick}
         onBlur={release}

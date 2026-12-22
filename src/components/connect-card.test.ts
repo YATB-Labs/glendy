@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import en from '#/i18n/locales/en'
+import { createI18n } from '#/i18n/translate'
 import { siteConfig } from '#/lib/site'
 import { connectNotice, parseConnectReturn } from './connect-card'
 
-const notice = (search: Record<string, string>) => connectNotice('instagram', parseConnectReturn({ platform: 'instagram', ...search }))
+const i18n = createI18n('en', en)
+const notice = (search: Record<string, string>) => connectNotice(i18n, 'instagram', parseConnectReturn({ platform: 'instagram', ...search }))
 
 describe('connectNotice after a reconnect', () => {
   it('says what it turned on instead of "already connected"', () => {

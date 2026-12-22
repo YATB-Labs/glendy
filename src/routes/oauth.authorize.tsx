@@ -6,11 +6,12 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { GlendyMark } from '#/components/glendy-mark'
 import { AuthCard, Button, FormError } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import type { Viewer } from '#/lib/access'
-import { siteConfig } from '#/lib/site'
 import { getAppNav } from '#/server/replies/functions'
 import { approveOAuthAuthorize, denyOAuthAuthorize, inspectOAuthAuthorize } from '#/server/mcp/functions'
-import type { CheckedAuthorizeRequest } from '#/server/mcp/oauth'
+import type { AuthorizeError, CheckedAuthorizeRequest } from '#/server/mcp/oauth'
 import { getViewer } from '#/server/viewer'
 
 const searchSchema = z.object({
@@ -24,17 +25,26 @@ const searchSchema = z.object({
   resource: z.string().optional().catch(undefined),
 })
 
+const ERROR_KEY = {
+  invalid_client: 'mcp.consentUnknownClient',
+  invalid_redirect_uri: 'mcp.consentBadRedirect',
+  invalid_request: 'mcp.consentBadRequest',
+  unsupported_response_type: 'mcp.consentBadRequest',
+  invalid_scope: 'mcp.consentBadScope',
+  invalid_target: 'mcp.consentBadTarget',
+  unverified_email: 'mcp.consentUnverified',
+} as const satisfies Record<AuthorizeError, PlainKey>
+
 type LoaderState =
-  | { kind: 'invalid'; message: string }
-  | { kind: 'consent'; viewer: Extract<Viewer, { status: 'ready' }>; request: CheckedAuthorizeRequest; permissions: string[] }
+  | { kind: 'invalid'; error: AuthorizeError }
+  | { kind: 'consent'; viewer: Extract<Viewer, { status: 'ready' }>; request: CheckedAuthorizeRequest; permissions: PlainKey[] }
 
 export const Route = createFileRoute('/oauth/authorize')({
-  head: () => ({ meta: [{ title: `Connect to ${siteConfig.name}` }] }),
   validateSearch: searchSchema,
   beforeLoad: async ({ search, location }): Promise<LoaderState> => {
     const checked = await inspectOAuthAuthorize({ data: search })
     // Anyone can register a client, so a bad request never sends the user to its address: only Allow or Cancel does.
-    if (!checked.ok) return { kind: 'invalid', message: checked.message }
+    if (!checked.ok) return { kind: 'invalid', error: checked.error }
     const viewer = await getViewer()
     if (viewer.status === 'anonymous') {
       throw redirect({ to: '/login', search: { next: `${location.pathname}${location.searchStr}` } })
@@ -49,14 +59,15 @@ export const Route = createFileRoute('/oauth/authorize')({
       request: checked.request,
       // Everything the one `mcp` scope allows (src/server/mcp/tools.ts).
       permissions: [
-        'Read your brands, styles, uploads, and posts',
-        'Create, edit, export, and delete carousels and styles',
-        'Add and delete uploads',
-        'Publish and schedule posts to your connected accounts',
-        ...(autoReplies ? ['Create, change, and delete your auto replies'] : []),
+        'mcp.consentRead',
+        'mcp.consentEdit',
+        'mcp.consentUploads',
+        'mcp.consentPublish',
+        ...(autoReplies ? (['mcp.consentReplies'] as const) : []),
       ],
     }
   },
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('mcp.consentHead') }] }),
   component: AuthorizePage,
 })
 
@@ -67,13 +78,14 @@ function AuthorizePage() {
   const deny = useServerFn(denyOAuthAuthorize)
   const [pending, setPending] = useState<'allow' | 'cancel' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { t, rich } = useI18n()
 
   if (state.kind === 'invalid') {
     return (
-      <AuthCard title="Can't connect this app">
+      <AuthCard title={t('mcp.consentInvalid')}>
         <div className="flex items-start gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-800">
           <GlendyMark size={36} mood="error" />
-          <p>{state.message}</p>
+          <p>{t(ERROR_KEY[state.error])}</p>
         </div>
       </AuthCard>
     )
@@ -94,10 +106,10 @@ function AuthorizePage() {
         window.location.assign(result.redirectTo)
         return
       }
-      setError(result.message)
+      setError(t(ERROR_KEY[result.error]))
       setPending(null)
     } catch {
-      setError("Couldn't complete authorization. Try again.")
+      setError(t('mcp.consentAllowFailed'))
       setPending(null)
     }
   }
@@ -111,26 +123,26 @@ function AuthorizePage() {
         window.location.assign(result.redirectTo)
         return
       }
-      setError(result.message)
+      setError(t(ERROR_KEY[result.error]))
       setPending(null)
     } catch {
-      setError("Couldn't cancel authorization. Close this tab to abort.")
+      setError(t('mcp.consentCancelFailed'))
       setPending(null)
     }
   }
 
   return (
-    <AuthCard title={`Connect ${request.clientName}`}>
+    <AuthCard title={t('mcp.consentTitle', { client: request.clientName })}>
       <p className="text-sm text-zinc-600">
-        <span className="font-semibold text-zinc-900">{request.clientName}</span> wants access to your {siteConfig.name} account.
+        {rich('mcp.consentWants', { client: <span className="font-semibold text-zinc-900">{request.clientName}</span> })}
       </p>
 
       <div className="rounded-2xl bg-zinc-50 px-4 py-3 text-xs text-zinc-600">
         <p>
-          Signed in as <span className="font-medium text-zinc-900">{viewer.email}</span>
+          {rich('mcp.consentSignedInAs', { email: <span className="font-medium text-zinc-900">{viewer.email}</span> })}
         </p>
         <p className="mt-1">
-          Returns to <span className="font-mono text-zinc-800">{request.redirectHost}</span>
+          {rich('mcp.consentReturnsTo', { host: <span className="font-mono text-zinc-800">{request.redirectHost}</span> })}
         </p>
       </div>
 
@@ -138,7 +150,7 @@ function AuthorizePage() {
         {permissions.map((permission) => (
           <li key={permission} className="flex items-center gap-2">
             <span className="size-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />
-            {permission}
+            {t(permission)}
           </li>
         ))}
       </ul>
@@ -147,10 +159,10 @@ function AuthorizePage() {
 
       <div className="flex flex-col gap-2.5 pt-1">
         <Button type="button" onClick={onAllow} disabled={pending !== null}>
-          {pending === 'allow' ? 'Connecting…' : 'Allow'}
+          {t(pending === 'allow' ? 'mcp.consentConnecting' : 'mcp.consentAllow')}
         </Button>
         <Button type="button" variant="secondary" onClick={onCancel} disabled={pending !== null}>
-          Cancel
+          {t('common.cancel')}
         </Button>
       </div>
     </AuthCard>

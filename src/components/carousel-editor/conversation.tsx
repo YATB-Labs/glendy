@@ -2,8 +2,8 @@
 // in order: the creator's message, then Glendy's replies, its words and each tool call as a step line with its
 // status. Live while the draft is written, with the reply in flight last, and kept in the editor afterwards.
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
 import type { ConversationMessageView, ConversationPart, StepStatus } from '#/lib/carousel'
-import { siteConfig } from '#/lib/site'
 
 type ConversationProps = {
   messages: ConversationMessageView[]
@@ -85,11 +85,12 @@ function useFollow() {
 }
 
 export function Conversation({ messages, videoLine, waiting, after, children }: ConversationProps) {
+  const { t } = useI18n()
   const list = useFollow()
   const thinking = messages.at(-1)?.thinking
-  const under = waiting === undefined ? null : thinking === undefined ? waiting : thinking ? 'Thinking' : null
+  const under = waiting === undefined ? null : thinking === undefined ? waiting : thinking ? t('editorPanels.conversationThinking') : null
   return (
-    <ol ref={list} aria-label={`Your conversation with ${siteConfig.name}`} aria-live="polite" className="space-y-3">
+    <ol ref={list} aria-label={t('editorPanels.conversationLabel')} aria-live="polite" className="space-y-3">
       {messages.map((message, i) => (
         <Fragment key={message.seq}>
           {message.role === 'user' ? (

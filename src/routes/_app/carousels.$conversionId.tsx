@@ -1,13 +1,13 @@
 import { Link, createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
-import { ConversionFailedCard, Cover, STEPS, STEP_OF, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import { ConversionFailedCard, Cover, STEP_KEYS, STEP_OF, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { isFinal } from '#/lib/carousel'
 import type { ConversionView } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConversion, removeConversion } from '#/server/carousel/functions'
-import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/$conversionId')({
   loader: async ({ params: { conversionId } }) => {
@@ -21,18 +21,19 @@ export const Route = createFileRoute('/_app/carousels/$conversionId')({
     return result
   },
   gcTime: 0,
-  head: () => ({ meta: [{ title: 'Video to carousel' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('carousels.videoToCarousel') }] }),
   component: ConversionPage,
 })
 
 /** A conversion with no carousel to open: one whose first carousel was never saved, or was deleted, or a failed one. */
 function ConversionPage() {
+  const { t } = useI18n()
   const { conversion } = Route.useLoaderData()
   useRefreshWhile(!isFinal(conversion.status), 2000)
   return (
     <main className="mx-auto max-w-4xl px-4 pt-8 pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Video to carousel
+        ← {t('carousels.videoToCarousel')}
       </Link>
       {conversion.status === 'failed' ? (
         <ConversionFailedCard brandId={conversion.brandId} post={conversion.post} errorCode={conversion.errorCode} className="mt-6" />
@@ -46,6 +47,7 @@ function ConversionPage() {
 }
 
 function Converting({ conversion }: { conversion: ConversionView }) {
+  const { t } = useI18n()
   const current = STEP_OF[conversion.status]
   return (
     <div className={`mt-6 flex gap-8 p-6 sm:p-8 ${CARD}`}>
@@ -54,12 +56,12 @@ function Converting({ conversion }: { conversion: ConversionView }) {
         <div className="flex items-center gap-4">
           <GlendyMark size={56} mood="thinking" />
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Getting your video ready</h1>
-            <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
+            <h1 className="text-xl font-semibold tracking-tight">{t('carousels.convertingTitle')}</h1>
+            <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post, t)}</p>
           </div>
         </div>
-        <ol aria-label="Progress" className="mt-6 space-y-3">
-          {STEPS.map((label, i) => (
+        <ol aria-label={t('carousels.convertingProgress')} className="mt-6 space-y-3">
+          {STEP_KEYS.map((label, i) => (
             <li
               key={label}
               aria-current={i === current ? 'step' : undefined}
@@ -73,12 +75,12 @@ function Converting({ conversion }: { conversion: ConversionView }) {
               >
                 {i < current ? '✓' : i === current ? '•' : ''}
               </span>
-              {i < current && <span className="sr-only">Done: </span>}
-              {label}
+              {i < current && <span className="sr-only">{t('carousels.stepDone')}</span>}
+              {t(label)}
             </li>
           ))}
         </ol>
-        <p className="mt-6 text-sm text-zinc-600">You can leave this page. {siteConfig.name} keeps going.</p>
+        <p className="mt-6 text-sm text-zinc-600">{t('carousels.convertingLeave')}</p>
       </div>
     </div>
   )
@@ -86,13 +88,14 @@ function Converting({ conversion }: { conversion: ConversionView }) {
 
 /** A prepped video with no carousel: the first draft was deleted, so offer a new one or deleting the whole thing. */
 function Ready({ conversion }: { conversion: ConversionView }) {
+  const { t } = useI18n()
   return (
     <div className={`mt-6 flex flex-wrap items-center justify-between gap-4 p-6 ${CARD}`}>
       <div className="flex min-w-0 items-center gap-3">
         <GlendyMark size={48} mood="happy" />
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight">Your video is prepped</h1>
-          <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post)}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('carousels.preppedTitle')}</h1>
+          <p className="mt-0.5 truncate text-sm text-zinc-600">{titleLine(conversion.post, t)}</p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -104,6 +107,7 @@ function Ready({ conversion }: { conversion: ConversionView }) {
 }
 
 function DeleteConversion({ conversionId }: { conversionId: string }) {
+  const { t } = useI18n()
   const remove = useServerFn(removeConversion)
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
@@ -115,24 +119,24 @@ function DeleteConversion({ conversionId }: { conversionId: string }) {
     const result = await remove({ data: { conversionId } }).catch(() => null)
     if (result) return navigate({ to: '/carousels' })
     setPending(false)
-    setError(`${siteConfig.name} couldn't delete it. Try again.`)
+    setError(t('carousels.deleteFailed'))
   }
 
   if (!confirming) {
     return (
       <button type="button" onClick={() => setConfirming(true)} className={buttonClass('secondary', 'sm')}>
-        Delete
+        {t('common.delete')}
       </button>
     )
   }
   return (
-    <div role="group" aria-label="Delete this conversion" className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-zinc-700">Delete it and the downloaded video?</span>
+    <div role="group" aria-label={t('carousels.deleteGroup')} className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-zinc-700">{t('carousels.deleteQuestion')}</span>
       <button type="button" onClick={confirm} disabled={pending} className={buttonClass('danger', 'sm')}>
-        {pending ? 'Deleting…' : 'Yes, delete'}
+        {t(pending ? 'carousels.deletePending' : 'carousels.deleteConfirm')}
       </button>
       <button type="button" onClick={() => setConfirming(false)} disabled={pending} className={buttonClass('secondary', 'sm')}>
-        Cancel
+        {t('common.cancel')}
       </button>
       <FormError message={error} />
     </div>
@@ -140,11 +144,12 @@ function DeleteConversion({ conversionId }: { conversionId: string }) {
 }
 
 function MakeSlides({ conversionId }: { conversionId: string }) {
+  const { t } = useI18n()
   const { start, pending, error } = useStartCarousel()
   return (
     <>
       <button type="button" onClick={() => void start({ conversionId })} disabled={pending} className={buttonClass('secondary', 'sm')}>
-        {pending ? 'Starting…' : 'Make slides'}
+        {t(pending ? 'carousels.scratchStarting' : 'carousels.preppedMakeSlides')}
       </button>
       <FormError message={error} />
     </>
