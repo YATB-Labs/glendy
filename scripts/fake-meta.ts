@@ -216,7 +216,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   // Comment auto-replies: each account's subscribed fields, and a switch that fails the next subscribe.
   const subscriptions = new Map<string, string>()
   let failNextSubscribe = false
-  let failNextMedia = false
+  let failNextMedia = 0
   const newMedia: { accountId: string; item: ReturnType<typeof fakeInstagramMedia>[number] }[] = []
   // Posting: a switch that makes the next carousel container fail, as Instagram does for a post it refuses, and one that
   // refuses the next Page video thumbnail, as Graph does without pages_manage_engagement.
@@ -392,7 +392,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       return json(200, {})
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail-media') {
-      failNextMedia = true
+      // 2: Instagram is down; 4: its rate limit.
+      failNextMedia = Number(q.get('code') ?? 2)
       return json(200, {})
     }
     if (req.method === 'POST' && path === '/__fake/instagram/redeliver') {
@@ -570,8 +571,9 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     const media = /^\/(\d+)\/media$/.exec(path)
     if (req.method === 'GET' && media) {
       if (failNextMedia) {
-        failNextMedia = false
-        return json(500, { error: { message: 'An unexpected error has occurred', type: 'OAuthException', code: 2, fbtrace_id: 'fake' } })
+        const code = failNextMedia
+        failNextMedia = 0
+        return json(code === 2 ? 500 : 400, { error: { message: 'An unexpected error has occurred', type: 'OAuthException', code, fbtrace_id: 'fake' } })
       }
       const found = sharedInstagram(media[1])
       if (!found) return graphError()

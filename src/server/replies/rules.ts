@@ -16,7 +16,8 @@ import { post, publishJob, replyAnswered, replyEvent, replyRule, socialConnectio
 import type { Actor } from '#/server/social/connect'
 import { grantedScopes, hasFeature, viewGranted } from '#/server/social/features'
 import { commentAutoReplyEnabledForUser } from './flag'
-import { isUnique, resolveNextPosts } from './next-post'
+import { resolveNextPosts } from './next-post'
+import { isUnique, keywordClash, type Scope } from './overlap'
 import { canRemoveReplyWatermark } from './watermark'
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: ReplyRuleError; keyword?: string }
@@ -87,9 +88,6 @@ async function ownRule(actor: Actor, ruleId: string) {
   return row && (await requireBrand(actor.userId, row.rule.brandId)) ? { ...row, scopes: await pickedScopes(row.rule.connectionId, row.scopes) } : undefined
 }
 
-/** The posts a rule answers on. Two rules overlap only with the same scope. */
-type Scope = Pick<typeof replyRule.$inferSelect, 'connectionId' | 'target' | 'mediaId'>
-
 /** The rules for the same posts. */
 const rulesFor = ({ connectionId, target, mediaId }: Scope) =>
   db
@@ -103,12 +101,6 @@ function takenKeyword(others: { keywords: string[] }[], rule: ReplyRuleContent) 
   const taken = new Set(others.flatMap((r) => r.keywords))
   return savedKeywords(rule.trigger, rule.keywords).find((k) => taken.has(k))
 }
-
-/** takenKeyword as a condition on the write itself, so two concurrent saves can't both take a keyword. */
-const keywordClash = ({ connectionId, target, mediaId }: Scope, ruleId: string, rule: ReplyRuleContent) => sql`EXISTS (
-  SELECT 1 FROM reply_rule other, json_each(other.keywords) k
-  WHERE other.connection_id = ${connectionId} AND other.target = ${target} AND other.media_id IS ${mediaId} AND other.id <> ${ruleId}
-    AND k.value IN (SELECT value FROM json_each(${JSON.stringify(savedKeywords(rule.trigger, rule.keywords))})))`
 
 /** Two Any comment rules for the same posts: the unique indexes refuse the second. */
 const anyCommentTaken = ({ target }: Scope) => fail(`${target}_taken`)
@@ -209,7 +201,7 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
         // Milliseconds: the column default stops at seconds, and the older rule answers when keywords tie.
         createdAt: new Date(),
       }),
-      db.delete(replyRule).where(and(eq(replyRule.id, id), keywordClash(scope, id, rule))).returning({ id: replyRule.id }),
+      db.delete(replyRule).where(and(eq(replyRule.id, id), keywordClash(scope, id, savedKeywords(rule.trigger, rule.keywords)))).returning({ id: replyRule.id }),
     ])
     if (undone.length) return { ...fail('keyword_taken'), keyword: takenKeyword(await rulesFor(scope), rule) }
   } catch (error) {
@@ -231,11 +223,20 @@ export async function updateReplyRule(actor: Actor, input: z.input<typeof update
     const [saved] = await db
       .update(replyRule)
       .set(content(rule))
-      .where(and(eq(replyRule.id, ruleId), sql`NOT ${keywordClash(own.rule, ruleId, rule)}`))
+      .where(
+        and(
+          eq(replyRule.id, ruleId),
+          eq(replyRule.target, own.rule.target),
+          sql`NOT ${keywordClash(own.rule, ruleId, savedKeywords(rule.trigger, rule.keywords))}`,
+        ),
+      )
       .returning({ id: replyRule.id })
     if (!saved) {
       const keyword = takenKeyword((await rulesFor(own.rule)).filter((r) => r.id !== ruleId), rule)
-      return keyword ? { ...fail('keyword_taken'), keyword } : fail('not_found')
+      if (keyword) return { ...fail('keyword_taken'), keyword }
+      // A waiting rule got its post meanwhile: save against that post's rules.
+      const now = await ownRule(actor, ruleId)
+      return now && now.rule.target !== own.rule.target ? updateReplyRule(actor, input) : fail('not_found')
     }
   } catch (error) {
     if (isUnique(error)) return anyCommentTaken(own.rule)

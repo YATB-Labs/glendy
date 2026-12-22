@@ -64,6 +64,8 @@ describe('replyRuleContent', () => {
     const rule = { trigger: 'keywords', keywords: ['free guide'], publicReplies: ['hi'] }
     expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['refund'] }).success).toBe(true)
     expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['Free'] }).success).toBe(false)
+    // The editor would split it in two.
+    expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['no, thanks'] }).success).toBe(false)
   })
 
   it('needs a keyword for a keyword rule, and any number of replies', () => {

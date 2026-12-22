@@ -358,11 +358,22 @@ export async function metaInstagramPosts(accessToken: string, igId: string, curs
   return { posts, next: nextCursor(list) } satisfies PostPage
 }
 
-/** An Instagram account's newest posts, newest first: only their ids and when each went out. */
-export async function metaRecentMedia(accessToken: string, igId: string) {
+/** The posts an Instagram account published after `since`, oldest first: only their ids and when each went out. */
+export async function metaMediaSince(accessToken: string, igId: string, since: Date) {
   const media = page(z.object({ id: z.string().min(1), timestamp: z.string() }))
-  const { data } = await graph(`/${igId}/media`, { fields: 'id,timestamp', limit: PAGE_SIZE, access_token: accessToken }, media)
-  return data.map((m) => ({ mediaId: m.id, postedAt: graphTime(m.timestamp) }))
+  const found: { mediaId: string; postedAt: Date }[] = []
+  for (let after: string | null = null; ; ) {
+    const list: z.infer<typeof media> = await graph(
+      `/${igId}/media`,
+      { fields: 'id,timestamp', limit: PAGE_SIZE, access_token: accessToken, ...(after ? { after } : {}) },
+      media,
+    )
+    const newer = list.data.map((m) => ({ mediaId: m.id, postedAt: graphTime(m.timestamp) })).filter((m) => m.postedAt > since)
+    found.push(...newer)
+    after = nextCursor(list)
+    // Newest first: a page that reaches back past `since` is the last one needed.
+    if (!after || newer.length < list.data.length) return found.reverse()
+  }
 }
 
 const pageToken = z.object({ access_token: z.string().min(1) })

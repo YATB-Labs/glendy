@@ -107,11 +107,12 @@ from `src/lib/replies.ts`; the editor maps them to copy.
 ### Next post
 
 A `next_post` rule becomes a `post` rule for the first post published after the rule was made
-(`src/server/replies/next-post.ts`). Glendy finds that post when a comment arrives while the rule is on and waiting, by
-reading the account's newest posts from Instagram, so it needs "View posts" (`view_off` otherwise). A comment on an
-imported post older than the rule skips that read. When Instagram doesn't answer, the webhook answers 500 and Meta
+(`src/server/replies/next-post.ts`). Glendy finds that post when a comment the waiting rule matches arrives, by
+reading the account's posts since the rule from Instagram, so it needs "View posts" (`view_off` otherwise). A comment on an
+imported post older than the rule skips that read. When Instagram doesn't answer or limits calls, the webhook answers 500 and Meta
 delivers the comment again. Saving another next-post rule looks for the post first too, so one whose post is out never
-blocks it. If the post got its own Any comment rule meanwhile, a waiting Any comment rule is paused.
+blocks it. A post whose own rules already have one of the keywords, or answer any comment, is passed over: those answer
+there, and the waiting rule takes the post after it.
 
 ### Compared with ManyChat
 

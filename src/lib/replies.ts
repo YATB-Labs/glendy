@@ -272,14 +272,17 @@ function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): Re
   return problems
 }
 
+/** One keyword or phrase. The editor separates them with commas, so none holds one. */
+const keywordInput = z.string().trim().min(1).max(MAX_KEYWORD_LENGTH).regex(/^[^,]*$/, 'One keyword or phrase each, without commas.')
+
 /** What a rule says and when: everything but its account and post, which don't change once saved. A rule needs a public
  *  reply, a private message, or both. */
 export const replyRuleContent = z
   .object({
     trigger: z.enum(REPLY_TRIGGERS),
-    keywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)),
+    keywords: z.array(keywordInput),
     /** A comment holding one of these gets nothing from this rule. */
-    excludeKeywords: z.array(z.string().trim().min(1).max(MAX_KEYWORD_LENGTH)).default([]),
+    excludeKeywords: z.array(keywordInput).default([]),
     publicReplies: z.array(z.string().trim().min(1).max(MAX_PUBLIC_REPLY_LENGTH)),
     dmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkUrl: z.string().trim().min(1).max(MAX_LINK_LENGTH).nullable().default(null),
