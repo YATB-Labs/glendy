@@ -227,13 +227,14 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   await page.getByRole('slider', { name: /^Frame for/ }).waitFor({ state: 'detached' })
   ok('selecting the upload again takes the timeline away')
 
+  // Closing the tool gives the board its room back at 1280px.
+  await rail.getByRole('button', { name: 'Uploads' }).click()
   await verifyResizeTurnCrop(page, { landed, revision: Number(row().revision), photo: () => photos()[0] })
 
   await page.keyboard.press('PageUp')
   await inspector.getByRole('heading', { name: 'Slide 2', exact: true }).waitFor()
   expectEqual('slide 3’s thumbnail draws its photo layer', await page.locator('[data-slide="3"] [data-layer-box] img[data-slide-photo]').count(), 1)
   expectEqual('slide 3 ends with the magenta upload on top, for Export', `${photos().length} ${slide3().layers.at(-1)?.type} ${photos()[0].photoId === magentaCopy}`, '1 photo true')
-  await rail.getByRole('button', { name: 'Uploads' }).click()
 }
 
 type Point = { x: number; y: number }
