@@ -1,0 +1,176 @@
+[
+  {
+    "event": "$exception",
+    "source": "server_function",
+    "errors": [
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "? src/start.ts:12",
+          "Object.serverFn src/server/mcp/functions.ts:39",
+          "listConnectedAgents src/server/mcp/oauth.ts:586"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "? src/start.ts:12",
+          "Object.serverFn src/server/mcp/functions.ts:39",
+          "listConnectedAgents src/server/mcp/oauth.ts:586"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "? src/start.ts:12",
+          "Object.serverFn src/server/mcp/functions.ts:39",
+          "listConnectedAgents src/server/mcp/oauth.ts:586"
+        ]
+      }
+    ]
+  },
+  {
+    "event": "$exception",
+    "source": "cron",
+    "cron": "*/5 * * * *",
+    "errors": [
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "runScheduled src/server/cron.ts:26",
+          "pruneOldMcpUsage src/server/mcp/quota.ts:85"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "runScheduled src/server/cron.ts:26",
+          "pruneOldMcpUsage src/server/mcp/quota.ts:85"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "runScheduled src/server/cron.ts:26",
+          "pruneOldMcpUsage src/server/mcp/quota.ts:85"
+        ]
+      }
+    ]
+  },
+  {
+    "event": "$exception",
+    "source": "mcp_tool",
+    "tool": "list_carousels",
+    "errors": [
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "receiveMcpRequest src/server/mcp/http.ts:214",
+          "handleMcpMessage src/server/mcp/protocol.ts:172",
+          "executeMcpTool src/server/mcp/tools.ts:555",
+          "runTool src/server/mcp/tools.ts:570",
+          "listCarousels src/server/carousel/carousels.ts:174"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "receiveMcpRequest src/server/mcp/http.ts:214",
+          "handleMcpMessage src/server/mcp/protocol.ts:172",
+          "executeMcpTool src/server/mcp/tools.ts:555",
+          "runTool src/server/mcp/tools.ts:570",
+          "listCarousels src/server/carousel/carousels.ts:174"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "receiveMcpRequest src/server/mcp/http.ts:214",
+          "handleMcpMessage src/server/mcp/protocol.ts:172",
+          "executeMcpTool src/server/mcp/tools.ts:555",
+          "runTool src/server/mcp/tools.ts:570",
+          "listCarousels src/server/carousel/carousels.ts:174"
+        ]
+      }
+    ]
+  },
+  {
+    "event": "$exception",
+    "source": "worker",
+    "errors": [
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "receiveMcpRequest src/server/mcp/http.ts:165",
+          "authenticateOAuthToken src/server/mcp/oauth.ts:529"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "receiveMcpRequest src/server/mcp/http.ts:165",
+          "authenticateOAuthToken src/server/mcp/oauth.ts:529"
+        ]
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "receiveMcpRequest src/server/mcp/http.ts:165",
+          "authenticateOAuthToken src/server/mcp/oauth.ts:529"
+        ]
+      }
+    ]
+  },
+  {
+    "event": "$exception",
+    "source": "worker",
+    "route": "auth",
+    "errors": [
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": []
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": []
+      },
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": []
+      }
+    ]
+  },
+  {
+    "event": "$exception",
+    "source": "workflow",
+    "workflow": "glendy-asset-analyze",
+    "step": "describe",
+    "errors": [
+      {
+        "type": "Error",
+        "value": "Error",
+        "app_frames": [
+          "args.<computed> src/server/workflows.ts:79",
+          "outcome src/server/workflows.ts:40",
+          "askTool src/server/carousel/ai.ts:373",
+          "askToolWithUsage src/server/carousel/ai.ts:340"
+        ]
+      }
+    ]
+  }
+]

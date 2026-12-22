@@ -1,0 +1,28 @@
+$ npm run verify:posthog
+✓ $pageview of /privacy without its query and fragment
+✓ one $pageview per route: /privacy, then /terms
+✓ a thrown browser error is a $exception
+✓ bad input to a server function is refused without an $exception
+✓ sign-up identifies the browser as the user's Glendy id
+✓ a Workflow is stopped while its step waits to retry
+✓ the code request is signup_code_sent, and the new account is signed_up (email) from the Worker
+✓ the welcome story's first two screens and the skip on the second all carry the user's id
+✓ About you and Your brand are onboarding_step_completed
+✓ Log out goes back to an anonymous id
+✓ finishing sends onboarding_completed, and logging back in is not a second signed_up
+✓ no email, name, brand name or free text in the funnel events
+✓ a server function that lost its table is one $exception from server_function, with frames in src/ and no message
+✓ a cron job that lost its table is one $exception from cron, with frames in src/ and no message
+✓ refused MCP calls (not_found, invalid_input) are $mcp_tool_call errors without an $exception
+✓ an MCP tool that crashes still answers internal_error
+✓ an MCP tool that lost its table is one $exception from mcp_tool, with frames in src/ and no message
+✓ the session is still good
+✓ a request that crashes outside a tool answers 500
+✓ a request that lost its table is one $exception from worker, with frames in src/ and no message
+✓ a crash inside Better Auth answers 500
+✓ an auth request that lost its table is one $exception from worker, with frames in node_modules/drizzle-orm/ and no message
+✓ a Workflow step that failed four times is one $exception from workflow, with frames in src/ and no message
+✓ the six crashes are the only Worker $exceptions
+✓ no email, token, SQL or database message in any Worker $exception
+✓ with the PostHog variables blank, nothing reaches the receiver
+PASS: 26 checks

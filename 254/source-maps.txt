@@ -1,0 +1,7 @@
+$ npm run verify:source-maps
+✓ every client chunk with source (81) has a chunk id and an uploaded source map
+✓ every Worker chunk with source (203) has a chunk id and an uploaded source map
+✓ no source map is left in the public dist/client
+✓ a crash in the built Worker maps back to src/server/mcp/http.ts:165
+✓ a crash in the built client maps back to node_modules/@tanstack/history/dist/esm/index.js:197
+PASS: 5 checks
