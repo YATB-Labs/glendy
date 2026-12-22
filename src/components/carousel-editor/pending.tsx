@@ -4,7 +4,7 @@
 // and the layers of the slide Glendy is on.
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { useGlendyAgentEnabled, useNavSlot } from '#/components/app-nav'
+import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { CarouselFailedCard, ConversionFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
 import { CARD, buttonClass } from '#/components/ui'
 import { isFinal, type CarouselProgress, type ConversationMessageView, type ConversionError, type ConversionStatus } from '#/lib/carousel'
@@ -92,7 +92,6 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
   const failed = videoFailed || carousel.status === 'failed'
   const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
   const glendyAgent = useGlendyAgentEnabled()
-  const { navShown } = useNavSlot()
   const asked = useQuestions(carousel.id, live.questions, () => {})
   const waiting = asked.open ? undefined : live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
   const conversation = <Conversation messages={live.messages} videoLine={videoLine} waiting={waiting} after={draftEchoes(live.messages, live.questions)} />
@@ -130,15 +129,15 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
             </div>
           ) : (
             <>
-              <div className={`mx-auto mb-6 max-h-80 max-w-3xl overflow-y-auto p-4 ${CARD} ${navShown ? '' : 'lg:hidden'}`}>{conversation}</div>
-              {card && <div className={`mx-auto mb-6 max-w-3xl ${navShown ? '' : 'lg:hidden'}`}>{card}</div>}
+              <div className={`mx-auto mb-6 max-h-80 max-w-3xl overflow-y-auto p-4 ${CARD} lg:hidden`}>{conversation}</div>
+              {card && <div className="mx-auto mb-6 max-w-3xl lg:hidden">{card}</div>}
               {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} post={post} prep={prep} />}
               <p className="mt-8 text-center text-sm text-zinc-500">A few minutes. You can leave this page.</p>
             </>
           )}
         </section>
         {!failed && (
-          <aside aria-label="Layers" className="hidden w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4 lg:block">
+          <aside aria-label="Layers" className={`hidden w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4 ${glendyAgent ? 'xl:block' : 'lg:block'}`}>
             <LayerFeed progress={progress} />
           </aside>
         )}
