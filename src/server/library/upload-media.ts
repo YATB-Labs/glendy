@@ -1,16 +1,15 @@
 // Headless media upload operation for MCP and future API clients: accepts either inline base64 image bytes
 // (up to 4 MiB decoded) or a public HTTPS URL (up to 10 MiB, SSRF-guarded), verifies actual image bytes, and
 // delegates to uploadBrandAsset so R2 storage, naming, AI description, and Vectorize indexing stay identical to web.
-import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { ownedBrand } from '#/server/brands'
+import { fetchRemote, fileNameFromUrl } from '#/server/remote-file'
 import { MAX_BRAND_ASSET_BYTES, uploadBrandAsset, type BrandAssetView } from './assets'
 
 type Actor = { userId: string }
 
 export const MAX_INLINE_UPLOAD_BYTES = 4 * 1024 * 1024
 const FETCH_TIMEOUT_MS = 15_000
-const MAX_REDIRECTS = 3
 
 export const MCP_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'] as const
 export type McpImageType = (typeof MCP_IMAGE_TYPES)[number]
@@ -69,7 +68,6 @@ export type UploadMediaResult =
   | { ok: false; error: UploadMediaError }
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-const BLOCKED_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa', '.localdomain', '.glendy.ai'] as const
 
 const hasBytes = (bytes: Uint8Array, at: number, expected: readonly number[]) =>
   bytes.byteLength >= at + expected.length && expected.every((v, i) => bytes[at + i] === v)
@@ -96,47 +94,6 @@ function normalizeMime(raw: string | null | undefined): string | null {
 
 function isSupportedMime(mime: string): mime is McpImageType {
   return (MCP_IMAGE_TYPES as readonly string[]).includes(mime)
-}
-
-function ownHost(): string | null {
-  const base = env.BETTER_AUTH_URL
-  if (!base) return null
-  try {
-    return new URL(base).hostname.toLowerCase()
-  } catch {
-    return null
-  }
-}
-
-/**
- * Validates that a remote image URL is a public HTTPS URL safe to fetch from a Cloudflare Worker.
- * Note: Workers has no raw DNS resolution API, so hostnames resolving to private IPs rely on Cloudflare edge egress
- * in production; in local dev and production we block all IP literals, loopback/internal suffixes, and Glendy's own hosts.
- */
-export function validateRemoteImageUrl(rawUrl: string): URL | null {
-  let url: URL
-  try {
-    url = new URL(rawUrl)
-  } catch {
-    return null
-  }
-  if (url.protocol !== 'https:') return null
-  if (url.username || url.password) return null
-  if (url.port && url.port !== '443') return null
-
-  const host = url.hostname.toLowerCase().replace(/\.$/, '')
-  if (!host) return null
-  // Reject IPv6 literals ([::1], [::ffff:127.0.0.1], [fe80::1], etc.)
-  if (host.startsWith('[') || host.includes(':')) return null
-  // Reject IPv4 literals (URL parser already normalizes decimal/hex/octal IPv4 forms to dotted quad)
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return null
-  // Reject single-label hosts, local/internal namespaces, and Glendy's own hosts
-  if (!host.includes('.')) return null
-  if (host === 'localhost' || host === 'glendy.ai' || BLOCKED_HOST_SUFFIXES.some((s) => host.endsWith(s))) return null
-  const self = ownHost()
-  if (self && host === self) return null
-
-  return url
 }
 
 function decodeBase64Image(
@@ -214,19 +171,6 @@ export async function readStreamBounded(
   return { ok: true, bytes: out }
 }
 
-function fileNameFromUrl(url: URL, type: McpImageType): string {
-  const segment = url.pathname.split('/').filter(Boolean).pop()
-  if (segment) {
-    try {
-      const decoded = decodeURIComponent(segment).trim()
-      if (decoded && decoded.length <= 255) return decoded
-    } catch {
-      if (segment.length <= 255) return segment
-    }
-  }
-  return `upload.${EXT_FOR_TYPE[type]}`
-}
-
 async function fetchRemoteImage(
   rawUrl: string,
   fetchImpl: typeof fetch,
@@ -234,51 +178,11 @@ async function fetchRemoteImage(
   | { ok: true; bytes: Uint8Array<ArrayBuffer>; responseMime: string | null; finalUrl: URL }
   | { ok: false; error: 'blocked_url' | 'fetch_failed' | 'too_large' | 'empty_file' }
 > {
-  let current = validateRemoteImageUrl(rawUrl)
-  if (!current) return { ok: false, error: 'blocked_url' }
-
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    let response: Response
-    try {
-      response = await fetchImpl(current.toString(), {
-        method: 'GET',
-        redirect: 'manual',
-        credentials: 'omit',
-        headers: { accept: MCP_IMAGE_TYPES.join(', ') },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      })
-    } catch {
-      return { ok: false, error: 'fetch_failed' }
-    }
-
-    if (response.status >= 300 && response.status < 400) {
-      await response.body?.cancel().catch(() => {})
-      if (hop === MAX_REDIRECTS) return { ok: false, error: 'fetch_failed' }
-      const location = response.headers.get('location')
-      if (!location) return { ok: false, error: 'fetch_failed' }
-      let nextUrl: URL
-      try {
-        nextUrl = new URL(location, current)
-      } catch {
-        return { ok: false, error: 'blocked_url' }
-      }
-      const validated = validateRemoteImageUrl(nextUrl.toString())
-      if (!validated) return { ok: false, error: 'blocked_url' }
-      current = validated
-      continue
-    }
-
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {})
-      return { ok: false, error: 'fetch_failed' }
-    }
-
-    const read = await readStreamBounded(response, MAX_BRAND_ASSET_BYTES)
-    if (!read.ok) return read
-    return { ok: true, bytes: read.bytes, responseMime: normalizeMime(response.headers.get('content-type')), finalUrl: current }
-  }
-
-  return { ok: false, error: 'fetch_failed' }
+  const fetched = await fetchRemote(rawUrl, { accept: MCP_IMAGE_TYPES.join(', '), timeoutMs: FETCH_TIMEOUT_MS, fetchImpl })
+  if (!fetched.ok) return { ok: false, error: fetched.error }
+  const read = await readStreamBounded(fetched.response, MAX_BRAND_ASSET_BYTES)
+  if (!read.ok) return read
+  return { ok: true, bytes: read.bytes, responseMime: normalizeMime(fetched.response.headers.get('content-type')), finalUrl: fetched.finalUrl }
 }
 
 /**
@@ -327,7 +231,7 @@ export async function uploadMedia(
   if (hintMime && hintMime !== sniffed) return { ok: false, error: 'invalid_image' }
   if (sourceMime && sourceMime !== sniffed) return { ok: false, error: 'invalid_image' }
 
-  const fileName = input.fileName ?? (finalUrl ? fileNameFromUrl(finalUrl, sniffed) : `upload.${EXT_FOR_TYPE[sniffed]}`)
+  const fileName = input.fileName ?? (finalUrl && fileNameFromUrl(finalUrl)) ?? `upload.${EXT_FOR_TYPE[sniffed]}`
   const stored = await uploadBrandAsset(actor, {
     brandId: brand.id,
     fileName,

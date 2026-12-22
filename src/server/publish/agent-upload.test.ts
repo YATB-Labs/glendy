@@ -15,19 +15,21 @@ vi.mock('#/server/carousel/processor', () => ({ processorFetch: async (_key: str
 const { finalizeMediaUpload, requestMediaUpload } = await import('#/server/library/media-upload')
 const { pruneVideoUploads, receiveVideoPart, withUploadedCover } = await import('./agent-upload')
 const { completeUpload, PART_BYTES } = await import('./media')
+const { DOWNLOAD_PART_BYTES, VideoImportWorkflow } = await import('./import-video')
 
 type Bytes = Uint8Array<ArrayBuffer>
 const objects = new Map<string, { bytes: Bytes; customMetadata?: Record<string, string> }>()
 const parts = new Map<string, Map<number, Bytes>>()
 /** Set to make the next complete() lose its answer after R2 has joined the parts. */
 let dropNextComplete = false
-const read = async (body: ReadableStream | ArrayBuffer | string) => new Uint8Array(await new Response(body).arrayBuffer())
+const read = async (body: ReadableStream | Bytes | ArrayBuffer | string) => new Uint8Array(await new Response(body).arrayBuffer())
 const multipart = (key: string) => ({
   uploadId: key,
-  uploadPart: async (partNumber: number, body: ReadableStream) => {
+  uploadPart: async (partNumber: number, body: ReadableStream | Bytes) => {
     parts.get(key)!.set(partNumber, await read(body))
     return { partNumber, etag: `etag-${partNumber}` }
   },
+  abort: async () => void parts.delete(key),
   complete: async (sent: { partNumber: number; etag: string }[]) => {
     const pending = parts.get(key)
     if (!pending || sent.some((p) => p.etag !== `etag-${p.partNumber}`)) throw new Error('NoSuchUpload')
@@ -213,6 +215,132 @@ describe('a video through request_media_upload and finalize_media_upload', () =>
     expect(rows('SELECT id FROM media')).toEqual([{ id: ready.uploadToken }])
     expect(keys(`brands/b1/media/${broken.uploadToken}`)).toEqual([])
     expect(keys(`brands/b1/media/${ready.uploadToken}`)).toHaveLength(2)
+  })
+})
+
+describe('a video at a public URL, through videoUrls', () => {
+  /** What each instance of the import Workflow gave; absent while it runs. */
+  const outputs = new Map<string, unknown>()
+  let runs: Promise<unknown>[] = []
+  /** How often a step ran before it gave up or passed. */
+  let attempts = 0
+  const step = {
+    do: async (_name: string, _config: unknown, fn: () => Promise<unknown>) => {
+      for (attempts = 1; ; attempts++) {
+        try {
+          return await fn()
+        } catch (error) {
+          if (attempts === 3) throw error
+        }
+      }
+    },
+  }
+  const start = (id: string, payload: unknown) => new VideoImportWorkflow(undefined as never, undefined as never).run({ payload } as never, step as never).then((output) => outputs.set(id, output))
+  let host: (url: string) => Response | Promise<Response>
+
+  beforeEach(() => {
+    outputs.clear()
+    runs = []
+    env.VIDEO_IMPORT = {
+      createBatch: async (batch: { id: string; params: unknown }[]) => void runs.push(...batch.map(({ id, params }) => start(id, params))),
+      get: async (id: string) => ({ status: async () => (outputs.has(id) ? { status: 'complete', output: outputs.get(id) } : { status: 'running' }) }),
+    } as never
+    vi.stubGlobal('fetch', async (url: string) => host(url))
+    return () => void vi.unstubAllGlobals()
+  })
+
+  const LINK = 'https://cdn.example.com/clips/my%20reel.mp4'
+  const request = async (...videoUrls: string[]) => {
+    const result = await requestMediaUpload(dana, { videoUrls })
+    if (!result.ok) throw new Error(result.error)
+    return result.uploads as { sourceUrl: string; uploadToken: string }[]
+  }
+  const imported = async (url = LINK) => {
+    const [{ uploadToken }] = await request(url)
+    await Promise.all(runs)
+    return { uploadToken, result: (await finalizeMediaUpload(dana, { uploadTokens: [uploadToken] })).results[0] }
+  }
+
+  it('is downloaded in parts and ready to post, through a redirect and with no stated length', async () => {
+    const file = mp4(2 * DOWNLOAD_PART_BYTES + 10)
+    host = (url) => (url === LINK ? new Response(null, { status: 302, headers: { location: 'https://files.example.com/a' } }) : new Response(file, { headers: { 'content-type': 'application/octet-stream' } }))
+    const { uploadToken, result } = await imported()
+    expect(result).toEqual({ uploadToken, ok: true, mediaId: uploadToken, brandId: 'b1', kind: 'video', sizeBytes: file.length, durationMs: 17_000, width: 1080, height: 1920 })
+    expect(Buffer.compare(objects.get(`brands/b1/media/${uploadToken}`)!.bytes, file)).toBe(0)
+    expect(rows('SELECT status, file_name, content_type, size_bytes FROM media')).toEqual([{ status: 'ready', file_name: 'my reel.mp4', content_type: 'video/mp4', size_bytes: file.length }])
+    expect((await finalizeMediaUpload(dana, { uploadTokens: [uploadToken] })).results[0]).toEqual(result)
+    expect((await finalizeMediaUpload(eve, { uploadTokens: [uploadToken] })).results[0]).toMatchObject({ error: 'not_found' })
+  })
+
+  it('takes a MOV, and a file that ends exactly at a part', async () => {
+    const mov = mp4(DOWNLOAD_PART_BYTES)
+    mov.set(new TextEncoder().encode('qt  '), 8)
+    host = () => new Response(mov)
+    expect((await imported()).result).toMatchObject({ ok: true, sizeBytes: DOWNLOAD_PART_BYTES })
+    expect(rows('SELECT content_type FROM media')).toEqual([{ content_type: 'video/quicktime' }])
+  })
+
+  it('is in_progress while it downloads, and ready on a later call', async () => {
+    let send: (response: Response) => void = () => {}
+    host = () => new Promise((resolve) => (send = resolve))
+    const [{ uploadToken }] = await request(LINK)
+    vi.useFakeTimers()
+    try {
+      const waiting = finalizeMediaUpload(dana, { uploadTokens: [uploadToken] })
+      await vi.advanceTimersByTimeAsync(21_000)
+      expect((await waiting).results[0]).toEqual({ uploadToken, ok: false, error: 'in_progress' })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await completeUpload(dana, { mediaId: uploadToken, parts: [{ partNumber: 1, etag: 'x' }] })).toEqual({ ok: false, error: 'not_found' })
+    send(new Response(SMALL))
+    await Promise.all(runs)
+    expect((await finalizeMediaUpload(dana, { uploadTokens: [uploadToken] })).results[0]).toMatchObject({ ok: true })
+  })
+
+  it('refuses a link that is not public HTTPS before it stores anything, and one that redirects there', async () => {
+    for (const url of ['http://cdn.example.com/a.mp4', 'https://127.0.0.1/a.mp4', 'https://glendy.test/a.mp4', 'nope']) {
+      expect(await requestMediaUpload(dana, { videoUrls: [LINK, url] })).toEqual({ ok: false, error: 'blocked_url', url })
+    }
+    expect(await requestMediaUpload(dana, {})).toEqual({ ok: false, error: 'invalid_source' })
+    expect(rows('SELECT id FROM media')).toEqual([])
+    host = () => new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/latest' } })
+    expect((await imported()).result).toMatchObject({ ok: false, error: 'blocked_url' })
+  })
+
+  it('keeps the link as given, and takes at most 20 an hour that never became ready', async () => {
+    host = () => new Response('gone', { status: 404 })
+    const link = 'https://CDN.example.com/my reel.mp4'
+    for (let i = 0; i < 4; i++) expect((await request(link, link, link, link, link)).map((u) => u.sourceUrl)).toEqual(Array(5).fill(link))
+    await Promise.all(runs)
+    expect(await requestMediaUpload(dana, { videoUrls: [link], files: [{ fileName: 'a.mp4', contentType: 'video/mp4', size: 10 }] })).toEqual({ ok: false, error: 'rate_limited' })
+    expect(rows('SELECT count(*) AS n FROM media')).toEqual([{ n: 20 }])
+    harness.current.sqlite.exec(`UPDATE media SET created_at = created_at - 3600001`)
+    expect(await request(link)).toHaveLength(1)
+  })
+
+  it('says why a download failed, tries again only when that may help, and leaves no file', async () => {
+    const huge = { headers: { 'content-length': String(1024 ** 3 + 1) } }
+    const cut = () => {
+      let sent = false
+      return new Response(new ReadableStream({ type: 'bytes', pull: (c) => (sent ? c.error(new Error('Network connection lost.')) : ((sent = true), c.enqueue(mp4(DOWNLOAD_PART_BYTES)))) }))
+    }
+    const cases: [() => Response, string, number][] = [
+      [() => new Response('gone', { status: 404 }), 'fetch_failed', 1],
+      [() => new Response('busy', { status: 503 }), 'fetch_failed', 3],
+      [() => { throw new Error('no such host') }, 'fetch_failed', 3],
+      [cut, 'fetch_failed', 3],
+      [() => new Response(SMALL, huge), 'too_large', 1],
+      [() => new Response('<!doctype html><title>Watch</title>'), 'invalid_video', 1],
+      [() => new Response(null), 'invalid_video', 1],
+    ]
+    for (const [answer, error, tries] of cases) {
+      host = answer
+      expect((await imported()).result).toMatchObject({ ok: false, error })
+      expect(attempts, error).toBe(tries)
+    }
+    expect(keys('brands/')).toEqual([])
+    expect(parts.size).toBe(0)
   })
 })
 

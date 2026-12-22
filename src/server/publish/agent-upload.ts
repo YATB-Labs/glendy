@@ -1,16 +1,17 @@
 // Videos an agent uploads to publish (MCP request_media_upload and finalize_media_upload). They take the composer's
 // path, an R2 multipart upload through startUpload and uploadPart, with two differences: a signed URL stands in for the
 // session, and the server keeps the part etags and reads the video itself, where the browser does both for the composer.
+// A video at a public URL is downloaded instead (./import-video.ts), then finalized here too.
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray, lt } from 'drizzle-orm'
 import { z } from 'zod'
 import { shellQuote } from '#/lib/format'
-import { MEDIA_TYPES } from '#/lib/publish'
 import { cutFrames, probe } from '#/server/carousel/media'
 import { db } from '#/server/db/client'
 import { brandAsset, media } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
 import type { Actor } from '#/server/social/connect'
+import { sniffVideoType, videoDownload, type VideoContentType, type VideoDownload } from './import-video'
 import { mediaKey, ownedMedia, partCount, posterKey, readMedia, savePoster, startUpload, uploadPart, type UploadPartResult } from './media'
 
 /** Long enough for 1 GiB on a slow connection, and inside the day that staging/ keeps the part etags. */
@@ -20,8 +21,6 @@ const PART_PURPOSE = 'glendy media part put v1'
 const KEEP_UNFINISHED_MS = 7 * 86_400_000
 /** One sweep's share: D1 binds at most 100 parameters in a query. */
 const PRUNE_BATCH = 90
-
-export type VideoContentType = (typeof MEDIA_TYPES.video.contentTypes)[number]
 
 export type VideoSlot = {
   uploadToken: string
@@ -79,24 +78,31 @@ const partInput = z.object({ partNumber: z.coerce.number(), contentLength: z.coe
 export type FinalizedVideo = { mediaId: string; brandId: string; kind: 'video'; sizeBytes: number; durationMs: number | null; width: number | null; height: number | null }
 export type FinalizeVideoResult =
   | ({ ok: true } & FinalizedVideo)
-  | { ok: false; error: 'not_found' | 'bad_part' | 'invalid_video' | 'processing_failed' }
+  | { ok: false; error: 'not_found' | 'bad_part' | 'in_progress' | 'invalid_video' | 'processing_failed' }
+  | Extract<VideoDownload, { ok: false }>
   | { ok: false; error: 'not_uploaded'; missingParts: number[] }
 
 /**
- * Joins a video's parts, reads its length, size and poster frame from the file, and marks it ready to post. Safe to
- * repeat at any point: a file already joined is only read again, and a ready one is returned as it is. A file ffmpeg
- * can't read stays unfinished, so asking again gives the same answer until pruneVideoUploads removes it.
+ * Joins a video's parts, or waits until `deadline` for its download, then reads its length, size and poster frame from
+ * the file and marks it ready to post. Safe to repeat at any point: a file already joined is only read again, and a ready
+ * one is returned as it is. A file ffmpeg can't read stays unfinished, so asking again gives the same answer until
+ * pruneVideoUploads removes it.
  */
-export async function finalizeVideoUpload(actor: Actor, mediaId: string): Promise<FinalizeVideoResult> {
+export async function finalizeVideoUpload(actor: Actor, mediaId: string, deadline: number): Promise<FinalizeVideoResult> {
   const row = await ownedMedia(actor.userId, mediaId)
   if (row?.kind !== 'video') return { ok: false, error: 'not_found' }
-  const { brandId, sizeBytes } = row
+  const { brandId } = row
+  let { sizeBytes, contentType } = row
   const done = (facts: Pick<FinalizedVideo, 'durationMs' | 'width' | 'height'>): FinalizeVideoResult => ({ ok: true, mediaId, brandId, kind: 'video', sizeBytes, durationMs: facts.durationMs, width: facts.width, height: facts.height })
   if (row.status === 'ready') return done(row)
 
   const key = mediaKey(brandId, mediaId)
   const etags = etagPrefix(brandId, mediaId)
-  if (row.uploadId && !(await env.MEDIA.head(key))) {
+  if (!row.uploadId) {
+    const download = await videoDownload(mediaId, deadline)
+    if (!download.ok) return download
+    ;({ sizeBytes, contentType } = download)
+  } else if (!(await env.MEDIA.head(key))) {
     const { objects } = await env.MEDIA.list({ prefix: etags, include: ['customMetadata'] })
     const sent = new Map(objects.map((o) => [Number(o.key.slice(etags.length)), o.customMetadata?.etag ?? '']))
     const numbers = Array.from({ length: partCount(sizeBytes) }, (_, i) => i + 1)
@@ -121,18 +127,14 @@ export async function finalizeVideoUpload(actor: Actor, mediaId: string): Promis
   const { poster, ...size } = facts
   // Thumbnails show a play tile without a poster.
   await toJpeg(poster, 480).then((jpeg) => savePoster(actor, mediaId, jpeg)).catch((error: unknown) => console.warn('video poster not saved', { mediaId, error: String(error) }))
-  await db.update(media).set({ ...size, status: 'ready', uploadId: null }).where(eq(media.id, mediaId))
+  await db.update(media).set({ ...size, sizeBytes, contentType, status: 'ready', uploadId: null }).where(eq(media.id, mediaId))
   await env.MEDIA.delete(Array.from({ length: partCount(sizeBytes) }, (_, i) => `${etags}${i + 1}`))
   return done(size)
 }
 
-// The first box of an MP4 or MOV. ffmpeg reads other formats too, which the platforms refuse.
-const MP4_BOXES = ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip']
-
 /** The video's length, and its first frame, whose size is the video's as shown (ffprobe gives a phone video's unrotated). Null when it isn't a video ffmpeg can read. */
 async function readVideo(brandId: string, mediaId: string) {
-  const head = await readMedia(brandId, mediaId, { offset: 0, length: 8 })
-  if (!MP4_BOXES.includes(new TextDecoder().decode(head.slice(4)))) return null
+  if (!sniffVideoType(new Uint8Array(await readMedia(brandId, mediaId, { offset: 0, length: 12 })))) return null
   const key = mediaKey(brandId, mediaId)
   try {
     const { durationMs } = await probe(key)

@@ -151,7 +151,9 @@ export async function completeUpload(
 ): Promise<CompleteUploadResult> {
   const row = await ownedMedia(actor.userId, input.mediaId)
   if (!row) return { ok: false, error: 'not_found' }
-  if (row.status === 'ready' || !row.uploadId) return { ok: true, media: { ...row, status: 'ready' } }
+  if (row.status === 'ready') return { ok: true, media: row }
+  // Glendy is downloading it from a URL (./import-video.ts).
+  if (!row.uploadId) return { ok: false, error: 'not_found' }
   const parts = [...input.parts].sort((a, b) => a.partNumber - b.partNumber)
   if (parts.length !== partCount(row.sizeBytes) || parts.some((p, i) => p.partNumber !== i + 1)) {
     return { ok: false, error: 'bad_part' }

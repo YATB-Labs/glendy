@@ -26,7 +26,7 @@ const stagedCount = () => [...objects.keys()].filter((key) => key.startsWith('st
 
 type Slot = Extract<Extract<Awaited<ReturnType<typeof requestMediaUpload>>, { ok: true }>['uploads'][number], { uploadUrl: string }>
 /** Every file here is an image; agent-upload.test.ts covers videos. */
-const isImage = (upload: Slot | { fileName: string }): upload is Slot => 'uploadUrl' in upload
+const isImage = (upload: Slot | object): upload is Slot => 'uploadUrl' in upload
 /** PUTs bytes to a slot's URL, as curl does: the slot's headers, with content-length from the body. */
 const put = (slot: Slot, bytes: Uint8Array, headers: Record<string, string> = {}, now?: Date) =>
   receiveMediaUpload(slot.uploadToken, new Request(slot.uploadUrl, { method: 'PUT', headers: { 'content-type': slot.headers['content-type'], ...headers }, body: bytes as Uint8Array<ArrayBuffer> }), now)

@@ -54,8 +54,8 @@ export const SERVER_VERSION = '0.1.0'
 const SERVER_INSTRUCTIONS = [
   'glendy carousel board & creation server.',
   'Workflow: list_brands -> create_carousel (blank freeform board with 1 linked slide) or list_carousels -> create_frame / update_frame / update_carousel (import_frames copies frames from another carousel of the brand) -> export_carousel -> get_export.',
-  'Images: for a file on your local disk, call request_media_upload, PUT the file with the returned curl command, then finalize_media_upload; its uploadId works as a photoId in create_frame. Use upload_media only for a public URL or a small inline image.',
-  'Videos: to post a video from your local disk, call request_media_upload, run its uploadCommand, then finalize_media_upload; its mediaId goes in the mediaIds of list_post_targets and schedule_post, which posts now or at scheduledAt.',
+  'Images: for a file on your local disk, call request_media_upload, PUT the file with the returned curl command, then finalize_media_upload; its uploadId works as a photoId in create_frame. Use upload_media only for an image at a public URL or a small inline image.',
+  'Videos: to post a video from your local disk, call request_media_upload, run its uploadCommand, then finalize_media_upload; for a video at a public URL, give request_media_upload its videoUrls and call finalize_media_upload. The mediaId goes in the mediaIds of list_post_targets and schedule_post, which posts now or at scheduledAt.',
   'Visual context: get_style returns style instructions and reference images; get_frame returns one frame or slide as an image with its layers; get_photo returns any photo by id (an upload "as_…" or a carousel photo "ph_…"), uncropped.',
   'Coordinates: get_carousel returns boxes in px (1080 wide); create_frame and update_frame take fractional x/w/h of frame width and y of frame height. Loose board elements live on frameId "bd_board000".',
   'Always pass a UUID batchId on write calls when retrying, and pass the specific revision number to undo_carousel so you only undo your own edit.',

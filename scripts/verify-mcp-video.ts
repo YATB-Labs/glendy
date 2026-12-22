@@ -1,7 +1,8 @@
 // Uploads a video and publishes it as an external MCP client, over real JSON-RPC against a fresh local Worker (port 3151,
 // VERIFY_PORT to change), with the real ffmpeg container (Docker must run) and the fake Meta and TikTok servers. A 26 MiB
 // video goes up in two parts with the returned uploadCommand, then posts now to Instagram (trial Reel, cover from
-// Uploads) and Facebook, and later on a cron sweep. TikTok stays pending_review until TIKTOK_DIRECT_POST_AUDITED is
+// Uploads) and Facebook, and later on a cron sweep. A second video comes from a public URL, which the Worker downloads
+// from the internet: its URL guard allows no local host. TikTok stays pending_review until TIKTOK_DIRECT_POST_AUDITED is
 // true, then posts. The platforms must receive the file byte for byte. Screenshots and a recording of the calendar go to
 // VERIFY_MEDIA. The fakes listen on 3151 + 1 to 4, beside a verify:flow run on their usual ports.
 import { spawnSync } from 'node:child_process'
@@ -41,6 +42,7 @@ const videoPath = join(OUT, "dana's clip.mp4")
 writeFileSync(videoPath, video)
 const fakeVideoPath = join(OUT, 'not-a-video.mp4')
 writeFileSync(fakeVideoPath, '%PDF-1.7 renamed to .mp4')
+const PUBLIC_VIDEO = 'https://media.w3.org/2010/05/sintel/trailer_hd.mp4'
 const coverPath = 'public/starter-styles/scrapbook-editorial/slide-02.jpg'
 
 const BASE = `http://localhost:${PORT}`
@@ -147,6 +149,23 @@ try {
   const refused = (await w.call('schedule_post', { mediaIds, caption: 'x', targets: [{ accountId: 'vv_tt' }] })) as unknown as Posted
   expect(refused.posts[0].error === 'pending_review' && FAKE_TIKTOK_POSTS.length === 0, 'TikTok: pending_review, and nothing reached it')
 
+  console.log('\nFrom a public URL')
+  const linked = await w.call('request_media_upload', { videoUrls: [PUBLIC_VIDEO, 'https://media.w3.org/2010/05/sintel/no-such-file.mp4', 'https://www.w3.org/'] })
+  const tokens = (linked.uploads as { sourceUrl: string; uploadToken: string }[]).map((u) => u.uploadToken)
+  expect(linked.ok === true && tokens.length === 3, 'request_media_upload with three videoUrls: three tokens, nothing to send')
+  const downloaded = await until('the downloads to finish', async () => {
+    const results = (await w.call('finalize_media_upload', { uploadTokens: tokens })).results as Record<string, unknown>[]
+    return results.some((r) => r.error === 'in_progress') ? null : results
+  }, 180_000)
+  expect(downloaded[0].ok === true && downloaded[0].mediaId === tokens[0] && downloaded[0].width === 1920 && downloaded[0].height === 1080 && Number(downloaded[0].durationMs) > 50_000, 'the video is ready, with its length and size', downloaded[0])
+  const original = Buffer.from(await (await fetch(PUBLIC_VIDEO)).arrayBuffer())
+  expect(r2Object(`brands/vv_b1/media/${tokens[0]}`).equals(original), `the stored file is the public file, byte for byte (${(original.length / 1024 ** 2).toFixed(1)} MiB)`)
+  expect(downloaded[1].error === 'fetch_failed' && downloaded[2].error === 'invalid_video', 'a dead link: fetch_failed; a web page: invalid_video', downloaded.slice(1))
+  const local = await w.call('request_media_upload', { videoUrls: [`${BASE}/clip.mp4`] })
+  expect(local.isError && local.error === 'blocked_url', 'a local address: blocked_url')
+  const fromUrl = (await w.call('schedule_post', { mediaIds: [tokens[0]], caption: 'From a public link over MCP', targets: [{ accountId: 'vv_ig' }] })) as unknown as Posted
+  expect((await settled(fromUrl.postId))[0].status === 'published' && FAKE_META_POSTS[2]?.bytes.equals(original) === true, 'Instagram received the public file byte for byte')
+
   console.log('\nPost later')
   const at = new Date(Date.now() + 3 * 86_400_000).toISOString()
   const later = (await w.call('schedule_post', { mediaIds, scheduledAt: at, caption: 'Scheduled over MCP', targets: [{ accountId: 'vv_ig', settings: { cover: { kind: 'frame', ms: 2000 } } }, { accountId: 'vv_fb' }] })) as unknown as Posted
@@ -154,7 +173,7 @@ try {
   const sweep = () => fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`).then((r) => r.status)
   await sweep()
   const listed = (await w.call('list_posts', { brandId: 'vv_b1', statuses: ['scheduled'] })).posts as { id: string }[]
-  expect(listed.map((p) => p.id).join() === later.postId && FAKE_META_POSTS.length === 2, 'a sweep before its time posts nothing; list_posts by brand still shows it scheduled')
+  expect(listed.map((p) => p.id).join() === later.postId && FAKE_META_POSTS.length === 3, 'a sweep before its time posts nothing; list_posts by brand still shows it scheduled')
 
   console.log('\nThe calendar')
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -183,11 +202,11 @@ try {
 
     d1Rows(`UPDATE publish_post SET scheduled_at = ${Date.now() - 60_000} WHERE id = '${later.postId}'`)
     expect((await sweep()) === 200 && (await settled(later.postId)).every((j) => j.status === 'published'), 'once due, the next sweep publishes both')
-    const reels = FAKE_META_POSTS.slice(2)
+    const reels = FAKE_META_POSTS.slice(3)
     expect(reels.length === 2 && reels.every((p) => p.bytes.equals(video) && p.caption === 'Scheduled over MCP'), 'both platforms received the file byte for byte')
     expect(reels.find((p) => p.kind === 'instagram_reel')?.reel?.thumbOffset === '2000', 'Instagram got the frame at 2 s as the cover')
     await sweep()
-    expect(FAKE_META_POSTS.length === 4, 'another sweep posts nothing more')
+    expect(FAKE_META_POSTS.length === 5, 'another sweep posts nothing more')
 
     await page.reload()
     await page.getByText('Scheduled over MCP').first().waitFor()
@@ -224,7 +243,7 @@ try {
   d1Rows(`UPDATE agent_call_free_weekly_usage SET call_count = 100 WHERE user_id = 'vv_u1'`)
   const files = Number(d1Rows('SELECT count(*) AS n FROM media')[0].n)
   const blocked = [await request(videoPath, 'video/mp4'), await w.call('schedule_post', { mediaIds, caption: 'x', targets: [{ accountId: 'vv_ig' }] })]
-  expect(blocked.every((r) => r.isError) && Number(d1Rows('SELECT count(*) AS n FROM media')[0].n) === files && FAKE_META_POSTS.length === 4, `past the free calls, uploads and posts are refused: ${String(blocked[0].error)}`)
+  expect(blocked.every((r) => r.isError) && Number(d1Rows('SELECT count(*) AS n FROM media')[0].n) === files && FAKE_META_POSTS.length === 5, `past the free calls, uploads and posts are refused: ${String(blocked[0].error)}`)
 
   console.log(`\nALL PASS: ${checks} checks. Screenshots and recording in ${OUT}`)
 } catch (error) {
