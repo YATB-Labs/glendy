@@ -1,66 +1,68 @@
-verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
-(node:60806) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-
 Upload
-tools/call request_media_upload -> {"ok":true,"brandId":"vv_b1","uploads":[{"fileName":"$OUT/e2e/dana's clip.mp4","uploadToken":"32507528-cf45-4ff9-958b-0c5503f514a2","method":"PUT","partUrl":"http://localh
-✓ request_media_upload: 26.2 MiB in 2 parts, 506 characters of command
+tools/call request_media_upload -> {"ok":true,"brandId":"vv_b1","uploads":[{"fileName":"<out>/dana's clip.mp4","uploadToken":"d582168c-8900-4f11-889c-de8d10d791ea","method":"PUT","partUrl":"http://local
+✓ request_media_upload: 26.2 MiB in 2 parts, 507 characters of command
 ✓ a forged signature: 403
 ✓ a part that does not exist, or of the wrong size: 400
-tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"32507528-cf45-4ff9-958b-0c5503f514a2","ok":false,"error":"not_uploaded","missingParts":[1,2]}],"isError":false,"images":0}
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"d582168c-8900-4f11-889c-de8d10d791ea","ok":false,"error":"not_uploaded","missingParts":[1,2]}],"isError":false,"images":0}
 ✓ finalize before the upload: not_uploaded, naming parts 1 and 2
 ✓ the returned uploadCommand uploads the file as given
-tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"32507528-cf45-4ff9-958b-0c5503f514a2","ok":false,"error":"not_found"}],"isError":false,"images":0}
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"d582168c-8900-4f11-889c-de8d10d791ea","ok":false,"error":"not_found"}],"isError":false,"images":0}
 ✓ another user can't finalize it
-tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"32507528-cf45-4ff9-958b-0c5503f514a2","ok":true,"mediaId":"32507528-cf45-4ff9-958b-0c5503f514a2","brandId":"vv_b1","kind":"video","sizeBytes":27487981,"durationMs":17000,"width":320,"height":568}],"isError":false,"images":0}
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"d582168c-8900-4f11-889c-de8d10d791ea","ok":true,"mediaId":"d582168c-8900-4f11-889c-de8d10d791ea","brandId":"vv_b1","kind":"video","sizeBytes":27487981,"durationMs":17000,"width":320,"height":568}],"isError":false,"images":0}
 ✓ finalize_media_upload: ready, 17 s and 320 × 568 as the container read it
 ✓ the stored file is the local file, byte for byte
 ✓ it has a poster, and no part markers are left
-tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"32507528-cf45-4ff9-958b-0c5503f514a2","ok":true,"mediaId":"32507528-cf45-4ff9-958b-0c5503f514a2","brandId":"vv_b1","kind":"video","sizeBytes":27487981,"durationMs":17000,"width":320,"height":568}],"isError":false,"images":0}
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"d582168c-8900-4f11-889c-de8d10d791ea","ok":true,"mediaId":"d582168c-8900-4f11-889c-de8d10d791ea","brandId":"vv_b1","kind":"video","sizeBytes":27487981,"durationMs":17000,"width":320,"height":568}],"isError":false,"images":0}
 ✓ finalizing again returns the same
-tools/call request_media_upload -> {"ok":true,"brandId":"vv_b1","uploads":[{"fileName":"$OUT/e2e/not-a-video.mp4","uploadToken":"2fe9c4c6-f25b-46c7-9d2c-0133280c3cdf","method":"PUT","partUrl":"http://localh
-tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"2fe9c4c6-f25b-46c7-9d2c-0133280c3cdf","ok":false,"error":"invalid_video"}],"isError":false,"images":0}
+tools/call request_media_upload -> {"ok":true,"brandId":"vv_b1","uploads":[{"fileName":"<out>/not-a-video.mp4","uploadToken":"769e2f60-fd20-4eb7-bb4e-99d10d60cbf2","method":"PUT","partUrl":"http://local
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"769e2f60-fd20-4eb7-bb4e-99d10d60cbf2","ok":false,"error":"invalid_video"}],"isError":false,"images":0}
 ✓ a PDF renamed to .mp4: invalid_video
 tools/call request_media_upload -> {"ok":false,"error":"invalid_input","issues":["files.0.size: Too big: expected number to be <=1073741824"],"isError":true,"images":0}
 tools/call request_media_upload -> {"ok":false,"error":"invalid_input","issues":["files.0.size: An image can be at most 10 MiB"],"isError":true,"images":0}
 ✓ a video over 1 GiB and an image over 10 MiB: invalid_input
-tools/call request_media_upload -> {"ok":true,"brandId":"vv_b1","uploads":[{"fileName":"public/starter-styles/scrapbook-editorial/slide-02.jpg","uploadToken":"as_3af736952f7f","uploadUrl":"http://localhost:3151/api/media-uploads/as_3af736952f7f?expires=1797898869&sig=…","method":"PUT","header
-tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"as_3af736952f7f","ok":true,"uploadId":"as_3af736952f7f","brandId":"vv_b1"}],"isError":false,"images":0}
+tools/call request_media_upload -> {"ok":true,"brandId":"vv_b1","uploads":[{"fileName":"public/starter-styles/scrapbook-editorial/slide-02.jpg","uploadToken":"as_35e3239baaf6","uploadUrl":"http://localhost:3151/api/media-uploads/as_35e3239baaf6?expires=1797952698&sig=…","method":"PUT","header
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"as_35e3239baaf6","ok":true,"uploadId":"as_35e3239baaf6","brandId":"vv_b1"}],"isError":false,"images":0}
 ✓ an image still joins Uploads, for the cover
-
 Post now
 tools/call list_post_targets -> {"ok":true,"targets":[{"accountId":"vv_ig","platform":"instagram","handle":"dana.studio","displayName":null,"blocked":null,"format":"reel","captionMax":2200,"settings":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"cover":{"oneOf":[{"type":"object","properti
 ✓ list_post_targets: a Reel on Instagram and Facebook; TikTok pending_review
-tools/call schedule_post -> {"ok":true,"postId":"df3a7ce9-a1ae-8fd2-8813-1df8c2735bfd","scheduledAt":null,"posts":[{"accountId":"vv_ig","ok":true,"jobId":"7ab9fa76-dc0b-815c-9682-376a33d444c2","status":"queued"},{"accountId":"vv_fb","ok":true,"jobId":"083cbe5a-f0bc-8e7f-a221-9077d83e9929","status":"queued"}],"isError":false,"i
+tools/call schedule_post -> {"ok":true,"postId":"d27459be-45cd-8549-8802-ff0f49cf9fc9","scheduledAt":null,"posts":[{"accountId":"vv_ig","ok":true,"jobId":"0463dee7-5868-8730-b226-40fc8bdc5855","status":"queued"},{"accountId":"vv_fb","ok":true,"jobId":"eb2072b6-a9e9-8587-9ef5-f2308c99baa5","status":"queued"}],"isError":false,"i
 ✓ schedule_post without a time: accepted for both accounts
 ✓ both posts are published
 ✓ Instagram and Facebook received the file byte for byte
 ✓ each with its own caption
 ✓ Instagram got the cover from Uploads, as a trial Reel
-tools/call schedule_post -> {"ok":true,"postId":"df3a7ce9-a1ae-8fd2-8813-1df8c2735bfd","scheduledAt":null,"posts":[{"accountId":"vv_ig","ok":true,"jobId":"7ab9fa76-dc0b-815c-9682-376a33d444c2","status":"published"},{"accountId":"vv_fb","ok":true,"jobId":"083cbe5a-f0bc-8e7f-a221-9077d83e9929","status":"published"}],"isError":fa
+tools/call schedule_post -> {"ok":true,"postId":"d27459be-45cd-8549-8802-ff0f49cf9fc9","scheduledAt":null,"posts":[{"accountId":"vv_ig","ok":true,"jobId":"0463dee7-5868-8730-b226-40fc8bdc5855","status":"published"},{"accountId":"vv_fb","ok":true,"jobId":"eb2072b6-a9e9-8587-9ef5-f2308c99baa5","status":"published"}],"isError":fa
 ✓ the same batchId again: the same post, nothing posted twice
 tools/call schedule_post -> {"ok":false,"error":"no_target_accepted","posts":[{"accountId":"vv_tt","ok":false,"error":"pending_review"}],"isError":true,"images":0}
 ✓ TikTok: pending_review, and nothing reached it
-
+From a public URL
+tools/call request_media_upload -> {"ok":true,"brandId":"vv_b1","uploads":[{"sourceUrl":"https://media.w3.org/2010/05/sintel/trailer_hd.mp4","uploadToken":"68600c38-5b2b-4827-a8a3-65fb7ff5720f"},{"sourceUrl":"https://media.w3.org/2010/05/sintel/no-such-file.mp4","uploadToken":"6d33569e-d4cd-4d37-b833-4bd6a7b18a0f"},{"sourceUrl":"http
+✓ request_media_upload with three videoUrls: three tokens, nothing to send
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"68600c38-5b2b-4827-a8a3-65fb7ff5720f","ok":true,"mediaId":"68600c38-5b2b-4827-a8a3-65fb7ff5720f","brandId":"vv_b1","kind":"video","sizeBytes":14621544,"durationMs":52209,"width":1920,"height":1080},{"uploadToken":"6d33569e-d4cd-4d37-b833-4bd6a7b18a0f","ok":false
+✓ the video is ready, with its length and size
+✓ the stored file is the public file, byte for byte (13.9 MiB)
+✓ a dead link: fetch_failed; a web page: invalid_video
+tools/call request_media_upload -> {"ok":false,"error":"blocked_url","url":"http://localhost:3151/clip.mp4","isError":true,"images":0}
+✓ a local address: blocked_url
+tools/call schedule_post -> {"ok":true,"postId":"b6a3a90a-6448-837d-a9cb-b80759463d26","scheduledAt":null,"posts":[{"accountId":"vv_ig","ok":true,"jobId":"1969f7f4-c728-810c-a905-b01d4c3117f3","status":"queued"}],"isError":false,"images":0}
+✓ Instagram received the public file byte for byte
 Post later
-tools/call schedule_post -> {"ok":true,"postId":"d0395283-b485-8665-a306-b60d8a14662f","scheduledAt":"2026-12-25T00:06:10.679Z","posts":[{"accountId":"vv_ig","ok":true,"jobId":"b7efd3b8-28e0-83a3-a796-0c5716c4ab4c","status":"scheduled"},{"accountId":"vv_fb","ok":true,"jobId":"cee09420-436e-8c28-919f-6b3b2412b95e","status":"sch
+tools/call schedule_post -> {"ok":true,"postId":"6ada93d4-5689-80ba-932c-641cfe38fdb1","scheduledAt":"2026-12-25T15:03:26.292Z","posts":[{"accountId":"vv_ig","ok":true,"jobId":"bdd73cca-4446-8d9a-aa16-9f9eff6e849f","status":"scheduled"},{"accountId":"vv_fb","ok":true,"jobId":"5d59d81a-59c6-828f-bea5-a93bedd961e4","status":"sch
 ✓ schedule_post at a time: scheduled on both accounts
-tools/call list_posts -> {"ok":true,"posts":[{"id":"d0395283-b485-8665-a306-b60d8a14662f","brandId":"vv_b1","source":"upload","carouselExportId":null,"carouselId":null,"conversionId":null,"caption":"Scheduled over MCP","scheduledAt":"2026-12-25T00:06:10.679Z","createdAt":"2026-12-22T00:06:10.000Z","updatedAt":"2026-12-22T00
+tools/call list_posts -> {"ok":true,"posts":[{"id":"6ada93d4-5689-80ba-932c-641cfe38fdb1","brandId":"vv_b1","source":"upload","carouselExportId":null,"carouselId":null,"conversionId":null,"caption":"Scheduled over MCP","scheduledAt":"2026-12-25T15:03:26.292Z","createdAt":"2026-12-22T15:03:26.000Z","updatedAt":"2026-12-22T15
 ✓ a sweep before its time posts nothing; list_posts by brand still shows it scheduled
-
 The calendar
 ✓ the calendar shows the scheduled video with its poster
 ✓ once due, the next sweep publishes both
 ✓ both platforms received the file byte for byte
 ✓ Instagram got the frame at 2 s as the cover
 ✓ another sweep posts nothing more
-
 TikTok after its audit
 tools/call list_post_targets -> {"ok":true,"targets":[{"accountId":"vv_ig","platform":"instagram","handle":"dana.studio","displayName":null,"blocked":null,"format":"reel","captionMax":2200,"settings":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"cover":{"oneOf":[{"type":"object","properti
 tools/call list_post_targets -> {"ok":true,"targets":[{"accountId":"vv_ig","platform":"instagram","handle":"dana.studio","displayName":null,"blocked":null,"format":"reel","captionMax":2200,"settings":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"cover":{"oneOf":[{"type":"object","properti
-tools/call schedule_post -> {"ok":true,"postId":"70481070-fcf7-816c-9603-9cdf565a846d","scheduledAt":null,"posts":[{"accountId":"vv_tt","ok":true,"jobId":"bcc4c924-5932-8e85-8dad-37e73b6676f7","status":"queued"}],"isError":false,"images":0}
+tools/call schedule_post -> {"ok":true,"postId":"bfa59c7a-20a5-8361-83ea-8b3c27c4117a","scheduledAt":null,"posts":[{"accountId":"vv_tt","ok":true,"jobId":"0dd506bc-22f6-8e0b-acf4-a8e20950597c","status":"queued"}],"isError":false,"images":0}
 ✓ with the audit flag on, TikTok gets the video byte for byte
-
 Ownership and quota
 tools/call schedule_post -> {"ok":false,"error":"not_found","isError":true,"images":0}
 ✓ another user can't post the video: not_found
@@ -69,6 +71,4 @@ tools/call list_post_targets -> {"ok":true,"targets":[{"accountId":"vv_ig","plat
 tools/call request_media_upload -> {"ok":false,"used":100,"limit":100,"resetsAt":"2026-12-28T00:00:00.000Z","error":"weekly_free_limit_reached","brandId":"vv_b1","remaining":0,"billingUrl":"http://localhost:3151/billing?brand=vv_b1","message":"100 / 100 free MCP calls used this week. They reset Monday 00:00 UTC (2026-12-28T00:00:00.0
 tools/call schedule_post -> {"ok":false,"used":100,"limit":100,"resetsAt":"2026-12-28T00:00:00.000Z","error":"weekly_free_limit_reached","brandId":"vv_b1","remaining":0,"billingUrl":"http://localhost:3151/billing?brand=vv_b1","message":"100 / 100 free MCP calls used this week. They reset Monday 00:00 UTC (2026-12-28T00:00:00.0
 ✓ past the free calls, uploads and posts are refused: weekly_free_limit_reached
-
-ALL PASS: 32 checks. Screenshots and recording in $OUT/e2e
-verify: removed the fake .dev.vars it wrote
+ALL PASS: 38 checks. Screenshots and recording in <out>
