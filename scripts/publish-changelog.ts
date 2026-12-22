@@ -1,8 +1,10 @@
 // Publishes changelog entries to D1: each Markdown file is checked, then inserted, or updated when its slug exists.
 // Usage: `npm run changelog:publish -- <yyyy-mm-dd>-<slug>.md... [--remote]`. Local D1 by default; --remote writes the
-// deployed database, in the account CLOUDFLARE_ACCOUNT_ID names (.env.production.local). Format: README.md, Changelog.
+// deployed database, which CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID name (.env.production.local). Format: README.md, Changelog.
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parseRelease } from '../src/lib/changelog.ts'
 import { deployEnv } from './deploy-config.ts'
@@ -35,10 +37,20 @@ const statements = positionals.map((path) => {
   return `INSERT INTO changelog_entry (${names.join(', ')}) VALUES (${Object.values(columns).join(', ')}) ON CONFLICT (slug) DO UPDATE SET ${names.map((n) => `${n} = excluded.${n}`).join(', ')};`
 })
 
-const account = deployEnv().CLOUDFLARE_ACCOUNT_ID
-const persist = values['persist-to'] ? ['--persist-to', values['persist-to']] : []
-execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', values.remote ? '--remote' : '--local', ...persist, '--command', statements.join('\n')], {
-  stdio: ['ignore', 'ignore', 'inherit'],
-  env: { ...process.env, ...(account && { CLOUDFLARE_ACCOUNT_ID: account }) },
-})
+const execute = (...target: string[]) =>
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', ...target, '--command', statements.join('\n')], { stdio: ['ignore', 'ignore', 'inherit'] })
+
+if (values.remote) {
+  const { CLOUDFLARE_ACCOUNT_ID: account_id, D1_DATABASE_ID: database_id } = deployEnv()
+  if (!account_id || !database_id) throw new Error('Set CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID in .env.production.local. See .env.example.')
+  // By id: wrangler.jsonc has only a name, and a deployment's database can have another.
+  const dir = mkdtempSync(join(tmpdir(), 'glendy-publish-'))
+  try {
+    const config = join(dir, 'wrangler.json')
+    writeFileSync(config, JSON.stringify({ name: 'glendy', account_id, d1_databases: [{ binding: 'DB', database_name: 'glendy-db', database_id }] }))
+    execute('--remote', '--config', config)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+} else execute('--local', ...(values['persist-to'] ? ['--persist-to', values['persist-to']] : []))
 console.log(`published ${positionals.length} to ${values.remote ? 'production' : 'local'} D1`)
