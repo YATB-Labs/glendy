@@ -1,6 +1,7 @@
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { BlogCta, PostCard } from '#/components/blog-ui'
 import { PostBody, loadPostBody } from '#/components/blog/post-body'
+import { useI18n } from '#/i18n/react'
 import { blogUrl, formatBlogDate } from '#/lib/blog-format'
 import { siteConfig } from '#/lib/site'
 import { getBlogPostFn } from '#/server/blog'
@@ -14,7 +15,7 @@ export const Route = createFileRoute('/blog/$slug')({
     await loadPostBody(params.slug)
     return found
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, match: { context: { i18n: { t } } } }) => {
     if (!loaderData) return {}
     const { post } = loaderData
     const url = blogUrl(`/${post.slug}`)
@@ -58,7 +59,7 @@ export const Route = createFileRoute('/blog/$slug')({
             '@type': 'BreadcrumbList',
             itemListElement: [
               { '@type': 'ListItem', position: 1, name: siteConfig.name, item: siteConfig.url },
-              { '@type': 'ListItem', position: 2, name: 'Blog', item: blogUrl() },
+              { '@type': 'ListItem', position: 2, name: t('blogPage.navBlog'), item: blogUrl() },
               { '@type': 'ListItem', position: 3, name: post.title, item: url },
             ],
           },
@@ -104,10 +105,11 @@ const PROSE = [
 
 function BlogPostPage() {
   const { post, related } = Route.useLoaderData()
+  const { t, locale } = useI18n()
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 pb-20">
-      <nav aria-label="Breadcrumb" className="text-sm text-zinc-500">
+      <nav aria-label={t('blogPage.breadcrumb')} className="text-sm text-zinc-500">
         <ol className="flex flex-wrap items-center gap-x-2">
           <li>
             <Link to="/" className="hover:text-zinc-950">
@@ -117,11 +119,11 @@ function BlogPostPage() {
           <li aria-hidden>/</li>
           <li>
             <Link to="/blog" className="hover:text-zinc-950">
-              blog
+              {t('blogPage.breadcrumbBlog')}
             </Link>
           </li>
           <li aria-hidden>/</li>
-          <li aria-current="page" className="max-w-full truncate text-zinc-950">
+          <li aria-current="page" lang="en" className="max-w-full truncate text-zinc-950">
             {post.title}
           </li>
         </ol>
@@ -130,9 +132,9 @@ function BlogPostPage() {
       <div className="mt-10 lg:grid lg:grid-cols-[14rem_minmax(0,44rem)] lg:gap-14">
         {post.toc.length > 0 && (
           <aside className="hidden lg:block">
-            <nav aria-label="Table of contents" className="sticky top-8 text-sm">
-              <p className="font-display font-bold text-zinc-950">On this page</p>
-              <ul className="mt-3 space-y-2 border-l border-zinc-200">
+            <nav aria-label={t('blogPage.contents')} className="sticky top-8 text-sm">
+              <p className="font-display font-bold text-zinc-950">{t('blogPage.onThisPage')}</p>
+              <ul lang="en" className="mt-3 space-y-2 border-l border-zinc-200">
                 {post.toc.map((e) => (
                   <li key={e.id}>
                     <a
@@ -151,31 +153,31 @@ function BlogPostPage() {
         <article className={post.toc.length > 0 ? '' : 'lg:col-start-2'}>
           <header>
             <p className="text-sm font-medium text-brand-700">{post.category}</p>
-            <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            <h1 lang="en" className="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
               {post.title}
             </h1>
             <p className="mt-5 text-sm text-zinc-500">
-              {post.author} · {siteConfig.name}
+              <span lang="en">{post.author}</span> · {siteConfig.name}
               <br />
-              Published {formatBlogDate(post.publishedAt)}
-              {post.updatedAt !== post.publishedAt && <> · Updated {formatBlogDate(post.updatedAt)}</>} ·{' '}
-              {post.readingMinutes} min read
+              {t('blogPage.published', { date: formatBlogDate(post.publishedAt, locale) })}
+              {post.updatedAt !== post.publishedAt && <> · {t('blogPage.updated', { date: formatBlogDate(post.updatedAt, locale) })}</>} ·{' '}
+              {t('blogPage.minRead', { minutes: post.readingMinutes })}
             </p>
           </header>
 
           {post.tldr && (
             <aside className="mt-8 rounded-2xl border border-zinc-200 p-6">
-              <h2 className="font-display text-sm font-bold tracking-wide text-brand-700 uppercase">TL;DR</h2>
-              <p className="mt-2 text-lg text-zinc-950">{post.tldr}</p>
+              <h2 className="font-display text-sm font-bold tracking-wide text-brand-700 uppercase">{t('blogPage.tldr')}</h2>
+              <p lang="en" className="mt-2 text-lg text-zinc-950">{post.tldr}</p>
             </aside>
           )}
 
-          <div className={`mt-8 ${PROSE}`}>
+          <div lang="en" className={`mt-8 ${PROSE}`}>
             <PostBody slug={post.slug} />
           </div>
 
           {post.tags.length > 0 && (
-            <ul className="mt-12 flex flex-wrap gap-2">
+            <ul lang="en" className="mt-12 flex flex-wrap gap-2">
               {post.tags.map((t) => (
                 <li key={t} className="rounded-full border border-zinc-200 px-3 py-1 text-sm text-zinc-600">
                   {t}
@@ -186,8 +188,8 @@ function BlogPostPage() {
 
           {post.faq.length > 0 && (
             <section className="mt-14">
-              <h2 className="font-display text-3xl font-extrabold tracking-tight">FAQ</h2>
-              <div className="mt-6 divide-y divide-zinc-200 border-y border-zinc-200">
+              <h2 className="font-display text-3xl font-extrabold tracking-tight">{t('blogPage.faq')}</h2>
+              <div lang="en" className="mt-6 divide-y divide-zinc-200 border-y border-zinc-200">
                 {post.faq.map((f) => (
                   <details key={f.question} className="group py-4">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-lg font-bold text-zinc-950 [&::-webkit-details-marker]:hidden">
@@ -207,7 +209,7 @@ function BlogPostPage() {
 
       {related.length > 0 && (
         <section className="mt-20">
-          <h2 className="font-display text-2xl font-extrabold tracking-tight">Related posts</h2>
+          <h2 className="font-display text-2xl font-extrabold tracking-tight">{t('blogPage.related')}</h2>
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {related.map((p) => (
               <PostCard key={p.slug} post={p} level={3} />

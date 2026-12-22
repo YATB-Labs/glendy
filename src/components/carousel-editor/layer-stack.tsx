@@ -1,6 +1,7 @@
 // The layer stack (docs/design/carousel-editor.md, "The layer stack"): the slide's layers front to back with the slide
 // itself last. A row selects, and its grip reorders by pointer or arrow keys, as one layer.move.
 import { use, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
 import type { Layer, Slide } from '#/lib/carousel-doc'
 import { NONE, Photos, isLayerSelected, layerRowLabel, layerSelection, toggleLayerSelection, type Selection } from './shared'
 
@@ -68,6 +69,7 @@ type LayerStackProps = {
 }
 
 export function LayerStack({ slide, index, label, selection, onSelect, onOrder, onOpen }: LayerStackProps) {
+  const { t } = useI18n()
   const photos = use(Photos)
   const display = [...slide.layers].reverse()
   const selectedKey = selection.kind === 'layer' ? selection.id : selection.kind === 'none' ? 'slide' : null
@@ -135,13 +137,13 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
   return (
     <div>
       <div className="flex items-baseline gap-2 px-2 pb-2">
-        <h2 className="text-[15px] font-semibold">Layers</h2>
+        <h2 className="text-[15px] font-semibold">{t('editor.layers')}</h2>
         <span className="text-sm text-zinc-400">{slide.layers.length}</span>
       </div>
-      <ol aria-label="Layers, front to back" className="lg:max-h-[40dvh] lg:overflow-y-auto">
+      <ol aria-label={t('editor.layerStackLabel')} className="lg:max-h-[40dvh] lg:overflow-y-auto">
         {display.map((l, i) => {
           const selected = isLayerSelected(selection, l.id)
-          const label = layerRowLabel(l, photos)
+          const label = layerRowLabel(t, l, photos)
           const lifted = dragging?.id === l.id
           const dy = dragging ? (lifted ? dragging.dy : shift(i, from, dragging.target) * dragging.height) : 0
           return (
@@ -156,7 +158,7 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
             >
               <button
                 type="button"
-                aria-label={`Reorder ${label}`}
+                aria-label={t('editor.layerReorder', { name: label })}
                 onPointerDown={(e) => down(e, l.id, i)}
                 onPointerMove={move}
                 onPointerUp={up}
@@ -205,7 +207,7 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
             className={`${row} w-full pr-3 pl-7 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700`}
           >
             <LayerIcon of="slide" active={selectedKey === 'slide'} />
-            <span className="truncate">{label ?? `Slide ${index + 1}`}</span>
+            <span className="truncate">{label ?? t('editor.slideNumber', { number: index + 1 })}</span>
           </button>
         </li>
       </ol>

@@ -2,6 +2,8 @@ import { useId } from 'react'
 import { CarouselSlide } from '#/components/carousel-slide'
 import { Dialog } from '#/components/sheet'
 import { buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import type { Aspect } from '#/lib/carousel-doc'
 import { SLIDE_LAYOUTS, buildLayoutSlide, type SlideLayoutId, type SlideLayoutTarget, type SlidePalette } from '#/lib/slide-layouts'
 
@@ -10,6 +12,15 @@ const PREVIEW_WIDTH: Record<Aspect, number> = {
   '4:5': 104,
   '9:16': 84,
 }
+
+const LAYOUT_LABEL = {
+  hook: 'editor.layoutHook',
+  'title-body': 'editor.layoutTitleBody',
+  list: 'editor.layoutList',
+  quote: 'editor.layoutQuote',
+  cta: 'editor.layoutCta',
+  blank: 'editor.layoutBlank',
+} as const satisfies Record<SlideLayoutId, PlainKey>
 
 type Props = {
   target: SlideLayoutTarget
@@ -21,6 +32,7 @@ type Props = {
 }
 
 export function SlideLayoutDialog({ target, aspect, palette, onPick, onEmptySlot, onClose }: Props) {
+  const { t } = useI18n()
   const titleId = useId()
   const previewWidth = PREVIEW_WIDTH[aspect]
 
@@ -29,10 +41,10 @@ export function SlideLayoutDialog({ target, aspect, palette, onPick, onEmptySlot
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
       <h2 id={titleId} className="pr-8 text-lg font-semibold text-zinc-900">
-        {target === 'final' ? 'Add slide' : 'New frame'}
+        {target === 'final' ? t('editor.addSlide') : t('editor.newFrame')}
       </h2>
       <div className="mt-4 grid max-h-[65dvh] grid-cols-2 gap-3 overflow-y-auto pr-0.5 sm:grid-cols-3">
-        {previews.map(({ id, label, slide }) => (
+        {previews.map(({ id, slide }) => (
           <button
             key={id}
             type="button"
@@ -42,14 +54,14 @@ export function SlideLayoutDialog({ target, aspect, palette, onPick, onEmptySlot
             <span aria-hidden className="pointer-events-none block overflow-hidden rounded-xl shadow-xs ring-1 ring-black/10">
               <CarouselSlide slide={slide} aspect={aspect} width={previewWidth} photoSrc={() => ''} />
             </span>
-            <span className="text-xs font-semibold text-zinc-900 group-hover:text-brand-700">{label}</span>
+            <span className="text-xs font-semibold text-zinc-900 group-hover:text-brand-700">{t(LAYOUT_LABEL[id])}</span>
           </button>
         ))}
       </div>
       {onEmptySlot && (
         <div className="mt-4 flex justify-end border-t border-zinc-100 pt-3">
           <button type="button" onClick={onEmptySlot} className={buttonClass('secondary', 'sm')}>
-            Empty slot
+            {t('editor.emptySlot')}
           </button>
         </div>
       )}

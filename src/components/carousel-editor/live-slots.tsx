@@ -4,11 +4,11 @@
 import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
+import { useI18n } from '#/i18n/react'
 import { actorPresentation, type ActorStyle, type LiveActor } from '#/lib/agent-actor'
 import { isActive, liveStatus, type CarouselProgress } from '#/lib/carousel'
 import { ASPECT_RATIO, clamp, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { DRAG_MS, elapsedLayerCount, MOVE_MS, type Work } from '#/lib/live-work'
-import { siteConfig } from '#/lib/site'
 import { layerLabel, useSize, useSource } from './shared'
 
 // How often a page drawing Glendy's work live reads it again: often enough for layers that arrive a second apart and
@@ -16,13 +16,14 @@ import { layerLabel, useSize, useSource } from './shared'
 export const LIVE_MS = 800
 
 /** What Glendy is doing, in a few words, for the top bar. `prep` is the video's prep step while it gets ready. */
-export function chipOf(progress: CarouselProgress | null, prep: string | null) {
+export function LiveChip({ progress, prep }: { progress: CarouselProgress | null; prep: string | null }) {
+  const { t } = useI18n()
   if (!progress && prep) return prep
-  if (!progress?.plan) return 'Watching your video'
+  if (!progress?.plan) return t('editorPanels.liveWatching')
   const status = liveStatus(progress)
   const at = status.findIndex(isActive)
-  if (at < 0) return 'Designing'
-  return `${status[at] === 'checking' ? 'Checking' : 'Designing'} slide ${at + 1}`
+  if (at < 0) return t('editorPanels.liveDesigning')
+  return t(status[at] === 'checking' ? 'editorPanels.liveCheckingSlide' : 'editorPanels.liveDesigningSlide', { number: at + 1 })
 }
 
 /** An agent's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
@@ -41,6 +42,7 @@ export function Pointer({
   className?: string
   style?: CSSProperties
 }) {
+  const { t } = useI18n()
   return (
     <span className={`absolute -mt-px -ml-px flex items-start gap-0.5 ${className}`} style={style}>
       <svg width="14" height="16" viewBox="0 0 14 16" className="shrink-0">
@@ -50,7 +52,7 @@ export function Pointer({
         <span className={`mt-2.5 inline-flex items-center gap-1 rounded-full ${actorStyle.bg} px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white shadow-soft`}>
           {actorStyle.isGlendy && <GlendyMark size={11} mood={mood} className="shrink-0" />}
           <span>
-            {actorStyle.label}
+            {actorStyle.id === 'web' ? t('editorPanels.liveYou') : actorStyle.label}
             {label && ` · ${label}`}
           </span>
         </span>
@@ -90,7 +92,7 @@ const boxOf = (l: Layer, width: number, height: number): Box => ({ left: l.x * w
 function Cursor({
   box,
   size,
-  label,
+  doing,
   ms,
   layer,
   actorStyle,
@@ -98,12 +100,14 @@ function Cursor({
 }: {
   box: Box | null
   size: { width: number; height: number }
-  label?: string
+  /** What the pointer says beside the name; also the `data-cursor` verify reads. */
+  doing?: 'checking' | 'thinking'
   ms: number
   layer?: number
   actorStyle: ActorStyle
   mood: 'idle' | 'thinking'
 }) {
+  const { t } = useI18n()
   const glide = 'motion-safe:transition-[left,top,width,height] motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
   const at = box ?? { left: size.width * 0.2, top: size.height * 0.4, width: 0, height: 0 }
   const named = size.width >= NAMED_MIN_WIDTH
@@ -112,13 +116,13 @@ function Cursor({
   return (
     <span
       aria-hidden
-      data-cursor={label ?? 'drawing'}
+      data-cursor={doing ?? 'drawing'}
       data-cursor-actor={actorStyle.id}
       data-cursor-layer={layer}
       className="pointer-events-none absolute inset-0"
     >
       {box && <Selection actorStyle={actorStyle} className={glide} style={{ ...box, transitionDuration: `${ms}ms` }} />}
-      <Pointer named={named} label={label} actorStyle={actorStyle} mood={mood} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
+      <Pointer named={named} label={doing && t(doing === 'checking' ? 'editorPanels.liveChecking' : 'editorPanels.liveThinking')} actorStyle={actorStyle} mood={mood} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
     </span>
   )
 }
@@ -191,9 +195,9 @@ export function SlideSlot({
   if (drawing) {
     const box = boxOf(slide.layers[shown], width, height)
     cursor = <Cursor box={drawn.dragging ? box : { ...box, width: 0, height: 0 }} size={size} ms={drawn.dragging ? DRAG_MS : MOVE_MS} layer={shown} actorStyle={actorStyle} mood={mood} />
-  } else if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} label="checking" ms={MOVE_MS} actorStyle={actorStyle} mood={mood} />
+  } else if (work === 'check') cursor = <Cursor box={{ left: 2, top: 2, width: width - 4, height: height - 4 }} size={size} doing="checking" ms={MOVE_MS} actorStyle={actorStyle} mood={mood} />
   else if (work === 'build')
-    cursor = shown ? <Cursor box={boxOf(slide.layers[shown - 1], width, height)} size={size} ms={MOVE_MS} layer={shown - 1} actorStyle={actorStyle} mood={mood} /> : <Cursor box={null} size={size} label="thinking" ms={MOVE_MS} actorStyle={actorStyle} mood={mood} />
+    cursor = shown ? <Cursor box={boxOf(slide.layers[shown - 1], width, height)} size={size} ms={MOVE_MS} layer={shown - 1} actorStyle={actorStyle} mood={mood} /> : <Cursor box={null} size={size} doing="thinking" ms={MOVE_MS} actorStyle={actorStyle} mood={mood} />
   return (
     <div
       ref={ref}
@@ -226,6 +230,7 @@ export function SlideSlot({
 
 /** `photoSrc` is for a draft with no conversion to read photos from, such as the landing page's demo. */
 export function Slots({ progress, photoSrc }: { progress: CarouselProgress; photoSrc?: (photoId: string) => string }) {
+  const { t } = useI18n()
   const { conversionId } = useSource()
   const ideas = progress.plan?.slides ?? []
   const building = progress.building ?? []
@@ -241,7 +246,7 @@ export function Slots({ progress, photoSrc }: { progress: CarouselProgress; phot
         const work: Work = working ? (status[i] === 'checking' ? 'check' : 'build') : null
         return (
           <li key={i} aria-current={working ? 'step' : undefined}>
-            <p className={`mb-1.5 text-xs font-semibold tabular-nums ${working ? 'text-brand-700' : 'text-zinc-500'}`}>Slide {i + 1}</p>
+            <p className={`mb-1.5 text-xs font-semibold tabular-nums ${working ? 'text-brand-700' : 'text-zinc-500'}`}>{t('editorPanels.slideNumber', { number: i + 1 })}</p>
             <div className={`rounded-xl ${working ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`}>
               {slide ? (
                 <SlideSlot
@@ -249,7 +254,7 @@ export function Slots({ progress, photoSrc }: { progress: CarouselProgress; phot
                   under={preview && written && written.id !== preview.id ? written : null}
                   preview={Boolean(preview)}
                   work={work}
-                  label={`Slide ${i + 1}`}
+                  label={t('editorPanels.slideNumber', { number: i + 1 })}
                   aspect={progress.aspect}
                   photoSrc={photoSrc ?? ((id) => photoUrl(conversionId, id))}
                 />
@@ -271,27 +276,28 @@ export function Slots({ progress, photoSrc }: { progress: CarouselProgress; phot
 
 /** The layers of the slide Glendy is writing, as they arrive, or else of the slide it is on, back to front. */
 export function LayerFeed({ progress }: { progress: CarouselProgress | null }) {
+  const { t } = useI18n()
   const writing = progress?.building?.at(-1)
   const at = writing ? writing.index : progress ? liveStatus(progress).findIndex(isActive) : -1
   const slide = writing ? writing.slide : progress?.slides[at]
   return (
     <section aria-labelledby="feed-heading">
       <h2 id="feed-heading" className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-        Layers, as {siteConfig.name} adds them
+        {t('editorPanels.liveLayersTitle')}
       </h2>
       {slide ? (
         <>
-          <p className="mt-3 text-sm font-semibold">Slide {at + 1}</p>
+          <p className="mt-3 text-sm font-semibold">{t('editorPanels.slideNumber', { number: at + 1 })}</p>
           <ol key={slide.id} className="mt-2 space-y-1">
             {slide.layers.map((l) => (
               <li key={l.id} className="rounded-xl bg-zinc-50 px-3 py-2 text-sm motion-safe:animate-drop-in">
-                {layerLabel(l)}
+                {layerLabel(t, l)}
               </li>
             ))}
           </ol>
         </>
       ) : (
-        <p className="mt-3 text-sm text-zinc-600">Each slide's layers show up here as it is designed: backgrounds, headlines and graphics, all drawn in code.</p>
+        <p className="mt-3 text-sm text-zinc-600">{t('editorPanels.liveLayersEmpty')}</p>
       )}
     </section>
   )

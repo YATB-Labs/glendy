@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { tiktokSettings } from '#/lib/tiktok-publish'
 import { LockGlyph, TiktokConsent, TiktokReviewBubble, TiktokSettingsForm } from '#/components/publish-tiktok'
 import { buttonClass, Field, FormError, SWITCH, TEXTAREA } from '#/components/ui'
@@ -13,7 +15,6 @@ import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
 import type { Cover } from '#/lib/meta-publish'
 import { PLATFORM_RULES, type MediaFacts } from '#/lib/publish-rules'
-import { siteConfig } from '#/lib/site'
 import { getShareTargets } from '#/server/publish/functions'
 import type { PublishTarget } from '#/server/publish/jobs'
 import type { Platform } from '#/server/social/types'
@@ -43,50 +44,50 @@ export function useShareTargets(brandId: string) {
 }
 
 /** "Post to Instagram", "Post to 3 accounts", or "Schedule for Instagram", "Schedule for 3 accounts". */
-export const postLabel = (active: Choice[], scheduled = false) => {
-  const verb = scheduled ? 'Schedule' : 'Post'
-  const prep = scheduled ? 'for' : 'to'
-  return active.length === 0 ? verb : active.length === 1 ? `${verb} ${prep} ${PLATFORM_LABEL[active[0].target.platform]}` : `${verb} ${prep} ${active.length} accounts`
+export function postLabel(t: I18n['t'], active: Choice[], scheduled: boolean) {
+  if (active.length === 0) return t(scheduled ? 'publishing.formSchedule' : 'publishing.formPost')
+  if (active.length > 1) return t(scheduled ? 'publishing.formScheduleForMany' : 'publishing.formPostToMany', { count: active.length })
+  return t(scheduled ? 'publishing.formScheduleFor' : 'publishing.formPostTo', { platform: PLATFORM_LABEL[active[0].target.platform] })
 }
 
 /** A greyed chip's word for why. */
-function shortReason(platform: Platform, block: PostBlock) {
+function shortReason(t: I18n['t'], platform: Platform, block: PostBlock) {
   switch (block) {
     case 'unsupported_media':
-      return platform === 'facebook' ? 'photos only' : 'one video only'
+      return t(platform === 'facebook' ? 'publishing.formPhotosOnly' : 'publishing.formOneVideoOnly')
     case 'too_many_files':
-      return `up to ${PLATFORM_RULES[platform].maxItems}`
+      return t('publishing.formUpTo', { max: PLATFORM_RULES[platform].maxItems })
     case 'needs_reauth':
     case 'missing_scope':
-      return 'reconnect'
+      return t('publishing.formReconnectShort')
     case 'unsupported':
-      return 'coming soon'
+      return t('publishing.formComingSoon')
     case 'pending_review':
-      return 'in review'
+      return t('publishing.formInReview')
     default:
-      return "can't post this"
+      return t('publishing.formCannotPost')
   }
 }
 
 /** The line under the chips that says why. */
-function reasonText(platform: Platform, block: PostBlock, files: number) {
+function reasonText(t: I18n['t'], platform: Platform, block: PostBlock, files: number) {
   switch (block) {
     case 'needs_reauth':
     case 'missing_scope':
     case 'unsupported':
-      return BLOCKED[block]
+      return t(BLOCKED[block])
     case 'unsupported_media':
-      return platform === 'facebook' ? 'Facebook takes several files only as photos.' : 'TikTok posts a video on its own.'
+      return t(platform === 'facebook' ? 'publishing.formFacebookPhotosOnly' : 'publishing.formTiktokOneVideo')
     case 'too_many_files': {
       const max = PLATFORM_RULES[platform].maxItems
-      return `Takes up to ${max}. Remove ${files - max} to post here.`
+      return t('publishing.formRemoveExtra', { max, extra: files - max })
     }
     default:
-      return ERROR_MESSAGE[block]
+      return t(ERROR_MESSAGE[block])
   }
 }
 
-const NEEDS: Record<NonNullable<Choice['needs']>, string> = { settings: 'finish its TikTok settings', caption_too_long: 'caption too long' }
+const NEEDS = { settings: 'publishing.formNeedsSettings', caption_too_long: 'publishing.formNeedsCaption' } as const satisfies Record<NonNullable<Choice['needs']>, PlainKey>
 
 /** A single video's cover choices: the video to show a frame of, and the cover step to open for a tab. */
 export type ReelCover = { src: string; poster: string | null; onChoose: (tab: string) => void }
@@ -121,6 +122,7 @@ type Props = {
 }
 
 export function PostForm({ brandId, reel, targets, choices, media, state, dispatch, onReload, onDraftCaption, draftCaptionDisabled = false, reasons = {}, children }: Props) {
+  const { t } = useI18n()
   const [draftingTab, setDraftingTab] = useState<string | null>(null)
   const [draftError, setDraftError] = useState<{ tab: string; message: string } | null>(null)
   // The locked TikTok chip whose bubble a tap opened: touch has no hover.
@@ -152,10 +154,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
             .then((result) => {
               if (!mounted.current) return
               if (!result.ok) {
-                setDraftError({
-                  tab: target.tab,
-                  message: `${siteConfig.name} couldn't draft a caption. Try again.`,
-                })
+                setDraftError({ tab: target.tab, message: t('publishing.formDraftFailed') })
                 return
               }
               if ((editVersion.current[target.tab] ?? 0) !== version) return
@@ -164,7 +163,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
             })
             .catch(() => {
               if (!mounted.current) return
-              setDraftError({ tab: target.tab, message: `${siteConfig.name} couldn't draft a caption. Try again.` })
+              setDraftError({ tab: target.tab, message: t('publishing.formDraftFailed') })
             })
             .finally(() => {
               if (mounted.current) setDraftingTab(null)
@@ -176,16 +175,16 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
   if (targets.at === 'loading') {
     return (
       <p role="status" className="text-sm text-zinc-600">
-        Loading your accounts…
+        {t('publishing.formLoadingAccounts')}
       </p>
     )
   }
   if (targets.at === 'failed') {
     return (
       <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-        {siteConfig.name} couldn't load your accounts.
+        {t('publishing.formAccountsFailed')}
         <button type="button" onClick={onReload} className={buttonClass('secondary', 'sm')}>
-          Try again
+          {t('common.retry')}
         </button>
       </div>
     )
@@ -194,9 +193,9 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
     return (
       <div className="flex flex-col items-center rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-8 text-center">
         <GlendyMark size={48} />
-        <p className="mt-3 text-sm font-medium text-zinc-900">No accounts to post to yet</p>
+        <p className="mt-3 text-sm font-medium text-zinc-900">{t('publishing.formNoAccounts')}</p>
         <a href="/posts" className={`mt-4 ${buttonClass('secondary', 'sm')}`}>
-          Connect an account
+          {t('publishing.formConnect')}
         </a>
       </div>
     )
@@ -209,7 +208,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
   const tiktoks = choices.filter((c) => c.target.platform === 'tiktok' && !c.target.blocked && !state.off.includes(c.target.accountId))
   return (
     <div>
-      <div role="group" aria-label="Accounts" className="flex flex-wrap gap-2">
+      <div role="group" aria-label={t('publishing.formAccounts')} className="flex flex-wrap gap-2">
         {choices.map(({ target, block, active: on, format, trial }) => {
           // A chip TikTok's review locks stays focusable and tappable, so glendy's bubble can say why.
           const locked = block === 'pending_review'
@@ -229,12 +228,12 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
                 <span className="min-w-0 leading-tight">
                   <span className="block truncate">
                     <span className="sr-only">{PLATFORM_LABEL[target.platform]} </span>
-                    {targetName(target)}
+                    {targetName(target, t('publishing.account'))}
                   </span>
                   {(format || block) && (
                     <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
                       {locked && <LockGlyph />}
-                      {block ? shortReason(target.platform, block) : trial ? 'trial reel' : FORMAT_LABEL[format!]}
+                      {block ? shortReason(t, target.platform, block) : t(trial ? 'publishing.formTrialChip' : FORMAT_LABEL[format!])}
                     </span>
                   )}
                 </span>
@@ -247,17 +246,17 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
           href="/posts"
           className="inline-flex h-12 items-center rounded-full border border-dashed border-zinc-300 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
         >
-          + Connect
+          {t('publishing.connectMore')}
         </a>
       </div>
       {stopped.length > 0 && (
         <ul className="mt-3 space-y-1 text-xs text-zinc-600">
           {stopped.map(({ target, block }) => (
             <li key={target.accountId} id={`reason-${target.accountId}`}>
-              <span className="font-medium text-zinc-700">{targetName(target)}</span> · {reasons[block!] ?? reasonText(target.platform, block!, media.length)}{' '}
+              <span className="font-medium text-zinc-700">{targetName(target, t('publishing.account'))}</span> · {reasons[block!] ?? reasonText(t, target.platform, block!, media.length)}{' '}
               {(block === 'needs_reauth' || block === 'missing_scope') && (
                 <a href={reconnectHref(target, brandId)} className={LINK}>
-                  Reconnect
+                  {t('publishing.reconnect')}
                 </a>
               )}
             </li>
@@ -289,21 +288,22 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
 
 /** Post now | Schedule, plus a local date/time input when scheduling. */
 function ScheduleRow({ scheduledAt, dispatch }: { scheduledAt: string | null; dispatch: Dispatch<ComposerAction> }) {
+  const { t, locale } = useI18n()
   const scheduling = scheduledAt !== null
   const invalid = scheduling && parseSchedule(scheduledAt) === null
-  const tz = scheduling ? localTimeZoneShort(new Date(scheduledAt)) : ''
+  const tz = scheduling ? localTimeZoneShort(new Date(scheduledAt), locale) : ''
   return (
     <div className="mt-5 border-t border-zinc-100 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-medium text-zinc-700">When</span>
-        <div role="group" aria-label="When to post" className="inline-flex gap-1 rounded-full bg-zinc-100 p-1">
+        <span className="text-sm font-medium text-zinc-700">{t('publishing.formWhen')}</span>
+        <div role="group" aria-label={t('publishing.formWhenToPost')} className="inline-flex gap-1 rounded-full bg-zinc-100 p-1">
           <button
             type="button"
             aria-pressed={!scheduling}
             onClick={() => dispatch({ type: 'schedule', scheduledAt: null })}
             className="h-8 cursor-pointer rounded-full px-3 text-xs font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-sm"
           >
-            Post now
+            {t('publishing.postNow')}
           </button>
           <button
             type="button"
@@ -311,7 +311,7 @@ function ScheduleRow({ scheduledAt, dispatch }: { scheduledAt: string | null; di
             onClick={() => dispatch({ type: 'schedule', scheduledAt: scheduledAt ?? defaultScheduleAt() })}
             className="h-8 cursor-pointer rounded-full px-3 text-xs font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-sm"
           >
-            Schedule
+            {t('publishing.formSchedule')}
           </button>
         </div>
       </div>
@@ -319,14 +319,14 @@ function ScheduleRow({ scheduledAt, dispatch }: { scheduledAt: string | null; di
         <div className="mt-3">
           <Field
             id="post-schedule-at"
-            label={tz ? `Date and time (${tz})` : 'Date and time'}
+            label={tz ? t('publishing.formDateTimeZone', { zone: tz }) : t('publishing.formDateTime')}
             type="datetime-local"
             value={scheduledAt}
             onChange={(e) => dispatch({ type: 'schedule', scheduledAt: e.target.value })}
           />
           {invalid && (
             <p role="alert" className="mt-1.5 text-xs text-red-700">
-              Pick a time in the future.
+              {t('publishing.sheetPastTime')}
             </p>
           )}
         </div>
@@ -338,6 +338,7 @@ function ScheduleRow({ scheduledAt, dispatch }: { scheduledAt: string | null; di
 /** All, then a tab per account that will post: its avatar, its name while open, and a dot when it's customized (blue)
  *  or needs something (amber). The arrow keys move between them. */
 function Tabs({ active, tab, onTab }: { active: Choice[]; tab: string; onTab: (tab: string) => void }) {
+  const { t } = useI18n()
   const ids = ['all', ...active.map((c) => c.target.accountId)]
   const move = (from: string, by: number) => {
     const next = ids[(ids.indexOf(from) + by + ids.length) % ids.length]
@@ -357,9 +358,9 @@ function Tabs({ active, tab, onTab }: { active: Choice[]; tab: string; onTab: (t
     },
   })
   return (
-    <div role="tablist" aria-label="Edit for" className="mt-5 flex gap-1 overflow-x-auto rounded-full bg-zinc-100 p-1">
+    <div role="tablist" aria-label={t('publishing.formEditFor')} className="mt-5 flex gap-1 overflow-x-auto rounded-full bg-zinc-100 p-1">
       <button {...tabProps('all')} className="h-9 shrink-0 rounded-full px-3.5 text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm">
-        All
+        {t('common.all')}
       </button>
       {active.map((c) => {
         const id = c.target.accountId
@@ -367,13 +368,13 @@ function Tabs({ active, tab, onTab }: { active: Choice[]; tab: string; onTab: (t
           <button
             key={id}
             {...tabProps(id)}
-            aria-label={targetName(c.target)}
+            aria-label={targetName(c.target, t('publishing.account'))}
             className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full pr-1 pl-0.5 text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:pr-3 aria-selected:text-zinc-900 aria-selected:shadow-sm"
           >
             <span className="origin-left scale-[0.89]">
               <Avatar target={c.target} />
             </span>
-            {tab === id && <span className="-ml-1 truncate">{targetName(c.target)}</span>}
+            {tab === id && <span className="-ml-1 truncate">{targetName(c.target, t('publishing.account'))}</span>}
             {(c.needs || c.customized) && <span aria-hidden className={`absolute top-1 right-1 size-2 rounded-full ring-2 ring-zinc-100 ${c.needs ? 'bg-amber-500' : 'bg-brand-600'}`} />}
           </button>
         )
@@ -389,7 +390,14 @@ const counter = (length: number, max: number) => (
 )
 
 /** A cover's word: the first frame, a moment, or a photo. */
-const coverText = (cover: Cover | null) => (!cover ? 'First frame' : cover.kind === 'frame' ? `Frame at ${clock(cover.ms)}` : 'Your photo')
+const coverText = (t: I18n['t'], cover: Cover | null) =>
+  !cover ? t('publishing.formFirstFrame') : cover.kind === 'frame' ? t('publishing.formFrameAt', { time: clock(cover.ms) }) : t('publishing.formYourPhoto')
+
+const COVER_ACTIONS = {
+  change: { text: 'publishing.formChange', label: 'publishing.formChangeCover' },
+  choose: { text: 'publishing.formChoose', label: 'publishing.formChooseCover' },
+  pickFrame: { text: 'publishing.formPickFrame', label: 'publishing.formPickFrameCover' },
+} as const
 
 function CoverThumb({ reel, cover }: { reel: ReelCover; cover: Cover | null }) {
   const size = 'h-12 w-[27px] shrink-0 rounded-lg bg-zinc-700 object-cover'
@@ -400,34 +408,37 @@ function CoverThumb({ reel, cover }: { reel: ReelCover; cover: Cover | null }) {
 }
 
 /** The cover row: the cover, what it is, and the button that opens the cover step. */
-function CoverRow({ reel, cover, detail, action, onChoose }: { reel: ReelCover; cover: Cover | null; detail?: ReactNode; action: string; onChoose: () => void }) {
+function CoverRow({ reel, cover, detail, action, onChoose }: { reel: ReelCover; cover: Cover | null; detail?: ReactNode; action: keyof typeof COVER_ACTIONS; onChoose: () => void }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-center gap-3">
       <CoverThumb reel={reel} cover={cover} />
       <p className="min-w-0 flex-1 text-sm leading-tight">
-        <span className="block font-medium text-zinc-700">Cover</span>
+        <span className="block font-medium text-zinc-700">{t('publishing.formCover')}</span>
         <span className="text-xs text-zinc-500">
-          {coverText(cover)}
+          {coverText(t, cover)}
           {detail}
         </span>
       </p>
-      <button type="button" onClick={onChoose} aria-label={`${action} cover`} className={buttonClass('secondary', 'sm')}>
-        {action}
+      <button type="button" onClick={onChoose} aria-label={t(COVER_ACTIONS[action].label)} className={buttonClass('secondary', 'sm')}>
+        {t(COVER_ACTIONS[action].text)}
       </button>
     </div>
   )
 }
 
 function DraftCaptionButton({ drafting, disabled, hasText, onClick }: { drafting: boolean; disabled: boolean; hasText: boolean; onClick: () => void }) {
+  const { t } = useI18n()
   return (
     <button type="button" disabled={disabled} onClick={onClick} className={`inline-flex items-center gap-1.5 ${buttonClass('secondary', 'sm')}`}>
       <GlendyMark size={16} mood={drafting ? 'thinking' : 'idle'} />
-      {drafting ? 'Drafting…' : hasText ? 'Redraft' : `Draft with ${siteConfig.name}`}
+      {t(drafting ? 'publishing.formDrafting' : hasText ? 'publishing.formRedraft' : 'publishing.formDraftWith')}
     </button>
   )
 }
 
 function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction>; reel?: ReelCover; captionDraft?: CaptionDraftControl }) {
+  const { t } = useI18n()
   const shared = active.filter((c) => !c.ownCaption)
   const max = shared.length ? Math.min(...shared.map((c) => c.captionMax)) : 2200
   const customized = active.filter((c) => c.customized).length
@@ -438,7 +449,7 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
     <>
       <div className="flex items-center justify-between gap-2">
         <label htmlFor="post-caption" className="block text-sm font-medium text-zinc-700">
-          Caption
+          {t('publishing.caption')}
         </label>
         {captionDraft && (
           <DraftCaptionButton
@@ -453,7 +464,7 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
         id="post-caption"
         value={state.caption}
         rows={3}
-        placeholder="Write a caption"
+        placeholder={t('publishing.formCaptionPlaceholder')}
         onChange={(e) => {
           captionDraft?.markEdited('all')
           dispatch({ type: 'caption', caption: e.target.value })
@@ -468,12 +479,12 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
       )}
       {reel && (
         <div className="mt-3 border-t border-zinc-100 pt-4">
-          <CoverRow reel={reel} cover={state.cover} action={state.cover ? 'Change' : 'Choose'} onChoose={() => reel.onChoose('all')} />
+          <CoverRow reel={reel} cover={state.cover} action={state.cover ? 'change' : 'choose'} onChoose={() => reel.onChoose('all')} />
         </div>
       )}
       {(customized > 0 || needing.length > 0) && (
         <p className="mt-2 flex flex-wrap gap-1.5">
-          {customized > 0 && <span className="inline-flex h-6 items-center rounded-full bg-brand-100 px-2.5 text-xs font-semibold text-brand-700">{customized} customized</span>}
+          {customized > 0 && <span className="inline-flex h-6 items-center rounded-full bg-brand-100 px-2.5 text-xs font-semibold text-brand-700">{t('publishing.formCustomized', { count: customized })}</span>}
           {needing.map((c) => (
             <button
               key={c.target.accountId}
@@ -481,7 +492,7 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
               onClick={() => dispatch({ type: 'tab', tab: c.target.accountId })}
               className="inline-flex h-6 cursor-pointer items-center rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
-              {targetName(c.target)} · {NEEDS[c.needs!]}
+              {targetName(c.target, t('publishing.account'))} · {t(NEEDS[c.needs!])}
             </button>
           ))}
         </p>
@@ -492,21 +503,22 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
 
 /** An account's own caption and cover: the shared ones until changed here; Use shared drops them. Instagram's trial reel. */
 function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; dispatch: Dispatch<ComposerAction>; reel?: ReelCover; captionDraft?: CaptionDraftControl }) {
+  const { t } = useI18n()
   const id = choice.target.accountId
-  const name = targetName(choice.target)
+  const name = targetName(choice.target, t('publishing.account'))
   const { trial } = choice
   const drafting = captionDraft?.draftingTab === id
   const error = captionDraft?.error?.tab === id ? captionDraft.error.message : null
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-zinc-700">
-        <label htmlFor={`caption-${id}`}>Caption</label>
+        <label htmlFor={`caption-${id}`}>{t('publishing.caption')}</label>
         {choice.ownCaption ? (
           <button type="button" onClick={() => dispatch({ type: 'accountCaption', accountId: id, caption: undefined })} className={`cursor-pointer text-xs ${LINK}`}>
-            Use shared
+            {t('publishing.formUseShared')}
           </button>
         ) : (
-          <span className="text-xs font-normal text-zinc-500">Same as All</span>
+          <span className="text-xs font-normal text-zinc-500">{t('publishing.formSameAsAll')}</span>
         )}
         {captionDraft && (
           <span className="ml-auto">
@@ -521,10 +533,10 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
       </div>
       <textarea
         id={`caption-${id}`}
-        aria-label={`Caption for ${name}`}
+        aria-label={t('publishing.formCaptionFor', { name })}
         value={choice.caption}
         rows={3}
-        placeholder="Write a caption"
+        placeholder={t('publishing.formCaptionPlaceholder')}
         onChange={(e) => {
           captionDraft?.markEdited(id)
           dispatch({ type: 'accountCaption', accountId: id, caption: e.target.value })
@@ -547,22 +559,22 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
                 <>
                   {' · '}
                   <button type="button" onClick={() => dispatch({ type: 'accountCover', accountId: id, cover: undefined })} className={`cursor-pointer ${LINK}`}>
-                    Use shared
+                    {t('publishing.formUseShared')}
                   </button>
                 </>
               ) : (
-                ' · same as All'
+                ` · ${t('publishing.formSameAsAllInline')}`
               )
             }
-            action={choice.target.platform === 'tiktok' ? 'Pick a frame' : choice.ownCover ? 'Change' : 'Choose'}
+            action={choice.target.platform === 'tiktok' ? 'pickFrame' : choice.ownCover ? 'change' : 'choose'}
             onChoose={() => reel.onChoose(id)}
           />
           {choice.target.platform === 'instagram' && (
             <div>
-              <Switch label="Trial reel" hint="Shows to non-followers first" checked={trial !== null} onChange={(on) => dispatch({ type: 'trial', accountId: id, trial: on ? { shareIfGood: true } : undefined })} />
+              <Switch label={t('publishing.formTrialReel')} hint={t('publishing.formTrialHint')} checked={trial !== null} onChange={(on) => dispatch({ type: 'trial', accountId: id, trial: on ? { shareIfGood: true } : undefined })} />
               {trial && (
                 <div className="mt-3 border-l-2 border-zinc-100 pl-3">
-                  <Switch label="Share with followers if it does well" checked={trial.shareIfGood} onChange={(shareIfGood) => dispatch({ type: 'trial', accountId: id, trial: { shareIfGood } })} />
+                  <Switch label={t('publishing.formTrialShare')} checked={trial.shareIfGood} onChange={(shareIfGood) => dispatch({ type: 'trial', accountId: id, trial: { shareIfGood } })} />
                 </div>
               )}
             </div>

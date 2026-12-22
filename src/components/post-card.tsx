@@ -1,12 +1,14 @@
 // A post as the video picker shows it: a card in the grid, and the phone preview of the one selected. `cover` draws
 // the post's cover in the given classes; by default it is the stored cover, and the landing page's demo draws its own.
 import type { ReactNode } from 'react'
-import { Cover, accountLabel, day, duration, kindLabel } from '#/components/carousel'
+import { useI18n } from '#/i18n/react'
+import { Cover, accountLabel, dayFormat, duration, kindKey } from '#/components/carousel'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
 
 type DrawCover = (className: string) => ReactNode
 
 export function PostCard({ post, selected, onSelect, cover }: { post: ConvertiblePost; selected: boolean; onSelect: () => void; cover?: DrawCover }) {
+  const { t, locale } = useI18n()
   const length = post.mediaType === 'video' ? duration(post.durationMs) : null
   const coverClass = `w-full ${post.blocked ? 'opacity-50' : ''}`
   return (
@@ -21,14 +23,14 @@ export function PostCard({ post, selected, onSelect, cover }: { post: Convertibl
       >
         {cover ? cover(coverClass) : <Cover post={post} className={coverClass} />}
         <span className="absolute top-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">
-          {kindLabel(post)}
+          {t(kindKey(post))}
         </span>
         {post.conversionId && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">Converted</span>
+          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">{t('publishing.cardConverted')}</span>
         )}
       </div>
-      <p className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || 'No caption'}</p>
-      <p className="mt-0.5 hidden text-xs text-zinc-500 sm:block">{[post.postedAt && day.format(new Date(post.postedAt)), length].filter(Boolean).join(' · ')}</p>
+      <p className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || t('publishing.noCaption')}</p>
+      <p className="mt-0.5 hidden text-xs text-zinc-500 sm:block">{[post.postedAt && dayFormat(locale).format(new Date(post.postedAt)), length].filter(Boolean).join(' · ')}</p>
     </button>
   )
 }
@@ -44,6 +46,7 @@ export function PhoneFrame({ className = '', children }: { className?: string; c
 
 /** The selected post in a phone frame, with its account, caption and `meta` line; a prompt to pick one without it. */
 export function PhonePreview({ post, meta, className = '', cover }: { post: ConvertiblePost | null; meta: string | null; className?: string; cover?: DrawCover }) {
+  const { t } = useI18n()
   return (
     <PhoneFrame className={className}>
       {post ? (
@@ -51,12 +54,12 @@ export function PhonePreview({ post, meta, className = '', cover }: { post: Conv
           {cover ? cover('size-full') : <Cover post={post} className="size-full" />}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-zinc-950/85 to-transparent px-4 pt-16 pb-5 text-sm text-white">
             <p className="font-semibold">{accountLabel(post)}</p>
-            <p className="mt-1 line-clamp-3">{post.caption || 'No caption'}</p>
+            <p className="mt-1 line-clamp-3">{post.caption || t('publishing.noCaption')}</p>
             <p className="mt-1.5 text-xs text-white/75">{meta}</p>
           </div>
         </div>
       ) : (
-        <p className="flex size-full items-center justify-center bg-zinc-50 p-6 text-center text-sm text-zinc-500">Pick a video to preview it here.</p>
+        <p className="flex size-full items-center justify-center bg-zinc-50 p-6 text-center text-sm text-zinc-500">{t('publishing.cardPickVideo')}</p>
       )}
     </PhoneFrame>
   )

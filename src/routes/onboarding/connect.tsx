@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, FormError } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { completeOnboarding, getConnectStep } from '#/server/onboarding'
 
 export const Route = createFileRoute('/onboarding/connect')({
@@ -15,6 +16,7 @@ export const Route = createFileRoute('/onboarding/connect')({
 })
 
 function ConnectAccounts() {
+  const { t } = useI18n()
   const { brand, platforms, options, connections } = Route.useLoaderData()
   const result = Route.useSearch()
   const navigate = useNavigate()
@@ -29,17 +31,17 @@ function ConnectAccounts() {
       await complete()
       await navigate({ to: '/mcp' })
     } catch {
-      setError('Could not save. Try again.')
+      setError(t('onboarding.saveFailed'))
       setPending(false)
     }
   }
 
   return (
-    <OnboardingCard step="connect" title={`Connect ${brand.name}'s accounts`}>
+    <OnboardingCard step="connect" title={t('onboarding.connectTitle', { brand: brand.name })}>
       <div className="space-y-5">
         {platforms.length === 0 ? (
           <p className="rounded-2xl border-2 border-dashed border-zinc-200 p-4 text-sm text-zinc-600">
-            Account connections are coming soon.
+            {t('onboarding.connectSoon')}
           </p>
         ) : (
           platforms.map((platform) => (
@@ -58,10 +60,10 @@ function ConnectAccounts() {
         <FormError message={error} />
         <div className="flex gap-3">
           <Button type="button" variant="secondary" onClick={() => navigate({ to: STEP_PATH.brand })} disabled={pending}>
-            Back
+            {t('common.back')}
           </Button>
           <Button type="button" onClick={finish} disabled={pending}>
-            {connections.length > 0 ? 'Continue' : 'Skip for now'}
+            {t(connections.length > 0 ? 'common.continue' : 'onboarding.connectSkip')}
           </Button>
         </div>
       </div>

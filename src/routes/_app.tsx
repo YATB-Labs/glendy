@@ -1,7 +1,10 @@
 import { Link, Outlet, createFileRoute, useNavigate, type LinkProps } from '@tanstack/react-router'
 import { useState } from 'react'
 import { WhatsNew } from '#/components/changelog'
+import { LanguagePicker } from '#/components/language-picker'
 import { Button, GlendyLogo } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
 import { resetPostHogIdentity } from '#/lib/posthog'
@@ -9,19 +12,19 @@ import { fetchReleases } from '#/server/changelog-functions'
 import { getAppNav } from '#/server/replies/functions'
 
 // Every signed-in page is a file under src/routes/_app/ and one entry here.
-type NavItem = { label: string; to: NonNullable<LinkProps['to']> } | { label: string; soon: true }
+type NavItem = { label: PlainKey; to: NonNullable<LinkProps['to']> } | { label: PlainKey; soon: true }
 
 const NAV: readonly NavItem[] = [
-  { label: 'Content calendar', to: '/calendar' },
-  { label: 'Posts', to: '/posts' },
-  { label: 'Carousels', to: '/carousels' },
-  { label: 'Carousel Styles', to: '/styles' },
-  { label: 'Uploads', to: '/uploads' },
-  { label: 'Brand kit', to: '/brand' },
-  { label: 'MCP', to: '/mcp' },
+  { label: 'common.navCalendar', to: '/calendar' },
+  { label: 'common.navPosts', to: '/posts' },
+  { label: 'common.navCarousels', to: '/carousels' },
+  { label: 'common.navStyles', to: '/styles' },
+  { label: 'common.navUploads', to: '/uploads' },
+  { label: 'common.navBrand', to: '/brand' },
+  { label: 'common.navMcp', to: '/mcp' },
 ]
 // Only while COMMENT_AUTO_REPLY_ENABLED is on.
-const AUTO_REPLIES: NavItem = { label: 'Auto replies', to: '/replies' }
+const AUTO_REPLIES: NavItem = { label: 'common.navReplies', to: '/replies' }
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: guard('app'),
@@ -35,12 +38,13 @@ export const Route = createFileRoute('/_app')({
 const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors md:h-10'
 
 function AppShell() {
+  const { t } = useI18n()
   const { viewer } = Route.useRouteContext()
   const { autoReplies, billingNav, releases } = Route.useLoaderData()
   const nav: NavItem[] = [
     ...NAV,
     ...(autoReplies ? [AUTO_REPLIES] : []),
-    ...(billingNav ? [{ label: 'Billing', to: '/billing' as const }] : []),
+    ...(billingNav ? [{ label: 'common.navBilling', to: '/billing' } as const] : []),
   ]
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
@@ -59,7 +63,7 @@ function AppShell() {
         <div className="md:px-3 md:pb-4">
           <GlendyLogo />
         </div>
-        <nav aria-label="App" className="order-last w-full md:order-none">
+        <nav aria-label={t('common.navApp')} className="order-last w-full md:order-none">
           <ul className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col">
             {nav.map((item) => (
               <li key={item.label}>
@@ -68,12 +72,12 @@ function AppShell() {
                     to={item.to}
                     className={`${ITEM} text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700`}
                   >
-                    {item.label}
+                    {t(item.label)}
                   </Link>
                 ) : (
                   <span className={`${ITEM} cursor-default text-zinc-400`}>
-                    {item.label}
-                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">Soon</span>
+                    {t(item.label)}
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">{t('common.soon')}</span>
                   </span>
                 )}
               </li>
@@ -90,8 +94,9 @@ function AppShell() {
               <p className="truncate text-zinc-500">{viewer.email}</p>
             </div>
           )}
+          <LanguagePicker />
           <Button variant="secondary" size="sm" className="w-auto! md:w-full!" onClick={signOut} disabled={pending}>
-            Log out
+            {t('common.logOut')}
           </Button>
         </div>
       </aside>

@@ -1,22 +1,22 @@
 // The export Share starts for both its tabs (docs/design/carousel-editor.md, "Export and download"): the saved revision
 // rendered to JPEGs, and polled until it is ready.
+import type { PlainKey } from '#/i18n/translate'
 import type { ExportError } from '#/lib/carousel'
 import type { CarouselSync } from '#/lib/carousel-sync'
-import { siteConfig } from '#/lib/site'
 import type { ExportView } from '#/server/carousel/exports'
 import { fetchExport, startExport } from '#/server/carousel/functions'
 
 export type Failure = ExportError | 'not_found' | 'not_draft' | 'bad_slides' | 'invalid_schedule' | 'unreachable'
 
-export const FAILURE_COPY: Record<Failure, string> = {
-  render_failed: "A slide didn't finish drawing.",
-  unknown: `Something went wrong on ${siteConfig.name}'s side.`,
-  not_found: 'This carousel is gone. It may have been deleted.',
-  not_draft: "This carousel can't be exported right now.",
-  bad_slides: 'A slide you picked is gone. Pick the slides again.',
-  invalid_schedule: 'Pick a date and time in the future.',
-  unreachable: `${siteConfig.name} couldn't reach the server.`,
-}
+export const FAILURE_KEYS = {
+  render_failed: 'editorPanels.shareErrorRender',
+  unknown: 'editorPanels.shareErrorUnknown',
+  not_found: 'editorPanels.shareErrorGone',
+  not_draft: 'editorPanels.shareErrorNotDraft',
+  bad_slides: 'editorPanels.shareErrorBadSlides',
+  invalid_schedule: 'editorPanels.shareErrorSchedule',
+  unreachable: 'editorPanels.shareErrorUnreachable',
+} as const satisfies Record<Failure, PlainKey>
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 

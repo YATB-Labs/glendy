@@ -1,6 +1,7 @@
 // Pieces every part of the carousel editor shares: the prepped video it works on, transcript lookups, and sizing.
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { duration } from '#/components/carousel'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { EMPTY_BRAND_KIT, type BrandKit } from '#/lib/brand-kit'
 import type { Layer, PhotoLayer, ShapeLayer } from '#/lib/carousel-doc'
 import type { SheetView } from '#/server/carousel/conversions'
@@ -18,11 +19,9 @@ export function useSource() {
   return source
 }
 
-const NO_SPEECH: Segment = { startMs: 0, endMs: 0, text: 'No speech here' }
-
 /** The line said at `ms`, or the last one before it. */
 export const segmentAt = (transcript: Segment[], ms: number | null) =>
-  ms === null ? NO_SPEECH : (transcript.find((s) => ms >= s.startMs && ms < s.endMs) ?? transcript.filter((s) => s.startMs <= ms).at(-1) ?? NO_SPEECH)
+  ms === null ? undefined : (transcript.find((s) => ms >= s.startMs && ms < s.endMs) ?? transcript.filter((s) => s.startMs <= ms).at(-1))
 
 export const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n))
 
@@ -45,26 +44,26 @@ export const photoSource = (layer: PhotoLayer, photos: PhotoInfos) => {
   return at !== null ? duration(at) : (photos[layer.photoId]?.name ?? null)
 }
 
-const SHAPE_LABEL: Record<ShapeLayer['shape'], string> = { rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow' }
+const SHAPE_LABEL = { rect: 'editor.shapeBox', ellipse: 'editor.shapeCircle', line: 'editor.shapeLine', arrow: 'editor.shapeArrow' } as const satisfies Record<ShapeLayer['shape'], PlainKey>
 
 /** A row in the layer stack: its icon says the type, so the label is just the words, the name, "Box", "Circle", "Line", "Arrow" or "Photo · 0:12". */
-export const layerRowLabel = (layer: Layer, photos: PhotoInfos = {}) => {
+export const layerRowLabel = (t: I18n['t'], layer: Layer, photos: PhotoInfos = {}) => {
   switch (layer.type) {
     case 'text':
-      return layer.text.trim() || 'Text'
+      return layer.text.trim() || t('editor.layerText')
     case 'html':
-      return layer.name || 'Layer'
+      return layer.name || t('editor.layerUnnamed')
     case 'shape':
-      return SHAPE_LABEL[layer.shape]
+      return t(SHAPE_LABEL[layer.shape])
     case 'photo': {
       const from = photoSource(layer, photos)
-      return from ? `Photo · ${from}` : 'Photo'
+      return from ? t('editor.layerPhotoFrom', { from }) : t('editor.layerPhoto')
     }
   }
 }
 
 /** What the editor calls a layer: "Text · Ship it", an html layer's name, "Box", "Circle" or "Photo · 0:12". */
-export const layerLabel = (layer: Layer, photos: PhotoInfos = {}) => (layer.type === 'text' ? `Text · ${layer.text}` : layerRowLabel(layer, photos))
+export const layerLabel = (t: I18n['t'], layer: Layer, photos: PhotoInfos = {}) => (layer.type === 'text' ? t('editor.layerTextWords', { text: layer.text }) : layerRowLabel(t, layer, photos))
 
 export {
   NONE,

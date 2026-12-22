@@ -6,10 +6,15 @@ import { useEffect, useId, useState } from 'react'
 import { ago } from '#/components/carousel'
 import { Button, buttonClass, FormError } from '#/components/ui'
 import { useAssetActions } from '#/components/uploads'
+import { useI18n } from '#/i18n/react'
+import type { Locale } from '#/i18n/config'
 import type { BrandAssetDetail, BrandAssetView } from '#/server/library/assets'
 import { getBrandAssetFn } from '#/server/library/functions'
 
-const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
+const size = (locale: Locale, bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} MB`
 
 export function UploadDetail({
   asset,
@@ -27,6 +32,8 @@ export function UploadDetail({
   onDeleted: () => void
   onClose: () => void
 }) {
+  const i18n = useI18n()
+  const { t, locale } = i18n
   const titleId = useId()
   // Undefined while loading, null when it couldn't load.
   const [detail, setDetail] = useState<BrandAssetDetail | null | undefined>(undefined)
@@ -70,7 +77,7 @@ export function UploadDetail({
         <input
           key={asset.name}
           defaultValue={asset.name}
-          aria-label="Name"
+          aria-label={t('uploads.menuName')}
           maxLength={120}
           onBlur={(e) => void actions.rename(e.target.value)}
           onKeyDown={(e) => {
@@ -83,30 +90,30 @@ export function UploadDetail({
           }}
           className="-ml-2 min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-lg font-semibold tracking-tight hover:bg-zinc-50 focus:bg-white focus:outline-2 focus:outline-brand-500"
         />
-        <button type="button" aria-label="Close" onClick={onClose} className="size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
+        <button type="button" aria-label={t('common.close')} onClick={onClose} className="size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
           ×
         </button>
       </div>
       <img src={asset.url} alt="" className="mt-3 max-h-[40dvh] w-full rounded-2xl bg-zinc-100 object-contain" />
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-zinc-600">Size</dt>
-        <dd>{size(asset.sizeBytes)}</dd>
+        <dt className="text-zinc-600">{t('uploads.detailSize')}</dt>
+        <dd>{size(locale, asset.sizeBytes)}</dd>
         {asset.width && asset.height && (
           <>
-            <dt className="text-zinc-600">Dimensions</dt>
+            <dt className="text-zinc-600">{t('uploads.detailDimensions')}</dt>
             <dd>
               {asset.width} × {asset.height}
             </dd>
           </>
         )}
-        <dt className="text-zinc-600">Type</dt>
+        <dt className="text-zinc-600">{t('uploads.detailType')}</dt>
         <dd>{asset.contentType.replace('image/', '').toUpperCase()}</dd>
-        <dt className="text-zinc-600">Uploaded</dt>
-        <dd>{ago(new Date(asset.createdAt))}</dd>
+        <dt className="text-zinc-600">{t('uploads.detailUploaded')}</dt>
+        <dd>{ago(i18n, new Date(asset.createdAt))}</dd>
       </dl>
       {description && <p className="mt-4 text-sm text-zinc-700">{description}</p>}
       {tags && tags.length > 0 && (
-        <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-1.5">
+        <ul aria-label={t('uploads.detailTags')} className="mt-3 flex flex-wrap gap-1.5">
           {tags.map((tag) => (
             <li key={tag} className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700">
               {tag}
@@ -114,11 +121,11 @@ export function UploadDetail({
           ))}
         </ul>
       )}
-      <h3 className="mt-5 text-sm font-semibold text-zinc-700">Used in</h3>
+      <h3 className="mt-5 text-sm font-semibold text-zinc-700">{t('uploads.detailUsedIn')}</h3>
       {!detail ? (
-        <p className="mt-1 text-sm text-zinc-500">{detail === null ? 'We couldn’t check. Close this and open it again.' : 'Checking…'}</p>
+        <p className="mt-1 text-sm text-zinc-500">{t(detail === null ? 'uploads.detailCheckFailed' : 'uploads.detailChecking')}</p>
       ) : detail.carousels.length === 0 ? (
-        <p className="mt-1 text-sm text-zinc-600">No carousel yet.</p>
+        <p className="mt-1 text-sm text-zinc-600">{t('uploads.detailUnused')}</p>
       ) : (
         <ul className="mt-1 space-y-0.5">
           {detail.carousels.map((c) => (
@@ -128,7 +135,7 @@ export function UploadDetail({
                 params={{ conversionId: c.conversionId, carouselId: c.id }}
                 className="block truncate rounded-lg py-1 text-sm text-brand-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
               >
-                {c.title || 'Untitled carousel'}
+                {c.title || t('uploads.detailUntitled')}
               </Link>
             </li>
           ))}
@@ -136,26 +143,26 @@ export function UploadDetail({
       )}
       <div className="mt-6 flex flex-col gap-2">
         <Button type="button" onClick={onToggle} variant={selectedAs ? 'secondary' : 'primary'}>
-          {selectedAs ? `Remove from tray (${selectedAs})` : 'Add to tray'}
+          {selectedAs ? t('uploads.detailTrayRemove', { number: selectedAs }) : t('uploads.detailTrayAdd')}
         </Button>
         <a href={asset.url} download={asset.fileName} className={buttonClass('secondary')}>
-          Download
+          {t('uploads.menuDownload')}
         </a>
         {confirming ? (
-          <div role="alertdialog" aria-label={`Delete ${asset.name}`} className="rounded-2xl bg-red-50 p-3">
-            <p className="text-sm text-red-800">It’s gone for good, from your uploads and from search. Carousels that already use it keep their copy.</p>
+          <div role="alertdialog" aria-label={t('uploads.menuDeleteLabel', { name: asset.name })} className="rounded-2xl bg-red-50 p-3">
+            <p className="text-sm text-red-800">{t('uploads.detailDeleteWarning')}</p>
             <div className="mt-3 flex gap-2">
               <Button type="button" variant="danger" size="sm" onClick={() => void remove()} disabled={deleting}>
-                {deleting ? 'Deleting…' : 'Delete for good'}
+                {deleting ? t('uploads.deleting') : t('uploads.detailDeleteForGood')}
               </Button>
               <Button type="button" variant="secondary" size="sm" onClick={() => setConfirming(false)} disabled={deleting}>
-                Keep it
+                {t('uploads.keep')}
               </Button>
             </div>
           </div>
         ) : (
           <Button type="button" variant="dangerSoft" onClick={() => setConfirming(true)}>
-            Delete…
+            {t('uploads.menuDelete')}
           </Button>
         )}
         <FormError message={actions.error} />

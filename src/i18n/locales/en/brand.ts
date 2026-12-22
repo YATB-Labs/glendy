@@ -1,0 +1,20 @@
+export default {
+  colors: 'Colors',
+  noColors: 'No brand colors yet.',
+  colorList: 'Brand colors',
+  removeColor: 'Remove color {color}',
+  pickColorTitle: 'Pick a color',
+  pickColor: 'Pick brand color',
+  colorHex: 'Brand color hex',
+  addColor: 'Add color',
+  errorHex: 'Enter a 6-digit hex color like #548cff.',
+  errorTooMany: 'You can save up to {max} brand colors.',
+  errorSave: "Couldn't save your brand kit. Try again.",
+
+  fonts: 'Fonts',
+  noFonts: 'No brand fonts yet.',
+  fontList: 'Brand fonts',
+  removeFont: 'Remove font {font}',
+  chooseFonts: 'Choose brand fonts',
+  pickFonts: 'Pick brand fonts',
+} as const

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { duration } from '#/components/carousel'
 import { coverBox, photoLookStyle, type PhotoLook } from '#/lib/carousel-geometry'
 import { CARD, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import type { Crop } from '#/lib/carousel-doc'
 import { clamp, segmentAt, useSize, useSource } from './shared'
 
@@ -42,17 +43,18 @@ export function PreviewVideo({ src, timeMs, crop, width, height, look }: { src: 
 
 type PreviewBarProps = { ms: number; saving: boolean; onCancel: () => void; onSave: () => void; oneLine?: boolean; saveLabel?: string }
 
-export function PreviewBar({ ms, saving, onCancel, onSave, oneLine, saveLabel = 'Use this moment' }: PreviewBarProps) {
+export function PreviewBar({ ms, saving, onCancel, onSave, oneLine, saveLabel }: PreviewBarProps) {
+  const { t, rich } = useI18n()
   return (
     <div role="status" className={`flex items-center justify-end gap-2 text-sm whitespace-nowrap ${oneLine ? '' : 'flex-wrap'}`}>
       <span className="mr-auto text-zinc-700">
-        Previewing <span className="font-semibold tabular-nums">{duration(ms)}</span>
+        {rich('editor.previewing', { time: <span className="font-semibold tabular-nums">{duration(ms)}</span> })}
       </span>
       <button type="button" onClick={onCancel} disabled={saving} className={buttonClass('secondary', 'sm')}>
-        Cancel
+        {t('common.cancel')}
       </button>
       <button type="button" onClick={onSave} disabled={saving} className={buttonClass('primary', 'sm')}>
-        {saving ? 'Saving the frame…' : saveLabel}
+        {saving ? t('editor.previewSaving') : (saveLabel ?? t('editor.previewUse'))}
       </button>
     </div>
   )
@@ -111,10 +113,11 @@ type TimelineProps = {
 }
 
 export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPreview, onCancel, onSave }: TimelineProps) {
+  const { t, rich } = useI18n()
   const { durationMs, transcript } = useSource()
   const timeMs = previewMs ?? momentMs
-  const label = `Frame for the photo on slide ${slideNumber}`
-  const said = segmentAt(transcript, timeMs)
+  const label = t('editor.timelineLabel', { number: slideNumber })
+  const said = segmentAt(transcript, timeMs)?.text ?? t('editor.noSpeech')
   return (
     <section aria-labelledby="frame-heading" className={`w-full max-w-2xl p-4 ${CARD}`}>
       <h2 id="frame-heading" className="text-sm font-semibold">
@@ -124,13 +127,13 @@ export function FrameTimeline({ slideNumber, momentMs, previewMs, saving, onPrev
         durationMs={durationMs}
         timeMs={timeMs}
         label={label}
-        valueText={`${duration(timeMs)}: ${said.text}`}
+        valueText={`${duration(timeMs)}: ${said}`}
         badge={slideNumber}
         onPreview={onPreview}
         filmstrip={(from, to, width) => <Filmstrip from={from} to={to} width={width} />}
       />
       <p className="mt-5 text-sm text-zinc-600">
-        <span className="font-medium text-zinc-900">At {duration(timeMs)} you said:</span> “{said.text}”
+        {rich('editor.saidAt', { time: duration(timeMs), words: said, b: (words) => <span className="font-medium text-zinc-900">{words}</span> })}
       </p>
       {previewMs !== null && (
         <div className="mt-3 border-t border-zinc-100 pt-3">

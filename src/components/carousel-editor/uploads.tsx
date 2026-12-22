@@ -5,6 +5,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AssetMenu, AssetTile, PendingTile, useUploads } from '#/components/uploads'
 import { Button, FormError, INPUT } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import type { BrandAssetView } from '#/server/library/assets'
 
 /** The type a dragged tile carries, with its asset as JSON. */
@@ -28,6 +29,7 @@ type UploadsPanelProps = {
 }
 
 export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, incoming, onIncomingAccepted, onUploaded }: UploadsPanelProps) {
+  const { t } = useI18n()
   const { shown, next, searching, query, setQuery, pending, error, upload, patch, more } = useUploads({ brandId })
   const [dragging, setDragging] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
@@ -73,14 +75,14 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
         }}
       />
       <Button type="button" onClick={() => picker.current?.click()}>
-        Upload files
+        {t('editorPanels.uploadsUpload')}
       </Button>
       <input
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search your uploads"
-        aria-label="Search your uploads"
+        placeholder={t('editorPanels.uploadsSearch')}
+        aria-label={t('editorPanels.uploadsSearch')}
         className={`mt-3 text-sm ${INPUT}`}
       />
       <div className="mt-3">
@@ -88,7 +90,7 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
       </div>
       {onMoment && !searching && (
         <>
-          <h3 className="mt-1 mb-2 text-sm font-semibold text-zinc-700">From your video</h3>
+          <h3 className="mt-1 mb-2 text-sm font-semibold text-zinc-700">{t('editorPanels.uploadsFromVideo')}</h3>
           <button
             type="button"
             onClick={onMoment}
@@ -101,26 +103,26 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
               </svg>
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-semibold text-zinc-900">Pick a moment</span>
-              <span className="block text-xs text-zinc-600">A frame from your video</span>
+              <span className="block text-sm font-semibold text-zinc-900">{t('editorPanels.uploadsPickMoment')}</span>
+              <span className="block text-xs text-zinc-600">{t('editorPanels.uploadsFrame')}</span>
             </span>
           </button>
-          <h3 className="mt-4 mb-2 text-sm font-semibold text-zinc-700">Your photos</h3>
+          <h3 className="mt-4 mb-2 text-sm font-semibold text-zinc-700">{t('editorPanels.uploadsYourPhotos')}</h3>
         </>
       )}
       {shown === null ? (
-        <p className="py-8 text-center text-sm text-zinc-500">Loading…</p>
+        <p className="py-8 text-center text-sm text-zinc-500">{t('common.loading')}</p>
       ) : shown.length === 0 && pending.length === 0 ? (
-        <p className="py-8 text-center text-sm text-zinc-600">{results ? `Nothing matches “${query.trim()}”.` : 'Drop images here to keep them for any carousel.'}</p>
+        <p className="py-8 text-center text-sm text-zinc-600">{results ? t('editorPanels.nothingMatches', { query: query.trim() }) : t('editorPanels.uploadsDrop')}</p>
       ) : (
-        <ul aria-label={results ? 'Search results' : 'Your uploads'} className="mt-1 columns-2 gap-2">
+        <ul aria-label={t(results ? 'editorPanels.uploadsResults' : 'editorPanels.uploadsList')} className="mt-1 columns-2 gap-2">
           {!searching && pending.map((p) => <PendingTile key={p.key} item={p} />)}
           {shown.map((a) => (
             <AssetTile key={a.id} asset={a}>
               {onPick && (
                 <button
                   type="button"
-                  aria-label={`${swapping ? 'Use' : 'Add'} ${a.name}`}
+                  aria-label={t(swapping ? 'editorPanels.uploadsUse' : 'editorPanels.uploadsAdd', { name: a.name })}
                   draggable
                   onDragStart={(e) => {
                     e.dataTransfer.setData(ASSET_DRAG, JSON.stringify(a))
@@ -137,7 +139,7 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
       )}
       {!searching && next && (
         <Button type="button" variant="secondary" size="sm" className="mt-2" onClick={() => void more()}>
-          Show more
+          {t('editorPanels.uploadsMore')}
         </Button>
       )}
     </div>

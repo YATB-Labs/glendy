@@ -5,8 +5,10 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
-import { CarouselFailedCard, ConversionFailedCard, Cover, STEPS, STEP_OF } from '#/components/carousel'
+import { CarouselFailedCard, ConversionFailedCard, Cover } from '#/components/carousel'
 import { CARD, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import { isFinal, type CarouselProgress, type ConversationMessageView, type ConversionError, type ConversionStatus } from '#/lib/carousel'
 import type { QuestionsView } from '#/lib/questions'
 import type { CarouselView } from '#/server/carousel/carousels'
@@ -15,7 +17,15 @@ import { fetchDraftLive } from '#/server/carousel/functions'
 import { EditorPage, TopBar } from './chrome'
 import { Conversation } from './conversation'
 import { draftEchoes, QuestionsCard, useQuestions } from './questions'
-import { LayerFeed, LIVE_MS, Slots, chipOf } from './live-slots'
+import { LayerFeed, LIVE_MS, LiveChip, Slots } from './live-slots'
+
+// The video's prep steps while its status says which one it is on.
+const PREP_STEPS: Partial<Record<ConversionStatus, PlainKey>> = {
+  queued: 'editorPanels.pendingGrabbing',
+  downloading: 'editorPanels.pendingGrabbing',
+  transcribing: 'editorPanels.pendingListening',
+  storyboarding: 'editorPanels.pendingWatching',
+}
 
 type PendingProps = {
   carousel: CarouselView
@@ -72,6 +82,7 @@ function useDraftLive({ carousel, messages, conversion }: Pick<PendingProps, 'ca
 
 /** Before the outline: the video's cover, once downloaded, with a scan line passing over it, while Glendy preps and watches it. */
 function Reading({ progress, post, prep }: { progress: CarouselProgress | null; post: Pick<PostSummary, 'id' | 'hasCover'>; prep: string | null }) {
+  const { t } = useI18n()
   return (
     <div className="mx-auto flex max-w-sm flex-col items-center gap-4 text-center">
       <div className="relative w-56 overflow-hidden rounded-2xl bg-zinc-900 shadow-soft">
@@ -79,21 +90,23 @@ function Reading({ progress, post, prep }: { progress: CarouselProgress | null; 
         <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-transparent to-brand-500/50 motion-safe:animate-scan" />
       </div>
       <p className="text-sm text-zinc-600">
-        {progress ? 'Planning the story from what you said.' : prep ? `${prep}.` : 'Watching your video from start to finish.'}
+        {progress ? t('editorPanels.pendingPlanning') : prep ? `${prep}.` : t('editorPanels.pendingWatchingAll')}
       </p>
     </div>
   )
 }
 
 export function Pending({ carousel, messages, post, videoLine, conversion: loaded }: PendingProps) {
+  const { t } = useI18n()
   const live = useDraftLive({ carousel, messages, conversion: loaded })
   const { progress, conversion } = live
   const videoFailed = conversion.status === 'failed'
   const failed = videoFailed || carousel.status === 'failed'
-  const prep = isFinal(conversion.status) ? null : STEPS[STEP_OF[conversion.status]]
+  const step = PREP_STEPS[conversion.status]
+  const prep = step ? t(step) : null
   const glendyAgent = useGlendyAgentEnabled()
   const asked = useQuestions(carousel.id, live.questions, () => {})
-  const waiting = asked.open ? undefined : live.messages.length > 1 ? 'Thinking' : 'Watching your video and reading your style'
+  const waiting = asked.open ? undefined : t(live.messages.length > 1 ? 'editorPanels.conversationThinking' : 'editorPanels.pendingReading')
   const conversation = <Conversation messages={live.messages} videoLine={videoLine} waiting={waiting} after={draftEchoes(live.messages, live.questions)} />
   // No composer while the draft is written, so no Reply in chat.
   const card = asked.open && <QuestionsCard key={asked.open.id} view={asked.open} onAnswer={asked.answer} error={asked.error} />
@@ -105,20 +118,20 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
   )
   return (
     <EditorPage mood={failed ? 'idle' : 'thinking'} panel={failed || !glendyAgent ? undefined : panel}>
-      <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || (failed ? 'Untitled carousel' : 'Writing your slides…')}>
+      <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || t(failed ? 'editorPanels.untitledCarousel' : 'editorPanels.pendingTitle')}>
         {!failed && (
           <>
             <span role="status" className="ml-auto min-w-0 truncate rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 max-sm:max-w-40">
-              {chipOf(progress, prep)}
+              <LiveChip progress={progress} prep={prep} />
             </span>
             <button type="button" disabled className={buttonClass('primary', 'sm')}>
-              Share
+              {t('editorPanels.pendingShare')}
             </button>
           </>
         )}
       </TopBar>
       <div className="flex min-h-0 flex-1">
-        <section aria-label="Slides" className="min-w-0 flex-1 overflow-y-auto bg-zinc-50 p-4 sm:p-8">
+        <section aria-label={t('editorPanels.pendingSlides')} className="min-w-0 flex-1 overflow-y-auto bg-zinc-50 p-4 sm:p-8">
           {failed ? (
             <div className="flex min-h-full items-center justify-center">
               {videoFailed ? (
@@ -132,12 +145,12 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
               <div className={`mx-auto mb-6 max-h-80 max-w-3xl overflow-y-auto p-4 ${CARD} lg:hidden`}>{conversation}</div>
               {card && <div className="mx-auto mb-6 max-w-3xl lg:hidden">{card}</div>}
               {progress?.plan ? <Slots progress={progress} /> : <Reading progress={progress} post={post} prep={prep} />}
-              <p className="mt-8 text-center text-sm text-zinc-500">A few minutes. You can leave this page.</p>
+              <p className="mt-8 text-center text-sm text-zinc-500">{t('editorPanels.pendingLeave')}</p>
             </>
           )}
         </section>
         {!failed && (
-          <aside aria-label="Layers" className={`hidden w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4 ${glendyAgent ? 'xl:block' : 'lg:block'}`}>
+          <aside aria-label={t('editorPanels.pendingLayers')} className={`hidden w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4 ${glendyAgent ? 'xl:block' : 'lg:block'}`}>
             <LayerFeed progress={progress} />
           </aside>
         )}

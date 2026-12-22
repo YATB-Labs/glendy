@@ -1,0 +1,218 @@
+// Drives the language toggle in installed Chrome: what the server renders for each cookie and Accept-Language, then the
+// landing page and a new user's app switched to Spanish and reloaded. On every Spanish page it looks for hydration errors
+// and for words still in English. With an output dir it saves screenshots and a recording as mp4 and GIF (needs ffmpeg).
+// Usage: `npm run verify:i18n [-- <out-dir>]` starts its own `vite dev` on port 3157 (VERIFY_PORT) on a fresh state and
+// the fake .dev.vars.
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdirSync, rmSync } from 'node:fs'
+import { chromium, type Page } from 'playwright-core'
+import { createServer } from 'vite'
+import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
+import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { freshState } from './verify-state.ts'
+
+const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
+const OUT = process.argv[2]
+if (OUT) mkdirSync(OUT, { recursive: true })
+const APP_PAGES = ['/calendar', '/posts', '/carousels', '/carousels/new', '/styles', '/styles/new', '/uploads', '/brand', '/mcp']
+
+let failed = 0
+const check = (ok: boolean, msg: string) => {
+  console.log(`${ok ? '✓' : '✗'} ${msg}`)
+  failed += +!ok
+}
+const linger = (page: Page) => (OUT ? page.waitForTimeout(900) : Promise.resolve())
+const shot = async (page: Page, name: string) => {
+  if (OUT) await page.screenshot({ path: `${OUT}/${name}.png` })
+}
+
+type Catalog = Record<string, Record<string, string | Record<string, string>>>
+/** Matches every English text Spanish says differently, its placeholders filled. The catalogs import without extensions, so Vite loads them. */
+async function englishOnly() {
+  const vite = await createServer({ configFile: false, resolve: { tsconfigPaths: true }, server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
+  const load = async (locale: string) => ((await vite.ssrLoadModule(`/src/i18n/locales/${locale}/index.ts`)) as { default: Catalog }).default
+  const [en, es] = [await load('en'), await load('es')]
+  await vite.close()
+  const textsOf = (catalog: Catalog) => Object.values(catalog).flatMap((file) => Object.values(file).flatMap((m) => (typeof m === 'string' ? [m] : Object.values(m))))
+  const spanish = new Set(textsOf(es))
+  // A text that is only placeholders and marks would match anything.
+  const own = textsOf(en).filter((text) => !spanish.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
+  const patterns = own.map((text) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+'))
+  return new RegExp(`^(?:${patterns.join('|')})$`)
+}
+
+/** What a person reads or hears on the page, apart from what is marked as English. */
+const words = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = []
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (!node.parentElement?.closest('script, style, body [lang=en]')) found.push(node.textContent!.trim())
+    for (const el of document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')) if (!el.closest('body [lang=en]')) for (const name of ['aria-label', 'placeholder', 'title', 'alt']) found.push(el.getAttribute(name) ?? '')
+    return [...found, document.title]
+  })
+
+const htmlTag = async (path: string, headers: Record<string, string>) => /<html[^>]*>/.exec(await (await fetch(BASE + path, { headers })).text())?.[0]
+const toggle = (page: Page) => page.getByRole('combobox', { name: /^(Language|Idioma)/ })
+async function switchTo(page: Page, language: string, code: string) {
+  await toggle(page).click()
+  await linger(page)
+  await page.getByRole('option', { name: language }).click()
+  await page.waitForFunction((lang) => document.documentElement.lang === lang, code)
+  await hydrated(page, '[role=combobox]')
+}
+
+const english = await englishOnly()
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+let log = ''
+let server: ReturnType<typeof spawn> | undefined
+try {
+  installFakeDevVarsForVerify(BASE)
+  server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) },
+  })
+  server.stdout!.on('data', (d: Buffer) => (log += d.toString()))
+  server.stderr!.on('data', (d: Buffer) => (log += d.toString()))
+  await until('the local Worker', () => fetch(`${BASE}/login`).then((r) => (r.ok ? true : null), () => null), 90_000)
+
+  for (const [what, headers, lang] of [
+    ['no cookie or Accept-Language', {}, 'en'],
+    ['Accept-Language es-MX', { 'accept-language': 'es-MX,es;q=0.9,en;q=0.8' }, 'es'],
+    ['the cookie en over Accept-Language es', { 'accept-language': 'es', cookie: 'glendy_locale=en' }, 'en'],
+    ['the cookie es over Accept-Language en', { 'accept-language': 'en-US', cookie: 'glendy_locale=es' }, 'es'],
+    ['an unknown cookie, then Accept-Language es', { 'accept-language': 'es', cookie: 'glendy_locale=xx' }, 'es'],
+    ['an unsupported Accept-Language', { 'accept-language': 'fr' }, 'en'],
+  ] as const) {
+    const tag = await htmlTag('/login', headers)
+    check(tag === `<html lang="${lang}" dir="ltr">`, `${what}: the server sends ${tag}`)
+  }
+
+  const viewport = { width: 1280, height: 800 }
+  const context = await browser.newContext({ viewport, locale: 'en-US', ...(OUT ? { recordVideo: { dir: `${OUT}/raw`, size: viewport } } : {}) })
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // The founder's photo is in the deployment's R2, not in a local one, and /nope is a 404 on purpose.
+  page.on('console', (m) => m.type() === 'error' && !/\/(site\/founder\/.*|nope)$/.test(m.location().url) && errors.push(m.text()))
+  const noErrors = (where: string) => check(errors.splice(0).every((e) => (console.log(`  console: ${e.slice(0, 400)}`), false)), `${where}: no hydration or console error`)
+  const allSpanish = async (where: string) => {
+    const left = [...new Set((await words(page)).filter((text) => english.test(text)))]
+    check((await page.evaluate(() => document.documentElement.lang + document.documentElement.dir)) === 'esltr' && left.length === 0, `${where}: lang="es" dir="ltr", nothing left in English${left.length ? `, but found ${JSON.stringify(left)}` : ''}`)
+  }
+
+  // Signed out: the footer's toggle.
+  await page.goto(BASE)
+  await hydrated(page, '[role=combobox]')
+  const seen = (await words(page)).filter((text) => english.test(text)).length
+  check((await page.evaluate(() => document.documentElement.lang)) === 'en' && seen > 50, `the landing page opens in English, where the search for English finds ${seen} texts`)
+  await linger(page)
+  await shot(page, 'landing-en')
+  await toggle(page).scrollIntoViewIfNeeded()
+  await linger(page)
+  await switchTo(page, 'Español', 'es')
+  await allSpanish('/ after picking Español')
+  await linger(page)
+  await page.evaluate(() => scrollTo(0, 0))
+  await linger(page)
+  await shot(page, 'landing-es')
+  const [cookie] = (await context.cookies()).filter((c) => c.name === 'glendy_locale')
+  check(cookie?.value === 'es' && cookie.expires > Date.now() / 1000 + 360 * 86_400, 'the choice is a cookie that lasts a year')
+  const first = await page.reload()
+  check((await first!.text()).includes('<html lang="es" dir="ltr">'), 'after a reload, the server’s own HTML is in Spanish')
+  await hydrated(page, '[role=combobox]')
+  await allSpanish('/ after a reload')
+  noErrors('/')
+  for (const path of ['/blog', '/changelog', '/login', '/signup', '/oauth/authorize', '/nope']) {
+    await page.goto(BASE + path)
+    await page.waitForTimeout(700)
+    await allSpanish(path)
+    noErrors(path)
+  }
+
+  // A new user, back in English for the forms, then the sidebar's toggle.
+  await page.goto(`${BASE}/signup`)
+  await hydrated(page, 'input[name=email]')
+  await shot(page, 'signup-es')
+  await switchTo(page, 'English', 'en')
+  const email = `i18n+${Date.now()}@example.com`
+  await hydrated(page, 'input[name=email]')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill('verify-password-123')
+  const since = log.length
+  await submitWhenTurnstileReady(page, 'Create account')
+  await page.getByLabel('Code').fill(await codeSentTo(() => log, email, since))
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await skipWelcomeStory(page, BASE)
+  await hydrated(page, 'input[name=displayName]')
+  await switchTo(page, 'Español', 'es')
+  await allSpanish('/onboarding/you')
+  await linger(page)
+  await shot(page, 'onboarding-es')
+  await switchTo(page, 'English', 'en')
+  await hydrated(page, 'input[name=displayName]')
+  await page.getByLabel('Your name').fill('Language Check')
+  await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
+  await pickOption(page, 'How did you hear about', 'A friend or colleague')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/brand`)
+  await hydrated(page, 'input[name=brandName]')
+  await page.getByLabel('Brand name').fill('Language Studio')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/connect`)
+  await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
+  await page.waitForURL(`${BASE}/mcp`)
+  await page.goto(`${BASE}/calendar`)
+  await hydrated(page, 'aside [role=combobox]')
+  errors.splice(0)
+  await linger(page)
+  await shot(page, 'calendar-en')
+  await switchTo(page, 'Español', 'es')
+  await linger(page)
+  await shot(page, 'calendar-es')
+  for (const path of APP_PAGES) {
+    await page.goto(BASE + path)
+    await hydrated(page, 'aside [role=combobox]')
+    await page.waitForTimeout(700)
+    await allSpanish(path)
+    noErrors(path)
+    await shot(page, `app${path.replaceAll('/', '-')}-es`)
+  }
+  // Moving between pages in the browser keeps the language too.
+  await page.getByRole('link', { name: 'Publicaciones' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Publicaciones' }).waitFor()
+  await allSpanish('/posts through its link')
+  await context.close()
+
+  const phone = await browser.newContext({ viewport: { width: 320, height: 640 }, locale: 'es-MX' })
+  const m = await phone.newPage()
+  for (const path of ['/', '/login']) {
+    await m.goto(BASE + path)
+    await hydrated(m, '[role=combobox]')
+    check((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, `on a 320 px phone set to Mexican Spanish, ${path} does not scroll sideways`)
+    const covered = await toggle(m).evaluate((el) => {
+      const [box, logo] = [el, document.querySelector('a[href="/"]')!].map((e) => e.getBoundingClientRect())
+      return box.left < logo.right && box.right > logo.left && box.top < logo.bottom && box.bottom > logo.top
+    })
+    check(!covered, `on ${path}, the toggle leaves the logo clear at 320 px`)
+    await shot(m, `phone${path === '/' ? '-landing' : path.replace('/', '-')}-es`)
+  }
+  await phone.close()
+
+  if (OUT) {
+    const raw = await page.video()!.path()
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/walkthrough.mp4`])
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/walkthrough.mp4`, '-vf', 'fps=6,scale=800:-1:flags=lanczos', `${OUT}/walkthrough.gif`])
+    rmSync(`${OUT}/raw`, { recursive: true, force: true })
+  }
+} finally {
+  await browser.close()
+  try {
+    if (server?.pid) process.kill(-server.pid, 'SIGTERM')
+  } catch {
+    // Already gone.
+  }
+  restoreDevVarsAfterVerify()
+}
+console.log(failed ? `\n${failed} check(s) failed` : '\nAll language checks passed')
+process.exitCode = failed ? 1 : 0

@@ -21,7 +21,8 @@ import { type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, h
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
-import { landingCopy, siteConfig } from '../src/lib/site.ts'
+import words from '../src/i18n/locales/en/landing.ts'
+import { siteConfig } from '../src/lib/site.ts'
 import { freshState } from './verify-state.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 
@@ -330,10 +331,10 @@ async function main() {
 
     if (block('Landing: Get started opens sign-up', ['landing'])) {
       await page.goto(BASE)
-      await page.getByRole('main').getByRole('link', { name: landingCopy.cta.start }).first().click()
+      await page.getByRole('main').getByRole('link', { name: words.ctaStart }).first().click()
       await page.waitForURL(`${BASE}/signup`)
       await page.getByRole('heading', { name: 'Create your account' }).waitFor()
-      ok(`the hero's "${landingCopy.cta.start}" opens /signup`)
+      ok(`the hero's "${words.ctaStart}" opens /signup`)
     }
 
     section('New user: sign up -> verify email -> onboarding -> app')

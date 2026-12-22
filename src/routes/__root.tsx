@@ -1,6 +1,9 @@
 import { PostHogProvider } from '@posthog/react'
-import { HeadContent, Scripts, createRootRoute, useMatches } from '@tanstack/react-router'
+import { HeadContent, Scripts, createRootRouteWithContext, useMatches } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
+import { htmlAttributes } from '#/i18n/resolve'
+import type { I18n } from '#/i18n/translate'
 import '#/lib/cloudflare-web-analytics'
 import { identifyUser, posthog } from '#/lib/posthog'
 import { siteConfig } from '#/lib/site'
@@ -10,26 +13,26 @@ import appCss from '../styles.css?url'
 // Social crawlers need absolute URLs, so the card always points at production.
 const ogImage = `${siteConfig.url}/og-image.png`
 
-export const Route = createRootRoute({
-  head: () => ({
+export const Route = createRootRouteWithContext<{ i18n: I18n }>()({
+  head: ({ match: { context: { i18n: { t } } } }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: siteConfig.name },
-      { name: 'description', content: siteConfig.description },
+      { name: 'description', content: t('landing.pageDescription') },
       { name: 'theme-color', content: '#548CFF' },
       { property: 'og:type', content: 'website' },
       { property: 'og:site_name', content: siteConfig.name },
       { property: 'og:url', content: siteConfig.url },
       { property: 'og:title', content: siteConfig.name },
-      { property: 'og:description', content: siteConfig.description },
+      { property: 'og:description', content: t('landing.pageDescription') },
       { property: 'og:image', content: ogImage },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
-      { property: 'og:image:alt', content: `${siteConfig.name}: the blue mascot beside the wordmark` },
+      { property: 'og:image:alt', content: t('common.ogImageAlt') },
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:title', content: siteConfig.name },
-      { name: 'twitter:description', content: siteConfig.description },
+      { name: 'twitter:description', content: t('landing.pageDescription') },
       { name: 'twitter:image', content: ogImage },
     ],
     links: [
@@ -66,8 +69,9 @@ function PostHogIdentity() {
 }
 
 function RootDocument({ children }: { children: ReactNode }) {
+  const { locale } = useI18n()
   return (
-    <html lang="en">
+    <html {...htmlAttributes(locale)}>
       <head>
         <HeadContent />
       </head>

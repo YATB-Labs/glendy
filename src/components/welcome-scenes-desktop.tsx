@@ -32,7 +32,8 @@ import {
   type StoryData,
 } from '#/components/welcome-scenes'
 import { AgentBrowser, AgentChat, AgentSwitcher, skinVars, useAgentJob } from '#/components/welcome-agent'
-import { landingCopy, siteConfig } from '#/lib/site'
+import { useI18n } from '#/i18n/react'
+import { siteConfig } from '#/lib/site'
 import { DEMO_NAV, SETUP_STEPS, type WelcomeScreenId } from '#/lib/welcome-story'
 
 /** The canvas every desktop scene is laid out on, in px. */
@@ -44,13 +45,14 @@ export const DESKTOP_STAGE_OF: Partial<Record<WelcomeScreenId, typeof DESKTOP_ST
 
 /** The app's window: the sidebar with `at` current, and the page, 634px wide, under its `heading`. */
 function AppWindow({ at, heading, children }: { at: (typeof DEMO_NAV)[number]; heading?: ReactNode; children: ReactNode }) {
+  const { t } = useI18n()
   return (
     <div className="absolute inset-2 flex overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-zinc-900/10">
       <div className="w-[150px] flex-none border-r border-zinc-200 px-2 py-4">
         <p className="px-3 pb-3 text-base font-semibold tracking-tight">{siteConfig.name}</p>
         {DEMO_NAV.map((label) => (
           <p key={label} className={`flex h-8 items-center rounded-full px-3 text-xs font-medium ${MOVE} ${label === at ? 'bg-brand-50 text-brand-700' : 'text-zinc-600'}`}>
-            {label}
+            {t(label)}
           </p>
         ))}
       </div>
@@ -65,7 +67,7 @@ function AppWindow({ at, heading, children }: { at: (typeof DEMO_NAV)[number]; h
 /** The video on its own, then the carousel dealt out next to it: two posts from one. */
 function TwoPosts({ posts, carousel }: StoryData) {
   const beat = useBeat(PROMISE_MS)
-  const { heroArt } = landingCopy
+  const { t } = useI18n()
   const { doc } = carousel
   const fan = doc.slides.slice(0, 3)
   return (
@@ -80,16 +82,16 @@ function TwoPosts({ posts, carousel }: StoryData) {
         </div>
       ))}
       <div className={`absolute top-[510px] left-[80px] w-[220px] text-center ${arrive(beat >= 2)}`}>
-        <p className="text-base font-semibold">{heroArt.video}</p>
-        <p className="text-sm text-zinc-500">{heroArt.videoNote}</p>
+        <p className="text-base font-semibold">{t('welcome.video')}</p>
+        <p className="text-sm text-zinc-500">{t('welcome.videoNote')}</p>
       </div>
       <div className={`absolute top-[510px] left-[400px] w-[334px] text-center ${arrive(beat >= 2)}`}>
-        <p className="text-base font-semibold">{heroArt.carousel}</p>
-        <p className="text-sm text-zinc-500">{heroArt.carouselNote}</p>
+        <p className="text-base font-semibold">{t('welcome.madeCarousel')}</p>
+        <p className="text-sm text-zinc-500">{t('welcome.madeCarouselNote')}</p>
       </div>
       <div className="absolute inset-x-0 top-[606px] flex items-center justify-center gap-2">
         <GlendyMark size={80} mood={beat >= 3 ? 'happy' : 'idle'} />
-        <span className={`${CHIP} text-sm ${arrive(beat >= 3)}`}>One video, two posts</span>
+        <span className={`${CHIP} text-sm ${arrive(beat >= 3)}`}>{t('welcome.twoPosts')}</span>
       </div>
     </>
   )
@@ -119,10 +121,11 @@ const POSTS_COLS = 5
 /** The Posts page; the video the carousel is made from is picked and converted. */
 function Posts({ posts, carousel }: StoryData) {
   const beat = useBeat(POSTS_MS)
+  const { t } = useI18n()
   const shown = posts.slice(0, POSTS_SHOWN)
   const pick = Math.max(0, shown.findIndex((p) => p.id === carousel.postId))
   return (
-    <AppWindow at="Posts" heading="Posts">
+    <AppWindow at="common.navPosts" heading={t('common.navPosts')}>
       <div className="flex gap-1.5 px-5">
         {(['tiktok', 'instagram', 'facebook'] as const).map((p) => (
           <span key={p} className={`flex h-8 items-center rounded-full px-3 text-xs font-medium ${p === shown[0]?.platform ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-700'}`}>
@@ -138,7 +141,7 @@ function Posts({ posts, carousel }: StoryData) {
         ))}
       </ul>
       <div className={`absolute bottom-6 left-1/2 -ml-[110px] w-[220px] rounded-full shadow-xl ${arrive(beat >= 3)} ${beat >= 4 ? 'scale-95' : ''}`}>
-        <Button>Convert to carousel</Button>
+        <Button>{t('welcome.convert')}</Button>
       </div>
       <Cursor {...(beat >= 4 ? { x: 330, y: 656 } : beat >= 2 ? { x: 76 + (pick % POSTS_COLS) * 120, y: pick < POSTS_COLS ? 200 : 458 } : { x: 520, y: 420 })} press={beat >= 3} />
     </AppWindow>
@@ -147,24 +150,26 @@ function Posts({ posts, carousel }: StoryData) {
 
 /** The draft editor designing the demo carousel, as the landing page plays it, at close to its own size. */
 function Carousel({ carousel }: StoryData) {
+  const { t } = useI18n()
   return (
     <div className="absolute inset-x-10 top-[110px]">
-      <BuildDemo label={landingCopy.heroArt.buildDemo} carousel={carousel} compact />
+      <BuildDemo label={t('welcome.buildDemo')} carousel={carousel} compact />
     </div>
   )
 }
 
 /** The Carousels page; Create from scratch opens its dialog, and the drafted carousel arrives on the page slide by slide. */
 function Scratch({ carousel }: StoryData) {
+  const { t } = useI18n()
   const beat = useBeat(SCRATCH_MS)
   const { doc } = carousel
   const drafted = scratchDrafted(beat)
   return (
     <AppWindow
-      at="Carousels"
+      at="common.navCarousels"
       heading={
         <>
-          Carousels
+          {t('common.navCarousels')}
           <ScratchButton beat={beat} />
         </>
       }
@@ -190,7 +195,7 @@ function Look({ posts, carousel }: StoryData) {
   const beat = useBeat(LOOK_MS)
   const { slides, look } = useLook(carousel, beat)
   return (
-    <AppWindow at={beat <= 1 ? 'Carousel Styles' : beat === 2 ? 'Brand kit' : 'Uploads'}>
+    <AppWindow at={beat <= 1 ? 'common.navStyles' : beat === 2 ? 'common.navBrand' : 'common.navUploads'}>
       {slides.map((slide, i) => (
         <div key={i} className={`absolute inset-x-0 top-8 flex justify-center ${MOVE} ${i === look ? '' : 'opacity-0'}`}>
           <StorySlide slide={slide} aspect={carousel.doc.aspect} width={240} />
@@ -204,14 +209,15 @@ function Look({ posts, carousel }: StoryData) {
 /** The content calendar's week; New post schedules the carousel to three accounts, and it lands on its day. */
 function Calendar(data: StoryData) {
   const beat = useBeat(CALENDAR_MS)
+  const { t } = useI18n()
   const { days, byDays, today, when, sent, thumb } = useWeek(data, beat)
   return (
     <AppWindow
-      at="Content calendar"
+      at="common.navCalendar"
       heading={
         <>
-          Content calendar
-          <span className={buttonClass('primary', 'sm')}>+ New post</span>
+          {t('common.navCalendar')}
+          <span className={buttonClass('primary', 'sm')}>{t('welcome.newPostButton')}</span>
         </>
       }
     >
@@ -221,7 +227,7 @@ function Calendar(data: StoryData) {
       </div>
       <div className={`absolute inset-x-0 top-[410px] flex flex-col items-center gap-2 ${arrive(beat >= 6)}`}>
         <GlendyMark size={96} mood="happy" />
-        <span className={`${CHIP} text-sm`}>Scheduled for {when}</span>
+        <span className={`${CHIP} text-sm`}>{t('welcome.scheduledFor', { when })}</span>
       </div>
       {/* The page dims under the composer, as under the app's dialogs. */}
       <div className={`absolute inset-0 bg-zinc-900/20 ${MOVE} ${sent ? 'opacity-0' : ''}`} />
@@ -233,6 +239,7 @@ function Calendar(data: StoryData) {
 /** The onboarding steps that come next, in a row, and connecting an agent on /mcp after them. */
 function Setup() {
   const beat = useBeat(SETUP_MS)
+  const { t } = useI18n()
   return (
     <>
       <GlendyMark size={176} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-[130px] left-[312px]" />
@@ -240,7 +247,7 @@ function Setup() {
         {SETUP_STEPS.map((step, i) => (
           <li key={step} className={`flex h-[150px] flex-col justify-between rounded-3xl border border-zinc-100 bg-white p-5 shadow-soft ${arrive(beat >= i + 1)}`}>
             <span className="grid size-10 place-items-center rounded-full bg-brand-50 text-base font-semibold text-brand-700">{i + 1}</span>
-            <span className="text-lg font-semibold tracking-tight">{step}</span>
+            <span className="text-lg font-semibold tracking-tight">{t(step)}</span>
           </li>
         ))}
       </ol>

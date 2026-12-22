@@ -7,6 +7,7 @@ import { PhoneFrame } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
 import { Picker, SWITCH } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import type { Aspect, Slide } from '#/lib/carousel-doc'
 import {
   PREVIEW_PLATFORMS,
@@ -51,6 +52,7 @@ export function FeedPreview({
   accounts: PreviewAccount[]
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const { conversionId } = useSource()
   const still = useReducedMotion()
   const [platform, setPlatform] = useState<PreviewPlatform>(() =>
@@ -84,12 +86,12 @@ export function FeedPreview({
   return (
     <Dialog labelledBy="feed-preview-heading" onClose={onClose}>
       <h2 id="feed-preview-heading" className="text-xl font-semibold tracking-tight">
-        Preview
+        {t('common.preview')}
       </h2>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <Picker
-          label="Platform"
+          label={t('editorPanels.previewPlatform')}
           hideLabel
           compact
           value={platform}
@@ -104,7 +106,7 @@ export function FeedPreview({
             onChange={(e) => setSafeZones(e.currentTarget.checked)}
             className={SWITCH}
           />
-          Safe zones
+          {t('editorPanels.previewSafeZones')}
         </label>
       </div>
 
@@ -112,7 +114,7 @@ export function FeedPreview({
         {count > 1 && (
           <button
             type="button"
-            aria-label="Previous slide"
+            aria-label={t('editorPanels.previewPrevious')}
             disabled={current === 0}
             onClick={() => go(current - 1)}
             className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-100 text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-default disabled:opacity-30"
@@ -204,7 +206,7 @@ export function FeedPreview({
         {count > 1 && (
           <button
             type="button"
-            aria-label="Next slide"
+            aria-label={t('editorPanels.previewNext')}
             disabled={current === count - 1}
             onClick={() => go(current + 1)}
             className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-100 text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-default disabled:opacity-30"
@@ -225,7 +227,7 @@ export function FeedPreview({
               <button
                 key={s.id}
                 type="button"
-                aria-label={`Go to slide ${i + 1}`}
+                aria-label={t('editorPanels.previewGoTo', { number: i + 1 })}
                 aria-current={i === current}
                 onClick={() => go(i)}
                 className={`h-1.5 cursor-pointer rounded-full transition-all focus-visible:outline-2 focus-visible:outline-brand-500 ${i === current ? 'w-4 bg-brand-500' : 'w-1.5 bg-zinc-300 hover:bg-zinc-400'}`}
@@ -233,14 +235,14 @@ export function FeedPreview({
             ))
           )}
           <span className="sr-only">
-            Slide {current + 1} of {count}
+            {t('editorPanels.previewPosition', { number: current + 1, total: count })}
           </span>
         </div>
       )}
 
       {platform === 'instagram' && !igSupported && (
         <p role="status" className="mt-3 text-center text-xs text-amber-800">
-          Instagram carousels can't be {aspect}.
+          {t('editorPanels.previewBadAspect', { aspect })}
         </p>
       )}
     </Dialog>
@@ -264,6 +266,7 @@ function SlidePager({
   onScroll: () => void
   onGo: (to: number) => void
 }) {
+  const { t } = useI18n()
   const [viewportRef, viewport] = useSize<HTMLDivElement>()
   const count = slides.length
   const slideSize = fitSlideSize(viewport.width, viewport.height, aspect)
@@ -282,8 +285,8 @@ function SlidePager({
         ref={pagerRef}
         tabIndex={0}
         role="group"
-        aria-roledescription="carousel"
-        aria-label={`${count} ${count === 1 ? 'slide' : 'slides'}`}
+        aria-roledescription={t('editorPanels.previewRoleCarousel')}
+        aria-label={t('editorPanels.slideCount', { count })}
         onScroll={onScroll}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') {
@@ -300,8 +303,8 @@ function SlidePager({
           <div
             key={s.id}
             role="group"
-            aria-roledescription="slide"
-            aria-label={`${i + 1} of ${count}`}
+            aria-roledescription={t('editorPanels.previewRoleSlide')}
+            aria-label={t('editorPanels.nOfTotal', { number: i + 1, total: count })}
             className="flex size-full flex-none snap-center items-center justify-center"
           >
             {slideSize.width > 0 && (

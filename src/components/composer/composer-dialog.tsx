@@ -8,10 +8,11 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { ERROR_MESSAGE, targetName } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { defaultScheduleAt, type Day } from '#/lib/calendar'
-import { clock, plural } from '#/lib/format'
+import { clock } from '#/lib/format'
 import { MEDIA_TYPES, type MediaContentType, type PublishError } from '#/lib/publish'
-import { siteConfig } from '#/lib/site'
 import { publishPost } from '#/server/publish/functions'
 import type { PostDetail } from '#/server/publish/posts'
 import {
@@ -116,11 +117,16 @@ function useUploads(brandId: string, dispatch: (action: ComposerAction) => void)
 }
 
 /** "carousel · 4 photos, 2 videos", "video · 0:48", "photo". */
-function kindLabel(items: Item[]) {
+function kindLabel(t: I18n['t'], items: Item[]) {
   const videos = items.filter((i) => i.kind === 'video')
-  if (items.length === 1) return videos.length ? ['▶', `video${videos[0].facts?.durationMs ? ` · ${clock(videos[0].facts.durationMs)}` : ''}`] : ['▢', 'photo']
+  if (items.length === 1) {
+    if (!videos.length) return ['▢', t('publishing.composerKindPhoto')]
+    const ms = videos[0].facts?.durationMs
+    return ['▶', ms ? t('publishing.composerKindVideoLength', { length: clock(ms) }) : t('publishing.composerKindVideo')]
+  }
   const photos = items.length - videos.length
-  return ['❐', `carousel · ${[photos && plural(photos, 'photo'), videos.length && plural(videos.length, 'video')].filter(Boolean).join(', ')}`]
+  const files = [photos && t('publishing.composerPhotoCount', { count: photos }), videos.length && t('publishing.composerVideoCount', { count: videos.length })]
+  return ['❐', t('publishing.composerKindCarousel', { files: files.filter(Boolean).join(', ') })]
 }
 
 function FileInput({ label, onFiles }: { label: string; onFiles: (files: File[]) => void }) {
@@ -142,6 +148,7 @@ function FileInput({ label, onFiles }: { label: string; onFiles: (files: File[])
 /** The files: a drop zone until there are some, then the post's kind, the shape switch, + to add more, and the tiles
  *  in order. A tile drags (or moves with the arrow keys) to reorder, and its × removes it. */
 function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerState; dispatch: (a: ComposerAction) => void; onFiles: (files: File[]) => void; onRemove: (item: Item) => void }) {
+  const { t, rich } = useI18n()
   const [over, setOver] = useState(false)
   const drag = useRef<{ key: string; pointerId: number; startX: number; from: number; mids: number[]; active: boolean } | null>(null)
   const [dragging, setDragging] = useState<{ key: string; dx: number; target: number } | null>(null)
@@ -168,16 +175,16 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
           over ? 'border-brand-500 bg-brand-50/60' : 'border-zinc-300 hover:border-zinc-400 hover:bg-zinc-50'
         }`}
       >
-        <FileInput label="Photos or videos" onFiles={onFiles} />
+        <FileInput label={t('publishing.composerDropInput')} onFiles={onFiles} />
         <GlendyMark size={48} mood={over ? 'happy' : 'idle'} />
         <span className="mt-3 text-sm font-medium text-zinc-900">
-          Drop photos or videos, or <span className="text-brand-700">browse</span>
+          {rich('publishing.composerDrop', { browse: (words) => <span className="text-brand-700">{words}</span> })}
         </span>
       </label>
     )
   }
 
-  const [icon, label] = kindLabel(state.items)
+  const [icon, label] = kindLabel(t, state.items)
   const targetAt = (d: NonNullable<typeof drag.current>, x: number) => d.mids.filter((m, j) => j !== d.from && m < x).length
   const from = dragging ? state.items.findIndex((i) => i.key === dragging.key) : -1
   // While one tile is dragged, the tiles it passes make room.
@@ -219,7 +226,7 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
         </span>
         <span className="flex-1" />
         {hasShape(state.items) && (
-          <div role="radiogroup" aria-label="Slide shape" className="inline-flex gap-0.5 rounded-full bg-zinc-100 p-0.5">
+          <div role="radiogroup" aria-label={t('publishing.composerShape')} className="inline-flex gap-0.5 rounded-full bg-zinc-100 p-0.5">
             {SHAPES.map((shape) => (
               <button
                 key={shape}
@@ -235,17 +242,16 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
           </div>
         )}
         <label className={`${buttonClass('secondary', 'sm')} size-11 cursor-pointer px-0 text-lg sm:size-9 has-focus-visible:outline-2 has-focus-visible:outline-brand-500`}>
-          <FileInput label="Add files" onFiles={onFiles} />
+          <FileInput label={t('publishing.composerAddFiles')} onFiles={onFiles} />
           <span aria-hidden>+</span>
         </label>
       </div>
-      <ol aria-label="Files in order, drag to reorder" className="mt-3 flex gap-2 overflow-x-auto px-0.5 pt-2 pb-1">
+      <ol aria-label={t('publishing.composerFilesReorder')} className="mt-3 flex gap-2 overflow-x-auto px-0.5 pt-2 pb-1">
         {state.items.map((item, i) => {
           const crop = cropOf(state, item)
           const lifted = dragging?.key === item.key
           const dx = lifted ? dragging.dx : shift(i) * 68
           const uploading = item.mediaId === null && item.failed === null
-          const what = item.kind === 'video' ? 'a video' : 'a photo'
           return (
             <li
               key={item.key}
@@ -255,9 +261,9 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
             >
               <button
                 type="button"
-                aria-label={`File ${i + 1}, ${what}`}
-                aria-roledescription="sortable"
-                title={item.failed ? UPLOAD_ERROR[item.failed] : undefined}
+                aria-label={t(item.kind === 'video' ? 'publishing.composerFileVideo' : 'publishing.composerFilePhoto', { number: i + 1 })}
+                aria-roledescription={t('publishing.composerSortable')}
+                title={item.failed ? t(UPLOAD_ERROR[item.failed]) : undefined}
                 onPointerDown={(e) => down(e, item.key, i)}
                 onPointerMove={move}
                 onPointerUp={up}
@@ -276,7 +282,7 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
                   <span className="absolute bottom-1 left-1 rounded-full bg-zinc-900/75 px-1.5 text-[11px] font-semibold text-white">{clock(item.facts.durationMs)}</span>
                 )}
                 {uploading && (
-                  <span role="progressbar" aria-label={`Uploading file ${i + 1}`} aria-valuenow={Math.round(item.progress * 100)} className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-white/70">
+                  <span role="progressbar" aria-label={t('publishing.composerUploadingFile', { number: i + 1 })} aria-valuenow={Math.round(item.progress * 100)} className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-white/70">
                     <span className="block h-full rounded-full bg-brand-600 transition-[width]" style={{ width: `${Math.round(item.progress * 100)}%` }} />
                   </span>
                 )}
@@ -284,7 +290,7 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
               </button>
               <button
                 type="button"
-                aria-label={`Remove file ${i + 1}`}
+                aria-label={t('publishing.composerRemoveFile', { number: i + 1 })}
                 onClick={() => onRemove(item)}
                 className="absolute -top-1.5 -right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-white text-sm text-zinc-600 shadow ring-1 ring-zinc-200 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
               >
@@ -299,13 +305,10 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
 }
 
 const COMPOSE_ERROR = (error: PublishError | 'invalid_schedule' | 'unreachable') =>
-  error === 'unreachable'
-    ? `${siteConfig.name} couldn't reach the server. Check your connection and try again.`
-    : error === 'invalid_schedule'
-      ? 'Pick a date and time in the future.'
-      : ERROR_MESSAGE[error]
+  error === 'unreachable' ? 'publishing.composerUnreachable' : error === 'invalid_schedule' ? 'publishing.composerPastSchedule' : ERROR_MESSAGE[error]
 
 export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { brandId: string; prefill: PostDetail | null; initialDay?: Day; onClose: () => void }) {
+  const { t } = useI18n()
   const router = useRouter()
   const [state, dispatch] = useReducer(composerReducer, { prefill, initialDay }, ({ prefill: p, initialDay: d }) =>
     p ? fromPost(p) : emptyComposer(d ? defaultScheduleAt(d) : null),
@@ -313,7 +316,7 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
   const [targets, reloadTargets] = useShareTargets(brandId)
   const uploads = useUploads(brandId, dispatch)
   const [step, setStep] = useState<PostStep | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<PlainKey | null>(null)
   // A click while one is sending does nothing; the same choices again reuse the same post and job ids.
   const sending = useRef(false)
   const attempt = useRef<{ key: string; postId: string; jobIds: Record<string, string> } | null>(null)
@@ -348,7 +351,7 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
   const frameJpegs = useRef(new Map<string, string>())
 
   function addFiles(files: File[]) {
-    setError(uploads.add(files) ? 'Pick photos, or MP4 or MOV videos.' : null)
+    setError(uploads.add(files) ? 'publishing.composerWrongFiles' : null)
   }
 
   /** Crops each photo that needs it to the shape (once per shape), then one call makes the post and its jobs. */
@@ -428,6 +431,8 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
     return result.ok ? result.results[0] : null
   }
 
+  const nameOf = (c: (typeof active)[number]) => targetName(c.target, t('publishing.account'))
+
   return (
     <Dialog labelledBy={showCover && !step ? 'cover-heading' : 'share-heading'} onClose={onClose}>
       {step ? (
@@ -440,9 +445,9 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
           footer={() => (
             <>
               <Link to="/calendar" onClick={onClose} className={`mt-6 w-full ${buttonClass('secondary')}`}>
-                See it in your calendar
+                {t('publishing.composerSeeCalendar')}
               </Link>
-              {!step.scheduledAt && <p className="mt-3 text-xs text-zinc-500">Close any time. It keeps posting.</p>}
+              {!step.scheduledAt && <p className="mt-3 text-xs text-zinc-500">{t('publishing.composerCloseAnyTime')}</p>}
             </>
           )}
         />
@@ -452,13 +457,13 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
             <CoverStep
               key={coverFor}
               brandId={brandId}
-              forWhom={coverChoice ? targetName(coverChoice.target) : 'all accounts'}
+              forWhom={coverChoice ? nameOf(coverChoice) : t('publishing.composerAllAccounts')}
               video={showCover}
               cover={coverChoice ? coverChoice.cover : state.cover}
               framesOnly={coverChoice?.target.platform === 'tiktok'}
               grid={!coverChoice || coverChoice.target.platform === 'instagram'}
-              keepsOwn={coverChoice ? [] : active.filter((c) => c.ownCover).map((c) => targetName(c.target))}
-              keepsFrame={coverChoice ? [] : active.filter((c) => c.target.platform === 'tiktok' && !c.ownCover).map((c) => targetName(c.target))}
+              keepsOwn={coverChoice ? [] : active.filter((c) => c.ownCover).map(nameOf)}
+              keepsFrame={coverChoice ? [] : active.filter((c) => c.target.platform === 'tiktok' && !c.ownCover).map(nameOf)}
               onBack={() => setCoverFor(null)}
               onUse={(cover) => {
                 dispatch(coverChoice ? { type: 'accountCover', accountId: coverChoice.target.accountId, cover } : { type: 'cover', cover })
@@ -469,12 +474,12 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
           {/* Hidden, not unmounted, under the cover step, so TikTok's forms keep their choices. */}
           <div hidden={showCover !== null}>
             <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
-              New post
+              {t('publishing.composerNewPost')}
             </h2>
             <MediaStrip state={state} dispatch={dispatch} onFiles={addFiles} onRemove={uploads.remove} />
             {failed > 0 && (
               <p role="alert" className="mt-2 text-xs text-red-700">
-                {plural(failed, 'file')} didn't upload. Remove {failed === 1 ? 'it' : 'them'} and add {failed === 1 ? 'it' : 'them'} again.
+                {t('publishing.composerFilesFailed', { count: failed })}
               </p>
             )}
             {state.items.length > 0 && (
@@ -493,12 +498,12 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
             )}
             {error && (
               <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-                {error}
+                {t(error)}
               </p>
             )}
             {state.items.length > 0 && (
               <Button onClick={() => void post()} disabled={!ready} className="mt-6">
-                {postLabel(active, state.scheduledAt !== null)}
+                {postLabel(t, active, state.scheduledAt !== null)}
               </Button>
             )}
           </div>

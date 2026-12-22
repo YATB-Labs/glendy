@@ -3,6 +3,8 @@
 // to the take in the carousel in blue). Both draw from one flat list with one parent pointer.
 import type { MouseEvent } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
 import type { Aspect } from '#/lib/carousel-doc'
 import { childrenOf, pathTo, type RoundView, type SlideTakes, type TakeView } from '#/lib/takes'
 import { SlideSlot } from '../live-slots'
@@ -17,9 +19,11 @@ export type TakesProps = {
 
 export const roundOf = (room: SlideTakes, take: TakeView) => room.rounds.find((r) => r.requestId === take.requestId)?.number ?? null
 
-const ago = (date: Date) => {
+const ago = (date: Date, { t, locale }: I18n) => {
   const minutes = Math.round((Date.now() - new Date(date).getTime()) / 60_000)
-  return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : new Date(date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  if (minutes < 1) return t('editorPanels.takesJustNow')
+  if (minutes < 60) return t('editorPanels.takesMinutesAgo', { count: minutes })
+  return new Date(date).toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 const RING = { selected: 'ring-2 ring-brand-600 ring-offset-2', inUse: 'ring-2 ring-brand-500', none: 'shadow-soft' }
@@ -43,6 +47,7 @@ export function LiveTake({ take, aspect, conversionId }: { take: TakeView; aspec
 
 /** One take as a card: the slide once it is written, drawn live while it is, and Try again if it failed. */
 export function TakeCard({ room, take, width, selected, onPick, onRetry }: Omit<TakesProps, 'selected'> & { take: TakeView; width: number; selected: boolean }) {
+  const { t } = useI18n()
   const { aspect, conversionId } = room.carousel
   const inUse = take.id === room.inUseTakeId
   const ring = selected ? RING.selected : inUse ? RING.inUse : RING.none
@@ -63,7 +68,7 @@ export function TakeCard({ room, take, width, selected, onPick, onRetry }: Omit<
   return (
     <div className={`${box} flex items-center justify-center bg-zinc-100`} style={{ width, aspectRatio: aspectCss(aspect) }}>
       <button type="button" onClick={() => onRetry(take.id)} className="h-7 rounded-full bg-white px-3 text-xs font-semibold text-zinc-900 shadow-soft hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500">
-        Try again
+        {t('common.retry')}
       </button>
     </div>
   )
@@ -72,19 +77,22 @@ export function TakeCard({ room, take, width, selected, onPick, onRetry }: Omit<
 const aspectCss = (aspect: Aspect) => aspect.replace(':', ' / ')
 
 function CardLabel({ room, take }: { room: SlideTakes; take: TakeView }) {
-  if (take.status === 'writing') return <span className="truncate text-xs text-zinc-500">Writing…</span>
-  if (take.status === 'failed') return <span className="truncate text-xs font-medium text-red-700">Couldn’t make it</span>
+  const { t } = useI18n()
+  if (take.status === 'writing') return <span className="truncate text-xs text-zinc-500">{t('editorPanels.writing')}</span>
+  if (take.status === 'failed') return <span className="truncate text-xs font-medium text-red-700">{t('editorPanels.takesFailed')}</span>
   const inUse = take.id === room.inUseTakeId
-  return <span className={`truncate text-xs font-medium ${inUse ? 'text-brand-700' : 'text-zinc-800'}`}>{inUse ? `${take.name} · in use` : take.name}</span>
+  return <span className={`truncate text-xs font-medium ${inUse ? 'text-brand-700' : 'text-zinc-800'}`}>{inUse ? t('editorPanels.takesInUse', { name: take.name }) : take.name}</span>
 }
 
 function Round({ round, byId, ...props }: TakesProps & { round: RoundView; byId: Map<string, TakeView> }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const { room } = props
   const writing = round.groups.some((g) => g.takeIds.some((id) => byId.get(id)?.status === 'writing'))
   return (
-    <section aria-label={`Round ${round.number}`} className="space-y-3">
+    <section aria-label={t('editorPanels.chatRound', { number: round.number })} className="space-y-3">
       <h3 className="text-sm font-semibold">
-        Round {round.number}: “{round.text}” <span className="font-normal text-zinc-500">· {writing ? 'writing' : ago(round.createdAt)}</span>
+        {t('editorPanels.takesRoundTitle', { number: round.number, text: round.text })} <span className="font-normal text-zinc-500">· {writing ? t('editorPanels.takesWriting') : ago(round.createdAt, i18n)}</span>
       </h3>
       {round.groups.map((group) => {
         const parent = byId.get(group.parentId)
@@ -97,8 +105,8 @@ function Round({ round, byId, ...props }: TakesProps & { round: RoundView; byId:
                 </span>
               )}
               <span className="min-w-0 text-xs">
-                <span className="block text-zinc-500">from</span>
-                <span className="block truncate font-semibold">{parent?.name ?? 'a version'}</span>
+                <span className="block text-zinc-500">{t('editorPanels.takesFrom')}</span>
+                <span className="block truncate font-semibold">{parent?.name ?? t('editorPanels.takesAVersion')}</span>
               </span>
             </div>
             <span aria-hidden className="pt-11 text-zinc-400">
@@ -136,11 +144,21 @@ export function RoundsView(props: TakesProps) {
 const LINE = { blue: 'border-brand-500', gray: 'border-zinc-300', none: 'border-transparent' }
 
 function TreeNode({ take, kidsOf, path, ...props }: TakesProps & { take: TakeView; kidsOf: Map<string | null, TakeView[]>; path: string[] }) {
+  const { t } = useI18n()
   const { room } = props
   const kids = kidsOf.get(take.id) ?? []
   const round = roundOf(room, take)
   const inUse = take.id === room.inUseTakeId
-  const sub = take.status === 'failed' ? 'Couldn’t make it' : take.status === 'writing' ? 'Writing…' : round ? `Round ${round}${inUse ? ' · in the carousel' : ''}` : inUse ? 'In the carousel' : null
+  const sub =
+    take.status === 'failed'
+      ? t('editorPanels.takesFailed')
+      : take.status === 'writing'
+        ? t('editorPanels.writing')
+        : round
+          ? t(inUse ? 'editorPanels.takesRoundInUse' : 'editorPanels.chatRound', { number: round })
+          : inUse
+            ? t('editorPanels.roomInCarousel')
+            : null
   return (
     <div className="flex flex-col items-center">
       <TakeCard {...props} take={take} width={64} selected={props.selected.includes(take.id)} />

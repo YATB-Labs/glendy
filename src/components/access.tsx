@@ -3,8 +3,9 @@
 import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useRef, useState } from 'react'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import type { AccessAllow, AccessState, ConnectFeature } from '#/lib/connect'
-import { siteConfig } from '#/lib/site'
 import type { ReturnTo } from '#/server/social/connections'
 import { switchFeature } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
@@ -14,15 +15,16 @@ import { SWITCH, buttonClass } from './ui'
 export type Access = { feature: ConnectFeature; state: AccessState; allow: AccessAllow; required: boolean; removable: boolean }
 
 const SWITCH_ERROR = {
-  not_found: `${siteConfig.name} can't change this account right now. Reconnect it first.`,
-  last_feature: 'Keep at least one on. To stop everything, disconnect the account.',
-  required: `${siteConfig.name} needs this for everything else. To stop everything, disconnect the account.`,
-  unavailable: `The platform can't give ${siteConfig.name} that mix yet.`,
-  rate_limited: 'Too many tries. Wait a minute, then try again.',
+  not_found: 'accounts.accessErrorNotFound',
+  last_feature: 'accounts.accessErrorLastFeature',
+  required: 'accounts.accessErrorRequired',
+  unavailable: 'accounts.accessErrorUnavailable',
+  rate_limited: 'accounts.accessErrorRateLimited',
 } as const
 
 /** Switches one feature on a connection: a change in glendy, or off to the platform's consent screen. */
 export function useSwitchFeature(brandId: string, connectionId: string, returnTo: ReturnTo) {
+  const { t } = useI18n()
   const router = useRouter()
   const run = useServerFn(switchFeature)
   const busy = useRef(false)
@@ -45,11 +47,11 @@ export function useSwitchFeature(brandId: string, connectionId: string, returnTo
     setError(null)
     try {
       const result = await run({ data: { brandId, connectionId, feature, on, returnTo } })
-      if (!result.ok) setError(SWITCH_ERROR[result.error])
+      if (!result.ok) setError(t(SWITCH_ERROR[result.error]))
       else if (result.authorizeUrl) return window.location.assign(result.authorizeUrl)
       else await router.invalidate()
     } catch {
-      setError("Couldn't change that. Try again.")
+      setError(t('accounts.accessErrorUnknown'))
     }
     busy.current = false
     setPending(null)
@@ -57,29 +59,31 @@ export function useSwitchFeature(brandId: string, connectionId: string, returnTo
   return { set, pending, error }
 }
 
-function hint(platform: Platform, a: Access) {
-  if (a.state === 'declined') return `${LABEL[platform]} didn't allow this, so it's off.`
-  if (a.state === 'ask') return a.allow ? `Turning this on asks ${LABEL[platform]}.` : `${LABEL[platform]} can't give this with the rest yet.`
-  if (a.state === 'on' && a.required) return `${FEATURE_COPY[a.feature].detail} Always on: everything else needs it.`
-  if (a.state === 'on' && !a.removable) return `${FEATURE_COPY[a.feature].detail} Keep at least one on.`
-  return FEATURE_COPY[a.feature].detail
+function hint(t: I18n['t'], platform: Platform, a: Access) {
+  const name = { platform: LABEL[platform] }
+  if (a.state === 'declined') return t('accounts.accessDeclined', name)
+  if (a.state === 'ask') return t(a.allow ? 'accounts.accessAsks' : 'accounts.accessNotYet', name)
+  const detail = t(FEATURE_COPY[a.feature].detail)
+  const extra: PlainKey | null = a.state !== 'on' ? null : a.required ? 'accounts.accessAlwaysOn' : a.removable ? null : 'accounts.accessKeepOne'
+  return extra ? `${detail} ${t(extra)}` : detail
 }
 
 /** The Accounts sheet's switches for one connection. A declined feature has buttons instead: ask again, or stop asking. */
 export function AccessList({ platform, brandId, connectionId, access }: { platform: Platform; brandId: string; connectionId: string; access: readonly Access[] }) {
   const { set, pending, error } = useSwitchFeature(brandId, connectionId, 'app')
   const id = useId()
+  const { t } = useI18n()
   return (
     <div className="space-y-2">
-      <ul aria-label={`What ${siteConfig.name} may do`} className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 px-4">
+      <ul aria-label={t('accounts.accessLabel')} className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 px-4">
         {access.map((a) => {
-          const label = FEATURE_COPY[a.feature].label
+          const label = t(FEATURE_COPY[a.feature].label)
           const hintId = `${id}-${a.feature}`
           const text = (
             <span className="min-w-0 flex-1">
               <span className="block font-medium text-zinc-900">{label}</span>
               <span id={hintId} className={`block text-[13px] ${a.state === 'declined' ? 'text-amber-800' : 'text-zinc-600'}`}>
-                {hint(platform, a)}
+                {hint(t, platform, a)}
               </span>
             </span>
           )
@@ -88,13 +92,13 @@ export function AccessList({ platform, brandId, connectionId, access }: { platfo
               <li key={a.feature} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                 {text}
                 {a.allow && (
-                  <button type="button" aria-label={`Allow ${label} again`} aria-describedby={hintId} disabled={pending !== null} onClick={() => set(a.feature, true)} className={buttonClass('secondary', 'sm')}>
-                    Allow again
+                  <button type="button" aria-label={t('accounts.accessAllowAgainLabel', { feature: label })} aria-describedby={hintId} disabled={pending !== null} onClick={() => set(a.feature, true)} className={buttonClass('secondary', 'sm')}>
+                    {t('accounts.accessAllowAgain')}
                   </button>
                 )}
                 {a.removable && (
-                  <button type="button" aria-label={`Turn ${label} off`} disabled={pending !== null} onClick={() => set(a.feature, false)} className="cursor-pointer text-[13px] text-zinc-600 underline hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50">
-                    Turn off
+                  <button type="button" aria-label={t('accounts.accessTurnOffLabel', { feature: label })} disabled={pending !== null} onClick={() => set(a.feature, false)} className="cursor-pointer text-[13px] text-zinc-600 underline hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50">
+                    {t('accounts.accessTurnOff')}
                   </button>
                 )}
               </li>
@@ -136,7 +140,7 @@ export function AllowButton({
   connectionId,
   returnTo,
   access,
-  label = `Allow ${FEATURE_COPY[access.feature].label}`,
+  label,
 }: {
   platform: Platform
   brandId: string
@@ -146,13 +150,15 @@ export function AllowButton({
   label?: string
 }) {
   const { set, pending, error } = useSwitchFeature(brandId, connectionId, returnTo)
+  const { t } = useI18n()
   if (!access.allow) return null
+  const feature = t(FEATURE_COPY[access.feature].label)
   return (
     <div className="flex flex-col items-center gap-2">
       <button type="button" disabled={pending !== null} onClick={() => set(access.feature, true)} className={buttonClass('primary')}>
-        {access.allow === 'local' ? `Turn on ${FEATURE_COPY[access.feature].label}` : label}
+        {access.allow === 'local' ? t('accounts.accessTurnOn', { feature }) : (label ?? t('accounts.accessAllow', { feature }))}
       </button>
-      {access.allow === 'platform' && <p className="text-xs text-zinc-500">Opens {LABEL[platform]}. Keep everything it lists switched on.</p>}
+      {access.allow === 'platform' && <p className="text-xs text-zinc-500">{t('accounts.accessOpensPlatform', { platform: LABEL[platform] })}</p>}
       {error && (
         <p role="alert" className="text-sm text-amber-800">
           {error}

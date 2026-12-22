@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { PreviewBar, Scrubber } from '#/components/carousel-editor/timeline'
 import { Button, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { clock } from '#/lib/format'
 import type { Cover } from '#/lib/meta-publish'
 import { isPhoto, jpegName, openVideo, seekTo, toJpeg, uploadBlob } from './upload'
@@ -26,12 +27,13 @@ type Props = {
 }
 
 export function CoverStep({ brandId, forWhom, video, cover, framesOnly, grid, keepsOwn, keepsFrame, onBack, onUse }: Props) {
+  const { t } = useI18n()
   const [from, setFrom] = useState<'video' | 'upload'>(cover?.kind === 'image' ? 'upload' : 'video')
   const [ms, setMs] = useState(cover?.kind === 'frame' ? cover.ms : 0)
   const [unplayable, setUnplayable] = useState(false)
   const notes = [
-    ...keepsOwn.map((name) => `${name} · keeps its own cover.`),
-    ...(from === 'upload' ? keepsFrame.map((name) => `${name} · TikTok covers come from the video, so it keeps its frame.`) : []),
+    ...keepsOwn.map((name) => t('publishing.coverKeepsOwn', { name })),
+    ...(from === 'upload' ? keepsFrame.map((name) => t('publishing.coverKeepsFrame', { name })) : []),
   ]
   const noteList = notes.length > 0 && (
     <ul className="mt-3 space-y-0.5 text-xs text-zinc-600">
@@ -43,16 +45,16 @@ export function CoverStep({ brandId, forWhom, video, cover, framesOnly, grid, ke
   return (
     <>
       <div className="flex items-center gap-2 pr-10">
-        <button type="button" onClick={onBack} aria-label="Back" className={`${buttonClass('secondary', 'sm')} size-9 px-0`}>
+        <button type="button" onClick={onBack} aria-label={t('common.back')} className={`${buttonClass('secondary', 'sm')} size-9 px-0`}>
           <span aria-hidden>←</span>
         </button>
         <h2 id="cover-heading" className="text-xl font-semibold tracking-tight">
-          Cover
+          {t('publishing.coverTitle')}
         </h2>
         <span className="truncate text-sm text-zinc-500">· {forWhom}</span>
       </div>
       {!framesOnly && (
-        <div role="radiogroup" aria-label="Cover from" className="mt-4 grid grid-cols-2 gap-0.5 rounded-full bg-zinc-100 p-0.5">
+        <div role="radiogroup" aria-label={t('publishing.coverFrom')} className="mt-4 grid grid-cols-2 gap-0.5 rounded-full bg-zinc-100 p-0.5">
           {(['video', 'upload'] as const).map((tab) => (
             <button
               key={tab}
@@ -62,7 +64,7 @@ export function CoverStep({ brandId, forWhom, video, cover, framesOnly, grid, ke
               onClick={() => setFrom(tab)}
               className="h-9 cursor-pointer rounded-full text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-checked:bg-white aria-checked:text-zinc-900 aria-checked:shadow-sm"
             >
-              {tab === 'video' ? 'From the video' : 'Upload'}
+              {t(tab === 'video' ? 'publishing.coverFromVideo' : 'publishing.coverUpload')}
             </button>
           ))}
         </div>
@@ -70,7 +72,7 @@ export function CoverStep({ brandId, forWhom, video, cover, framesOnly, grid, ke
       {from === 'video' ? (
         unplayable ? (
           <p role="status" className="mt-4 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">
-            This browser can't play the video, so it keeps the first frame.{framesOnly ? '' : ' You can upload a photo instead.'}
+            {t(framesOnly ? 'publishing.coverUnplayable' : 'publishing.coverUnplayableUpload')}
           </p>
         ) : (
           <>
@@ -80,14 +82,14 @@ export function CoverStep({ brandId, forWhom, video, cover, framesOnly, grid, ke
             <Scrubber
               durationMs={video.durationMs}
               timeMs={ms}
-              label="Cover frame"
+              label={t('publishing.coverFrame')}
               valueText={clock(ms)}
               onPreview={setMs}
               filmstrip={(start, end, width) => <VideoFilmstrip src={video.src} from={start} to={end} width={width} />}
             />
             {noteList}
             <div className="mt-4">
-              <PreviewBar ms={ms} saving={false} onCancel={onBack} onSave={() => onUse({ kind: 'frame', ms })} saveLabel="Use this frame" oneLine />
+              <PreviewBar ms={ms} saving={false} onCancel={onBack} onSave={() => onUse({ kind: 'frame', ms })} saveLabel={t('publishing.coverUseFrame')} oneLine />
             </div>
           </>
         )
@@ -100,6 +102,7 @@ export function CoverStep({ brandId, forWhom, video, cover, framesOnly, grid, ke
 
 /** The video paused at `ms`, 9:16 like a reel. */
 function FramePreview({ src, ms, grid, onFail }: { src: string; ms: number; grid: boolean; onFail: () => void }) {
+  const { t } = useI18n()
   const video = useRef<HTMLVideoElement>(null)
   useEffect(() => {
     const v = video.current
@@ -123,7 +126,7 @@ function FramePreview({ src, ms, grid, onFail }: { src: string; ms: number; grid
       />
       {grid && (
         <span aria-hidden className="absolute inset-x-0 top-[21.875%] h-[56.25%] border-y border-dashed border-white/80">
-          <span className="absolute top-1.5 right-1.5 rounded-full bg-zinc-900/70 px-1.5 text-[10px] font-semibold text-white">grid</span>
+          <span className="absolute top-1.5 right-1.5 rounded-full bg-zinc-900/70 px-1.5 text-[10px] font-semibold text-white">{t('publishing.coverGrid')}</span>
         </span>
       )}
     </div>
@@ -178,6 +181,7 @@ function VideoFilmstrip({ src, from, to, width }: { src: string; from: number; t
 
 /** A photo for the cover, redrawn as a JPEG and uploaded as soon as it is picked. */
 function UploadCover({ brandId, cover, notes, onUse }: { brandId: string; cover: Cover | null; notes: ReactNode; onUse: (cover: Cover) => void }) {
+  const { t, rich } = useI18n()
   const [photo, setPhoto] = useState<{ url: string; mediaId: string | null; failed: boolean } | null>(
     cover?.kind === 'image' ? { url: `/api/media/${cover.mediaId}/file`, mediaId: cover.mediaId, failed: false } : null,
   )
@@ -227,11 +231,11 @@ function UploadCover({ brandId, cover, notes, onUse }: { brandId: string; cover:
     <>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div className="relative aspect-[9/16] overflow-hidden rounded-2xl bg-zinc-100">
-          {photo?.url && <img src={photo.url} alt="The cover photo" className={`size-full object-cover ${uploading ? 'opacity-60 motion-safe:animate-pulse' : ''}`} />}
+          {photo?.url && <img src={photo.url} alt={t('publishing.coverPhotoAlt')} className={`size-full object-cover ${uploading ? 'opacity-60 motion-safe:animate-pulse' : ''}`} />}
           {photo && (
             <button
               type="button"
-              aria-label="Remove the cover photo"
+              aria-label={t('publishing.coverRemovePhoto')}
               onClick={() => {
                 abort.current?.abort()
                 setPhoto(null)
@@ -251,7 +255,7 @@ function UploadCover({ brandId, cover, notes, onUse }: { brandId: string; cover:
           <input
             type="file"
             accept="image/*"
-            aria-label="Cover photo"
+            aria-label={t('publishing.coverPhotoInput')}
             className="sr-only"
             onChange={(e) => {
               void pick(e.target.files?.[0])
@@ -259,19 +263,19 @@ function UploadCover({ brandId, cover, notes, onUse }: { brandId: string; cover:
             }}
           />
           <span className="text-sm font-medium text-zinc-900">
-            Drop {photo ? 'another' : 'a photo'}, or <span className="text-brand-700">browse</span>
+            {rich(photo ? 'publishing.coverDropAnother' : 'publishing.coverDropPhoto', { browse: (words) => <span className="text-brand-700">{words}</span> })}
           </span>
-          <span className="mt-1 text-xs text-zinc-500">9:16 works best</span>
+          <span className="mt-1 text-xs text-zinc-500">{t('publishing.coverBestShape')}</span>
         </label>
       </div>
       {photo?.failed && (
         <p role="alert" className="mt-2 text-xs text-red-700">
-          That photo didn't upload. Try it again, or pick another.
+          {t('publishing.coverPhotoFailed')}
         </p>
       )}
       {notes}
       <Button onClick={() => photo?.mediaId && onUse({ kind: 'image', mediaId: photo.mediaId })} disabled={!photo?.mediaId} className="mt-4">
-        {uploading ? 'Uploading…' : 'Use this cover'}
+        {t(uploading ? 'publishing.coverUploading' : 'publishing.coverUse')}
       </Button>
     </>
   )

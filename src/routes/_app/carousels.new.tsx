@@ -2,19 +2,19 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState, type ReactNode } from 'react'
 import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
-import { BLOCK_COPY, Cover, StartScratchButton, ago, day, duration, kindLabel, sourceLabel } from '#/components/carousel'
+import { BLOCK_KEY, Cover, StartScratchButton, ago, dayFormat, duration, kindKey, sourceLabel } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { PhonePreview, PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { ConvertWithStyle } from '#/components/style-picker'
 import { Button, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConvertiblePosts } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
 
 type Search = { post?: string; account?: string }
 
@@ -32,30 +32,31 @@ export const Route = createFileRoute('/_app/carousels/new')({
   // Picking a post only changes ?post=, so keep the loaded pages instead of fetching them again.
   shouldReload: false,
   gcTime: 0,
-  head: () => ({ meta: [{ title: 'Pick a video' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('carousels.pickTitle') }] }),
   component: PickerPage,
 })
 
 function PickerPage() {
+  const { t } = useI18n()
   const data = Route.useLoaderData()
   const { account } = Route.useSearch()
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-56 lg:pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Video to carousel
+        ← {t('carousels.videoToCarousel')}
       </Link>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Pick a video</h1>
-          <p className="mt-1 text-sm text-zinc-600">Videos from your connected accounts. Carousels and photos are already slides.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('carousels.pickTitle')}</h1>
+          <p className="mt-1 text-sm text-zinc-600">{t('carousels.pickSubtitle')}</p>
         </div>
-        <StartScratchButton brandId={data.brandId} variant="secondary" label="Create from scratch" />
+        <StartScratchButton brandId={data.brandId} variant="secondary" />
       </div>
       {data.accounts.length === 0 ? (
         <Empty>
-          No connected accounts yet. Connect one, and its videos show up here.{' '}
+          {t('carousels.pickNoAccounts')}{' '}
           <Link to="/posts" className="font-medium text-brand-700 hover:underline">
-            Manage accounts
+            {t('carousels.pickManageAccounts')}
           </Link>
         </Empty>
       ) : (
@@ -85,6 +86,7 @@ function Picker({
   accounts: Account[]
   account: string | undefined
 }) {
+  const { t } = useI18n()
   const navigate = useNavigate({ from: Route.fullPath })
   const { post: postId } = Route.useSearch()
   const readPosts = useServerFn(fetchConvertiblePosts)
@@ -101,12 +103,12 @@ function Picker({
     if (result?.ok) setPages((p) => ({ posts: [...p.posts, ...result.posts], next: result.next }))
   }
 
-  const chips: Array<[string | undefined, string]> = [[undefined, 'All accounts'], ...accounts.map((a): [string, string] => [a.accountId, chipName(a)])]
+  const chips: Array<[string | undefined, string]> = [[undefined, t('carousels.pickAllAccounts')], ...accounts.map((a): [string, string] => [a.accountId, chipName(a)])]
 
   return (
     <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-10">
-      <section aria-label="Your posts">
-        <div role="group" aria-label="Account" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <section aria-label={t('carousels.pickYourPosts')}>
+        <div role="group" aria-label={t('carousels.pickAccount')} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
           {chips.map(([id, label]) => (
             <button
               key={id ?? 'all'}
@@ -121,9 +123,9 @@ function Picker({
         </div>
         {pages.posts.length === 0 ? (
           <Empty>
-            {account ? 'No posts from this account yet.' : 'No posts yet. Once you post a video, it shows up here.'}{' '}
+            {t(account ? 'carousels.pickNoPostsAccount' : 'carousels.pickNoPosts')}{' '}
             <Link to="/publish" className="font-medium text-brand-700 hover:underline">
-              Publish one
+              {t('carousels.pickPublishOne')}
             </Link>
           </Empty>
         ) : (
@@ -138,7 +140,7 @@ function Picker({
             {pages.next && (
               <div className="mt-6 text-center">
                 <button type="button" onClick={showOlder} disabled={loadingMore} className={buttonClass('secondary', 'sm')}>
-                  {loadingMore ? 'Loading…' : 'Show older videos'}
+                  {loadingMore ? t('common.loading') : t('carousels.pickShowOlder')}
                 </button>
               </div>
             )}
@@ -152,13 +154,14 @@ function Picker({
 
 /** The selected post with its Convert button: a phone preview beside the grid, a bottom sheet on phones. */
 function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost | null }) {
+  const { t, locale } = useI18n()
   const carousels = useCarousels(post?.conversionId ?? null)
   const glendyAgent = useGlendyAgentEnabled()
   const [handoff, setHandoff] = useState(false)
-  const meta = post && [kindLabel(post), post.postedAt && day.format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
+  const meta = post && [t(kindKey(post)), post.postedAt && dayFormat(locale).format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
   return (
     <aside
-      aria-label="Selected video"
+      aria-label={t('carousels.pickSelected')}
       className={`fixed inset-x-0 bottom-0 z-20 space-y-3 border-t border-zinc-200 bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-soft lg:sticky lg:top-8 lg:z-auto lg:self-start lg:border-0 lg:p-0 lg:shadow-none ${post ? '' : 'max-lg:hidden'}`}
     >
       <PhonePreview post={post} meta={meta} className={`hidden lg:block ${carousels.length ? 'max-w-[11rem]' : 'max-w-[16rem]'}`} />
@@ -166,16 +169,16 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
         <div className="flex items-center gap-3 lg:hidden">
           <Cover post={post} className="w-10 rounded-lg" />
           <div className="min-w-0 text-sm">
-            <p className="truncate font-medium text-zinc-900">{post.caption || 'No caption'}</p>
+            <p className="truncate font-medium text-zinc-900">{post.caption || t('carousels.pickNoCaption')}</p>
             <p className="truncate text-xs text-zinc-500">
-              {sourceLabel(post)} · {meta}
+              {sourceLabel(t, post)} · {meta}
             </p>
           </div>
         </div>
       )}
       {post?.blocked && (
         <p id="convert-reason" className="text-sm text-zinc-600">
-          {BLOCK_COPY[post.blocked]}
+          {t(BLOCK_KEY[post.blocked])}
         </p>
       )}
       {post?.conversionId && carousels.length > 0 && <FromThisVideo conversionId={post.conversionId} carousels={carousels} />}
@@ -184,17 +187,17 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
       ) : post && !post.blocked ? (
         <>
           <Button type="button" onClick={() => setHandoff(true)}>
-            Convert to carousel
+            {t('carousels.pickConvert')}
           </Button>
           {handoff && <HandoffSheet brandId={brandId} post={post} onClose={() => setHandoff(false)} />}
         </>
       ) : (
         <Button type="button" disabled aria-describedby={post?.blocked ? 'convert-reason' : undefined}>
-          Convert to carousel
+          {t('carousels.pickConvert')}
         </Button>
       )}
       {post && !post.blocked && !post.conversionId && glendyAgent && (
-        <p className="hidden text-center text-xs text-zinc-500 lg:block">{siteConfig.name} downloads the video and gets it ready for slides. About a minute.</p>
+        <p className="hidden text-center text-xs text-zinc-500 lg:block">{t('carousels.pickDownloadNote')}</p>
       )}
     </aside>
   )
@@ -217,17 +220,19 @@ function useCarousels(conversionId: string | null) {
   return carousels
 }
 
-const STATE: Record<CarouselListItem['status'], string> = { draft: 'Draft', generating: 'Writing…', failed: 'Failed' }
+const STATE = { draft: 'carousels.pickStateDraft', generating: 'carousels.pickStateGenerating', failed: 'carousels.pickStateFailed' } as const satisfies Record<CarouselListItem['status'], PlainKey>
 
 /** A converted post's carousels, each opening in the editor. New ones come from Convert below. */
 function FromThisVideo({ conversionId, carousels }: { conversionId: string; carousels: CarouselListItem[] }) {
+  const i18n = useI18n()
+  const { t } = i18n
   return (
     <section aria-labelledby="from-this-video" className="space-y-1">
       <div className="flex items-baseline justify-between px-1 pb-1">
         <h2 id="from-this-video" className="text-sm font-semibold text-zinc-700">
-          From this video
+          {t('carousels.pickFromVideo')}
         </h2>
-        <span className="text-xs text-zinc-500">{plural(carousels.length, 'carousel')}</span>
+        <span className="text-xs text-zinc-500">{t('carousels.carouselCount', { count: carousels.length })}</span>
       </div>
       <ul className="max-h-56 space-y-1 overflow-y-auto">
         {carousels.map((c) => (
@@ -245,13 +250,13 @@ function FromThisVideo({ conversionId, carousels }: { conversionId: string; caro
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-zinc-900">{c.title || 'Untitled carousel'}</p>
+                <p className="truncate text-sm font-medium text-zinc-900">{c.title || t('carousels.untitledCarousel')}</p>
                 <p suppressHydrationWarning className="truncate text-xs text-zinc-500">
-                  {[c.slideCount !== null && plural(c.slideCount, 'slide'), `Edited ${ago(new Date(c.updatedAt))}`].filter(Boolean).join(' · ')}
+                  {[c.slideCount !== null && t('carousels.slideCount', { count: c.slideCount }), t('carousels.pickEdited', { when: ago(i18n, new Date(c.updatedAt)) })].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${c.status === 'failed' ? 'bg-red-50 text-red-800' : 'bg-zinc-100 text-zinc-600'}`}>
-                {STATE[c.status]}
+                {t(STATE[c.status])}
               </span>
             </Link>
           </li>

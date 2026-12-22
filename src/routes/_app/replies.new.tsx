@@ -1,11 +1,11 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { DEFAULT_PUBLIC_REPLIES, platformId } from '#/lib/replies'
+import { useI18n } from '#/i18n/react'
+import { platformId } from '#/lib/replies'
 import { RuleEditor } from '#/components/reply-rules'
 import { getRepliesPage } from '#/server/replies/functions'
 
 export const Route = createFileRoute('/_app/replies/new')({
-  head: () => ({ meta: [{ title: 'New rule' }] }),
   // ?connection= picks the account, ?media= the post (from "Reply to comments" on a published post).
   validateSearch: z.object({ connection: z.string().optional().catch(undefined), media: platformId.optional().catch(undefined) }),
   loaderDeps: ({ search }) => search,
@@ -21,11 +21,13 @@ export const Route = createFileRoute('/_app/replies/new')({
     return { brandId: page.brand.id, canRemoveWatermark: page.canRemoveWatermark, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
   },
   gcTime: 0,
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('replies.newRule') }] }),
   component: NewRulePage,
 })
 
 function NewRulePage() {
   const { brandId, canRemoveWatermark, accounts, connectionId, mediaId } = Route.useLoaderData()
+  const { t } = useI18n()
   return (
     <RuleEditor
       brandId={brandId}
@@ -38,7 +40,8 @@ function NewRulePage() {
         trigger: 'keywords',
         keywords: [],
         excludeKeywords: [],
-        publicReplies: DEFAULT_PUBLIC_REPLIES,
+        // Three, because identical replies under every comment look like spam.
+        publicReplies: [t('replies.defaultReplyThanks'), t('replies.defaultReplyGlad'), t('replies.defaultReplyAppreciate')],
         dmText: null,
         linkUrl: null,
       }}

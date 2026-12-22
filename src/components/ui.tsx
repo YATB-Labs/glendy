@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { useI18n } from '#/i18n/react'
 import { siteConfig } from '#/lib/site'
 import { GlendyMark } from './glendy-mark'
 
@@ -78,7 +79,7 @@ export function Picker({
   value,
   options,
   onChange,
-  placeholder = 'Pick one',
+  placeholder,
   action,
   disabled,
   compact,
@@ -96,6 +97,7 @@ export function Picker({
   hideLabel?: boolean
   onPreview?: (value: string) => void
 }) {
+  const { t } = useI18n()
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -185,7 +187,7 @@ export function Picker({
       >
         {selected[0]?.icon && pickerIcon(selected[0].icon)}
         <span className={`min-w-0 flex-1 truncate ${selected.length ? 'font-medium text-zinc-900' : 'pl-1 text-zinc-400'}`}>
-          {selected.length ? selected.map((o) => o.label).join(', ') : placeholder}
+          {selected.length ? selected.map((o) => o.label).join(', ') : (placeholder ?? t('common.pickOne'))}
         </span>
         <svg aria-hidden viewBox="0 0 16 16" className={`size-4 flex-none fill-none stroke-zinc-500 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] motion-safe:transition-transform ${open ? 'rotate-180' : ''}`}>
           <path d="m4 6 4 4 4-4" />
@@ -228,8 +230,8 @@ export function Picker({
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={`Preview ${o.label}`}
-                    title="Preview (→)"
+                    aria-label={t('common.previewOption', { option: o.label })}
+                    title={t('common.previewHint')}
                     onClick={(e) => {
                       e.stopPropagation()
                       preview(i)
@@ -288,7 +290,7 @@ export function FormError({ message }: { message: string | null }) {
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center px-4 py-10 sm:justify-center">
+    <div className="flex min-h-dvh flex-col items-center px-4 pt-20 pb-10 sm:justify-center sm:pt-10">
       <div className="mb-8">
         <GlendyLogo />
       </div>
@@ -316,6 +318,7 @@ export function Divider({ label }: { label: string }) {
  * screen readers. `text` is written inside the click, so Safari allows it.
  */
 export function CopyButton({ text, label, onCopy, className = '' }: { text: string; label: string; onCopy?: () => void; className?: string }) {
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const timer = useRef<number>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -332,8 +335,8 @@ export function CopyButton({ text, label, onCopy, className = '' }: { text: stri
     <button
       type="button"
       onClick={copy}
-      title="Copy"
-      aria-label={copied ? 'Copied' : label}
+      title={t('common.copy')}
+      aria-label={copied ? t('common.copied') : label}
       className={`grid size-11 flex-none cursor-pointer place-items-center rounded-full text-zinc-600 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9 ${copied ? 'text-brand-700' : ''} ${className}`}
     >
       <svg viewBox="0 0 24 24" aria-hidden className="size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
@@ -347,7 +350,7 @@ export function CopyButton({ text, label, onCopy, className = '' }: { text: stri
         )}
       </svg>
       <span role="status" className="sr-only">
-        {copied ? 'Copied' : ''}
+        {copied ? t('common.copied') : ''}
       </span>
     </button>
   )

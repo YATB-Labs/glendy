@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import en from '#/i18n/locales/en'
+import { createI18n } from '#/i18n/translate'
 import { MAX_IMAGE_BYTES, fileRefusalCopy, imageSize, refusal } from './styles'
+
+const { t } = createI18n('en', en)
 
 const bytes = (...parts: (string | number[])[]) =>
   new Uint8Array(parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : p)))
@@ -58,8 +62,8 @@ describe('refusal', () => {
   })
 
   it('writes one alert line per file in the design copy', () => {
-    expect(fileRefusalCopy({ name: 'whole-deck.png', size: 14 * 1024 * 1024 }, 'too_large')).toBe('whole-deck.png is 14 MB. The limit is 10 MB a slide.')
-    expect(fileRefusalCopy({ name: 'IMG_2210.HEIC', size: 1 }, 'unsupported_type')).toBe(
+    expect(fileRefusalCopy(t, { name: 'whole-deck.png', size: 14 * 1024 * 1024 }, 'too_large')).toBe('whole-deck.png is 14 MB. The limit is 10 MB a slide.')
+    expect(fileRefusalCopy(t, { name: 'IMG_2210.HEIC', size: 1 }, 'unsupported_type')).toBe(
       'IMG_2210.HEIC: glendy reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.',
     )
   })

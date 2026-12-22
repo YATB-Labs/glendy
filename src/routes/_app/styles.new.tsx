@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { StyleEditor } from '#/components/styles'
 
 export const Route = createFileRoute('/_app/styles/new')({
-  head: () => ({ meta: [{ title: 'New style' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('styles.newStyle') }] }),
   component: NewStylePage,
 })
 
