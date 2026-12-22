@@ -1,8 +1,15 @@
 // The MCP server over real HTTP on a fresh local Worker (port 3149, VERIFY_PORT to change): the 401 challenge,
 // initialize, tools/list without retired tools, upload_media (inline and a blocked URL), the board tools on an upload,
-// the brand kit and its owner check, and a retired tool rejected. Exits non-zero at the first failed check.
-import { readFileSync } from 'node:fs'
+// the brand kit and its owner check, a retired tool rejected, the getting-started prompt and guide, and then the /mcp
+// page in Chrome. Exits non-zero at the first failed check. VERIFY_MEDIA=<dir> keeps the screenshots and the recording.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
 import { jpegSize } from '../src/lib/jpeg.ts'
+import { siteConfig } from '../src/lib/site.ts'
+import { codeSentTo, hydrated, submitWhenTurnstileReady } from './verify-harness.ts'
 import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const RETIRED = ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version']
@@ -12,6 +19,9 @@ const expect = (ok: boolean, what: string, detail?: unknown) => {
   checks++
   console.log(`✓ ${what}`)
 }
+
+const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-${Date.now()}`)
+mkdirSync(OUT, { recursive: true })
 
 const w = await startMcpWorker(process.env.VERIFY_PORT ?? '3149', 'vm')
 try {
@@ -58,7 +68,84 @@ try {
 
   const retired = await w.rpc(1, 'tools/call', { name: 'edit_slide', arguments: {} })
   expect(retired.error?.code === -32602, 'a retired tool (edit_slide) is JSON-RPC -32602', retired)
-  console.log(`PASS: ${checks} checks`)
+
+  expect(['prompts', 'resources', 'tools'].every((c) => c in (init.result?.capabilities as object)), 'initialize advertises tools, prompts and resources', init.result?.capabilities)
+  const instructions = String(init.result?.instructions)
+  expect(instructions.length < 4000 && instructions.includes('getting_started'), `initialize instructions name getting_started (${instructions.length} characters)`)
+  const prompts = (await w.rpc(1, 'prompts/list')).result?.prompts as { name: string }[]
+  expect(prompts.length === 1 && prompts[0].name === 'getting_started', 'prompts/list has getting_started', prompts)
+  const messages = (await w.rpc(1, 'prompts/get', { name: 'getting_started' })).result?.messages as { content: { text: string } }[]
+  const script = messages[0].content.text
+  expect((await w.rpc(1, 'prompts/get', { name: 'nope' })).error?.code === -32602, 'prompts/get of an unknown prompt is -32602')
+  const resources = (await w.rpc(1, 'resources/list')).result?.resources as { uri: string }[]
+  const contents = (await w.rpc(1, 'resources/read', { uri: resources[0].uri })).result?.contents as { mimeType: string; text: string }[]
+  expect(contents[0].mimeType === 'text/markdown' && contents[0].text.length > instructions.length, `resources/read gives ${resources[0].uri} (${contents[0].text.length} characters)`)
+  expect((await w.rpc(1, 'resources/read', { uri: 'glendy://nope' })).error?.code === -32002, 'resources/read of an unknown uri is -32002')
+
+  const d1 = (sql: string) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', w.stateDir, '--command', sql], { stdio: 'ignore' })
+  d1(`INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('vm_u1', 'User 1', 'creator', ${Date.now()})`)
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const signIn = await browser.newContext()
+    const login = await signIn.newPage()
+    await login.goto(`${w.base}/login`)
+    await hydrated(login, 'button')
+    await login.getByRole('button', { name: 'Email me a login code instead' }).click()
+    await login.getByLabel('Email').fill('vm-1@example.com')
+    const since = w.log().length
+    await submitWhenTurnstileReady(login, 'Email me a code')
+    await login.getByLabel('Code').fill(await codeSentTo(w.log, 'vm-1@example.com', since))
+    await login.getByRole('button', { name: 'Log in' }).click()
+    await login.waitForURL((url) => url.pathname !== '/login')
+
+    const size = { width: 1280, height: 1000 }
+    const context = await browser.newContext({ storageState: await signIn.storageState(), viewport: size, recordVideo: { dir: OUT, size } })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: w.base })
+    const page = await context.newPage()
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+    const shot = (name: string) => page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
+    await page.goto(`${w.base}/mcp`)
+    await hydrated(page, 'button')
+    const section = page.getByRole('region', { name: 'Connect an agent' })
+    expect(await section.getByRole('listitem').last().getByRole('button', { name: 'Copy prompt' }).isVisible(), 'the prompt is the last connect step')
+    await shot('mcp-not-connected')
+    await section.getByRole('button', { name: 'Copy prompt' }).click()
+    const copied = await clipboard()
+    expect(copied.startsWith("I'm new to glendy.") && script.startsWith(copied) && contents[0].text.includes(copied), '/mcp copies the prompt that getting_started and the guide carry, with no agent connected', copied)
+    await section.getByRole('button', { name: 'Show all' }).click()
+    await section.getByText('Then suggest three things to ask you next.').waitFor()
+    await shot('mcp-prompt-open')
+    await section.getByRole('button', { name: 'Show less' }).click()
+    const tutorial = page.getByRole('region', { name: 'Video tutorial' })
+    const [players, soon] = [await tutorial.locator('iframe, video').count(), await tutorial.getByText('Coming soon').count()]
+    expect(siteConfig.tutorialVideoUrl ? players === 1 && soon === 0 : players === 0 && soon === 1, `the video tutorial shows ${siteConfig.tutorialVideoUrl ? 'its player' : 'Coming soon and no player'}`, { players, soon })
+
+    d1(`INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('vm_claude', 'Claude', '["http://127.0.0.1:9999/cb"]'), ('vm_code', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
+    d1(
+      `INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES ${['vm_claude', 'vm_code']
+        .map((id) => `('${id}', 'vm_u1', '${id}', '127.0.0.1:9999', 'mcp', '${w.mcpUrl}', '${id}', ${Date.now() + 3600_000}, '${id}r', ${Date.now() + 3600_000})`)
+        .join(', ')}`,
+    )
+    await page.getByText('Claude is connected').waitFor({ timeout: 15_000 })
+    const href = await section.getByRole('link', { name: 'Open in Claude' }).getAttribute('href')
+    expect(new URL(href!).searchParams.get('q') === copied, `connected: Open in Claude carries the whole prompt (${href!.length} character link)`)
+    await shot('mcp-connected')
+    await page.getByRole('tab', { name: 'Claude Code' }).click()
+    await section.getByRole('button', { name: 'Copy command' }).click()
+    const command = await clipboard()
+    expect(execFileSync('sh', ['-c', command.replace(/^claude /, 'printf %s ')], { encoding: 'utf8' }) === copied, 'connected: the Claude Code command gives a shell the whole prompt as one argument')
+    await shot('mcp-connected-command')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shot('mcp-phone')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page has no sideways scroll at 390px')
+    await context.close()
+  } catch (error) {
+    await browser.contexts().at(-1)?.pages()[0]?.screenshot({ path: join(OUT, 'failure.png') })
+    throw error
+  } finally {
+    await browser.close()
+  }
+  console.log(`PASS: ${checks} checks (${OUT})`)
 } catch (error) {
   console.error(w.log().split('\n').slice(-30).join('\n'))
   throw error

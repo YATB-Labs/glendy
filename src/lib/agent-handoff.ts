@@ -145,8 +145,5 @@ Write the slides yourself. Don't call generate_carousel.
 When you're done, send me the url from get_carousel.`
 }
 
-/** What the MCP page offers to send once an agent is connected. English: it is written for the agent. */
-export const STARTER_PROMPT = `Get me up to speed on ${name}.`
-
 /** What a terminal agent runs to start with the prompt. */
 export const agentCommand = (bin: 'claude' | 'codex', prompt: string) => `${bin} ${shellQuote(prompt)}`

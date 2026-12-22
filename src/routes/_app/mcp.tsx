@@ -1,12 +1,15 @@
-// MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, and connected agents.
+// MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, the first-session prompt, the video tutorial, and connected agents.
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
-import { ConnectSteps, CopyRow, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
+import { ConnectSteps, MainAction, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
+import { VideoPlayer } from '#/components/changelog'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, buttonClass, CARD, CopyButton, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { agentCommand, agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, STARTER_PROMPT, type HandoffAgentId } from '#/lib/agent-handoff'
+import { ONBOARDING_PROMPT } from '#/lib/agent-guide'
+import { agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, previewOf, type HandoffAgentId } from '#/lib/agent-handoff'
+import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
 
@@ -103,7 +106,7 @@ function McpPage() {
           <Connected agent={agentId} onSetupAgain={() => setSetupAgain(true)} />
         ) : (
           <>
-            <ConnectSteps agent={agentId} endpoint={endpoint} />
+            <ConnectSteps agent={agentId} endpoint={endpoint} lastStep={<OnboardingPrompt />} />
             {waiting && (
               <div className="border-t border-zinc-100 pt-4">
                 <WaitingForSignIn label={HANDOFF_AGENTS[agentId].label} />
@@ -112,6 +115,8 @@ function McpPage() {
           </>
         )}
       </section>
+
+      <VideoTutorial />
 
       <section aria-labelledby="connected-agents-heading" className="mt-8">
         <h2 id="connected-agents-heading" className="text-base font-semibold">
@@ -139,33 +144,60 @@ function McpPage() {
   )
 }
 
-/** The moment it works: the starter prompt, and the way to send it. */
+/** The moment it works: the onboarding prompt, and the way to send it. */
 function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgain: () => void }) {
-  const { label, open } = HANDOFF_AGENTS[agent]
   const { t } = useI18n()
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <GlendyMark size={44} mood="happy" />
-        <p className="text-lg font-semibold tracking-tight">{t('mcp.handoffConnected', { agent: label })}</p>
+        <p className="text-lg font-semibold tracking-tight">{t('mcp.handoffConnected', { agent: HANDOFF_AGENTS[agent].label })}</p>
+        <button type="button" onClick={onSetupAgain} className="ml-auto cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
+          {t('mcp.pageSetUpAgain')}
+        </button>
       </div>
-      {open.kind === 'command' ? (
-        <CopyRow text={agentCommand(open.bin, STARTER_PROMPT)} label={t('mcp.handoffCopyCommand')} />
-      ) : (
-        <div className="flex items-center gap-2 rounded-2xl bg-brand-50 py-1 pr-1 pl-4 text-sm font-medium text-brand-700">
-          <span className="min-w-0 flex-1 py-2.5">{STARTER_PROMPT}</span>
-          <CopyButton text={STARTER_PROMPT} label={t('mcp.handoffCopyPrompt')} />
-        </div>
-      )}
-      {open.kind === 'link' && (
-        <a href={open.url(STARTER_PROMPT)} target="_blank" rel="noreferrer" className={buttonClass('primary')}>
-          {t('mcp.pageAsk', { agent: label })}
-        </a>
-      )}
-      <button type="button" onClick={onSetupAgain} className="cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
-        {t('mcp.pageSetUpAgain')}
-      </button>
+      <div className="space-y-2 text-sm font-medium">
+        <OnboardingPrompt />
+      </div>
+      <MainAction key={agent} agent={agent} prompt={ONBOARDING_PROMPT} />
     </div>
+  )
+}
+
+/** The last step of connecting: the first-session prompt, its first lines with the rest behind Show all. */
+function OnboardingPrompt() {
+  const [full, setFull] = useState(false)
+  const { t } = useI18n()
+  return (
+    <>
+      <p>{t('mcp.pagePastePrompt')}</p>
+      <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pr-1 pl-4 font-mono text-xs font-normal text-zinc-900 ring-1 ring-zinc-900/5">
+        <div className="min-w-0 flex-1 py-2.5">
+          <pre lang="en" className="max-h-64 overflow-y-auto break-words whitespace-pre-wrap">{full ? ONBOARDING_PROMPT : previewOf(ONBOARDING_PROMPT)}</pre>
+          <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="mt-1 cursor-pointer font-sans font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            {t(full ? 'mcp.handoffShowLess' : 'mcp.pageShowAll')}
+          </button>
+        </div>
+        <CopyButton text={ONBOARDING_PROMPT} label={t('mcp.handoffCopyPrompt')} />
+      </div>
+    </>
+  )
+}
+
+function VideoTutorial() {
+  const url = siteConfig.tutorialVideoUrl
+  const { t } = useI18n()
+  return (
+    <section aria-labelledby="video-tutorial-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
+      <h2 id="video-tutorial-heading" className="text-base font-semibold">
+        {t('mcp.pageTutorialTitle')}
+      </h2>
+      {url ? (
+        <VideoPlayer url={url} format="long" title={t('mcp.pageTutorialVideo')} />
+      ) : (
+        <p className="rounded-[20px] border-2 border-dashed border-zinc-200 p-4 text-sm font-medium text-zinc-600">{t('mcp.pageTutorialSoon')}</p>
+      )}
+    </section>
   )
 }
 

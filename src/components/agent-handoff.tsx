@@ -2,7 +2,7 @@
 // prompt, a way into the creator's agent, and a wait for it to join the blank board Convert saved.
 import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { Cover, ERROR_KEY, START_ERROR_KEY, STEP_KEYS, STEP_OF } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -194,14 +194,14 @@ function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: bo
 }
 
 /** The one main action for a connected agent: open it with the prompt, or copy what to paste. */
-function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; prompt: string; onUse: () => void }) {
+export function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; prompt: string; onUse?: () => void }) {
   const { label, open } = HANDOFF_AGENTS[agent]
   const [copied, setCopied] = useState(false)
   const { t } = useI18n()
   const copy = (text: string) => {
     void navigator.clipboard.writeText(text)
     setCopied(true)
-    onUse()
+    onUse?.()
   }
   if (open.kind === 'link') {
     return (
@@ -266,8 +266,17 @@ export function CopyRow({ text, label }: { text: string; label: string }) {
   )
 }
 
-/** How to connect an agent, from the registry: numbered steps, a copy row or link under the ones that need it, then the note. */
-export function ConnectSteps({ agent, endpoint }: { agent: HandoffAgentId; endpoint: string }) {
+function NumberedStep({ n, children }: { n: number; children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="grid size-6 flex-none place-items-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600 tabular-nums">{n}</span>
+      <div className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm text-zinc-700">{children}</div>
+    </li>
+  )
+}
+
+/** How to connect an agent, from the registry: numbered steps, a copy row or link under the ones that need it, then the note. `lastStep` adds a step after them. */
+export function ConnectSteps({ agent, endpoint, lastStep }: { agent: HandoffAgentId; endpoint: string; lastStep?: ReactNode }) {
   const { steps, note }: Connect = HANDOFF_AGENTS[agent].connect
   const url = absoluteUrl(endpoint)
   const { t } = useI18n()
@@ -275,21 +284,19 @@ export function ConnectSteps({ agent, endpoint }: { agent: HandoffAgentId; endpo
     <div className="space-y-3">
       <ol className="space-y-4">
         {steps.map((step, i) => (
-          <li key={i} className="flex gap-3">
-            <span className="grid size-6 flex-none place-items-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600 tabular-nums">{i + 1}</span>
-            <div className="min-w-0 flex-1 space-y-2 pt-0.5 text-sm text-zinc-700">
-              <p>
-                <Markup text={t(step.text)} />
-              </p>
-              {step.copy && <CopyRow text={step.copy.text(url)} label={t(step.copy.label)} />}
-              {step.link && (
-                <a href={step.link.url(url)} className={buttonClass()}>
-                  {t(step.link.label)}
-                </a>
-              )}
-            </div>
-          </li>
+          <NumberedStep key={i} n={i + 1}>
+            <p>
+              <Markup text={t(step.text)} />
+            </p>
+            {step.copy && <CopyRow text={step.copy.text(url)} label={t(step.copy.label)} />}
+            {step.link && (
+              <a href={step.link.url(url)} className={buttonClass()}>
+                {t(step.link.label)}
+              </a>
+            )}
+          </NumberedStep>
         ))}
+        {lastStep && <NumberedStep n={steps.length + 1}>{lastStep}</NumberedStep>}
       </ol>
       {note && <p className="text-xs text-zinc-500">{t(note)}</p>}
     </div>

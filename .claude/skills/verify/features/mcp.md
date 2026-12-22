@@ -2,9 +2,9 @@
 paths:
   - 'src/server/mcp/**'
   - 'src/routes/_app/mcp.tsx'
+  - 'src/lib/agent-guide.ts'
   - 'src/server/carousel/preview.ts'
   - 'src/routes/api/mcp.ts'
-  - 'src/routes/_app/mcp.tsx'
   - 'src/routes/api/oauth/**'
   - 'src/routes/oauth.authorize.tsx'
   - 'src/server/carousel/tools.ts'
@@ -37,7 +37,7 @@ run:
 
 # MCP Server
 
-The MCP page (`/mcp`, where onboarding ends; its proof runs in the onboarding finish of `verify:flow`) and the MCP server at `/api/mcp`: OAuth, brand-scoped call metering, hosted-AI tool gating, the auto-reply tools gated per user by the `comment-auto-reply` flag, `upload_media`, `get_frame` and the board tools.
+The MCP page (`/mcp`, where onboarding ends; its proof runs in `verify:mcp` and the onboarding finish of `verify:flow`) and the MCP server at `/api/mcp`: OAuth, brand-scoped call metering, hosted-AI tool gating, the auto-reply tools gated per user by the `comment-auto-reply` flag, `upload_media`, `get_frame`, the board tools, and the getting-started guide as instructions, prompt and resource.
 
 Proof: `verify:mcp` and the `verify:mcp-*` scripts drive it over real JSON-RPC on fresh local Workers, each ending in `PASS`.
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
+import { GETTING_STARTED, GUIDE, GUIDE_URI, ONBOARDING_PROMPT } from '#/lib/agent-guide'
 import { defaultTextLayer, Op } from '#/lib/carousel-doc'
 import { SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { migratedDrizzle } from '#/server/db/test-db'
@@ -25,7 +26,7 @@ vi.mock('#/server/carousel/browser', () => ({
 
 const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
-const { CAROUSEL_TOOL_META, executeMcpTool, MCP_ONLY_TOOLS, listMcpTools } = await import('./tools')
+const { CAROUSEL_TOOL_META, executeMcpTool, MCP_ONLY_TOOLS, MCP_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
 const { CHAT_TOOLS, FILLED, READS_ANY_CAROUSEL } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS, toolInputSchema } = await import('#/server/carousel/tools')
@@ -172,6 +173,50 @@ describe('MCP server icons', () => {
       { onClientInfo: (info) => void seen.push(info) },
     )
     expect(seen).toEqual([{ name: 'claude-ai', version: '2.1.0', model: 'claude-sonnet-4' }])
+  })
+})
+
+describe('getting-started guide', () => {
+  const actor = { userId: 'u1', via: 'mcp', runId: 'run', grantId: 'grant' } as const
+  const rpc = (method: string, params: object = {}) => handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method, params })
+
+  it('initialize advertises prompts and resources, with instructions short enough that clients keep them whole', async () => {
+    const { result } = (await rpc('initialize')) as { result: { capabilities: object; instructions: string } }
+    expect(Object.keys(result.capabilities)).toEqual(['tools', 'prompts', 'resources'])
+    expect(result.instructions).toContain(GETTING_STARTED)
+    expect(result.instructions).toContain(GUIDE_URI)
+    expect(result.instructions.length).toBeLessThan(4000)
+  })
+
+  it('serves every listed prompt, opening with the prompt the MCP page copies', async () => {
+    const { result } = (await rpc('prompts/list')) as { result: { prompts: { name: string }[] } }
+    expect(result.prompts.map((p) => p.name)).toEqual([GETTING_STARTED])
+    const got = (await rpc('prompts/get', { name: GETTING_STARTED })) as { result: { messages: { role: string; content: { type: string; text: string } }[] } }
+    expect(got.result.messages).toHaveLength(1)
+    expect(got.result.messages[0]).toMatchObject({ role: 'user', content: { type: 'text' } })
+    expect(got.result.messages[0].content.text.startsWith(ONBOARDING_PROMPT)).toBe(true)
+  })
+
+  it('serves every listed resource, and has no templates', async () => {
+    const { result } = (await rpc('resources/list')) as { result: { resources: { uri: string }[] } }
+    expect(result.resources.map((r) => r.uri)).toEqual([GUIDE_URI])
+    expect(await rpc('resources/read', { uri: GUIDE_URI })).toMatchObject({ result: { contents: [{ uri: GUIDE_URI, mimeType: 'text/markdown', text: GUIDE }] } })
+    expect(await rpc('resources/templates/list')).toMatchObject({ result: { resourceTemplates: [] } })
+  })
+
+  it('answers an unknown prompt or resource with its JSON-RPC error', async () => {
+    expect(await rpc('prompts/get', { name: 'nope' })).toMatchObject({ error: { code: -32602 } })
+    expect(await rpc('prompts/get')).toMatchObject({ error: { code: -32602 } })
+    expect(await rpc('resources/read', { uri: 'glendy://nope' })).toMatchObject({ error: { code: -32002, data: { uri: 'glendy://nope' } } })
+  })
+
+  it('names only tools the server has', () => {
+    const tools = new Set(MCP_TOOLS.map(({ tool }) => tool.name))
+    const verbs = new Set([...tools].map((name) => name.split('_')[0]))
+    // The guide holds the instructions and the onboarding prompt. Any snake_case word that starts like a tool must be one.
+    const named = [...new Set(GUIDE.match(/\b[a-z]+(?:_[a-z]+)+\b/g))].filter((word) => verbs.has(word.split('_')[0]) && word !== GETTING_STARTED)
+    expect(named.length).toBeGreaterThan(30)
+    expect(named.filter((word) => !tools.has(word))).toEqual([])
   })
 })
 
