@@ -72,7 +72,7 @@ export const DEMO_MESSAGES = scripted(carouselRequest(STYLE), [
       ? ['Slide 2’s graphic sits close to the text. Moving it down so the headline has room.', ['write_slide', 'Fixing slide 2', 'Fixed slide 2', 'moved the graphic down, more room for the headline'] as Step]
       : []),
   ]),
-  'Your carousel is ready: five slides, one per agent, with the takeaway last. Change anything you like.',
+  'Your carousel is ready: the cover, your three agents, and the takeaway. Change anything you like.',
 ])
 
 const source = DEMO_POSTS.find((p) => p.id === SOURCE_POST)!
