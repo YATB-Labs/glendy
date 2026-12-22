@@ -1,4 +1,5 @@
 import { getRequestHeaders } from '@tanstack/react-start/server'
+import { ExpectedError } from '#/server/expected-error'
 import { auth } from './auth'
 
 /**
@@ -24,6 +25,6 @@ export async function verifiedUser({ fresh = false } = {}) {
 
 export async function requireVerifiedUser() {
   const user = await verifiedUser({ fresh: true })
-  if (!user) throw new Error('Not signed in')
+  if (!user) throw new ExpectedError('Not signed in')
   return user
 }

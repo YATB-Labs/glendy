@@ -5,6 +5,7 @@ import { chat, maxIterations, type ModelMessage, type StreamChunk, type TokenUsa
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import { ExpectedError } from '#/server/expected-error'
 import type { TranscriptSegment } from '#/server/db/schema'
 import { normalizeAnthropicUsage, normalizeTanstackUsage, type AiUsage, type RawAnthropicUsage } from '#/server/billing/pricing'
 import type { StoredModelMessage } from './conversations'
@@ -27,7 +28,7 @@ export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitl
  * `describe_failed` a library picture's analysis and `takes_failed` a slide take or its plan. `detail` is the
  * provider's message, for support.
  */
-export class AiFailure extends Error {
+export class AiFailure extends ExpectedError {
   constructor(
     readonly code: 'script_failed' | 'edit_failed' | 'describe_failed' | 'takes_failed' | 'caption_failed',
     readonly detail: string | null,
