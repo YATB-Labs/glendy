@@ -1,7 +1,7 @@
 // The welcome story's shell (docs/onboarding-story.md): one screen at a time, with the headline, the scene, progress
 // bars, Back, Skip and Continue. On a phone it is one column, like a phone app's first run. From `lg` up it is two
 // panels: the words and controls on the left, the scene on the right. The scenes are in welcome-scenes.tsx and
-// welcome-scenes-desktop.tsx.
+// welcome-scenes-desktop.tsx, and the agent scene's window in welcome-agent.tsx.
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useSize } from '#/components/carousel-editor/shared'
 import { Button, GlendyLogo } from '#/components/ui'
@@ -39,8 +39,8 @@ function Stage({ label, canvas, children }: { label: string; canvas: { width: nu
 }
 
 /**
- * The story, start to finish, on the showcase's posts and carousel (made-up posts without enough real ones, as the
- * landing page's picker does). `onDone` runs on Skip and after the last screen.
+ * The story, start to finish, on the showcase's posts and carousel (the snapshot's posts without enough live ones, as
+ * the landing page's picker does). `onDone` runs on Skip and after the last screen.
  */
 export function WelcomeStory({ showcase, carousel, onDone }: { showcase: ShowcasePost[]; carousel: ShowcaseCarousel; onDone: () => void }) {
   const posts = useMemo(() => pickerPosts(showcase), [showcase])

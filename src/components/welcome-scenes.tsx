@@ -1,25 +1,27 @@
 // The welcome story's scenes (docs/onboarding-story.md): the app's own components, run on the showcase's real posts and
-// carousel as the landing page's demos are (made-up ones without a showcase), and moved through a few beats each. A scene plays once and holds its last beat; under
+// carousel as the landing page's demos are (the snapshot of them without a showcase), and moved through a few beats each. A scene plays once and holds its last beat; under
 // reduced motion it starts there. Each is laid out on a fixed canvas that the story's stage scales to fit. These are the
 // phone's; welcome-scenes-desktop.tsx lays the same beats and parts out for a desktop.
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { PhoneWeek, kindOf } from '#/components/calendar/views'
+import { PhoneWeek, kindOf, type DrawThumb } from '#/components/calendar/views'
 import { Cover } from '#/components/carousel'
 import { CarouselSlide } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
-import { BuildDemo, PickerCover, type PickerPost } from '#/components/landing-demo'
+import { LoopVideo } from '#/components/landing-art'
+import { BuildDemo, DemoSlide, PickerCover, type PickerPost } from '#/components/landing-demo'
 import { PlatformBadge } from '#/components/platform-badge'
 import { PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Button, buttonClass } from '#/components/ui'
-import { HANDOFF_AGENTS } from '#/lib/agent-handoff'
 import { addDays, byDay, dayOf } from '#/lib/calendar'
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { DEMO_SHOWCASE, DEMO_VIDEO, coverSrc, demoPhotoSrc } from '#/lib/landing-demo'
 import { landingCopy, siteConfig } from '#/lib/site'
-import { DEMO_AGENT, DEMO_KIT, DEMO_STYLES, SETUP_STEPS, demoWeek, lookSlides, type WelcomeScreenId } from '#/lib/welcome-story'
+import { AgentBrowser, AgentChat, AgentSwitcher, skinVars, useAgentJob } from '#/components/welcome-agent'
+import { DEMO_KIT, DEMO_STYLES, DEMO_TOPIC, SETUP_STEPS, demoWeek, lookSlideOf, lookSlides, type WelcomeScreenId } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
-/** What the scenes show: the showcase's posts and carousel, or the made-up ones (pickerPosts, DEMO_SHOWCASE). */
+/** What the scenes show: the showcase's posts and carousel, or the snapshot of them (pickerPosts, DEMO_SHOWCASE). */
 export type StoryData = { posts: PickerPost[]; carousel: ShowcaseCarousel }
 
 /** The canvas every phone scene is laid out on, in px. */
@@ -42,14 +44,12 @@ export const MOVE = 'motion-safe:transition-all motion-safe:duration-500 motion-
 export const arrive = (on: boolean) => `${MOVE} ${on ? '' : 'translate-y-2 scale-95 opacity-0'}`
 export const stagger = (i: number, ms = 80) => ({ transitionDelay: `${i * ms}ms` })
 
-const NO_PHOTO = () => ''
-
 /** A slide drawn by the app's slide renderer, `width` wide at 4:5 and no taller than that for a taller aspect. */
 export const StorySlide = memo(function StorySlide({ slide, aspect, width, className = '' }: { slide: Slide; aspect: Aspect; width: number; className?: string }) {
   const fit = Math.min(width, (width / ASPECT_RATIO['4:5']) * ASPECT_RATIO[aspect])
   return (
     <div className={`overflow-hidden rounded-xl shadow-soft ring-1 ring-zinc-900/5 ${className}`} style={{ width: fit }}>
-      <CarouselSlide slide={slide} aspect={aspect} width={fit} photoSrc={NO_PHOTO} />
+      <CarouselSlide slide={slide} aspect={aspect} width={fit} photoSrc={demoPhotoSrc} />
     </div>
   )
 })
@@ -57,8 +57,18 @@ export const StorySlide = memo(function StorySlide({ slide, aspect, width, class
 /** The video the carousel was made from: its post when listed, else the showcase's cover of it, else the newest post. */
 export function SourceCover({ posts, carousel, className }: StoryData & { className: string }) {
   const post = posts.find((p) => p.id === carousel.postId)
-  if (!post && carousel.video.hasCover) return <Cover post={{ id: carousel.postId, hasCover: true }} src={`/api/showcase/${carousel.postId}/cover`} className={className} />
+  if (!post && carousel.video.hasCover) return <Cover post={{ id: carousel.postId, hasCover: true }} src={coverSrc(carousel.postId)} className={className} />
   return <PickerCover post={post ?? posts[0]} className={className} />
+}
+
+/** The video itself, playing muted with no controls, for the snapshot carousel, whose clip is bundled. Else its cover. */
+export function SourceVideo({ posts, carousel, className }: StoryData & { className: string }) {
+  if (carousel.postId !== DEMO_SHOWCASE.postId) return <SourceCover posts={posts} carousel={carousel} className={className} />
+  return (
+    <div className={`aspect-[9/16] overflow-hidden bg-zinc-900 ${className}`}>
+      <LoopVideo {...DEMO_VIDEO} bare className="size-full object-cover" />
+    </div>
+  )
 }
 
 /** The demo's pointer, with a ring while it presses. */
@@ -86,7 +96,7 @@ function TwoPosts({ posts, carousel }: StoryData) {
   return (
     <>
       <div className="absolute top-8 motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 20 : 110 }}>
-        <SourceCover posts={posts} carousel={carousel} className="w-[140px] rounded-2xl shadow-soft" />
+        <SourceVideo posts={posts} carousel={carousel} className="w-[140px] rounded-2xl shadow-soft" />
       </div>
       <p className={`absolute top-[136px] left-[166px] text-2xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
       {fan.map((slide, i) => (
@@ -201,7 +211,7 @@ export function ScratchDialog({ beat, carousel, from, className, zoom }: { beat:
           <p className="mb-1 text-[11px] font-medium text-zinc-700">Topic</p>
           <p className="h-9 rounded-full border border-zinc-200 px-3 text-[11px] leading-9 text-zinc-800">
             <span className="block truncate motion-safe:transition-[clip-path] motion-safe:duration-1000 motion-safe:ease-linear" style={{ clipPath: beat >= 4 ? 'inset(0)' : 'inset(0 100% 0 0)' }}>
-              {carousel.title}
+              {DEMO_TOPIC}
             </span>
           </p>
         </div>
@@ -227,7 +237,7 @@ function Scratch({ carousel }: StoryData) {
         <ScratchButton beat={beat} />
       </div>
       <p className={`absolute inset-x-4 top-[58px] truncate text-sm font-semibold ${arrive(drafted)}`}>{carousel.title}</p>
-      <ul className="absolute inset-x-4 top-[88px] grid grid-cols-3 gap-2.5">
+      <ul className="absolute inset-x-4 top-[88px] flex flex-wrap justify-center gap-2.5">
         {doc.slides.slice(0, 6).map((slide, i) => (
           <li key={slide.id} className={arrive(drafted)} style={stagger(i, 120)}>
             <StorySlide slide={slide} aspect={doc.aspect} width={102} />
@@ -291,7 +301,7 @@ export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & 
 
 /** The slide as the look scene steps through it, and which of the three it is on. */
 export function useLook(carousel: ShowcaseCarousel, beat: number) {
-  const slides = useMemo(() => lookSlides(carousel.doc.slides[0]), [carousel])
+  const slides = useMemo(() => lookSlides(lookSlideOf(carousel.doc.slides)), [carousel])
   return { slides, look: Math.min(beat, slides.length - 1) }
 }
 
@@ -318,12 +328,25 @@ const whenFormat = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'sho
 export function useWeek({ posts, carousel }: StoryData, beat: number) {
   const { doc, video } = carousel
   const week = useMemo(
-    () => demoWeek({ title: carousel.title, handle: video.handle, slides: doc.slides.length }, posts.filter((p) => p.id !== carousel.postId).map((p) => p.caption ?? '')),
+    () => demoWeek({ title: carousel.title, handle: video.handle, slides: doc.slides.length }, posts.filter((p) => p.id !== carousel.postId)),
     [carousel, doc, video, posts],
   )
   const sent = beat >= 5
+  // The week's posts have no stored media: a posted video shows its showcase cover, and the carousel its first slide.
+  const thumb = useMemo<DrawThumb>(
+    () => (post, className) =>
+      post.cover.kind === 'video' && post.cover.mediaId ? (
+        <img src={coverSrc(post.cover.mediaId)} alt="" className={`flex-none object-cover ${className}`} />
+      ) : (
+        <span className={`block flex-none overflow-hidden ${className}`}>
+          <DemoSlide doc={doc} index={0} className="" />
+        </span>
+      ),
+    [doc],
+  )
   return {
     week,
+    thumb,
     sent,
     days: Array.from({ length: 7 }, (_, i) => addDays(dayOf(week.start), i)),
     when: whenFormat.format(week.scheduled.createdAt),
@@ -393,11 +416,11 @@ export function Composer({ beat, posts, carousel, className, zoom }: StoryData &
 /** The composer scheduling the carousel to three accounts, then the calendar with the post on its day. */
 function Calendar(data: StoryData) {
   const beat = useBeat(CALENDAR_MS)
-  const { days, byDays, today, when } = useWeek(data, beat)
+  const { days, byDays, today, when, thumb } = useWeek(data, beat)
   return (
     <>
       <div className="absolute inset-x-4 -top-1 [&_li]:motion-safe:animate-drop-in">
-        <PhoneWeek days={days} posts={byDays} today={today} empty={null} onOpen={() => {}} />
+        <PhoneWeek days={days} posts={byDays} today={today} empty={null} onOpen={() => {}} thumb={thumb} />
       </div>
       <div className={`absolute inset-x-0 top-[250px] flex flex-col items-center gap-2 ${arrive(beat >= 6)}`}>
         <GlendyMark size={88} mood="happy" />
@@ -408,61 +431,18 @@ function Calendar(data: StoryData) {
   )
 }
 
-export const AGENT_MS = [600, 1200, 700, 700, 700, 800]
-const AGENTS = (['claude', 'chatgpt', 'claudeCode', 'codex'] as const).map((id) => HANDOFF_AGENTS[id].label)
-
-/** The agents a creator can pair, as pills that arrive together. `className` places the row. */
-export function AgentPills({ beat, className, zoom }: { beat: number; className: string; zoom?: number }) {
-  return (
-    <div className={`absolute flex justify-center gap-1.5 ${className}`} style={{ zoom }}>
-      {AGENTS.map((label, i) => (
-        <span key={label} className={`flex h-7 items-center rounded-full border border-zinc-200 bg-white px-2.5 text-[11px] font-medium whitespace-nowrap text-zinc-700 ${arrive(beat >= 1)}`} style={stagger(i)}>
-          {label}
-        </span>
-      ))}
-    </div>
-  )
-}
-
-export const agentDone = (beat: number) => beat >= AGENT_MS.length - 1
-
-/** The chat itself: the creator's message, the agent's calls to Glendy's tools, and its answer with the carousel. */
-export function AgentThread({ beat, carousel, zoom }: { beat: number; carousel: ShowcaseCarousel; zoom?: number }) {
-  return (
-    <div className="flex flex-col gap-2 p-3" style={{ zoom }}>
-      <p className={`ml-auto max-w-[236px] rounded-2xl rounded-br-md bg-zinc-100 px-3 py-2 text-xs ${arrive(beat >= 1)}`}>{DEMO_AGENT.request}</p>
-      {DEMO_AGENT.tools.map((tool, i) => (
-        <p key={tool} className={`flex w-fit items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 font-mono text-[10.5px] text-brand-700 ${arrive(beat >= i + 2)}`}>
-          <svg viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
-            <path d="m3.5 8.5 3 3 6-7" />
-          </svg>
-          {siteConfig.name} · {tool}
-        </p>
-      ))}
-      <div className={`mt-1 flex items-start gap-2.5 ${arrive(agentDone(beat))}`}>
-        <StorySlide slide={carousel.doc.slides[0]} aspect={carousel.doc.aspect} width={60} className="flex-none rounded-lg" />
-        <p className="text-xs leading-relaxed text-zinc-800">{DEMO_AGENT.reply}</p>
-      </div>
-    </div>
-  )
-}
-
-/** The creator's own agent, connected over MCP, doing the whole job from one message. A neutral window, no real app's UI. */
+/** The creator's own agent, connected over MCP, doing the job from one message: its chat, and under it the browser where the carousel fills in. */
 function Agent({ carousel }: StoryData) {
-  const beat = useBeat(AGENT_MS)
+  const job = useAgentJob(carousel)
+  const window = 'absolute inset-x-3 overflow-hidden rounded-2xl shadow-xl ring-1 ring-zinc-900/10'
   return (
     <>
-      <AgentPills beat={beat} className="inset-x-0 top-1" />
-      <GlendyMark size={56} mood={agentDone(beat) ? 'happy' : beat >= 2 ? 'thinking' : 'idle'} className="absolute top-[38px] right-8 z-10" />
-      <div className="absolute inset-x-4 top-[66px] h-[390px] overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-zinc-900/10">
-        <div className="flex h-8 items-center gap-1.5 border-b border-zinc-100 px-3">
-          {[0, 1, 2].map((i) => (
-            <span key={i} className="size-2 rounded-full bg-zinc-200" />
-          ))}
-          <span className="ml-2 text-[11px] font-medium text-zinc-500">Your agent</span>
-        </div>
-        <AgentThread beat={beat} carousel={carousel} />
-        <p className="absolute inset-x-3 bottom-3 h-9 rounded-full border border-zinc-200 px-4 text-xs leading-9 text-zinc-400">Reply</p>
+      <AgentSwitcher skin={job.skin} className="inset-x-0 top-0" zoom={0.9} />
+      <div className={`${window} top-[36px] h-[266px]`} style={skinVars(job.skin)}>
+        <AgentChat job={job} compact />
+      </div>
+      <div className={`${window} top-[312px] h-[196px]`} style={skinVars(job.skin)}>
+        <AgentBrowser job={job} carousel={carousel} compact />
       </div>
     </>
   )

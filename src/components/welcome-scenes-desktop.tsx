@@ -8,9 +8,6 @@ import { PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Button, buttonClass } from '#/components/ui'
 import {
-  AGENT_MS,
-  AgentPills,
-  AgentThread,
   CALENDAR_MS,
   CHIP,
   Composer,
@@ -24,9 +21,8 @@ import {
   ScratchButton,
   ScratchDialog,
   Shelves,
-  SourceCover,
+  SourceVideo,
   StorySlide,
-  agentDone,
   arrive,
   scratchDrafted,
   stagger,
@@ -35,6 +31,7 @@ import {
   useWeek,
   type StoryData,
 } from '#/components/welcome-scenes'
+import { AgentBrowser, AgentChat, AgentSwitcher, skinVars, useAgentJob } from '#/components/welcome-agent'
 import { landingCopy, siteConfig } from '#/lib/site'
 import { DEMO_NAV, SETUP_STEPS, type WelcomeScreenId } from '#/lib/welcome-story'
 
@@ -70,7 +67,7 @@ function TwoPosts({ posts, carousel }: StoryData) {
   return (
     <>
       <div className="absolute top-[90px] motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 80 : 290 }}>
-        <SourceCover posts={posts} carousel={carousel} className="w-[220px] rounded-3xl shadow-soft" />
+        <SourceVideo posts={posts} carousel={carousel} className="w-[220px] rounded-3xl shadow-soft" />
       </div>
       <p className={`absolute top-[262px] left-[332px] text-4xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
       {fan.map((slide, i) => (
@@ -94,24 +91,19 @@ function TwoPosts({ posts, carousel }: StoryData) {
   )
 }
 
-/** The creator's own agent in a desktop chat window, doing the whole job from one message. A neutral window, no real app's UI. */
+/** The creator's own agent's desktop window, doing the job from one message: the chat on the left, and on the right its browser, where the carousel fills in. */
 function Agent({ carousel }: StoryData) {
-  const beat = useBeat(AGENT_MS)
+  const job = useAgentJob(carousel)
   return (
     <>
-      <AgentPills beat={beat} className="inset-x-0 top-9" zoom={1.5} />
-      <GlendyMark size={84} mood={agentDone(beat) ? 'happy' : beat >= 2 ? 'thinking' : 'idle'} className="absolute top-[82px] right-[76px] z-10" />
-      <div className="absolute inset-x-[60px] top-[130px] h-[540px] overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-zinc-900/10">
-        <div className="flex h-11 items-center gap-2 border-b border-zinc-100 px-4">
-          {[0, 1, 2].map((i) => (
-            <span key={i} className="size-3 rounded-full bg-zinc-200" />
-          ))}
-          <span className="ml-2 text-sm font-medium text-zinc-500">Your agent</span>
+      <AgentSwitcher skin={job.skin} className="inset-x-0 top-3" zoom={1.4} />
+      <div className="absolute inset-x-2 top-[68px] bottom-2 flex overflow-hidden rounded-2xl shadow-xl ring-1 ring-zinc-900/10" style={skinVars(job.skin)}>
+        <div className="w-[300px] flex-none border-r border-(--a-line)">
+          <AgentChat job={job} />
         </div>
-        <div className="mx-auto w-[620px] pt-3">
-          <AgentThread beat={beat} carousel={carousel} zoom={1.5} />
+        <div className="min-w-0 flex-1">
+          <AgentBrowser job={job} carousel={carousel} />
         </div>
-        <p className="absolute inset-x-10 bottom-5 h-12 rounded-full border border-zinc-200 px-5 text-sm leading-[3rem] text-zinc-400">Reply</p>
       </div>
     </>
   )
@@ -174,7 +166,7 @@ function Scratch({ carousel }: StoryData) {
       }
     >
       <p className={`truncate px-5 text-base font-semibold ${arrive(drafted)}`}>{carousel.title}</p>
-      <ul className="mt-4 grid grid-cols-3 justify-items-center gap-y-4 px-5">
+      <ul className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-4 px-5">
         {doc.slides.slice(0, 6).map((slide, i) => (
           <li key={slide.id} className={arrive(drafted)} style={stagger(i, 120)}>
             <StorySlide slide={slide} aspect={doc.aspect} width={176} />
@@ -208,7 +200,7 @@ function Look({ posts, carousel }: StoryData) {
 /** The content calendar's week; New post schedules the carousel to three accounts, and it lands on its day. */
 function Calendar(data: StoryData) {
   const beat = useBeat(CALENDAR_MS)
-  const { days, byDays, today, when, sent } = useWeek(data, beat)
+  const { days, byDays, today, when, sent, thumb } = useWeek(data, beat)
   return (
     <AppWindow
       at="Content calendar"
@@ -221,7 +213,7 @@ function Calendar(data: StoryData) {
     >
       {/* The app's week grid is made for a wider page: it is zoomed out, and shows Monday to Friday so a day's column keeps its width. */}
       <div className="-mt-6 flex min-h-0 w-[792px] flex-1 flex-col px-[25px] pb-[25px] [&_section>button]:motion-safe:animate-drop-in [&>div]:grid-cols-5" style={{ zoom: 0.8 }}>
-        <WeekGrid days={days.slice(0, 5)} posts={byDays} today={today} empty={null} onOpen={() => {}} onNew={null} />
+        <WeekGrid days={days.slice(0, 5)} posts={byDays} today={today} empty={null} onOpen={() => {}} onNew={null} thumb={thumb} />
       </div>
       <div className={`absolute inset-x-0 top-[410px] flex flex-col items-center gap-2 ${arrive(beat >= 6)}`}>
         <GlendyMark size={96} mood="happy" />
