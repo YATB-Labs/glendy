@@ -625,7 +625,7 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'upload_media',
-    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for list_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. For a file on the agent's local disk, use request_media_upload -> PUT the file with curl -> finalize_media_upload instead of base64.",
+    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for list_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. For a file on the agent's local disk, use request_media_upload -> PUT the file with curl -> finalize_media_upload instead of base64. For a video at a public URL, use request_media_upload with videoUrls.",
     uploadMediaInput.extend({ carouselId: uploadCarouselId }),
     (actor, input) => inUploadBrand(actor, input, (target) => uploadMedia(actor, target)),
   ),

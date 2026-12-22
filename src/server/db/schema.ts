@@ -620,7 +620,7 @@ export const media = sqliteTable(
     durationMs: integer('duration_ms'),
     width: integer('width'),
     height: integer('height'),
-    // The R2 multipart upload while status is 'uploading'; null once complete.
+    // The R2 multipart upload while status is 'uploading'; null once complete, and for a video downloaded from a URL.
     uploadId: text('upload_id'),
     ...timestamps,
   },

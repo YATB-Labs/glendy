@@ -19,7 +19,7 @@ First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Comment auto-replies: each send at most once, waits for the hourly caps, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` for the caps | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
-| Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER` | `src/server/library/media-upload.ts` |
+| Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER`. A video goes up in signed parts to `/api/media/{id}/parts/{n}`, an R2 multipart upload, and becomes a `media` row to publish | `src/server/library/media-upload.ts`, `src/server/publish/agent-upload.ts` |
 | Secrets | Wrangler secrets, sourced from Infisical (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required`, [docs/dev-setup.md](docs/dev-setup.md) |
 
 KV is not used. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.
@@ -96,9 +96,10 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `EMAIL` | Binding | Email Service sender |
 | `AUTH_LIMITER`, `OTP_LIMITER` | Binding | Rate limits (30 auth POSTs and 5 code sends per minute, per IP and path) |
 | `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private: platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). The one exception is the marketing site's files under `site/`, such as the founder photo at `site/founder/thomas.jpg`, which `/site/{key}` serves to anyone. They are not in the repo. For local dev, copy one from the real bucket with `wrangler r2 object get glendy-media/site/founder/thomas.jpg --remote --file thomas.jpg`, then `wrangler r2 object put glendy-media/site/founder/thomas.jpg --file thomas.jpg --content-type image/jpeg --local`. |
-| `MEDIA_UPLOAD_LIMITER` | Binding | Rate limit on `request_media_upload`: 20 calls per minute per user, each up to 20 files |
+| `MEDIA_UPLOAD_LIMITER` | Binding | Rate limit on `request_media_upload`: 20 calls per minute per user, each up to 20 files and 5 video URLs |
 | `ACCOUNT_SYNC` | Binding | Workflow `glendy-account-sync`: imports an account's profile, posts and metrics after it connects |
 | `PUBLISH` | Binding | Workflow `glendy-publish`: posts one `publish_job` to its platform and records each status |
+| `VIDEO_IMPORT` | Binding | Workflow `glendy-video-import`: downloads one video an agent gave by public URL into `MEDIA` (`src/server/publish/import-video.ts`) |
 | `REPLY` | Binding | Workflow `glendy-reply`: what one matched Instagram comment gets (a public reply, a private message), each send at most once. See [docs/design/auto-replies.md](docs/design/auto-replies.md). |
 | Cron `*/5 * * * *` | Trigger | `scheduled` in `src/server.ts`: `recoverReplies` prunes reply activity past 30 days, settles sends lost mid-call and restarts lost Workflow starts. |
 | Cron `0 13,18,23 * * *` | Trigger | `scheduled` in `src/server.ts`: `syncConnectedAccounts` starts `ACCOUNT_SYNC` for every active account with View posts (8 AM, 1 PM and 6 PM EST). The `account_sync` table is the ledger: an account with a running row joins it, and one with a row from the last 5 minutes is skipped, so the cron, the Refresh posts button and the `sync_posts` MCP tool can't pile up. A row running over an hour is marked failed (`stale`). |
@@ -140,6 +141,18 @@ An agent with a file on its own disk uploads it in three steps, and the file nev
 3. `finalize_media_upload` with the `uploadTokens` checks each file's real bytes, adds it to the brand's Uploads and returns an `uploadId` for a `create_frame` photo layer's `photoId`. Finalizing again returns the same `uploadId`.
 
 Each URL takes only its file's declared content type and exact size, and only until the file is finalized. The URL's signature is the only credential, so this needs no Cloudflare API token. The board chat has no local disk, so only MCP clients get these two tools (`MCP_ONLY_TOOLS` in `src/server/mcp/tools.ts`). `npm run verify:mcp-local-uploads` runs the flow against a local Worker.
+
+### Upload and post a video over MCP
+
+The same two tools take an MP4 or MOV up to 1 GiB, from the agent's disk or from a public URL. A local file goes up in 25 MiB parts:
+
+1. `request_media_upload` returns the video's `uploadCommand`, one shell line that sends every part with `curl`. A client without a shell PUTs each `partBytes` slice to `partUrl`, with `{partNumber}` counted from 1. The URL works for 6 hours, and a part can be sent again.
+2. `finalize_media_upload` joins the parts, reads the video with ffmpeg and returns a `mediaId` with its length and size. If parts are missing, it names them in `missingParts`.
+3. `list_post_targets` with `mediaIds` says which accounts can take it, and `schedule_post` with `mediaIds` posts it now, or later at `scheduledAt`. A Reel's `cover` can be a frame of the video, or a picture in Uploads by its `uploadId`.
+
+For a video at a public URL, give `request_media_upload` its `videoUrls` (up to 5) in place of `files`. Nothing is sent: a Workflow downloads each file straight into R2, 8 MiB at a time. `finalize_media_upload` waits up to 20 seconds for the download, and answers `in_progress` when it needs another call. The link must be public HTTPS and lead to the file itself, not to a page that plays it. The guard is the one `upload_media` uses for images (`src/server/remote-file.ts`), and it runs again on every redirect.
+
+`npm run verify:mcp-video` runs both flows against a local Worker, the ffmpeg container and fake platforms. It needs Docker, and the internet for the public video.
 
 ## PostHog
 
