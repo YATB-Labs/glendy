@@ -80,11 +80,7 @@ export type CheckoutSession = {
   client_reference_id: string | null
   metadata?: Record<string, string> | null
   payment_status: 'paid' | 'unpaid' | 'no_payment_required'
-  amount_subtotal?: number | null
-  amount_total: number | null
-  total_details: { amount_tax: number } | null
   invoice: string | null
-  payment_intent: string | null
   subscription?: string | null
 }
 
@@ -136,9 +132,6 @@ export type StripeInvoice = {
   } | null
 }
 
-type Card = { brand: string; last4: string; exp_month: number; exp_year: number }
-type PaymentIntent = { payment_method: { card?: Card } | string | null }
-
 export const createCustomer = (userId: string, email: string, name: string) =>
   stripeRequest<{ id: string }>('POST', '/v1/customers', { email, name, metadata: { glendy_user_id: userId } }, `customer-${userId}`)
 
@@ -148,20 +141,8 @@ export const createCheckoutSession = (idempotencyKey: string, params: Record<str
 export const getSubscription = (subscriptionId: string) =>
   stripeRequest<StripeSubscription>('GET', `/v1/subscriptions/${subscriptionId}`)
 
-export const updateSubscription = (subscriptionId: string, params: Record<string, unknown>) =>
-  stripeRequest<StripeSubscription>('POST', `/v1/subscriptions/${subscriptionId}`, params)
-
 export const createBillingPortalSession = (customer: string, returnUrl: string, params: Record<string, unknown> = {}) =>
   stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl, ...params })
-
-export const invoiceUrl = (invoiceId: string) =>
-  stripeRequest<{ hosted_invoice_url: string | null }>('GET', `/v1/invoices/${invoiceId}`).then((i) => i.hosted_invoice_url)
-
-/** The card a payment used, or null for another kind of payment method. */
-export const paymentCard = (paymentIntentId: string) =>
-  stripeRequest<PaymentIntent>('GET', `/v1/payment_intents/${paymentIntentId}`, { expand: ['payment_method'] }).then((pi) =>
-    typeof pi.payment_method === 'object' ? (pi.payment_method?.card ?? null) : null,
-  )
 
 const SIGNATURE_TOLERANCE_S = 300
 

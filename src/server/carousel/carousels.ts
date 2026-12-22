@@ -4,7 +4,6 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, gt, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-actor'
-import { hasWalletFunds } from '#/server/billing/wallet'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
@@ -803,14 +802,13 @@ export const generateCarouselInput = z.union([
 export async function generateCarousel(
   actor: Actor,
   input: z.infer<typeof generateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' | 'insufficient_funds' }> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' }> {
   let id: string
   // shortcut: a retry writes 4:5 whatever the first attempt asked, until a version can ask for another aspect.
   let aspect: Aspect | undefined
   if ('carouselId' in input) {
     const row = await owned(actor, input.carouselId)
     if (!row) return { ok: false, error: 'not_found' }
-    if (row.status === 'failed' && !(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
     id = row.id
     // Only one of two concurrent retries matches.
     await db
@@ -828,8 +826,6 @@ export async function generateCarousel(
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
     id = input.requestId ?? crypto.randomUUID()
     aspect = input.aspect
-    const existing = await db.select({ id: carousel.id }).from(carousel).where(eq(carousel.id, id)).get()
-    if (!existing && !(await hasWalletFunds(actor))) return { ok: false, error: 'insufficient_funds' }
     await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId }, input.message ?? conversion.message ?? carouselRequest(null)))
   }
   // The conversion check also keeps a request id that names another conversion's carousel from reaching it.

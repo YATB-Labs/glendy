@@ -47,7 +47,6 @@ function stubSlack(body: Record<string, unknown> = { ok: true }, status = 200) {
 beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   testEnv.BILLING_ENABLED = 'true'
-  testEnv.BYOM_ENABLED = 'false'
   testEnv.SLACK_BOT_TOKEN = TOKEN
   testEnv.SLACK_ALERTS_CHANNEL_ID = CHANNEL
   testEnv.SLACK_API_BASE_URL = ''
@@ -206,12 +205,9 @@ describe('recordAgentCall', () => {
     await expect(recordAgentCall('b1', FREE, WEDNESDAY)).resolves.toBeUndefined()
   })
 
-  it('writes nothing while billing is off or legacy BYOM mode is on', async () => {
+  it('writes nothing while billing is off', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     testEnv.BILLING_ENABLED = 'false'
-    await recordAgentCall('b1', FREE, WEDNESDAY)
-    testEnv.BILLING_ENABLED = 'true'
-    testEnv.BYOM_ENABLED = 'true'
     await recordAgentCall('b1', FREE, WEDNESDAY)
     expect(usage()).toBe(0)
     expect(fetchSpy).not.toHaveBeenCalled()

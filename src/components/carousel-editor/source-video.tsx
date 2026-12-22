@@ -1,7 +1,7 @@
 // Original post (docs/design/carousel-editor.md, "Layout"): a top-bar button opens the source video in a popover, and Pop
 // out moves it to the browser's picture-in-picture window, so it plays anywhere while the creator edits. Playing it never
 // changes a slide; picking a slide's moment stays with the frame timeline.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CARD, buttonClass } from '#/components/ui'
 import { useSource } from './shared'
 
@@ -11,7 +11,11 @@ export function SourceVideo() {
   const [open, setOpen] = useState(false)
   const [popped, setPopped] = useState(false)
   // Firefox has its own picture-in-picture toggle but no API for a page's button, so there it has no Pop out.
-  const [canPop] = useState(() => typeof document !== 'undefined' && document.pictureInPictureEnabled)
+  const canPop = useSyncExternalStore(
+    () => () => {},
+    () => document.pictureInPictureEnabled,
+    () => false,
+  )
 
   useEffect(() => {
     const v = video.current

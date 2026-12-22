@@ -2,14 +2,14 @@ import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
-  BYOM_ENTITLED_STATUSES,
-  BYOM_SUBSCRIPTION_STATUSES,
-  BYOM_TERMINAL_STATUSES,
+  ENTITLED_STATUSES,
+  SUBSCRIPTION_STATUSES,
+  TERMINAL_STATUSES,
   CALL_PLAN_UNIT_CENTS,
   CALLS_PER_PLAN_UNIT,
   MAX_SAFE_PLAN_QUANTITY,
   MAX_SELF_SERVE_UNITS,
-  type ByomSubscriptionStatus,
+  type SubscriptionStatus,
 } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import { requireBrand } from '#/server/brands'
@@ -17,7 +17,8 @@ import { db } from '#/server/db/client'
 import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
 import { sendCallLimitEmail } from '#/server/email'
 import type { AgentCallsActor } from './agent-calls'
-import { agentCallsEnabled } from './flags'
+import { stripeCustomer } from './customer'
+import { billingEnabled } from './flags'
 import {
   createBillingPortalSession,
   callPlanPriceId,
@@ -30,17 +31,16 @@ import {
   type StripeSubscription,
   type VerifiedStripeEvent,
 } from './stripe'
-import { stripeCustomer } from './wallet'
 
 export const CALL_PLAN_KIND = 'agent_call_plan'
 // Stripe renews at period end and its webhook can lag, so entitlement outlives current_period_end by this much.
 const PERIOD_GRACE_MS = 48 * 60 * 60 * 1000
-const NEEDS_PAYMENT: ByomSubscriptionStatus[] = ['past_due', 'unpaid', 'paused']
+const NEEDS_PAYMENT: SubscriptionStatus[] = ['past_due', 'unpaid', 'paused']
 
 type SubscriptionRow = typeof agentCallSubscription.$inferSelect
 
 export type CallPlanView = {
-  status: ByomSubscriptionStatus
+  status: SubscriptionStatus
   entitled: boolean
   cancelAtPeriodEnd: boolean
   quantity: number
@@ -55,7 +55,7 @@ export type CallPlanView = {
 }
 
 export function isCallPlanEntitled(row: Pick<SubscriptionRow, 'status' | 'currentPeriodEnd'>, nowMs = Date.now()): boolean {
-  if (!(BYOM_ENTITLED_STATUSES as readonly string[]).includes(row.status)) return false
+  if (!(ENTITLED_STATUSES as readonly string[]).includes(row.status)) return false
   return !row.currentPeriodEnd || row.currentPeriodEnd.getTime() + PERIOD_GRACE_MS > nowMs
 }
 
@@ -113,11 +113,11 @@ export type PlanAdmission =
   | { kind: 'at_limit'; used: number; limit: number; periodStartMs: number }
 
 export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promise<PlanAdmission> {
-  if (!agentCallsEnabled()) return { kind: 'none' }
+  if (!billingEnabled()) return { kind: 'none' }
   const rows = await db
     .select()
     .from(agentCallSubscription)
-    .where(and(eq(agentCallSubscription.brandId, brandId), inArray(agentCallSubscription.status, [...BYOM_ENTITLED_STATUSES])))
+    .where(and(eq(agentCallSubscription.brandId, brandId), inArray(agentCallSubscription.status, [...ENTITLED_STATUSES])))
     .orderBy(desc(agentCallSubscription.updatedAt))
   const row = pickPlanRow(rows, nowMs)
   if (!row?.currentPeriodStart) return { kind: 'none' }
@@ -146,7 +146,7 @@ export async function refundPlanCall(brandId: string, periodStartMs: number): Pr
 }
 
 export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<Set<string>> {
-  if (!agentCallsEnabled()) return new Set()
+  if (!billingEnabled()) return new Set()
   const rows = await db
     .select({
       brandId: agentCallSubscription.brandId,
@@ -156,7 +156,7 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
     })
     .from(agentCallSubscription)
     .innerJoin(brand, eq(brand.id, agentCallSubscription.brandId))
-    .where(and(eq(brand.ownerUserId, userId), inArray(agentCallSubscription.status, [...BYOM_ENTITLED_STATUSES])))
+    .where(and(eq(brand.ownerUserId, userId), inArray(agentCallSubscription.status, [...ENTITLED_STATUSES])))
     .orderBy(desc(agentCallSubscription.updatedAt))
   const brandIds = new Set(rows.map((row) => row.brandId))
   return new Set([...brandIds].filter((id) => pickPlanRow(rows.filter((row) => row.brandId === id), nowMs)))
@@ -165,7 +165,7 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
 const billingUrl = (brandId: string, extra = '') => new URL(`/billing?brand=${encodeURIComponent(brandId)}${extra}`, env.BETTER_AUTH_URL).toString()
 
 export async function sendCallLimitAlert(input: { brandId: string; periodStartMs: number; limit: number }): Promise<void> {
-  if (!agentCallsEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
+  if (!billingEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
   const { brandId, periodStartMs, limit } = input
   try {
     const claimed = await db
@@ -205,7 +205,7 @@ export async function getCallPlan(
   actor: AgentCallsActor,
   input: z.infer<typeof callPlanBrandInput>,
 ): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' }> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
+  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = callPlanBrandInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
   const row = await currentRow(brandId)
@@ -216,11 +216,11 @@ export async function refreshCallPlan(
   actor: AgentCallsActor,
   input: z.infer<typeof callPlanBrandInput>,
 ): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'refresh_failed' }> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
+  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = callPlanBrandInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
   try {
-    const live = (await brandRows(brandId)).filter((r) => !(BYOM_TERMINAL_STATUSES as readonly string[]).includes(r.status))
+    const live = (await brandRows(brandId)).filter((r) => !(TERMINAL_STATUSES as readonly string[]).includes(r.status))
     await Promise.all(
       live.map(async (row) => {
         const syncedAtMs = Date.now()
@@ -240,7 +240,7 @@ export async function startCallPlanCheckout(
   actor: AgentCallsActor,
   input: z.input<typeof startCallPlanCheckoutInput>,
 ): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'already_subscribed' | 'plan_unavailable' | 'checkout_failed' }> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
+  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, quantity } = startCallPlanCheckoutInput.parse(input)
   const owned = await requireBrand(actor.userId, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
@@ -281,7 +281,7 @@ export async function openCallPlanPortal(
   actor: AgentCallsActor,
   input: z.infer<typeof openCallPlanPortalInput>,
 ): Promise<{ ok: true; portalUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'portal_failed' }> {
-  if (!agentCallsEnabled()) return { ok: false, error: 'billing_off' }
+  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, flow } = openCallPlanPortalInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
   const row = (await currentRow(brandId)) ?? (await brandRows(brandId))[0]
@@ -322,7 +322,7 @@ export async function syncCallPlanSubscription(
   opts: { checkoutSessionId?: string | null; syncedAtMs: number },
 ): Promise<SubscriptionRow | null> {
   if (sub.livemode !== expectedLivemode()) return null
-  if (!(BYOM_SUBSCRIPTION_STATUSES as readonly string[]).includes(sub.status)) return null
+  if (!(SUBSCRIPTION_STATUSES as readonly string[]).includes(sub.status)) return null
   const stripeCustomerId = idOf(sub.customer)
   if (!stripeCustomerId) return null
 
@@ -366,7 +366,7 @@ export async function syncCallPlanSubscription(
     userId,
     stripeCustomerId,
     stripeCheckoutSessionId: opts.checkoutSessionId ?? existing?.stripeCheckoutSessionId ?? null,
-    status: sub.status as ByomSubscriptionStatus,
+    status: sub.status as SubscriptionStatus,
     quantity,
     cancelAtPeriodEnd,
     currentPeriodStart: periodStart(sub) ?? existing?.currentPeriodStart ?? null,
@@ -400,7 +400,7 @@ const isTracked = async (subscriptionId: string) =>
 // Every event re-reads the Subscription from Stripe, so duplicates and out-of-order deliveries converge on Stripe's
 // current state.
 export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Promise<void> {
-  if (!agentCallsEnabled() || event.livemode !== expectedLivemode()) return
+  if (!billingEnabled() || event.livemode !== expectedLivemode()) return
   const object = event.data.object
   let subscriptionId: string | null = null
   let checkoutSessionId: string | null = null

@@ -43,27 +43,10 @@ export const ERROR_COPY: Record<ConversionError, string> = {
   unknown: `Something went wrong on ${siteConfig.name}'s side. Try again.`,
 }
 
-/** Hosted AI generation needs prepaid wallet credit. StartError adds a link to Billing. */
-export const WALLET_EMPTY = 'Your wallet is empty. Add credit in Billing, then try again.'
-
 /** Why startConversion refused a post. */
-export const START_ERROR_COPY: Record<'not_found' | 'insufficient_funds' | BlockReason, string> = {
+export const START_ERROR_COPY: Record<'not_found' | BlockReason, string> = {
   ...BLOCK_COPY,
   not_found: `${siteConfig.name} can't find that post anymore. Pick another video.`,
-  insufficient_funds: WALLET_EMPTY,
-}
-
-/** A start error, with a link to Billing when it is WALLET_EMPTY. */
-export function StartError({ message }: { message: string | null }) {
-  if (message !== WALLET_EMPTY) return <FormError message={message} />
-  return (
-    <p role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-      {message}
-      <Link to="/billing" className="font-medium text-brand-700 underline-offset-2 hover:underline">
-        Add credit
-      </Link>
-    </p>
-  )
 }
 
 /** The video's prep steps, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
@@ -212,7 +195,6 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
       return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
     }
     setPending(null)
-    if (result?.error === 'insufficient_funds') return setError(WALLET_EMPTY)
     if (result?.error === 'style_empty') return setError('That style is empty. Add a slide or instructions to use it.')
     setError(`${siteConfig.name} couldn't start your carousel. Try again.`)
   }
@@ -248,7 +230,7 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
             disabled={pending !== null}
           />
         )}
-        <StartError message={error} />
+        <FormError message={error} />
         <div className="flex flex-col gap-2 pt-1 sm:flex-row">
           <Button type="submit" disabled={pending !== null || !chosen}>
             {pending === 'styled' ? 'Starting…' : pending === 'blank' ? 'Opening board…' : isStyled ? `Draft with ${siteConfig.name}` : 'Start blank'}
@@ -323,7 +305,7 @@ export function useStartCarousel() {
     // One id per click, so a submit the network repeats writes one carousel.
     const data = 'conversionId' in input ? { ...input, requestId: crypto.randomUUID() } : input
     const result = await startCarousel({ data }).catch(() => null)
-    if (!result?.ok) setError(result?.error === 'insufficient_funds' ? WALLET_EMPTY : CAROUSEL_ERROR_COPY[result?.error === 'not_ready' ? 'not_ready' : 'unknown'])
+    if (!result?.ok) setError(CAROUSEL_ERROR_COPY[result?.error === 'not_ready' ? 'not_ready' : 'unknown'])
     else if ('carouselId' in input) await router.invalidate()
     else await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
     setPending(false)

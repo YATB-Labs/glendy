@@ -6,7 +6,6 @@ import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import type { TranscriptSegment } from '#/server/db/schema'
-import { normalizeAnthropicUsage, normalizeTanstackUsage, type AiUsage, type RawAnthropicUsage } from '#/server/billing/pricing'
 import type { StoredModelMessage } from './conversations'
 
 // The model that writes the draft, one turn of its tool loop at a time. One constant, to compare against claude-sonnet-5-5.
@@ -89,16 +88,9 @@ const strictTools: typeof fetch = (input, init) => {
 }
 
 /** The draft model and its provider's options: the one place to change for another model or provider. */
-async function draftModel(strict: boolean, onLogId?: (id: string) => void) {
-  const baseFetch: typeof fetch = strict ? strictTools : fetch
-  const wrappedFetch: typeof fetch = async (input, init) => {
-    const response = await baseFetch(input, init)
-    const logId = response.headers.get('cf-aig-log-id')
-    if (logId) onLogId?.(logId)
-    return response
-  }
+async function draftModel(strict: boolean) {
   return {
-    adapter: createAnthropicChat(DRAFT_MODEL, GATEWAY_KEY, { ...(await gateway('anthropic')), fetch: wrappedFetch }),
+    adapter: createAnthropicChat(DRAFT_MODEL, GATEWAY_KEY, { ...(await gateway('anthropic')), fetch: strict ? strictTools : fetch }),
     // A turn's answer can hold a whole slide of markup, after the model's thinking.
     modelOptions: { max_tokens: 16_000 },
   }
@@ -113,13 +105,7 @@ export type DraftRequest = { threadId: string; systemPrompts: string[]; tools: T
  * The model's answer to one turn: its messages, ready to store, and why it stopped. `length` is an answer cut off at
  * the limit, which comes with no messages: a tool call in it may have half its input.
  */
-export type DraftAnswer = {
-  messages: StoredModelMessage[]
-  finishReason: string | null
-  usage?: TokenUsage
-  aiUsage?: AiUsage | null
-  gatewayLogId?: string | null
-}
+export type DraftAnswer = { messages: StoredModelMessage[]; finishReason: string | null; usage?: TokenUsage }
 
 /** How a loop calls the model: strict tool schemas, and the code a final failure ends with. */
 export type LoopOptions = { strict: boolean; failure: AiFailure['code'] }
@@ -141,34 +127,19 @@ export const CHAT_LOOP: LoopOptions = { strict: false, failure: 'takes_failed' }
  */
 export async function askDraftModel(request: DraftRequest, watch?: (chunk: StreamChunk) => void, loop: LoopOptions = DRAFT_LOOP): Promise<DraftAnswer> {
   let answer: DraftAnswer | undefined
-  let seenUsage: TokenUsage | undefined
-  let gatewayLogId: string | null = null
   try {
     await chat({
-      ...(await draftModel(loop.strict, (id) => {
-        gatewayLogId = id
-      })),
+      ...(await draftModel(loop.strict)),
       ...request,
       stream: false,
       agentLoopStrategy: maxIterations(1),
       middleware: [
         {
-          onChunk: (_, chunk) => {
-            const chunkUsage = (chunk as { usage?: TokenUsage }).usage
-            if (chunkUsage) seenUsage = chunkUsage
-            watch?.(chunk)
-          },
+          onChunk: (_, chunk) => watch?.(chunk),
           onFinish: (ctx, info) => {
             // An answer's content is its text, never parts.
             const messages = ctx.messages.slice(ctx.messageCount).map((m) => ({ ...m, content: typeof m.content === 'string' ? m.content : null }))
-            const usage = info.usage ?? seenUsage
-            answer = {
-              messages,
-              finishReason: info.finishReason,
-              usage,
-              aiUsage: normalizeTanstackUsage(usage),
-              ...(gatewayLogId ? { gatewayLogId } : {}),
-            }
+            answer = { messages, finishReason: info.finishReason, usage: info.usage }
           },
         },
       ],
@@ -178,47 +149,29 @@ export async function askDraftModel(request: DraftRequest, watch?: (chunk: Strea
     return answer
   } catch (error) {
     // The Anthropic adapter ends a cut-off answer with an error, and the answer goes with it.
-    if ((error as { code?: unknown } | null)?.code === 'max_tokens') {
-      const errUsage = (error as { usage?: TokenUsage } | null)?.usage ?? seenUsage
-      return {
-        messages: [],
-        finishReason: 'length',
-        ...(errUsage ? { usage: errUsage, aiUsage: normalizeTanstackUsage(errUsage) } : {}),
-        ...(gatewayLogId ? { gatewayLogId } : {}),
-      }
-    }
+    if ((error as { code?: unknown } | null)?.code === 'max_tokens') return { messages: [], finishReason: 'length' }
     final(loop.failure, error)
-  }
-}
-
-/** Removes the burned-in captions from a photo and returns the edited JPEG along with its AI Gateway log ID. */
-export async function removeCaptionsWithMeta(jpeg: Uint8Array): Promise<{ bytes: Uint8Array; gatewayLogId: string | null }> {
-  try {
-    const fake: string = env.AI_GATEWAY_BASE_URL
-    if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
-    const input = { prompt: REMOVE_CAPTIONS_PROMPT, images: [`data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`], output_format: 'jpeg' }
-    if (fake) {
-      const { result, gatewayLogId } = await runFake(fake, IMAGE_MODEL, input)
-      return { bytes: await imageBytes(result), gatewayLogId }
-    }
-    const result = await env.AI.run(IMAGE_MODEL as never, input as never, { gateway: { id: env.AI_GATEWAY_ID } })
-    const gatewayLogId = env.AI.aiGatewayLogId ?? null
-    return { bytes: await imageBytes(result), gatewayLogId }
-  } catch (error) {
-    final('edit_failed', error)
   }
 }
 
 /** Removes the burned-in captions from a photo and returns the edited JPEG. */
 export async function removeCaptions(jpeg: Uint8Array): Promise<Uint8Array> {
-  return (await removeCaptionsWithMeta(jpeg)).bytes
+  try {
+    const fake: string = env.AI_GATEWAY_BASE_URL
+    if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
+    const input = { prompt: REMOVE_CAPTIONS_PROMPT, images: [`data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`], output_format: 'jpeg' }
+    if (fake) return await imageBytes(await runFake(fake, IMAGE_MODEL, input))
+    return await imageBytes(await env.AI.run(IMAGE_MODEL as never, input as never, { gateway: { id: env.AI_GATEWAY_ID } }))
+  } catch (error) {
+    final('edit_failed', error)
+  }
 }
 
 /** The fake AI server's stand-in for env.AI.run, which a dev server can't point anywhere else. */
-export async function runFake(base: string, model: string, input: object): Promise<{ result: unknown; gatewayLogId: string | null }> {
+export async function runFake(base: string, model: string, input: object): Promise<unknown> {
   const response = await fetch(`${base.replace(/\/$/, '')}/ai/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, input }) })
   if (!response.ok) throw Object.assign(new Error(`${response.status} ${await response.text()}`), { status: response.status })
-  return { result: await response.json(), gatewayLogId: response.headers.get('cf-aig-log-id') }
+  return response.json()
 }
 
 type CatalogImage = { image?: unknown; result?: { image?: unknown }; data?: { b64_json?: unknown; url?: unknown }[] }
@@ -278,12 +231,11 @@ export type ToolContent = { type: 'text'; text: string } | { type: 'image'; sour
 // How the API names a stream's error events, as the HTTP status the same error has before a stream starts.
 const STREAM_ERROR_STATUS: Record<string, number> = { rate_limit_error: 429, api_error: 500, overloaded_error: 529 }
 
-async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: string) => void): Promise<{ json: string; usage: AiUsage | null }> {
+async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: string) => void): Promise<string> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   let args = ''
-  let rawUsage: RawAnthropicUsage | undefined
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
@@ -295,27 +247,26 @@ async function streamedArgs(body: ReadableStream<Uint8Array>, onArgs: (json: str
       if (!data) continue
       const event = JSON.parse(data.slice(5)) as {
         type: string
-        message?: { usage?: RawAnthropicUsage }
-        usage?: RawAnthropicUsage
         delta?: { type: string; partial_json?: string }
         error?: { type: string; message: string }
       }
-      if (event.type === 'message_start' && event.message?.usage) {
-        rawUsage = { ...event.message.usage }
-      } else if (event.type === 'message_delta' && event.usage) {
-        rawUsage = { ...rawUsage, ...event.usage }
-      } else if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
+      if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
         args += event.delta.partial_json ?? ''
         onArgs(args)
       } else if (event.type === 'error') {
         throw Object.assign(new Error(`${event.error?.type}: ${event.error?.message}`), { status: STREAM_ERROR_STATUS[event.error?.type ?? ''] ?? 400 })
-      } else if (event.type === 'message_stop') return { json: args || '{}', usage: normalizeAnthropicUsage(rawUsage) }
+      } else if (event.type === 'message_stop') return args || '{}'
     }
   }
   throw Object.assign(new Error('the answer stream ended before message_stop'), { status: 502 })
 }
 
-export type AskToolRequest<T> = {
+/**
+ * One call to `model` that must answer with `tool`, and that tool's input parsed by `schema`. With `onArgs` the answer
+ * streams, and `onArgs` gets the input JSON so far after each piece. Any failure, an input that breaks the schema
+ * included, is final or transient as `final` decides, final ones as `failure`.
+ */
+export async function askTool<T>(req: {
   model: string
   tool: { name: string; description: string; input_schema: object }
   schema: z.ZodType<T>
@@ -324,12 +275,7 @@ export type AskToolRequest<T> = {
   maxTokens: number
   failure: AiFailure['code']
   onArgs?: (json: string) => void
-}
-
-/**
- * Same as `askTool`, returning the parsed tool input, normalized provider usage, and AI Gateway log ID for billing.
- */
-export async function askToolWithUsage<T>(req: AskToolRequest<T>): Promise<{ value: T; usage: AiUsage | null; gatewayLogId: string | null }> {
+}): Promise<T> {
   try {
     const { baseURL, defaultHeaders } = await gateway('anthropic')
     // No x-api-key: the gateway forwards any key it is sent instead of using its own credentials.
@@ -347,26 +293,13 @@ export async function askToolWithUsage<T>(req: AskToolRequest<T>): Promise<{ val
       }),
     })
     if (!response.ok) throw Object.assign(new Error(`${response.status} ${(await response.text()).slice(0, 400)}`), { status: response.status })
-    const gatewayLogId = response.headers.get('cf-aig-log-id')
-    if (req.onArgs && response.body) {
-      const streamed = await streamedArgs(response.body, req.onArgs)
-      return { value: req.schema.parse(JSON.parse(streamed.json)), usage: streamed.usage, gatewayLogId }
-    }
-    const answer = (await response.json()) as { content?: { type: string; input?: unknown }[]; usage?: RawAnthropicUsage }
+    if (req.onArgs && response.body) return req.schema.parse(JSON.parse(await streamedArgs(response.body, req.onArgs)))
+    const answer = (await response.json()) as { content?: { type: string; input?: unknown }[] }
     const call = answer.content?.find((block) => block.type === 'tool_use')
-    return { value: req.schema.parse(call?.input), usage: normalizeAnthropicUsage(answer.usage), gatewayLogId }
+    return req.schema.parse(call?.input)
   } catch (error) {
     final(req.failure, error)
   }
-}
-
-/**
- * One call to `model` that must answer with `tool`, and that tool's input parsed by `schema`. With `onArgs` the answer
- * streams, and `onArgs` gets the input JSON so far after each piece. Any failure, an input that breaks the schema
- * included, is final or transient as `final` decides, final ones as `failure`.
- */
-export async function askTool<T>(req: AskToolRequest<T>): Promise<T> {
-  return (await askToolWithUsage(req)).value
 }
 
 /** Names and describes a picture, given a small copy of it and its file name. Any failure is final or transient as `final` decides. */

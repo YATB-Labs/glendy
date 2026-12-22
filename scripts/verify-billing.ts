@@ -19,10 +19,10 @@
 // 4. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP calls succeed unmetered past 100.
 // Usage: npm run verify:billing
 //
-// Promotion codes (npm run verify:billing-promo, its own state): a sandbox 100%-off code redeemed in each Checkout (monthly
-// plan, wallet top-up, BYOM), which then asks for no card. The plan turns on, takes a unit and renews at $0; the wallet is
-// credited; BYOM turns on. The coupon and customer are deleted at the end. Run it after verify:billing, not alongside: both
-// rewrite .dev.vars and hear every event of the one sandbox account.
+// Promotion codes (npm run verify:billing-promo, its own state): a sandbox 100%-off code redeemed in the monthly plan's
+// Checkout, which then asks for no card. The plan turns on, takes a unit and renews at $0. The coupon and customer are
+// deleted at the end. Run it after verify:billing, not alongside: both rewrite .dev.vars and hear every event of the one
+// sandbox account.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,7 +31,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
-import { chromium, type Browser, type Page } from 'playwright-core'
+import { chromium, type Browser, type FrameLocator, type Page } from 'playwright-core'
 import { mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, skipWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
@@ -116,14 +116,12 @@ process.env.VERIFY_STATE = stateDir
 
 let serverLog = ''
 let server: ChildProcess | undefined
-async function startServer(billing: boolean, byom = false) {
+async function startServer(billing: boolean) {
   const childEnv = {
     ...process.env,
     GLENDY_LOCAL_BINDINGS: '1',
     VERIFY_STATE: stateDir,
     BILLING_ENABLED: billing ? 'true' : 'false',
-    AI_WALLET_ENABLED: String(PROMO),
-    BYOM_ENABLED: String(byom),
   } as unknown as NodeJS.ProcessEnv
   const child = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: childEnv })
   child.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -230,8 +228,6 @@ async function startWebhookGate() {
   const events = [
     'checkout.session.completed',
     'checkout.session.async_payment_succeeded',
-    'checkout.session.async_payment_failed',
-    'checkout.session.expired',
     'customer.subscription.created',
     'customer.subscription.updated',
     'customer.subscription.deleted',
@@ -257,6 +253,18 @@ async function startWebhookGate() {
 }
 let gate: Awaited<ReturnType<typeof startWebhookGate>>
 
+// Stripe's page resizes the form's iframe late, so a click can miss the button: click again while it still waits for one.
+async function submitCheckout(page: Page, form: FrameLocator) {
+  const submit = form.getByTestId('payment-form-submit-button')
+  const returned = (timeout: number) => page.waitForURL(`${BASE}/billing?*`, { timeout })
+  for (let i = 0; i < 2; i++) {
+    await submit.click()
+    if (await returned(15_000).then(() => true, () => false)) return
+    if (!(await submit.isEnabled({ timeout: 1_000 }).catch(() => false))) break
+  }
+  await returned(60_000)
+}
+
 async function payWithCard(page: Page) {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
   const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
@@ -281,8 +289,7 @@ async function payWithCard(page: Page) {
     // Link's phone field collapses after the uncheck; a click during that layout shift misses the button.
     await form.locator('input[type=tel]').first().waitFor({ state: 'hidden' })
   }
-  await form.getByTestId('payment-form-submit-button').click()
-  await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
+  await submitCheckout(page, form)
 }
 
 async function cancelCheckout(page: Page) {
@@ -322,8 +329,7 @@ async function redeemFree(page: Page, code: string, name: string) {
   await cardOption.waitFor({ state: 'hidden' })
   ok(`${name}: Checkout takes the code and stops asking for a card`)
   await shot(page, `${name}-promo-applied`)
-  await form.getByTestId('payment-form-submit-button').click()
-  await page.waitForURL(`${BASE}/billing?*`, { timeout: 60_000 })
+  await submitCheckout(page, form)
 }
 
 // The Customer Portal's controls are links styled as buttons, so match either role.
@@ -389,7 +395,7 @@ async function journey(page: Page) {
   await hydrated(page, 'button')
   expectEqual('free card shows 0 / 100', await text(page, 'free-tier-usage'), '0 / 100 free MCP calls this week')
   expectEqual('free card names the Monday 00:00 UTC reset', /^Resets Mon, \w{3} \d{1,2} · 00:00 UTC$/.test(await text(page, 'free-tier-reset')), true)
-  expectEqual('no pay-as-you-go copy on /billing', await page.getByText(/pay-as-you-go|backup calls|prepaid/i).count(), 0)
+  expectEqual('no pay-as-you-go copy on /billing', await page.getByText(/pay[- ]as[- ]you[- ]go|backup calls|prepaid|wallet|top[- ]up/i).count(), 0)
   await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).waitFor()
 
   console.log('\n1b. Real MCP calls: list_brands and unowned targets are free, brand calls count')
@@ -527,6 +533,8 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   d1Rows(`update agent_call_weekly_usage set call_count = 99999 where brand_id = ${sql(brand1Id)}`)
   await Promise.all([0, 1, 2].map((i) => mcpCall(token, 60 + i, 'list_styles', { brandId: brand1Id })))
   await until('100k alert', async () => slackPosts.length >= 1 || null, 10_000)
+  // The next line writes to the server's own D1 file, and a write that overlaps the server's fails it with SQLITE_BUSY.
+  await until('100k alert saved as sent', () => d1Rows(`select 1 from agent_call_weekly_alert where threshold = 100000 and sent_at is not null`).length || null, 10_000)
   d1Rows(`update agent_call_weekly_usage set call_count = 1000000 where brand_id = ${sql(brand1Id)}`)
   await Promise.all([0, 1, 2].map((i) => mcpCall(token, 70 + i, 'list_styles', { brandId: brand1Id })))
   await until('1M escalation', async () => slackPosts.length >= 2 || null, 10_000)
@@ -712,31 +720,11 @@ async function promoJourney(page: Page, code: string) {
   expectEqual('the next renewal is 2 units at nothing due', `${renewal.subtotal}:${renewal.amount_due}`, '4000:0')
   await shot(page, 'plan-free-two-units')
 
-  console.log('\n2. One-time wallet top-up with the code (AI_WALLET_ENABLED)')
-  const balance = await text(page, 'wallet-balance')
-  await page.getByRole('button', { name: 'Add $10' }).click()
-  await redeemFree(page, code, 'topup')
-  await page.getByText('$10 added to your wallet.').waitFor({ timeout: 30_000 })
-  expectEqual('the wallet goes from the $1 welcome credit to $11', `${balance} > ${await text(page, 'wallet-balance')}`, '$1.00 > $11.00')
-  expectEqual('the top-up is paid at a $0 total', d1Rows(`select status || ':' || total_cents as t from wallet_topup`)[0].t, 'paid:0')
-  await shot(page, 'topup-credited-free')
-
-  console.log('\n3. BYOM subscription with the code (BYOM_ENABLED)')
-  await stopServer()
-  await startServer(true, true)
-  await page.goto(`${BASE}/billing`)
-  await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Subscribe · $10/month' }).click()
-  await redeemFree(page, code, 'byom')
-  await page.getByText('BYOM is active.').waitFor({ timeout: 30_000 })
-  expectEqual('the BYOM row is active', d1Rows(`select status from byom_subscription`)[0].status, 'active')
-  await shot(page, 'byom-active-free')
-
   const sessions = await stripeGet<{ data: { payment_status: string; amount_total: number; payment_intent: string | null }[] }>(`/v1/checkout/sessions?customer=${customer}`)
   expectEqual(
-    'Stripe reports all three Checkouts paid at $0 with no PaymentIntent',
+    'Stripe reports the Checkout paid at $0 with no PaymentIntent',
     sessions.data.map((s) => `${s.payment_status}:${s.amount_total}:${s.payment_intent}`).join(','),
-    'paid:0:null,paid:0:null,paid:0:null',
+    'paid:0:null',
   )
 }
 

@@ -87,11 +87,7 @@ describe('askDraftModel', () => {
 
   it('answers a turn cut off at max_tokens as length with nothing kept, and a refusal as content_filter', async () => {
     await fetch(`${fake}/__fake/stop-next?reason=max_tokens`, { method: 'POST' })
-    expect(await askDraftModel(request([opening]))).toMatchObject({
-      messages: [],
-      finishReason: 'length',
-      aiUsage: { inputTokens: expect.any(Number), outputTokens: expect.any(Number) },
-    })
+    expect(await askDraftModel(request([opening]))).toEqual({ messages: [], finishReason: 'length' })
     await fetch(`${fake}/__fake/stop-next?reason=refusal`, { method: 'POST' })
     expect(await askDraftModel(request([opening]))).toMatchObject({ finishReason: 'content_filter' })
   })

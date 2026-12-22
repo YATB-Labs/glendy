@@ -24,7 +24,6 @@ vi.mock('./ai', async (original) => {
   return {
     ...ai,
     removeCaptions: runRemove,
-    removeCaptionsWithMeta: async (jpeg: Uint8Array) => ({ bytes: await runRemove(jpeg), gatewayLogId: null }),
   }
 })
 
