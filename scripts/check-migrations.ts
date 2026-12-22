@@ -17,7 +17,8 @@ const DROP_TABLE = /DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?[`"]?(\w+)[`"]?/gi
 // 0041 reverts the boards work (2026-12-07, Thomas's call): it deletes every board and carousel before it drops or
 // rebuilds their tables, and the one rebuild that keeps rows, carousel_style_image, has no child table. 0051 rebuilds
 // publish_job without media_id (2026-12-09) while no table references it: publish_job_media, the first, is created after,
-// and every job keeps its row and its file.
+// and every job keeps its row and its file. 0078 drops the retired billing tables (2026-12-22, Thomas's call), each lookup
+// table after the last table that references it.
 const ALLOWED = new Set([
   '0013_post_hub.sql',
   '0025_boards_and_sources.sql',
@@ -25,6 +26,7 @@ const ALLOWED = new Set([
   '0027_glendy_tasks.sql',
   '0041_revert_carousel_boards.sql',
   '0051_publish_job_media.sql',
+  '0078_drop_retired_billing_tables.sql',
 ])
 
 export function unsafeDrops(migrations: readonly Migration[]): string[] {

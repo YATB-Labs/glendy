@@ -2,7 +2,7 @@
 
 With `BILLING_ENABLED=true`, every user gets 100 free MCP calls per UTC week, shared by their brands without a monthly plan. A brand with the monthly plan ($20/month per 1M calls, any number of units) draws only from its plan. Self-hosted builds (`BILLING_ENABLED="false"`) meter nothing.
 
-MCP calls are the only thing Glendy bills for. Prepaid carousels, the prepaid call packs, the prepaid AI wallet and the BYOM subscription are gone. Their tables and columns (`carousel_purchase`, `carousel_charge`, `agent_call_balance`, `agent_call_ledger`, `agent_call_purchase`, `user.starter_grant_*`, `wallet_ledger`, `wallet_topup`, `billing_customer.card_*`, `byom_subscription`, `mcp_weekly_usage`) stay in D1 with their data, and nothing reads or writes them. `/billing` never shows a wallet, a balance or a top-up.
+MCP calls are the only thing Glendy bills for. Prepaid carousels, the prepaid call packs, the prepaid AI wallet and the BYOM subscription are gone. `drizzle/0078_drop_retired_billing_tables.sql` dropped their tables. The columns `user.starter_grant_*` and `billing_customer.card_*` stay in D1, and nothing reads or writes them. `/billing` never shows a wallet, a balance or a top-up.
 
 ## Sub-features
 

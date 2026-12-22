@@ -438,7 +438,7 @@ describe('Call plan webhooks and sync', () => {
     await webhook({ id: 'evt_b', type: 'customer.subscription.updated', data: { object: { id: 'sub_byom', metadata: { kind: 'byom_subscription' } } } })
     await webhook({ id: 'evt_i', type: 'invoice.paid', data: { object: { id: 'in_b', subscription: 'sub_byom' } } })
     expect(fetchSpy).toHaveLength(0)
-    expect(count('agent_call_subscription') + count('byom_subscription')).toBe(0)
+    expect(count('agent_call_subscription')).toBe(0)
   })
 })
 
