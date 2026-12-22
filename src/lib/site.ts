@@ -178,7 +178,7 @@ export const landingCopy = {
       { q: 'When do free calls reset?', a: 'Every Monday at 00:00 UTC. Your 100 free calls are shared across all your brands.' },
       { q: 'What happens when I run out?', a: 'Your agent’s calls are refused until the Monday reset. Upgrade to Monthly to keep going.' },
       { q: 'How does the Monthly plan work?', a: '$20 a month buys 1,000,000 calls, enough for 10,000 to 20,000 carousels. Each extra $20 adds another 1,000,000 calls.' },
-      { q: 'Can I cancel anytime?', a: 'Yes. You can cancel the Monthly plan at any time.' },
+      { q: 'Can I cancel anytime?', a: 'Yes. Cancel the Monthly plan at any time, and it runs until the end of the month you paid for.' },
       { q: 'Where can I post?', a: 'Instagram and Facebook, right away or on a schedule. TikTok is coming soon.' },
       { q: 'Can I download my carousels instead?', a: 'Yes. Export a carousel and post it anywhere you like.' },
       { q: `Does ${name} reply to comments?`, a: 'Not yet. Comment auto-replies are coming soon.' },
