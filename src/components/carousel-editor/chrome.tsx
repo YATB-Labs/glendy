@@ -3,7 +3,6 @@
 // shows its progress instead.
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
-import { useNavSlot } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
@@ -39,21 +38,20 @@ const RAIL_ITEM =
   'flex w-16 flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-medium text-zinc-600 transition-colors not-disabled:hover:bg-zinc-100 not-disabled:hover:text-zinc-900 disabled:text-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700'
 
 /**
- * The page around the editor. At lg and up a rail of tools takes the app nav's place, with the open tool's panel beside
- * it, Glendy's first; picking the open tool again closes its panel. Back hands the place to the nav, and a rail panel
- * takes it back. Below md the app bar is a top strip, so the editor covers it and keeps its own back link.
+ * The page around the editor. At lg and up a rail of tools sits beside the app nav, with the open tool's panel next to
+ * it, Glendy's first; picking the open tool again closes its panel. Below md the app bar is a top
+ * strip, so the editor covers it and keeps its own back link.
  */
 export function EditorPage({ panel, mood, tools = [], phonePanel = false, floatingTools = false, onGlendyClick, open: controlled, onOpen, children }: EditorPageProps) {
-  const { navShown, showNav, hideNav } = useNavSlot()
   const [uncontrolled, setUncontrolled] = useState<string | null>(floatingTools || panel == null ? null : siteConfig.name)
   const open = controlled === undefined ? uncontrolled : controlled
   const setOpen = onOpen ?? setUncontrolled
   const mark = { label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} /> }
   const glendy: RailItem[] = floatingTools
-    ? [{ ...mark, onClick: () => { if (navShown) hideNav(); setOpen(null); onGlendyClick?.() } }]
+    ? [{ ...mark, onClick: () => { setOpen(null); onGlendyClick?.() } }]
     : panel == null ? [] : [{ ...mark, panel }]
   const items: RailItem[] = [...glendy, ...tools]
-  const current = navShown ? undefined : items.find((item) => item.onClick === undefined && item.label === open)
+  const current = items.find((item) => item.onClick === undefined && item.label === open)
   const railRef = useRef<HTMLElement>(null)
   const flyoutRef = useRef<HTMLElement>(null)
   const flyout = floatingTools ? current?.label : undefined
@@ -79,7 +77,6 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
   }, [flyout])
   const pick = (item: RailItem) => {
     if (item.onClick) return item.onClick()
-    if (navShown) hideNav()
     setOpen(item === current ? null : item.label)
   }
   return (
@@ -89,11 +86,6 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
           <Link to="/carousels" aria-label="Back to Video to carousel" className={`${RAIL_ITEM} mb-2 max-w-full md:hidden`}>
             <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
           </Link>
-        )}
-        {!navShown && (
-          <button type="button" onClick={showNav} aria-label="Back to the app menu" title="Back to the app menu" className={`${RAIL_ITEM} mb-2 max-w-full ${floatingTools ? 'max-md:hidden' : ''}`}>
-            <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
-          </button>
         )}
         {items.map((item) => (
           <button
@@ -165,7 +157,7 @@ export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitl
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
       </Link>
-      <div className="flex min-w-0 flex-1 items-center sm:max-w-80 sm:flex-none">
+      <div className="flex min-w-0 flex-1 items-center sm:max-w-80 sm:basis-56">
         {onTitle ? (
           <input
             aria-label="Carousel title"
@@ -209,7 +201,8 @@ type EditControlsProps = {
 export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onShare }: EditControlsProps) {
   return (
     <>
-      <span role="status" className="hidden text-xs whitespace-nowrap text-zinc-500 sm:inline">
+      {/* As wide as "Saving…", so a save never rewraps the header and moves the board. */}
+      <span role="status" className="hidden min-w-14 text-xs whitespace-nowrap text-zinc-500 sm:block">
         {SAVE_COPY[save]}
       </span>
       <button type="button" aria-label="Undo" onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:ml-auto sm:size-9`} title="Undo (⌘Z)">

@@ -1,7 +1,6 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useNavSlot } from '#/components/app-nav'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
 import {
@@ -133,15 +132,17 @@ type Sheet = 'chat' | 'elements' | 'uploads' | 'carousels' | 'frame' | 'layers' 
 type ShareMode = 'share' | 'preview'
 
 const DESKTOP = '(min-width: 1024px)'
+// Wide enough for the app nav, a tool panel and the inspector at once.
+const ROOMY = '(min-width: 1280px)'
 /** Desktop docks the timeline and the inspector beside the canvas. Phones put them in bottom sheets. */
-function useIsDesktop() {
+function useMinWidth(query: string) {
   return useSyncExternalStore(
     (onChange) => {
-      const query = matchMedia(DESKTOP)
-      query.addEventListener('change', onChange)
-      return () => query.removeEventListener('change', onChange)
+      const media = matchMedia(query)
+      media.addEventListener('change', onChange)
+      return () => media.removeEventListener('change', onChange)
     },
-    () => matchMedia(DESKTOP).matches,
+    () => matchMedia(query).matches,
     () => true,
   )
 }
@@ -174,7 +175,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const { conversionId, videoUrl, durationMs } = useSource()
   // A carousel made from scratch has no video to cut a frame from.
   const hasVideo = videoUrl !== null
-  const { hideNav } = useNavSlot()
   const [flash, setFlash] = useState<{ text: string } | null>(null)
   const [sync, { doc, save, busy, problem, conflict }] = useSync(carousel.id, initial, carousel.revision)
   const glendy = useCarouselLive(
@@ -216,7 +216,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [placing, setPlacing] = useState(false)
   const [outlined, setOutlined] = useState<string | null>(null)
   const [added, setAdded] = useState<{ text: string } | null>(null)
-  const desktop = useIsDesktop()
+  const desktop = useMinWidth(DESKTOP)
+  const roomy = useMinWidth(ROOMY)
 
   const selectedLayerId = selectedIds(selection)[0] ?? null
   const selectedContainer = slideId ? findContainer(doc, slideId) : undefined
@@ -235,6 +236,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const frameLabel = loose ? 'Loose layers' : linked ? `Slide ${(slotIndex >= 0 ? slotIndex : slideIndex) + 1}` : 'Frame'
   const activeIds = selectedIds(selection)
   const selectedLayers = slide.layers.filter((l) => activeIds.includes(l.id))
+  // Narrower than roomy, a selected layer's inspector covers the open tool panel, so the board never moves mid-drag.
+  const covering = desktop && !roomy && rail !== null && selectedLayers.length > 0
   const effectiveSelection: Selection = selection.kind === 'layers' ? layersSelection(selectedLayers.map((l) => l.id)) : selection
   const layer = effectiveSelection.kind === 'layer' ? (slide.layers.find((l) => l.id === effectiveSelection.id) ?? null) : null
   const multiSelected = selectedLayers.length > 1
@@ -519,7 +522,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   function openUploads() {
     if (!desktop) return setSheet('uploads')
-    hideNav()
+    if (covering) setSelection(NONE)
     setRail('Uploads')
   }
 
@@ -755,7 +758,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     <EditorPage
       open={desktop ? rail : null}
       onOpen={(tool) => {
-        setRail(tool)
+        if (!roomy) select(NONE)
+        setRail(covering ? (tool ?? rail) : tool)
         if (tool !== 'Uploads') setSwapTarget(null)
       }}
       mood="happy"
@@ -936,8 +940,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           </div>
           {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
         </section>
-        {desktop && focused && (
-          <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4">
+        {desktop && focused && (roomy || rail === null || covering) && (
+          <aside className={`shrink-0 overflow-y-auto border-zinc-100 p-4 ${covering ? 'absolute inset-y-0 left-20 z-20 w-[320px] border-r bg-white' : 'w-[340px] border-l'}`}>
             <div role="region" aria-label="Inspector">
               {stack()}
               <div className="mt-4 border-t border-zinc-100 pt-4">{properties}</div>
