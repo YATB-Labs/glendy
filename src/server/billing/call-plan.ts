@@ -17,6 +17,7 @@ import { db } from '#/server/db/client'
 import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
 import { sendCallLimitEmail } from '#/server/email'
 import type { AgentCallsActor } from './agent-calls'
+import { captureBillingEvent, captureCheckoutCanceled, captureStripeEvent, checkoutIdOf, planProperties } from './analytics'
 import { stripeCustomer } from './customer'
 import { billingEnabled } from './flags'
 import {
@@ -252,26 +253,42 @@ export async function startCallPlanCheckout(
   }
 
   try {
+    const checkoutId = crypto.randomUUID()
     const metadata = { kind: CALL_PLAN_KIND, brand_id: owned.id, user_id: actor.userId }
-    const session = await createCheckoutSession(`agent-plan-${owned.id}-${crypto.randomUUID()}`, {
+    const session = await createCheckoutSession(`agent-plan-${owned.id}-${checkoutId}`, {
       mode: 'subscription',
       customer: await stripeCustomer(actor.userId),
       client_reference_id: owned.id,
-      metadata,
+      metadata: { ...metadata, checkout_id: checkoutId },
       subscription_data: { metadata, description: `${siteConfig.name} MCP calls for ${owned.name}` },
       line_items: [{ price: priceId, quantity, adjustable_quantity: { enabled: true, minimum: 1, maximum: MAX_SELF_SERVE_UNITS } }],
       allow_promotion_codes: true,
       // Stripe asks for a card by default, even when a 100%-off code leaves nothing due.
       payment_method_collection: 'if_required',
       success_url: billingUrl(owned.id, '&plan=success'),
-      cancel_url: billingUrl(owned.id, '&plan=canceled'),
+      cancel_url: billingUrl(owned.id, `&plan=canceled&checkout=${checkoutId}`),
     })
     if (session.livemode !== expectedLivemode() || !session.url) throw new Error('Invalid Checkout session response')
+    captureBillingEvent(actor.userId, { event: 'checkout_started', properties: { ...planProperties(owned.id, quantity), checkout_id: checkoutId } })
     return { ok: true, checkoutUrl: session.url }
   } catch (error) {
     console.error('Call plan checkout failed', { brandId: owned.id, error: String(error) })
     return { ok: false, error: 'checkout_failed' }
   }
+}
+
+export const recordCheckoutCanceledInput = callPlanBrandInput.extend({ checkoutId: z.uuid() })
+
+/** Counts a Checkout the user left through its cancel link. The session itself stays open until Stripe expires it. */
+export async function recordCheckoutCanceled(
+  actor: AgentCallsActor,
+  input: z.infer<typeof recordCheckoutCanceledInput>,
+): Promise<{ ok: true } | { ok: false; error: 'billing_off' | 'not_found' }> {
+  if (!billingEnabled()) return { ok: false, error: 'billing_off' }
+  const { brandId, checkoutId } = recordCheckoutCanceledInput.parse(input)
+  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  captureCheckoutCanceled(actor.userId, brandId, checkoutId, 'returned')
+  return { ok: true }
 }
 
 export const openCallPlanPortalInput = callPlanBrandInput.extend({ flow: z.enum(['update']).optional() })
@@ -288,10 +305,11 @@ export async function openCallPlanPortal(
   if (!row) return { ok: false, error: 'not_found' }
   try {
     const returnUrl = billingUrl(brandId, '&portal=returned')
+    const updating = flow === 'update' && isCallPlanEntitled(row)
     const { url } = await createBillingPortalSession(
       row.stripeCustomerId,
       returnUrl,
-      flow === 'update' && isCallPlanEntitled(row)
+      updating
         ? {
             flow_data: {
               type: 'subscription_update',
@@ -302,6 +320,7 @@ export async function openCallPlanPortal(
         : {},
     )
     if (!url) throw new Error('Portal session missing url')
+    captureBillingEvent(actor.userId, { event: 'billing_portal_opened', properties: { brand_id: brandId, flow: updating ? 'update' : 'home' } })
     return { ok: true, portalUrl: url }
   } catch (error) {
     console.error('Call plan billing portal failed', { brandId, error: String(error) })
@@ -410,6 +429,12 @@ export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Prom
     if (session.livemode !== expectedLivemode() || session.metadata?.kind !== CALL_PLAN_KIND || session.mode !== 'subscription') return
     subscriptionId = idOf(session.subscription)
     checkoutSessionId = session.id
+  } else if (event.type === 'checkout.session.expired') {
+    const session = object as unknown as CheckoutSession
+    const { kind, brand_id: brandId, user_id: userId } = session.metadata ?? {}
+    if (session.livemode !== expectedLivemode() || kind !== CALL_PLAN_KIND || !brandId || !userId) return
+    captureCheckoutCanceled(userId, brandId, checkoutIdOf(session), 'expired', event.created ? new Date(event.created * 1000) : undefined)
+    return
   } else if (event.type.startsWith('customer.subscription.')) {
     const sub = object as unknown as StripeSubscription
     if (sub.metadata?.kind === CALL_PLAN_KIND || (sub.id && (await isTracked(sub.id)))) subscriptionId = sub.id
@@ -422,5 +447,6 @@ export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Prom
 
   const syncedAtMs = Date.now()
   const authoritative = await getSubscription(subscriptionId)
-  await syncCallPlanSubscription(authoritative, { checkoutSessionId, syncedAtMs })
+  const saved = await syncCallPlanSubscription(authoritative, { checkoutSessionId, syncedAtMs })
+  if (saved) captureStripeEvent(event, saved)
 }
