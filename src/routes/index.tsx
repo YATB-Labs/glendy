@@ -4,6 +4,7 @@ import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { Founder } from '#/components/founder'
 import { Pricing } from '#/components/landing-pricing'
 import { AGENT_BG, AgentBoard, BoardDemo, BuildDemo, ConnectDemo, PickDemo, RepliesDemo, ShareDemo, StyleDemo, StylesDemo, UploadsDemo } from '#/components/landing-demo'
+import { SiteFooter } from '#/components/site-footer'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
 import { slideFontLinks } from '#/lib/fonts'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
@@ -224,21 +225,7 @@ function Landing() {
         </section>
       </main>
 
-      <footer className="border-t border-zinc-200">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-zinc-500">
-          <span>
-            © {new Date().getFullYear()} {siteConfig.name}
-          </span>
-          <nav className="flex gap-4">
-            <Link to="/privacy" className="hover:text-zinc-900">
-              Privacy
-            </Link>
-            <Link to="/terms" className="hover:text-zinc-900">
-              Terms
-            </Link>
-          </nav>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }

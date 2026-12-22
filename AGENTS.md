@@ -60,6 +60,18 @@ This repository is meant to be public, and others deploy it.
 - A secret every deployment needs goes in `secrets.required` in `wrangler.jsonc`. A secret of an optional integration goes in `scripts/optional-secrets.ts` and `src/optional-secrets.d.ts`, and the app must work without it.
 - When you add a Cloudflare binding, an environment variable or a third-party service, update `SELF_HOSTING.md` in the same PR.
 
+## Languages
+
+Every word the web app shows comes from `src/i18n/locales`. `en/` is the source of truth: its files define the keys, and each other language must have the same keys and placeholders. The compiler, ESLint and `src/i18n/translate.test.ts` check that in `npm run check`.
+
+- In a component, `const { t, rich, locale } = useI18n()` from `#/i18n/react`. In a route's `head`, take it from the match: `head: ({ match: { context: { i18n: { t } } } }) => …`. In a helper, take `t` as an argument. Never keep a `t` or a locale in a module variable: one Worker serves many visitors at once.
+- `t('calendar.empty')`, `t('calendar.by', { name })`, and for a count `{ one: '{count} post', other: '{count} posts' }` with `t('calendar.posts', { count })`. For words with an element inside, write `'Read the <link>terms</link>'` and call `rich('x.terms', { link: (words) => <a href="/terms">{words}</a> })`. Never build a sentence from parts: word order differs between languages.
+- Map a code or a status to its words with a table of keys: `const COPY = { denied: 'accounts.denied' } as const satisfies Record<ConnectError, PlainKey>`, then `t(COPY[error])`.
+- Format dates and numbers with `locale`: `new Intl.DateTimeFormat(locale, …)`.
+- A name that is the same in every language stays in the code as `{'TikTok'}`. Import `siteConfig.name` for the product's own name, in the locale files too.
+- English on purpose: blog posts, changelog entries, the legal pages, prompts and tool text written for an AI model, and the text placed on slides.
+- To add a language, add its entry (with its `dir`) to `src/i18n/config.ts`, its folder in `src/i18n/locales`, and its loader in `src/i18n/catalogs.ts`.
+
 ## Design
 
 Glendy's mascot is a whimsical Cornflower Blue bean with two dark eyes and a tilted smile. It is also the in-app agent avatar. The app should feel the same way: warm, playful, and a little surprising, without getting in the creator's way.

@@ -1,6 +1,6 @@
 import { Link, Outlet, createFileRoute } from '@tanstack/react-router'
+import { SiteFooter } from '#/components/site-footer'
 import { GlendyLogo } from '#/components/ui'
-import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/blog')({ component: BlogLayout })
 
@@ -18,21 +18,7 @@ function BlogLayout() {
       <main className="flex-1">
         <Outlet />
       </main>
-      <footer className="border-t border-zinc-200">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-zinc-500">
-          <span>
-            © {new Date().getFullYear()} {siteConfig.name}
-          </span>
-          <nav className="flex gap-4">
-            <Link to="/privacy" className="hover:text-zinc-900">
-              Privacy
-            </Link>
-            <Link to="/terms" className="hover:text-zinc-900">
-              Terms
-            </Link>
-          </nav>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }
