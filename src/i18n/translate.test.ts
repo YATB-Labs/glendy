@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -21,7 +22,7 @@ it('puts elements where the tags and placeholders are', () => {
 })
 
 // tsc checks these: an expected error that isn't one fails `npm run typecheck`.
-export function typeErrors({ t }: I18n) {
+export function typeErrors({ t }: I18n, key: 'common.saving' | 'common.previewOption') {
   // @ts-expect-error an unknown key
   t('common.nope')
   // @ts-expect-error a missing param
@@ -29,13 +30,22 @@ export function typeErrors({ t }: I18n) {
   // @ts-expect-error a param with another name
   t('common.previewOption', { name: 'x' })
   // @ts-expect-error a param the message doesn't take
-  t('common.save', { name: 'x' })
+  t('common.saving', { name: 'x' })
+  // @ts-expect-error one of two messages, where one needs a param
+  t(key)
   type File = { a: 'A'; b: 'B' }
   // @ts-expect-error a translation with a key missing
   void ({ a: 'x' } satisfies Translation<File>)
   // @ts-expect-error a translation with a key English doesn't have
   void ({ a: 'x', b: 'x', c: 'x' } satisfies Translation<File>)
 }
+
+it('has no English message that nothing shows', async () => {
+  const code = globSync('src/**/*.{ts,tsx}', { exclude: ['src/i18n/**'] }).map((file) => readFileSync(file, 'utf8')).join('\n')
+  const shown = new Set(code.match(/\b[a-zA-Z]+\.\w+\b/g))
+  const keys = Object.entries(await load('en')).flatMap(([file, messages]) => Object.keys(messages).map((key) => `${file}.${key}`))
+  expect(keys.filter((key) => !shown.has(key))).toEqual([])
+})
 
 type Loaded = Record<string, Record<string, Message>>
 const load = async (locale: (typeof LOCALE_CODES)[number]): Promise<Loaded> => (await CATALOGS[locale]()).default

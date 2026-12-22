@@ -1,1 +1,38 @@
-export default {} as const
+export default {
+  email: 'Email',
+  password: 'Password',
+  continueGoogle: 'Continue with Google',
+  or: 'or',
+  codeSent: 'We sent a 6-digit code to {email}.',
+  code: 'Code',
+  otherEmail: 'Use a different email',
+
+  loginTitle: 'Log in',
+  checkEmailTitle: 'Check your email',
+  newHere: 'New here? <link>Create an account</link>',
+  signupsClosed: 'Sign-ups are closed.',
+  emailCode: 'Email me a code',
+  usePassword: 'Use a password instead',
+  useCode: 'Email me a login code instead',
+
+  signupPageTitle: 'Create account',
+  signupTitle: 'Create your account',
+  haveAccount: 'Already have one? <link>Log in</link>',
+  createAccount: 'Create account',
+  passwordNotSaved: 'Your account is ready, but your password was not saved. Press the button again to retry.',
+
+  errorRateLimited: 'Too many attempts. Wait a minute and try again.',
+  // The errors below are the sign-in library's own sentences.
+  errorCredentials: 'Invalid email or password',
+  errorInvalidEmail: 'Invalid email',
+  errorEmailNotVerified: 'Email not verified',
+  errorInvalidOtp: 'Invalid OTP',
+  errorOtpExpired: 'OTP expired',
+  errorTooManyAttempts: 'Too many attempts',
+  errorCaptchaFailed: 'Captcha verification failed',
+  errorCaptchaMissing: 'Missing CAPTCHA response',
+  errorCaptchaUnknown: 'Something went wrong',
+  errorCreateUser: 'Failed to create user',
+  errorCreateSession: 'Failed to create session',
+  errorProviderNotFound: 'Provider not found',
+} as const

@@ -2,6 +2,7 @@
 // open in it, whatever it came from.
 import { useEffect, useRef, useState } from 'react'
 import { Sheet, SheetHeader } from '#/components/sheet'
+import { useI18n } from '#/i18n/react'
 
 export type ViewerCarousel = {
   title: string
@@ -36,6 +37,7 @@ export function CarouselViewer({ carousel, onClose }: { carousel: ViewerCarousel
 }
 
 function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () => void }) {
+  const { t } = useI18n()
   const pager = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(0)
   const count = carousel.slides.length
@@ -67,14 +69,14 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
           ref={pager}
           tabIndex={0}
           role="group"
-          aria-roledescription="carousel"
-          aria-label={`${count} ${count === 1 ? 'slide' : 'slides'}`}
+          aria-roledescription={t('carousels.viewerRoleCarousel')}
+          aria-label={t('carousels.slideCount', { count })}
           onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
           className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-2xl bg-zinc-100 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-brand-500"
         >
           {carousel.slides.map((s, i) => (
-            <div key={s.id} role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${count}`} className="aspect-[4/5] w-full flex-none snap-center">
-              <img src={s.src} alt={`Slide ${i + 1}`} loading={i < 2 ? 'eager' : 'lazy'} draggable={false} className="size-full object-contain" />
+            <div key={s.id} role="group" aria-roledescription={t('carousels.viewerRoleSlide')} aria-label={t('carousels.viewerPosition', { index: i + 1, count })} className="aspect-[4/5] w-full flex-none snap-center">
+              <img src={s.src} alt={t('carousels.viewerSlideAlt', { index: i + 1 })} loading={i < 2 ? 'eager' : 'lazy'} draggable={false} className="size-full object-contain" />
             </div>
           ))}
         </div>
@@ -82,7 +84,7 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
           <>
             <button
               type="button"
-              aria-label="Previous slide"
+              aria-label={t('carousels.viewerPrevious')}
               disabled={index === 0}
               onClick={() => go(index - 1)}
               className="absolute top-1/2 left-8 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-md transition-opacity hover:bg-white disabled:opacity-0 sm:flex"
@@ -91,7 +93,7 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
             </button>
             <button
               type="button"
-              aria-label="Next slide"
+              aria-label={t('carousels.viewerNext')}
               disabled={index === count - 1}
               onClick={() => go(index + 1)}
               className="absolute top-1/2 right-8 hidden size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-md transition-opacity hover:bg-white disabled:opacity-0 sm:flex"
@@ -113,14 +115,14 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
             <button
               key={s.id}
               type="button"
-              aria-label={`Go to slide ${i + 1}`}
+              aria-label={t('carousels.viewerGoTo', { index: i + 1 })}
               aria-current={i === index}
               onClick={() => go(i)}
               className={`h-1.5 rounded-full transition-all ${i === index ? 'w-4 bg-brand-500' : 'w-1.5 bg-zinc-300 hover:bg-zinc-400'}`}
             />
           ))}
           <span className="sr-only">
-            Slide {index + 1} of {count}
+            {t('carousels.viewerStatus', { index: index + 1, count })}
           </span>
         </div>
       )}

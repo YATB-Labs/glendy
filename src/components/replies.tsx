@@ -3,8 +3,9 @@ import { useSwitchFeature } from './access'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import type { ReplyFailure, ReplySendState } from '#/lib/replies'
-import { siteConfig } from '#/lib/site'
 import type { ReplyActivity } from '#/server/replies/activity'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { retrySubscription } from '#/server/replies/functions'
@@ -13,14 +14,14 @@ import { Button, buttonClass } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
 
-const nameOf = (a: Account) => (a.handle ? `@${a.handle}` : 'this account')
+const nameOf = (t: I18n['t'], a: Account) => (a.handle ? `@${a.handle}` : t('replies.thisAccount'))
 
-const PILL: Record<Account['replies'], { label: string; className: string }> = {
-  on: { label: 'Replies on', className: 'bg-emerald-50 text-emerald-800' },
-  pending: { label: 'Not confirmed', className: 'bg-amber-50 text-amber-800' },
-  off: { label: 'Replies off', className: 'bg-zinc-100 text-zinc-700' },
-  reconnect: { label: 'Needs reconnect', className: 'bg-amber-50 text-amber-800' },
-}
+const PILL = {
+  on: { label: 'replies.pillOn', className: 'bg-emerald-50 text-emerald-800' },
+  pending: { label: 'replies.pillPending', className: 'bg-amber-50 text-amber-800' },
+  off: { label: 'replies.pillOff', className: 'bg-zinc-100 text-zinc-700' },
+  reconnect: { label: 'accounts.needsReconnect', className: 'bg-amber-50 text-amber-800' },
+} as const satisfies Record<Account['replies'], { label: PlainKey; className: string }>
 
 /** The connect start route for an Instagram connection, back to /replies. */
 const startUrl = (brandId: string, a: Account, features?: readonly string[]) =>
@@ -32,27 +33,28 @@ const startUrl = (brandId: string, a: Account, features?: readonly string[]) =>
   ])}`
 
 /** What the OAuth callback reported on /replies: whether replies came on for the account. */
-export function repliesNotice(result: ConnectReturn, accounts: Account[]): Notice | null {
+export function repliesNotice(i18n: I18n, result: ConnectReturn, accounts: Account[]): Notice | null {
+  const { t } = i18n
   if (result.platform !== 'instagram') return null
   const handle = result.connected ?? (result.error === 'already_connected' ? result.handle : undefined)
-  if (handle === undefined) return connectNotice('instagram', result)
+  if (handle === undefined) return connectNotice(i18n, 'instagram', result)
   const account = accounts.find((a) => a.handle === handle.split(',')[0])
-  if (!account) return connectNotice('instagram', result)
-  const name = nameOf(account)
+  if (!account) return connectNotice(i18n, 'instagram', result)
+  const name = nameOf(t, account)
   // Something else the person picked that Instagram left out this time (replies have their own sentence).
-  const left = missingSentence('instagram', result.missing, ['replies'])
+  const left = missingSentence(i18n, 'instagram', result.missing, ['replies'])
   const also = left ? ` ${left}` : ''
   switch (account.replies) {
     case 'on':
-      return { tone: left ? 'warn' : 'good', text: `Replies are on for ${name}. ${siteConfig.name} is ready when the comments roll in.${also}` }
+      return { tone: left ? 'warn' : 'good', text: `${t('replies.noticeOn', { name })}${also}` }
     case 'pending':
-      return { tone: left ? 'warn' : 'neutral', text: `${name} is connected, but Instagram hasn't confirmed comment notifications yet. Try again below.${also}` }
+      return { tone: left ? 'warn' : 'neutral', text: `${t('replies.noticePending', { name })}${also}` }
     case 'off':
       return account.askedForReplies
-        ? { tone: 'bad', text: `Instagram didn't allow both comments and messages for ${name}, so replies stay off. Allow replies again and leave both on.${also}` }
-        : connectNotice('instagram', result)
+        ? { tone: 'bad', text: `${t('replies.noticeNotAllowed', { name })}${also}` }
+        : connectNotice(i18n, 'instagram', result)
     case 'reconnect':
-      return { tone: 'bad', text: `Instagram took ${name}'s access back. Reconnect it to turn replies on.` }
+      return { tone: 'bad', text: t('replies.noticeRevoked', { name }) }
     default: {
       const unknown: never = account.replies
       return unknown
@@ -65,7 +67,8 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
   const retry = useServerFn(retrySubscription)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
-  const name = nameOf(account)
+  const { t } = useI18n()
+  const name = nameOf(t, account)
   const pill = PILL[account.replies]
 
   async function tryAgain() {
@@ -92,29 +95,23 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
       <div className="min-w-0 flex-1">
         <h2 className="flex flex-wrap items-center gap-2 font-medium">
           {name}
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pill.className}`}>{pill.label}</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pill.className}`}>{t(pill.label)}</span>
         </h2>
         <p className="mt-0.5 text-sm text-zinc-600">
-          {account.replies === 'on' && `${siteConfig.name} can answer comments on ${name}.`}
+          {account.replies === 'on' && t('replies.accountOn', { name })}
           {account.replies === 'pending' &&
-            (failed
-              ? `Instagram still didn't confirm comment notifications for ${name}. Try again in a minute.`
-              : `Instagram hasn't confirmed comment notifications for ${name} yet.`)}
+            t(failed ? 'replies.accountUnconfirmedRetry' : 'replies.accountUnconfirmed', { name })}
           {account.replies === 'off' &&
-            (account.access?.allow === 'local'
-              ? `Replies are switched off for ${name}.`
-              : account.allowFeatures
-              ? `${siteConfig.name} needs permission to answer comments on ${name}.`
-              : `Instagram can't give ${siteConfig.name} comment replies with ${name}'s current access yet. Change its switches on Posts, under Accounts.`)}
-          {account.replies === 'reconnect' && `Instagram access ended. Reconnect ${name} and its replies pick up where they left off.`}
+            t(account.access?.allow === 'local' ? 'replies.accountSwitchedOff' : account.allowFeatures ? 'replies.accountNeedsPermission' : 'replies.accountUnavailable', { name })}
+          {account.replies === 'reconnect' && t('replies.accountEnded', { name })}
           {(account.replies === 'off' || account.replies === 'reconnect') &&
             account.rules.length > 0 &&
-            ` Its ${account.rules.length === 1 ? 'rule waits' : `${account.rules.length} rules wait`} until replies are on.`}
+            ` ${t('replies.accountRulesWait', { count: account.rules.length })}`}
         </p>
       </div>
       {account.replies === 'pending' && (
         <Button variant="secondary" size="sm" className="w-auto!" onClick={tryAgain} disabled={pending}>
-          {pending ? 'Trying…' : 'Try again'}
+          {t(pending ? 'replies.trying' : 'common.retry')}
         </Button>
       )}
       {account.replies === 'off' && account.access?.allow === 'local' ? (
@@ -123,19 +120,19 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
         account.replies === 'off' &&
         account.allowFeatures && (
           <a href={startUrl(brandId, account, account.allowFeatures)} className={buttonClass('primary', 'sm')}>
-            Allow replies
+            {t('replies.allowReplies')}
           </a>
         )
       )}
       {account.replies === 'reconnect' &&
         (account.reconnectable ? (
           <a href={startUrl(brandId, account)} className={buttonClass('primary', 'sm')}>
-            Reconnect
+            {t('accounts.reconnect')}
           </a>
         ) : (
           // Its own selection can't be asked for any more: the person picks again under Accounts on /posts.
           <Link to="/posts" className={buttonClass('primary', 'sm')}>
-            Choose access
+            {t('replies.chooseAccess')}
           </Link>
         ))}
     </div>
@@ -145,10 +142,11 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
 /** Replies Instagram still allows, switched off in glendy: on again without asking Meta. */
 function TurnOnReplies({ account, brandId }: { account: Account; brandId: string }) {
   const { set, pending, error } = useSwitchFeature(brandId, account.connectionId, 'replies')
+  const { t } = useI18n()
   return (
     <span className="flex flex-col items-end gap-1">
       <Button size="sm" className="w-auto!" onClick={() => set('replies', true)} disabled={pending !== null}>
-        Turn on replies
+        {t('replies.turnOnReplies')}
       </Button>
       {error && (
         <span role="alert" className="text-xs text-amber-800">
@@ -161,13 +159,11 @@ function TurnOnReplies({ account, brandId }: { account: Account; brandId: string
 
 /** Meta's two conditions, shown as notes rather than errors. */
 export function RepliesNotes() {
+  const { t } = useI18n()
   return (
     <ul className="mt-6 space-y-1 text-sm text-zinc-500">
-      <li>Instagram sends comments only for public professional accounts.</li>
-      <li>
-        For private replies, turn on “Allow access to messages” in the Instagram app: Settings, then Messages and story
-        replies, then Message controls.
-      </li>
+      <li>{t('replies.notePublic')}</li>
+      <li>{t('replies.noteMessages')}</li>
     </ul>
   )
 }
@@ -184,13 +180,14 @@ export function NoticeLine({ notice }: { notice: Notice }) {
 export function RepliesTabs({ current }: { current: 'rules' | 'activity' }) {
   const tab = (active: boolean) =>
     `rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${active ? 'bg-brand-50 text-brand-700' : 'text-zinc-600 hover:bg-zinc-50'}`
+  const { t } = useI18n()
   return (
-    <nav aria-label="Auto replies" className="mt-6 flex gap-1">
+    <nav aria-label={t('common.navReplies')} className="mt-6 flex gap-1">
       <Link to="/replies" className={tab(current === 'rules')} aria-current={current === 'rules' ? 'page' : undefined}>
-        Rules
+        {t('replies.tabRules')}
       </Link>
       <Link to="/replies/activity" className={tab(current === 'activity')} aria-current={current === 'activity' ? 'page' : undefined}>
-        Activity
+        {t('replies.tabActivity')}
       </Link>
     </nav>
   )
@@ -200,51 +197,77 @@ type ActivityEvent = ReplyActivity['events'][number]
 
 type Outcome = { label: string; tone: 'good' | 'neutral' | 'bad'; detail?: string }
 
-const FAILURE_COPY: Record<ReplyFailure, string> = {
-  reconnect: 'Instagram access ended. Reconnect the account.',
-  rate_limited: 'Instagram said too many for now.',
-  access_ended: 'The rule or the account stopped before it went out.',
-  failed: 'Instagram refused it.',
-  uncertain: "We couldn't confirm it. Check on Instagram.",
-  window_closed: 'Instagram allows a private reply only within 7 days of the comment.',
-  already_replied: 'Another app already answered this comment in private.',
-  messages_closed: 'The account doesn’t allow access to messages. Turn it on in the Instagram app.',
-  waiting_limit: `${siteConfig.name}'s hourly cap for this account is full.`,
-  waiting_provider_limit: 'Instagram said too many for now.',
-  recovery_exhausted: `${siteConfig.name} couldn't get to it in time.`,
-  sent_as_text: 'Instagram didn’t allow the button, so the link went out as text in the first message.',
-}
-const at = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' })
+const FAILURE_COPY = {
+  reconnect: 'replies.failureReconnect',
+  rate_limited: 'replies.failureRateLimited',
+  access_ended: 'replies.failureAccessEnded',
+  failed: 'replies.failureFailed',
+  uncertain: 'replies.failureUncertain',
+  window_closed: 'replies.failureWindowClosed',
+  already_replied: 'replies.failureAlreadyReplied',
+  messages_closed: 'replies.failureMessagesClosed',
+  waiting_limit: 'replies.failureWaitingLimit',
+  waiting_provider_limit: 'replies.failureRateLimited',
+  recovery_exhausted: 'replies.failureRecovery',
+  sent_as_text: 'replies.failureSentAsText',
+} as const satisfies Record<ReplyFailure, PlainKey>
+
+type SendKind = 'reply' | 'message' | 'link'
+const SEND_COPY = {
+  reply: {
+    sent: 'replies.outcomeReplied',
+    waiting: 'replies.outcomeReplyWaiting',
+    sending: 'replies.outcomeReplySending',
+    unconfirmed: 'replies.outcomeReplyUnconfirmed',
+    notSent: 'replies.outcomeReplyNotSent',
+  },
+  message: {
+    sent: 'replies.outcomeMessageSent',
+    waiting: 'replies.outcomeMessageWaiting',
+    sending: 'replies.outcomeMessageSending',
+    unconfirmed: 'replies.outcomeMessageUnconfirmed',
+    notSent: 'replies.outcomeMessageNotSent',
+  },
+  link: {
+    sent: 'replies.outcomeLinkSent',
+    waiting: 'replies.outcomeLinkWaiting',
+    sending: 'replies.outcomeLinkSending',
+    unconfirmed: 'replies.outcomeLinkUnconfirmed',
+    notSent: 'replies.outcomeLinkNotSent',
+  },
+} as const satisfies Record<SendKind, Record<string, PlainKey>>
 
 /** What one send came to, said plainly. Null when there was nothing to send. */
 function sendOutcome(
-  kind: 'reply' | 'message' | 'link',
+  { t, locale }: I18n,
+  kind: SendKind,
   state: ReplySendState | null,
   failure: ReplyFailure | null,
   waitUntil: Date | null = null,
 ): Outcome | null {
-  const noun = kind === 'reply' ? 'Reply' : kind === 'message' ? 'Message' : 'Link'
+  const copy = SEND_COPY[kind]
   switch (state) {
     case null:
       return null
     case 'skipped':
-      return failure === 'sent_as_text' ? { label: 'Link sent as text', tone: 'good', detail: FAILURE_COPY.sent_as_text } : null
+      return failure === 'sent_as_text' ? { label: t('replies.outcomeLinkAsText'), tone: 'good', detail: t(FAILURE_COPY.sent_as_text) } : null
     case 'sent':
-      return { label: kind === 'reply' ? 'Replied' : `${noun} sent`, tone: 'good' }
+      return { label: t(copy.sent), tone: 'good' }
     case 'none':
       if ((failure === 'waiting_limit' || failure === 'waiting_provider_limit') && waitUntil) {
-        return { label: `${noun} waiting`, tone: 'neutral', detail: `${FAILURE_COPY[failure]} Sends at ${at.format(waitUntil)}.` }
+        const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(waitUntil)
+        return { label: t(copy.waiting), tone: 'neutral', detail: `${t(FAILURE_COPY[failure])} ${t('replies.activitySendsAt', { time })}` }
       }
-      return { label: `${noun} sending…`, tone: 'neutral' }
+      return { label: t(copy.sending), tone: 'neutral' }
     case 'calling':
-      return { label: `${noun} sending…`, tone: 'neutral' }
+      return { label: t(copy.sending), tone: 'neutral' }
     case 'uncertain':
-      return { label: `${noun} not confirmed`, tone: 'neutral', detail: FAILURE_COPY.uncertain }
+      return { label: t(copy.unconfirmed), tone: 'neutral', detail: t(FAILURE_COPY.uncertain) }
     case 'failed':
       return {
-        label: `${noun} not sent`,
+        label: t(copy.notSent),
         tone: 'bad',
-        detail: kind === 'link' && failure === 'window_closed' ? 'Instagram allows the link only within 24 hours of the tap.' : FAILURE_COPY[failure ?? 'failed'],
+        detail: t(kind === 'link' && failure === 'window_closed' ? 'replies.failureLinkWindowClosed' : FAILURE_COPY[failure ?? 'failed']),
       }
     default: {
       const unknown: never = state
@@ -253,37 +276,38 @@ function sendOutcome(
   }
 }
 
-const when = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-
 export function ActivityList({ events, filtered = false }: { events: ActivityEvent[]; filtered?: boolean }) {
+  const i18n = useI18n()
+  const { t, locale } = i18n
+  const when = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
   if (events.length === 0) {
     return (
       <p className="mt-8 rounded-3xl border-2 border-dashed border-zinc-200 p-8 text-center text-sm text-zinc-600">
-        {filtered ? 'Nothing matches these filters.' : 'Nothing yet. Comments that match a rule show up here.'}
+        {t(filtered ? 'replies.activityEmptyFiltered' : 'replies.activityEmpty')}
       </p>
     )
   }
   return (
-    <ul aria-label="Activity" className="mt-6 divide-y divide-zinc-100">
+    <ul aria-label={t('replies.activityLabel')} className="mt-6 divide-y divide-zinc-100">
       {events.map((e) => {
         const outcomes = [
-          sendOutcome('reply', e.replyState, e.failureCode, e.waitUntil),
-          sendOutcome('message', e.dmState, e.dmFailureCode, e.waitUntil),
+          sendOutcome(i18n, 'reply', e.replyState, e.failureCode, e.waitUntil),
+          sendOutcome(i18n, 'message', e.dmState, e.dmFailureCode, e.waitUntil),
           // Ask first: the link waits for the person to tap the button first.
           e.linkState === 'none' && !e.tappedAt
-            ? ({ label: 'Waiting for a tap', tone: 'neutral', detail: 'The link goes out when they tap the button.' } satisfies Outcome)
-            : sendOutcome('link', e.linkState, e.linkFailureCode, e.waitUntil),
+            ? ({ label: t('replies.activityWaitingTap'), tone: 'neutral', detail: t('replies.activityWaitingTapDetail') } satisfies Outcome)
+            : sendOutcome(i18n, 'link', e.linkState, e.linkFailureCode, e.waitUntil),
         ].filter((o) => o !== null)
         return (
-          <li key={e.id} aria-label={`Comment by ${e.commenterUsername ?? 'someone'}`} className="space-y-1 py-3 text-sm">
+          <li key={e.id} aria-label={e.commenterUsername != null ? t('replies.activityCommentBy', { name: e.commenterUsername }) : t('replies.activityCommentBySomeone')} className="space-y-1 py-3 text-sm">
             <p className="flex flex-wrap items-center gap-x-2 text-zinc-500">
               <span suppressHydrationWarning>{when.format(e.receivedAt)}</span>
               <span>
-                · {e.handle ? `@${e.handle}` : 'Instagram account'} · {e.target === 'all_posts' ? 'All posts' : 'One post'}
+                · {e.handle ? `@${e.handle}` : t('replies.instagramAccount')} · {t(e.target === 'all_posts' ? 'replies.allPosts' : 'replies.onePost')}
               </span>
             </p>
             <p>
-              <span className="font-medium">{e.commenterUsername ?? 'Someone'}</span> <span className="text-zinc-700">“{e.commentText}”</span>
+              <span className="font-medium">{e.commenterUsername ?? t('replies.activitySomeone')}</span> <span className="text-zinc-700">“{e.commentText}”</span>
             </p>
             {outcomes.map((o) => (
               <p key={o.label} className="flex flex-wrap items-center gap-2">

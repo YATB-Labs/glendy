@@ -5,6 +5,8 @@ import { Fragment, use, useEffect, useRef, useState, type ReactNode, type RefObj
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { mergeSwatches, orderFonts, type FontName } from '#/lib/brand-kit'
 import { DEFAULT_FRAME_BACKGROUND, DEFAULT_STROKE_WIDTH, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, MAX_TEXT, round, type HtmlLayer, type Layer, type LayerPatch, type PhotoLayer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { flipPatch, type AlignKind, type DistributeAxis } from '#/lib/carousel-geometry'
@@ -16,14 +18,14 @@ import { BrandKitContext, Photos, layerRowLabel, momentOf, photoSource, useSourc
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
 const HEX = /^#[0-9a-f]{6}$/
-function fontOptions(brandFonts: readonly FontName[]) {
+function fontOptions(t: I18n['t'], brandFonts: readonly FontName[]) {
   return orderFonts(brandFonts).map(({ font, brand }) => ({
     value: font,
     label: font,
-    detail: brand ? 'Brand' : undefined,
+    detail: brand ? t('editor.fontBrand') : undefined,
     icon: (
       <span className="text-base leading-none text-zinc-700" style={{ fontFamily: `'${font}', ui-sans-serif, system-ui` }}>
-        Aa
+        {'Aa'}
       </span>
     ),
   }))
@@ -141,6 +143,7 @@ function CommitRange({
 
 /** The font size in px at 1080 wide, sent on blur or Enter. */
 function SizeField({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch: LayerPatch) => void }) {
+  const { t } = useI18n()
   const px = Math.round(layer.size * 1080)
   const [draft, setDraft] = useState<string | null>(null)
   const commit = () => {
@@ -150,7 +153,7 @@ function SizeField({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch: La
   }
   return (
     <label className="block text-sm">
-      <span className="mb-1.5 block font-medium text-zinc-700">Size</span>
+      <span className="mb-1.5 block font-medium text-zinc-700">{t('editor.size')}</span>
       <input
         type="number"
         inputMode="numeric"
@@ -191,6 +194,7 @@ function Segmented({ label, value, options, onChange }: { label: string; value: 
 type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> }
 
 function Swatches({ label, value, onChange, allowNone }: { label: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean }) {
+  const { t } = useI18n()
   const { colors: brandColors } = use(BrandKitContext)
   const { brand, rest } = mergeSwatches(brandColors, SWATCHES)
   const [hex, setHex] = useState<string | null>(null)
@@ -226,7 +230,7 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
             onClick={() => pick(null)}
             className="h-9 rounded-full border border-zinc-200 px-3 text-xs font-medium aria-checked:ring-2 aria-checked:ring-brand-500 aria-checked:ring-offset-2"
           >
-            None
+            {t('editor.swatchNone')}
           </button>
         )}
         {[...brand, ...rest].map((c, i) => (
@@ -236,7 +240,7 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
               type="button"
               role="radio"
               aria-checked={value === c}
-              aria-label={i < brand.length ? `${c} (brand)` : c}
+              aria-label={i < brand.length ? t('editor.swatchBrand', { color: c }) : c}
               onClick={() => pick(c)}
               className="size-9 rounded-full border border-zinc-200 aria-checked:ring-2 aria-checked:ring-brand-500 aria-checked:ring-offset-2"
               style={{ background: c }}
@@ -245,8 +249,8 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
         ))}
         <button
           type="button"
-          aria-label={`Pick ${label.toLowerCase()} from screen`}
-          title="Color dropper"
+          aria-label={t('editor.swatchPick', { name: label.toLowerCase() })}
+          title={t('editor.swatchDropper')}
           disabled={sampling}
           onClick={() => void sampleColor()}
           className="flex size-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50"
@@ -258,11 +262,11 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
           </svg>
         </button>
         <label
-          title="Custom color"
+          title={t('editor.swatchCustomHint')}
           className="relative flex size-9 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-zinc-200 focus-within:ring-2 focus-within:ring-brand-500 focus-within:ring-offset-2"
           style={{ background: value ?? DEFAULT_FRAME_BACKGROUND }}
         >
-          <span className="sr-only">Custom {label.toLowerCase()}</span>
+          <span className="sr-only">{t('editor.swatchCustom', { name: label.toLowerCase() })}</span>
           <input
             ref={colorInput}
             type="color"
@@ -275,9 +279,9 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
           />
         </label>
         <input
-          aria-label={`${label} hex`}
+          aria-label={t('editor.swatchHex', { name: label })}
           value={hex ?? value ?? ''}
-          placeholder="#hex"
+          placeholder={t('editor.hexPlaceholder')}
           onChange={(e) => setHex(e.currentTarget.value.trim().toLowerCase())}
           onBlur={() => {
             if (hex !== null && HEX.test(hex)) pick(hex)
@@ -403,10 +407,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-const ALIGN_BUTTONS: { kind: AlignKind; label: string; icon: ReactNode }[] = [
+const ALIGN_BUTTONS: { kind: AlignKind; label: PlainKey; icon: ReactNode }[] = [
   {
     kind: 'left',
-    label: 'Align left',
+    label: 'editor.alignLeft',
     icon: (
       <>
         <path d="M4 4v16" />
@@ -417,7 +421,7 @@ const ALIGN_BUTTONS: { kind: AlignKind; label: string; icon: ReactNode }[] = [
   },
   {
     kind: 'center',
-    label: 'Align center',
+    label: 'editor.alignCenter',
     icon: (
       <>
         <path d="M12 4v16" />
@@ -428,7 +432,7 @@ const ALIGN_BUTTONS: { kind: AlignKind; label: string; icon: ReactNode }[] = [
   },
   {
     kind: 'right',
-    label: 'Align right',
+    label: 'editor.alignRight',
     icon: (
       <>
         <path d="M20 4v16" />
@@ -439,7 +443,7 @@ const ALIGN_BUTTONS: { kind: AlignKind; label: string; icon: ReactNode }[] = [
   },
   {
     kind: 'top',
-    label: 'Align top',
+    label: 'editor.alignTop',
     icon: (
       <>
         <path d="M4 4h16" />
@@ -450,7 +454,7 @@ const ALIGN_BUTTONS: { kind: AlignKind; label: string; icon: ReactNode }[] = [
   },
   {
     kind: 'middle',
-    label: 'Align middle',
+    label: 'editor.alignMiddle',
     icon: (
       <>
         <path d="M4 12h16" />
@@ -461,7 +465,7 @@ const ALIGN_BUTTONS: { kind: AlignKind; label: string; icon: ReactNode }[] = [
   },
   {
     kind: 'bottom',
-    label: 'Align bottom',
+    label: 'editor.alignBottom',
     icon: (
       <>
         <path d="M4 20h16" />
@@ -483,21 +487,22 @@ function MultiLayerPanel({
   onAlign?: (align: AlignKind) => void
   onDistribute?: (axis: DistributeAxis) => void
 }) {
+  const { t } = useI18n()
   const canDistribute = layers.length >= 3
   return (
     <div>
-      <PanelHeader of={layers[0]} title={`${layers.length} layers`}>
+      <PanelHeader of={layers[0]} title={t('editor.layerCount', { count: layers.length })}>
         {onRemove && (
-          <IconButton label="Delete layers" onClick={() => onRemove(layers)} danger>
+          <IconButton label={t('editor.deleteLayers')} onClick={() => onRemove(layers)} danger>
             {TrashIcon}
           </IconButton>
         )}
       </PanelHeader>
       {onAlign && (
-        <Section title="Align">
+        <Section title={t('editor.align')}>
           <div className="grid grid-cols-6 gap-1">
             {ALIGN_BUTTONS.map((btn) => (
-              <IconButton key={btn.kind} label={btn.label} onClick={() => onAlign(btn.kind)}>
+              <IconButton key={btn.kind} label={t(btn.label)} onClick={() => onAlign(btn.kind)}>
                 {btn.icon}
               </IconButton>
             ))}
@@ -505,25 +510,25 @@ function MultiLayerPanel({
         </Section>
       )}
       {onDistribute && (
-        <Section title="Distribute">
+        <Section title={t('editor.distribute')}>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              aria-label="Distribute horizontally"
+              aria-label={t('editor.distributeX')}
               disabled={!canDistribute}
               onClick={() => onDistribute('x')}
               className={buttonClass('secondary', 'sm')}
             >
-              Horizontal
+              {t('editor.horizontal')}
             </button>
             <button
               type="button"
-              aria-label="Distribute vertically"
+              aria-label={t('editor.distributeY')}
               disabled={!canDistribute}
               onClick={() => onDistribute('y')}
               className={buttonClass('secondary', 'sm')}
             >
-              Vertical
+              {t('editor.vertical')}
             </button>
           </div>
         </Section>
@@ -533,26 +538,27 @@ function MultiLayerPanel({
 }
 
 function SlidePanel({ slide, index, label, onDuplicate, onRemove, onBackground, frameActions }: PanelProps) {
+  const { t } = useI18n()
   return (
     <div>
-      <PanelHeader of="slide" title={label ?? `Slide ${index + 1}`}>
+      <PanelHeader of="slide" title={label ?? t('editor.slideNumber', { number: index + 1 })}>
         {onDuplicate && (
-          <IconButton label="Duplicate frame" title="Duplicate frame ⌘D" onClick={onDuplicate}>
+          <IconButton label={t('editor.duplicateFrame')} title={t('editor.duplicateFrameHint')} onClick={onDuplicate}>
             {DuplicateIcon}
           </IconButton>
         )}
         {/* Undo brings a deleted frame back, so there is no confirm step. */}
         {onRemove && (
-          <IconButton label="Delete frame" onClick={onRemove} danger>
+          <IconButton label={t('editor.deleteFrame')} onClick={onRemove} danger>
             {TrashIcon}
           </IconButton>
         )}
       </PanelHeader>
       {onBackground && (
-        <Section title="Background">
+        <Section title={t('editor.background')}>
           <Swatches
             key={`${slide.id}-bg`}
-            label="Frame color"
+            label={t('editor.frameColor')}
             value={slide.background ?? DEFAULT_FRAME_BACKGROUND}
             onChange={(color) => onBackground(color === DEFAULT_FRAME_BACKGROUND ? null : color)}
           />
@@ -565,25 +571,26 @@ function SlidePanel({ slide, index, label, onDuplicate, onRemove, onBackground, 
 
 /** Plain, Outline and Pill: the three looks a caption usually takes, each one patch of outline and background. */
 const TEXT_STYLES = [
-  { id: 'plain', label: 'Plain', patch: { outline: null, background: null } },
-  { id: 'outline', label: 'Outline', patch: { outline: '#000000', background: null } },
-  { id: 'pill', label: 'Pill', patch: { outline: null, background: '#000000' } },
+  { id: 'plain', label: 'editor.stylePlain', patch: { outline: null, background: null } },
+  { id: 'outline', label: 'editor.styleOutline', patch: { outline: '#000000', background: null } },
+  { id: 'pill', label: 'editor.stylePill', patch: { outline: null, background: '#000000' } },
 ] as const
 
 const textStyleOf = (layer: TextLayer) => (layer.background ? 'pill' : layer.outline ? 'outline' : 'plain')
 
 function StylePresets({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch: LayerPatch) => void }) {
+  const { t } = useI18n()
   const current = textStyleOf(layer)
   return (
-    <div role="radiogroup" aria-label="Style" className="grid grid-cols-3 gap-2">
+    <div role="radiogroup" aria-label={t('editor.style')} className="grid grid-cols-3 gap-2">
       {TEXT_STYLES.map((s) => (
         <button
           key={s.id}
           type="button"
           role="radio"
           aria-checked={current === s.id}
-          aria-label={s.label}
-          title={s.label}
+          aria-label={t(s.label)}
+          title={t(s.label)}
           onClick={() => current !== s.id && onUpdate(s.patch)}
           className="flex h-14 items-center justify-center rounded-2xl bg-zinc-600 ring-offset-2 aria-checked:ring-2 aria-checked:ring-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
@@ -596,7 +603,7 @@ function StylePresets({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch:
               ...(s.id === 'pill' && { background: '#000000', borderRadius: 999 }),
             }}
           >
-            Aa
+            {'Aa'}
           </span>
         </button>
       ))}
@@ -605,11 +612,12 @@ function StylePresets({ layer, onUpdate }: { layer: TextLayer; onUpdate: (patch:
 }
 
 function ArrangeSection({ slide, layer, onUpdate, onOrder, onRepeatLayer, onLive }: Pick<PanelProps, 'slide' | 'onUpdate' | 'onOrder' | 'onRepeatLayer' | 'onLive'> & { layer: Layer }) {
+  const { t } = useI18n()
   const at = slide.layers.indexOf(layer)
   return (
-    <Section title="Arrange">
+    <Section title={t('editor.arrange')}>
       <CommitRange
-        label="Opacity"
+        label={t('editor.opacity')}
         min={0.1}
         max={1}
         step={0.05}
@@ -619,15 +627,15 @@ function ArrangeSection({ slide, layer, onUpdate, onOrder, onRepeatLayer, onLive
       />
       <div className="flex gap-2">
         <button type="button" onClick={() => onOrder(layer, at - 1)} disabled={at === 0} className={`flex-1 ${buttonClass('secondary', 'sm')}`} title="⌘[">
-          Back
+          {t('editor.sendBack')}
         </button>
         <button type="button" onClick={() => onOrder(layer, at + 1)} disabled={at === slide.layers.length - 1} className={`flex-1 ${buttonClass('secondary', 'sm')}`} title="⌘]">
-          Forward
+          {t('editor.bringForward')}
         </button>
       </div>
       {onRepeatLayer && (
         <button type="button" onClick={() => onRepeatLayer(layer)} className={`w-full ${buttonClass('secondary', 'sm')}`}>
-          Add to all slides
+          {t('editor.addToAll')}
         </button>
       )}
     </Section>
@@ -646,6 +654,7 @@ function MenuIcon({ children }: { children: ReactNode }) {
 
 /** Replace: swaps what the photo shows, from the video, from Uploads, or from a new upload, and keeps its box. */
 function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const { fromVideo } = actions
   const file = useRef<HTMLInputElement>(null)
@@ -663,7 +672,7 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
       }}
     >
       <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)} className={buttonClass('secondary', 'sm')}>
-        Replace
+        {t('editor.replace')}
       </button>
       <input
         ref={file}
@@ -681,7 +690,7 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
       {open && (
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label="Replace photo" className={`absolute top-full right-0 z-40 mt-2 w-64 p-2 ${CARD}`}>
+          <div role="menu" aria-label={t('editor.replacePhoto')} className={`absolute top-full right-0 z-40 mt-2 w-64 p-2 ${CARD}`}>
             {fromVideo && (
               <button type="button" role="menuitem" autoFocus onClick={() => run(fromVideo)} className={MENU_ITEM}>
                 <MenuIcon>
@@ -689,8 +698,8 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
                   <path d="m16 10 5-3v10l-5-3" />
                 </MenuIcon>
                 <span>
-                  <span className="block text-sm font-semibold">From the video</span>
-                  <span className="block text-xs text-zinc-600">Opens the frame timeline</span>
+                  <span className="block text-sm font-semibold">{t('editor.fromVideo')}</span>
+                  <span className="block text-xs text-zinc-600">{t('editor.fromVideoHint')}</span>
                 </span>
               </button>
             )}
@@ -702,8 +711,8 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
                 <rect x="13" y="13" width="7" height="7" rx="2" />
               </MenuIcon>
               <span>
-                <span className="block text-sm font-semibold">From your uploads</span>
-                <span className="block text-xs text-zinc-600">Opens the Uploads tab</span>
+                <span className="block text-sm font-semibold">{t('editor.fromUploads')}</span>
+                <span className="block text-xs text-zinc-600">{t('editor.fromUploadsHint')}</span>
               </span>
             </button>
             <button type="button" role="menuitem" onClick={() => run(() => file.current?.click())} className={MENU_ITEM}>
@@ -711,8 +720,8 @@ function ReplaceMenu({ actions }: { actions: ReplaceActions }) {
                 <path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" />
               </MenuIcon>
               <span>
-                <span className="block text-sm font-semibold">Upload new</span>
-                <span className="block text-xs text-zinc-600">From your computer</span>
+                <span className="block text-sm font-semibold">{t('editor.uploadNew')}</span>
+                <span className="block text-xs text-zinc-600">{t('editor.uploadNewHint')}</span>
               </span>
             </button>
           </div>
@@ -740,30 +749,32 @@ function PhotoSection({
   onUpdate: (patch: LayerPatch) => void
   onLive: (patch: LayerPatch | null) => void
 }) {
+  const { t } = useI18n()
   const { conversionId } = useSource()
   const photos = use(Photos)
   const from = photoSource(layer, photos)
   const moment = momentOf(layer, photos)
-  const moved = moment !== null && previewMs !== null && previewMs !== moment ? ` · moved to ${duration(previewMs)}, not saved yet` : ''
+  const source = from ?? t('editor.yourPhoto')
+  const moved = moment !== null && previewMs !== null && previewMs !== moment
   return (
-    <Section title="Photo">
+    <Section title={t('editor.layerPhoto')}>
       <div className="flex items-center gap-3">
         <img src={photoUrl(conversionId, layer.photoId)} alt="" className="size-14 shrink-0 rounded-xl bg-zinc-100 object-cover" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{moment === null ? 'From your uploads' : 'From the video'}</p>
-          <p className="truncate text-xs text-zinc-600">{`${from ?? 'Your photo'}${moved}`}</p>
+          <p className="text-sm font-semibold">{moment === null ? t('editor.fromUploads') : t('editor.fromVideo')}</p>
+          <p className="truncate text-xs text-zinc-600">{moved ? t('editor.photoMoved', { from: source, time: String(duration(previewMs)) }) : source}</p>
         </div>
         {replace && <ReplaceMenu actions={replace} />}
       </div>
       {/* Before the zoom, so a phone's short sheet shows it without scrolling. */}
       {tools}
       {onCrop && (
-        <button type="button" onClick={onCrop} className={`w-full ${buttonClass('secondary', 'sm')}`} title="Double-click or Enter">
-          Crop
+        <button type="button" onClick={onCrop} className={`w-full ${buttonClass('secondary', 'sm')}`} title={t('editor.cropHint')}>
+          {t('editor.crop')}
         </button>
       )}
       <CommitRange
-        label="Zoom"
+        label={t('editor.zoom')}
         min={1}
         max={3}
         step={0.05}
@@ -772,7 +783,7 @@ function PhotoSection({
         onMove={(zoom) => onLive(zoom === null ? null : { crop: { ...layer.crop, zoom } })}
       />
       <CommitRange
-        label="Corners"
+        label={t('editor.corners')}
         min={0}
         max={0.5}
         step={0.01}
@@ -783,21 +794,21 @@ function PhotoSection({
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          aria-label="Flip horizontally"
+          aria-label={t('editor.flipXLabel')}
           aria-pressed={Boolean(layer.flipX)}
           onClick={() => onUpdate(flipPatch(layer, 'x'))}
           className={FLIP}
         >
-          Flip ↔
+          {t('editor.flipX')}
         </button>
         <button
           type="button"
-          aria-label="Flip vertically"
+          aria-label={t('editor.flipYLabel')}
           aria-pressed={Boolean(layer.flipY)}
           onClick={() => onUpdate(flipPatch(layer, 'y'))}
           className={FLIP}
         >
-          Flip ↕
+          {t('editor.flipY')}
         </button>
       </div>
     </Section>
@@ -807,11 +818,12 @@ function PhotoSection({
 const FLIP = `${buttonClass('secondary', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700 aria-pressed:hover:bg-brand-100`
 
 function PhotoAdjustSection({ layer, onUpdate, onLive }: { layer: PhotoLayer; onUpdate: (patch: LayerPatch) => void; onLive: (patch: LayerPatch | null) => void }) {
+  const { t } = useI18n()
   const adjusted = Boolean(layer.brightness || layer.contrast || layer.saturation)
   return (
-    <Section title="Adjust">
+    <Section title={t('editor.adjust')}>
       <CommitRange
-        label="Brightness"
+        label={t('editor.brightness')}
         min={-1}
         max={1}
         step={0.05}
@@ -820,7 +832,7 @@ function PhotoAdjustSection({ layer, onUpdate, onLive }: { layer: PhotoLayer; on
         onMove={(brightness) => onLive(brightness === null ? null : { brightness })}
       />
       <CommitRange
-        label="Contrast"
+        label={t('editor.contrast')}
         min={-1}
         max={1}
         step={0.05}
@@ -829,7 +841,7 @@ function PhotoAdjustSection({ layer, onUpdate, onLive }: { layer: PhotoLayer; on
         onMove={(contrast) => onLive(contrast === null ? null : { contrast })}
       />
       <CommitRange
-        label="Saturation"
+        label={t('editor.saturation')}
         min={-1}
         max={1}
         step={0.05}
@@ -839,7 +851,7 @@ function PhotoAdjustSection({ layer, onUpdate, onLive }: { layer: PhotoLayer; on
       />
       {adjusted && (
         <button type="button" onClick={() => onUpdate({ brightness: 0, contrast: 0, saturation: 0 })} className={`w-full ${buttonClass('secondary', 'sm')}`}>
-          Reset
+          {t('editor.reset')}
         </button>
       )}
     </Section>
@@ -847,18 +859,19 @@ function PhotoAdjustSection({ layer, onUpdate, onLive }: { layer: PhotoLayer; on
 }
 
 function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate: (patch: LayerPatch) => void; onLive: (patch: LayerPatch | null) => void }) {
+  const { t } = useI18n()
   const style = resolvedShapeStyle(layer)
   const line = isLineShape(layer.shape)
   const maxRadiusPx = Math.max(0, Math.round((Math.min(layer.w, layer.h) / 2) * DESIGN_WIDTH))
   return (
-    <Section title={line ? layerRowLabel(layer) : 'Style'}>
+    <Section title={line ? layerRowLabel(t, layer) : t('editor.style')}>
       {line ? (
-        <Swatches key={`${layer.id}-stroke`} label="Color" value={style.stroke} onChange={(stroke) => stroke && onUpdate({ stroke })} />
+        <Swatches key={`${layer.id}-stroke`} label={t('editor.color')} value={style.stroke} onChange={(stroke) => stroke && onUpdate({ stroke })} />
       ) : (
         <>
           <Swatches
             key={`${layer.id}-fill`}
-            label="Fill"
+            label={t('editor.fill')}
             value={style.fill}
             allowNone
             onChange={(fill) =>
@@ -867,7 +880,7 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
           />
           <Swatches
             key={`${layer.id}-stroke`}
-            label="Border"
+            label={t('editor.border')}
             value={style.stroke}
             allowNone
             onChange={(stroke) =>
@@ -885,7 +898,7 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
       {style.stroke && (
         <CommitRange
           key={`${layer.id}-sw`}
-          label="Thickness"
+          label={t('editor.thickness')}
           min={2}
           max={36}
           step={1}
@@ -897,7 +910,7 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
       {layer.shape === 'rect' && (
         <CommitRange
           key={`${layer.id}-radius`}
-          label="Corners"
+          label={t('editor.corners')}
           min={0}
           max={maxRadiusPx}
           step={1}
@@ -908,6 +921,22 @@ function ShapeSection({ layer, onUpdate, onLive }: { layer: ShapeLayer; onUpdate
       )}
     </Section>
   )
+}
+
+// The names extractHtmlColors gives a color, sometimes numbered: "Fill 2".
+const COLOR_ROLE: Record<string, PlainKey> = {
+  Text: 'editor.roleText',
+  Background: 'editor.roleBackground',
+  Border: 'editor.roleBorder',
+  Fill: 'editor.roleFill',
+  Stroke: 'editor.roleStroke',
+  Gradient: 'editor.roleGradient',
+  Color: 'editor.roleColor',
+}
+
+function colorName(t: I18n['t'], label: string) {
+  const [role, number] = label.split(' ')
+  return number ? `${t(COLOR_ROLE[role])} ${number}` : t(COLOR_ROLE[role])
 }
 
 /** Words and solid colors of an html layer, edited in place (src/lib/html-layer.ts) so typing never becomes markup. */
@@ -922,6 +951,7 @@ function HtmlSection({
   onStopEditing?: () => void
   onUpdate: (patch: LayerPatch) => void
 }) {
+  const { t } = useI18n()
   const slots = extractHtmlTextSlots(layer.html)
   const colors = extractHtmlColors(layer.html)
   const firstField = useRef<HTMLTextAreaElement>(null)
@@ -939,9 +969,9 @@ function HtmlSection({
   return (
     <>
       {slots.length > 0 && (
-        <Section title="Text">
+        <Section title={t('editor.layerText')}>
           {slots.map((slot, i) => {
-            const label = slots.length === 1 ? 'Text' : `Text ${i + 1}`
+            const label = slots.length === 1 ? t('editor.layerText') : t('editor.textNumbered', { number: i + 1 })
             const rows = slots.length === 1 ? 3 : slot.text.includes('\n') || slot.text.length > 40 ? 2 : 1
             return (
               <div key={`${layer.id}-text-${i}`}>
@@ -963,11 +993,11 @@ function HtmlSection({
         </Section>
       )}
       {colors.length > 0 && (
-        <Section title="Colors">
+        <Section title={t('editor.colors')}>
           {colors.map((c, i) => (
             <Swatches
               key={`${layer.id}-color-${i}-${c.hex}`}
-              label={c.label}
+              label={colorName(t, c.label)}
               value={c.hex}
               onChange={(next) => {
                 if (!next) return
@@ -983,35 +1013,36 @@ function HtmlSection({
 }
 
 function LayerPanel({ slide, layer, editing, onStopEditing, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, onRepeatLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
+  const { t } = useI18n()
   const { fonts: brandFonts } = use(BrandKitContext)
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <div>
-      <PanelHeader of={layer} title={layer.type === 'text' ? 'Text' : layer.type === 'photo' ? 'Photo' : layerRowLabel(layer)}>
-        <IconButton label="Duplicate" title="Duplicate ⌘D" onClick={() => onDuplicateLayer(layer)}>
+      <PanelHeader of={layer} title={layer.type === 'text' ? t('editor.layerText') : layer.type === 'photo' ? t('editor.layerPhoto') : layerRowLabel(t, layer)}>
+        <IconButton label={t('editor.duplicate')} title={t('editor.duplicateHint')} onClick={() => onDuplicateLayer(layer)}>
           {DuplicateIcon}
         </IconButton>
-        <IconButton label="Delete" onClick={() => onRemoveLayer(layer)} danger>
+        <IconButton label={t('common.delete')} onClick={() => onRemoveLayer(layer)} danger>
           {TrashIcon}
         </IconButton>
       </PanelHeader>
       {layer.type === 'text' && (
         <>
-          <Section title="Text">
-            <DraftText key={layer.id} label="Text" value={layer.text} onCommit={(text) => update({ text })} />
+          <Section title={t('editor.layerText')}>
+            <DraftText key={layer.id} label={t('editor.layerText')} value={layer.text} onCommit={(text) => update({ text })} />
             <StylePresets layer={layer} onUpdate={update} />
-            <Picker label="Font" value={layer.font} options={fontOptions(brandFonts)} onChange={(font) => update({ font: font as TextLayer['font'] })} />
-            <Segmented label="Weight" value={String(layer.weight)} options={[['400', 'Regular'], ['700', 'Bold'], ['800', 'Heavy']]} onChange={(v) => update({ weight: Number(v) as TextLayer['weight'] })} />
+            <Picker label={t('editor.font')} value={layer.font} options={fontOptions(t, brandFonts)} onChange={(font) => update({ font: font as TextLayer['font'] })} />
+            <Segmented label={t('editor.weight')} value={String(layer.weight)} options={[['400', t('editor.weightRegular')], ['700', t('editor.weightBold')], ['800', t('editor.weightHeavy')]]} onChange={(v) => update({ weight: Number(v) as TextLayer['weight'] })} />
             <div className="flex items-end gap-3">
               <SizeField key={`${layer.id}-size`} layer={layer} onUpdate={update} />
               <div className="min-w-0 flex-1">
-                <Segmented label="Align" value={layer.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(v) => update({ align: v as TextLayer['align'] })} />
+                <Segmented label={t('editor.align')} value={layer.align} options={[['left', t('editor.left')], ['center', t('editor.center')], ['right', t('editor.right')]]} onChange={(v) => update({ align: v as TextLayer['align'] })} />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <CommitRange
                 key={`${layer.id}-lh`}
-                label="Line height"
+                label={t('editor.lineHeight')}
                 min={0.7}
                 max={2.5}
                 step={0.05}
@@ -1022,7 +1053,7 @@ function LayerPanel({ slide, layer, editing, onStopEditing, onUpdate, onOrder, o
               />
               <CommitRange
                 key={`${layer.id}-ls`}
-                label="Spacing"
+                label={t('editor.spacing')}
                 min={-0.05}
                 max={0.3}
                 step={0.01}
@@ -1033,10 +1064,10 @@ function LayerPanel({ slide, layer, editing, onStopEditing, onUpdate, onOrder, o
               />
             </div>
           </Section>
-          <Section title="Color">
-            <Swatches key={`${layer.id}-color`} label="Text color" value={layer.color} onChange={(color) => color && update({ color })} />
-            <Swatches key={`${layer.id}-outline`} label="Outline" value={layer.outline} onChange={(outline) => update({ outline })} allowNone />
-            <Swatches key={`${layer.id}-pill`} label="Pill behind text" value={layer.background} onChange={(background) => update({ background })} allowNone />
+          <Section title={t('editor.color')}>
+            <Swatches key={`${layer.id}-color`} label={t('editor.textColor')} value={layer.color} onChange={(color) => color && update({ color })} />
+            <Swatches key={`${layer.id}-outline`} label={t('editor.outline')} value={layer.outline} onChange={(outline) => update({ outline })} allowNone />
+            <Swatches key={`${layer.id}-pill`} label={t('editor.pillBehind')} value={layer.background} onChange={(background) => update({ background })} allowNone />
           </Section>
         </>
       )}

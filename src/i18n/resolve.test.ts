@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { htmlAttributes, resolveLocale } from './resolve'
 
-// Arabic isn't shipped. It is added here to its config entry alone, which proves that is all a right-to-left language needs.
+// A made-up right-to-left language (qaa is a private-use code), added to the config alone: that is all its direction needs.
 vi.mock(import('./config'), async (original) => {
   const config = await original()
-  return { ...config, LOCALES: { ...config.LOCALES, ar: { label: 'العربية', dir: 'rtl' } } }
+  return { ...config, LOCALES: { ...config.LOCALES, qaa: { label: 'Made up', dir: 'rtl' } } }
 })
 
 it('takes the visitor’s choice over their browser’s language', () => {
@@ -32,5 +32,5 @@ it.each([
 it('gives <html> the language and its direction', () => {
   expect(htmlAttributes('en')).toEqual({ lang: 'en', dir: 'ltr' })
   expect(htmlAttributes('es')).toEqual({ lang: 'es', dir: 'ltr' })
-  expect(htmlAttributes(resolveLocale({ acceptLanguage: 'ar-EG' }))).toEqual({ lang: 'ar', dir: 'rtl' })
+  expect(htmlAttributes(resolveLocale({ acceptLanguage: 'qaa-EG' }))).toEqual({ lang: 'qaa', dir: 'rtl' })
 })

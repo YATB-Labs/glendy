@@ -1,5 +1,6 @@
 // The changelog's entry format: a Markdown file with frontmatter, which `npm run changelog:publish` checks and stores in D1.
 import { z } from 'zod'
+import type { Locale } from '#/i18n/config'
 
 export const CATEGORIES = ['MCP & Agents', 'Editor', 'Publishing', 'Performance'] as const
 export type Category = (typeof CATEGORIES)[number]
@@ -80,8 +81,8 @@ export function parseRelease(path: string, raw: string): Release {
 }
 
 /** "Dec 19, 2026". In UTC, so the server and the browser print the same day. */
-export const formatReleaseDate = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+export const formatReleaseDate = (date: string, locale: Locale) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
 export type VideoEmbed = { kind: 'iframe'; src: string } | { kind: 'file'; src: string }
 

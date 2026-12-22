@@ -1,17 +1,18 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
-import { ERROR_COPY, STEPS, STEP_OF, StartScratchButton, StatusPill, Cover, ago, day, duration, isScratchPost, sourceLabel, useRefreshWhile } from '#/components/carousel'
+import { ERROR_KEY, STEP_KEYS, STEP_OF, StartScratchButton, StatusPill, Cover, ago, dayFormat, duration, isScratchPost, sourceLabel, useRefreshWhile } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
 import { isFinal } from '#/lib/carousel'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { ConversionListItem } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConversions } from '#/server/carousel/functions'
-import { siteConfig } from '#/lib/site'
 
 export const Route = createFileRoute('/_app/carousels/')({
-  head: () => ({ meta: [{ title: 'Video to carousel' }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('carousels.videoToCarousel') }] }),
   loader: async () => {
     const result = await fetchConversions({ data: {} })
     if (!result.ok) throw new Error('No brand')
@@ -23,17 +24,19 @@ export const Route = createFileRoute('/_app/carousels/')({
 })
 
 function ConvertLink({ variant = 'secondary' }: { variant?: 'primary' | 'secondary' }) {
+  const { t } = useI18n()
   return (
     <Link to="/carousels/new" className={buttonClass(variant)}>
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
         <path d="M8 3v10M3 8h10" />
       </svg>
-      Convert a video
+      {t('carousels.listConvertVideo')}
     </Link>
   )
 }
 
 function ConversionsPage() {
+  const { t } = useI18n()
   const glendyAgent = useGlendyAgentEnabled()
   const { brandId, conversions, carousels } = Route.useLoaderData()
   const byConversion = new Map<string, CarouselListItem[]>()
@@ -50,8 +53,8 @@ function ConversionsPage() {
     <main className="mx-auto max-w-4xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Carousels</h1>
-          <p className="mt-1 text-sm text-zinc-600">Start on a blank board or turn a video you posted into slides.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('common.navCarousels')}</h1>
+          <p className="mt-1 text-sm text-zinc-600">{t('carousels.listSubtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StartScratchButton brandId={brandId} />
@@ -61,9 +64,9 @@ function ConversionsPage() {
       {conversions.length === 0 ? (
         <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
           <GlendyMark size={72} className="mx-auto" />
-          <h2 className="mt-4 text-lg font-semibold tracking-tight">Build from scratch or convert a video</h2>
+          <h2 className="mt-4 text-lg font-semibold tracking-tight">{t('carousels.listEmptyTitle')}</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            {glendyAgent ? `Open an empty board and prompt ${siteConfig.name} yourself, or pick a video you already posted.` : 'Open an empty board for your slides, or pick a video you already posted.'}
+            {t(glendyAgent ? 'carousels.listEmptyAgent' : 'carousels.listEmpty')}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <StartScratchButton brandId={brandId} />
@@ -81,17 +84,19 @@ function ConversionsPage() {
   )
 }
 
-function detail(c: ConversionListItem) {
+function detail(t: I18n['t'], c: ConversionListItem) {
   if (c.status === 'ready') {
-    const versions = c.carouselCount > 0 && `${c.carouselCount} ${c.carouselCount === 1 ? 'carousel' : 'carousels'}`
-    return [duration(c.post.durationMs), versions || 'Video ready for slides'].filter(Boolean).join(' · ')
+    const versions = c.carouselCount > 0 && t('carousels.carouselCount', { count: c.carouselCount })
+    return [duration(c.post.durationMs), versions || t('carousels.listVideoReady')].filter(Boolean).join(' · ')
   }
-  if (c.status === 'failed') return ERROR_COPY[c.errorCode ?? 'unknown']
-  return `${STEPS[STEP_OF[c.status]]}…`
+  if (c.status === 'failed') return t(ERROR_KEY[c.errorCode ?? 'unknown'])
+  return t('carousels.listStepRunning', { step: t(STEP_KEYS[STEP_OF[c.status]]) })
 }
 
 function ConversionRow({ conversion: c, carousels }: { conversion: ConversionListItem; carousels: CarouselListItem[] }) {
-  const when = isFinal(c.status) ? ago(new Date(c.finishedAt ?? c.updatedAt)) : `Started ${ago(new Date(c.createdAt))}`
+  const i18n = useI18n()
+  const { t, locale } = i18n
+  const when = isFinal(c.status) ? ago(i18n, new Date(c.finishedAt ?? c.updatedAt)) : t('carousels.listStarted', { when: ago(i18n, new Date(c.createdAt)) })
   return (
     <li className={`overflow-hidden ${CARD}`}>
       <Link
@@ -109,13 +114,13 @@ function ConversionRow({ conversion: c, carousels }: { conversion: ConversionLis
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <StatusPill status={c.status} />
-            <span className="truncate font-medium text-zinc-900">{c.post.caption || (isScratchPost(c.post) ? 'Untitled carousel' : 'Untitled video')}</span>
+            <span className="truncate font-medium text-zinc-900">{c.post.caption || t(isScratchPost(c.post) ? 'carousels.untitledCarousel' : 'carousels.untitledVideo')}</span>
           </div>
           <p className="mt-1 truncate text-sm text-zinc-500">
-            {sourceLabel(c.post)}
-            {c.post.postedAt && ` · posted ${day.format(new Date(c.post.postedAt))}`}
+            {sourceLabel(t, c.post)}
+            {c.post.postedAt && ` · ${t('carousels.listPosted', { date: dayFormat(locale).format(new Date(c.post.postedAt)) })}`}
           </p>
-          <p className={`mt-0.5 truncate text-sm ${c.status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(c)}</p>
+          <p className={`mt-0.5 truncate text-sm ${c.status === 'failed' ? 'text-red-700' : 'text-zinc-600'}`}>{detail(t, c)}</p>
         </div>
         <span suppressHydrationWarning className="hidden shrink-0 text-sm text-zinc-500 sm:block">
           {when}

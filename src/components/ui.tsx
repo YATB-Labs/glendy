@@ -290,7 +290,7 @@ export function FormError({ message }: { message: string | null }) {
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center px-4 py-10 sm:justify-center">
+    <div className="flex min-h-dvh flex-col items-center px-4 pt-20 pb-10 sm:justify-center sm:pt-10">
       <div className="mb-8">
         <GlendyLogo />
       </div>

@@ -28,7 +28,7 @@ export type PlainKey = Exclude<TextKey, HasParams<TextKey>>
 export type I18n = {
   locale: Locale
   /** A message as text, for example `t('common.stepOf', { step: 1, total: 3 })`. */
-  t: <K extends TextKey>(key: K, ...params: K extends PlainKey ? [] : [TextParams<K>]) => string
+  t: <K extends TextKey>(key: K, ...params: [K] extends [PlainKey] ? [] : [TextParams<K>]) => string
   /** A message with elements in it: `<link>words</link>` calls `link('words')`, and a `{name}` can be an element. */
   rich: <K extends MessageKey>(key: K, params: RichParams<K>) => ReactNode
 }

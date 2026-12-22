@@ -27,8 +27,9 @@ const hardcodedCopy = [
     `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > :matches(ConditionalExpression, LogicalExpression) > :matches(Literal[value=${WORDS}], TemplateLiteral:has(TemplateElement[value.raw=${WORDS}]))`,
     `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > TemplateLiteral:has(TemplateElement[value.raw=${WORDS}])`,
     `Property[key.name=/^(title|label|hint|detail|description|placeholder|message)$/] > Literal.value[value=${WORDS}]`,
-    // A sentence anywhere else, such as a table from an error code to its words: a capital, then a lowercase word.
-    `Literal[value=${SENTENCE}]`,
+    // A sentence anywhere else, such as a table from an error code to its words: a capital, then a lowercase word. Not an
+    // error for developers, nor the `text` of a slide's layer.
+    `Literal[value=${SENTENCE}]:not(NewExpression[callee.name=/Error$/] > Literal, Property[key.name='text'] > Literal)`,
     `TemplateElement[value.raw=${SENTENCE}]`,
   ].map((selector) => ({
     selector,
@@ -95,7 +96,7 @@ export default tseslint.config(
   {
     files: ['src/router.tsx', 'src/routes/**/*.tsx', 'src/components/**/*.tsx'],
     // English on purpose: the legal texts, a developer's page, and the parts blog posts are written with.
-    ignores: ['src/routes/{privacy,terms,dev.mascot}.tsx', 'src/components/blog/**'],
+    ignores: ['src/routes/{privacy,terms,dev.mascot}.tsx', 'src/components/legal.tsx', 'src/components/blog/**'],
     rules: { 'no-restricted-syntax': ['error', ...restrictedSyntax, ...hardcodedCopy] },
   },
 )

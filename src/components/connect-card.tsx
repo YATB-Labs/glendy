@@ -1,41 +1,37 @@
 import { useState } from 'react'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import { CONNECT_ERRORS, CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
 import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
 import { Button, buttonClass, CHECKBOX } from './ui'
-import { siteConfig } from '#/lib/site'
 
 export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
-export const ADD: Record<Platform, string> = {
-  tiktok: '+ Add a TikTok account',
-  instagram: '+ Add an Instagram account',
-  facebook: '+ Add a Facebook Page',
-}
-const NO_ACCOUNTS: Record<Platform, string> = {
-  tiktok: "TikTok didn't share an account. Try again.",
-  instagram:
-    "No Instagram account was shared. Connect again and pick your account. Only Creator or Business accounts show up; switch in Instagram under Settings → Account type and tools.",
-  facebook: 'No Facebook Page was shared. Connect again and pick at least one Page.',
-}
+export const ADD = { tiktok: 'accounts.addTiktok', instagram: 'accounts.addInstagram', facebook: 'accounts.addFacebook' } as const satisfies Record<Platform, PlainKey>
+const NO_ACCOUNTS = {
+  tiktok: 'accounts.noAccountsTiktok',
+  instagram: 'accounts.noAccountsInstagram',
+  facebook: 'accounts.noAccountsFacebook',
+} as const satisfies Record<Platform, PlainKey>
 /** The connect was refused: the grant doesn't say which account it is. */
-export const MISSING_SCOPE: Record<Platform, string> = {
-  tiktok: `${siteConfig.name} needs your basic TikTok profile to know which account this is. Connect again and leave it on.`,
-  instagram: `${siteConfig.name} needs your basic Instagram profile to know which account this is. Connect again and leave it on.`,
-  facebook: `${siteConfig.name} needs to see which Pages you share. Connect again and leave that permission on.`,
-}
+export const MISSING_SCOPE = {
+  tiktok: 'accounts.scopeTiktok',
+  instagram: 'accounts.scopeInstagram',
+  facebook: 'accounts.scopeFacebook',
+} as const satisfies Record<Platform, PlainKey>
 
 /** Viewing was picked but not granted. */
-export const MISSING_VIEW: Record<Platform, string> = {
-  tiktok: `Viewing posts is off: TikTok didn't allow it. Reconnect and allow it to see your analytics.`,
-  instagram: `Viewing posts is off: Instagram didn't allow it. Reconnect and allow it to see your analytics.`,
-  facebook: `Viewing posts is off: Facebook didn't allow it. Reconnect and allow it to see your analytics.`,
-}
+export const MISSING_VIEW = {
+  tiktok: 'accounts.viewOffTiktok',
+  instagram: 'accounts.viewOffInstagram',
+  facebook: 'accounts.viewOffFacebook',
+} as const satisfies Record<Platform, PlainKey>
 
-export const FEATURE_COPY: Record<ConnectFeature, { label: string; detail: string }> = {
-  view: { label: 'View posts', detail: 'Your profile, posts and analytics.' },
-  publish: { label: 'Publish posts', detail: 'Post the videos and photos you upload here.' },
-  replies: { label: 'Manage comments', detail: 'Auto-reply to comments with a reply and a private message.' },
-}
+export const FEATURE_COPY = {
+  view: { label: 'accounts.featureView', detail: 'accounts.featureViewDetail' },
+  publish: { label: 'accounts.featurePublish', detail: 'accounts.featurePublishDetail' },
+  replies: { label: 'accounts.featureReplies', detail: 'accounts.featureRepliesDetail' },
+} as const satisfies Record<ConnectFeature, { label: PlainKey; detail: PlainKey }>
 const ORDER = ['view', 'publish', 'replies'] as const
 
 const startHref = (platform: Platform, params: [string, string][]) => `/api/auth/${platform}?${new URLSearchParams(params)}`
@@ -53,7 +49,7 @@ export function ConnectPicker({
   combos,
   initial,
   connectionId,
-  summary = ADD[platform],
+  summary,
 }: {
   platform: Platform
   brandId: string
@@ -63,6 +59,8 @@ export function ConnectPicker({
   connectionId?: string
   summary?: string
 }) {
+  const { t } = useI18n()
+  const title = summary ?? t(ADD[platform])
   const hidden: [string, string][] = [['brand', brandId], ['return', returnTo], ...(connectionId ? [['connection', connectionId] as [string, string]] : [])]
   const offered = ORDER.filter((f) => combos.some((c) => c.includes(f)))
   // A feature in every selection (Instagram's viewing) is always on: shown ticked, never a choice.
@@ -77,7 +75,7 @@ export function ConnectPicker({
   if (combos.length === 1 && !connectionId) {
     return (
       <a href={startHref(platform, [...hidden, ...combos[0].map((f): [string, string] => ['feature', f])])} className={`mt-3 w-full ${buttonClass('secondary')}`}>
-        {summary}
+        {title}
       </a>
     )
   }
@@ -88,7 +86,7 @@ export function ConnectPicker({
 
   return (
     <details className="mt-3">
-      <summary className={`w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass('secondary')}`}>{summary}</summary>
+      <summary className={`w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass('secondary')}`}>{title}</summary>
       <form action={`/api/auth/${platform}`} method="get" className="mt-3 space-y-4 rounded-3xl bg-zinc-50 p-4">
         {hidden.map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
@@ -96,7 +94,7 @@ export function ConnectPicker({
         {/* Says the features came from this picker, so none ticked (before hydration) is refused, not the default. */}
         <input type="hidden" name="picked" value="1" />
         <fieldset className="space-y-3">
-          <legend className="mb-3 text-sm font-medium text-zinc-900">What can {siteConfig.name} do?</legend>
+          <legend className="mb-3 text-sm font-medium text-zinc-900">{t('accounts.pickerTitle')}</legend>
           {offered.map((feature) => (
             <label key={feature} className="flex items-start gap-3 text-sm">
               {required.includes(feature) ? (
@@ -116,22 +114,20 @@ export function ConnectPicker({
                 />
               )}
               <span>
-                <span className="font-medium text-zinc-900">{FEATURE_COPY[feature].label}</span>
-                {required.includes(feature) && <span className="text-zinc-500"> · Always on</span>}
-                <span className="block text-zinc-600">{FEATURE_COPY[feature].detail}</span>
+                <span className="font-medium text-zinc-900">{t(FEATURE_COPY[feature].label)}</span>
+                {required.includes(feature) && <span className="text-zinc-500"> · {t('accounts.pickerAlwaysOn')}</span>}
+                <span className="block text-zinc-600">{t(FEATURE_COPY[feature].detail)}</span>
               </span>
             </label>
           ))}
         </fieldset>
         {!possible && (
           <p role="status" className="text-sm text-amber-800">
-            {picked.length === 0
-              ? 'Pick at least one.'
-              : `${LABEL[platform]} can't give ${siteConfig.name} that mix yet. Add or drop one.`}
+            {picked.length === 0 ? t('accounts.pickerNone') : t('accounts.pickerNotPossible', { platform: LABEL[platform] })}
           </p>
         )}
         <Button type="submit" disabled={!possible}>
-          Continue to {LABEL[platform]}
+          {t('accounts.pickerContinue', { platform: LABEL[platform] })}
         </Button>
       </form>
     </details>
@@ -139,11 +135,11 @@ export function ConnectPicker({
 }
 
 /** A picked feature other than viewing that the platform didn't grant. */
-export const MISSING_FEATURE: Record<Platform, string> = {
-  tiktok: `Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from ${siteConfig.name}.`,
-  instagram: `Posting is off: Instagram didn't allow it. Reconnect and allow publishing to post from ${siteConfig.name}.`,
-  facebook: `Posting is off: Facebook didn't allow it. Reconnect and allow publishing to post from ${siteConfig.name}.`,
-}
+export const MISSING_FEATURE = {
+  tiktok: 'accounts.postingOffTiktok',
+  instagram: 'accounts.postingOffInstagram',
+  facebook: 'accounts.postingOffFacebook',
+} as const satisfies Record<Platform, PlainKey>
 
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]
 
@@ -171,60 +167,62 @@ export function parseConnectReturn(search: Record<string, unknown>): ConnectRetu
 
 /** "<Platform> didn't give glendy …, so it's off." for the picked features in `missing` (ConnectReturn), minus `except`;
  *  null when there are none. */
-export function missingSentence(platform: Platform, missing: string | undefined, except: readonly ConnectFeature[] = []) {
-  const features = featureLabels(missing, except)
+export function missingSentence(i18n: I18n, platform: Platform, missing: string | undefined, except: readonly ConnectFeature[] = []) {
+  const features = featureLabels(i18n, missing, except)
   if (!features.length) return null
-  return `${LABEL[platform]} didn't give ${siteConfig.name} ${listed(features)}, so ${features.length > 1 ? "they're" : "it's"} off.`
+  return i18n.t('accounts.noticeMissing', { count: features.length, platform: LABEL[platform], features: listed(i18n, features) })
 }
 
-const featureLabels = (list: string | undefined, except: readonly ConnectFeature[] = []) =>
+const featureLabels = (i18n: I18n, list: string | undefined, except: readonly ConnectFeature[] = []) =>
   (list?.split(',') ?? [])
     .filter((f): f is ConnectFeature => (CONNECT_FEATURES as readonly string[]).includes(f) && !except.includes(f as ConnectFeature))
-    .map((f) => FEATURE_COPY[f].label)
-const listed = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0])
+    .map((f) => i18n.t(FEATURE_COPY[f].label))
+const listed = (i18n: I18n, items: readonly string[]) =>
+  items.length > 1 ? i18n.t('accounts.listEnd', { items: items.slice(0, -1).join(', '), last: items.at(-1)! }) : items[0]
 
 /** The notice for what the OAuth callback reported, or null. */
-export function connectNotice(platform: Platform, result: ConnectReturn): Notice | null {
+export function connectNotice(i18n: I18n, platform: Platform, result: ConnectReturn): Notice | null {
+  const { t } = i18n
   const label = LABEL[platform]
-  const name = (list: string) => {
+  const accounts = (list: string) => {
     const names = list.split(',').map((n) => (platform === 'facebook' ? n : `@${n}`))
-    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+    return { count: names.length, accounts: listed(i18n, names) }
   }
-  const plural = (list: string) => (list.includes(',') ? 'are' : 'is')
   // The platform left out something the person picked (the picker on): say so with the result.
-  const left = missingSentence(platform, result.missing)
-  if (left && result.connected !== undefined) return { tone: 'warn', text: `${name(result.connected)} ${plural(result.connected)} connected. ${left}` }
+  const left = missingSentence(i18n, platform, result.missing)
+  if (left && result.connected !== undefined) return { tone: 'warn', text: `${t('accounts.noticeConnected', accounts(result.connected))} ${left}` }
   // A reconnect of an account the brand has: say what it turned on rather than "already connected".
-  const on = featureLabels(result.on)
+  const on = featureLabels(i18n, result.on)
   if (on.length && result.error === 'already_connected') {
-    const who = result.handle ? ` for ${name(result.handle)}` : ''
-    return { tone: left ? 'warn' : 'good', text: `${listed(on)} ${on.length > 1 ? 'are' : 'is'} on${who}.${left ? ` ${left}` : ''}` }
+    const values = { count: on.length, features: listed(i18n, on) }
+    const said = result.handle ? t('accounts.noticeOnFor', { ...values, account: accounts(result.handle).accounts }) : t('accounts.noticeOn', values)
+    return { tone: left ? 'warn' : 'good', text: left ? `${said} ${left}` : said }
   }
-  if (left && result.error === 'already_connected') return { tone: 'warn', text: `${left} Try again and keep everything it lists switched on.` }
+  if (left && result.error === 'already_connected') return { tone: 'warn', text: `${left} ${t('accounts.noticeTryAgainAll')}` }
   if (result.connected !== undefined) {
-    return { tone: 'good', text: `${name(result.connected)} ${plural(result.connected)} connected.` }
+    return { tone: 'good', text: t('accounts.noticeConnected', accounts(result.connected)) }
   }
   switch (result.error) {
     case undefined:
       return null
     case 'denied':
-      return { tone: 'neutral', text: `No problem. You can connect ${label} anytime.` }
+      return { tone: 'neutral', text: t('accounts.noticeDenied', { platform: label }) }
     case 'already_connected':
       return result.handle
-        ? { tone: 'neutral', text: `${name(result.handle)} ${plural(result.handle)} already connected to this brand.` }
-        : { tone: 'neutral', text: 'That account is already connected to this brand.' }
+        ? { tone: 'neutral', text: t('accounts.noticeAlready', accounts(result.handle)) }
+        : { tone: 'neutral', text: t('accounts.noticeAlreadyThat') }
     case 'missing_scope':
-      return { tone: 'bad', text: MISSING_SCOPE[platform] }
+      return { tone: 'bad', text: t(MISSING_SCOPE[platform]) }
     case 'no_accounts':
-      return { tone: 'bad', text: NO_ACCOUNTS[platform] }
+      return { tone: 'bad', text: t(NO_ACCOUNTS[platform]) }
     case 'expired':
-      return { tone: 'bad', text: 'That connection attempt expired. Try again.' }
+      return { tone: 'bad', text: t('accounts.noticeExpired') }
     case 'platform_unavailable':
-      return { tone: 'bad', text: `${label} isn't responding right now. Try again in a minute.` }
+      return { tone: 'bad', text: t('accounts.noticeUnavailable', { platform: label }) }
     case 'rate_limited':
-      return { tone: 'bad', text: 'Too many attempts. Wait a minute and try again.' }
+      return { tone: 'bad', text: t('accounts.noticeRateLimited') }
     case 'unknown':
-      return { tone: 'bad', text: `${label} didn't finish connecting. Try again, or contact us if it keeps happening.` }
+      return { tone: 'bad', text: t('accounts.noticeUnknown', { platform: label }) }
   }
 }
 
@@ -236,8 +234,6 @@ export const TONE = {
   warn: 'bg-amber-50 text-amber-800',
   bad: 'bg-red-50 text-red-700',
 }
-
-const followers = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 export function ConnectCard({
   platform,
@@ -256,8 +252,11 @@ export function ConnectCard({
   combos: readonly (readonly ConnectFeature[])[]
   initial: readonly ConnectFeature[] | null
 }) {
+  const i18n = useI18n()
+  const { t, locale } = i18n
+  const followers = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
   const label = LABEL[platform]
-  const notice = result.platform === platform ? connectNotice(platform, result) : null
+  const notice = result.platform === platform ? connectNotice(i18n, platform, result) : null
 
   return (
     <section aria-label={label} className="rounded-2xl border border-zinc-200 p-4">
@@ -274,11 +273,11 @@ export function ConnectCard({
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium">{c.handle ? `@${c.handle}` : c.displayName}</span>
                 {c.followerCount !== null && (
-                  <span className="text-zinc-500"> · {followers.format(c.followerCount)} followers</span>
+                  <span className="text-zinc-500"> · {t('accounts.followers', { count: c.followerCount, followers: followers.format(c.followerCount) })}</span>
                 )}
               </span>
               <span className={c.status === 'active' ? 'text-emerald-700' : 'text-amber-700'}>
-                {c.status === 'active' ? '✓ Connected' : 'Needs reconnect'}
+                {c.status === 'active' ? t('accounts.connected') : t('accounts.needsReconnect')}
               </span>
             </li>
           ))}

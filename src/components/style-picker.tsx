@@ -4,25 +4,28 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { CAROUSEL_ERROR_COPY, ERROR_COPY, START_ERROR_COPY } from '#/components/carousel'
+import { CAROUSEL_ERROR_KEY, ERROR_KEY, START_ERROR_KEY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StylePreview, type PreviewStep } from '#/components/style-preview'
 import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n } from '#/i18n/translate'
 import { carouselRequest } from '#/lib/carousel'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
+import { styleName } from '#/lib/styles'
 import { startCarousel, startConversion } from '#/server/carousel/functions'
 import { fetchStyles } from '#/server/styles/functions'
 import type { StyleListItem } from '#/server/styles/styles'
 
-const name = siteConfig.name
 export const STYLE_NONE = 'none'
 const usable = (list: StyleListItem[]) => list.find((s) => !s.isEmpty)?.id ?? ''
 
-function detail(style: StyleListItem) {
-  if (style.isEmpty) return 'Empty. Add a slide or instructions first.'
-  const counts = [style.imageCount && plural(style.imageCount, 'slide'), style.carouselCount && plural(style.carouselCount, 'carousel')].filter(Boolean)
+function detail(t: I18n['t'], style: StyleListItem) {
+  if (style.isEmpty) return t('styles.pickerEmptyDetail')
+  const counts = [
+    style.imageCount && t('carousels.slideCount', { count: style.imageCount }),
+    style.carouselCount && t('carousels.carouselCount', { count: style.carouselCount }),
+  ].filter(Boolean)
   return [...counts, style.instructions].filter(Boolean).join(' · ')
 }
 
@@ -55,6 +58,7 @@ export function StylePicker({
   defaultToNone?: boolean
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   const [styles, setStyles] = useState<StyleListItem[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
   const [newStyle, setNewStyle] = useState<string | null>(null)
@@ -97,7 +101,7 @@ export function StylePicker({
     const list = await load()
     const made = list?.find((s) => s.id === id)
     if (!use || !made) return
-    if (made.isEmpty) return onError?.(`“${made.title}” is empty. Add a slide or instructions to use it.`)
+    if (made.isEmpty) return onError?.(t('styles.pickerEmptyUse', { title: styleName(made.title, t) }))
     onError?.(null)
     onChange(made.id)
   }
@@ -105,23 +109,23 @@ export function StylePicker({
   return (
     <>
       <Picker
-        label="Style"
+        label={t('styles.pickerLabel')}
         value={value}
         onChange={onChange}
-        placeholder="Pick a style"
+        placeholder={t('styles.pickerPlaceholder')}
         disabled={disabled}
         options={[
           { value: STYLE_NONE, label: noneOption.label, detail: noneOption.detail, icon: <Tile /> },
           ...styles.map((s) => ({
             value: s.id,
-            label: s.title,
-            detail: detail(s),
+            label: styleName(s.title, t),
+            detail: detail(t, s),
             disabled: s.isEmpty,
             preview: true,
             icon: s.fan[0] ? <StyleCover styleId={s.id} tile={s.fan[0]} /> : <Tile />,
           })),
         ]}
-        action={{ label: 'New style…', icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
+        action={{ label: t('styles.pickerNew'), icon: <span className="text-lg leading-none">+</span>, onSelect: () => setNewStyle(crypto.randomUUID()) }}
         onPreview={(styleId) => setPreview({ styleId, step: 'quick' })}
       />
       <StylePreview
@@ -137,7 +141,7 @@ export function StylePicker({
       />
       {loadFailed && (
         <p className="text-xs text-zinc-600">
-          {name} couldn't load your styles. Pick {noneOption.label}, or try again in a moment.
+          {t('styles.pickerLoadFailed', { option: noneOption.label })}
         </p>
       )}
       {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
@@ -146,6 +150,7 @@ export function StylePicker({
 }
 
 export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: string; postId: string; conversionId: string | null }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const start = useServerFn(startConversion)
   const another = useServerFn(startCarousel)
@@ -166,12 +171,12 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
       // Still getting the video ready: its page opens its first carousel, which shows how far along it is.
       if (made?.error === 'not_ready') return navigate({ to: '/carousels/$conversionId', params: { conversionId } })
       setPending(false)
-      return setError(CAROUSEL_ERROR_COPY.unknown)
+      return setError(t(CAROUSEL_ERROR_KEY.unknown))
     }
     const result = await start({ data: { brandId, postId, message } }).catch(() => null)
     if (!result?.ok) {
       setPending(false)
-      return setError(result ? START_ERROR_COPY[result.error] : ERROR_COPY.unknown)
+      return setError(t(result ? START_ERROR_KEY[result.error] : ERROR_KEY.unknown))
     }
     const { id } = result.conversion
     // The first carousel's editor shows the video's prep, then Glendy writing it.
@@ -188,17 +193,17 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
         onChange={setChosen}
         onStylesChange={setStyles}
         onError={setError}
-        noneOption={{ label: 'None', detail: `${name} picks a look that fits the video` }}
+        noneOption={{ label: t('styles.pickerNone'), detail: t('styles.pickerNoneDetail') }}
         disabled={pending}
       />
       {chosen && (
         <p className="hidden text-xs text-zinc-500 lg:block">
-          {picked ? `${name} writes the draft in your “${picked.title}” style.` : `No style. ${name} picks a look that fits the video.`}
+          {picked ? t('styles.pickerWrites', { title: styleName(picked.title, t) }) : t('styles.pickerNoStyle')}
         </p>
       )}
       <FormError message={error} />
       <Button type="button" onClick={() => void convert()} disabled={pending || !chosen}>
-        {pending ? 'Starting…' : 'Convert to carousel'}
+        {t(pending ? 'styles.pickerStarting' : 'styles.pickerConvert')}
       </Button>
     </div>
   )
@@ -206,6 +211,7 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
 
 /** The full style editor in a modal: a near-full-screen panel on desktop, the whole screen on phones. */
 function NewStyleDialog({ id, onClose }: { id: string; onClose: (use: boolean) => void }) {
+  const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
   useEffect(() => dialog.current?.showModal(), [])
@@ -218,7 +224,7 @@ function NewStyleDialog({ id, onClose }: { id: string; onClose: (use: boolean) =
       className="m-auto h-dvh max-h-none w-full max-w-none bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:h-[calc(100dvh-4rem)] sm:max-w-4xl sm:rounded-3xl"
     >
       <div className="flex h-full flex-col overflow-y-auto outline-none">
-        <SheetHeader id="new-style-title" eyebrow="Carousel Styles" title="New style" onClose={() => onClose(false)} />
+        <SheetHeader id="new-style-title" eyebrow={t('common.navStyles')} title={t('styles.newStyle')} onClose={() => onClose(false)} />
         <StyleEditor id={id} initial={null} onUse={() => onClose(true)} />
       </div>
     </dialog>

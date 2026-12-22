@@ -7,10 +7,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { StyleCover } from '#/components/styles'
 import { buttonClass, INPUT } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { I18n, PlainKey } from '#/i18n/translate'
 import type { CarouselSync } from '#/lib/carousel-sync'
-import { plural } from '#/lib/format'
-import { siteConfig } from '#/lib/site'
-import { MAX_CAROUSELS, MAX_TITLE, STYLE_ERROR_COPY, UNTITLED, type StyleError } from '#/lib/styles'
+import { MAX_CAROUSELS, MAX_TITLE, STYLE_ERROR_KEY, UNTITLED, styleName, type StyleError } from '#/lib/styles'
 import { fetchCarouselStyleLinks, fetchStyles, saveToStyle } from '#/server/styles/functions'
 import type { CarouselStyleLink, StyleOutcome } from '#/server/styles/made-carousels'
 import type { StyleListItem } from '#/server/styles/styles'
@@ -48,11 +48,12 @@ export function useBrandStyles(brandId: string, carouselId: string) {
   return [styles, () => setAttempt((n) => n + 1)] as const
 }
 
-const COPY: Record<StyleError | 'unreachable', string> = {
-  ...STYLE_ERROR_COPY,
-  not_found: 'This carousel is gone. It may have been deleted.',
-  unreachable: `${siteConfig.name} couldn't reach the server.`,
-}
+// Saving from a carousel, not_found means the carousel.
+const FORM_ERROR_KEYS = {
+  ...STYLE_ERROR_KEY,
+  not_found: 'editorPanels.shareErrorGone',
+  unreachable: 'editorPanels.shareErrorUnreachable',
+} as const satisfies Record<StyleError | 'unreachable', PlainKey>
 
 const isFull = (style: StyleListItem, held: boolean) => style.madeCarouselIds.length >= MAX_CAROUSELS && !held
 
@@ -112,8 +113,8 @@ export async function sendStyle(p: { carouselId: string; sync: CarouselSync; pic
 export const afterResults = (choice: StyleChoice, results: StyleOutcome[], newId: string): StyleChoice =>
   results.some((r) => r.styleId === newId && 'outcome' in r) ? { ...choice, newStyle: { ...choice.newStyle, on: false } } : choice
 
-const counts = (style: StyleListItem) =>
-  [style.imageCount > 0 && plural(style.imageCount, 'slide'), style.carouselCount > 0 && plural(style.carouselCount, 'carousel')].filter(Boolean).join(' · ') || 'Empty'
+const counts = (style: StyleListItem, t: I18n['t']) =>
+  [style.imageCount > 0 && t('editorPanels.slideCount', { count: style.imageCount }), style.carouselCount > 0 && t('editorPanels.styleCarousels', { count: style.carouselCount })].filter(Boolean).join(' · ') || t('editorPanels.styleEmpty')
 
 const TICK = (
   <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current stroke-[2.5] [stroke-linecap:round] [stroke-linejoin:round]">
@@ -151,19 +152,20 @@ export function StyleForm({
   onChoice: (choice: StyleChoice) => void
   onReload: () => void
 }) {
+  const { t } = useI18n()
   if (styles.at === 'loading') {
     return (
       <p role="status" className="text-sm text-zinc-600">
-        Loading your styles…
+        {t('editorPanels.styleLoading')}
       </p>
     )
   }
   if (styles.at === 'failed') {
     return (
       <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-        {siteConfig.name} couldn't load your styles.
+        {t('editorPanels.styleLoadFailed')}
         <button type="button" onClick={onReload} className={buttonClass('secondary', 'sm')}>
-          Try again
+          {t('common.retry')}
         </button>
       </div>
     )
@@ -173,10 +175,10 @@ export function StyleForm({
     <div>
       <div className="flex items-baseline justify-between">
         <h3 id="share-styles" className="text-sm font-semibold">
-          Styles
+          {t('editorPanels.styleHeading')}
         </h3>
         <span aria-live="polite" className="text-sm text-zinc-600 tabular-nums">
-          {selectedCount(styles, choice)} selected
+          {t('editorPanels.styleSelected', { count: selectedCount(styles, choice) })}
         </span>
       </div>
       <div role="group" aria-labelledby="share-styles" className="mt-2 flex max-h-[40dvh] flex-col gap-1.5 overflow-y-auto p-1 sm:max-h-[min(18rem,max(10rem,calc(100dvh-29rem)))]">
@@ -187,7 +189,7 @@ export function StyleForm({
       </div>
       {failure && (
         <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          {COPY[failure]}
+          {t(FORM_ERROR_KEYS[failure])}
         </p>
       )}
     </div>
@@ -195,6 +197,7 @@ export function StyleForm({
 }
 
 function NewStyleRow({ choice, onChoice }: { choice: StyleChoice; onChoice: (choice: StyleChoice) => void }) {
+  const { t } = useI18n()
   const { on, name } = choice.newStyle
   const set = (next: Partial<StyleChoice['newStyle']>) => onChoice({ ...choice, newStyle: { ...choice.newStyle, ...next } })
   if (!on) {
@@ -203,7 +206,7 @@ function NewStyleRow({ choice, onChoice }: { choice: StyleChoice; onChoice: (cho
         <span aria-hidden className="flex h-10 w-8 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-dashed border-zinc-400 text-lg text-zinc-600">
           +
         </span>
-        <span className="flex-1 text-sm font-medium">New style</span>
+        <span className="flex-1 text-sm font-medium">{t('editorPanels.styleNew')}</span>
       </button>
     )
   }
@@ -213,24 +216,25 @@ function NewStyleRow({ choice, onChoice }: { choice: StyleChoice; onChoice: (cho
         +
       </span>
       <input
-        aria-label="Style name"
+        aria-label={t('editorPanels.styleName')}
         value={name}
         maxLength={MAX_TITLE}
         autoComplete="off"
-        placeholder="Name this style"
+        placeholder={t('editorPanels.styleNamePlaceholder')}
         onChange={(e) => set({ name: e.target.value })}
         className={`${INPUT} min-w-0 flex-1 text-sm`}
       />
-      <button type="button" role="checkbox" aria-checked="true" aria-label="New style" onClick={() => set({ on: false })} className={`cursor-pointer rounded-full ${FOCUS}`}>
+      <button type="button" role="checkbox" aria-checked="true" aria-label={t('editorPanels.styleNew')} onClick={() => set({ on: false })} className={`cursor-pointer rounded-full ${FOCUS}`}>
         <Check checked />
       </button>
     </div>
   )
 }
 
-const shortDate = (date: Date) => new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+const shortDate = (date: Date, locale: string) => new Date(date).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 
 function StyleRow({ row, total, cover, onToggle }: { row: Row; total: number; cover: (width: number) => ReactNode; onToggle: () => void }) {
+  const { t, locale } = useI18n()
   const { style, link, full, checked } = row
   const base = `${ROW} transition-colors ${FOCUS}`
   const state = full
@@ -240,7 +244,13 @@ function StyleRow({ row, total, cover, onToggle }: { row: Row; total: number; co
       : link
         ? 'cursor-pointer ring-1 ring-red-300 ring-inset hover:bg-zinc-50'
         : 'cursor-pointer hover:bg-zinc-50'
-  const sub = full ? `Full · ${plural(MAX_CAROUSELS, 'carousel')}` : link ? (checked ? `Saved ${shortDate(link.addedAt)} · ${plural(savedPick(link, total).length, 'slide')}` : 'Comes out when you save') : counts(style)
+  const sub = full
+    ? t('editorPanels.styleFull', { count: MAX_CAROUSELS })
+    : link
+      ? checked
+        ? t('editorPanels.styleSavedOn', { date: shortDate(link.addedAt, locale), count: savedPick(link, total).length })
+        : t('editorPanels.styleComesOut')
+      : counts(style, t)
   return (
     <button type="button" role="checkbox" aria-checked={checked} disabled={full} onClick={onToggle} className={`${base} ${state}`}>
       <span className={`relative shrink-0 ${link && !checked ? 'opacity-60' : ''}`}>
@@ -250,7 +260,7 @@ function StyleRow({ row, total, cover, onToggle }: { row: Row; total: number; co
         )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium">{style.title}</span>
+        <span className="truncate text-sm font-medium">{styleName(style.title, t)}</span>
         <span className={`truncate text-xs ${link && !checked ? 'text-red-700' : 'text-zinc-600'}`}>{sub}</span>
       </span>
       {link && (
@@ -258,7 +268,7 @@ function StyleRow({ row, total, cover, onToggle }: { row: Row; total: number; co
           <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-[2.5] [stroke-linecap:round] [stroke-linejoin:round]">
             <path d="m3.5 8.5 3 3 6-7" />
           </svg>
-          Saved
+          {t('editorPanels.styleSavedBadge')}
         </span>
       )}
       <Check checked={checked} dashed={full} />
@@ -270,6 +280,7 @@ const failed = (results: StyleOutcome[]) => results.flatMap((r) => ('error' in r
 
 /** The done screen: what was saved and taken out, with a way into each style, or what didn't save. */
 export function StyleResult({ step, styles, cover, onBack }: { step: Extract<StyleStep, { at: 'result' }>; styles: Styles; cover: (width: number) => ReactNode; onBack: () => void }) {
+  const { t } = useI18n()
   const saved = step.results.flatMap((r) => ('outcome' in r && r.outcome === 'saved' ? [r] : []))
   const removed = step.results.flatMap((r) => ('outcome' in r && r.outcome === 'removed' ? [r] : []))
   const errors = failed(step.results)
@@ -277,24 +288,24 @@ export function StyleResult({ step, styles, cover, onBack }: { step: Extract<Sty
   const heading =
     errors.length > 0
       ? step.adds > saved.length
-        ? `Saved to ${saved.length} of ${plural(step.adds, 'style')}`
-        : "Some changes didn't save"
+        ? t('editorPanels.styleSavedSome', { saved: saved.length, count: step.adds })
+        : t('editorPanels.styleSomeFailed')
       : saved.length > 1
-        ? `Saved to ${saved.length} styles`
+        ? t('editorPanels.styleSavedMany', { count: saved.length })
         : saved.length === 1
-          ? `Saved to ${saved[0].title}`
+          ? t('editorPanels.styleSavedOne', { title: styleName(saved[0].title, t) })
           : removed.length === 1
-            ? `Took it out of ${removed[0].title}`
-            : `Took it out of ${removed.length} styles`
+            ? t('editorPanels.styleRemovedOne', { title: styleName(removed[0].title, t) })
+            : t('editorPanels.styleRemovedMany', { count: removed.length })
   const status =
     errors.length > 0
       ? null
       : saved.length > 0 && removed.length > 0
-        ? `Took it out of ${removed.map((r) => r.title).join(', ')}.`
+        ? t('editorPanels.styleRemovedList', { titles: removed.map((r) => styleName(r.title, t)).join(', ') })
         : drawing
-          ? 'Drawing the slides now.'
+          ? t('editorPanels.styleDrawing')
           : saved.length === 1
-            ? `${plural(saved[0].carousel.slides.length, 'slide')} in the style.`
+            ? t('editorPanels.styleSlidesIn', { count: saved[0].carousel.slides.length })
             : null
   const coverOf = (styleId: string) => {
     const tile = styles.at === 'ready' ? styles.styles.find((s) => s.id === styleId)?.fan[0] : undefined
@@ -315,8 +326,8 @@ export function StyleResult({ step, styles, cover, onBack }: { step: Extract<Sty
         <div role="alert" className="mt-4 w-full space-y-1 rounded-2xl bg-red-50 px-4 py-3 text-left text-sm text-red-800">
           {errors.map((r) => (
             <p key={r.styleId}>
-              {r.title ? `${r.title}: ` : ''}
-              {STYLE_ERROR_COPY[r.error]}
+              {r.title ? `${styleName(r.title, t)}: ` : ''}
+              {t(STYLE_ERROR_KEY[r.error])}
             </p>
           ))}
         </div>
@@ -327,8 +338,8 @@ export function StyleResult({ step, styles, cover, onBack }: { step: Extract<Sty
             <li key={r.styleId}>
               <Link to="/styles/$styleId" params={{ styleId: r.styleId }} className={`flex items-center gap-3 rounded-2xl bg-zinc-50 p-1.5 pr-3 transition-colors hover:bg-zinc-100 ${FOCUS}`}>
                 <span className="shrink-0">{coverOf(r.styleId)}</span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.title}</span>
-                <span className="text-sm text-brand-700">Open ›</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{styleName(r.title, t)}</span>
+                <span className="text-sm text-brand-700">{t('editorPanels.styleOpenRow')}</span>
               </Link>
             </li>
           ))}
@@ -336,11 +347,11 @@ export function StyleResult({ step, styles, cover, onBack }: { step: Extract<Sty
       )}
       {errors.length > 0 ? (
         <button type="button" onClick={onBack} className={`mt-5 w-full ${buttonClass('primary')}`}>
-          Back to styles
+          {t('editorPanels.styleBack')}
         </button>
       ) : saved.length === 1 ? (
         <Link to="/styles/$styleId" params={{ styleId: saved[0].styleId }} className={`mt-6 w-full ${buttonClass('primary')}`}>
-          Open {saved[0].title}
+          {t('editorPanels.styleOpen', { title: styleName(saved[0].title, t) })}
         </Link>
       ) : null}
     </div>

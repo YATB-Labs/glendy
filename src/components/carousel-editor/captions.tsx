@@ -4,12 +4,13 @@
 import { use, useEffect, useEffectEvent, useState } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import type { Op, PhotoLayer, Slide } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
 import type { PhotoEditView } from '#/server/carousel/photo-edits'
 import { fetchCarousel, fetchPhotoEdit, fetchPhotoVersions, removeSlideCaptions, stopPhotoEdit } from '#/server/carousel/functions'
 import { Photos, momentOf, useSource } from './shared'
-import { siteConfig } from '#/lib/site'
 
 type PhotoRef = { photoId: string; timeMs: number | null }
 /** What the server knows about one layer's photo: the frame it came from and its No captions version. */
@@ -136,30 +137,31 @@ export function usePhotoEdits({ carouselId, slide, layer, sync }: { carouselId: 
 
 export type PhotoEdits = ReturnType<typeof usePhotoEdits>
 
-const versionLabel = (versions: Versions, photoId: string) => (photoId === versions.noCaptions?.photoId ? 'No captions' : 'Original')
+const versionLabel = (versions: Versions, photoId: string): PlainKey => (photoId === versions.noCaptions?.photoId ? 'editorPanels.captionsNone' : 'editorPanels.captionsOriginal')
 
 type CaptionToolsProps = { edits: PhotoEdits; slide: Slide; layer: PhotoLayer; slides: Slide[]; dispatch: (op: Op) => void }
 
 /** A photo layer's Remove captions card, for a photo from the video, in whichever state its newest edit is. */
 export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: CaptionToolsProps) {
+  const { t, rich } = useI18n()
   const { conversionId } = useSource()
   const photos = use(Photos)
-  const [bulk, setBulk] = useState<string | null>(null)
+  const [bulk, setBulk] = useState<number | null>(null)
   const { versions, edit } = edits
   if (!versions || momentOf(photo, photos) === null) return null
   const target = { slideId: slide.id, layerId: photo.id }
   const card = `p-4 ${CARD}`
-  const startError = edits.problem && <p className="mt-2 text-sm text-red-800">{siteConfig.name} couldn't start that. Try again.</p>
+  const startError = edits.problem && <p className="mt-2 text-sm text-red-800">{t('editorPanels.captionsStartFailed')}</p>
 
   if (edit?.status === 'working') {
     return (
-      <section aria-label="Remove captions" className={card}>
+      <section aria-label={t('editorPanels.captionsRemove')} className={card}>
         <p role="status" className="font-semibold">
-          Removing captions…
+          {t('editorPanels.captionsRemoving')}
         </p>
-        <p className="mt-1 text-sm text-zinc-600">About 20 seconds. Keep editing, or leave: {siteConfig.name} swaps in the clean photo when it's done.</p>
+        <p className="mt-1 text-sm text-zinc-600">{t('editorPanels.captionsWait')}</p>
         <button type="button" onClick={() => void edits.cancel(edit)} className={`mt-3 ${buttonClass('secondary', 'sm')}`}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </section>
     )
@@ -167,12 +169,12 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
 
   if (edit?.status === 'failed' && !versions.noCaptions) {
     return (
-      <section aria-label="Remove captions" className={card}>
+      <section aria-label={t('editorPanels.captionsRemove')} className={card}>
         <p role="alert" className="rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-800">
-          Couldn't remove the captions. The image model didn't finish. Your original photo is unchanged.
+          {t('editorPanels.captionsFailed')}
         </p>
         <button type="button" onClick={() => void edits.remove([target])} className={`mt-3 ${buttonClass('secondary', 'sm')}`}>
-          Try again
+          {t('common.retry')}
         </button>
         {startError}
       </section>
@@ -182,17 +184,16 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
   if (versions.noCaptions) {
     // The carousel's other photos from the video.
     const others = slides.flatMap((s) => s.layers.flatMap((l) => (l.type === 'photo' && l.id !== photo.id && momentOf(l, photos) !== null ? [{ slideId: s.id, layerId: l.id }] : [])))
-    const more = `${others.length} ${others.length === 1 ? 'photo' : 'photos'}`
-    const choices: [string, PhotoRef][] = [
-      ['Original', versions.original],
-      ['No captions', versions.noCaptions],
+    const choices: [PlainKey, PhotoRef][] = [
+      ['editorPanels.captionsOriginal', versions.original],
+      ['editorPanels.captionsNone', versions.noCaptions],
     ]
     const looking = edits.compared ?? photo.photoId
     return (
-      <section aria-label="Remove captions" className={card}>
-        <div role="radiogroup" aria-label="Versions">
-          <p className="text-sm font-medium text-zinc-700">Versions</p>
-          <p className="mt-0.5 text-xs text-zinc-500">Pick one to compare it on the slide.</p>
+      <section aria-label={t('editorPanels.captionsRemove')} className={card}>
+        <div role="radiogroup" aria-label={t('editorPanels.captionsVersions')}>
+          <p className="text-sm font-medium text-zinc-700">{t('editorPanels.captionsVersions')}</p>
+          <p className="mt-0.5 text-xs text-zinc-500">{t('editorPanels.captionsCompareHint')}</p>
           <div className="mt-2 grid grid-cols-2 gap-3">
             {choices.map(([label, version]) => (
               <button
@@ -209,8 +210,8 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
                 >
                   <img src={photoUrl(conversionId, version.photoId)} alt="" className="size-full object-cover" draggable={false} />
                 </span>
-                <span className="mt-1.5 block">{label}</span>
-                {version.photoId === photo.photoId && <span className="block text-xs font-normal text-zinc-500">On the slide</span>}
+                <span className="mt-1.5 block">{t(label)}</span>
+                {version.photoId === photo.photoId && <span className="block text-xs font-normal text-zinc-500">{t('editorPanels.captionsOnSlide')}</span>}
               </button>
             ))}
           </div>
@@ -218,7 +219,7 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
         {edits.compared && (
           <div className="mt-3 rounded-2xl bg-brand-50 p-3">
             <p className="text-sm text-zinc-700">
-              Comparing <span className="font-medium">{edits.comparedLabel}</span>. Nothing changes until you use it.
+              {rich('editorPanels.captionsComparing', { version: t(edits.comparedLabel!), strong: (words) => <span className="font-medium">{words}</span> })}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button
@@ -229,29 +230,29 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
                 }}
                 className={buttonClass('primary', 'sm')}
               >
-                Use this version
+                {t('editorPanels.useVersion')}
               </button>
               <button type="button" onClick={() => edits.compare(null)} className={buttonClass('secondary', 'sm')}>
-                Back to current
+                {t('editorPanels.captionsBack')}
               </button>
             </div>
           </div>
         )}
         {others.length > 0 &&
-          (bulk ? (
+          (bulk !== null ? (
             <p role="status" className="mt-3 text-sm text-zinc-600">
-              {bulk}
+              {t('editorPanels.captionsRemovingOthers', { count: bulk })}
             </p>
           ) : (
             <button
               type="button"
               onClick={() => {
-                setBulk(`Removing captions from the other ${more}…`)
+                setBulk(others.length)
                 void edits.remove(others)
               }}
               className="mt-3 text-sm font-medium text-brand-700 hover:underline"
             >
-              Remove captions from the other {more}
+              {t('editorPanels.captionsRemoveOthers', { count: others.length })}
             </button>
           ))}
         {startError}
@@ -260,11 +261,11 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
   }
 
   return (
-    <section aria-label="Remove captions" className={card}>
-      <h3 className="font-semibold">Captions in the photo?</h3>
-      <p className="mt-1 text-sm text-zinc-600">If your video had subtitles, {siteConfig.name} can erase them from this photo and change nothing else.</p>
+    <section aria-label={t('editorPanels.captionsRemove')} className={card}>
+      <h3 className="font-semibold">{t('editorPanels.captionsQuestion')}</h3>
+      <p className="mt-1 text-sm text-zinc-600">{t('editorPanels.captionsExplain')}</p>
       <button type="button" onClick={() => void edits.remove([target])} className={`mt-3 ${buttonClass('secondary', 'sm')}`}>
-        Remove captions
+        {t('editorPanels.captionsRemove')}
       </button>
       {startError}
     </section>
@@ -273,11 +274,12 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
 
 /** Drawn over a slide on the canvas: a shimmer while its captions come off. */
 export function SlideOverlay({ edits, slide }: { edits: PhotoEdits; slide: Slide }) {
+  const { t } = useI18n()
   if (edits.working.has(slide.id)) {
     return (
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl bg-white/15">
         <div className="absolute inset-0 bg-[linear-gradient(110deg,transparent_30%,rgb(255_255_255/0.45)_50%,transparent_70%)] bg-[length:250%_100%] motion-safe:animate-shimmer" />
-        <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-zinc-900/80 px-3 py-1 text-xs font-medium whitespace-nowrap text-white">Removing captions…</span>
+        <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-zinc-900/80 px-3 py-1 text-xs font-medium whitespace-nowrap text-white">{t('editorPanels.captionsRemoving')}</span>
       </div>
     )
   }
@@ -286,6 +288,7 @@ export function SlideOverlay({ edits, slide }: { edits: PhotoEdits; slide: Slide
 
 /** "Captions removed from slide 4 · Undo". Undo puts the photo the edit started from back, as one layer.update. */
 export function CaptionToast({ edits, slides, dispatch }: { edits: PhotoEdits; slides: Slide[]; dispatch: (op: Op) => void }) {
+  const { t } = useI18n()
   const { toast } = edits
   if (!toast) return null
   const layer = slides.find((s) => s.id === toast.slideId)?.layers.find((l) => l.id === toast.layerId)
@@ -295,9 +298,9 @@ export function CaptionToast({ edits, slides, dispatch }: { edits: PhotoEdits; s
   }
   return (
     <p role="status" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
-      Captions removed from slide {toast.index + 1}
+      {t('editorPanels.captionsRemoved', { number: toast.index + 1 })}
       <button type="button" onClick={undo} className="h-9 rounded-full px-3 font-semibold text-brand-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-500">
-        Undo
+        {t('editorPanels.undo')}
       </button>
     </p>
   )

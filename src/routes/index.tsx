@@ -6,12 +6,13 @@ import { Pricing } from '#/components/landing-pricing'
 import { AGENT_BG, AgentBoard, BoardDemo, BuildDemo, ConnectDemo, PickDemo, RepliesDemo, ShareDemo, StyleDemo, StylesDemo, UploadsDemo } from '#/components/landing-demo'
 import { SiteFooter } from '#/components/site-footer'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { slideFontLinks } from '#/lib/fonts'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
 import { YATB_TAKES } from '#/lib/landing-yatb'
-import { homeJsonLd } from '#/lib/seo'
+import { FAQ, homeJsonLd } from '#/lib/seo'
 import { getShowcase } from '#/server/showcase/functions'
-import { founderPhoto, landingCopy as copy, siteConfig } from '#/lib/site'
+import { founder, founderPhoto, heroAgents, siteConfig } from '#/lib/site'
 
 // The demos draw slides, so the page links the fonts slides use.
 export const Route = createFileRoute('/')({
@@ -20,10 +21,13 @@ export const Route = createFileRoute('/')({
     const showcase = await getShowcase().catch(() => null)
     return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }
   },
-  head: () => ({
-    meta: [{ title: siteConfig.title }, { property: 'og:title', content: siteConfig.title }, { name: 'twitter:title', content: siteConfig.title }, { 'script:ld+json': homeJsonLd }],
-    links: [{ rel: 'canonical', href: `${siteConfig.url}/` }, ...slideFontLinks],
-  }),
+  head: ({ match: { context: { i18n } } }) => {
+    const title = i18n.t('landing.pageTitle')
+    return {
+      meta: [{ title }, { property: 'og:title', content: title }, { name: 'twitter:title', content: title }, { 'script:ld+json': homeJsonLd(i18n) }],
+      links: [{ rel: 'canonical', href: `${siteConfig.url}/` }, ...slideFontLinks],
+    }
+  },
   component: Landing,
 })
 
@@ -68,36 +72,46 @@ function Feature({ title, body, art }: { title: string; body: string; art: React
   )
 }
 
+// The "how it works" steps and their demos, in order.
+const STEPS = [
+  { title: 'landing.how1Title', body: 'landing.how1Body', demo: 'landing.how1Demo' },
+  { title: 'landing.how2Title', body: 'landing.how2Body', demo: 'landing.how2Demo' },
+  { title: 'landing.how3Title', body: 'landing.how3Body', demo: 'landing.how3Demo' },
+  { title: 'landing.how4Title', body: 'landing.how4Body', demo: 'landing.how4Demo' },
+  { title: 'landing.how5Title', body: 'landing.how5Body', demo: 'landing.how5Demo' },
+] as const
+
 function Landing() {
-  const { hero, how, features, pricing, buildIt, faq, final, cta } = copy
+  const { t } = useI18n()
   const { showcase, carousel } = Route.useLoaderData()
   const cover = (id: string) => `/api/showcase/${id}/cover`
   const covers = showcase.filter((p) => p.id !== carousel.postId).slice(0, 2).map((p) => cover(p.id))
+  const [connect, pick, style, build, share] = STEPS.map((s) => ({ title: t(s.title), body: t(s.body), demo: t(s.demo) }))
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="border-b border-zinc-100">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-10 px-4">
           <GlendyLogo />
-          <nav aria-label="Sections" className="flex gap-7 text-sm text-zinc-600 max-sm:hidden">
+          <nav aria-label={t('landing.navSections')} className="flex gap-7 text-sm text-zinc-600 max-sm:hidden">
             <a href="#how" className="hover:text-zinc-900">
-              {how.title}
+              {t('landing.howTitle')}
             </a>
             <a href="#pricing" className="hover:text-zinc-900">
-              {pricing.nav}
+              {t('landing.navPricing')}
             </a>
             <a href="#faq" className="hover:text-zinc-900">
-              {faq.nav}
+              {t('landing.navFaq')}
             </a>
             <a href="#founder" className="hover:text-zinc-900">
-              {copy.founder.nav}
+              {t('landing.navFounder')}
             </a>
           </nav>
-          <nav aria-label="Account" className="ml-auto flex items-center gap-2 text-sm sm:gap-4">
+          <nav aria-label={t('landing.navAccount')} className="ml-auto flex items-center gap-2 text-sm sm:gap-4">
             <Link to="/login" className="font-medium text-zinc-600 hover:text-zinc-900">
-              {cta.login}
+              {t('landing.ctaLogin')}
             </Link>
             <Link to="/signup" className={buttonClass('primary', 'sm')}>
-              {cta.signup}
+              {t('landing.ctaSignup')}
             </Link>
           </nav>
         </div>
@@ -107,54 +121,54 @@ function Landing() {
         <section className="px-4 pt-12 pb-16 sm:pt-20 sm:pb-24">
           <div className="mx-auto max-w-3xl text-center">
             <AgentHeadline />
-            <p className="mx-auto mt-5 max-w-xl text-lg text-pretty text-zinc-600 sm:text-xl">{hero.subhead}</p>
+            <p className="mx-auto mt-5 max-w-xl text-lg text-pretty text-zinc-600 sm:text-xl">{t('landing.heroSubhead')}</p>
             <div className="mt-8 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-7">
               <Link to="/signup" className={`${buttonClass('primary')} max-sm:w-full`}>
-                {cta.start}
+                {t('landing.ctaStart')}
               </Link>
               <a href="#how" className="font-medium text-zinc-900 hover:text-brand-700">
-                {hero.secondary} <span aria-hidden>→</span>
+                {t('landing.heroSecondary')} <span aria-hidden>→</span>
               </a>
             </div>
             <p className="mt-8 flex items-center justify-center gap-2.5 text-sm text-pretty text-zinc-600">
               <img src={founderPhoto} alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
-              {hero.proof}
+              <HeroProof />
             </p>
           </div>
           <div className="mx-auto mt-14 max-w-[88rem] sm:mt-16">
-            <AgentBoard label={hero.board} takes={YATB_TAKES} />
+            <AgentBoard label={t('landing.heroBoard')} takes={YATB_TAKES} />
           </div>
         </section>
 
         <section id="how" className="scroll-mt-4 border-y border-zinc-100 bg-zinc-50">
           <div className="px-4 pt-20 pb-4 sm:pt-24">
-            <SectionHeading title={how.title} />
+            <SectionHeading title={t('landing.howTitle')} />
           </div>
           <Steps panels={[
-              { ...how.steps[0], art: <ConnectDemo label={how.steps[0].demo} endpoint={`${siteConfig.url}/api/mcp`} /> },
-              { ...how.steps[1], art: <PickDemo label={how.steps[1].demo} /> },
-              { ...how.steps[2], art: <StyleDemo label={how.steps[2].demo} /> },
-              { ...how.steps[3], art: <BuildDemo label={how.steps[3].demo} /> },
-              { ...how.steps[4], art: <ShareDemo label={how.steps[4].demo} /> },
+              { ...connect, art: <ConnectDemo label={connect.demo} endpoint={`${siteConfig.url}/api/mcp`} /> },
+              { ...pick, art: <PickDemo label={pick.demo} /> },
+              { ...style, art: <StyleDemo label={style.demo} /> },
+              { ...build, art: <BuildDemo label={build.demo} /> },
+              { ...share, art: <ShareDemo label={share.demo} /> },
             ]} />
         </section>
 
         <section aria-labelledby="features-heading" className="px-4 pt-20 pb-4 sm:pt-28">
           <div className="mx-auto max-w-2xl text-center">
             <h2 id="features-heading" className="font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
-              {features.title}
+              {t('landing.featuresTitle')}
             </h2>
           </div>
           <ul className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-3">
-            <Feature {...features.cards.board} art={<BoardDemo />} />
-            <Feature {...features.cards.styles} art={<StylesDemo />} />
-            <Feature {...features.cards.uploads} art={<UploadsDemo />} />
+            <Feature title={t('landing.featureBoardTitle')} body={t('landing.featureBoardBody')} art={<BoardDemo />} />
+            <Feature title={t('landing.featureStylesTitle')} body={t('landing.featureStylesBody')} art={<StylesDemo />} />
+            <Feature title={t('landing.featureUploadsTitle')} body={t('landing.featureUploadsBody')} art={<UploadsDemo />} />
           </ul>
           <div className="mx-auto mt-5 grid max-w-6xl items-center gap-8 rounded-[2rem] border-2 border-dashed border-zinc-200 p-6 sm:p-10 md:grid-cols-2 md:px-16">
             <div>
-              <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">{features.soon.badge}</span>
-              <h3 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-balance sm:text-4xl">{features.soon.title}</h3>
-              <p className="mt-3 max-w-sm text-pretty text-zinc-600">{features.soon.body}</p>
+              <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">{t('landing.repliesBadge')}</span>
+              <h3 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-balance sm:text-4xl">{t('landing.repliesTitle')}</h3>
+              <p className="mt-3 max-w-sm text-pretty text-zinc-600">{t('landing.repliesBody')}</p>
             </div>
             <RepliesDemo />
           </div>
@@ -166,20 +180,20 @@ function Landing() {
           <div className="relative isolate mx-auto grid max-w-6xl items-center gap-8 overflow-hidden rounded-[2.75rem] bg-brand-600 px-6 py-10 text-white sm:px-14 sm:py-14 lg:grid-cols-2 lg:gap-14">
             <div aria-hidden className="absolute -top-24 -right-20 -z-10 size-64 rounded-full bg-white/10" />
             <h2 id="build-it-heading" className="font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
-              {buildIt.title}
+              {t('landing.buildItTitle')}
             </h2>
             <div>
-              <p className="text-xl font-semibold text-pretty">{buildIt.answer}</p>
-              <p className="mt-4 text-pretty text-white/85">{buildIt.body}</p>
+              <p className="text-xl font-semibold text-pretty">{t('landing.buildItAnswer')}</p>
+              <p className="mt-4 text-pretty text-white/85">{t('landing.buildItBody')}</p>
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <a href={siteConfig.repo} className={buttonClass('inverse')}>
                   <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-current">
                     <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
                   </svg>
-                  {buildIt.star}
+                  {t('landing.buildItStar')}
                 </a>
                 <Link to="/signup" className="group inline-flex items-center gap-1.5 text-sm font-medium text-white hover:text-brand-100">
-                  {buildIt.hosted}
+                  {t('landing.buildItHosted')}
                   <span aria-hidden className="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5">→</span>
                 </Link>
               </div>
@@ -190,18 +204,18 @@ function Landing() {
         <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-4 px-4 pb-16 sm:pb-20">
           <div className="mx-auto max-w-3xl">
             <h2 id="faq-heading" className="text-center font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
-              {faq.title}
+              {t('landing.faqTitle')}
             </h2>
             <div className="mt-10 divide-y divide-zinc-200 border-y border-zinc-200">
-              {faq.items.map((f) => (
-                <details key={f.q} className="group py-4">
+              {FAQ.map(([q, a]) => (
+                <details key={q} className="group py-4">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-lg font-bold text-zinc-950 [&::-webkit-details-marker]:hidden">
-                    {f.q}
+                    {t(q)}
                     <span aria-hidden className="text-zinc-400 transition-transform group-open:rotate-45 motion-reduce:transition-none">
                       +
                     </span>
                   </summary>
-                  <p className="mt-3 text-pretty text-zinc-700">{f.a}</p>
+                  <p className="mt-3 text-pretty text-zinc-700">{t(a)}</p>
                 </details>
               ))}
             </div>
@@ -217,9 +231,9 @@ function Landing() {
             <span className="mx-auto grid size-28 place-items-center rounded-full bg-white">
               <GlendyMark size={84} mood="happy" />
             </span>
-            <h2 className="mx-auto mt-8 max-w-2xl font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">{final.title}</h2>
+            <h2 className="mx-auto mt-8 max-w-2xl font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">{t('landing.finalTitle')}</h2>
             <Link to="/signup" className={`mt-8 ${buttonClass('inverse')}`}>
-              {cta.start}
+              {t('landing.ctaStart')}
             </Link>
           </div>
         </section>
@@ -230,9 +244,18 @@ function Landing() {
   )
 }
 
+/** The proof line, with the founder's rounded follower counts written as the page's language writes them. */
+function HeroProof() {
+  const { t, locale } = useI18n()
+  const compact = new Intl.NumberFormat(locale, { notation: 'compact' })
+  const { tiktok, instagram, youtube } = founder.counts
+  return t('landing.heroProof', { tiktok: compact.format(tiktok.followers), instagram: compact.format(instagram.followers), youtube: compact.format(youtube.followers) })
+}
+
 /** "Make beautiful carousels with [agent]": the agent's logo and name cycle in a pill of its brand color. Holds on the first under reduced motion. */
 function AgentHeadline() {
-  const { lead, with: joiner, agents, label } = copy.hero.headline
+  const { t, rich } = useI18n()
+  const agents = heroAgents
   const reduced = useReducedMotion()
   const [at, setAt] = useState(0)
   useEffect(() => {
@@ -251,32 +274,34 @@ function AgentHeadline() {
 
   return (
     <h1 className="text-[2.5rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance text-zinc-950 sm:text-6xl">
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{t('landing.heroHeadlineLabel')}</span>
       <span aria-hidden>
-        {lead}{' '}
-        {/* The agent's line stands apart from sm up, so the line above never reflows as the name changes. */}
-        <br className="max-sm:hidden" />
-        {joiner}{' '}
-        {/* Every name sits in one grid cell; before it is measured the slot has the widest one's width. */}
-        <span className="inline-grid grid-cols-[100%] motion-safe:transition-[width] motion-safe:duration-500" style={{ width }}>
-          {agents.map((name, i) => {
-            const id = name.toLowerCase()
-            return (
-              <span
-                key={name}
-                ref={(el) => {
-                  names.current[i] = el
-                }}
-                data-agent={id}
-                data-shown={i === at || undefined}
-                className={`inline-flex items-center gap-[0.14em] justify-self-start rounded-[0.32em] py-[0.02em] pr-[0.22em] pl-[0.14em] whitespace-nowrap text-white transition duration-500 [grid-area:1/1] ${AGENT_BG[id] ?? 'bg-zinc-950'} ${i === at ? '' : 'translate-y-[0.3em] opacity-0'}`}
-              >
-                <img src={`/agents/${id}.svg`} alt="" className="size-[0.72em] shrink-0" />
-                {name}
-              </span>
-            )
-          })}
-        </span>
+        {rich('landing.heroHeadline', {
+          // The agent's line stands apart from sm up, so the line above never reflows as the name changes.
+          br: <br className="max-sm:hidden" />,
+          // Every name sits in one grid cell; before it is measured the slot has the widest one's width.
+          agent: (
+            <span className="inline-grid grid-cols-[100%] motion-safe:transition-[width] motion-safe:duration-500" style={{ width }}>
+              {agents.map((name, i) => {
+                const id = name.toLowerCase()
+                return (
+                  <span
+                    key={name}
+                    ref={(el) => {
+                      names.current[i] = el
+                    }}
+                    data-agent={id}
+                    data-shown={i === at || undefined}
+                    className={`inline-flex items-center gap-[0.14em] justify-self-start rounded-[0.32em] py-[0.02em] pr-[0.22em] pl-[0.14em] whitespace-nowrap text-white transition duration-500 [grid-area:1/1] ${AGENT_BG[id] ?? 'bg-zinc-950'} ${i === at ? '' : 'translate-y-[0.3em] opacity-0'}`}
+                  >
+                    <img src={`/agents/${id}.svg`} alt="" className="size-[0.72em] shrink-0" />
+                    {name}
+                  </span>
+                )
+              })}
+            </span>
+          ),
+        })}
       </span>
     </h1>
   )

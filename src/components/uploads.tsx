@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { ago } from '#/components/carousel'
 import { buttonClass, CARD, FormError } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import type { BrandAssetView } from '#/server/library/assets'
 import { deleteBrandAssetFn, listBrandAssetsFn, renameBrandAssetFn, searchBrandAssetsFn } from '#/server/library/functions'
 
@@ -23,6 +24,7 @@ type Library = { key: string; assets: BrandAssetView[]; next: string | null }
  * the library and the search results alike.
  */
 export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId: string; sort?: UploadSort; used?: UploadUsed }) {
+  const { t } = useI18n()
   const key = `${brandId}|${sort}|${used}`
   // The library of the filters in `key`; one of another key is stale and reads as not loaded.
   const [library, setLibrary] = useState<Library | null>(null)
@@ -38,14 +40,14 @@ export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId
     void listBrandAssetsFn({ data: { brandId, sort, used } })
       .then((r) => {
         if (!live) return
-        if (!r.ok) return setError('We couldn’t load your uploads. Reload the page to try again.')
+        if (!r.ok) return setError(t('uploads.loadFailed'))
         setLibrary({ key, assets: r.assets, next: r.next })
       })
-      .catch(() => live && setError('We couldn’t load your uploads. Reload the page to try again.'))
+      .catch(() => live && setError(t('uploads.loadFailed')))
     return () => {
       live = false
     }
-  }, [brandId, sort, used, key, reloads])
+  }, [brandId, sort, used, key, reloads, t])
 
   // While Glendy is still naming an upload, check back until it's done, then show its new name.
   const analyzing = current?.assets.some((a) => ANALYZING.has(a.analysis)) ?? false
@@ -77,7 +79,7 @@ export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId
   async function upload(files: File[], done?: (asset: BrandAssetView) => void) {
     setError(null)
     const images = files.filter((f) => f.type.startsWith('image/'))
-    if (images.length < files.length) setError('Only images can go in your uploads for now.')
+    if (images.length < files.length) setError(t('uploads.imagesOnly'))
     await Promise.all(
       images.map(async (file) => {
         const item = { key: crypto.randomUUID(), name: file.name, preview: URL.createObjectURL(file) }
@@ -87,7 +89,7 @@ export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId
         const response = await fetch(`/api/brands/${brandId}/assets`, { method: 'POST', body }).catch(() => null)
         setPending((p) => p.filter((x) => x.key !== item.key))
         URL.revokeObjectURL(item.preview)
-        if (!response?.ok) return setError(`${file.name} didn’t upload. Check your connection and try it again.`)
+        if (!response?.ok) return setError(t('uploads.uploadFailed', { name: file.name }))
         const { asset } = (await response.json()) as { asset: BrandAssetView }
         // A new upload is the newest and has no carousel: it joins the list when the filters would show it, and an
         // oldest-first list only once its last page is in.
@@ -138,15 +140,18 @@ export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId
 }
 
 /** The one-line "when" under a tile. */
-const uploadedAgo = (asset: BrandAssetView) => ago(new Date(asset.createdAt))
+function useUploadedAgo(asset: BrandAssetView) {
+  return ago(useI18n(), new Date(asset.createdAt))
+}
 
 /** A file on its way up: its own preview, dimmed. */
 export function PendingTile({ item }: { item: Pending }) {
+  const { t } = useI18n()
   return (
     <li className="mb-3 break-inside-avoid">
       <img src={item.preview} alt="" className="w-full rounded-2xl opacity-60 outline-1 -outline-offset-1 outline-black/5 motion-safe:animate-pulse" />
       <p className="mx-0.5 mt-1.5 truncate text-xs font-medium text-zinc-800">{item.name}</p>
-      <p className="mx-0.5 text-[11px] text-zinc-500">Uploading…</p>
+      <p className="mx-0.5 text-[11px] text-zinc-500">{t('uploads.uploading')}</p>
     </li>
   )
 }
@@ -156,6 +161,8 @@ export function PendingTile({ item }: { item: Pending }) {
  * and `frame` styles the picture's box.
  */
 export function AssetTile({ asset, frame = '', children }: { asset: BrandAssetView; frame?: string; children?: ReactNode }) {
+  const { t } = useI18n()
+  const uploaded = useUploadedAgo(asset)
   return (
     <li className="group mb-3 break-inside-avoid">
       <div className={`relative overflow-hidden rounded-2xl bg-zinc-100 outline-1 -outline-offset-1 outline-black/5 ${frame}`}>
@@ -173,7 +180,7 @@ export function AssetTile({ asset, frame = '', children }: { asset: BrandAssetVi
       <p title={asset.name} className="mx-0.5 mt-1.5 truncate text-xs font-medium text-zinc-800">
         {ANALYZING.has(asset.analysis) ? (
           <span className="inline-flex h-4 items-center gap-[3px] align-top">
-            <span className="sr-only">Naming photo</span>
+            <span className="sr-only">{t('uploads.naming')}</span>
             {[0, 140, 280].map((delay) => (
               <span key={delay} aria-hidden style={{ animationDelay: `${delay}ms` }} className="size-1 rounded-full bg-brand-500 motion-safe:animate-hop" />
             ))}
@@ -182,13 +189,14 @@ export function AssetTile({ asset, frame = '', children }: { asset: BrandAssetVi
           asset.name
         )}
       </p>
-      <p className="mx-0.5 text-[11px] text-zinc-500">{uploadedAgo(asset)}</p>
+      <p className="mx-0.5 text-[11px] text-zinc-500">{uploaded}</p>
     </li>
   )
 }
 
 /** Rename and delete an upload on the server, with the error to show when either doesn't go through. */
 export function useAssetActions(asset: BrandAssetView, { onRenamed, onDeleted }: { onRenamed: (name: string) => void; onDeleted: () => void }) {
+  const { t } = useI18n()
   const [error, setError] = useState<string | null>(null)
   const ids = { brandId: asset.brandId, assetId: asset.id }
 
@@ -200,7 +208,7 @@ export function useAssetActions(asset: BrandAssetView, { onRenamed, onDeleted }:
     const result = await renameBrandAssetFn({ data: { ...ids, name } }).catch(() => null)
     if (result?.ok) return
     onRenamed(before)
-    setError('That name didn’t save. Check your connection and try again.')
+    setError(t('uploads.renameFailed'))
   }
 
   /** Whether it is gone: a delete that finds it already gone is one too. */
@@ -210,7 +218,7 @@ export function useAssetActions(asset: BrandAssetView, { onRenamed, onDeleted }:
       onDeleted()
       return true
     }
-    setError('It didn’t delete. Check your connection and try again.')
+    setError(t('uploads.deleteFailed'))
     return false
   }
 
@@ -225,6 +233,8 @@ const ITEM = 'flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left 
  * place. It hides until its tile is hovered, unless `shown`, which a touch screen with no hover needs.
  */
 export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asset: BrandAssetView; shown?: boolean; onRenamed: (name: string) => void; onDeleted: () => void }) {
+  const { t } = useI18n()
+  const uploaded = useUploadedAgo(asset)
   // Where the popover sits, beside the button, in the viewport: the panel scrolls and would clip it.
   const [at, setAt] = useState<{ left: number; top?: number; bottom?: number } | null>(null)
   const [step, setStep] = useState<'menu' | 'confirm' | 'deleting'>('menu')
@@ -267,7 +277,7 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
     <div>
       <button
         type="button"
-        aria-label={`More for ${asset.name}`}
+        aria-label={t('uploads.menuMore', { name: asset.name })}
         aria-expanded={at !== null}
         aria-haspopup="true"
         onClick={toggle}
@@ -290,7 +300,7 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
                   ref={nameInput}
                   key={asset.name}
                   defaultValue={asset.name}
-                  aria-label="Name"
+                  aria-label={t('uploads.menuName')}
                   maxLength={120}
                   onBlur={(e) => void actions.rename(e.target.value)}
                   onKeyDown={(e) => {
@@ -301,32 +311,32 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
                   }}
                   className="-mx-1 w-[calc(100%+0.5rem)] truncate rounded-lg px-1 py-0.5 font-semibold tracking-tight hover:bg-zinc-50 focus:bg-white focus:outline-2 focus:outline-brand-500"
                 />
-                <p className="mt-0.5 text-xs text-zinc-600">Uploaded {uploadedAgo(asset)}</p>
+                <p className="mt-0.5 text-xs text-zinc-600">{t('uploads.menuUploaded', { when: uploaded })}</p>
               </div>
               {step === 'menu' ? (
                 <div className="pt-2">
                   <button type="button" role="menuitem" autoFocus className={ITEM} onClick={() => nameInput.current?.select()}>
                     <MenuIcon d="M4 16h3l9-9-3-3-9 9v3Z" />
-                    Rename
+                    {t('uploads.menuRename')}
                   </button>
                   <a role="menuitem" href={asset.url} download={asset.fileName} className={ITEM} onClick={close}>
                     <MenuIcon d="M10 3v10m0 0-4-4m4 4 4-4M4 17h12" />
-                    Download
+                    {t('uploads.menuDownload')}
                   </a>
                   <button type="button" role="menuitem" className={`${ITEM} text-red-700`} onClick={() => setStep('confirm')}>
                     <MenuIcon d="M4 6h12M8 6V4h4v2m-6 0 .7 10h6.6L14 6" />
-                    Delete…
+                    {t('uploads.menuDelete')}
                   </button>
                 </div>
               ) : (
-                <div role="alertdialog" aria-label={`Delete ${asset.name}`} className="px-2 pt-3 pb-1">
-                  <p className="text-sm text-zinc-700">It’s gone for good, from your uploads and from search.</p>
+                <div role="alertdialog" aria-label={t('uploads.menuDeleteLabel', { name: asset.name })} className="px-2 pt-3 pb-1">
+                  <p className="text-sm text-zinc-700">{t('uploads.menuDeleteWarning')}</p>
                   <div className="mt-3 flex gap-2">
                     <button type="button" autoFocus onClick={() => setStep('menu')} disabled={step === 'deleting'} className={buttonClass('secondary', 'sm')}>
-                      Keep it
+                      {t('uploads.keep')}
                     </button>
                     <button type="button" onClick={() => void remove()} disabled={step === 'deleting'} className={buttonClass('danger', 'sm')}>
-                      {step === 'deleting' ? 'Deleting…' : 'Delete'}
+                      {step === 'deleting' ? t('uploads.deleting') : t('common.delete')}
                     </button>
                   </div>
                 </div>

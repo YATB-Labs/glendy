@@ -2,6 +2,7 @@
 import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUrl, textStyles } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
 import { ASSET_DRAG } from './uploads'
 import { FRAME_DRAG } from './carousels-panel'
 import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
@@ -58,6 +59,7 @@ export function Workspace({
   onAddBoardSlide, onReparent, overlay, renderCurrent, renderLoose, outlined,
   onDropAsset, onDropFrame, live = {}, onDrawn, editingSlideId = null,
 }: WorkspaceProps) {
+  const { t } = useI18n()
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
@@ -294,7 +296,7 @@ export function Workspace({
           if (!preview && (left > size.width + w || left + w < -w || top > size.height + h || top + h < -h)) return null
           const slotIndex = finalSlots(doc).indexOf(s.id)
           const linked = slotIndex >= 0
-          const label = linked ? `Slide ${slotIndex + 1}` : 'Frame'
+          const label = linked ? t('editor.slideNumber', { number: slotIndex + 1 }) : t('editor.frame')
           const isCurrent = s.id === current
           const slot = s.id === editingSlideId ? null : liveSlotOf(live, s)
           const dropping = (e: DragEvent) => Boolean(onDropAsset) && e.dataTransfer.types.includes(ASSET_DRAG)
@@ -315,7 +317,7 @@ export function Workspace({
                   onPointerUp={endFrame}
                   onPointerCancel={endFrame}
                   onLostPointerCapture={endFrame}
-                  aria-label={`${label}, drag to move frame`}
+                  aria-label={t('editor.frameDrag', { label })}
                   aria-current={isCurrent ? 'true' : undefined}
                   className="group flex h-7 min-w-0 flex-1 cursor-grab touch-none items-center justify-center rounded-full px-0.5 focus-visible:outline-2 focus-visible:outline-brand-500 active:cursor-grabbing"
                 >
@@ -393,7 +395,7 @@ export function Workspace({
                     onPointerUp={endFrame}
                     onPointerCancel={endFrame}
                     onLostPointerCapture={endFrame}
-                    aria-label={`${label}, drag to move frame`}
+                    aria-label={t('editor.frameDrag', { label })}
                     className="absolute -bottom-4 left-1/2 z-[2] inline-flex -translate-x-1/2 cursor-grab touch-none items-center gap-1.5 rounded-full bg-zinc-900 py-1 pr-3 pl-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-md shadow-zinc-900/25 ring-2 ring-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing"
                   >
                     <span className="flex size-5 items-center justify-center rounded-full bg-white text-[11px] font-bold tabular-nums text-zinc-900">
@@ -419,20 +421,20 @@ export function Workspace({
             className="flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-900 shadow-soft transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
           >
             <span aria-hidden className="text-sm leading-none">+</span>
-            New frame
+            {t('editor.newFrame')}
           </button>
-          <div role="group" aria-label="Zoom" className="flex items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
-            <MiniButton label="Zoom out" onClick={() => setView(zoomAt(v, 1 / 1.25, size.width / 2, size.height / 2))}>
+          <div role="group" aria-label={t('editor.zoom')} className="flex items-center gap-1 rounded-full border border-zinc-100 bg-white p-1 shadow-soft">
+            <MiniButton label={t('editor.zoomOut')} onClick={() => setView(zoomAt(v, 1 / 1.25, size.width / 2, size.height / 2))}>
               −
             </MiniButton>
-            <output aria-label="Zoom level" className="w-12 text-center text-xs font-medium text-zinc-700 tabular-nums">
+            <output aria-label={t('editor.zoomLevel')} className="w-12 text-center text-xs font-medium text-zinc-700 tabular-nums">
               {Math.round(v.zoom * 100)}%
             </output>
-            <MiniButton label="Zoom in" onClick={() => setView(zoomAt(v, 1.25, size.width / 2, size.height / 2))}>
+            <MiniButton label={t('editor.zoomIn')} onClick={() => setView(zoomAt(v, 1.25, size.width / 2, size.height / 2))}>
               +
             </MiniButton>
             <button type="button" onClick={() => setView(fit(currentFrame ?? doc.slides[0]?.id ?? pool[0]?.id ?? ''))} className={FRAME_ACTION}>
-              Fit
+              {t('editor.zoomFit')}
             </button>
           </div>
         </div>
@@ -443,6 +445,7 @@ export function Workspace({
 
 /** Text typed in place. Commits once, on blur or Esc, as one layer.update. */
 function EditableText({ layer, width, onDone }: { layer: TextLayer; width: number; onDone: (text: string) => void }) {
+  const { t } = useI18n()
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!ref.current) return
@@ -455,7 +458,7 @@ function EditableText({ layer, width, onDone }: { layer: TextLayer; width: numbe
       <span
         ref={ref}
         role="textbox"
-        aria-label="Text"
+        aria-label={t('editor.textbox')}
         aria-multiline
         contentEditable="plaintext-only"
         suppressContentEditableWarning
@@ -554,6 +557,7 @@ type CanvasProps = {
  * place, and crop a photo after a double-click.
  */
 export function Canvas({ slide, aspect, width, previewMs, previewLayer, selection, onSelect, onTap, onPatch, onPatchMany, onMoveLayer, loose = false }: CanvasProps) {
+  const { t } = useI18n()
   const { conversionId, videoUrl } = useSource()
   const photos = use(Photos)
   const photoSrc = (id: string) => photoUrl(conversionId, id)
@@ -821,7 +825,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
               data-layer={l.id}
               role="button"
               tabIndex={0}
-              aria-label={layerLabel(l, photos)}
+              aria-label={layerLabel(t, l, photos)}
               aria-pressed={isMember}
               onFocus={() => {
                 if (pointerDownLayer.current) {
@@ -1007,6 +1011,7 @@ function CropMode({
   onCommit: (patch: LayerPatch) => void
   onDone: () => void
 }) {
+  const { t } = useI18n()
   // Kept in fractions of the slide's width, so zooming the workspace mid-crop keeps it.
   const [draft, setDraft] = useState<CropDraft>(() => {
     const frame = scaled(frameOf(layer, width, height, 0), 1 / width)
@@ -1149,7 +1154,7 @@ function CropMode({
         className="absolute -translate-x-1/2 -translate-y-full rounded-full bg-brand-600 px-4 py-1.5 text-sm font-semibold text-white shadow-soft hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 max-lg:py-2.5"
         style={{ left: F.cx, top: F.cy - reach - 12 }}
       >
-        Done
+        {t('common.done')}
       </button>
     </div>
   )

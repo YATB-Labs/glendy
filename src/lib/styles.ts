@@ -1,7 +1,7 @@
+import type { I18n, PlainKey } from '#/i18n/translate'
 import type { POST_MEDIA_TYPES } from '#/server/db/schema'
 import type { ExportStatus, PostProcessStatus } from './carousel'
 import { jpegSize } from './jpeg'
-import { siteConfig } from './site'
 
 export const MAX_TITLE = 60
 export const MAX_INSTRUCTIONS = 4000
@@ -37,21 +37,22 @@ export function refusal(file: { type: string; size: number }): 'unsupported_type
   return null
 }
 
-const name = siteConfig.name
+/** A style's name on screen: the one stored for a style without a name is English. */
+export const styleName = (title: string, t: I18n['t']) => (title === UNTITLED ? t('styles.untitled') : title)
 
-export const STYLE_ERROR_COPY: Record<StyleError, string> = {
-  not_found: 'This style was deleted.',
-  too_many_styles: '50 styles is the most a brand can keep.',
-  too_long: `That's longer than ${name} keeps. Shorten it and try again.`,
-  unsupported_type: `${name} reads JPEG, PNG and WebP. Export it as a JPEG and drop it again.`,
-  too_large: 'The limit is 10 MB a slide.',
-  too_many_images: "That's 20, a full mood board. Remove one to make room for another.",
-  invalid_order: "Couldn't move that slide. Reload and try again.",
-  unsupported_url: 'Paste a link to one TikTok or Instagram post, like tiktok.com/@name/photo/… or instagram.com/p/….',
-  too_many_carousels: "That's 10 carousels, plenty to learn from. Remove one to add another.",
-  not_draft: "That carousel isn't finished drawing yet. Try again in a moment.",
-  bad_slides: "Those slides aren't in the carousel any more. Reload and pick again.",
-}
+export const STYLE_ERROR_KEY = {
+  not_found: 'styles.errorNotFound',
+  too_many_styles: 'styles.errorTooManyStyles',
+  too_long: 'styles.errorTooLong',
+  unsupported_type: 'styles.errorUnsupportedType',
+  too_large: 'styles.errorTooLarge',
+  too_many_images: 'styles.errorTooManyImages',
+  invalid_order: 'styles.errorInvalidOrder',
+  unsupported_url: 'styles.errorUnsupportedUrl',
+  too_many_carousels: 'styles.errorTooManyCarousels',
+  not_draft: 'styles.errorNotDraft',
+  bad_slides: 'styles.errorBadSlides',
+} as const satisfies Record<StyleError, PlainKey>
 
 /** Where an inspiration carousel stands, from its post: still downloading, failed, ready, or a post that isn't a carousel. */
 export type InspirationState = 'processing' | 'failed' | 'ready' | 'not_a_carousel'
@@ -71,8 +72,8 @@ export const madeCarouselState = (exportStatus: ExportStatus | null): MadeCarous
 
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
 
-export function fileRefusalCopy(file: { name: string; size: number }, error: StyleError) {
-  return error === 'too_large' ? `${file.name} is ${megabytes(file.size)}. ${STYLE_ERROR_COPY.too_large}` : `${file.name}: ${STYLE_ERROR_COPY[error]}`
+export function fileRefusalCopy(t: I18n['t'], file: { name: string; size: number }, error: StyleError) {
+  return error === 'too_large' ? t('styles.fileTooLarge', { name: file.name, size: megabytes(file.size) }) : t('styles.fileRefused', { name: file.name, reason: t(STYLE_ERROR_KEY[error]) })
 }
 
 type Size = { width: number; height: number }

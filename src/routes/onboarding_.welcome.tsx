@@ -16,7 +16,7 @@ export const Route = createFileRoute('/onboarding_/welcome')({
     return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }
   },
   // The scenes draw slides, so the page links the fonts slides use.
-  head: () => ({ meta: [{ title: 'Welcome' }], links: slideFontLinks }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('welcome.pageTitle') }], links: slideFontLinks }),
   component: Welcome,
 })
 

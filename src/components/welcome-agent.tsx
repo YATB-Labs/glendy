@@ -6,6 +6,8 @@ import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
 import { MOVE, StorySlide, arrive, useBeat } from '#/components/welcome-scenes'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import { siteConfig } from '#/lib/site'
 import { AGENT_SKINS, DEMO_AGENT, agentJob, type AgentSkin } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
@@ -39,9 +41,10 @@ const PLUS = 'M8 3.5v9M3.5 8h9'
 
 /** The job at the beat the scene is on, with the words of its request and answer. */
 export function useAgentJob(carousel: ShowcaseCarousel) {
+  const { t } = useI18n()
   const count = carousel.doc.slides.length
   const job = useMemo(() => agentJob(count), [count])
-  return { ...job.at(useBeat(job.ms)), request: DEMO_AGENT.request(carousel.styleTitle), reply: DEMO_AGENT.reply(count) }
+  return { ...job.at(useBeat(job.ms)), request: carousel.styleTitle ? t('welcome.agentRequestStyled', { style: carousel.styleTitle }) : t('welcome.agentRequest'), reply: t('welcome.agentReply', { number: count }) }
 }
 type Job = ReturnType<typeof useAgentJob>
 
@@ -90,6 +93,7 @@ const Spinner = () => <span className="size-3 flex-none rounded-full border-[1.5
 
 /** A chat app's thread: the creator's message in a bubble, each call as the app lists one, and the answer. */
 function AppThread({ job: { skin, request, asked, calls, reply, replied }, compact }: { job: Job; compact: boolean }) {
+  const { t } = useI18n()
   const claude = skin.id === 'claude'
   return (
     <>
@@ -102,7 +106,7 @@ function AppThread({ job: { skin, request, asked, calls, reply, replied }, compa
           >
             {call.state === 'running' ? <Spinner /> : <Icon d={CHECK} className="size-3" width={2} />}
             {claude && <span className="font-medium text-(--a-text)">{siteConfig.name}</span>}
-            <span className={`truncate ${claude ? 'font-mono text-[11px]' : ''}`}>{skin.tool(call.name)}</span>
+            <span className={`truncate ${claude ? 'font-mono text-[11px]' : ''}`}>{skin.tool(call.name, t)}</span>
             <Icon d="m6 3.5 4.5 4.5L6 12.5" className={`size-2.5 ${claude ? 'ml-auto' : ''}`} />
           </p>
         ))}
@@ -119,10 +123,11 @@ function AppThread({ job: { skin, request, asked, calls, reply, replied }, compa
 
 /** A chat app's composer: the placeholder, an attach button and send. */
 function AppComposer({ skin, compact }: { skin: AgentSkin; compact: boolean }) {
+  const { t } = useI18n()
   const claude = skin.id === 'claude'
   return (
     <div className={`flex-none border border-(--a-line) bg-(--a-field) shadow-sm ${TINT} ${compact ? 'm-2 flex items-center gap-2 px-2.5 py-1.5' : 'm-3 space-y-3 p-2.5'} ${claude ? 'rounded-2xl' : 'rounded-[1.4rem]'}`}>
-      <p className="flex-1 px-0.5 text-xs text-(--a-muted)">{skin.placeholder}</p>
+      <p className="flex-1 px-0.5 text-xs text-(--a-muted)">{skin.placeholder(t)}</p>
       <div className="flex items-center justify-between text-(--a-muted)">
         {!compact && <Icon d={PLUS} className="size-4" />}
         <span className={`grid size-6 place-items-center bg-(--a-accent) text-(--a-on-accent) ${claude ? 'rounded-lg' : 'rounded-full'}`}>
@@ -137,6 +142,7 @@ const Dot = ({ className }: { className: string }) => <span className={`mt-[0.45
 
 /** A terminal agent's session: its banner, the creator's prompt, each call on a line, and the answer. */
 function TerminalThread({ job: { skin, request, asked, calls, reply, replied }, compact }: { job: Job; compact: boolean }) {
+  const { t } = useI18n()
   const codex = skin.id === 'codex'
   return (
     <>
@@ -154,7 +160,7 @@ function TerminalThread({ job: { skin, request, asked, calls, reply, replied }, 
         {calls.map((call, i) => (
           <p key={i} className={`flex gap-1.5 ${line(call.state !== 'waiting', compact)}`}>
             <Dot className={call.state === 'done' ? 'bg-(--a-ok)' : 'bg-(--a-muted) motion-safe:animate-pulse'} />
-            <span className="truncate">{skin.tool(call.name)}</span>
+            <span className="truncate">{skin.tool(call.name, t)}</span>
           </p>
         ))}
       </div>
@@ -168,12 +174,13 @@ function TerminalThread({ job: { skin, request, asked, calls, reply, replied }, 
 
 /** A terminal agent's prompt: Claude Code's ruled box, or Codex's shaded line, over a hint. */
 function TerminalPrompt({ skin, compact }: { skin: AgentSkin; compact: boolean }) {
+  const { t } = useI18n()
   return (
     <div className={`flex-none ${compact ? 'p-2' : 'p-3'}`}>
       <p className={`flex items-center gap-1.5 px-2 py-1.5 ${skin.id === 'codex' ? 'rounded-sm bg-(--a-field)' : 'rounded-md border border-(--a-line)'}`}>
         {skin.prompt}
         <span className="h-3.5 w-[7px] bg-(--a-text) motion-safe:animate-pulse" />
-        <span className="text-(--a-muted)">{skin.placeholder}</span>
+        <span className="text-(--a-muted)">{skin.placeholder(t)}</span>
       </p>
       {!compact && <p className="mt-1.5 px-2 text-(--a-muted)">{skin.hint}</p>}
     </div>
@@ -198,21 +205,22 @@ export function AgentChat({ job, compact = false }: { job: Job; compact?: boolea
   )
 }
 
-const TOOLS: [label: string, icon: string][] = [
-  ['Text', 'M3.5 4V3h9v1M8 3v10M6.5 13h3'],
-  ['Elements', 'M2.5 2.5h4.5v4.5H2.5zM11.5 7a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5zM4.75 9.5 7 13.5H2.5zM9.5 9.5h4v4h-4z'],
-  ['Uploads', 'M5 12.5H4.5a3 3 0 0 1-.4-5.97 4 4 0 0 1 7.8 0 3 3 0 0 1-.4 5.97H11M8 13.5V8m-2 2 2-2 2 2'],
-  ['Carousels', 'M5.5 3h5v10h-5zM2.5 5v6M13.5 5v6'],
+const TOOLS: [label: PlainKey, icon: string][] = [
+  ['welcome.editorText', 'M3.5 4V3h9v1M8 3v10M6.5 13h3'],
+  ['welcome.editorElements', 'M2.5 2.5h4.5v4.5H2.5zM11.5 7a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5zM4.75 9.5 7 13.5H2.5zM9.5 9.5h4v4h-4z'],
+  ['common.navUploads', 'M5 12.5H4.5a3 3 0 0 1-.4-5.97 4 4 0 0 1 7.8 0 3 3 0 0 1-.4 5.97H11M8 13.5V8m-2 2 2-2 2 2'],
+  ['common.navCarousels', 'M5.5 3h5v10h-5zM2.5 5v6M13.5 5v6'],
 ]
 
 /** A slide on the editor's canvas under its numbered label, as the board draws a frame. */
 function Frame({ carousel, index, width, on, label }: { carousel: ShowcaseCarousel; index: number; width: number; on: boolean; label: boolean }) {
+  const { t } = useI18n()
   return (
     <li className={`relative ${arrive(on)}`}>
       <StorySlide slide={carousel.doc.slides[index]} aspect={carousel.doc.aspect} width={width} className="rounded-lg!" />
       <span className="absolute -bottom-2.5 left-1/2 flex h-5 -translate-x-1/2 items-center gap-1 rounded-full bg-zinc-900 px-0.5 text-[9px] font-semibold whitespace-nowrap text-white ring-2 ring-white">
         <span className="grid size-4 place-items-center rounded-full bg-white text-zinc-900 tabular-nums">{index + 1}</span>
-        {label && <span className="pr-2">Slide {index + 1}</span>}
+        {label && <span className="pr-2">{t('welcome.slide', { number: index + 1 })}</span>}
       </span>
     </li>
   )
@@ -226,6 +234,7 @@ const DOTS = 'bg-zinc-50 bg-[radial-gradient(var(--color-zinc-300)_1px,transpare
  * it adds. `compact` is the phone's: no tab or tool rail, and the slides in one row.
  */
 export function AgentBrowser({ job, carousel, compact = false }: { job: Job; carousel: ShowcaseCarousel; compact?: boolean }) {
+  const { t } = useI18n()
   const { opened, landed } = job
   const count = carousel.doc.slides.length
   const nav = (d: string): ReactNode => <Icon d={d} className="size-3 text-(--a-muted)" />
@@ -236,7 +245,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
         <div className="flex h-9 flex-none items-end gap-2 px-2.5">
           <p className={`flex h-7 w-36 items-center gap-1.5 rounded-t-lg bg-(--a-window) px-2.5 text-[11px] ${TINT}`}>
             <GlendyMark size={13} mood={landed === count ? 'happy' : 'idle'} className="flex-none" />
-            <span className="truncate">{opened ? carousel.title : 'Carousels'}</span>
+            <span className="truncate">{opened ? carousel.title : t('common.navCarousels')}</span>
           </p>
           <Icon d={PLUS} className="mb-2 size-3 text-(--a-muted)" />
         </div>
@@ -250,12 +259,12 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
       <div className="relative min-h-0 flex-1 bg-white text-zinc-900">
         <div className={`absolute inset-0 flex flex-col gap-3 ${compact ? 'p-3' : 'p-5'} ${MOVE} ${opened ? 'opacity-0' : ''}`}>
           <p className={`flex items-center justify-between font-semibold tracking-tight ${compact ? 'text-sm' : 'text-lg'}`}>
-            Carousels
+            {t('common.navCarousels')}
             <span className={buttonClass('primary', 'sm')} style={{ zoom: compact ? 0.7 : 0.8 }}>
-              Create from scratch
+              {t('welcome.createFromScratch')}
             </span>
           </p>
-          <p className="grid flex-1 place-items-center rounded-2xl border-2 border-dashed border-zinc-200 text-xs text-zinc-500">No carousels yet</p>
+          <p className="grid flex-1 place-items-center rounded-2xl border-2 border-dashed border-zinc-200 text-xs text-zinc-500">{t('welcome.noCarousels')}</p>
         </div>
         <div className={`absolute inset-0 flex ${MOVE} ${opened ? '' : 'opacity-0'}`}>
           {!compact && (
@@ -264,7 +273,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
               {TOOLS.map(([label, icon]) => (
                 <p key={label} className="flex flex-col items-center gap-1 text-[9px] font-medium text-zinc-600">
                   <Icon d={icon} className="size-[18px] text-zinc-800" width={1.3} />
-                  {label}
+                  {t(label)}
                 </p>
               ))}
             </div>
@@ -274,24 +283,24 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
               <div className="flex h-12 flex-none items-center gap-2 border-b border-zinc-100 px-3">
                 <Icon d={BACK} className="size-4 text-zinc-700" />
                 <p className="min-w-0 truncate text-[13px] font-semibold">{carousel.title}</p>
-                <span className="flex-none text-[10px] text-zinc-400">Saved</span>
+                <span className="flex-none text-[10px] text-zinc-400">{t('welcome.saved')}</span>
                 <span className={`${buttonClass('primary', 'sm')} ml-auto flex-none`} style={{ zoom: 0.8 }}>
-                  Share
+                  {t('welcome.share')}
                 </span>
               </div>
             )}
             <p className={`flex flex-none items-center gap-2 border-b border-zinc-100 px-3 text-xs font-semibold ${compact ? 'h-8' : 'h-10'}`}>
               <Icon d="m6 3.5 4.5 4.5L6 12.5" className="size-3 text-zinc-500" />
-              Final Carousel
+              {t('welcome.finalCarousel')}
               <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 tabular-nums">
                 {landed} / {count}
               </span>
               {!compact && (
                 <>
-                  <span className={`${chip} ml-auto`}>Preview</span>
+                  <span className={`${chip} ml-auto`}>{t('common.preview')}</span>
                   <span className={chip}>
                     <Icon d={PLUS} className="size-2.5" />
-                    Add slide
+                    {t('welcome.addSlide')}
                   </span>
                 </>
               )}
@@ -305,7 +314,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
                   <span>−</span>
                   <span className="tabular-nums">33%</span>
                   <span>+</span>
-                  <span className="font-semibold text-zinc-900">Fit</span>
+                  <span className="font-semibold text-zinc-900">{t('welcome.fit')}</span>
                 </li>
               )}
             </ol>
