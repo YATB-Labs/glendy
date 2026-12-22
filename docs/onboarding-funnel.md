@@ -18,4 +18,4 @@ The Worker sends whatever the server saves, so an ad blocker cannot drop it. An 
 
 The saved funnels are on the PostHog dashboard [New user onboarding funnel](https://us.posthog.com/project/798425/dashboard/2545348). If you add, remove or rename a story screen, update its screen-by-screen funnel too.
 
-Properties hold fixed values only. Do not add a name, an email, a brand name or free text. Worker events are typed in `src/server/posthog.ts`.
+Properties hold fixed values only. Do not add a name, an email, a brand name or free text. Worker events are typed in `src/server/posthog.ts`. What users do after that with the monthly plan is in [billing-funnel.md](billing-funnel.md).

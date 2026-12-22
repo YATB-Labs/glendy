@@ -89,7 +89,7 @@ export type VerifiedStripeEvent = {
   type: string
   created?: number
   livemode?: boolean
-  data: { object: Record<string, unknown> }
+  data: { object: Record<string, unknown>; previous_attributes?: Record<string, unknown> }
 }
 
 export type StripeSubscriptionItem = {
@@ -116,12 +116,14 @@ export type StripeSubscription = {
   current_period_end?: number | null
   canceled_at?: number | null
   ended_at?: number | null
+  cancellation_details?: { reason?: string | null } | null
   metadata?: Record<string, string> | null
   items?: { data?: StripeSubscriptionItem[] } | null
 }
 
 export type StripeInvoice = {
   id?: string
+  attempt_count?: number
   livemode?: boolean
   subscription?: string | { id: string } | null
   parent?: {

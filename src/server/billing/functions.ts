@@ -7,6 +7,8 @@ import {
   getCallPlan,
   openCallPlanPortal,
   openCallPlanPortalInput,
+  recordCheckoutCanceled,
+  recordCheckoutCanceledInput,
   refreshCallPlan,
   startCallPlanCheckout,
   startCallPlanCheckoutInput,
@@ -33,6 +35,10 @@ export const subscribeCallPlan = createServerFn({ method: 'POST' })
 export const manageCallPlan = createServerFn({ method: 'POST' })
   .validator(openCallPlanPortalInput)
   .handler(async ({ data }) => openCallPlanPortal(await actor(), data))
+
+export const recordCancel = createServerFn({ method: 'POST' })
+  .validator(recordCheckoutCanceledInput)
+  .handler(async ({ data }) => recordCheckoutCanceled(await actor(), data))
 
 export const refreshPlan = createServerFn({ method: 'POST' })
   .validator(callPlanBrandInput)

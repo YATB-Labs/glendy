@@ -3,7 +3,7 @@
 //
 // Events the endpoint must subscribe to in Stripe (one endpoint per mode, each with its own signing secret):
 //   Launch call plan (BILLING_ENABLED):
-//     checkout.session.completed, checkout.session.async_payment_succeeded,
+//     checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.expired (analytics only),
 //     customer.subscription.created, customer.subscription.updated, customer.subscription.deleted,
 //     invoice.paid, invoice.payment_failed
 import { env } from 'cloudflare:workers'
