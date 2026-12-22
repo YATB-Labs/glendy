@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseRelease, releases, videoEmbed } from './changelog'
+import { parseBody, parseRelease, videoEmbed } from './changelog'
 
 const file = (fields: string, body = '- one') => `---\n${fields}\n---\n${body}\n`
 const FIELDS = `title: a title: with a colon
@@ -13,8 +13,8 @@ prNumbers: [229, 228]
 inApp: true`
 
 describe('parseRelease', () => {
-  it('reads frontmatter, leaves empty values out, and splits the body into blocks', () => {
-    const release = parseRelease('/content/changelog/2026-12-19-my-entry.md', file(FIELDS, 'intro with `code`\nand more.\n\n- **bold** first\n- second'))
+  it('reads frontmatter, leaves empty values out, and the body splits into blocks', () => {
+    const release = parseRelease('drafts/2026-12-19-my-entry.md', file(FIELDS, 'intro with `code`\nand more.\n\n- **bold** first\n- second'))
     expect(release).toMatchObject({
       slug: 'my-entry',
       title: 'a title: with a colon',
@@ -24,7 +24,7 @@ describe('parseRelease', () => {
       longVideoUrl: 'https://youtu.be/abc123',
     })
     expect(release.shortVideoUrl).toBeUndefined()
-    expect(release.body).toEqual([
+    expect(parseBody(release.body)).toEqual([
       { kind: 'paragraph', spans: [{ text: 'intro with ' }, { text: 'code', style: 'code' }, { text: ' and more.' }] },
       { kind: 'list', items: [[{ text: 'bold', style: 'bold' }, { text: ' first' }], [{ text: 'second' }]] },
     ])
@@ -34,16 +34,6 @@ describe('parseRelease', () => {
     expect(() => parseRelease('2026-12-19-x.md', file(FIELDS.replace('Editor', 'Billing')))).toThrow(/category/)
     expect(() => parseRelease('2026-12-19-x.md', file(FIELDS.replace('summary: short.', '')))).toThrow(/summary/)
     expect(() => parseRelease('notes.md', file(FIELDS))).toThrow(/yyyy-mm-dd/)
-  })
-})
-
-describe('releases', () => {
-  it('loads every bundled entry, newest first, with unique slugs and versions', () => {
-    expect(releases.length).toBeGreaterThan(0)
-    expect(new Set(releases.map((r) => r.slug)).size).toBe(releases.length)
-    expect(new Set(releases.map((r) => r.version)).size).toBe(releases.length)
-    const versions = releases.map((r) => Number(r.version.split('.')[1]))
-    expect(versions).toEqual([...versions].sort((a, b) => b - a))
   })
 })
 

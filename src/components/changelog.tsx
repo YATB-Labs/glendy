@@ -1,8 +1,8 @@
-// Release notes from src/lib/changelog.ts: the pieces /changelog and the app's What's new drawer share, and the drawer.
+// Release notes: the pieces /changelog and the app's What's new drawer share, and the drawer.
 import { Link } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { formatReleaseDate, releases, videoEmbed, type Block, type Release, type Span } from '#/lib/changelog'
+import { formatReleaseDate, parseBody, videoEmbed, type Release, type Span } from '#/lib/changelog'
 import { siteConfig } from '#/lib/site'
 import { GlendyMark } from './glendy-mark'
 
@@ -30,10 +30,10 @@ function Spans({ spans }: { spans: Span[] }) {
   )
 }
 
-export function ReleaseBody({ body, className }: { body: Block[]; className: string }) {
+export function ReleaseBody({ body, className }: { body: string; className: string }) {
   return (
     <div className={`space-y-3 text-zinc-700 ${className}`}>
-      {body.map((block, i) =>
+      {parseBody(body).map((block, i) =>
         block.kind === 'list' ? (
           <ul key={i} className="list-disc space-y-1 pl-5 marker:text-zinc-300">
             {block.items.map((item, j) => (
@@ -106,38 +106,37 @@ export function ReleaseVideos({ release }: { release: Release }) {
   )
 }
 
-// The drawer's releases, newest first. The pill's dot shows until the newest of them has been seen in this browser.
-const IN_APP = releases.filter((r) => r.inApp).slice(0, 4)
+// The pill's dot shows until the newest release has been seen in this browser.
 const SEEN_KEY = 'glendy:whats-new-seen'
-const latest = IN_APP[0]?.slug
 
 const subscribeStorage = (onChange: () => void) => {
   addEventListener('storage', onChange)
   return () => removeEventListener('storage', onChange)
 }
 // Blocked storage counts as seen, so the dot never sticks.
-function readSeen() {
+function readSeen(latest: string) {
   try {
     return localStorage.getItem(SEEN_KEY)
   } catch {
     return latest
   }
 }
-function markSeen() {
+function markSeen(latest: string) {
   try {
-    if (latest) localStorage.setItem(SEEN_KEY, latest)
+    localStorage.setItem(SEEN_KEY, latest)
   } catch {
     // Storage is blocked; the dot clears for this page only.
   }
 }
 
-/** The sidebar's What's new pill and the drawer it opens over the workspace. */
-export function WhatsNew() {
+/** The sidebar's What's new pill and the drawer it opens over the workspace. `releases` is newest first, with at least one. */
+export function WhatsNew({ releases }: { releases: Release[] }) {
+  const latest = releases[0].slug
   const pill = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [cleared, setCleared] = useState(false)
   // The server renders no dot; the browser reads what it has seen once hydrated.
-  const seen = useSyncExternalStore(subscribeStorage, readSeen, () => latest)
+  const seen = useSyncExternalStore(subscribeStorage, () => readSeen(latest), () => latest)
   const unread = !cleared && seen !== latest
 
   return (
@@ -148,7 +147,7 @@ export function WhatsNew() {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
-          markSeen()
+          markSeen(latest)
           setCleared(true)
           setOpen((o) => !o)
         }}
@@ -158,15 +157,15 @@ export function WhatsNew() {
         What's new
         {unread && <span role="img" aria-label="Unread" className="ml-auto size-2 flex-none rounded-full bg-brand-500" />}
       </button>
-      {open && <WhatsNewDrawer pill={pill} onClose={() => setOpen(false)} />}
+      {open && <WhatsNewDrawer releases={releases} pill={pill} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-function WhatsNewDrawer({ pill, onClose }: { pill: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
-  const [expanded, setExpanded] = useState<string | undefined>(latest)
+  const [expanded, setExpanded] = useState<string | undefined>(releases[0].slug)
   function dismiss(refocus: boolean) {
     onClose()
     if (refocus) pill.current?.focus()
@@ -214,7 +213,7 @@ function WhatsNewDrawer({ pill, onClose }: { pill: RefObject<HTMLButtonElement |
         </button>
       </div>
       <ol className="min-h-0 flex-1 overflow-y-auto px-5">
-        {IN_APP.map((release) => {
+        {releases.map((release) => {
           const isOpen = expanded === release.slug
           const video = videosOf(release)[0]
           return (

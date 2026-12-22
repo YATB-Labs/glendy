@@ -5,6 +5,7 @@ import { Button, GlendyLogo } from '#/components/ui'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
 import { resetPostHogIdentity } from '#/lib/posthog'
+import { fetchReleases } from '#/server/changelog-functions'
 import { getAppNav } from '#/server/replies/functions'
 
 // Every signed-in page is a file under src/routes/_app/ and one entry here.
@@ -24,7 +25,10 @@ const AUTO_REPLIES: NavItem = { label: 'Auto replies', to: '/replies' }
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: guard('app'),
-  loader: () => getAppNav(),
+  loader: async () => {
+    const [nav, releases] = await Promise.all([getAppNav(), fetchReleases({ data: { inApp: true, limit: 4 } })])
+    return { ...nav, releases }
+  },
   component: AppShell,
 })
 
@@ -32,7 +36,7 @@ const ITEM = 'flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm fo
 
 function AppShell() {
   const { viewer } = Route.useRouteContext()
-  const { autoReplies, billingNav } = Route.useLoaderData()
+  const { autoReplies, billingNav, releases } = Route.useLoaderData()
   const nav: NavItem[] = [
     ...NAV,
     ...(autoReplies ? [AUTO_REPLIES] : []),
@@ -77,7 +81,7 @@ function AppShell() {
           </ul>
         </nav>
         <div className="mr-3 ml-auto md:mt-auto md:mr-0 md:ml-0 md:pb-3">
-          <WhatsNew />
+          {releases.length > 0 && <WhatsNew releases={releases} />}
         </div>
         <div className="flex items-center gap-3 md:flex-col md:items-stretch md:border-t md:border-zinc-200 md:px-3 md:pt-4">
           {viewer.status === 'ready' && (

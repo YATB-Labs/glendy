@@ -20,6 +20,7 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote --config dist/server/wrangler.json",
     "starters:r2": "node scripts/starter-styles-r2.ts",
+    "changelog:publish": "node scripts/publish-changelog.ts",
     "deploy": "GLENDY_DEPLOY=1 npm run build && npm run db:migrate:remote && wrangler deploy",
     "cf-typegen": "wrangler types",
     "env:pull": "node scripts/env.ts pull",

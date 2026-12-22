@@ -1,11 +1,13 @@
-// Drives the public changelog and the app's What's new drawer in installed Chrome: /changelog signed out, its category
-// filters and video tabs, the RSS feed and the sitemap, then a new user's sidebar pill with its unread dot, the drawer,
-// and the dot staying cleared. Release videos are a fixture entry written for the run and removed after, because the
-// real entries have none yet. With an output dir it saves screenshots and a recording as mp4 and GIF (needs ffmpeg).
+// Drives the public changelog and the app's What's new drawer in installed Chrome: both empty at first, then entries
+// published to the run's own D1 with `npm run changelog:publish`: /changelog signed out, its category filters and video
+// tabs, the RSS feed and the sitemap, then a new user's sidebar pill with its unread dot, the drawer, and the dot staying
+// cleared. With an output dir it saves screenshots and a recording as mp4 and GIF (needs ffmpeg).
 // Usage: `npm run verify:changelog [-- <out-dir>]` starts its own `vite dev` on port 3153 (VERIFY_PORT) on a fresh state
 // and the fake .dev.vars.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
@@ -14,25 +16,27 @@ import { freshState } from './verify-state.ts'
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3153'}`
 const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
-const FIXTURE = 'content/changelog/2099-01-01-verify-videos.md'
-// Newest of all and in the app, with a YouTube long-form and an mp4 short-form.
-const FIXTURE_ENTRY = `---
-title: verify fixture with both videos
-date: 2099-01-01
-version: v999.0
-category: [Editor]
-summary: written by verify:changelog and removed when it ends.
-shortVideoUrl: https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4
-longVideoUrl: https://www.youtube.com/watch?v=aqz-KE-bpKQ
-prNumbers: [1]
-inApp: true
----
-- a bullet with \`code\` and **bold**.
-`
-const files = readdirSync('content/changelog').filter((f) => f.endsWith('.md'))
-const ENTRIES = files.length + 1
-// The drawer shows at most 4 in-app releases, the fixture among them.
-const IN_DRAWER = Math.min(4, files.filter((f) => /^inApp: true$/m.test(readFileSync(`content/changelog/${f}`, 'utf8'))).length + 1)
+const STATE = process.env.VERIFY_STATE ?? freshState(Date.now())
+// Newest first. One has a YouTube long-form and an mp4 short-form; five are in the app, one more than the drawer shows.
+const FIXTURES = [
+  { slug: 'verify-videos', category: 'Editor', inApp: true, short: 'https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4', long: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
+  { slug: 'verify-no-videos', category: 'MCP & Agents', inApp: true },
+  { slug: 'verify-web-only', category: 'Publishing', inApp: false },
+  { slug: 'verify-four', category: 'Editor', inApp: true },
+  { slug: 'verify-five', category: 'MCP & Agents, Editor', inApp: true },
+  { slug: 'verify-six', category: 'Editor', inApp: true },
+]
+const ENTRIES = FIXTURES.length
+const drafts = mkdtempSync(join(tmpdir(), 'glendy-changelog-'))
+const publish = (summary: string, fixtures = FIXTURES) => {
+  const files = fixtures.map(({ slug, category, inApp, short = '', long = '' }) => {
+    const n = ENTRIES - FIXTURES.findIndex((f) => f.slug === slug)
+    const file = join(drafts, `2026-01-0${n}-${slug}.md`)
+    writeFileSync(file, `---\ntitle: ${slug}\ndate: 2026-01-0${n}\nversion: v0.${n}\ncategory: [${category}]\nsummary: ${summary}\nshortVideoUrl: ${short}\nlongVideoUrl: ${long}\nprNumbers: [1]\ninApp: ${inApp}\n---\n- it's a bullet; with \`code\` and **bold**.\n`)
+    return file
+  })
+  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', ...files, '--persist-to', STATE], { stdio: 'inherit' })
+}
 let failed = 0
 const check = (ok: boolean, msg: string) => {
   console.log(`${ok ? '✓' : '✗'} ${msg}`)
@@ -48,36 +52,17 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 let log = ''
 let server: ReturnType<typeof spawn> | undefined
 try {
-  writeFileSync(FIXTURE, FIXTURE_ENTRY)
   installFakeDevVarsForVerify(BASE)
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) },
+    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: STATE },
   })
   server.stdout!.on('data', (d: Buffer) => (log += d.toString()))
   server.stderr!.on('data', (d: Buffer) => (log += d.toString()))
   await until('the local Worker', () => fetch(`${BASE}/changelog`).then((r) => (r.ok ? true : null), () => null), 90_000)
 
-  // What a feed reader, a crawler and a signed-out visitor fetch.
-  const rss = await fetch(`${BASE}/changelog/rss.xml`)
-  const feed = await rss.text()
-  check(rss.headers.get('content-type') === 'application/rss+xml; charset=utf-8', 'the feed is served as application/rss+xml')
-  const lint = (() => {
-    try {
-      execFileSync('xmllint', ['--noout', '-'], { input: feed, stdio: ['pipe', 'ignore', 'pipe'] })
-      return 'ok'
-    } catch (e) {
-      return String(e)
-    }
-  })()
-  check(lint === 'ok', `the feed is well-formed XML (xmllint: ${lint})`)
-  const links = [...feed.matchAll(/<item><title>[^<]*<\/title><link>([^<]+)<\/link>/g)].map((m) => m[1])
-  check(links.length === ENTRIES, `the feed has an item per entry (${links.length} of ${ENTRIES})`)
-  check(links[0] === 'https://glendy.ai/changelog#verify-videos' && links.every((l) => l.startsWith('https://glendy.ai/changelog#')), 'items link to https://glendy.ai/changelog#<slug>, newest first')
-  check((await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('<loc>https://glendy.ai/changelog</loc>'), 'sitemap.xml lists /changelog')
-  const html = await (await fetch(`${BASE}/changelog`)).text()
-  check(html.includes('<link rel="canonical" href="https://glendy.ai/changelog"/>') && html.includes('<meta property="og:url" content="https://glendy.ai/changelog"/>'), 'signed out, /changelog renders with its canonical and og:url')
+  check((await (await fetch(`${BASE}/changelog`)).text()).includes('No releases yet.'), 'before the first entry, /changelog says there are no releases yet')
 
   // A finished new user, set up off the recording.
   const email = `changelog+${Date.now()}@example.com`
@@ -104,8 +89,33 @@ try {
   await s.waitForURL(`${BASE}/onboarding/connect`)
   await s.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
   await s.waitForURL(`${BASE}/mcp`)
+  await hydrated(s, 'aside button')
+  check((await s.getByRole('button', { name: /What's new/ }).count()) === 0, "before the first entry, the app has no What's new pill")
   const storageState = await setup.storageState()
   await setup.close()
+
+  publish('first draft.')
+  publish('republished.', FIXTURES.slice(0, 1))
+
+  // What a feed reader, a crawler and a signed-out visitor fetch.
+  const rss = await fetch(`${BASE}/changelog/rss.xml`)
+  const feed = await rss.text()
+  check(rss.headers.get('content-type') === 'application/rss+xml; charset=utf-8', 'the feed is served as application/rss+xml')
+  const lint = (() => {
+    try {
+      execFileSync('xmllint', ['--noout', '-'], { input: feed, stdio: ['pipe', 'ignore', 'pipe'] })
+      return 'ok'
+    } catch (e) {
+      return String(e)
+    }
+  })()
+  check(lint === 'ok', `the feed is well-formed XML (xmllint: ${lint})`)
+  const links = [...feed.matchAll(/<item><title>[^<]*<\/title><link>([^<]+)<\/link>/g)].map((m) => m[1])
+  check(links.length === ENTRIES, `the feed has an item per entry (${links.length} of ${ENTRIES})`)
+  check(links[0] === 'https://glendy.ai/changelog#verify-videos' && links.every((l) => l.startsWith('https://glendy.ai/changelog#')), 'items link to https://glendy.ai/changelog#<slug>, newest first')
+  check((await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('<loc>https://glendy.ai/changelog</loc>'), 'sitemap.xml lists /changelog')
+  const html = await (await fetch(`${BASE}/changelog`)).text()
+  check(html.includes('<link rel="canonical" href="https://glendy.ai/changelog"/>') && html.includes('<meta property="og:url" content="https://glendy.ai/changelog"/>'), 'signed out, /changelog renders with its canonical and og:url')
 
   const viewport = { width: 1280, height: 800 }
   const context = await browser.newContext({ viewport, storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw`, size: viewport } } : {}) })
@@ -115,10 +125,11 @@ try {
   await page.waitForTimeout(1500)
   await shot(page, 'changelog-desktop')
   const withVideos = page.locator('li#verify-videos')
-  const noVideos = page.locator('li#glendy-is-here')
+  const noVideos = page.locator('li#verify-no-videos')
   check((await withVideos.getByRole('group', { name: 'Video format' }).count()) === 1, 'an entry with both videos gets Long-form and Short-form tabs')
   check((await withVideos.locator('iframe[loading=lazy][src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"]').count()) === 1, 'Long-form is the default, a lazy YouTube embed')
   check((await noVideos.locator('iframe, video, [role=group]').count()) === 0, 'an entry with no videos has no tabs and no player')
+  check((await withVideos.innerText()).includes('republished.') && (await noVideos.innerText()).includes("it's a bullet; with code and bold."), 'publishing a slug again updates its entry, and the text survives the SQL')
   await withVideos.scrollIntoViewIfNeeded()
   await linger(page)
   await shot(withVideos, 'video-long')
@@ -151,7 +162,7 @@ try {
   const drawer = page.getByRole('dialog', { name: "What's new" })
   await drawer.waitFor()
   await page.waitForTimeout(1500)
-  check(new URL(page.url()).pathname === '/posts' && (await drawer.locator('ol > li').count()) === IN_DRAWER, `the drawer opens over /posts with the ${IN_DRAWER} newest in-app releases`)
+  check(new URL(page.url()).pathname === '/posts' && (await drawer.locator('ol > li').count()) === 4 && !(await drawer.innerText()).includes('verify-web-only'), 'the drawer opens over /posts with the 4 newest in-app releases')
   check((await drawer.locator('button[aria-expanded=true]').count()) === 1 && (await drawer.locator('iframe').count()) === 1, 'the newest is expanded, with its long-form video')
   check((await dot.count()) === 0, 'opening the drawer clears the dot')
   await linger(page)
@@ -212,7 +223,7 @@ try {
   } catch {
     // Already gone.
   }
-  rmSync(FIXTURE, { force: true })
+  rmSync(drafts, { recursive: true, force: true })
   restoreDevVarsAfterVerify()
 }
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll changelog checks passed')

@@ -1,11 +1,13 @@
 ---
 paths:
-  - 'content/changelog/**'
   - 'src/lib/changelog.ts'
+  - 'src/server/changelog.ts'
+  - 'src/server/changelog-functions.ts'
   - 'src/components/changelog.tsx'
   - 'src/routes/changelog.tsx'
   - 'src/routes/changelog_.rss*.ts'
   - 'src/routes/sitemap*.ts'
+  - 'scripts/publish-changelog.ts'
   - 'scripts/verify-changelog.ts'
 run:
   - npm run verify:changelog
@@ -13,8 +15,8 @@ run:
 
 # Changelog and What's new
 
-The public changelog at `/changelog`, its RSS feed at `/changelog/rss.xml`, `/sitemap.xml`, and the What's new pill and drawer in the app sidebar. Entries are `content/changelog/<date>-<slug>.md`.
+The public changelog at `/changelog`, its RSS feed at `/changelog/rss.xml`, `/sitemap.xml`, and the What's new pill and drawer in the app sidebar. Entries are `changelog_entry` rows in D1, written by `npm run changelog:publish`.
 
-Proof: `verify:changelog` fetches the feed and sitemap, checks the signed-out page's head tags, filters by category, switches a fixture entry's video tabs, then signs up a user and opens the drawer: the Unread dot shows, opening clears it, and it stays cleared after a reload.
+Proof: `verify:changelog` checks the empty changelog, publishes fixture entries with the real script, fetches the feed and sitemap, checks the signed-out page's head tags, filters by category, switches an entry's video tabs, and opens a new user's drawer: the Unread dot shows, opening clears it, and it stays cleared after a reload.
 
 Details: [docs/verify/changelog.md](../../../../docs/verify/changelog.md)
