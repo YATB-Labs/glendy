@@ -117,7 +117,7 @@ When the brand lacks a starter, because the creator deleted it or the brand pred
 
 ### 6. Picking a style during carousel creation
 
-On `/carousels/new`, the selection panel has a **Style** picker right above **Convert to carousel** (`ConvertWithStyle` in `src/components/style-picker.tsx`). A post card's **Convert to carousel** on `/analytics` opens this page with the account filter and the post selected (`?account=…&post=…`), so both entry points pick a style the same way.
+On `/carousels/new`, the selection panel has a **Style** picker right above **Convert to carousel** (`ConvertWithStyle` in `src/components/style-picker.tsx`). A post card's **Convert to carousel** on `/posts` opens this page with the account filter and the post selected (`?account=…&post=…`), so both entry points pick a style the same way.
 
 - It's the house `Picker` (`src/components/ui.tsx`), not a native select. The options are **None**, then every style with its cover thumbnail and a detail line (counts and the start of its instructions; empty ones disabled with "Empty. Add a slide or instructions first."), then **New style…** as an action row. The list opens upward when there's no room below, as in the phone's bottom bar. The creator's first usable style is picked for them. With none, the picker reads "Pick a style" and Convert stays disabled until they pick None or make one.
 - On desktop the hint under the picker reads "Glendy writes the draft in your "Cozy explainer" style." or, for None, "No style. Glendy picks a look that fits the video."

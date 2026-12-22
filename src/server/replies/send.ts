@@ -104,7 +104,7 @@ function messageFailure(error: unknown): Failure {
 }
 
 /** Instagram refusing the button for a private reply, which leaves the comment's one private reply unused. Not proven
- *  live: the words are socialqueue's fake's, after Meta's documentation of text-only private replies. Never a
+ *  live: the words are a guess, after Meta's documentation of text-only private replies. Never a
  *  `transient` answer: the message may have gone out, and the text would be a second one. */
 const buttonRefused = (error: unknown) =>
   error instanceof PlatformError &&

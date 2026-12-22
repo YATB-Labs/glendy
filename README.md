@@ -1,6 +1,12 @@
 # Glendy
 
-First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (email and password, email one-time code, Google), and a new-user onboarding flow. Product copy and branding are placeholders.
+Glendy helps creators plan, make and publish content. It turns a TikTok or Instagram video into a carousel, posts to TikTok, Instagram and Facebook on a schedule, and gives your AI agent all of it through an MCP server. It runs on one Cloudflare account.
+
+**Run your own:** [SELF_HOSTING.md](SELF_HOSTING.md) goes from a clone to a deployment, and has a section to hand to a coding agent.
+
+**Try it locally:** `npm ci && GLENDY_LOCAL_BINDINGS=1 npm run run-glendy`. It needs Node 22 and Docker, and uses fake platforms, so no accounts and no cost.
+
+**Found a security problem?** See [SECURITY.md](SECURITY.md).
 
 ## Stack
 
@@ -20,7 +26,9 @@ First MVP of Glendy, a YK Labs app. It ships a landing page, sign-up and login (
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Comment auto-replies: each send at most once, waits for the hourly caps, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` for the caps | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
 | Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER`. A video goes up in signed parts to `/api/media/{id}/parts/{n}`, an R2 multipart upload, and becomes a `media` row to publish | `src/server/library/media-upload.ts`, `src/server/publish/agent-upload.ts` |
-| Secrets | Wrangler secrets, sourced from Infisical (`.dev.vars` locally) | `wrangler.jsonc` `secrets.required`, [docs/dev-setup.md](docs/dev-setup.md) |
+| Secrets | Wrangler secrets (`.dev.vars` locally) | `secrets.required` in `wrangler.jsonc`, `scripts/optional-secrets.ts` |
+
+This table covers the main uses. [SELF_HOSTING.md](SELF_HOSTING.md#reference-cloudflare-products) lists every product and how to set it up.
 
 KV is not used. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.
 
@@ -33,42 +41,42 @@ KV is not used. Sessions live in D1 because KV is eventually consistent, so a si
 | Drizzle ORM (library) | Typed queries and migrations on top of D1. Not a hosted service. |
 | PostHog | Product analytics, feature flags, experiments, and error tracking. |
 
-## Cloudflare account
+## What differs per deployment
 
-Production runs on the `glendy` Worker in the **YATB** Cloudflare account (`2a59d9e0842dc0b3d920f591fe82702c`). The Wrangler config targets that account and its `glendy-return` D1 database (`f65cee70-0557-4b4a-88dd-b637e6779b09`). The [Cloudflare migration runbook](docs/infra/cloudflare-account-migration.md) records the account cutover and rollback procedure.
-
-Before any remote command, run `npx wrangler whoami` and confirm access to the YATB account.
-
-Google OAuth lives in Google Cloud project `glendy` (`glendy-514522`), owned by `thomas@yorby.ai`:
-
-- The consent screen "Glendy" is External and in **Testing** mode.
-- The only test user is `thomas@yorby.ai`. Publish the app under Google Auth Platform > Audience before launch, otherwise other Google accounts are refused.
-- OAuth client "Glendy web" allows the origins `https://glendy.ai`, `http://localhost:3000` and `https://glendy.dohyun.workers.dev` (unused), with `/api/auth/callback/google` redirects on each.
-- Google shows a client secret only once, at creation. It is stored in Infisical (`dev` and `prod`). If it is lost, add a new secret to the client in the console and update Infisical.
+`wrangler.jsonc` names no account, database ID or domain. Each deployment gives its own in the environment ([.env.example](.env.example)), and `vite build` lays them over `wrangler.jsonc` in the config that `wrangler deploy` reads, `dist/server/wrangler.json` (`scripts/deploy-config.ts`). A deploy that lacks one fails before it touches anything.
 
 ## Local development
 
-Requirements: Node 22+, npm, and the Infisical CLI. Environment variables live in Infisical. [docs/dev-setup.md](docs/dev-setup.md) covers installing the CLI, logging in, debugging with prod keys, and adding a new key.
+Requirements: Node 22+, npm, and a running Docker engine.
 
 ```sh
-npm install
-infisical login                       # use an account with access to YATB → Glendy
-npm run env:pull                      # writes .dev.vars from Infisical dev
+npm ci
+npm run run-glendy                    # a fake .dev.vars if there is none, migrations, fake platforms and the app
+```
+
+Or run the parts yourself:
+
+```sh
+cp .dev.vars.example .dev.vars        # then set BETTER_AUTH_SECRET and TOKEN_ENCRYPTION_KEY: openssl rand -base64 32
 npm run db:migrate:local              # creates the local D1 database under .wrangler/
+npm run starters:r2                   # the starter styles' slides, in local R2
 npm run fake:tiktok                   # fake TikTok on :3101, for connecting accounts locally
 npm run fake:meta                     # fake Meta (Instagram and Facebook Pages) on :3102
+npm run fake:apify                    # fake Apify on :3103
+npm run fake:ai                       # fake AI server on :3104
 npm run dev                           # http://localhost:3000
 ```
 
-Without Infisical access, copy `.dev.vars.example` to `.dev.vars` and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). Model calls go to the real AI Gateway with `AI_GATEWAY_TOKEN` (`env:pull` fills it, with or without `GLENDY_LOCAL_BINDINGS=1`) and spend money. To use the fake instead, run `npm run fake:ai` and set `AI_GATEWAY_BASE_URL=http://localhost:3104`.
+Set `AI_GATEWAY_BASE_URL=http://localhost:3104` in `.dev.vars` to use the fake AI server. Empty, model calls go to your real AI Gateway with `AI_GATEWAY_TOKEN`, in the account `CLOUDFLARE_ACCOUNT_ID` names in `.env.production.local`, and spend money.
 
-Local dev needs no Cloudflare login:
+A team that keeps its values in Infisical uses `npm run env:pull` in place of the copy. See [docs/dev-setup.md](docs/dev-setup.md).
+
+With `GLENDY_LOCAL_BINDINGS=1`, local dev needs no Cloudflare login. Transcripts (Workers AI) and upload search (Vectorize) have no local version, so they are off then, and use your account otherwise.
 
 - D1 and Rate Limiting run as local simulations.
 - The `EMAIL` binding is simulated. Each email prints to the dev server log with its subject, which contains the code (for example `Subject: Verify your email: 123456`).
-- Infisical `dev` and `.dev.vars.example` hold Cloudflare's public Turnstile test keys, which always pass. The widget shows a "for testing only" banner.
-- Google sign-in is hidden while `GOOGLE_CLIENT_ID` is empty. Infisical `dev` holds the real client, which works against `localhost:3000` for the test users.
-- Local D1 state is keyed by `database_id`. After pulling a change to it, run `npm run db:migrate:local` again.
+- `.dev.vars.example` holds Cloudflare's public Turnstile test keys, which always pass. The widget shows a "for testing only" banner.
+- Google sign-in is hidden while `GOOGLE_CLIENT_ID` is empty.
 
 Checks:
 
@@ -88,11 +96,11 @@ npm run verify:flow    # end-to-end proof of the whole flow (see below)
 
 ## Environment and secrets
 
-Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
+Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deployment, in its environment. [SELF_HOSTING.md](SELF_HOSTING.md) says where each value comes from.
 
 | Name | Required | Purpose |
 | --- | --- | --- |
-| `DB` | Binding | D1 database `glendy` |
+| `DB` | Binding | D1 database `glendy-db` |
 | `EMAIL` | Binding | Email Service sender |
 | `AUTH_LIMITER`, `OTP_LIMITER` | Binding | Rate limits (30 auth POSTs and 5 code sends per minute, per IP and path) |
 | `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private: platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). The one exception is the marketing site's files under `site/`, such as the founder photo at `site/founder/thomas.jpg`, which `/site/{key}` serves to anyone. They are not in the repo. For local dev, copy one from the real bucket with `wrangler r2 object get glendy-media/site/founder/thomas.jpg --remote --file thomas.jpg`, then `wrangler r2 object put glendy-media/site/founder/thomas.jpg --file thomas.jpg --content-type image/jpeg --local`. |
@@ -108,24 +116,27 @@ Values live in Infisical. See [docs/dev-setup.md](docs/dev-setup.md).
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |
 | `TURNSTILE_SITE_KEY` | Yes | Turnstile widget site key (public) |
 | `TURNSTILE_SECRET_KEY` | Yes | Turnstile secret key |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client. An empty value hides the Google button. They must stay in `secrets.required`: Wrangler only passes declared names from `.dev.vars` to the Worker. |
-| `META_WEBHOOK_VERIFY_TOKEN` | Before the webhook or auto replies go on | The verify token typed into the Meta app's Instagram webhook (callback `https://glendy.ai/api/webhooks/instagram`). `GET /api/webhooks/instagram` echoes Meta's challenge only when it matches, and answers 403 while it is unset. Deliveries are verified with `META_APP_SECRET` (`x-hub-signature-256`). Optional, so it is not in `secrets.required` and a deploy never waits for it; `vite.config.ts` declares it for local dev only, so `.dev.vars` still reaches the local Worker. Add it to Infisical dev and prod and `npm run env:push:prod` before the Meta webhook is pointed at production or `COMMENT_AUTO_REPLY_ENABLED` is turned on. It never blocks a merge. Any value locally. |
-| `META_APP_ID`, `META_APP_SECRET` | Yes | The Glendy Meta app. Instagram accounts and Facebook Pages connect through its Facebook Login for Business (Instagram API with Unified Login). Locally they can be any value: the fake server accepts them. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Google OAuth client. An empty value hides the Google button. |
+| `META_WEBHOOK_VERIFY_TOKEN` | Before the webhook or auto replies go on | The verify token typed into the Meta app's Instagram webhook (callback `<origin>/api/webhooks/instagram`). `GET /api/webhooks/instagram` echoes Meta's challenge only when it matches, and answers 403 while it is unset. Deliveries are verified with `META_APP_SECRET` (`x-hub-signature-256`). Any value locally. |
+| `META_APP_ID`, `META_APP_SECRET` | No | The Meta app. Without it, the Instagram and Facebook cards are hidden. Instagram accounts and Facebook Pages connect through its Facebook Login for Business (Instagram API with Unified Login). Locally they can be any value: the fake server accepts them. |
 | `TOKEN_ENCRYPTION_KEY` | Yes | Seals social-account OAuth tokens in D1 (AES-256-GCM). `openssl rand -base64 32`. Changing it without rotation makes every stored token unreadable. |
-| `SLACK_BOT_TOKEN`, `SLACK_ALERTS_CHANNEL_ID` | No | `SLACK_BOT_TOKEN` is the bot token (`xoxb-…`) of the internal Slack app, the glendy internal support agent (`src/server/slack.ts`, `chat.postMessage`). Today it posts the weekly external agent call alerts (`src/server/billing/weekly-usage.ts`): one each time a brand reaches a multiple of 100,000 calls in a Monday–Sunday UTC week, and one escalation past 1,000,000, to the channel `SLACK_ALERTS_CHANNEL_ID` (`C0CU8GFTRV4`, #glendy-alerts, in production). Either one empty sends nothing. Setup: create a Slack app in the YATB workspace, add the bot scope `chat:write`, install it, invite the bot to #glendy-alerts, put the token and the channel id in Infisical `prod`, and run `npm run env:push:prod`. Both are optional Worker secrets, so they are not in `secrets.required` (a var of the same name would fail the deploy); `vite.config.ts` declares them for local dev only. The token is never logged. |
-| `TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The old key, so tokens sealed with it still open. Every refresh re-seals with the current key. Remove it once no token uses the old key. Not in `secrets.required`: add it to Infisical `prod` for the rotation and push it. |
-| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Yes | The TikTok app (Login Kit and Display API). An empty key hides the TikTok card. Locally they can be any value: the fake server accepts them. |
+| `SLACK_BOT_TOKEN`, `SLACK_ALERTS_CHANNEL_ID` | No | `SLACK_BOT_TOKEN` is the bot token (`xoxb-…`) of the internal Slack app, the glendy internal support agent (`src/server/slack.ts`, `chat.postMessage`). Today it posts the weekly external agent call alerts (`src/server/billing/weekly-usage.ts`): one each time a brand reaches a multiple of 100,000 calls in a Monday–Sunday UTC week, and one escalation past 1,000,000, to the channel `SLACK_ALERTS_CHANNEL_ID`. Either one empty sends nothing. Setup: create a Slack app, add the bot scope `chat:write`, install it, invite the bot to the channel, and set both secrets. The token is never logged. |
+| `TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The old key, so tokens sealed with it still open. Every refresh re-seals with the current key. Remove it once no token uses the old key. |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | No | The TikTok app (Login Kit and Display API). An empty key hides the TikTok card. Locally they can be any value: the fake server accepts them. |
+| `APIFY_API_TOKEN` | No | Fetches a post's video to convert. Without it, Convert fails. |
+| `AI_GATEWAY_TOKEN` | No | Authenticates every model call to the AI Gateway. Without it, model features fail. |
+| `WAITLIST_EMAIL_FROM` | `vars` | Sender of the waitlist confirmation. Empty uses `EMAIL_FROM`. |
 | `TIKTOK_PUBLISH_ENABLED` | `vars` | Enables requesting `video.publish` for Direct Post. The active client must have that scope. Verify the media domain before publishing. |
 | `TIKTOK_DIRECT_POST_AUDITED` | `vars` | Defaults to `"false"` while the Direct Post audit is pending. While not `"true"`, glendy refuses every TikTok post with `pending_review` (connect and sync still work); set `"true"` after the active app passes audit, when using the local fake, or for live posting tests. See [TikTok review](docs/app-review/tiktok.md). |
 | `TIKTOK_AUTH_ORIGIN`, `TIKTOK_API_ORIGIN` | `vars` | TikTok's origins, set in `wrangler.jsonc`. `.dev.vars` overrides them to `http://localhost:3101` for the fake TikTok server, because TikTok only redirects to registered https URLs. |
-| `AI_GATEWAY_ID`, `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_BASE_URL` | `vars` | The Cloudflare AI Gateway, set in `wrangler.jsonc`. The Worker calls `https://gateway.ai.cloudflare.com/v1/<account>/<id>/<provider>`. `AI_GATEWAY_BASE_URL` replaces that prefix and stays empty except for the fake AI server in `verify:flow`. |
-| `META_AUTH_ORIGIN`, `META_GRAPH_ORIGIN`, `META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` | `vars` | Meta's origins and the two login configurations, set in `wrangler.jsonc`. `.dev.vars` overrides them to the fake Meta server on `http://localhost:3102`. |
+| `AI_GATEWAY_ID`, `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_BASE_URL` | `vars` | The Cloudflare AI Gateway. The account is `CLOUDFLARE_ACCOUNT_ID` from the deployment's environment. The Worker calls `https://gateway.ai.cloudflare.com/v1/<account>/<id>/<provider>`. `AI_GATEWAY_BASE_URL` replaces that prefix and stays empty except for the fake AI server in `verify:flow`. |
+| `META_AUTH_ORIGIN`, `META_GRAPH_ORIGIN`, `META_INSTAGRAM_CONFIG_ID`, `META_PAGES_CONFIG_ID` | `vars` | Meta's origins, set in `wrangler.jsonc`, and two login configurations, from the deployment's environment. `.dev.vars` overrides them to the fake Meta server on `http://localhost:3102`. |
 | `META_INSTAGRAM_VIEW_CONFIG_ID`, `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID`, `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `vars` | One Instagram login configuration per selection in the connect picker (`META_INSTAGRAM_CONFIG_ID` is view and publish). An empty value makes that selection unavailable. The comment configurations are offered to users enabled by `comment-auto-reply`. See [docs/app-review/meta.md](docs/app-review/meta.md). |
 | `COMMENT_AUTO_REPLY_ENABLED` | `vars` | `"true"` enables auto-replies for local development and the end-to-end tests. The production default is `"false"`, so signed-in access follows the PostHog flag. |
 | `GLENDY_AGENT_ENABLED` | `vars` | `"true"` turns on Glendy's built-in agent: the first draft at Convert and the editor chat. `"false"` in `wrangler.jsonc`: Convert opens a sheet with a ready prompt for the creator's own agent (Claude, ChatGPT, Cursor, Claude Code, Codex), and the editor has no chat. `.dev.vars.example` sets it to `"true"` for `verify:flow`. |
 | `BILLING_ENABLED` | `vars` | `"true"` meters external agent (MCP) calls, 100 free per user each UTC week or a brand's $20/month per 1M calls plan, and shows Billing in the sidebar (`src/server/billing/`). `"false"` in `wrangler.jsonc` and for self-hosted builds: MCP calls are unlimited and `/billing` doesn't exist. Locally, `BILLING_ENABLED=true npm run dev` turns it on (`vite.config.ts`). |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Yes | The Stripe secret or restricted key (`sk_`/`rk_` plus `test_` or `live_`) and the signing secret of the webhook endpoint `https://glendy.ai/api/webhooks/stripe`. The key's mode fixes the mode every Stripe object must carry: a missing or malformed key fails closed, and a session, subscription or event of the other mode is refused, so test and live never mix. The endpoint (one per mode, each with its own signing secret) subscribes to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`; the legacy wallet (`AI_WALLET_ENABLED`) also needs `checkout.session.async_payment_failed` and `checkout.session.expired`. The Customer Portal is the only way to manage a call plan after Checkout. Save its default configuration once per mode: quantity 1 to 1,000 on the call plan price only (no price switching) with proration `always_invoice`, decreases scheduled at period end, cancel at period end with a reason, payment method, invoice history, and customer name, email, address and tax ID. Infisical prod holds the live account's; Infisical dev holds the Glendy Stripe sandbox's `sk_test_` key and the secret of its webhook to `https://dev.glendy.ai/api/webhooks/stripe`. Local dev uses the sandbox. |
-| `STRIPE_CALL_PLAN_PRICE_ID` | No | The `price_…` ID of the call plan: $20 USD, monthly recurring, per unit (quantity N is N × 1M calls a month), in the same Stripe mode as `STRIPE_SECRET_KEY`. Checkout uses it and the webhook accepts only subscriptions on it. Unset or malformed, Subscribe answers `plan_unavailable` and no Stripe call is made. An optional Worker secret, so it is not in `secrets.required` (a required name without a Worker secret fails the deploy); `vite.config.ts` declares it for local dev only. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | With `BILLING_ENABLED` | The Stripe secret or restricted key (`sk_`/`rk_` plus `test_` or `live_`) and the signing secret of the webhook endpoint `<origin>/api/webhooks/stripe`. The key's mode fixes the mode every Stripe object must carry: a missing or malformed key fails closed, and a session, subscription or event of the other mode is refused, so test and live never mix. The endpoint (one per mode, each with its own signing secret) subscribes to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`; the legacy wallet (`AI_WALLET_ENABLED`) also needs `checkout.session.async_payment_failed` and `checkout.session.expired`. The Customer Portal is the only way to manage a call plan after Checkout. Save its default configuration once per mode: quantity 1 to 1,000 on the call plan price only (no price switching) with proration `always_invoice`, decreases scheduled at period end, cancel at period end with a reason, payment method, invoice history, and customer name, email, address and tax ID. Local dev uses a Stripe sandbox. |
+| `STRIPE_CALL_PLAN_PRICE_ID` | No | The `price_…` ID of the call plan: $20 USD, monthly recurring, per unit (quantity N is N × 1M calls a month), in the same Stripe mode as `STRIPE_SECRET_KEY`. Checkout uses it and the webhook accepts only subscriptions on it. Unset or malformed, Subscribe answers `plan_unavailable` and no Stripe call is made. |
 
 ### Upload a local image over MCP
 
@@ -156,7 +167,7 @@ For a video at a public URL, give `request_media_upload` its `videoUrls` (up to 
 
 ## PostHog
 
-Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the public SDK values for your PostHog project. Set the same names in **Workers Builds** for production. Vite reads them at build time. The SDKs stay idle when either value is empty.
+Set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the public SDK values for your PostHog project: in `.env.local` for local dev, and in `.env.production.local` or **Workers Builds** for a deployment. Vite reads them at build time. The SDKs stay idle when either value is empty.
 
 The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
@@ -164,51 +175,44 @@ The browser captures pageviews, waitlist form success, exceptions, and the sign-
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
-The server evaluates `comment-auto-reply` against `glendy_user_id`. The flag currently grants access to the Meta App Review account. See [the auto-replies flag behavior](docs/design/auto-replies.md#flag).
+The server evaluates `comment-auto-reply` against `glendy_user_id`.  See [the auto-replies flag behavior](docs/design/auto-replies.md#flag).
 
 ## Deployments
 
-The [`glendy` production Worker](https://dash.cloudflare.com/2a59d9e0842dc0b3d920f591fe82702c/workers/services/view/glendy/production/settings#builds) serves [glendy.ai](https://glendy.ai). The custom domain is declared in `wrangler.jsonc` under `routes`. The `workers.dev` and preview URLs are off, because sign-in only accepts the `BETTER_AUTH_URL` origin. `www.glendy.ai` redirects to the apex.
+`npm run deploy` builds, applies the migrations and deploys. [SELF_HOSTING.md](SELF_HOSTING.md#2-deploy-the-core-app) covers the first deploy. The `workers.dev` and preview URLs are off on a custom domain, because sign-in only accepts the `BETTER_AUTH_URL` origin.
 
-Pushes to `main` in [YATB-Labs/glendy](https://github.com/YATB-Labs/glendy) trigger a production build through [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/). The Worker uses the settings below.
+Production deploys on every push to `main` through [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/):
 
 | Setting | Value |
 | --- | --- |
 | Production branch | `main` |
 | Build command | `npm run check` (typecheck, lint, unit tests, production build; a failure stops the deploy) |
-| Deploy command | `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy` |
+| Deploy command | `npx wrangler d1 migrations apply DB --remote --config dist/server/wrangler.json && npx wrangler deploy` |
+| Build variables | The names in [.env.example](.env.example), with this deployment's values. The build fails, and nothing is deployed, while one of the first two groups is missing. The optional group shows values for a new deployment, not production's. |
 | Preview builds | Off (previews would need their own secrets and database) |
 | Node | 22, from `.node-version` |
+
+The migrations command needs `--config`: `wrangler.jsonc` alone has no database ID.
 
 **Adding a migration.** Change `src/server/db/schema.ts`, run `npm run db:generate`, commit the new file under `drizzle/`, and merge. The next build applies it to the remote D1 database before the new code goes live. Migrations must be backward compatible: the old code serves traffic until the deploy step finishes.
 
 **Never rebuild a referenced table.** To change a CHECK or a column type, drizzle-kit rebuilds the table (copy, `DROP TABLE`, rename). On D1 the drop cascade-deletes every row that references it, and the migration still reports success. `npm run check:migrations` (part of `npm run check`) fails on any such migration. Add a column and backfill it instead. Enumerations use lookup tables rather than CHECKs for the same reason: adding a value is an `INSERT`.
 
-**Secrets.** Infisical `prod` is the source of truth for the Worker's secrets. Deploys never delete secrets, so each merge reuses the secrets already on the Worker. To change one, edit it in Infisical `prod` and run `npm run env:push:prod` (try `-- --dry-run` first). It takes effect immediately without a rebuild. Don't use `wrangler secret put`: the value would then exist only on the Worker. `npm run env:check` reports drift between Infisical, `.dev.vars.example`, `secrets.required` and the Worker. Production uses:
-
-- `BETTER_AUTH_URL=https://glendy.ai`
-- `EMAIL_FROM=no-reply@glendy.ai`
-- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` must be the paired widget values for the active account.
-- The Google client ID and secret.
-- Its own `BETTER_AUTH_SECRET`, separate from the local one.
-- Its own `TOKEN_ENCRYPTION_KEY`, separate from the local one. Set it before the first deploy that requires it.
-- `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET` from Glendy's TikTok app. TikTok must have `https://glendy.ai/api/auth/tiktok/callback` registered as a redirect URI.
-
-**Google sign-in for everyone.** The OAuth app is still in Testing mode. Publish it under Google Auth Platform > Audience.
+**Secrets.** Deploys never delete secrets, so each one reuses those already on the Worker. A new name in `secrets.required` must be on the Worker before the code that requires it is merged, or the deploy fails. A team on Infisical changes values there and runs `npm run env:push:prod` ([docs/dev-setup.md](docs/dev-setup.md)).
 
 ## How routing works
 
 `src/lib/access.ts` is the single source of truth for who may enter which area. Each guarded route calls `guard(area)` in `beforeLoad`, which loads the viewer on the server and redirects when needed. `src/lib/access.test.ts` covers the full table.
 
-| Viewer | Public (`/`) | Guest-only (`/login`, `/signup`) | `/onboarding` | `/analytics` |
+| Viewer | Public (`/`) | Guest-only (`/login`, `/signup`) | `/onboarding` | `/posts` |
 | --- | --- | --- | --- | --- |
 | Signed out | Allowed | Allowed | → `/login` | → `/login` |
 | Signed in, onboarding not finished | Allowed | → `/onboarding` | Allowed | → `/onboarding` |
-| Signed in, onboarding finished | Allowed | → `/analytics` | → `/analytics` | Allowed |
+| Signed in, onboarding finished | Allowed | → `/posts` | → `/posts` | Allowed |
 
-After any successful sign-in, the client navigates to `/analytics`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
+After any successful sign-in, the client navigates to `/posts`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
 
-Existing users can sign in on `/login` in production. New users can sign up under `vite dev` only, and `/signup` redirects to the landing page in production. Both switches live in `src/lib/feature-flags.ts`.
+Existing users can always sign in on `/login`. New users can sign up under `vite dev`, and on a deployment built with `VITE_PUBLIC_SIGN_UP_ENABLED=true`. Otherwise `/signup` redirects to the landing page. The switch is in `src/lib/feature-flags.ts`.
 
 Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the welcome story at `/onboarding/welcome` ([docs/onboarding-story.md](docs/onboarding-story.md)) until About you is saved, and to the current step after that. Earlier steps stay open for Back, and later steps redirect to the current one.
 

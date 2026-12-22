@@ -22,6 +22,7 @@ const {
   exchangeOAuthToken,
   listConnectedAgents,
   protectedResourceMetadata,
+  pruneExpiredOAuthRows,
   registerOAuthClient,
   revokeOAuthToken,
 } = await import('./oauth')
@@ -291,5 +292,24 @@ describe('Remote MCP OAuth 2.1 flow', () => {
       expiredAt,
     )
     expect(expRefresh).toMatchObject({ ok: false, error: 'invalid_grant' })
+  })
+})
+
+describe('pruneExpiredOAuthRows', () => {
+  it('drops day-old clients no grant uses, however many are in use', async () => {
+    const day = 86_400_000
+    const now = new Date()
+    const client = sqlite.prepare(`INSERT INTO mcp_oauth_client (id, name, redirect_uris, created_at) VALUES (?, 'Agent', '[]', ?)`)
+    const grant = sqlite.prepare(`INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at) VALUES (?, 'u1', ?, 'x.co', 'mcp', 'r', ?, ?, 1, 1)`)
+    const old = now.getTime() - 2 * day
+    for (let i = 0; i < 120; i++) {
+      client.run(`used${i}`, old)
+      grant.run(`g${i}`, `used${i}`, `a${i}`, `r${i}`)
+    }
+    client.run('stale', old)
+    client.run('new', now.getTime())
+    await pruneExpiredOAuthRows(now)
+    expect(sqlite.prepare(`SELECT count(*) AS n FROM mcp_oauth_client WHERE id LIKE 'used%'`).get()).toEqual({ n: 120 })
+    expect(sqlite.prepare(`SELECT id FROM mcp_oauth_client WHERE id NOT LIKE 'used%'`).all()).toEqual([{ id: 'new' }])
   })
 })

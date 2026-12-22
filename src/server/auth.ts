@@ -36,7 +36,7 @@ export const auth = betterAuth({
     '/request-password-reset',
     '/reset-password',
   ],
-  socialProviders: googleEnabled
+  socialProviders: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ? {
         google: {
           clientId: env.GOOGLE_CLIENT_ID,

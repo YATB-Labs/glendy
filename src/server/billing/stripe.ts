@@ -42,7 +42,7 @@ export function expectedLivemode(): boolean {
 
 /** The configured call plan Price ID (optional Worker secret), or null when unset or not `price_…`. */
 export function callPlanPriceId(): string | null {
-  const id = (env as { STRIPE_CALL_PLAN_PRICE_ID?: string }).STRIPE_CALL_PLAN_PRICE_ID?.trim()
+  const id = env.STRIPE_CALL_PLAN_PRICE_ID?.trim()
   return id?.startsWith('price_') ? id : null
 }
 

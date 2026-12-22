@@ -18,7 +18,7 @@ async function sameSecret(a: string, b: string) {
 }
 
 // Read optionally: a Worker without the secret answers 403 instead of crashing.
-const verifyToken = () => (env as { META_WEBHOOK_VERIFY_TOKEN?: string }).META_WEBHOOK_VERIFY_TOKEN ?? ''
+const verifyToken = () => env.META_WEBHOOK_VERIFY_TOKEN ?? ''
 
 /** Meta's subscription check: echo hub.challenge when hub.verify_token is ours. */
 export async function verifyInstagramWebhook(request: Request) {

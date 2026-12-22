@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { GlendyMark } from '#/components/glendy-mark'
 import { AuthCard, Button, FormError } from '#/components/ui'
 import { siteConfig } from '#/lib/site'
+import { getAppNav } from '#/server/replies/functions'
 import { approveOAuthAuthorize, denyOAuthAuthorize, inspectOAuthAuthorize } from '#/server/mcp/functions'
 import type { CheckedAuthorizeRequest } from '#/server/mcp/oauth'
 import { getViewer } from '#/server/viewer'
@@ -24,7 +25,7 @@ const searchSchema = z.object({
 
 type LoaderState =
   | { kind: 'invalid'; message: string }
-  | { kind: 'consent'; email: string; request: CheckedAuthorizeRequest }
+  | { kind: 'consent'; email: string; request: CheckedAuthorizeRequest; permissions: string[] }
 
 export const Route = createFileRoute('/oauth/authorize')({
   head: () => ({ meta: [{ title: `Connect to ${siteConfig.name}` }] }),
@@ -42,7 +43,20 @@ export const Route = createFileRoute('/oauth/authorize')({
     if (viewer.status === 'needs-onboarding') {
       throw redirect({ to: '/onboarding' })
     }
-    return { kind: 'consent', email: viewer.email, request: checked.request }
+    const { autoReplies } = await getAppNav()
+    return {
+      kind: 'consent',
+      email: viewer.email,
+      request: checked.request,
+      // Everything the one `mcp` scope allows (src/server/mcp/tools.ts).
+      permissions: [
+        'Read your brands, styles, uploads, and posts',
+        'Create, edit, export, and delete carousels and styles',
+        'Add and delete uploads',
+        'Publish and schedule posts to your connected accounts',
+        ...(autoReplies ? ['Create, change, and delete your auto replies'] : []),
+      ],
+    }
   },
   component: AuthorizePage,
 })
@@ -66,7 +80,7 @@ function AuthorizePage() {
     )
   }
 
-  const { request, email } = state
+  const { request, email, permissions } = state
 
   async function onAllow() {
     setPending('allow')
@@ -122,14 +136,12 @@ function AuthorizePage() {
       </div>
 
       <ul className="space-y-1.5 text-sm text-zinc-700">
-        <li className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-brand-600" aria-hidden />
-          Read your brands, styles, and uploads
-        </li>
-        <li className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-brand-600" aria-hidden />
-          Create, edit, and export carousels on your board
-        </li>
+        {permissions.map((permission) => (
+          <li key={permission} className="flex items-center gap-2">
+            <span className="size-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />
+            {permission}
+          </li>
+        ))}
       </ul>
 
       <FormError message={error} />

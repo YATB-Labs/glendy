@@ -1,15 +1,15 @@
 # Meta app review: Instagram and Facebook Page publishing, and comment auto-replies
 
-This page lists the permissions the Glendy Meta app requests and how the composer (New post on the content calendar) uses the two publishing permissions. It also gives the screencast steps for each permission. [Comment auto-replies](#comment-auto-replies) are a separate review, with their own configurations, webhook and checklist. The app is **Glendy**, app ID `1158787256848622`, in Development mode.
+This page lists the permissions the Glendy Meta app requests and how the composer (New post on the content calendar) uses the two publishing permissions. It also gives the screencast steps for each permission. [Comment auto-replies](#comment-auto-replies) are a separate review, with their own configurations, webhook and checklist. Glendy (the product at glendy.ai) uses its own Meta app; a self-hosted deployment creates its own, with the same setup.
 
 ## How Glendy connects
 
 Both cards use Facebook Login for Business (the Instagram API with Facebook Login). Each card has its own login configuration, and the configuration sets the permissions, not Glendy's code (`src/server/social/meta.ts`).
 
-| Configuration | `config_id` | Permissions |
+| Configuration | Variable with its `config_id` | Permissions |
 | --- | --- | --- |
-| Instagram | `29104111085865103` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` |
-| Facebook Pages | `2085548838749913` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` |
+| Instagram | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` |
+| Facebook Pages | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` |
 
 ### Login configurations
 
@@ -21,13 +21,13 @@ which account it is. A selection whose variable is empty can't be asked for: the
 asks for a broader configuration instead. glendy records only the permissions it asked for and the token really carries
 (`debug_token`, falling back to `/me/permissions`).
 
-| Selection | Dashboard name | Variable | Permissions | ID |
+| Selection | Dashboard name | Variable | Permissions | Notes |
 | --- | --- | --- | --- | --- |
-| View | IG View | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | `1470668941152140` |
-| View + Publish | IG View Publish | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | `29104111085865103`. Never add comment or message permissions to it. |
-| View + Manage comments | IG View Comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1005688428802412`; offered to accounts enabled by `comment-auto-reply` |
-| View + Publish + Manage comments | IG View Publish Comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | `1158899919987184`; flag on only |
-| Facebook Pages | FB Pages View Publish | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | `2085548838749913`. No picker for Pages yet. |
+| View | IG View | `META_INSTAGRAM_VIEW_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights` | |
+| View + Publish | IG View Publish | `META_INSTAGRAM_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` | Never add comment or message permissions to it. |
+| View + Manage comments | IG View Comments | `META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | Offered to accounts enabled by `comment-auto-reply` |
+| View + Publish + Manage comments | IG View Publish Comments | `META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID` | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `instagram_manage_messages` | Flag on only |
+| Facebook Pages | FB Pages View Publish | `META_PAGES_CONFIG_ID` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` | No picker for Pages yet. |
 
 All of them: login variation General, a system-user access token that never expires, and (Instagram) the Instagram
 accounts asset. The comment and message permissions are "Ready for testing" in the Instagram use case, so until App
@@ -44,13 +44,13 @@ Publishing added no permission and no configuration change. Both publishing perm
 
 | Permission | Access | Used for | Screencast |
 | --- | --- | --- | --- |
-| `instagram_basic` | Advanced | Read the connected account's profile and media list. | [A](#a-instagram_basic-and-instagram_content_publish) |
-| `instagram_content_publish` | Advanced | Publish a photo to the feed, a carousel, or a video as a Reel, from the composer. | [A](#a-instagram_basic-and-instagram_content_publish) |
+| `instagram_basic` | Advanced | Read the connected account's profile and media list. | [A](#screencast-a-instagram_basic-and-instagram_content_publish) |
+| `instagram_content_publish` | Advanced | Publish a photo to the feed, a carousel, or a video as a Reel, from the composer. | [A](#screencast-a-instagram_basic-and-instagram_content_publish) |
 | `instagram_manage_insights` | Advanced | Post and account insights on the analytics page. | Analytics thread |
-| `pages_show_list` | Advanced | List the Pages the creator shares at login. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
-| `pages_read_engagement` | Advanced | Read the Page's posts and engagement for analytics, and read a published post or video back after publishing. It is also a dependency of `instagram_content_publish`. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
-| `pages_manage_posts` | Advanced | Publish a photo, several photos or a video to the Page from the composer. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
-| `business_management` | Advanced | Facebook Login for Business shares assets through a business portfolio. | [B](#b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
+| `pages_show_list` | Advanced | List the Pages the creator shares at login. | [B](#screencast-b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
+| `pages_read_engagement` | Advanced | Read the Page's posts and engagement for analytics, and read a published post or video back after publishing. It is also a dependency of `instagram_content_publish`. | [B](#screencast-b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
+| `pages_manage_posts` | Advanced | Publish a photo, several photos or a video to the Page from the composer. | [B](#screencast-b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
+| `business_management` | Advanced | Facebook Login for Business shares assets through a business portfolio. | [B](#screencast-b-pages_show_list-pages_read_engagement-and-pages_manage_posts) |
 
 Advanced Access needs Business Verification for the business that owns the app.
 
@@ -80,14 +80,14 @@ A post that Meta may have accepted, but that Glendy couldn't confirm, ends `unco
 1. Use an account with a role on the Glendy app. For Instagram, also add the account as an Instagram Tester and accept the invite (instagram.com, then Settings, then Apps and websites, then Tester Invites). See `.claude/skills/verify/features/meta.md`.
 2. Record on production, `https://glendy.ai`. Check that `https://glendy.ai/api/auth/instagram/callback` and `https://glendy.ai/api/auth/facebook/callback` are in the app's Valid OAuth Redirect URIs.
 3. Prepare a JPEG or PNG photo between 4:5 and 1.91:1, and an MP4 between 3 seconds and 15 minutes.
-4. Start from a clean account, so the screencast shows the full login. Disconnect it under "Manage accounts" on `/analytics` first if it was connected before.
+4. Start from a clean account, so the screencast shows the full login. Disconnect it under "Manage accounts" on `/posts` first if it was connected before.
 5. Record at 1080p with the address bar visible. Meta reviewers watch without sound, so add captions or on-screen notes that name each permission as it is used.
 
 ## Screencast A: instagram_basic and instagram_content_publish
 
 Meta's requirement for `instagram_content_publish` is to "demonstrate the complete Facebook login process", show the user granting the permission, and "demonstrate creating a new photo post and publish the post to the business user's Instagram feed".
 
-1. **Sign in.** Open `https://glendy.ai`, log in and open "Manage accounts" on `/analytics` (a user who hasn't finished onboarding sees the Connect step at `/onboarding/connect` instead).
+1. **Sign in.** Open `https://glendy.ai`, log in and open "Manage accounts" on `/posts` (a user who hasn't finished onboarding sees the Connect step at `/onboarding/connect` instead).
 2. **Log in to Meta.** Choose "+ Add an Instagram account". Show Meta's dialog: the Facebook login, the business portfolio that owns the account, the Instagram account selected, and the permission list, including content publishing. Continue.
 3. **Show the account.** Back in Glendy, show "@handle is connected." with the follower count, which comes from `instagram_basic`.
 4. **Open Publish.** Choose Publish in the sidebar and select the Instagram account. Point at "Posting to Instagram as @handle".
@@ -98,9 +98,9 @@ Meta's requirement for `instagram_content_publish` is to "demonstrate the comple
 
 ## Screencast B: pages_show_list, pages_read_engagement and pages_manage_posts
 
-1. **Log in to Meta.** In "Manage accounts" on `/analytics` (or the Connect step), choose "+ Add a Facebook Page". Show the Facebook login, the business portfolio (`business_management`), and the list of Pages with one selected (`pages_show_list`). Show the permission list and continue.
+1. **Log in to Meta.** In "Manage accounts" on `/posts` (or the Connect step), choose "+ Add a Facebook Page". Show the Facebook login, the business portfolio (`business_management`), and the list of Pages with one selected (`pages_show_list`). Show the permission list and continue.
 2. **Show the Page.** Show "{Page name} is connected." with its follower count.
-3. **Read engagement.** On `/analytics`, show the Page's imported posts and their share counts. Reaction and comment totals need `pages_read_user_content`, which Glendy doesn't request. The published post read back with its link in step 6 also uses `pages_read_engagement`.
+3. **Read engagement.** On `/posts`, show the Page's imported posts and their share counts. Reaction and comment totals need `pages_read_user_content`, which Glendy doesn't request. The published post read back with its link in step 6 also uses `pages_read_engagement`.
 4. **Open Publish.** Choose Publish in the sidebar and select the Page. Point at "Posting to the Facebook Page {name}".
 5. **Photo post.** Choose the photo, type a caption and press "Post to Facebook". Wait for "Posted".
 6. **Show it on Facebook.** Press "View the post" and show the post on the Page with the photo and caption.
@@ -125,10 +125,10 @@ to the Meta App Review account.
 
 Done in the Meta App Dashboard: `instagram_manage_comments` and `instagram_manage_messages` added to the Instagram use
 case ("Ready for testing"), and the two comment configurations created (IG View Comments, IG View Publish Comments in
-[Login configurations](#login-configurations)), with their ids in `wrangler.jsonc` (they are `vars`, not secrets).
+[Login configurations](#login-configurations)), with their ids in the deployment's environment (`.env.example`; they are `vars`, not secrets).
 Both comment configurations keep Assets Instagram-only so they stay `Instagram Login Compatible`, and request only the
 Instagram scopes (no `pages_manage_metadata` needed under Unified Login).
-Never add a comment or message permission to `META_INSTAGRAM_CONFIG_ID` (`29104111085865103`). Nothing was submitted
+Never add a comment or message permission to `META_INSTAGRAM_CONFIG_ID`. Nothing was submitted
 for App Review.
 
 ### Webhook
@@ -142,8 +142,8 @@ for App Review.
 | Signature | `x-hub-signature-256`, HMAC-SHA256 of the raw body with `META_APP_SECRET` |
 
 glendy also subscribes each account itself when replies are allowed: `POST /{ig-id}/subscribed_apps` with
-`subscribed_fields=comments,messages,messaging_postbacks` and the connection's own token, the fields socialqueue
-subscribed. Plain messages are ignored and never stored.
+`subscribed_fields=comments,messages,messaging_postbacks` and the connection's own token.
+Plain messages are ignored and never stored.
 
 ### Variables and secrets (names only)
 
@@ -260,14 +260,14 @@ Terms (`src/routes/terms.tsx`), **Connected accounts and posting**:
 ### Not proven live
 
 - Unified Login webhook ids: that `entry.id` is the Instagram professional account id (`platform_account_id`), and
-  that `from.id` and the private reply's `recipient_id` relate as socialqueue found on Instagram Login.
+  that `from.id` and the private reply's `recipient_id` relate as they do on Instagram Login.
 - `POST /{ig-id}/subscribed_apps` and `POST /{comment-id}/replies` on `graph.facebook.com` with a Unified Login system
   user token from a comment configuration, which holds no Page permission. Meta's reference may also want
   `pages_show_list` or `pages_read_engagement` (as it does for publishing); if a call fails with code 10 or 200, add
   them to the two comment configurations.
-- Private replies and the button template on `graph.facebook.com/{ig-id}/messages` with a system user token. Socialqueue
-  proved them on `graph.instagram.com` only.
-- The postback: its `mid` (socialqueue #44/#45: it can differ from the message id), `recipient.id`, its timestamp's
+- Private replies and the button template on `graph.facebook.com/{ig-id}/messages` with a system user token. An earlier
+  app proved them on `graph.instagram.com` only.
+- The postback: its `mid` (it can differ from the message id), `recipient.id`, its timestamp's
   format, and which envelope (`messaging[]` or a `messaging_postbacks` change) Unified Login uses.
 - The code and words of Instagram refusing a button on a private reply (glendy then sends the link as text).
 - `debug_token` and `/me/permissions` on system user tokens, for recording the real grant.
@@ -277,9 +277,9 @@ Terms (`src/routes/terms.tsx`), **Connected accounts and posting**:
 
 The Meta app has one Instagram webhook callback. Verify it before recording the production walkthrough.
 
-- [x] Create the comment configurations and set their variables in `wrangler.jsonc`.
+- [x] Create the comment configurations and set their variables in the deployment's environment.
 - [ ] Add `META_WEBHOOK_VERIFY_TOKEN` to Infisical `dev` (done) and `prod` (`npm run env:pull` brings `dev`'s into `.dev.vars`).
-- [ ] **Dev tunnel first.** Point the Meta app's Instagram webhook at `https://dev.glendy.ai/api/webhooks/instagram`
+- [ ] **Dev tunnel first.** Point the Meta app's Instagram webhook at `https://<dev-host>/api/webhooks/instagram`
       with Infisical `dev`'s verify token, and check that Meta's verification succeeds. With the flag on locally:
       connect with "Manage comments", comment from a tester, and check the public reply, the private reply and an Ask
       first tap end to end. Settle each item under "Not proven live".

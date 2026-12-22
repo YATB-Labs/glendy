@@ -7,7 +7,7 @@ export const Route = createFileRoute('/privacy')({
   component: PrivacyPolicy,
 })
 
-const { name, appName, company } = siteConfig
+const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
@@ -15,7 +15,7 @@ function PrivacyPolicy() {
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
-          the app at glendy.ai. {name} helps creators see how their content performs and publish new posts to TikTok,
+          the app at {host}. {name} helps creators see how their content performs and publish new posts to TikTok,
           Instagram and Facebook. This policy explains what information {name} collects, how we use it, who we share
           it with, and how you can delete it.
         </p>

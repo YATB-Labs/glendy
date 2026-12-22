@@ -209,7 +209,7 @@ class TapTooEarly extends Error {}
  * reached, and its event must have sent the button message (or still be `calling`/`uncertain`, where the signed tap
  * itself proves the button went out), be within 30 days, with the rule still Ask first and the connection able to
  * answer. Once `dm_state` is `sent`, the tap must be the sent message's, by id, or (when Instagram reports a different
- * id) come from the person the message went to, to the account that sent it (socialqueue #44, #45). The link goes to
+ * id) come from the person the message went to, to the account that sent it. The link goes to
  * the tap's sender within 24 hours of the tap. Returns how many were claimed.
  */
 export async function queueTaps(taps: InstagramTap[], now = Date.now()) {

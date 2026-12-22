@@ -17,9 +17,7 @@ const LEASE_WAIT_MS = 10_000
 
 let keyringPromise: Promise<Keyring> | undefined
 function keyring() {
-  // TOKEN_ENCRYPTION_KEY_PREVIOUS is only set during a key rotation, so it isn't a declared secret.
-  const previous = (env as { TOKEN_ENCRYPTION_KEY_PREVIOUS?: string }).TOKEN_ENCRYPTION_KEY_PREVIOUS
-  keyringPromise ??= importKeyring(env.TOKEN_ENCRYPTION_KEY, previous || undefined)
+  keyringPromise ??= importKeyring(env.TOKEN_ENCRYPTION_KEY, env.TOKEN_ENCRYPTION_KEY_PREVIOUS || undefined)
   return keyringPromise
 }
 

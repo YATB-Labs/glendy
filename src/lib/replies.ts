@@ -1,6 +1,5 @@
 // Comment auto-replies, shared by the server and the editor (docs/design/auto-replies.md): the rule's enums and limits,
 // its input, and the matcher, so the editor's test field and preview can never disagree with what the server sends.
-// Ported from socialqueue's src/lib/replies.ts.
 import { z } from 'zod'
 import { siteConfig } from './site'
 
@@ -159,7 +158,7 @@ export function validReplyLink(value: string) {
 }
 
 // The watermark (docs/design/auto-replies.md, "Watermark"): always the last line of what glendy sends.
-export const WATERMARK_HOST = new URL(siteConfig.url).host.toLowerCase()
+export const WATERMARK_HOST = siteConfig.host
 export const SIGN_OFF = `\n\nthis message was sent with ${WATERMARK_HOST}`
 
 /** How long each text a creator writes may be, with room kept for the sign-off when the watermark is on. */

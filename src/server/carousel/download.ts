@@ -56,7 +56,9 @@ export async function downloadItem(
     await response.body.cancel()
     throw new ProcessFailure(item.role === 'video' ? 'too_large' : 'download_failed', `${item.role} is ${length} bytes`)
   }
-  const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || item.contentType || DEFAULT_TYPE[item.role]
+  // Served later from our own origin, so only a media type we know is kept: never HTML or SVG, which can run script.
+  const claimed = [response.headers.get('content-type')?.split(';')[0]?.trim(), item.contentType]
+  const contentType = claimed.find((type) => type && Object.hasOwn(EXTENSIONS, type)) ?? DEFAULT_TYPE[item.role]
   const key = sourceKey(target.postId, item, contentType)
   // R2 streams a body of known length; without one, buffer it and check the size first.
   const body = Number.isFinite(length) ? response.body : await response.arrayBuffer()

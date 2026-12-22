@@ -1,6 +1,6 @@
 # Glendy
 
-Glendy is a creator's head of content and production partner. See `README.md` for setup, scripts, and deploys.
+Glendy is a creator's head of content and production partner. See `README.md` for setup, scripts, and deploys. Asked to deploy it to someone's own account? Follow "Instructions for coding agents" in `SELF_HOSTING.md`.
 
 ## Architecture: headless-first
 
@@ -51,6 +51,14 @@ Glendy should deploy to any Cloudflare account with one API token. Thomas decide
 - If a feature has no binding and truly needs a token, say so in the PR and ask Thomas first.
 - Current exceptions are `AI_GATEWAY_TOKEN` and the Turnstile widget keys. [#199](https://github.com/YATB-Labs/glendy/issues/199) tracks removing them and adding a one-token setup script. Don't add to the list.
 - Keys for other providers (Google, TikTok, Meta, Apify, Stripe, PostHog) are out of scope.
+
+## Nothing about one deployment in the code
+
+This repository is meant to be public, and others deploy it.
+
+- Never commit an account ID, database ID, domain, email address, app or configuration ID, or team name of a real deployment. A value that differs between deployments goes in `.env.example` and through `scripts/deploy-config.ts`.
+- A secret every deployment needs goes in `secrets.required` in `wrangler.jsonc`. A secret of an optional integration goes in `scripts/optional-secrets.ts` and `src/optional-secrets.d.ts`, and the app must work without it.
+- When you add a Cloudflare binding, an environment variable or a third-party service, update `SELF_HOSTING.md` in the same PR.
 
 ## Design
 

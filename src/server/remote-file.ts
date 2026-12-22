@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers'
 
 const MAX_REDIRECTS = 3
-const BLOCKED_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa', '.localdomain', '.glendy.ai'] as const
+const BLOCKED_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa', '.localdomain'] as const
 
 function ownHost(): string | null {
   const base = env.BETTER_AUTH_URL
@@ -17,7 +17,7 @@ function ownHost(): string | null {
 /**
  * Validates that a remote URL is a public HTTPS URL safe to fetch from a Cloudflare Worker.
  * Note: Workers has no raw DNS resolution API, so hostnames resolving to private IPs rely on Cloudflare edge egress
- * in production; in local dev and production we block all IP literals, loopback/internal suffixes, and Glendy's own hosts.
+ * in production; in local dev and production we block all IP literals, loopback/internal suffixes, and this deployment's own host.
  */
 export function validateRemoteUrl(rawUrl: string): URL | null {
   let url: URL
@@ -36,11 +36,11 @@ export function validateRemoteUrl(rawUrl: string): URL | null {
   if (host.startsWith('[') || host.includes(':')) return null
   // Reject IPv4 literals (URL parser already normalizes decimal/hex/octal IPv4 forms to dotted quad)
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return null
-  // Reject single-label hosts, local/internal namespaces, and Glendy's own hosts
+  // Reject single-label hosts, local/internal namespaces, and this deployment's own host with its subdomains
   if (!host.includes('.')) return null
-  if (host === 'localhost' || host === 'glendy.ai' || BLOCKED_HOST_SUFFIXES.some((s) => host.endsWith(s))) return null
+  if (host === 'localhost' || BLOCKED_HOST_SUFFIXES.some((s) => host.endsWith(s))) return null
   const self = ownHost()
-  if (self && host === self) return null
+  if (self && (host === self || host.endsWith(`.${self}`))) return null
 
   return url
 }

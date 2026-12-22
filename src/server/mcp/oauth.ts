@@ -614,11 +614,8 @@ export async function disconnectAgent(actor: Actor, input: z.infer<typeof discon
 export async function pruneExpiredOAuthRows(now = new Date()) {
   await db.delete(mcpOauthCode).where(lt(mcpOauthCode.expiresAt, now))
   const dayAgo = new Date(now.getTime() - 86_400_000)
-  const usedClients = await db.selectDistinct({ clientId: mcpOauthGrant.clientId }).from(mcpOauthGrant)
-  const keep = usedClients.map((r) => r.clientId)
-  if (keep.length > 0) {
-    await db.delete(mcpOauthClient).where(and(lt(mcpOauthClient.createdAt, dayAgo), notInArray(mcpOauthClient.id, keep)))
-  } else {
-    await db.delete(mcpOauthClient).where(lt(mcpOauthClient.createdAt, dayAgo))
-  }
+  // A subquery, not a list of ids: D1 takes at most 100 parameters.
+  await db
+    .delete(mcpOauthClient)
+    .where(and(lt(mcpOauthClient.createdAt, dayAgo), notInArray(mcpOauthClient.id, db.select({ id: mcpOauthGrant.clientId }).from(mcpOauthGrant))))
 }

@@ -59,7 +59,7 @@ describe('post URLs', () => {
     expect(parsePostUrl(url)).toMatchObject({ platform, platformPostId, permalink })
   })
 
-  it.each(['https://www.tiktok.com/@studio.notes', 'https://www.instagram.com/daily.design.tips/', 'https://example.com/p/abc', 'not a url', 'ftp://tiktok.com/@a/video/1'])(
+  it.each(['https://www.tiktok.com/@studio.notes', 'https://www.instagram.com/daily.design.tips/', 'https://example.com/p/abc', 'https://www.instagram.com/p/17900000000000001/', 'not a url', 'ftp://tiktok.com/@a/video/1'])(
     'refuses %s',
     (url) => expect(parsePostUrl(url)).toBeNull(),
   )

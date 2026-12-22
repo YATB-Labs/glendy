@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { socialAccount } from '#/server/db/schema'
 import type { SocialAccountId } from '#/server/social/types'
+import { isPhotoType } from './covers'
 
 const MAX_BYTES = 5 * 1024 * 1024
 const DOWNLOAD_TIMEOUT_MS = 10_000
@@ -43,7 +44,7 @@ export async function storeAvatar(accountId: SocialAccountId, url: string | null
     const type = response.headers.get('content-type') ?? ''
     const length = Number(response.headers.get('content-length') ?? 0)
     // An error page or an oversized file is not an avatar.
-    if (!response.ok || !type.startsWith('image/') || length > MAX_BYTES) {
+    if (!response.ok || !isPhotoType(type) || length > MAX_BYTES) {
       await response.body?.cancel()
       console.warn('Skipped an avatar', { accountId, status: response.status, type })
       return false

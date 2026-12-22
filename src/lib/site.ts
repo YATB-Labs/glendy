@@ -1,13 +1,20 @@
 // Single place for product name and marketing copy, so branding can change without touching pages.
 const name = 'glendy'
 
+// Who runs this deployment, from the build's environment (.env.example). A deploy fails without them
+// (scripts/deploy-config.ts), so the fallbacks are only ever seen locally. Node scripts import this file too, and have
+// no import.meta.env.
+const { VITE_PUBLIC_SITE_URL, VITE_PUBLIC_COMPANY, VITE_PUBLIC_CONTACT_EMAIL } = import.meta.env ?? {}
+const url: string = VITE_PUBLIC_SITE_URL || 'https://glendy.ai'
+
 export const siteConfig = {
   name,
   // The app's name as registered with TikTok. App review needs the Privacy Policy and Terms to state it.
   appName: 'Glendy AI',
-  url: 'https://glendy.ai',
-  company: 'YK Labs LLC',
-  contactEmail: 'support@yorby.ai',
+  url,
+  host: new URL(url).host,
+  company: (VITE_PUBLIC_COMPANY || 'Example Company') as string,
+  contactEmail: (VITE_PUBLIC_CONTACT_EMAIL || 'support@example.com') as string,
   tagline: 'Double your views for zero additional work.',
   description: `${name} turns every TikTok or Instagram video you post into a carousel. Two posts for the price of one, reaching two different crowds.`,
   title: `${name} | Make beautiful carousels for social media`,
@@ -90,6 +97,8 @@ export const landingCopy = {
     byline: 'Thomas (YourAverageTechBro)',
   },
   waitlist: {
+    // Who the confirmation email is from and signed by.
+    sender: 'YourAverageTechBro',
     label: 'Email',
     placeholder: 'you@example.com',
     cta: 'Join the waitlist',

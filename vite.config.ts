@@ -2,18 +2,21 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
+import { existsSync, readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { defineConfig } from 'vite'
 import { blogMdx } from './mdx.config.ts'
+import { applyDeployEnv, deployEnv } from './scripts/deploy-config.ts'
+import { OPTIONAL_SECRETS } from './scripts/optional-secrets.ts'
 
-// Secrets the Worker reads only when they are set, so they stay out of wrangler.jsonc's secrets.required (a required
-// secret the deployed Worker lacks fails the deploy). Declared for `vite dev` alone: with secrets.required set, wrangler
-// passes only declared names from .dev.vars to the local Worker.
-const OPTIONAL_SECRETS = ['META_WEBHOOK_VERIFY_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_ALERTS_CHANNEL_ID', 'STRIPE_CALL_PLAN_PRICE_ID']
+// A dev tunnel forwards its own Host header, which Vite refuses unless allowed. Sign-in needs BETTER_AUTH_URL to be the
+// tunnel's origin, so that names it.
+const devVars = existsSync('.dev.vars') ? parseEnv(readFileSync('.dev.vars', 'utf8')) : {}
+const authHost = URL.parse(devVars.BETTER_AUTH_URL ?? '')?.hostname
 
 export default defineConfig(({ command }) => ({
   resolve: { tsconfigPaths: true },
-  // The dev tunnel (YATB's dev.glendy.ai, docs/infra/cloudflare-account-migration.md) forwards its own Host header.
-  server: { allowedHosts: ['dev.glendy.ai'] },
+  server: { allowedHosts: authHost ? [authHost] : [] },
   plugins: [
     cloudflare({
       viteEnvironment: { name: 'ssr' },
@@ -27,9 +30,11 @@ export default defineConfig(({ command }) => ({
       // The plugin appends this to wrangler.jsonc's list (its merge concatenates arrays).
       // `BILLING_ENABLED=true npm run dev` turns billing on for a local run (verify:billing does); off by default, as
       // in wrangler.jsonc, so self-hosted/local runs stay unmetered. Legacy flags can also be toggled locally.
-      config: () => {
-        if (command !== 'serve') return undefined
+      config: (worker) => {
+        if (command !== 'serve') return applyDeployEnv(worker, deployEnv())
         const vars: Record<string, string> = {}
+        const { CLOUDFLARE_ACCOUNT_ID } = deployEnv()
+        if (CLOUDFLARE_ACCOUNT_ID) vars.AI_GATEWAY_ACCOUNT_ID = CLOUDFLARE_ACCOUNT_ID
         for (const name of ['BILLING_ENABLED', 'AI_WALLET_ENABLED', 'BYOM_ENABLED', 'GLENDY_AGENT_ENABLED'] as const) {
           if (process.env[name]) vars[name] = process.env[name]
         }

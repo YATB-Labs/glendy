@@ -10,7 +10,7 @@ Glendy's TikTok and Meta apps need review before real creators can connect and p
 | App | Request in review |
 | --- | --- |
 | TikTok | Login Kit and Display API for identity and optional analytics. Content Posting API with `video.publish` for video and photo Direct Post. See [review and audit](tiktok.md). |
-| Meta, Glendy (`1158787256848622`) | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`. Nothing else: the login configurations request exactly these. |
+| Meta | `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`. Nothing else: the login configurations request exactly these. |
 
 ## Where it lives in the code
 

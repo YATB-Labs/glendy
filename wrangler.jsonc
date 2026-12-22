@@ -1,13 +1,13 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "glendy",
-	// YATB account. Merge only during the approved production cutover.
-	"account_id": "2a59d9e0842dc0b3d920f591fe82702c",
+	// No account, database id or domain here: each deployment sets its own in the environment, and `vite build` lays them
+	// over this file (scripts/deploy-config.ts, .env.example, SELF_HOSTING.md).
 	"compatibility_date": "2026-11-10",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/server.ts",
-	// Served only on glendy.ai: BETTER_AUTH_URL must match the origin, so a second hostname would fail sign-in.
-	"routes": [{ "pattern": "glendy.ai", "custom_domain": true }],
+	// The build sets the route from VITE_PUBLIC_SITE_URL. One hostname only: BETTER_AUTH_URL must match the origin, so a
+	// second one would fail sign-in.
 	"workers_dev": false,
 	"preview_urls": false,
 	"observability": { "enabled": true },
@@ -18,11 +18,11 @@
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "glendy-return",
-			"database_id": "f65cee70-0557-4b4a-88dd-b637e6779b09",
+			"database_name": "glendy-db",
 			"migrations_dir": "drizzle"
 		}
 	],
+	// A build variable of the same name replaces any of these for one deployment (scripts/deploy-config.ts).
 	// Overridden in .dev.vars to point at scripts/fake-tiktok.ts and scripts/fake-meta.ts: neither platform redirects to localhost.
 	"vars": {
 		"TIKTOK_AUTH_ORIGIN": "https://www.tiktok.com",
@@ -34,17 +34,17 @@
 		"TIKTOK_DIRECT_POST_AUDITED": "false",
 		"META_AUTH_ORIGIN": "https://www.facebook.com",
 		"META_GRAPH_ORIGIN": "https://graph.facebook.com",
-		// Facebook Login for Business configurations in the Glendy Meta app. Not secrets. Meta ignores a scope parameter,
+		// Facebook Login for Business configurations in the deployment's own Meta app. Not secrets. Meta ignores a scope parameter,
 		// so each Instagram selection in the connect picker has its own configuration (src/server/social/meta.ts); every
 		// Instagram selection includes viewing. An empty one makes that selection unavailable, never a fallback to a
 		// broader one. See docs/app-review/meta.md.
-		"META_INSTAGRAM_CONFIG_ID": "29104111085865103",
-		"META_INSTAGRAM_VIEW_CONFIG_ID": "1470668941152140",
+		"META_INSTAGRAM_CONFIG_ID": "",
+		"META_INSTAGRAM_VIEW_CONFIG_ID": "",
 		// The comment and message permissions live only in these two, never in META_INSTAGRAM_CONFIG_ID, so the approved
 		// configuration can go Live without them. The comment-auto-reply flag controls who can choose them.
-		"META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID": "1005688428802412",
-		"META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID": "1158899919987184",
-		"META_PAGES_CONFIG_ID": "2085548838749913",
+		"META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID": "",
+		"META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID": "",
+		"META_PAGES_CONFIG_ID": "",
 		// Local override for the PostHog comment-auto-reply flag. Production uses PostHog.
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
 		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat, hosted AI MCP tools). Off, Convert hands the video to the creator's own agent.
@@ -66,9 +66,11 @@
 		// OpenAI keys and must be authenticated: Glendy sends the secret AI_GATEWAY_TOKEN. The var AI_GATEWAY_BASE_URL
 		// replaces the gateway's URL (verify:flow points it at scripts/fake-ai.ts; local dev leaves it empty and uses the token).
 		"AI_GATEWAY_ID": "glendy",
-		// The account that owns the gateway (account_id above), for the gateway's URL.
-		"AI_GATEWAY_ACCOUNT_ID": "2a59d9e0842dc0b3d920f591fe82702c",
+		// The account that owns the gateway, for the gateway's URL. vite.config.ts sets it from CLOUDFLARE_ACCOUNT_ID.
+		"AI_GATEWAY_ACCOUNT_ID": "",
 		"AI_GATEWAY_BASE_URL": "",
+		// Sender of the waitlist confirmation. Empty uses EMAIL_FROM.
+		"WAITLIST_EMAIL_FROM": "",
 		// Seconds between a Workflow's checks on work it polls (a scrape, a post's processing, a platform's publish).
 		// Empty is 10. .dev.vars sets 1, since the fake platforms answer at once (src/server/workflows.ts).
 		"WORKFLOW_POLL_SECONDS": "",
@@ -151,24 +153,9 @@
 			"simple": { "limit": 20, "period": 60 }
 		}
 	],
+	// Only what every deployment needs: a deploy fails while one of these is missing. The secrets of optional
+	// integrations are in scripts/optional-secrets.ts.
 	"secrets": {
-		"required": [
-			"BETTER_AUTH_SECRET",
-			"BETTER_AUTH_URL",
-			"EMAIL_FROM",
-			"TURNSTILE_SITE_KEY",
-			"TURNSTILE_SECRET_KEY",
-			"GOOGLE_CLIENT_ID",
-			"GOOGLE_CLIENT_SECRET",
-			"TOKEN_ENCRYPTION_KEY",
-			"TIKTOK_CLIENT_KEY",
-			"TIKTOK_CLIENT_SECRET",
-			"META_APP_ID",
-			"META_APP_SECRET",
-			"APIFY_API_TOKEN",
-			"AI_GATEWAY_TOKEN",
-			"STRIPE_SECRET_KEY",
-			"STRIPE_WEBHOOK_SECRET"
-		]
+		"required": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "EMAIL_FROM", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY", "TOKEN_ENCRYPTION_KEY"]
 	}
 }

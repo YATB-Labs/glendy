@@ -84,9 +84,8 @@ describe('validateRemoteUrl (SSRF protection)', () => {
       'https://intranet/hero.png',
       'https://user:pass@cdn.example.com/hero.png',
       'https://cdn.example.com:8443/hero.png',
-      'https://glendy.ai/api/brands/b1/assets',
-      'https://app.glendy.ai/photo.png',
-      'https://app.example.test/photo.png',
+      'https://app.example.test/api/brands/b1/assets',
+      'https://dev.app.example.test/photo.png',
     ]
     for (const url of blocked) {
       expect(validateRemoteUrl(url), url).toBeNull()

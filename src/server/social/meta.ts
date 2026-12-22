@@ -12,6 +12,8 @@ const GRAPH_VERSION = 'v27.0'
 export type MetaPlatform = 'instagram' | 'facebook'
 
 export const metaConfigured = () => Boolean(env.META_APP_ID && env.META_APP_SECRET)
+/** The app's own credentials. Empty when unset, which Meta refuses. */
+const client = () => ({ client_id: env.META_APP_ID ?? '', client_secret: env.META_APP_SECRET ?? '' })
 
 /**
  * Instagram's login configuration for each selection, keyed by its features in order. Meta ignores a scope parameter:
@@ -36,7 +38,7 @@ export function metaConfigId(platform: MetaPlatform, features: readonly ConnectF
 export function metaAuthorizeUrl(platform: MetaPlatform, state: string, redirectUri: string, features: readonly ConnectFeature[]) {
   const url = new URL(`/${GRAPH_VERSION}/dialog/oauth`, env.META_AUTH_ORIGIN)
   url.search = new URLSearchParams({
-    client_id: env.META_APP_ID,
+    client_id: client().client_id,
     config_id: metaConfigId(platform, features),
     redirect_uri: redirectUri,
     response_type: 'code',
@@ -128,7 +130,7 @@ async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeou
 export async function metaExchangeCode(code: string, redirectUri: string, requested: readonly string[]): Promise<Grant> {
   const { access_token } = await graph(
     '/oauth/access_token',
-    { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, redirect_uri: redirectUri, code },
+    { ...client(), redirect_uri: redirectUri, code },
     tokenResponse,
   )
   const tokens = { accessToken: access_token, accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null }
@@ -178,7 +180,7 @@ export async function metaGrantedScopes(accessToken: string): Promise<string[]> 
 export async function metaRevoke(accessToken: string): Promise<void> {
   await graph(
     '/oauth/revoke',
-    { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, revoke_token: accessToken, access_token: accessToken },
+    { ...client(), revoke_token: accessToken, access_token: accessToken },
     z.object({ success: z.union([z.boolean(), z.literal('true')]) }),
   )
 }

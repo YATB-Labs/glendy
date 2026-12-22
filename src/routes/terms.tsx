@@ -8,7 +8,7 @@ export const Route = createFileRoute('/terms')({
   component: TermsOfService,
 })
 
-const { name, appName, company } = siteConfig
+const { name, appName, company, host } = siteConfig
 
 function TermsOfService() {
   return (
@@ -16,7 +16,7 @@ function TermsOfService() {
       <Section id="acceptance" title="Agreement to these terms">
         <p>
           These Terms of Service ("Terms") are an agreement between you and {company}, the company that runs {appName}{' '}
-          ("{name}"), the app at glendy.ai (the "Service"). In these Terms, "we", "us" and "our" refer to {company}. By
+          ("{name}"), the app at {host} (the "Service"). In these Terms, "we", "us" and "our" refer to {company}. By
           creating an account or using the Service, you agree to these Terms and to our{' '}
           <Link to="/privacy">Privacy Policy</Link>. If you use the Service for a business or another person, you agree
           on their behalf and confirm you have the authority to do so. If you do not agree, do not use the Service.

@@ -1,6 +1,6 @@
 # Analytics page
 
-`/analytics` shows analytics for the viewer's first brand. It shows each connected account (TikTok, Instagram, Facebook Page) with its newest 24 posts: cover, caption, views, likes, comments, shares and date. A placeholder for the Meta and TikTok app reviews.
+`/posts` shows analytics for the viewer's first brand. It shows each connected account (TikTok, Instagram, Facebook Page) with its newest 24 posts: cover, caption, views, likes, comments, shares and date. A placeholder for the Meta and TikTok app reviews.
 
 ## Sub-features
 
@@ -16,7 +16,7 @@
 
 ## How to get to it (user POV)
 
-Finish onboarding, with or without a connected account, and land on `/analytics`.
+Finish onboarding, with or without a connected account, and land on `/posts`.
 
 ## Driving it with verify:flow
 
