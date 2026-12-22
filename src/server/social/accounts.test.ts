@@ -14,6 +14,8 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
 const revoke = async (token: string) => {
   if (harness.failRevoke) throw new Error('platform down')
   harness.revoked.push(token)
@@ -60,6 +62,8 @@ const grant = (token: string, scopes: string[]): Grant => ({
 })
 const sql = (statement: string) => harness.current.sqlite.prepare(statement).all()
 
+const disconnected = () => captured.mock.calls.filter(([, e]) => e.event === 'social_account_disconnected')
+
 /** Connects `account` to the brand and returns the connection id. */
 async function connect(
   account: string,
@@ -81,6 +85,7 @@ async function connect(
 }
 
 beforeEach(() => {
+  captured.mockClear()
   harness.current = migratedDrizzle()
   harness.revoked = []
   harness.failRevoke = false
@@ -156,6 +161,7 @@ describe('disconnectAccount', () => {
     expect(sql(`SELECT count(*) AS n FROM connection_token WHERE connection_id = '${second}'`)).toEqual([{ n: 0 }])
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: second })).toEqual({ ok: true, revoked: false })
     expect(harness.revoked).toHaveLength(1)
+    expect(disconnected()).toHaveLength(1)
     const list = await listAccounts(dana, {})
     expect(list.ok && list.accounts.map((a) => a.handle)).toEqual(['dana.kim'])
   })
@@ -166,6 +172,7 @@ describe('disconnectAccount', () => {
     expect(results.every((r) => r.ok)).toBe(true)
     expect(harness.revoked).toEqual(['tok-dana.kim-b1'])
     expect(sql(`SELECT status FROM social_connection`)).toEqual([{ status: 'disconnected' }])
+    expect(disconnected()).toEqual([['u1', { event: 'social_account_disconnected', properties: { platform: 'tiktok', reason: 'user_requested' } }]])
   })
 
   it('keeps the TikTok grant when another brand still uses the account', async () => {

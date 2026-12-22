@@ -33,6 +33,7 @@
     "verify:styles": "node scripts/verify-styles.ts",
     "verify:env-cli": "node scripts/verify-env-cli.ts",
     "verify:posthog": "node scripts/verify-posthog.ts",
+    "verify:posthog-events": "node scripts/verify-posthog-events.ts",
     "verify:source-maps": "node scripts/verify-source-maps.ts",
     "verify:web-analytics": "node scripts/verify-web-analytics.ts",
     "verify:mcp": "node scripts/verify-mcp.ts",

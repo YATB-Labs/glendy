@@ -160,7 +160,7 @@ Copy `.env.example` to `.env.local` and set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` 
 
 The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
-The browser captures pageviews, page leaves, Web Vitals, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
+The browser captures pageviews, page leaves, Web Vitals, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected, lost and disconnected accounts, how each post and auto-reply ended, approved AI apps, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
@@ -192,7 +192,7 @@ When either variable is missing, the build prints a warning, uploads nothing and
 
 ## Cloudflare Web Analytics
 
-Optional. In the Cloudflare dashboard, open **Web Analytics**, choose your site's **Manage site**, and copy the `token` from its JS snippet. Set it as `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` where you set the PostHog values. It is public, and Vite reads it at build time. Left empty, no beacon is in the build.
+Optional. In the Cloudflare dashboard, open **Web Analytics**, choose your site's **Manage site**, and copy the `token` from its JS snippet. Set it as `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` where you set the PostHog values, and for production also in Infisical `prod` `/build`. It is public, and Vite reads it at build time. Left empty, no beacon is in the build.
 
 The beacon loads only on `siteConfig.url` (`src/lib/site.ts`), never on localhost or the dev tunnel, and not on the pages rendered for exports. Cloudflare's automatic injection can stay on: the beacon stops itself when a page has a second copy.
 

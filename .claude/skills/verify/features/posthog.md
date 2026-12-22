@@ -12,9 +12,12 @@ paths:
   - 'vite.config.ts'
   - 'scripts/posthog-receiver.ts'
   - 'scripts/verify-posthog.ts'
+  - 'scripts/verify-posthog-events.ts'
   - 'scripts/verify-source-maps.ts'
 run:
+  - npx vitest run src/lib/posthog.test.ts src/server/posthog.test.ts
   - npm run verify:posthog
+  - npm run verify:posthog-events
   - npm run verify:source-maps
 ---
 
@@ -34,6 +37,14 @@ run:
 - nothing sent with both variables blank
 
 Pass ends `PASS: 30 checks`. The Workflow's retries take about 70 seconds. `social_account_connected` is covered by `src/server/social/connect.test.ts`.
+
+`npm run verify:posthog-events` (port 3154, about 30 seconds) signs one user up and follows them through the app with the fake Meta server. It checks:
+
+- one `$identify` per sign-in, with the user's id: none from moving around the app, a reload or a public page, and an anonymous id after Log out
+- `$identify` on the landing page for a signed-in user whose browser PostHog doesn't know, as after the Google sign-up that stayed anonymous
+- what the Worker reports about background work, each once, on the same user id and without private text: `mcp_client_authorized` (Allow on the consent page), `post_publish_finished` (published for an agent, failed for a scheduled web post), `auto_reply_sent` (sent, failed) and `social_account_disconnected` (`token_revoked`, `user_requested`). They are typed in `src/server/posthog.ts`
+
+Pass ends `PASS: 16 checks`. `VERIFY_SHOTS=<dir>` also saves screenshots, a recording and `events.json`. Retries, races and the recovery sweep are covered by the tests beside the code that sends each event.
 
 `npm run verify:source-maps` (port 3160) builds with the source map upload pointed at a local stand-in for PostHog. It checks that every chunk with source has a chunk id and an uploaded map, and that `dist/client` has no map. Then it runs that build, crashes the Worker and the browser, and maps the reported frames back to the original files with the uploaded maps. Pass ends `PASS: 5 checks`. It replaces `dist/` and deletes it at the end.
 

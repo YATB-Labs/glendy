@@ -5,7 +5,7 @@ import { migratedDrizzle } from '#/server/db/test-db'
 const { db, sqlite } = migratedDrizzle()
 vi.mock('#/server/db/client', () => ({ get db() { return db } }))
 const captured = vi.hoisted(() => vi.fn())
-vi.mock('#/server/posthog', () => ({ captureServerException: captured, captureFunnelEvent: vi.fn() }))
+vi.mock('#/server/posthog', () => ({ captureServerException: captured, captureUserEvent: vi.fn() }))
 
 const send = vi.fn(async () => {})
 Object.assign(env, {
