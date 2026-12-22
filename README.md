@@ -169,7 +169,7 @@ Set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the pu
 
 The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
-The browser captures pageviews, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected accounts, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
+The browser captures pageviews, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected, lost and disconnected accounts, how each post and auto-reply ended, approved AI apps, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 

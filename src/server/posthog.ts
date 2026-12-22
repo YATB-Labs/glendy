@@ -1,5 +1,6 @@
 import { waitUntil } from 'cloudflare:workers'
 import { PostHog } from 'posthog-node'
+import type { KnownClientId } from '#/lib/agent-actor'
 import type { ReferralSource, UseCase } from './db/schema'
 import { ExpectedError } from './expected-error'
 import type { Platform } from './social/types'
@@ -74,8 +75,23 @@ type FunnelEvent =
   | { event: 'social_account_connected'; properties: { platform: Platform; during_onboarding: boolean } }
   | { event: 'onboarding_completed' }
 
+/** How work the user started turned out, sent by the write that ended it, so a repeated step adds none. Fixed values only, as above. */
+type OutcomeEvent =
+  // One attempt at one account. `failed` includes a post the platform never confirmed. No `source`: a job from before it was stored.
+  | { event: 'post_publish_finished'; properties: { platform: Platform; status: 'published' | 'failed'; scheduled: boolean; source?: 'mcp' | 'web' } }
+  // `token_revoked`: the platform rejected the token, so the account needs reconnecting.
+  | { event: 'social_account_disconnected'; properties: { platform: Platform; reason: 'user_requested' | 'token_revoked' } }
+  // One public reply or private message. `failed` includes one that may have gone out.
+  | { event: 'auto_reply_sent'; properties: { platform: Platform; status: 'sent' | 'failed' } }
+  // A client names itself when it registers, so only a name we know is sent.
+  | { event: 'mcp_client_authorized'; properties: { client_name: KnownClientId | 'other' } }
+
 /** Sends `event` for the user after the response. Never fails or slows the caller. */
-export function captureFunnelEvent(userId: string, event: FunnelEvent) {
-  const client = getServerPostHog()
-  if (client) waitUntil(client.captureImmediate({ distinctId: userId, ...event }).catch(() => undefined))
+export function captureUserEvent(userId: string, event: FunnelEvent | OutcomeEvent) {
+  try {
+    const client = getServerPostHog()
+    if (client) waitUntil(client.captureImmediate({ distinctId: userId, ...event }).catch(() => undefined))
+  } catch {
+    // Its callers run after a post or a reply has gone out: a throw here would fail finished work.
+  }
 }

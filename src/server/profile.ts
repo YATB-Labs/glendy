@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ownedBrand } from './brands'
 import { db } from './db/client'
 import { profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
-import { captureFunnelEvent } from './posthog'
+import { captureUserEvent } from './posthog'
 
 export const saveProfileInput = z
   .object({
@@ -24,7 +24,7 @@ export async function saveProfile(actor: { userId: string }, input: z.output<typ
     // New users get product updates; they opt out from the emails. A later save keeps their choice.
     .values({ userId: actor.userId, ...input, productUpdates: true })
     .onConflictDoUpdate({ target: profile.userId, set: { ...input, updatedAt: new Date() } })
-  captureFunnelEvent(actor.userId, { event: 'onboarding_step_completed', properties: { step: 'you', use_case: input.useCase, referral_source: input.referralSource } })
+  captureUserEvent(actor.userId, { event: 'onboarding_step_completed', properties: { step: 'you', use_case: input.useCase, referral_source: input.referralSource } })
   return { ok: true as const }
 }
 
@@ -37,7 +37,7 @@ export async function finishOnboarding(actor: { userId: string }) {
     .where(eq(profile.userId, actor.userId))
     .returning({ userId: profile.userId })
   if (updated.length > 0) {
-    captureFunnelEvent(actor.userId, { event: 'onboarding_completed' })
+    captureUserEvent(actor.userId, { event: 'onboarding_completed' })
     return { ok: true as const }
   }
   return { ok: false as const, error: 'no_profile' as const }

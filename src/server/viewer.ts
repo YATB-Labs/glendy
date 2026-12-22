@@ -26,6 +26,9 @@ async function loadViewer(): Promise<Viewer> {
 
 export const getViewer = createServerFn({ method: 'GET' }).handler(loadViewer)
 
+/** Who is signed in, for pages that load no viewer. */
+export const getUserId = createServerFn({ method: 'GET' }).handler(async () => (await verifiedUser())?.id ?? null)
+
 export const getPublicConfig = createServerFn({ method: 'GET' }).handler(() => ({
   turnstileSiteKey: env.TURNSTILE_SITE_KEY,
   googleEnabled,

@@ -1,7 +1,7 @@
 // Sending what a matched comment gets (docs/design/auto-replies.md, "Sending"). Each send moves to `calling` with a
 // conditional update before the call that may post, and the Workflow never retries that step: a crash or an unknown
 // answer after the move ends `uncertain`, never a second send.
-import { and, eq, gte, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNotNull, type SQL } from 'drizzle-orm'
 import {
   buttonMessageText,
   POSTBACK_REPLY_WINDOW_MS,
@@ -15,14 +15,28 @@ import {
 import { db } from '#/server/db/client'
 import { replyEvent, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import { log, platformError, type LogFields, type LogLevel } from '#/server/log'
+import { captureUserEvent } from '#/server/posthog'
+import { captureTokenRevoked } from '#/server/social/connections'
 import { metaLinkMessage, metaPrivateButtonReply, metaPrivateReply, metaReplyToComment } from '#/server/social/meta'
 import { connectionGrant, markTokenDead } from '#/server/social/tokens'
-import { PlatformError, type ConnectionId } from '#/server/social/types'
+import { PlatformError, type ConnectionId, type Platform } from '#/server/social/types'
 import { commentAutoReplyEnabled } from './flag'
 import { repliesGranted } from './eligible'
 import { MAX_PROVIDER_RETRIES, providerRetryAt, takeReplySlot } from './limits'
 import { signReplyPostback } from './postback'
 import { canRemoveReplyWatermark } from './watermark'
+
+/** Whose sends `where` matches. First in the batch that ends them, it reads the sends that batch ends, once each. */
+export const sendOwners = (where: SQL | undefined) =>
+  db
+    .select({ userId: socialConnection.connectedByUserId, platform: socialConnection.platform })
+    .from(replyEvent)
+    .innerJoin(socialConnection, eq(socialConnection.id, replyEvent.connectionId))
+    .where(where)
+
+export function captureSends(owners: { userId: string; platform: Platform }[], status: 'sent' | 'failed') {
+  for (const { userId, platform } of owners) captureUserEvent(userId, { event: 'auto_reply_sent', properties: { platform, status } })
+}
 
 /** One of the rule's replies, the same for a comment every time: the first four bytes of SHA-256(comment id), mod n. */
 export async function pickPublicReply(commentId: string, replies: readonly string[]) {
@@ -264,11 +278,15 @@ async function send(channel: Channel, eventId: string, attempt: number, now: num
       ...extra,
     })
   const fail = async (code: ReplyFailure) => {
-    const [ended] = await db
-      .update(replyEvent)
-      .set(c.write({ state: 'failed', code, waitUntil: null }))
-      .where(pending)
-      .returning({ ruleId: replyEvent.ruleId, connectionId: replyEvent.connectionId })
+    const [owners, [ended]] = await db.batch([
+      sendOwners(pending),
+      db
+        .update(replyEvent)
+        .set(c.write({ state: 'failed', code, waitUntil: null }))
+        .where(pending)
+        .returning({ ruleId: replyEvent.ruleId, connectionId: replyEvent.connectionId }),
+    ])
+    captureSends(owners, 'failed')
     // Instagram was never asked, so there is no answer of its to log.
     if (ended) trace('warn', 'failed', ended, { failure_code: code, failure_class: code === 'access_ended' ? 'permission' : 'permanent' })
     return { state: 'skipped' } as const
@@ -361,10 +379,20 @@ async function record(channel: Channel, eventId: string, outcome: SendOutcome | 
           : c.write({ state: outcome.state, code: outcome.code, waitUntil: null }),
     )
     .where(and(eq(replyEvent.id, eventId), inArray(c.state, states)))
-  if ((outcome.state === 'failed' || outcome.state === 'uncertain') && outcome.deadToken) {
-    await db.batch([write, markTokenDead(outcome.deadToken.connectionId as ConnectionId, outcome.deadToken.issuedAt)])
-  } else {
+  if (outcome.state === 'waiting') {
     await write
+    return
+  }
+  // Only a send still `calling` ends here: the sweep has already reported one it called `uncertain`.
+  const ending = sendOwners(and(eq(replyEvent.id, eventId), eq(c.state, 'calling')))
+  const status = outcome.state === 'sent' ? 'sent' : 'failed'
+  if (outcome.state !== 'sent' && outcome.deadToken) {
+    const [owners, , revoked] = await db.batch([ending, write, markTokenDead(outcome.deadToken.connectionId as ConnectionId, outcome.deadToken.issuedAt)])
+    captureSends(owners, status)
+    captureTokenRevoked(revoked)
+  } else {
+    const [owners] = await db.batch([ending, write])
+    captureSends(owners, status)
   }
 }
 

@@ -1,5 +1,4 @@
 import posthog from 'posthog-js'
-import { useEffect } from 'react'
 
 const token = import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN
 const host = import.meta.env.VITE_PUBLIC_POSTHOG_HOST
@@ -34,13 +33,13 @@ if (typeof window !== 'undefined') {
   }
 }
 
-export function usePostHogIdentity(userId: string | undefined) {
-  useEffect(() => {
-    if (!token || !host || !userId) return
-    const currentUserId = posthog.get_property('$user_id')
-    if (currentUserId && currentUserId !== userId) posthog.reset()
-    posthog.identify(userId)
-  }, [userId])
+/** Ties this browser to the user, once: not again for the user it already has, and never merging one user into another. */
+export function identifyUser(userId: string) {
+  if (!token || !host) return
+  const current = posthog.get_property('$user_id')
+  if (current === userId) return
+  if (current) posthog.reset()
+  posthog.identify(userId)
 }
 
 export function resetPostHogIdentity() {

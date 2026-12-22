@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { GlendyMark } from '#/components/glendy-mark'
 import { AuthCard, Button, FormError } from '#/components/ui'
+import type { Viewer } from '#/lib/access'
 import { siteConfig } from '#/lib/site'
 import { getAppNav } from '#/server/replies/functions'
 import { approveOAuthAuthorize, denyOAuthAuthorize, inspectOAuthAuthorize } from '#/server/mcp/functions'
@@ -25,7 +26,7 @@ const searchSchema = z.object({
 
 type LoaderState =
   | { kind: 'invalid'; message: string }
-  | { kind: 'consent'; email: string; request: CheckedAuthorizeRequest; permissions: string[] }
+  | { kind: 'consent'; viewer: Extract<Viewer, { status: 'ready' }>; request: CheckedAuthorizeRequest; permissions: string[] }
 
 export const Route = createFileRoute('/oauth/authorize')({
   head: () => ({ meta: [{ title: `Connect to ${siteConfig.name}` }] }),
@@ -44,7 +45,7 @@ export const Route = createFileRoute('/oauth/authorize')({
     const { autoReplies } = await getAppNav()
     return {
       kind: 'consent',
-      email: viewer.email,
+      viewer,
       request: checked.request,
       // Everything the one `mcp` scope allows (src/server/mcp/tools.ts).
       permissions: [
@@ -78,7 +79,7 @@ function AuthorizePage() {
     )
   }
 
-  const { request, email, permissions } = state
+  const { request, viewer, permissions } = state
 
   async function onAllow() {
     setPending('allow')
@@ -126,7 +127,7 @@ function AuthorizePage() {
 
       <div className="rounded-2xl bg-zinc-50 px-4 py-3 text-xs text-zinc-600">
         <p>
-          Signed in as <span className="font-medium text-zinc-900">{email}</span>
+          Signed in as <span className="font-medium text-zinc-900">{viewer.email}</span>
         </p>
         <p className="mt-1">
           Returns to <span className="font-mono text-zinc-800">{request.redirectHost}</span>
