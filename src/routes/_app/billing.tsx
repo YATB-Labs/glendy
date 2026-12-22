@@ -6,22 +6,27 @@ import { CallPlanCard, CallPlanReturned } from '#/components/billing/call-plan-c
 import { FreeTierCard } from '#/components/billing/free-tier-card'
 import { useRefreshWhile } from '#/components/carousel'
 import { Picker } from '#/components/ui'
-import { fetchBillingPage, refreshPlan } from '#/server/billing/functions'
+import { fetchBillingPage, recordCancel, refreshPlan } from '#/server/billing/functions'
 
 export const Route = createFileRoute('/_app/billing')({
   head: () => ({ meta: [{ title: 'Billing' }] }),
   validateSearch: z.object({
     brand: z.string().optional().catch(undefined),
     plan: z.enum(['success', 'canceled']).optional().catch(undefined),
+    checkout: z.uuid().optional().catch(undefined),
     portal: z.literal('returned').optional().catch(undefined),
   }),
   loaderDeps: ({ search }) => ({
     brandId: search.brand,
     portalReturned: search.portal === 'returned',
+    canceledCheckoutId: search.plan === 'canceled' ? search.checkout : undefined,
   }),
   loader: async ({ deps }) => {
     // Back from the Customer Portal before its webhook may have landed. On failure the page shows what is saved.
     if (deps.portalReturned && deps.brandId) await refreshPlan({ data: { brandId: deps.brandId } }).catch(() => null)
+    if (deps.canceledCheckoutId && deps.brandId) {
+      await recordCancel({ data: { brandId: deps.brandId, checkoutId: deps.canceledCheckoutId } }).catch(() => null)
+    }
     const billing = await fetchBillingPage({ data: { brandId: deps.brandId } })
     if (!billing.ok) throw notFound()
     return { billing }

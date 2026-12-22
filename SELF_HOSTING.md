@@ -218,13 +218,14 @@ By default your own agent (Claude, ChatGPT, Cursor and others) designs carousels
 Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` at its default of `false`, nothing is metered and `/billing` doesn't exist. To charge your own users, add `--var BILLING_ENABLED:true` to every deploy (`npm run deploy -- --var BILLING_ENABLED:true`) and:
 
 1. Create a price of $20 USD, monthly, per unit. Set the secret `STRIPE_CALL_PLAN_PRICE_ID` to its ID.
-2. Create a webhook to `<origin>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
+2. Create a webhook to `<origin>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
 3. Set the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. All three must be from the same mode, test or live.
 4. Save the Customer Portal's default configuration in Stripe. The README's environment table lists its settings.
 
 ### Analytics and alerts
 
 - **PostHog:** set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` in `.env.production.local`. Both are public values. Empty sends nothing. For readable stack traces, also set the two build variables in the README's [Source maps](README.md#source-maps) section.
+- **Cloudflare Web Analytics:** set `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` in `.env.production.local`. The README's [Cloudflare Web Analytics](README.md#cloudflare-web-analytics) section says where to find it.
 - **Slack:** the secrets `SLACK_BOT_TOKEN` and `SLACK_ALERTS_CHANNEL_ID` post usage alerts. They matter only with billing on.
 
 ## 4. Check the deployment

@@ -35,6 +35,7 @@
     "verify:posthog": "node scripts/verify-posthog.ts",
     "verify:posthog-events": "node scripts/verify-posthog-events.ts",
     "verify:source-maps": "node scripts/verify-source-maps.ts",
+    "verify:web-analytics": "node scripts/verify-web-analytics.ts",
     "verify:mcp": "node scripts/verify-mcp.ts",
     "verify:mcp-images": "node scripts/verify-mcp-images.ts",
     "verify:mcp-styles": "node scripts/verify-mcp-styles.ts",

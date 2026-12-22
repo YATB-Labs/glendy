@@ -11,6 +11,8 @@ vi.mock('#/server/db/client', () => ({
     return mockDb
   },
 }))
+const getServerPostHog = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), getServerPostHog }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] }))
 
@@ -20,11 +22,13 @@ const {
   getCallPlan,
   isCallPlanEntitled,
   openCallPlanPortal,
+  recordCheckoutCanceled,
   refreshCallPlan,
   sendCallLimitAlert,
   startCallPlanCheckout,
   syncCallPlanSubscription,
 } = await import('./call-plan')
+const { admitAgentCall } = await import('./agent-calls')
 const { receiveStripeWebhook } = await import('./webhook-route')
 const { executeMcpTool, MCP_ONLY_TOOLS } = await import('#/server/mcp/tools')
 const { mcpWeekWindow } = await import('#/lib/billing')
@@ -135,6 +139,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  getServerPostHog.mockReset()
 })
 
 describe('Call plan entitlement', () => {
@@ -740,5 +745,215 @@ describe('Limit reached alert', () => {
     await sendCallLimitAlert(input())
     expect(send).not.toHaveBeenCalled()
     expect(count('agent_call_limit_alert')).toBe(0)
+  })
+})
+
+describe('Billing analytics', () => {
+  const CHECKOUT_ID = '3f0c8a52-6a5e-4c0b-9d53-0a4c1d1c7a11'
+  const createdS = Math.floor(Date.now() / 1000) - 3600
+  type Sent = { distinctId: string; event: string; properties: Record<string, unknown>; timestamp?: Date }
+
+  function capture(captureImmediate: (event: Sent) => Promise<void> = async () => {}) {
+    const spy = vi.fn(captureImmediate)
+    getServerPostHog.mockReturnValue({ captureImmediate: spy })
+    return spy
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 5))
+  const names = (spy: ReturnType<typeof capture>) => spy.mock.calls.map(([e]) => e.event)
+  const session = (overrides: Record<string, unknown> = {}) => ({
+    id: 'cs_unl_1',
+    livemode: false,
+    mode: 'subscription',
+    subscription: 'sub_unl_1',
+    payment_status: 'paid',
+    customer_details: { email: 'dana@example.com', name: 'Dana' },
+    metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'u1', checkout_id: CHECKOUT_ID },
+    ...overrides,
+  })
+  const deliver = async (id: string, type: string, object: Record<string, unknown>, previous_attributes?: Record<string, unknown>) => {
+    const res = await webhook({ id, type, created: createdS, data: { object, previous_attributes } })
+    await settle()
+    return res.status
+  }
+  const plan = (quantity = 1) => ({ brand_id: 'b1', plan: 'agent_call_plan', quantity, list_price_cents: quantity * 2000 })
+
+  it('sends checkout_started once a session opens, with the id its cancel link and metadata carry', async () => {
+    const spy = capture()
+    const calls = stubStripe({})
+    await startCallPlanCheckout(eli, { brandId: 'b1', quantity: 1 })
+    await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 3 })
+    await settle()
+    const body = calls.find((c) => c.url.endsWith('/v1/checkout/sessions'))!.body
+    const checkoutId = body.get('metadata[checkout_id]')
+    expect(body.get('cancel_url')).toBe(`https://glendy.ai/billing?brand=b1&plan=canceled&checkout=${checkoutId}`)
+    expect(spy.mock.calls).toEqual([[{ distinctId: 'u1', event: 'checkout_started', properties: { ...plan(3), checkout_id: checkoutId }, timestamp: undefined }]])
+  })
+
+  it('sends nothing when Stripe refuses the session', async () => {
+    const spy = capture()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    stubStripe({}, { sessionLivemode: true })
+    await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })
+    await settle()
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('counts a completed Checkout once across repeated and concurrent deliveries, with no customer details', async () => {
+    const spy = capture()
+    stubStripe({ sub_unl_1: makeSub({ items: { data: [makeItem({ quantity: 2 })] } }) })
+    await Promise.all([deliver('evt_1', 'checkout.session.completed', session()), deliver('evt_1', 'checkout.session.completed', session())])
+    await deliver('evt_1', 'checkout.session.completed', session())
+    await deliver('evt_2', 'customer.subscription.created', makeSub())
+    await deliver('evt_3', 'invoice.paid', { id: 'in_1', subscription: 'sub_unl_1' })
+    expect(spy.mock.calls).toEqual([
+      [{ distinctId: 'u1', event: 'checkout_completed', properties: { ...plan(2), checkout_id: CHECKOUT_ID, payment_status: 'paid' }, timestamp: new Date(createdS * 1000) }],
+    ])
+  })
+
+  it('counts a delivery that failed only when its retry succeeds', async () => {
+    const spy = capture()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const subs: Record<string, Record<string, unknown>> = {}
+    stubStripe(subs)
+    expect(await deliver('evt_1', 'checkout.session.completed', session())).toBe(500)
+    expect(spy).not.toHaveBeenCalled()
+    subs.sub_unl_1 = makeSub()
+    expect(await deliver('evt_1', 'checkout.session.completed', session())).toBe(200)
+    expect(names(spy)).toEqual(['checkout_completed'])
+  })
+
+  it('counts a delayed payment when it succeeds, not when the session completes unpaid', async () => {
+    const spy = capture()
+    stubStripe({ sub_unl_1: makeSub() })
+    await deliver('evt_1', 'checkout.session.completed', session({ payment_status: 'unpaid' }))
+    expect(spy).not.toHaveBeenCalled()
+    await deliver('evt_2', 'checkout.session.async_payment_succeeded', session())
+    expect(names(spy)).toEqual(['checkout_completed'])
+  })
+
+  it('counts an abandoned Checkout once: page reloads and the later expiry add nothing', async () => {
+    const spy = capture()
+    expect(await recordCheckoutCanceled(eli, { brandId: 'b1', checkoutId: CHECKOUT_ID })).toEqual({ ok: false, error: 'not_found' })
+    await settle()
+    expect(spy).not.toHaveBeenCalled()
+    for (let i = 0; i < 2; i++) {
+      expect(await recordCheckoutCanceled(dana, { brandId: 'b1', checkoutId: CHECKOUT_ID })).toEqual({ ok: true })
+      await settle()
+    }
+    await deliver('evt_1', 'checkout.session.expired', session({ subscription: null, payment_status: 'unpaid' }))
+    expect(spy.mock.calls.map(([e]) => [e.event, e.properties])).toEqual([['checkout_canceled', { brand_id: 'b1', checkout_id: CHECKOUT_ID, reason: 'returned' }]])
+  })
+
+  it('counts a Checkout closed without the cancel link when it expires, and ignores other products', async () => {
+    const spy = capture()
+    await deliver('evt_0', 'checkout.session.expired', session({ metadata: { kind: 'other', brand_id: 'b1', user_id: 'u1' } }))
+    // A session opened before this change has no checkout_id.
+    const old = session({ subscription: null, metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'u1' } })
+    await deliver('evt_1', 'checkout.session.expired', old)
+    await deliver('evt_1', 'checkout.session.expired', old)
+    expect(spy.mock.calls.map(([e]) => e.properties)).toEqual([{ brand_id: 'b1', checkout_id: 'cs_unl_1', reason: 'expired' }])
+  })
+
+  it.each([
+    ['subscription_upgraded', { items: { data: [makeItem({ quantity: 3 })] } }, { items: { data: [makeItem({ quantity: 1 })] } }, { ...plan(3), previous_quantity: 1 }],
+    ['subscription_downgraded', { items: { data: [makeItem({ quantity: 1 })] } }, { items: { data: [makeItem({ quantity: 2 })] } }, { ...plan(1), previous_quantity: 2 }],
+    ['subscription_cancel_scheduled', { cancel_at: FUTURE_S }, { cancel_at: null }, plan()],
+    ['subscription_cancel_scheduled', { cancel_at_period_end: true, cancel_at: FUTURE_S }, { cancel_at_period_end: false, cancel_at: null }, plan()],
+    ['subscription_resumed', { cancel_at: null }, { cancel_at: FUTURE_S }, plan()],
+  ])('sends %s once, even when the portal return saved the change first', async (name, now, before, properties) => {
+    const sub = makeSub(now)
+    stubStripe({ sub_unl_1: sub })
+    await syncCallPlanSubscription(sub as never, { syncedAtMs: Date.now() })
+    const spy = capture()
+    await deliver('evt_1', 'customer.subscription.updated', sub, before)
+    await deliver('evt_1', 'customer.subscription.updated', sub, before)
+    expect(spy.mock.calls.map(([e]) => [e.distinctId, e.event, e.properties])).toEqual([['u1', name, properties]])
+    // The same change made again later is a new Stripe event, so it counts again.
+    await deliver('evt_2', 'customer.subscription.updated', sub, before)
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends nothing for a renewal, whose items change only their period', async () => {
+    const spy = capture()
+    stubStripe({ sub_unl_1: makeSub() })
+    await deliver('evt_1', 'customer.subscription.updated', makeSub(), { items: { data: [makeItem({ current_period_end: PERIOD_START_S })] } })
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('sends the end of a subscription once, and every failed payment attempt', async () => {
+    const spy = capture()
+    const ended = makeSub({ status: 'canceled', cancellation_details: { reason: 'payment_failed', comment: 'private words' } })
+    stubStripe({ sub_unl_1: ended })
+    for (const attempt of [1, 2]) await deliver(`evt_f${attempt}`, 'invoice.payment_failed', { id: 'in_1', attempt_count: attempt, parent: { subscription_details: { subscription: 'sub_unl_1', metadata: { kind: CALL_PLAN_KIND } } } })
+    await deliver('evt_d', 'customer.subscription.deleted', ended)
+    await deliver('evt_d', 'customer.subscription.deleted', ended)
+    expect(spy.mock.calls.map(([e]) => [e.event, e.properties])).toEqual([
+      ['subscription_payment_failed', { ...plan(), attempt: 1 }],
+      ['subscription_payment_failed', { ...plan(), attempt: 2 }],
+      ['subscription_ended', { ...plan(), reason: 'payment_failed' }],
+    ])
+  })
+
+  it('sends billing_portal_opened with the page it lands on', async () => {
+    const spy = capture()
+    stubStripe({})
+    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+    await openCallPlanPortal(dana, { brandId: 'b1' })
+    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
+    await settle()
+    expect(spy.mock.calls.map(([e]) => [e.event, e.properties])).toEqual([
+      ['billing_portal_opened', { brand_id: 'b1', flow: 'home' }],
+      ['billing_portal_opened', { brand_id: 'b1', flow: 'update' }],
+    ])
+  })
+
+  it('sends free_weekly_limit_reached once a week however many calls are refused', async () => {
+    const spy = capture()
+    const now = new Date()
+    const { startMs } = mcpWeekWindow(now)
+    const spend = (weekStartMs: number) => sqlite.prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, 99)`).run(weekStartMs)
+    spend(startMs)
+    expect((await admitAgentCall(dana, 'b1', now)).ok).toBe(true)
+    await settle()
+    expect(spy).not.toHaveBeenCalled()
+    for (let i = 0; i < 3; i++) expect(await admitAgentCall(dana, 'b1', now)).toMatchObject({ error: 'weekly_free_limit_reached' })
+    await settle()
+    expect(spy.mock.calls.map(([e]) => [e.distinctId, e.event, e.properties])).toEqual([['u1', 'free_weekly_limit_reached', { brand_id: 'b1', limit: 100 }]])
+    const nextWeek = new Date(now.getTime() + 7 * DAY_MS)
+    spend(mcpWeekWindow(nextWeek).startMs)
+    for (let i = 0; i < 2; i++) await admitAgentCall(dana, 'b1', nextWeek)
+    await settle()
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  describe.each([
+    ['is not configured', () => getServerPostHog.mockReturnValue(undefined)],
+    ['cannot be created', () => getServerPostHog.mockImplementation(() => { throw new Error('bad host') })],
+    ['throws', () => capture(() => { throw new Error('PostHog broke') })],
+    ['rejects', () => capture(() => Promise.reject(new Error('PostHog is down')))],
+    ['never answers', () => capture(() => new Promise(() => {}))],
+    ['has no claim table', () => { capture(); sqlite.exec('DROP TABLE billing_analytics_event') }],
+  ])('when PostHog %s', (_, arrange) => {
+    it('Checkout, the cancel return, webhooks, the portal and call admission all answer as before', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      arrange()
+      const sub = makeSub()
+      stubStripe({ sub_unl_1: sub })
+      expect((await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).ok).toBe(true)
+      expect(await recordCheckoutCanceled(dana, { brandId: 'b1', checkoutId: CHECKOUT_ID })).toEqual({ ok: true })
+      expect(await deliver('evt_1', 'checkout.session.completed', session())).toBe(200)
+      expect(subRow()).toMatchObject({ status: 'active', quantity: 1 })
+      expect(await deliver('evt_2', 'checkout.session.expired', session())).toBe(200)
+      expect(await deliver('evt_3', 'customer.subscription.updated', sub, { cancel_at: FUTURE_S })).toBe(200)
+      expect((await openCallPlanPortal(dana, { brandId: 'b1' })).ok).toBe(true)
+      expect((await admitAgentCall(dana, 'b1')).ok).toBe(true)
+    })
+  })
+
+  it('claims nothing in D1 while PostHog is not configured', async () => {
+    getServerPostHog.mockReturnValue(undefined)
+    await recordCheckoutCanceled(dana, { brandId: 'b1', checkoutId: CHECKOUT_ID })
+    await settle()
+    expect(count('billing_analytics_event')).toBe(0)
   })
 })

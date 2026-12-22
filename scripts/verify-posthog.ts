@@ -1,10 +1,12 @@
 // PostHog end to end against a local capture receiver, on a fresh local Worker (port 3150, VERIFY_PORT to change):
-// pageviews with the query and fragment stripped, identify on sign-up, the onboarding funnel's events in order
+// pageviews and Web Vitals with the query and fragment stripped but the UTM tags and referring domain kept, page leaves,
+// identify on sign-up, the onboarding funnel's events in order
 // (docs/onboarding-funnel.md), an anonymous id after Log out, a browser $exception, one scrubbed Worker $exception for each
 // real crash (a server function, a request, Better Auth, cron, an MCP tool, a Workflow step that ran out of retries) and
 // none for a refusal, and nothing sent with the PostHog variables blank.
 // The crashes are real: a table each path reads is renamed away for the call. posthog-js drops headless Chrome as a bot, so
-// Chrome runs with a desktop user agent and without the AutomationControlled flag. Exits non-zero at the first failed check.
+// Chrome runs without the AutomationControlled flag and with a desktop user agent, set at launch: a page's own is gone as
+// it unloads, and $pageleave with it. Exits non-zero at the first failed check.
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { chromium, type Page } from 'playwright-core'
@@ -71,15 +73,22 @@ async function crash(what: string, source: string, properties: Record<string, st
   )
 }
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-blink-features=AutomationControlled'] })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-blink-features=AutomationControlled', `--user-agent=${UA}`] })
 let page: Page | undefined
 try {
   await startWorker(true)
-  page = await (await browser.newContext({ userAgent: UA })).newPage()
+  page = await browser.newPage()
 
-  await page.goto(`${BASE}/privacy?test=discard#technical`)
+  const utm = { utm_source: 'verify-yt', utm_medium: 'video', utm_campaign: 'launch', utm_content: 'bio', utm_term: 'carousels' }
+  await page.goto(`${BASE}/privacy?${new URLSearchParams({ ...utm, test: 'discard' })}#technical`, { referer: 'https://www.youtube.com/watch?v=discard' })
   const privacy = await event('a $pageview of /privacy', (e) => e.event === '$pageview' && String(e.properties.$current_url).includes('/privacy'))
   expect(privacy.properties.$current_url === `${BASE}/privacy`, '$pageview of /privacy without its query and fragment', privacy.properties.$current_url)
+  const attribution = Object.entries({ ...utm, $referring_domain: 'www.youtube.com' }).flatMap(([k, v]) => [[k, v], [`$session_entry_${k.replace('$', '')}`, v]])
+  expect(attribution.every(([k, v]) => privacy.properties[k] === v), 'its UTM tags and referring domain, on the event and as the session entry', privacy.properties)
+  // posthog-js sends what it has 5 seconds after the first metric.
+  const vitals = await event('a $web_vitals', (e) => e.event === '$web_vitals')
+  const fcp = vitals.properties.$web_vitals_FCP_event as Record<string, unknown> | undefined
+  expect(Number(vitals.properties.$web_vitals_FCP_value) > 0 && fcp?.$current_url === `${BASE}/privacy`, '$web_vitals with FCP, and no query or fragment in the URL nested in it', vitals.properties)
   await page.getByRole('link', { name: 'Terms of Service', exact: true }).click()
   await event('a $pageview of /terms', (e) => e.event === '$pageview' && e.properties.$current_url === `${BASE}/terms`)
   expect(events.filter((e) => e.event === '$pageview').length === 2, 'one $pageview per route: /privacy, then /terms')
@@ -89,6 +98,11 @@ try {
   expect(Boolean(thrown), 'a thrown browser error is a $exception')
 
   await page.goto(`${BASE}/`)
+  await event('a $pageleave of /terms', (e) => e.event === '$pageleave' && e.properties.$current_url === `${BASE}/terms`)
+  await event('a $web_vitals with LCP and CLS', (e) => e.event === '$web_vitals' && '$web_vitals_CLS_value' in e.properties)
+  expect(true, 'leaving the site sends $pageleave and the rest of the Web Vitals')
+  const leaks = events.flatMap((e) => JSON.stringify(e).match(/"[^"]*":"[^"]*(discard|technical)[^"]*"/g) ?? [])
+  expect(leaks.length === 0, 'the query and fragment are in no event', leaks)
   // A server function's bad input, sent from the page the way its client stub would: vite dev serves the module.
   const refused = await page.evaluate(async () => {
     const viewer = '/src/server/viewer.ts'
@@ -241,11 +255,11 @@ try {
   expect(!['pw-verify', email, token, sha256(token), 'no such table', 'select ', 'insert into'].some((secret) => reports.toLowerCase().includes(secret.toLowerCase())), 'no email, token, SQL or database message in any Worker $exception')
 
   stopWorker()
-  await page.context().close()
+  await page.close()
   await until('the Worker to stop', () => fetch(`${BASE}/`).then(() => null, () => true))
   await startWorker(false)
   const sent = receiver.seen.requests
-  page = await (await browser.newContext({ userAgent: UA })).newPage()
+  page = await browser.newPage()
   await page.goto(`${BASE}/privacy`)
   await page.getByRole('link', { name: 'Terms of Service', exact: true }).click()
   await page.waitForURL(`${BASE}/terms`)

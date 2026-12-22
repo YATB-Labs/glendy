@@ -25,7 +25,9 @@ run:
 
 `npm run verify:posthog` (port 3150) points `VITE_PUBLIC_POSTHOG_*` at a local capture receiver and drives headless Chrome. It checks:
 
-- a `$pageview` per route with no query or fragment in `$current_url`
+- a `$pageview` per route with no query or fragment in `$current_url`, and with its UTM tags and referring domain
+- `$web_vitals` (FCP first, the rest as the page unloads) and `$pageleave`
+- no query or fragment in any event
 - a browser `$exception`
 - `$identify` with the new user's id on sign-up, and an anonymous id after Log out
 - the onboarding funnel (`docs/onboarding-funnel.md`): `signup_code_sent`, one `signed_up`, `welcome_screen_viewed`, `welcome_finished`, `onboarding_step_completed` and `onboarding_completed`, on the user's id and without an email, name, brand name or free text
@@ -34,7 +36,7 @@ run:
 - no email, token, SQL or database message in any Worker `$exception`
 - nothing sent with both variables blank
 
-Pass ends `PASS: 26 checks`. The Workflow's retries take about 70 seconds. `social_account_connected` is covered by `src/server/social/connect.test.ts`.
+Pass ends `PASS: 30 checks`. The Workflow's retries take about 70 seconds. `social_account_connected` is covered by `src/server/social/connect.test.ts`.
 
 `npm run verify:posthog-events` (port 3154, about 30 seconds) signs one user up and follows them through the app with the fake Meta server. It checks:
 
@@ -53,6 +55,7 @@ Not covered by a live run: a crash inside the `CarouselLive` Durable Object, and
 - Better Auth also answers its own crashes. `logAuth` in `src/server/auth.ts` reports the errors it logs.
 - TanStack Start answers a crash in an API route with a 500 itself, so the `catch` in `src/server.ts` never sees it. The request middleware in `src/start.ts` reports it.
 - Leave no page open while a table is renamed away. An open `/mcp` page refetches and adds its own `server_function` crash.
-- posthog-js drops headless Chrome as a bot. The script sets a desktop user agent and launches Chrome with `--disable-blink-features=AutomationControlled`.
-- posthog-js lazy-loads `exception-autocapture.js` from `<api_host>/static/`. The receiver serves it from `node_modules/posthog-js/dist`.
+- posthog-js drops headless Chrome as a bot. The script launches Chrome with `--user-agent` and `--disable-blink-features=AutomationControlled`. A user agent set on the Playwright context is gone while a page unloads, so posthog-js drops `$pageleave`.
+- posthog-js lazy-loads `exception-autocapture.js` and `web-vitals.js` from `<api_host>/static/<version>/`. The receiver serves it from `node_modules/posthog-js/dist`.
+- posthog-js gzips only when the remote config lists it. Without gzip it sends JSON, and the browser drops that request's CORS preflight as the page unloads.
 - posthog-node answers need `{"results":{}}`, or the SDK logs "unreadable response".

@@ -17,6 +17,8 @@
 //    and renew in the portal, then canceling in Stripe puts Brand 1 back on the (spent) free allowance.
 // 3. No SLACK_ALERTS_CHANNEL_ID secret: calls are counted, nothing is posted.
 // 4. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP calls succeed unmetered past 100.
+// 2i. The billing funnel (docs/billing-funnel.md) on a local PostHog receiver: each step above sends its event once, a
+//    second delivery of every webhook adds none, and nothing arrives with billing off.
 // Usage: npm run verify:billing
 //
 // Promotion codes (npm run verify:billing-promo, its own state): a sandbox 100%-off code redeemed in the monthly plan's
@@ -31,6 +33,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
+import { gunzipSync } from 'node:zlib'
 import { chromium, type Browser, type FrameLocator, type Page } from 'playwright-core'
 import { mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, skipWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
@@ -95,6 +98,27 @@ const slack = createServer((req, res) => {
 })
 await new Promise<void>((r) => slack.listen(0, r))
 const SLACK_API = `http://localhost:${(slack.address() as AddressInfo).port}/api`
+
+// The billing funnel's PostHog events land on a local receiver, never in a real project.
+type PostHogEvent = { event: string; distinct_id: string; properties: Record<string, unknown> }
+const BILLING_EVENT = /^(checkout_|subscription_|billing_portal_|free_weekly_limit_)/
+const billingEvents: PostHogEvent[] = []
+const posthog = createServer((req, res) => {
+  const chunks: Buffer[] = []
+  req.on('data', (c: Buffer) => chunks.push(c))
+  req.on('end', () => {
+    const body = Buffer.concat(chunks)
+    try {
+      const sent = JSON.parse((body[0] === 0x1f ? gunzipSync(body) : body).toString()) as { batch?: PostHogEvent[] }
+      billingEvents.push(...(sent.batch ?? []).filter((e) => BILLING_EVENT.test(e.event)))
+    } catch {
+      // posthog-js also asks for flags and scripts; only the Worker sends billing events.
+    }
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }).end('{"results":{}}')
+  })
+})
+await new Promise<void>((r) => posthog.listen(0, '127.0.0.1', r))
+const eventNames = () => billingEvents.map((e) => (e.event === 'checkout_canceled' ? `${e.event}:${e.properties.reason}` : e.event))
 const withoutSlack = origDevVars.replace(/^(SLACK_BOT_TOKEN|SLACK_ALERTS_CHANNEL_ID|SLACK_API_BASE_URL)=.*\n?/gm, '')
 // SLACK_ALERTS_CHANNEL_ID is an optional secret: vite.config.ts passes it from .dev.vars, and a missing one sends nothing.
 function writeDevVars(channel: boolean) {
@@ -122,6 +146,8 @@ async function startServer(billing: boolean) {
     GLENDY_LOCAL_BINDINGS: '1',
     VERIFY_STATE: stateDir,
     BILLING_ENABLED: billing ? 'true' : 'false',
+    VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: 'phc_local_receiver_only',
+    VITE_PUBLIC_POSTHOG_HOST: `http://127.0.0.1:${(posthog.address() as AddressInfo).port}`,
   } as unknown as NodeJS.ProcessEnv
   const child = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: childEnv })
   child.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -207,6 +233,7 @@ function seedMcpToken() {
 
 async function startWebhookGate() {
   const queue: string[] = []
+  const delivered: string[] = []
   let held = true
   const deliver = async (body: string) => {
     const t = Math.floor(Date.now() / 1000)
@@ -217,6 +244,7 @@ async function startWebhookGate() {
     let body = ''
     req.on('data', (d: Buffer) => (body += d.toString()))
     req.on('end', () => {
+      delivered.push(body)
       if (held) queue.push(body)
       else void deliver(body)
       res.end()
@@ -228,6 +256,7 @@ async function startWebhookGate() {
   const events = [
     'checkout.session.completed',
     'checkout.session.async_payment_succeeded',
+    'checkout.session.expired',
     'customer.subscription.created',
     'customer.subscription.updated',
     'customer.subscription.deleted',
@@ -244,6 +273,11 @@ async function startWebhookGate() {
     release: async () => {
       held = false
       for (const body of queue.splice(0)) await deliver(body)
+    },
+    /** Delivers every webhook of the run a second time, as Stripe may. */
+    redeliver: async () => {
+      for (const body of [...delivered]) await deliver(body)
+      return delivered.length
     },
     close: () => {
       listen.kill()
@@ -265,11 +299,12 @@ async function submitCheckout(page: Page, form: FrameLocator) {
   await returned(60_000)
 }
 
+/** Pays the open Checkout with card 4242, after a card that Stripe declines. */
 async function payWithCard(page: Page) {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
   const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
   await form.getByText('Card', { exact: true }).first().click()
-  await form.locator('#payment-numberInput').fill('4242424242424242')
+  await form.locator('#payment-numberInput').fill('4000000000000002')
   await form.locator('#payment-expiryInput').fill('12 / 34')
   await form.locator('#payment-cvcInput').fill('123')
   const nameInput = form.locator('#payment-nameInput')
@@ -289,6 +324,10 @@ async function payWithCard(page: Page) {
     // Link's phone field collapses after the uncheck; a click during that layout shift misses the button.
     await form.locator('input[type=tel]').first().waitFor({ state: 'hidden' })
   }
+  await form.getByTestId('payment-form-submit-button').click()
+  await form.getByText(/declined/i).first().waitFor({ timeout: 30_000 })
+  ok('Checkout declines the first card and stays open')
+  await form.locator('#payment-numberInput').fill('4242424242424242')
   await submitCheckout(page, form)
 }
 
@@ -489,6 +528,16 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await cancelCheckout(page)
   await page.getByText('No charge. The monthly plan is still available below.').waitFor()
   expectEqual('a canceled Checkout subscribes nothing', subStatus(brand1Id), undefined)
+  await page.reload()
+  await hydrated(page, 'button')
+  // A second Checkout, left open without its cancel link. Both sessions then expire, as Stripe does after 24 hours.
+  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).click()
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
+  const { id: customer } = d1Rows('select stripe_customer_id as id from billing_customer')[0]
+  const open = await stripeGet<{ data: { id: string }[] }>(`/v1/checkout/sessions?customer=${customer}&status=open`)
+  expectEqual('two Checkouts are open in Stripe', open.data.length, 2)
+  for (const { id } of open.data) await stripeWrite('POST', `/v1/checkout/sessions/${id}/expire`)
+  await page.goto(billingUrl1)
   await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).click()
   await payWithCard(page)
@@ -673,6 +722,21 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('renewing clears the cancellation in D1', cancelFlag(), 0)
   await page.getByTestId('call-plan-status').getByText('Active').waitFor()
 
+  console.log('\n2g2. One unit less, then two more on a card that declines')
+  const [item] = (await stripeGet<{ items: { data: { id: string }[] } }>(`/v1/subscriptions/${subId}`)).items.data
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { 'items[0][id]': item.id, 'items[0][quantity]': '1', proration_behavior: 'none' })
+  await until('the decrease reaches D1', async () => planRow(brand1Id).quantity === 1 || null, 30_000)
+  const { id: customerId } = d1Rows('select stripe_customer_id as id from billing_customer')[0]
+  const declines = await stripeWrite<{ id: string }>('POST', '/v1/payment_methods/pm_card_chargeCustomerFail/attach', { customer: String(customerId) })
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, {
+    default_payment_method: declines.id,
+    'items[0][id]': item.id,
+    'items[0][quantity]': '3',
+    'billing_cycle_anchor[type]': 'now',
+    proration_behavior: 'none',
+  })
+  await until('the declined charge reaches D1', async () => subStatus(brand1Id) === 'past_due' || null, 30_000)
+
   console.log('\n2h. Plan ends in Stripe: Brand 1 is back on the spent free allowance')
   const del = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, { method: 'DELETE', headers: { authorization: `Bearer ${stripeKey}` } })
   expectEqual('Stripe sandbox cancels the subscription', del.ok, true)
@@ -684,6 +748,46 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).waitFor()
   expectEqual('/billing shows the free card again at 100 / 100', await text(page, 'free-tier-usage'), '100 / 100 free MCP calls this week')
   await shot(page, 'plan-ended')
+  await funnelEvents(brand1Id)
+}
+
+/** Every step of the plan journey reached PostHog once, and a second delivery of every webhook adds nothing. */
+async function funnelEvents(brandId: string) {
+  console.log('\n2i. The billing funnel in PostHog')
+  const expected = [
+    'billing_portal_opened', // Add calls
+    'billing_portal_opened', // the decrease
+    'billing_portal_opened', // cancel
+    'billing_portal_opened', // renew
+    'checkout_canceled:expired',
+    'checkout_canceled:returned',
+    'checkout_completed',
+    'checkout_started',
+    'checkout_started',
+    'checkout_started',
+    'free_weekly_limit_reached',
+    'subscription_cancel_scheduled',
+    'subscription_downgraded',
+    'subscription_ended',
+    'subscription_payment_failed',
+    'subscription_resumed',
+    'subscription_upgraded', // Add calls
+    'subscription_upgraded', // on the declined card
+  ].join(' ')
+  await until('the last event', async () => eventNames().includes('subscription_ended') || null, 10_000)
+  expectEqual('each step sent its event once', eventNames().sort().join(' '), expected)
+  const count = await gate.redeliver()
+  await sleep(2000)
+  expectEqual(`delivering all ${count} webhooks again sends nothing more`, eventNames().sort().join(' '), expected)
+  expectEqual('every event is on the user and the brand', billingEvents.every((e) => e.distinct_id === userId() && e.properties.brand_id === brandId), true)
+  const checkouts = (event: string) => billingEvents.filter((e) => e.event === event).map((e) => e.properties.checkout_id)
+  expectEqual('the canceled and completed Checkouts are the three started', [...checkouts('checkout_canceled'), ...checkouts('checkout_completed')].sort().join(), checkouts('checkout_started').sort().join())
+  const sent = JSON.stringify(billingEvents)
+  expectEqual('no email, name, key or Stripe URL in any event', [user.email, user.name, stripeKey, webhookSecret, 'stripe.com', '4242'].filter((v) => sent.includes(v)).length, 0)
+  for (const { event, properties } of billingEvents) {
+    const own = Object.fromEntries(Object.entries(properties).filter(([key]) => !key.startsWith('$')))
+    console.log(`  posthog> ${event} ${JSON.stringify(own)}`)
+  }
 }
 
 async function promoJourney(page: Page, code: string) {
@@ -804,6 +908,7 @@ async function main() {
 
     console.log('\n4. Billing off (self-hosted)')
     await stopServer()
+    const eventsBefore = billingEvents.length
     await startServer(false)
     const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState })
     const page2 = await ctx2.newPage()
@@ -822,6 +927,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 500))
     expectEqual('self-hosted MCP calls write no weekly count', weekCount(journeyResult.brand2Id), 0)
     expectEqual('self-hosted MCP calls leave the free count alone', freeUsed(), freeBefore)
+    expectEqual('no billing event with billing off', billingEvents.length, eventsBefore)
     await shot(page2, 'billing-off')
     await ctx2.close()
   } finally {
@@ -842,5 +948,7 @@ try {
   await stopServer()
   writeFileSync('.dev.vars', origDevVars, { mode: 0o600 })
   slack.close()
+  posthog.close()
+  posthog.closeAllConnections()
   rmSync(stateDir, { recursive: true, force: true })
 }

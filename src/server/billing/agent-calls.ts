@@ -6,6 +6,7 @@ import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } fr
 import { listBrands } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallFreeWeeklyUsage } from '#/server/db/schema'
+import { captureBillingEvent } from './analytics'
 import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert } from './call-plan'
 import { billingEnabled } from './flags'
 import { recordAgentCall } from './weekly-usage'
@@ -75,7 +76,14 @@ export async function admitAgentCall(actor: AgentCallsActor, brandId: string, no
     return { ok: true, call: { kind: 'subscription', brandId, units: plan.limit / CALLS_PER_PLAN_UNIT, periodStartMs: plan.periodStartMs } }
   }
   const free = await admitFreeCall(actor.userId, now)
-  if (!free.ok) return { ...free, error: 'weekly_free_limit_reached' }
+  if (!free.ok) {
+    captureBillingEvent(
+      actor.userId,
+      { event: 'free_weekly_limit_reached', properties: { brand_id: brandId, limit: free.limit } },
+      { onceKey: `free_weekly_limit_reached:${actor.userId}:${mcpWeekWindow(now).startMs}` },
+    )
+    return { ...free, error: 'weekly_free_limit_reached' }
+  }
   return { ok: true, call: { kind: 'free', brandId, userId: actor.userId, weekStartMs: mcpWeekWindow(now).startMs } }
 }
 
