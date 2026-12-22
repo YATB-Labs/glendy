@@ -1,0 +1,39 @@
+Merged code, each lane in its own copy of the tree.
+verify:mcp-images exit 0 28s 15 (try 1)
+verify:mcp exit 0 20s 19 (try 1)
+verify:mcp-video exit 0 52s 38 (try 1)
+verify:mcp-styles exit 0 17s 13 (try 1)
+verify:mcp-caption exit 0 14s 3 (try 1)
+verify:mcp-replies exit 0 13s 30 (try 1)
+verify:mcp-frames exit 0 26s 27 (try 1)
+verify:reply-logs exit 0 15s 18 (try 1)
+verify:mcp-board-ops exit 0 12s 9 (try 1)
+verify:mascot exit 0 19s 17 (try 1)
+verify:mcp-schedule exit 0 18s 18 (try 1)
+verify:mcp-parallel-frames exit 0 23s 8 (try 1)
+verify:landing exit 0 72s 87 (try 1)
+verify:env-cli exit 0 8s 30 (try 1)
+verify:flow exit 0 248s 515
+npm run check (production's values set) exit 0, 1600 tests
+
+closed: /signup lands on /login | says "Sign-ups are closed.": true
+closed: code request 200 | sign-in with a guess 400 | a code was emailed: false
+
+before:
+consent lists: [
+  'Read your brands, styles, and uploads',
+  'Create, edit, and export carousels on your board'
+]
+stored SVG says: SCRIPT RAN on localhost:3186
+privacy names: [ 'YK Labs LLC', 'the app at glendy.ai.', 'YK Labs LLC' ]
+after:
+consent lists: [
+  'Read your brands, styles, uploads, and posts',
+  'Create, edit, export, and delete carousels and styles',
+  'Add and delete uploads',
+  'Publish and schedule posts to your connected accounts',
+  'Create, change, and delete your auto replies'
+]
+stored SVG says: The script did not run
+consent returned a code: true
+privacy names: [ 'Acme Studio', 'the app at studio.example.com.', 'Acme Studio' ]
