@@ -9,6 +9,7 @@ import { db } from '#/server/db/client'
 import { accountSync, OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { storeAvatar } from '#/server/sync/avatars'
 import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
+import { captureFunnelEvent } from '#/server/posthog'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
 import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, neededScopes } from './features'
@@ -191,6 +192,7 @@ export async function completeConnect(
     const turnedOn = new Set<ConnectFeature>()
     for (const profile of profiles) {
       const saved = await finishConnect({ userId: actor.userId, brandId: row.brandId, platform, profile, grant, features, repliesEnabled })
+      if (saved.outcome === 'connected') captureFunnelEvent(actor.userId, { event: 'social_account_connected', properties: { platform, during_onboarding: row.returnTo === 'onboarding' } })
       for (const f of saved.turnedOn) turnedOn.add(f)
       await storeAvatar(saved.accountId, profile.avatarUrl)
       await startSync(saved.accountId)

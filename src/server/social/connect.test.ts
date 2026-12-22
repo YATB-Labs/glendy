@@ -11,6 +11,9 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureFunnelEvent: captured }))
+
 const { completeConnect, connectOptions, startConnect, startSync } = await import('./connect')
 const { listAccounts, setFeature, startReconnect } = await import('./accounts')
 const { listPublishTargets } = await import('#/server/publish/jobs')
@@ -25,6 +28,7 @@ const dana = { userId: 'u1' }
 const IG_ALL = ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights', 'instagram_manage_comments', 'instagram_manage_messages']
 
 beforeEach(() => {
+  captured.mockClear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1), ('u2', 'Eve', 'eve@example.com', 1);
@@ -132,6 +136,14 @@ describe('completeConnect', () => {
     expect((await connectInstagram(['view', 'replies'])).ok).toBe(true)
     expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_manage_insights instagram_manage_comments instagram_manage_messages' }])
     expect(features()).toEqual(['replies', 'view'])
+  })
+
+  it('tracks a new account once, and not a reconnect or a refused grant', async () => {
+    await connectInstagram(['view'], ['instagram_manage_insights'])
+    expect(captured).not.toHaveBeenCalled()
+    await connectInstagram(['view'])
+    await connectInstagram(['view'])
+    expect(captured.mock.calls).toEqual([['u1', { event: 'social_account_connected', properties: { platform: 'instagram', during_onboarding: true } }]])
   })
 
   it('keeps a partial grant as it is', async () => {

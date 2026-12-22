@@ -1,8 +1,33 @@
 import { eq } from 'drizzle-orm'
+import { z } from 'zod'
 import { ensureWelcomeCredit } from './billing/wallet'
 import { ownedBrand } from './brands'
 import { db } from './db/client'
-import { profile } from './db/schema'
+import { profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
+import { captureFunnelEvent } from './posthog'
+
+export const saveProfileInput = z
+  .object({
+    displayName: z.string().trim().min(1).max(80),
+    useCase: z.enum(USE_CASES),
+    referralSource: z.enum(REFERRAL_SOURCES),
+    referralDetail: z.string().trim().max(200),
+  })
+  .transform(({ referralDetail, ...rest }) => ({
+    ...rest,
+    referralDetail: rest.referralSource === 'other' && referralDetail ? referralDetail : null,
+  }))
+
+/** Saves onboarding's About you answers. */
+export async function saveProfile(actor: { userId: string }, input: z.output<typeof saveProfileInput>) {
+  await db
+    .insert(profile)
+    // New users get product updates; they opt out from the emails. A later save keeps their choice.
+    .values({ userId: actor.userId, ...input, productUpdates: true })
+    .onConflictDoUpdate({ target: profile.userId, set: { ...input, updatedAt: new Date() } })
+  captureFunnelEvent(actor.userId, { event: 'onboarding_step_completed', properties: { step: 'you', use_case: input.useCase, referral_source: input.referralSource } })
+  return { ok: true as const }
+}
 
 /** Finishes onboarding. Connecting an account is optional: the creator can connect one later under Accounts. */
 export async function finishOnboarding(actor: { userId: string }) {
@@ -14,6 +39,7 @@ export async function finishOnboarding(actor: { userId: string }) {
     .returning({ userId: profile.userId })
   if (updated.length > 0) {
     await ensureWelcomeCredit(actor.userId)
+    captureFunnelEvent(actor.userId, { event: 'onboarding_completed' })
     return { ok: true as const }
   }
   return { ok: false as const, error: 'no_profile' as const }

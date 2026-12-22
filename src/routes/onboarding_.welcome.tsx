@@ -4,7 +4,6 @@ import { WelcomeStory } from '#/components/welcome-story'
 import { slideFontLinks } from '#/lib/fonts'
 import { guard } from '#/lib/guard'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
-import { usePostHogIdentity } from '#/lib/posthog'
 import { getShowcase } from '#/server/showcase/functions'
 
 // Outside the /onboarding layout (the trailing underscore), so the story fills the screen.
@@ -23,8 +22,7 @@ export const Route = createFileRoute('/onboarding_/welcome')({
 
 function Welcome() {
   const { viewer } = Route.useRouteContext()
-  usePostHogIdentity(viewer.status === 'needs-onboarding' ? viewer.userId : undefined)
   const navigate = useNavigate()
   const { showcase, carousel } = Route.useLoaderData()
-  return <WelcomeStory showcase={showcase} carousel={carousel} onDone={() => navigate({ to: STEP_PATH.you })} />
+  return <WelcomeStory userId={viewer.status === 'needs-onboarding' ? viewer.userId : undefined} showcase={showcase} carousel={carousel} onDone={() => navigate({ to: STEP_PATH.you })} />
 }

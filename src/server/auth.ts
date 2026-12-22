@@ -7,6 +7,7 @@ import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { db } from './db/client'
 import { account, session, user, verification } from './db/schema'
 import { sendOtpEmail } from './email'
+import { captureFunnelEvent } from './posthog'
 
 export const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
 
@@ -49,6 +50,8 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async () => (FEATURE_FLAGS.signUp ? undefined : false),
+        // Every sign-up ends here, by email code or Google's callback.
+        after: async (created, ctx) => captureFunnelEvent(created.id, { event: 'signed_up', properties: { method: ctx?.path?.startsWith('/callback') ? 'google' : 'email' } }),
       },
     },
   },
