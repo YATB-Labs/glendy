@@ -12,6 +12,7 @@ import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
+import { captureServerException } from '#/server/posthog'
 import { chargeAiCall } from '#/server/billing/ai-charges'
 import { hostedAiEnabled } from '#/server/billing/flags'
 import { GLENDY_ACTOR } from '#/lib/agent-actor'
@@ -444,6 +445,7 @@ export async function askTurn(run: AskRun, turn: number): Promise<{ done: boolea
     if (results.some((r) => r.toolCallId === call.id)) continue
     // A tool that throws answers the model with an error, as an MCP client sees it, rather than failing the ask.
     const result = await runChatCall(run, call, calls).catch((error: unknown) => {
+      captureServerException(error, 'workflow', { tool: call.name })
       console.error('Ask tool failed', { askId: run.id, tool: call.name, detail: String(error).slice(0, 500) })
       return answered({ ok: false, error: 'tool_failed' })
     })

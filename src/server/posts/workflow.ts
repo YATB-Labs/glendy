@@ -9,6 +9,7 @@ import { downloadItem, findAsset } from '#/server/carousel/download'
 import { ProcessFailure } from '#/server/carousel/failure'
 import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from '#/server/carousel/media'
 import { APIFY_ACTORS, apifyResult, graphInstagramMedia, graphPageVideo, usesApify, type ScrapedPost, type ScrapeSource } from '#/server/carousel/scrape'
+import { captureServerException } from '#/server/posthog'
 import { outcome, pollSchedule, RETRY, unwrap } from '#/server/workflows'
 import { postForRun, saveScrape, updatePost, type PostForRun, type ProcessParams } from './process'
 
@@ -78,6 +79,7 @@ export class PostWorkflow extends WorkflowEntrypoint<Env, ProcessParams> {
       await step.do('ready', () => updatePost(postId, attempt, { processStatus: 'ready' }))
       return { status: 'ready' }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       const failure = error instanceof ProcessFailure ? error : new ProcessFailure(stage.error, String(error).slice(0, 500))
       await step.do('finished', () =>
         updatePost(postId, attempt, { processStatus: 'failed', processErrorCode: failure.code, processErrorDetail: failure.detail }),
