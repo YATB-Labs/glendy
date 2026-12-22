@@ -18,7 +18,6 @@ export const MAX_SAFE_PLAN_QUANTITY = 1_000_000
 export const MAX_SELF_SERVE_UNITS = 1000
 
 export const AGENT_CALL_ENTRY_KINDS = ['starter_grant', 'purchase', 'call', 'adjustment'] as const
-export type AgentCallEntryKind = (typeof AGENT_CALL_ENTRY_KINDS)[number]
 
 export const formatCalls = (calls: number) => calls.toLocaleString('en-US')
 
