@@ -8,6 +8,7 @@ import { replyAnswered, replyEvent, socialConnection } from '#/server/db/schema'
 import { errorCode, log } from '#/server/log'
 import { commentAutoReplyEnabled } from './flag'
 import { pruneReplyRates } from './limits'
+import { captureSends, sendOwners } from './send'
 import { linkInstanceId, type ReplyParams } from './workflow'
 
 const MINUTE = 60_000
@@ -77,19 +78,25 @@ export async function recoverReplies(now = Date.now()) {
   // One statement for every send: updating the row moves updated_at, which would hide the others from a second one.
   type State = typeof replyEvent.replyState | typeof replyEvent.dmState | typeof replyEvent.linkState
   const settle = <T>(state: State, column: T) => sql`CASE WHEN ${state} = 'calling' THEN 'uncertain' ELSE ${column} END`
-  const settled = await db
-    .update(replyEvent)
-    .set({
-      replyState: settle(replyEvent.replyState, replyEvent.replyState),
-      failureCode: settle(replyEvent.replyState, replyEvent.failureCode),
-      dmState: settle(replyEvent.dmState, replyEvent.dmState),
-      dmFailureCode: settle(replyEvent.dmState, replyEvent.dmFailureCode),
-      linkState: settle(replyEvent.linkState, replyEvent.linkState),
-      linkFailureCode: settle(replyEvent.linkState, replyEvent.linkFailureCode),
-      updatedAt: new Date(now),
-    })
-    .where(and(or(eq(replyEvent.replyState, 'calling'), eq(replyEvent.dmState, 'calling'), eq(replyEvent.linkState, 'calling')), stale))
-    .returning(LOGGED)
+  const [replies, dms, links, settled] = await db.batch([
+    sendOwners(and(eq(replyEvent.replyState, 'calling'), stale)),
+    sendOwners(and(eq(replyEvent.dmState, 'calling'), stale)),
+    sendOwners(and(eq(replyEvent.linkState, 'calling'), stale)),
+    db
+      .update(replyEvent)
+      .set({
+        replyState: settle(replyEvent.replyState, replyEvent.replyState),
+        failureCode: settle(replyEvent.replyState, replyEvent.failureCode),
+        dmState: settle(replyEvent.dmState, replyEvent.dmState),
+        dmFailureCode: settle(replyEvent.dmState, replyEvent.dmFailureCode),
+        linkState: settle(replyEvent.linkState, replyEvent.linkState),
+        linkFailureCode: settle(replyEvent.linkState, replyEvent.linkFailureCode),
+        updatedAt: new Date(now),
+      })
+      .where(and(or(eq(replyEvent.replyState, 'calling'), eq(replyEvent.dmState, 'calling'), eq(replyEvent.linkState, 'calling')), stale))
+      .returning(LOGGED),
+  ])
+  captureSends([...replies, ...dms, ...links], 'failed')
   for (const row of settled) log('error', 'Auto-reply lost mid-call: it may have been sent', { ...fields(row), outcome: 'uncertain', failure_code: 'uncertain', failure_class: 'unknown' })
 
   // Idle: a wait that ended LOST_START ago, so a Workflow waking on time gets there first. Never while a send is
@@ -101,22 +108,16 @@ export async function recoverReplies(now = Date.now()) {
     or(isNull(replyEvent.dmState), ne(replyEvent.dmState, 'calling')),
     or(isNull(replyEvent.linkState), ne(replyEvent.linkState, 'calling')),
   )
-  const at = new Date(now)
-  const work: { due: SQL | undefined; first: (id: string) => string; params: (id: string) => ReplyParams; giveUp: (id: string) => Parameters<typeof db.batch>[0] }[] = [
+  type GiveUp = { state: State; set: Partial<typeof replyEvent.$inferInsert> }
+  const work: { due: SQL | undefined; first: (id: string) => string; params: (id: string) => ReplyParams; giveUp: GiveUp[] }[] = [
     {
       // The comment's public reply or private message.
       due: and(idle, or(eq(replyEvent.replyState, 'none'), eq(replyEvent.dmState, 'none'))),
       first: (id) => id,
       params: (eventId) => ({ eventId }),
-      giveUp: (id) => [
-        db
-          .update(replyEvent)
-          .set({ replyState: 'failed', failureCode: 'recovery_exhausted', waitUntil: null, updatedAt: at })
-          .where(and(eq(replyEvent.id, id), eq(replyEvent.replyState, 'none'))),
-        db
-          .update(replyEvent)
-          .set({ dmState: 'failed', dmFailureCode: 'recovery_exhausted', waitUntil: null, updatedAt: at })
-          .where(and(eq(replyEvent.id, id), eq(replyEvent.dmState, 'none'))),
+      giveUp: [
+        { state: replyEvent.replyState, set: { replyState: 'failed', failureCode: 'recovery_exhausted' } },
+        { state: replyEvent.dmState, set: { dmState: 'failed', dmFailureCode: 'recovery_exhausted' } },
       ],
     },
     {
@@ -124,12 +125,7 @@ export async function recoverReplies(now = Date.now()) {
       due: and(idle, isNotNull(replyEvent.tappedAt), eq(replyEvent.linkState, 'none')),
       first: linkInstanceId,
       params: (eventId) => ({ eventId, action: 'link' }),
-      giveUp: (id) => [
-        db
-          .update(replyEvent)
-          .set({ linkState: 'failed', linkFailureCode: 'recovery_exhausted', waitUntil: null, updatedAt: at })
-          .where(and(eq(replyEvent.id, id), eq(replyEvent.linkState, 'none'))),
-      ],
+      giveUp: [{ state: replyEvent.linkState, set: { linkState: 'failed', linkFailureCode: 'recovery_exhausted' } }],
     },
   ]
   let restarted = 0
@@ -147,7 +143,11 @@ export async function recoverReplies(now = Date.now()) {
         }
         // Every restart ended without sending: give up on what never started.
         if (outcome === 'exhausted') {
-          await db.batch(giveUp(id))
+          for (const { state, set } of giveUp) {
+            const unsent = and(eq(replyEvent.id, id), eq(state, 'none'))
+            const [owners] = await db.batch([sendOwners(unsent), db.update(replyEvent).set({ ...set, waitUntil: null, updatedAt: new Date(now) }).where(unsent)])
+            captureSends(owners, 'failed')
+          }
           log('error', 'Auto-reply given up: every restart ended without sending', { ...fields(claimed), outcome: 'failed', failure_code: 'recovery_exhausted', failure_class: 'unknown' })
         }
       } catch (error) {

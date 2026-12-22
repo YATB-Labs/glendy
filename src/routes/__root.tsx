@@ -1,8 +1,9 @@
 import { PostHogProvider } from '@posthog/react'
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
-import { posthog } from '#/lib/posthog'
+import { HeadContent, Scripts, createRootRoute, useMatches } from '@tanstack/react-router'
+import { useEffect, type ReactNode } from 'react'
+import { identifyUser, posthog } from '#/lib/posthog'
 import { siteConfig } from '#/lib/site'
+import { getUserId } from '#/server/viewer'
 import appCss from '../styles.css?url'
 
 // Social crawlers need absolute URLs, so the card always points at production.
@@ -39,8 +40,29 @@ export const Route = createRootRoute({
       { rel: 'manifest', href: '/site.webmanifest' },
     ],
   }),
+  // Once per document: pages that poll invalidate every loader. A later sign-in lands on a page whose guard gives a viewer.
+  loader: () => (import.meta.env.SSR ? getUserId().catch(() => null) : null),
   shellComponent: RootDocument,
 })
+
+/** Identifies the signed-in user on every page, public ones included. */
+function PostHogIdentity() {
+  const documentUserId = Route.useLoaderData()
+  const viewerId = useMatches({
+    select: (matches) => {
+      const context = matches.at(-1)?.context
+      return context && 'viewer' in context && context.viewer.status !== 'anonymous' ? context.viewer.userId : undefined
+    },
+  })
+  // Two effects, so that after Log out the document's user, by then signed out, isn't identified again.
+  useEffect(() => {
+    if (documentUserId) identifyUser(documentUserId)
+  }, [documentUserId])
+  useEffect(() => {
+    if (viewerId) identifyUser(viewerId)
+  }, [viewerId])
+  return null
+}
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
@@ -49,6 +71,8 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body className="min-h-dvh">
+        {/* Before the page, so its effect runs first and the page's own events carry the user. */}
+        <PostHogIdentity />
         <PostHogProvider client={posthog}>{children}</PostHogProvider>
         <Scripts />
       </body>

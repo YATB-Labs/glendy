@@ -13,6 +13,9 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
+
 const { recoverReplies } = await import('./recover')
 
 const NOW = Date.UTC(2026, 11, 3, 12)
@@ -25,7 +28,10 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const event = (id: string, reply: string, dm: string | null, { age = 0, idle = 10 * MIN, wait = null as number | null } = {}) =>
   `('${id}', 'b1', 'c1', 'r1', 'cm-${id}', 'm', 'p-${id}', 'hi', ${NOW - age}, '${reply}', ${dm ? `'${dm}'` : 'NULL'}, ${wait ?? 'NULL'}, ${NOW - idle})`
 
+const replyFailed = ['u1', { event: 'auto_reply_sent', properties: { platform: 'instagram', status: 'failed' } }]
+
 beforeEach(() => {
+  captured.mockClear()
   harness.instances.clear()
   harness.created.length = 0
   Object.assign(env, {
@@ -79,6 +85,9 @@ describe('recoverReplies', () => {
       { id: 'busy', reply: 'calling', code: null, dm: null, dmCode: null },
       { id: 'stuck', reply: 'uncertain', code: 'uncertain', dm: 'uncertain', dmCode: 'uncertain' },
     ])
+    // One for its reply and one for its message; the next sweep finds neither.
+    await recoverReplies(NOW)
+    expect(captured.mock.calls).toEqual([replyFailed, replyFailed])
   })
 
   it('never touches or restarts an event while one of its sends is mid-call, so the call still settles at five minutes', async () => {
@@ -129,6 +138,7 @@ describe('recoverReplies', () => {
     expect(rows(`SELECT reply_state AS reply, dm_state AS dm, link_state AS link, link_failure_code AS code FROM reply_event`)).toEqual([
       { reply: 'sent', dm: 'sent', link: 'failed', code: 'recovery_exhausted' },
     ])
+    expect(captured.mock.calls).toEqual([replyFailed])
   })
 
   it('deletes the activity of a disconnected account left after its cleanup', async () => {
@@ -158,6 +168,7 @@ describe('recoverReplies', () => {
     expect(rows(`SELECT reply_state AS reply, failure_code AS code, dm_state AS dm, wait_until AS until FROM reply_event`)).toEqual([
       { reply: 'failed', code: 'recovery_exhausted', dm: 'failed', until: null },
     ])
+    expect(captured.mock.calls).toEqual([replyFailed, replyFailed])
   })
 
   it('does nothing at all while the flag is off', async () => {
