@@ -14,6 +14,9 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
+
 const { receiveInstagramWebhook, verifyInstagramWebhook } = await import('./webhook-route')
 const { parseInstagramDelivery } = await import('./webhook')
 const { pickPublicReply, recordLinkMessage, recordPrivateReply, recordPublicReply, sendLinkMessage, sendPrivateReply, sendPublicReply } =
@@ -24,6 +27,7 @@ const { MAX_PROVIDER_RETRIES, providerRetryAt, takeReplySlot } = await import('.
 /** What the Workflow does: the send, then recording what it came to. */
 const send = async (eventId: string) => recordPublicReply(eventId, await sendPublicReply(eventId))
 const { storeTokens } = await import('#/server/social/tokens')
+const { confirmRepliesSubscription } = await import('./subscription')
 
 // The app side: hands the fake's signed deliveries to the route.
 const app = createServer(async (req, res) => {
@@ -67,6 +71,7 @@ async function fakeToken(permissions: string[]) {
 }
 
 beforeEach(async () => {
+  captured.mockClear()
   await fetch(new URL('/__fake/instagram/publish', origin), { method: 'DELETE' })
   harness.started.length = 0
   Object.assign(env, {
@@ -104,6 +109,8 @@ const signed = (body: unknown) => {
   return new Request('http://app/api/webhooks/instagram', { method: 'POST', headers: { 'x-hub-signature-256': signature }, body: payload })
 }
 
+const replied = (status: 'sent' | 'failed') => ['u1', { event: 'auto_reply_sent', properties: { platform: 'instagram', status } }]
+const REVOKED = ['u1', { event: 'social_account_disconnected', properties: { platform: 'instagram', reason: 'token_revoked' } }]
 const events = () => rows(`SELECT comment_id AS comment, commenter_username AS who, comment_text AS text, reply_state AS state FROM reply_event ORDER BY created_at`)
 
 describe('the webhook', () => {
@@ -463,6 +470,7 @@ describe('the public reply', () => {
     expect(sent.filter((s) => s.commentId === commentId)).toHaveLength(1)
     expect(['Sent!', 'On its way!']).toContain(sent.at(-1)!.message)
     expect(rows(`SELECT reply_state AS state, reply_comment_id AS reply FROM reply_event`)).toEqual([{ state: 'sent', reply: sent.at(-1)!.id }])
+    expect(captured.mock.calls).toEqual([replied('sent')])
     // The fake delivers the reply's own webhook: from the account, under the comment. Nothing more is recorded.
     await new Promise((r) => setTimeout(r, 150))
     expect(events()).toHaveLength(1)
@@ -487,6 +495,7 @@ describe('the public reply', () => {
     await send(eventId())
     expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'access_ended' }])
     expect((await sends()).length).toBe(before)
+    expect(captured.mock.calls).toEqual([replied('failed'), replied('failed'), replied('failed')])
   })
 
   it.each([
@@ -498,6 +507,15 @@ describe('the public reply', () => {
     await send(eventId())
     expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'reconnect' }])
     expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
+    expect(captured.mock.calls).toEqual([replied('failed'), REVOKED])
+  })
+
+  it('reports a token Instagram refuses while subscribing to comments', async () => {
+    harness.current.sqlite.exec(`UPDATE social_connection SET replies_subscription_pending = 1`)
+    await storeTokens('c1' as never, { accessToken: 'EAAdead', accessExpiresAt: null, refreshToken: null, refreshExpiresAt: null })
+    expect(await confirmRepliesSubscription('c1' as never)).toBe(false)
+    expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'needs_reauth' }])
+    expect(captured.mock.calls).toEqual([REVOKED])
   })
 
   it('leaves a connection the creator reconnected after the send alone, and its new token with it', async () => {
@@ -508,6 +526,7 @@ describe('the public reply', () => {
     await recordPublicReply(eventId(), outcome)
     expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'failed', code: 'reconnect' }])
     expect(rows(`SELECT status, (SELECT count(*) FROM connection_token) AS tokens FROM social_connection`)).toEqual([{ status: 'active', tokens: 1 }])
+    expect(captured.mock.calls).toEqual([replied('failed')])
   })
 
   it('settles a row the recovery sweep called uncertain with the sure answer that arrives late', async () => {
@@ -516,6 +535,8 @@ describe('the public reply', () => {
     harness.current.sqlite.exec(`UPDATE reply_event SET reply_state = 'uncertain', failure_code = 'uncertain'`)
     await recordPublicReply(eventId(), outcome)
     expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'sent', code: null }])
+    // The sweep reported this send when it called it uncertain.
+    expect(captured).not.toHaveBeenCalled()
   })
 
   it("waits out Instagram's rate limit instead of failing, without touching the connection, and then sends", async () => {
@@ -529,6 +550,7 @@ describe('the public reply', () => {
       { state: 'none', code: 'waiting_provider_limit', until: now + 2 * 60_000 },
     ])
     expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
+    expect(captured).not.toHaveBeenCalled()
     // Woken early, it keeps waiting; at the time, it sends.
     expect(await sendPublicReply(eventId(), 1, now + 60_000)).toMatchObject({ state: 'waiting', code: 'waiting_provider_limit' })
     await recordPublicReply(eventId(), await sendPublicReply(eventId(), 1, now + 2 * 60_000))
@@ -553,6 +575,7 @@ describe('the public reply', () => {
     await recordPublicReply(eventId(), outcome)
     await recordPublicReply(eventId(), outcome)
     expect(rows(`SELECT reply_state AS state FROM reply_event`)).toEqual([{ state: 'sent' }])
+    expect(captured.mock.calls).toEqual([replied('sent')])
   })
 })
 
@@ -712,6 +735,8 @@ describe('Ask first', () => {
     expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
     await recordPrivateReply(id, outcome)
     expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
+    // The public reply, and the message the tap proved sent.
+    expect(captured.mock.calls).toEqual([replied('sent'), replied('sent')])
     // A replayed tap sends nothing.
     expect(await tap(commentId)).toEqual({ status: 200 })
     expect(harness.started.filter((x) => x.endsWith('-link'))).toHaveLength(1)
@@ -772,7 +797,9 @@ describe('Ask first', () => {
     const id = eventId()
     await opening(id)
     harness.current.sqlite.exec(`UPDATE reply_event SET dm_state = 'uncertain', dm_failure_code = 'uncertain', link_state = NULL`)
+    captured.mockClear()
     expect(await tap(commentId)).toEqual({ status: 200 })
+    expect(captured).not.toHaveBeenCalled()
     expect(state()).toEqual([{ dm: 'sent', link: 'none', code: null, tapped: 1 }])
     expect(harness.started.filter((x) => x.endsWith('-link'))).toHaveLength(1)
   })

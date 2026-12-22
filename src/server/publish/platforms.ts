@@ -1,6 +1,7 @@
 // What publishing needs from each platform, and the registry of platforms that can publish.
 import type { z } from 'zod'
 import type { PublishError } from '#/lib/publish'
+import { ExpectedError } from '#/server/expected-error'
 import { neededScopes } from '#/server/social/features'
 import { tiktokRefresh } from '#/server/social/tiktok'
 import { getAccessToken } from '#/server/social/tokens'
@@ -60,7 +61,7 @@ export type Publisher = {
 /** A failure a publisher reports. `definite: true` is the platform's own verdict that there is no post (TikTok
  *  FAILED, an Instagram container ERROR); `definite: false` means it may have one. Unset, the step's place
  *  relative to the posting call decides (failureFor in workflow.ts). */
-export class PublishFailure extends Error {
+export class PublishFailure extends ExpectedError {
   constructor(
     readonly code: PublishError,
     readonly detail: { platformError?: string | null; definite?: boolean } = {},

@@ -5,7 +5,7 @@ import { and, desc, eq, exists, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import type { ConnectFeature } from '#/lib/connect'
 import { connectionToken, socialConnection } from '#/server/db/schema'
-import { markNeedsReauth } from './connections'
+import { CONNECTION_OWNER, markNeedsReauth } from './connections'
 import { featureChosen } from './features'
 import { importKeyring, open, seal, type Keyring } from './seal'
 import { PlatformError, type ConnectionId, type Platform, type SocialAccountId, type TokenSet } from './types'
@@ -191,7 +191,8 @@ export async function connectionGrant(connectionId: ConnectionId): Promise<{ acc
 }
 
 /** The statement that marks a connection for reconnecting, only while it still holds the token issued at `issuedAt`.
- *  A database trigger deletes its tokens. Put it in the same batch as what the platform's answer is recorded on. */
+ *  A database trigger deletes its tokens. Put it in the same batch as what the platform's answer is recorded on, and
+ *  give the rows it returns to captureTokenRevoked. */
 export function markTokenDead(connectionId: ConnectionId, issuedAt: number) {
   return db
     .update(socialConnection)
@@ -208,6 +209,7 @@ export function markTokenDead(connectionId: ConnectionId, issuedAt: number) {
         ),
       ),
     )
+    .returning(CONNECTION_OWNER)
 }
 
 /**

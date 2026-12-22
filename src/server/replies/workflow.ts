@@ -2,6 +2,7 @@
 // second start of the same event is a no-op. Ask first's link runs as its own instance, `{event}-link`, started by the tap.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { errorCode, log } from '#/server/log'
+import { standIn } from '#/server/posthog'
 import { RETRY, startOnce } from '#/server/workflows'
 import {
   recordLinkMessage,
@@ -61,8 +62,8 @@ async function quiet<T>(eventId: string, step: string, work: () => Promise<T>) {
     return await work()
   } catch (error) {
     log('error', 'Auto-reply step failed', { reply_event_id: eventId, step, ...errorCode(error) })
-    // eslint-disable-next-line preserve-caught-error -- as its cause, the Workflow would record the comment text
-    throw new Error('Reply could not be recorded.')
+    // Not as its cause: the Workflow would record the comment text.
+    throw standIn(new Error('Reply could not be recorded.'), error)
   }
 }
 

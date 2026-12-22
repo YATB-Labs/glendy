@@ -2,6 +2,7 @@
 // handshake and the signed POST. It verifies before parsing and hands the delivery to webhook.ts.
 import { env } from 'cloudflare:workers'
 import { errorCode, log } from '#/server/log'
+import { captureServerException } from '#/server/posthog'
 import { commentAutoReplyEnabled } from './flag'
 import { parseInstagramDelivery, queueComments, queueTaps } from './webhook'
 
@@ -88,7 +89,9 @@ export async function receiveInstagramWebhook(request: Request) {
   const [comments, taps] = await Promise.allSettled([queueComments(delivery.comments), queueTaps(delivery.taps)])
   if (comments.status === 'fulfilled' && taps.status === 'fulfilled') return Response.json({ received: comments.value, taps: taps.value })
   for (const [part, result] of Object.entries({ comments, taps })) {
-    if (result.status === 'rejected') log('error', 'Instagram webhook could not be recorded', { part, ...errorCode(result.reason) })
+    if (result.status === 'fulfilled') continue
+    log('error', 'Instagram webhook could not be recorded', { part, ...errorCode(result.reason) })
+    captureServerException(result.reason, 'worker')
   }
   return empty(500)
 }

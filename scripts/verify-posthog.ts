@@ -1,16 +1,16 @@
 // PostHog end to end against a local capture receiver, on a fresh local Worker (port 3150, VERIFY_PORT to change):
-// pageviews with the query and fragment stripped, identify on sign-up, the onboarding funnel's events in
-// order (docs/onboarding-funnel.md), an anonymous id after Log out, a browser
-// $exception, a Worker $exception from a server function's bad input (frames, no input), and nothing sent with the
-// PostHog variables blank. posthog-js drops headless Chrome as a bot, so Chrome runs with a desktop user agent and
-// without the AutomationControlled flag. Exits non-zero at the first failed check.
-import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { gunzipSync } from 'node:zlib'
+// pageviews with the query and fragment stripped, identify on sign-up, the onboarding funnel's events in order
+// (docs/onboarding-funnel.md), an anonymous id after Log out, a browser $exception, one scrubbed Worker $exception for each
+// real crash (a server function, a request, Better Auth, cron, an MCP tool, a Workflow step that ran out of retries) and
+// none for a refusal, and nothing sent with the PostHog variables blank.
+// The crashes are real: a table each path reads is renamed away for the call. posthog-js drops headless Chrome as a bot, so
+// Chrome runs with a desktop user agent and without the AutomationControlled flag. Exits non-zero at the first failed check.
+import { spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
 import { chromium, type Page } from 'playwright-core'
+import { exceptions, startReceiver, type Event } from './posthog-receiver.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, d1Rows, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3150'}`
@@ -18,39 +18,8 @@ const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 installFakeDevVarsForVerify(BASE)
 const stateDir = (process.env.VERIFY_STATE ??= freshState(Date.now()))
 
-type Event = { event: string; distinct_id?: string; properties: Record<string, unknown> }
-const events: Event[] = []
-let requests = 0
-const decode = (body: Buffer, url: URL) => {
-  if (body[0] === 0x1f && body[1] === 0x8b) return gunzipSync(body).toString('utf8')
-  const text = body.toString('utf8')
-  const form = new URLSearchParams(text).get('data')
-  return form || url.searchParams.get('compression') === 'base64' ? Buffer.from(form ?? text, 'base64').toString('utf8') : text
-}
-// posthog-js and posthog-node post here; posthog-js also asks for flags and lazy-loads its extensions from /static/.
-const receiver = createServer((req, res) => {
-  const chunks: Buffer[] = []
-  req.on('data', (c: Buffer) => chunks.push(c))
-  req.on('end', () => {
-    const url = new URL(req.url ?? '/', 'http://receiver')
-    res.setHeader('access-control-allow-origin', req.headers.origin ?? '*')
-    res.setHeader('access-control-allow-credentials', 'true')
-    res.setHeader('access-control-allow-headers', req.headers['access-control-request-headers'] ?? '*')
-    if (req.method === 'OPTIONS') return res.writeHead(204).end()
-    requests++
-    const asset = `node_modules/posthog-js/dist/${url.pathname.replace(/^\/static\//, '')}`
-    if (url.pathname.startsWith('/static/') && existsSync(asset)) return res.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(asset))
-    if (url.pathname.startsWith('/flags')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{"flags":{},"featureFlags":{},"featureFlagPayloads":{},"errorsWhileComputingFlags":false}')
-    const raw = chunks.length ? decode(Buffer.concat(chunks), url) : ''
-    if (raw.trim().startsWith('{') || raw.trim().startsWith('[')) {
-      const parsed = JSON.parse(raw) as Event | Event[] | { batch: Event[] }
-      events.push(...(Array.isArray(parsed) ? parsed : 'batch' in parsed ? parsed.batch : [parsed]).filter((e) => e?.event))
-    }
-    res.writeHead(200, { 'content-type': 'application/json' }).end(url.pathname.startsWith('/i/v1') ? '{"results":{}}' : '{"status":1}')
-  })
-})
-await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve))
-const receiverUrl = `http://127.0.0.1:${(receiver.address() as { port: number }).port}`
+const receiver = await startReceiver()
+const { events } = receiver
 
 let log = ''
 let server: ReturnType<typeof spawn> | undefined
@@ -59,7 +28,7 @@ async function startWorker(posthog: boolean) {
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir, VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: posthog ? 'phc_local_receiver_only' : '', VITE_PUBLIC_POSTHOG_HOST: posthog ? receiverUrl : '' },
+    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir, VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: posthog ? 'phc_local_receiver_only' : '', VITE_PUBLIC_POSTHOG_HOST: posthog ? receiver.url : '' },
   })
   for (const s of [server.stdout, server.stderr]) s?.on('data', (d: Buffer) => (log += d))
   await until('the local Worker', () => fetch(`${BASE}/`).then((r) => (r.ok ? true : null), () => null), 60_000)
@@ -76,6 +45,31 @@ const expect = (ok: boolean, what: string, detail?: unknown) => {
 }
 const distinct = (e: Event) => e.distinct_id ?? (e.properties.distinct_id as string | undefined)
 const event = (what: string, match: (e: Event) => boolean) => until(what, () => events.find(match) ?? null)
+
+/** Runs `work` with `table` missing, so whatever reads it crashes for real. */
+async function without(table: string, work: () => Promise<void>) {
+  d1Rows(`ALTER TABLE ${table} RENAME TO ${table}_gone`)
+  try {
+    await work()
+  } finally {
+    d1Rows(`ALTER TABLE ${table}_gone RENAME TO ${table}`)
+  }
+}
+
+const serverExceptions = () => events.filter((e) => e.event === '$exception' && e.properties.source)
+/** Waits for the one Worker $exception from `source` and checks its frames and that no message is in it. */
+async function crash(what: string, source: string, properties: Record<string, string> = {}, { timeoutMs, frames = 'src/' }: { timeoutMs?: number; frames?: string } = {}) {
+  const found = () => serverExceptions().filter((e) => Object.entries({ source, ...properties }).every(([k, v]) => e.properties[k] === v))
+  await until(`${what} to reach PostHog`, () => found()[0] ?? null, timeoutMs)
+  await new Promise((r) => setTimeout(r, 1500)) // Time for a duplicate to arrive.
+  const [first, ...more] = found()
+  const list = exceptions(first)
+  expect(
+    more.length === 0 && list.every((e) => e.value === e.type) && list[0].stacktrace!.frames.some((f) => f.filename.includes(`/${frames}`)),
+    `${what} is one $exception from ${source}, with frames in ${frames} and no message`,
+    { count: more.length + 1, types: list.map((e) => [e.type, e.value]), top: list[0].stacktrace?.frames.at(-1) },
+  )
+}
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-blink-features=AutomationControlled'] })
 let page: Page | undefined
@@ -96,15 +90,13 @@ try {
 
   await page.goto(`${BASE}/`)
   // A server function's bad input, sent from the page the way its client stub would: vite dev serves the module.
-  const secret = 'pw-verify'
-  await page.evaluate(async (password) => {
+  const refused = await page.evaluate(async () => {
     const viewer = '/src/server/viewer.ts'
     const { setInitialPassword } = (await import(/* @vite-ignore */ viewer)) as { setInitialPassword: (a: { data: { password: string } }) => Promise<unknown> }
-    await setInitialPassword({ data: { password } }).catch(() => undefined)
-  }, secret)
-  const worker = await event('a Worker $exception', (e) => e.event === '$exception' && e.properties.source === 'server_function')
-  const body = JSON.stringify(worker)
-  expect(/"(filename|function)"/.test(body) && !body.includes(secret), 'bad input to a server function: a Worker $exception (server_function) with stack frames and without the input', worker.properties.$exception_list)
+    return setInitialPassword({ data: { password: 'pw-verify' } }).then(() => false, () => true)
+  })
+  await new Promise((r) => setTimeout(r, 1500))
+  expect(refused && serverExceptions().length === 0, 'bad input to a server function is refused without an $exception')
 
   const email = `posthog+${Date.now()}@example.com`
   await page.goto(`${BASE}/signup`)
@@ -121,7 +113,7 @@ try {
   await page.getByText('Screen 2 of', { exact: false }).waitFor({ state: 'attached' })
   await page.getByRole('button', { name: 'Skip' }).click()
   await page.waitForURL(`${BASE}/onboarding/you`)
-  const userId = (JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--json', '--command', `select id from user where email = '${email}'`], { encoding: 'utf8' })) as { results: { id: string }[] }[])[0].results[0].id
+  const userId = String(d1Rows(`select id from user where email = '${email}'`)[0].id)
   await event('an $identify with the new user id', (e) => e.event === '$identify' && distinct(e) === userId)
   expect(true, "sign-up identifies the browser as the user's Glendy id")
 
@@ -136,6 +128,38 @@ try {
   await page.getByLabel('Brand name').fill('Verify Private Brand')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/connect`)
+
+  const token = `glendy_at_${randomBytes(24).toString('hex')}`
+  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+  const later = Date.now() + 3600_000
+  d1Rows(`INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('ph_client', 'Verify', '["http://127.0.0.1:9999/cb"]')`)
+  d1Rows(`INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at)
+      VALUES ('ph_grant', '${userId}', 'ph_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', '${sha256(token)}', ${later}, '${sha256(`rt_${token}`)}', ${later})`)
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const res = await fetch(`${BASE}/api/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'mcp-protocol-version': '2025-11-25' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { context: 'verify', ...args } } }),
+    })
+    return { status: res.status, answer: res.ok ? ((await res.json()) as { result: { structuredContent: Record<string, unknown> } }).result.structuredContent : null }
+  }
+  const brandId = d1Rows(`SELECT id FROM brand WHERE owner_user_id = '${userId}'`)[0].id
+  // Starts the library analysis Workflow with no AI server running: `describe` fails, is retried after 10, 20 and 40 seconds,
+  // then gives up. The other checks run meanwhile.
+  const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  const analyses = `${BASE}/cdn-cgi/local/explorer/api/workflows/glendy-asset-analyze/instances`
+  const running = async () => ((await (await fetch(analyses)).json()) as { result: { id: string }[] }).result.map((i) => i.id)
+  const upload = async (name: string) => {
+    const { answer } = await tool('upload_media', { brandId, dataBase64: PIXEL, name })
+    if (!answer || answer.error) throw new Error(`upload_media: ${JSON.stringify(answer)}`)
+  }
+  await upload('stopped')
+  // One is stopped between two attempts, as deleting a carousel stops its Workflow. That is not a failure.
+  const [stopped] = await until('the first analysis', async () => ((await running()).length ? await running() : null))
+  await new Promise((r) => setTimeout(r, 3000))
+  const terminated = await fetch(`${analyses}/${stopped}/status`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"status":"terminate"}' })
+  expect(terminated.ok, 'a Workflow is stopped while its step waits to retry', await terminated.text())
+  await upload('failing')
 
   const FUNNEL = ['signup_code_sent', 'signed_up', 'welcome_screen_viewed', 'welcome_finished', 'onboarding_step_completed', 'onboarding_completed']
   const funnel = () => events.filter((e) => FUNNEL.includes(e.event))
@@ -153,6 +177,7 @@ try {
   expect(true, 'About you and Your brand are onboarding_step_completed')
 
   await page.goto(`${BASE}/onboarding/brand`)
+  await hydrated(page, 'input[name=brandName]')
   await page.getByRole('button', { name: 'Not you? Log out' }).click()
   await page.waitForURL(`${BASE}/`)
   const after = await event('a $pageview after Log out', (e) => e.event === '$pageview' && e.properties.$current_url === `${BASE}/` && events.indexOf(e) > events.findIndex((x) => x.event === '$identify'))
@@ -171,17 +196,61 @@ try {
   const sentFunnel = JSON.stringify(funnel())
   expect(![email, 'Verify Private', 'verify private detail'].some((secret) => sentFunnel.includes(secret)), 'no email, name, brand name or free text in the funnel events')
 
+  await page.goto(`${BASE}/privacy`, { waitUntil: 'networkidle' }) // It preloads /mcp, which reads the table too.
+  await without('mcp_oauth_grant', async () => {
+    await page!.evaluate(async () => {
+      const mcp = '/src/server/mcp/functions.ts'
+      const { fetchConnectedAgents } = (await import(/* @vite-ignore */ mcp)) as { fetchConnectedAgents: () => Promise<unknown> }
+      await fetchConnectedAgents().catch(() => undefined)
+    })
+    await crash('a server function that lost its table', 'server_function')
+  })
+  const CRON = '*/5 * * * *'
+  const cron = () => fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(CRON)}`)
+  await without('agent_call_free_weekly_usage', async () => {
+    await cron()
+    await crash('a cron job that lost its table', 'cron', { cron: CRON })
+  })
+
+  const refusals = [await tool('get_style', { styleId: 'missing' }), await tool('list_styles', { brandId: 42 })].map((r) => r.answer?.error)
+  await until('both refused calls in MCP Analytics', () => (events.filter((e) => e.event === '$mcp_tool_call' && e.properties.$mcp_is_error === true).length === 2 ? true : null))
+  expect(refusals.join() === 'not_found,invalid_input' && !serverExceptions().some((e) => e.properties.source === 'mcp_tool') && !events.some((e) => e.event === '$exception' && !e.properties.source && e.properties.$lib === 'posthog-node-mcp'), 'refused MCP calls (not_found, invalid_input) are $mcp_tool_call errors without an $exception', refusals)
+
+  await without('carousel', async () => {
+    const { answer } = await tool('list_carousels', { brandId })
+    expect(answer?.error === 'internal_error', 'an MCP tool that crashes still answers internal_error', answer)
+    await crash('an MCP tool that lost its table', 'mcp_tool', { tool: 'list_carousels' })
+  })
+
+  const auth = async () => (await page!.request.get(`${BASE}/api/auth/get-session?disableCookieCache=true`)).status()
+  expect((await auth()) === 200, 'the session is still good')
+  await without('mcp_oauth_grant', async () => {
+    const { status } = await tool('list_brands', {})
+    expect(status === 500, 'a request that crashes outside a tool answers 500', status)
+    await crash('a request that lost its table', 'worker')
+  })
+  await without('session', async () => {
+    expect((await auth()) === 500, 'a crash inside Better Auth answers 500')
+    await crash('an auth request that lost its table', 'worker', { route: 'auth' }, { frames: 'node_modules/drizzle-orm/' }) // Better Auth's own query.
+  })
+
+  await crash('a Workflow step that failed four times', 'workflow', { step: 'describe' }, { timeoutMs: 150_000 })
+
+  const reports = JSON.stringify(serverExceptions())
+  expect(serverExceptions().length === 6, 'the six crashes are the only Worker $exceptions', serverExceptions().map((e) => e.properties.source))
+  expect(!['pw-verify', email, token, sha256(token), 'no such table', 'select ', 'insert into'].some((secret) => reports.toLowerCase().includes(secret.toLowerCase())), 'no email, token, SQL or database message in any Worker $exception')
+
   stopWorker()
   await page.context().close()
   await until('the Worker to stop', () => fetch(`${BASE}/`).then(() => null, () => true))
   await startWorker(false)
-  const sent = requests
+  const sent = receiver.seen.requests
   page = await (await browser.newContext({ userAgent: UA })).newPage()
   await page.goto(`${BASE}/privacy`)
   await page.getByRole('link', { name: 'Terms of Service', exact: true }).click()
   await page.waitForURL(`${BASE}/terms`)
   await new Promise((r) => setTimeout(r, 2000))
-  expect(requests === sent, 'with the PostHog variables blank, nothing reaches the receiver', requests - sent)
+  expect(receiver.seen.requests === sent, 'with the PostHog variables blank, nothing reaches the receiver', receiver.seen.requests - sent)
   console.log(`PASS: ${checks} checks`)
 } catch (error) {
   console.error(`events: ${JSON.stringify(events.map((e) => e.event))}`)

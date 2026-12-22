@@ -10,6 +10,7 @@ import { errorCode, log } from '#/server/log'
 import { repliesGranted } from './eligible'
 import { resolveNextPosts } from './next-post'
 import { verifyReplyPostback } from './postback'
+import { captureSends, sendOwners } from './send'
 import { startLinkJob, startReplyJob } from './workflow'
 
 const envelope = z.object({
@@ -258,19 +259,23 @@ export async function queueTaps(taps: InstagramTap[], now = Date.now()) {
       or(isNull(replyEvent.linkState), eq(replyEvent.linkState, 'none')),
       or(eq(replyEvent.dmState, 'calling'), eq(replyEvent.dmState, 'uncertain')),
     )
-    const [claimed] = await db
-      .update(replyEvent)
-      .set({
-        dmState: 'sent',
-        dmFailureCode: null,
-        dmMessageId: sql`COALESCE(${replyEvent.dmMessageId}, ${tap.mid})`,
-        dmRecipientId: sql`COALESCE(${replyEvent.dmRecipientId}, ${tap.senderId})`,
-        linkState: 'none',
-        tappedAt: new Date(tappedAt),
-        postbackSenderId: tap.senderId,
-      })
-      .where(and(eligible, or(confirmed, provenInFlight)))
-      .returning({ id: replyEvent.id })
+    const [proven, [claimed]] = await db.batch([
+      sendOwners(and(eligible, provenInFlight, eq(replyEvent.dmState, 'calling'))),
+      db
+        .update(replyEvent)
+        .set({
+          dmState: 'sent',
+          dmFailureCode: null,
+          dmMessageId: sql`COALESCE(${replyEvent.dmMessageId}, ${tap.mid})`,
+          dmRecipientId: sql`COALESCE(${replyEvent.dmRecipientId}, ${tap.senderId})`,
+          linkState: 'none',
+          tappedAt: new Date(tappedAt),
+          postbackSenderId: tap.senderId,
+        })
+        .where(and(eligible, or(confirmed, provenInFlight)))
+        .returning({ id: replyEvent.id }),
+    ])
+    captureSends(proven, 'sent')
     if (!claimed) {
       if (now - tappedAt < TAP_RETRY_WINDOW_MS) {
         const recording = await db

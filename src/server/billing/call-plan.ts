@@ -16,6 +16,7 @@ import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
 import { sendCallLimitEmail } from '#/server/email'
+import { captureServerException } from '#/server/posthog'
 import type { AgentCallsActor } from './agent-calls'
 import { stripeCustomer } from './customer'
 import { billingEnabled } from './flags'
@@ -194,6 +195,7 @@ export async function sendCallLimitAlert(input: { brandId: string; periodStartMs
       )
   } catch (error) {
     console.error('Call limit alert failed', { brandId, periodStartMs, limit, error: String(error) })
+    captureServerException(error, 'worker')
   }
 }
 
@@ -229,6 +231,7 @@ export async function refreshCallPlan(
     )
   } catch (error) {
     console.error('Call plan refresh failed', { brandId, error: String(error) })
+    captureServerException(error, 'server_function')
     return { ok: false, error: 'refresh_failed' }
   }
   return getCallPlan(actor, { brandId })
@@ -270,6 +273,7 @@ export async function startCallPlanCheckout(
     return { ok: true, checkoutUrl: session.url }
   } catch (error) {
     console.error('Call plan checkout failed', { brandId: owned.id, error: String(error) })
+    captureServerException(error, 'server_function')
     return { ok: false, error: 'checkout_failed' }
   }
 }
@@ -305,6 +309,7 @@ export async function openCallPlanPortal(
     return { ok: true, portalUrl: url }
   } catch (error) {
     console.error('Call plan billing portal failed', { brandId, error: String(error) })
+    captureServerException(error, 'server_function')
     return { ok: false, error: 'portal_failed' }
   }
 }

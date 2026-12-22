@@ -5,17 +5,24 @@ import { pruneOldFreeCallUsage } from '#/server/billing/agent-calls'
 import { pruneVideoUploads } from '#/server/publish/agent-upload'
 import { dispatchDuePosts } from '#/server/publish/schedule'
 import { recoverReplies } from '#/server/replies/recover'
+import { captureServerException } from '#/server/posthog'
 import { syncConnectedAccounts } from '#/server/sync/refresh'
 
-export const CRON_JOBS: Record<string, (now: Date) => Promise<unknown>> = {
+export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
   // Every five minutes: due posts, comment auto-replies' recovery sweep, and the prunes.
-  '*/5 * * * *': () => Promise.all([dispatchDuePosts(), recoverReplies(), pruneExpiredOAuthRows(), pruneOldFreeCallUsage(), pruneMediaUploads(), pruneVideoUploads()]),
+  '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads()],
   // 13, 18 and 23 UTC: 8 AM, 1 PM and 6 PM EST (9 AM, 2 PM and 7 PM EDT). Refreshes every connected account's posts.
-  '0 13,18,23 * * *': syncConnectedAccounts,
+  '0 13,18,23 * * *': [syncConnectedAccounts],
 }
 
 export async function runScheduled(cron: string, now = new Date()) {
-  const job = CRON_JOBS[cron]
-  if (!job) throw new Error(`No job for cron "${cron}"`)
-  await job(now)
+  const jobs = CRON_JOBS[cron] ?? [
+    () => {
+      throw new Error(`No job for cron "${cron}"`)
+    },
+  ]
+  // Every job runs and every failure is reported; the first then fails the run for Cloudflare.
+  const failed = (await Promise.allSettled(jobs.map(async (job) => job(now)))).filter((r) => r.status === 'rejected')
+  for (const { reason } of failed) captureServerException(reason, 'cron', { cron })
+  if (failed.length) throw failed[0]!.reason
 }

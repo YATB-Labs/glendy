@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { accountSync, brand, socialAccount, socialConnection, type SyncStatus, type SyncTrigger } from '#/server/db/schema'
+import { captureServerException } from '#/server/posthog'
 import { viewGranted } from '#/server/social/features'
 import type { SocialAccountId } from '#/server/social/types'
 
@@ -104,6 +105,8 @@ export async function requestSyncs(accounts: Target[], trigger: Exclude<SyncTrig
       }
     } catch (error) {
       for (const a of chunk) failed.add(a)
+      // 'worker', not 'cron': users start syncs too.
+      captureServerException(error, 'worker')
       console.error('Could not start a batch of account syncs', { accounts: chunk.length, error: String(error) })
     }
     for (const a of chunk) results.set(a.id, { outcome: failed.has(a) ? 'failed' : 'started', syncId: mine.get(a.id)! })

@@ -2,7 +2,7 @@
 
 `src/server/mcp/analytics.ts` sends PostHog MCP Analytics events for `/api/mcp` through `PostHogMCP` from `@posthog/mcp`, its custom-dispatcher API. It uses the same `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` as `src/server/posthog.ts`, and does nothing when either is blank. `protocol.ts` calls it inline only to add the `context` argument to `tools/list` and strip it from `tools/call` arguments. `http.ts` sends the request's events in `waitUntil` after the response is built.
 
-Events: `$mcp_initialize`, `$mcp_tools_list`, `$mcp_tool_call` (with an `$exception` for each failed call), and `$mcp_unknown_tool`. `distinct_id` is the Glendy user id. `$session_id` is `ses_` plus the first 32 hex characters of the SHA-256 of the `Mcp-Session-Id` header, or of the OAuth grant id when there is none.
+Events: `$mcp_initialize`, `$mcp_tools_list`, `$mcp_tool_call`, and `$mcp_unknown_tool`. A failed call is a `$mcp_tool_call` with `$mcp_is_error`. Only a crash (`internal_error`) is also an `$exception`, which `captureServerException` sends with `source: mcp_tool`. `distinct_id` is the Glendy user id. `$session_id` is `ses_` plus the first 32 hex characters of the SHA-256 of the `Mcp-Session-Id` header, or of the OAuth grant id when there is none.
 
 ## Automated verification
 

@@ -5,6 +5,7 @@ import { db } from '#/server/db/client'
 import { socialAccount, socialConnection } from '#/server/db/schema'
 import { grantedScopes, hasFeature } from '#/server/social/features'
 import { metaSubscribeReplies } from '#/server/social/meta'
+import { captureTokenRevoked, CONNECTION_OWNER } from '#/server/social/connections'
 import { connectionAccessToken } from '#/server/social/tokens'
 import { PlatformError, type ConnectionId } from '#/server/social/types'
 import { commentAutoReplyEnabled } from './flag'
@@ -38,7 +39,7 @@ export async function confirmRepliesSubscription(connectionId: ConnectionId): Pr
   } catch (error) {
     // Only the grant this call read: a reconnect meanwhile wrote a new token and marker, which this answer says nothing about.
     if (error instanceof PlatformError && error.kind === 'auth_invalid') {
-      await db
+      const revoked = await db
         .update(socialConnection)
         .set({ status: 'needs_reauth', statusChangedAt: new Date() })
         .where(
@@ -48,6 +49,8 @@ export async function confirmRepliesSubscription(connectionId: ConnectionId): Pr
             eq(socialConnection.repliesSubscriptionPending, row.pending),
           ),
         )
+        .returning(CONNECTION_OWNER)
+      captureTokenRevoked(revoked)
     }
     console.error('Instagram replies subscription failed', error instanceof PlatformError ? { kind: error.kind, code: error.detail.code } : 'unknown')
     return false

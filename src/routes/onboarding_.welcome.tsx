@@ -21,8 +21,7 @@ export const Route = createFileRoute('/onboarding_/welcome')({
 })
 
 function Welcome() {
-  const { viewer } = Route.useRouteContext()
   const navigate = useNavigate()
   const { showcase, carousel } = Route.useLoaderData()
-  return <WelcomeStory userId={viewer.status === 'needs-onboarding' ? viewer.userId : undefined} showcase={showcase} carousel={carousel} onDone={() => navigate({ to: STEP_PATH.you })} />
+  return <WelcomeStory showcase={showcase} carousel={carousel} onDone={() => navigate({ to: STEP_PATH.you })} />
 }

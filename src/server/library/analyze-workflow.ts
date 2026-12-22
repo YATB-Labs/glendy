@@ -2,6 +2,7 @@
 // new name when the file name says nothing, then the asset's search vector. A failure leaves the asset as uploaded.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { AiFailure } from '#/server/carousel/ai'
+import { captureServerException } from '#/server/posthog'
 import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { analysisForRun, describeAsset, failAnalysis, indexAsset, makeSmallCopy, saveDescription, type AnalyzeParams } from './analysis'
 
@@ -18,6 +19,7 @@ export class AssetAnalyzeWorkflow extends WorkflowEntrypoint<Env, AnalyzeParams>
       await step.do('index', RETRY, () => indexAsset(assetId))
       return { status: 'ready' }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       console.error('Library analysis failed', { assetId, detail: error instanceof AiFailure ? error.detail : String(error).slice(0, 500) })
       await step.do('failed', () => failAnalysis(assetId, error instanceof AiFailure ? 'describe_failed' : 'analysis_failed'))
       return { status: 'failed' }

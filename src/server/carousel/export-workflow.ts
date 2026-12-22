@@ -5,6 +5,7 @@ import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from '
 import type { ExportError } from '#/lib/carousel'
 import { EXPORT_SIZE } from '#/lib/carousel-doc'
 import { screenshotPages } from './browser'
+import { captureServerException } from '#/server/posthog'
 import { RETRY as RETRIES } from '#/server/workflows'
 import { startPreparedJobs } from '#/server/publish/carousel-post'
 import { exportForRun, failExport, finishExport, type ExportImage, type ExportParams } from './exports'
@@ -19,13 +20,14 @@ export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
   async run(event: WorkflowEvent<ExportParams>, step: WorkflowStep) {
     const { exportId } = event.payload
     try {
-      return await this.render(exportId, step)
+      return await this.render(event, step)
     } finally {
       await step.do('posts', RETRY, () => startPreparedJobs(exportId))
     }
   }
 
-  private async render(exportId: string, step: WorkflowStep) {
+  private async render(event: WorkflowEvent<ExportParams>, step: WorkflowStep) {
+    const { exportId } = event.payload
     const stage: { error: ExportError } = { error: 'unknown' }
     try {
       const run = await step.do('load', RETRY, () => exportForRun(exportId))
@@ -61,6 +63,7 @@ export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
       await step.do('finish', () => finishExport(run, images))
       return { status: 'ready' }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       console.error('Export failed', { exportId, error: String(error).slice(0, 500) })
       await step.do('failed', () => failExport(exportId, stage.error))
       return { status: 'failed', errorCode: stage.error }

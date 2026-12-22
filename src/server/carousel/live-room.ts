@@ -3,6 +3,7 @@
 // nudges so clients re-read through the existing operations.
 import { DurableObject, env } from 'cloudflare:workers'
 import type { CarouselLiveEvent } from '#/lib/carousel-live'
+import { captureServerException } from '#/server/posthog'
 
 export class CarouselLive extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -69,6 +70,11 @@ export class CarouselLive extends DurableObject<Env> {
   }
 }
 
+/** Cloudflare sets `remote` on what the object's own code threw. Overloads and code-update resets are routine. */
+function reportRoomError(error: unknown) {
+  if ((error as { remote?: boolean }).remote) captureServerException(error, 'durable_object')
+}
+
 const roomFor = (carouselId: string) =>
   (env.CAROUSEL_LIVE as DurableObjectNamespace<CarouselLive> | undefined)?.getByName(carouselId) ?? null
 
@@ -78,7 +84,8 @@ export async function notifyCarousel(carouselId: string, event: CarouselLiveEven
   if (!room) return
   try {
     await room.publish(event)
-  } catch {
+  } catch (error) {
+    reportRoomError(error)
     // A failed nudge never fails a committed write; clients catch up on reconnect.
   }
 }
@@ -89,7 +96,8 @@ export async function closeCarouselLive(carouselId: string): Promise<void> {
   if (!room) return
   try {
     await room.closeAll(4004, 'deleted')
-  } catch {
+  } catch (error) {
+    reportRoomError(error)
     // Best-effort cleanup.
   }
 }

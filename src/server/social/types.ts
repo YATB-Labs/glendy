@@ -1,4 +1,5 @@
 // Social account domain types (docs/design/creator-profile-onboarding.md 3.5). Grows as each PR needs a type.
+import { ExpectedError } from '#/server/expected-error'
 import type { PLATFORMS, POST_MEDIA_TYPES, POST_SURFACES } from '#/server/db/schema'
 
 export type Platform = (typeof PLATFORMS)[number]
@@ -17,7 +18,7 @@ export type TokenSet = {
 }
 
 /** The only error platform code throws. Sync maps `kind` to a connection state in one switch. */
-export class PlatformError extends Error {
+export class PlatformError extends ExpectedError {
   constructor(
     readonly kind:
       | 'auth_invalid'

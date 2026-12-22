@@ -10,6 +10,9 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
+
 const { connectionAccessToken, connectionGrant, getAccessToken, markTokenDead, storeTokens } = await import('./tokens')
 
 Object.assign(env, { TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') })
@@ -47,7 +50,11 @@ function setUp(platform: string) {
   connect('c1', 'b1', platform)
 }
 
-beforeEach(() => setUp('tiktok'))
+beforeEach(() => {
+  captured.mockClear()
+  setUp('tiktok')
+})
+const revoked = (platform: string) => ['u1', { event: 'social_account_disconnected', properties: { platform, reason: 'token_revoked' } }]
 
 describe('connectionAccessToken', () => {
   it("returns that Meta connection's own token, never a newer one of another connection, and null once inactive", async () => {
@@ -139,6 +146,7 @@ describe('getAccessToken', () => {
       { id: 'c2', status: 'active' },
     ])
     expect(sql(`SELECT connection_id FROM connection_token`)).toEqual([{ connection_id: 'c2' }])
+    expect(captured.mock.calls).toEqual([revoked('tiktok')])
   })
 
   it('releases the lease and rethrows when a refresh fails for another reason', async () => {

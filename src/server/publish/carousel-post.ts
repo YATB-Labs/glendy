@@ -13,7 +13,7 @@ import { db } from '#/server/db/client'
 import { carouselExport, publishJob, publishPost } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { mediaFromExport, mediaFromExportInput } from './from-export'
-import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
+import { checkAccount, endJobs, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
 import type { MediaView } from './media'
 import { validScheduleTime } from './schedule'
 
@@ -108,6 +108,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
                 socialAccountId: target.accountId,
                 platform: check.platform,
                 createdByUserId: actor.userId,
+                actorVia: actor.via ?? 'web',
                 caption: target.caption ?? input.caption,
                 settings: check.settings,
                 status: 'preparing',
@@ -193,8 +194,4 @@ export async function startPreparedJobs(exportId: string) {
 }
 
 /** Fails preparing jobs before anything was posted. */
-const endPreparing = (where: SQL, errorCode: PublishError) =>
-  db
-    .update(publishJob)
-    .set({ status: 'failed', errorCode })
-    .where(and(where, eq(publishJob.status, 'preparing')))
+const endPreparing = (where: SQL, errorCode: PublishError) => endJobs(and(where, eq(publishJob.status, 'preparing')), { status: 'failed', errorCode })

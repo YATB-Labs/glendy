@@ -2,6 +2,7 @@
 // slide's original frame, the result stored as a new photo, then put on the slide if the slide still shows the photo
 // the creator asked about. No agent and no check step.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+import { captureServerException } from '#/server/posthog'
 import { outcome, RETRY, unwrap } from '#/server/workflows'
 import { AiFailure } from './ai'
 import { editPhoto, failPhotoEdit, finishPhotoEdit, photoEditForRun, saveEditedPhoto, type PhotoEditParams } from './photo-edits'
@@ -18,6 +19,7 @@ export class PhotoEditWorkflow extends WorkflowEntrypoint<Env, PhotoEditParams> 
       const photoId = await step.do('save', RETRY, () => saveEditedPhoto(editId, run, size))
       return { status: await step.do('finish', RETRY, () => finishPhotoEdit(editId, run, photoId)) }
     } catch (error) {
+      captureServerException(error, 'workflow', { workflow: event.workflowName })
       // photo_edit has no detail column, so the provider's message goes to the logs for support.
       console.error('Remove captions failed', { editId, detail: error instanceof AiFailure ? error.detail : String(error).slice(0, 500) })
       await step.do('failed', () => failPhotoEdit(editId))

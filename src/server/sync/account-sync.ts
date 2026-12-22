@@ -2,6 +2,7 @@
 // and their covers, each page its own step so a failure resumes at the page that failed.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
+import { standIn } from '#/server/posthog'
 import { metaInstagramAccount, metaInstagramPosts, metaPage, metaPagePosts } from '#/server/social/meta'
 import { tiktokListPosts, tiktokProfile, tiktokRefresh } from '#/server/social/tiktok'
 import { BASE_SCOPES, hasFeature, neededScopes } from '#/server/social/features'
@@ -50,7 +51,7 @@ async function platformCall<T>(call: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof PlatformError && (error.kind === 'transient' || error.kind === 'rate_limited')) throw error
     // shortcut: auth and scope errors end the run; PR 9 moves the connection to needs_reauth and records the error.
-    throw new NonRetryableError(error instanceof PlatformError ? error.kind : String(error))
+    throw standIn(new NonRetryableError(error instanceof PlatformError ? error.kind : String(error)), error)
   }
 }
 

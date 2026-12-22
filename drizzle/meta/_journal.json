@@ -554,6 +554,13 @@
       "when": 1797963582196,
       "tag": "0078_drop_retired_billing_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1797968169739,
+      "tag": "0079_publish_job_actor_via",
+      "breakpoints": true
     }
   ]
 }

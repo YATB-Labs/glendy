@@ -5,6 +5,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
 import { brand, publishJob, publishPost } from '#/server/db/schema'
+import { captureServerException } from '#/server/posthog'
 import type { Actor } from '#/server/social/connect'
 import { startWorkflow } from './jobs'
 import { getPost, type PostDetail } from './posts'
@@ -157,7 +158,8 @@ export async function dispatchDuePosts(now = Date.now()): Promise<{ claimed: num
     try {
       await startWorkflow(jobId)
       started++
-    } catch {
+    } catch (error) {
+      captureServerException(error, 'cron')
       // Leave the job `queued` so the next sweep retries starting its Workflow.
     }
   }
