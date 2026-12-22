@@ -1,0 +1,44 @@
+[
+  {
+    "path": "/",
+    "name": "landing",
+    "url": "http://localhost:3000/",
+    "title": "glendy | Make beautiful carousels for social media",
+    "hits": [],
+    "errors": [
+      {
+        "type": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      }
+    ],
+    "bodySnippet": "glendy\nHow it works\nPricing\nFAQ\nWho’s building it\nLog in\nGet started\nMake beautiful carousels with your AI agent\nMake beautiful carousels\nwith \nClaude\nChatGPT\nGemini\nCursor\nMuse\nGrok\nAntigravity\n\nglendy connects to the AI subscription you already pay for and supercharges it with the ability to make stunning carousels to post on social media.\n\nGet started free\nSee how it works →\n\nBuilt by YourAvera"
+  },
+  {
+    "path": "/posts",
+    "name": "posts",
+    "url": "http://localhost:3000/posts",
+    "title": "Posts",
+    "hits": [
+      {
+        "type": "pageerror",
+        "text": "Error: Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\nhttps://react.dev/link/hydration-mismatch\n\n  ...\n    <div className=\"min-w-0 fl...\">\n      <OutletImpl>\n        <MatchImpl routeId=\"/_app/posts\">\n          <MatchInnerImpl match={{id:\"/_app/...\", ...}}>\n            <Lazy>\n              <AppHome>\n                <main className=\"mx-auto ma...\">\n                  <div>\n                  <div>\n                  <div className=\"mt-6 space...\">\n                    <AccountSection account={{id:\"1b6e4b...\", ...}} brandId=\"cfc88764-5...\" connection={{...}}>\n                      <section aria-label=\"TikTok @da...\">\n                        <div>\n                        <ul className=\"mt-4 grid ...\">\n                          <PostCard post={{id:\"a7bd29...\", ...}} account={{id:\"1b6e4b...\", ...}} brandId=\"cfc88764-5...\">\n                            <li className=\"overflow-h...\">\n                              <a>\n                              <div className=\"space-y-2 p-3\">\n                                <p>\n                                <dl>\n                                <p className=\"text-xs text-zinc-400\">\n+                                 Oct 31, 2026\n-                                 Nov 1, 2026\n                                ...\n                          ...\n                    ...\n                  ...\n"
+      }
+    ],
+    "errors": [
+      {
+        "type": "pageerror",
+        "text": "Error: Hydration failed because the server rendered text didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:\n\n- A server/client branch `if (typeof window !== 'undefined')`.\n- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.\n- Date formatting in a user's locale which doesn't match the server.\n- External changing data without sending a snapshot of it along with the HTML.\n- Invalid HTML tag nesting.\n\nIt can also happen if the client has a browser extension installed which messes with the HTML before React loaded.\n\nhttps://react.dev/link/hydration-mismatch\n\n  ...\n    <div className=\"min-w-0 fl...\">\n      <OutletImpl>\n        <MatchImpl routeId=\"/_app/posts\">\n          <MatchInnerImpl match={{id:\"/_app/...\", ...}}>\n            <Lazy>\n              <AppHome>\n                <main className=\"mx-auto ma...\">\n                  <div>\n                  <div>\n                  <div className=\"mt-6 space...\">\n                    <AccountSection account={{id:\"1b6e4b...\", ...}} brandId=\"cfc88764-5...\" connection={{...}}>\n                      <section aria-label=\"TikTok @da...\">\n                        <div>\n                        <ul className=\"mt-4 grid ...\">\n                          <PostCard post={{id:\"a7bd29...\", ...}} account={{id:\"1b6e4b...\", ...}} brandId=\"cfc88764-5...\">\n                            <li className=\"overflow-h...\">\n                              <a>\n                              <div className=\"space-y-2 p-3\">\n                                <p>\n                                <dl>\n                                <p className=\"text-xs text-zinc-400\">\n+                                 Oct 31, 2026\n-                                 Nov 1, 2026\n                                ...\n                          ...\n                    ...\n                  ...\n"
+      }
+    ],
+    "bodySnippet": "glendy\nContent calendar\nPosts\nCarousels\nCarousel Styles\nUploads\nBrand kit\nMCP\nAuto replies\nWhat's new\n\nVerify Person\n\nverify+1797964867506@example.com\n\nLog out\nPosts\n\nVerify Person Studio\n\nUpdated 10 minutes ago\nRefresh posts\nAccounts\n2\nAll (5)\n@dana.kim\n@dana.cooks\n@dana.studio\n@dana.makes\nDana's Bakery\n+ Connect\n@dana.kim\n\nTikTok · 48.2K followers · 45 posts\n\nVideo 0 #fake\n\nviews\n1K\nlikes\n100\nco"
+  },
+  {
+    "path": "/carousels/162d1a57-ecca-4dae-b036-b6a9b5f439de/b3c91a35-83e3-46d2-bdc2-84e3bf27ea59",
+    "name": "carousel-board",
+    "url": "http://localhost:3000/carousels/162d1a57-ecca-4dae-b036-b6a9b5f439de/b3c91a35-83e3-46d2-bdc2-84e3bf27ea59",
+    "title": "Carousel",
+    "hits": [],
+    "errors": [],
+    "bodySnippet": "Untitled carousel\n\nglendy couldn't get this video\n\nVideo 0 #fake · TikTok · 0:15\n\nglendy couldn't read the video's frames. Try again.\n\nTry again\nPick another video\n\nEven beans have off days."
+  }
+]
