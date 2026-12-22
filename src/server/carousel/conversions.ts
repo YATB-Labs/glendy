@@ -10,7 +10,6 @@ import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { hasWalletFunds } from '#/server/billing/wallet'
 import { blankCarouselWrites, coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
@@ -306,7 +305,7 @@ export const convertPostInput = z.object({
 type ConvertPostResult =
   /** `carouselId` is the conversion's first carousel, whose editor shows the video's prep and then its draft. */
   | { ok: true; conversion: ConversionView; created: boolean; carouselId: string | null }
-  | { ok: false; error: 'not_found' | 'insufficient_funds' | BlockReason }
+  | { ok: false; error: 'not_found' | BlockReason }
 
 /**
  * Starts converting a post, or returns the brand's conversion of it: in progress, ready, or retried when it
@@ -324,13 +323,6 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   if (!target) return { ok: false, error: 'not_found' }
   const blocked = blockReason(target.mediaType, target.durationMs)
   if (blocked) return { ok: false, error: blocked }
-
-  // With an empty wallet while billing is on, refuse before a conversion exists.
-  // A conversion of the post that already exists is a retry.
-  if (!input.blankBoardId && !(await hasWalletFunds(actor))) {
-    const existing = await db.select({ id: videoConversion.id }).from(videoConversion).where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id))).get()
-    if (!existing) return { ok: false, error: 'insufficient_funds' }
-  }
 
   const id = crypto.randomUUID()
   await db

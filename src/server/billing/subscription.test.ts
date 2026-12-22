@@ -20,7 +20,6 @@ const {
   startByomCheckout,
 } = await import('./subscription')
 const { receiveStripeWebhook } = await import('./webhook-route')
-const { walletBalanceMicros } = await import('./wallet')
 
 const dana = { userId: 'u1' }
 const WEBHOOK_SECRET = 'whsec_byom_unit_secret'
@@ -66,7 +65,6 @@ beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BILLING_ENABLED = 'true'
-  testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'true'
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
   testEnv.STRIPE_SECRET_KEY = 'sk_test_byomunit123'
@@ -149,7 +147,7 @@ describe('BYOM test-mode Checkout & guardrails', () => {
 })
 
 describe('BYOM webhook lifecycle, out-of-order safety, cancel/resume, and portal', () => {
-  it('reconciles Checkout, Basil invoices, cancel/resume, portal, and never touches wallet_ledger', async () => {
+  it('reconciles Checkout, Basil invoices, cancel/resume, and portal', async () => {
     let remoteSub = makeSub()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
@@ -166,7 +164,7 @@ describe('BYOM webhook lifecycle, out-of-order safety, cancel/resume, and portal
       return Response.json({ error: { message: `unexpected ${url}` } }, { status: 404 })
     })
 
-    // 1. checkout.session.completed (subscription mode) reconciles via GET /v1/subscriptions/{id} without crediting wallet_ledger.
+    // 1. checkout.session.completed (subscription mode) reconciles via GET /v1/subscriptions/{id}.
     const completed = await receiveStripeWebhook(
       webhookRequest({
         id: 'evt_cs_sub',
@@ -187,7 +185,6 @@ describe('BYOM webhook lifecycle, out-of-order safety, cancel/resume, and portal
     )
     expect(completed.status).toBe(200)
     expect(await hasActiveByomSubscription('u1')).toBe(true)
-    expect(await walletBalanceMicros('u1')).toBe(0)
 
     // 2. Schedule cancel at period end -> remains entitled until period ends; resume restores auto-renew.
     const canceled = await setByomCancelAtPeriodEnd(dana, { cancelAtPeriodEnd: true })

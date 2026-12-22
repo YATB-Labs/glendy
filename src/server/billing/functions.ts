@@ -11,7 +11,7 @@ import {
   startCallPlanCheckout,
   startCallPlanCheckoutInput,
 } from './call-plan'
-import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from './flags'
+import { agentCallsEnabled, billingEnabled, byomEnabled } from './flags'
 import {
   createByomPortalSession,
   getByomSubscription,
@@ -20,7 +20,6 @@ import {
   startByomCheckout,
   startByomCheckoutInput,
 } from './subscription'
-import { getWalletOverview, getWalletTopup, getWalletTopupInput, startWalletTopup, startWalletTopupInput } from './wallet'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
@@ -29,27 +28,17 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
     const who = await actor()
-    const [calls, wallet, byom] = await Promise.all([
+    const [calls, byom] = await Promise.all([
       agentCallsEnabled() ? getBrandCallsOverview(who, data) : Promise.resolve(null),
-      aiWalletEnabled() ? getWalletOverview(who) : Promise.resolve(null),
       byomEnabled() ? getByomSubscription(who) : Promise.resolve(null),
     ])
     if (calls && !calls.ok && calls.error === 'not_found') return { ok: false as const, error: 'not_found' as const }
     const callsOk = calls && calls.ok ? calls : null
-    const walletOk = wallet && wallet.ok ? wallet : null
     const byomOk = byom && byom.ok ? { subscription: byom.subscription } : null
-    if (!callsOk && !walletOk && !byomOk) return { ok: false as const, error: 'billing_off' as const }
+    if (!callsOk && !byomOk) return { ok: false as const, error: 'billing_off' as const }
     const plan = callsOk ? await getCallPlan(who, { brandId: callsOk.selectedBrandId }) : null
-    return { ok: true as const, calls: callsOk, plan: plan?.ok ? plan.plan : null, wallet: walletOk, byom: byomOk }
+    return { ok: true as const, calls: callsOk, plan: plan?.ok ? plan.plan : null, byom: byomOk }
   })
-
-export const fetchWalletTopup = createServerFn({ method: 'GET' })
-  .validator(getWalletTopupInput)
-  .handler(async ({ data }) => getWalletTopup(await actor(), data))
-
-export const topUpWallet = createServerFn({ method: 'POST' })
-  .validator(startWalletTopupInput)
-  .handler(async ({ data }) => startWalletTopup(await actor(), data))
 
 export const subscribeByom = createServerFn({ method: 'POST' })
   .validator(startByomCheckoutInput)

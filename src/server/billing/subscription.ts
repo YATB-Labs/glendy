@@ -1,6 +1,5 @@
 // BYOM (Bring Your Own Model) subscription operations ($10/month or $100/year, Stripe test mode only).
-// Active/trialing subscribers bypass the 100/week free-tier MCP limit (src/server/mcp/quota.ts) and pay
-// nothing from their wallet for external-agent MCP board operations. Hosted AI tools remain metered via the wallet.
+// Active/trialing subscribers bypass the 100/week free-tier MCP limit (src/server/mcp/quota.ts).
 // Self-hosted builds (BILLING_ENABLED=false) keep billing off and return `billing_off`.
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray } from 'drizzle-orm'
@@ -28,8 +27,8 @@ import {
   type StripeSubscription,
   type VerifiedStripeEvent,
 } from './stripe'
+import { stripeCustomer, type BillingActor } from './customer'
 import { byomEnabled } from './flags'
-import { stripeCustomer, type BillingActor } from './wallet'
 
 const BYOM_KIND = 'byom_subscription'
 const PERIOD_GRACE_MS = 48 * 60 * 60 * 1000
@@ -307,7 +306,7 @@ export async function syncStripeSubscription(
 /**
  * Reconciles one verified Stripe webhook event for BYOM subscriptions.
  * - `customer.subscription.*` carries the signed Stripe Subscription object directly; monotonic `stripeSyncedAt`
- *   and terminal-state guards ensure duplicate and out-of-order deliveries converge without touching `wallet_ledger`.
+ *   and terminal-state guards ensure duplicate and out-of-order deliveries converge.
  * - `checkout.session.*` (subscription mode) and `invoice.paid` / `invoice.payment_failed` fetch the authoritative
  *   Subscription from Stripe (`GET /v1/subscriptions/{id}`) and apply the same upsert.
  */

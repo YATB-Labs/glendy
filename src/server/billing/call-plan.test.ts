@@ -119,7 +119,6 @@ const count = (table: string) => (sqlite.prepare(`SELECT count(*) AS n FROM ${ta
 beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   testEnv.BILLING_ENABLED = 'true'
-  testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'

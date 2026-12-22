@@ -6,13 +6,11 @@
 //     checkout.session.completed, checkout.session.async_payment_succeeded,
 //     customer.subscription.created, customer.subscription.updated, customer.subscription.deleted,
 //     invoice.paid, invoice.payment_failed
-//   Legacy wallet (AI_WALLET_ENABLED) adds: checkout.session.async_payment_failed, checkout.session.expired
 import { env } from 'cloudflare:workers'
 import { applyCallPlanStripeEvent, CALL_PLAN_KIND } from './call-plan'
-import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled } from './flags'
+import { agentCallsEnabled, billingEnabled, byomEnabled } from './flags'
 import { stripeKeyMode, verifiedEvent, type CheckoutSession } from './stripe'
 import { applyByomStripeEvent } from './subscription'
-import { applyWalletCheckoutEvent } from './wallet'
 
 const MAX_WEBHOOK_BYTES = 256 * 1024
 
@@ -40,8 +38,6 @@ export async function receiveStripeWebhook(request: Request) {
         if (agentCallsEnabled()) await applyCallPlanStripeEvent(event)
       } else if (session.mode === 'subscription') {
         if (byomEnabled()) await applyByomStripeEvent(event)
-      } else if (aiWalletEnabled()) {
-        await applyWalletCheckoutEvent(event.type, session)
       }
     } else if (
       event.type.startsWith('customer.subscription.') ||

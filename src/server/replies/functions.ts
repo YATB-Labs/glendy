@@ -1,9 +1,7 @@
 // Server functions for auto replies: thin adapters over the operations in this folder, kept in their own module so
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
-import { formatBalance } from '#/lib/billing'
-import { agentCallsEnabled, aiWalletEnabled, billingEnabled, byomEnabled, hostedAiEnabled } from '#/server/billing/flags'
-import { walletBalanceForNav } from '#/server/billing/wallet'
+import { billingEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
 import { listReplyActivity, listReplyActivityInput } from './activity'
@@ -30,26 +28,12 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
     return getRepliesOverview({ userId: user.id }, data)
   })
 
-async function billingNavForUser(userId: string): Promise<{ show: true; badge: string | null } | null> {
-  if (!billingEnabled()) return null
-  if (agentCallsEnabled()) return { show: true, badge: null }
-  if (aiWalletEnabled()) {
-    const micros = await walletBalanceForNav({ userId })
-    return { show: true, badge: micros === null ? null : formatBalance(micros) }
-  }
-  if (byomEnabled()) return { show: true, badge: null }
-  return null
-}
-
 /** What the app shell shows for the signed-in user. */
 export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
   const user = await verifiedUser()
-  const [autoReplies, billingNav] = await Promise.all([
-    commentAutoReplyEnabledForUser(user?.id),
-    user ? billingNavForUser(user.id) : null,
-  ])
-  // Null while billing is off: no Billing item. glendyAgent gates built-in board chat.
-  return { autoReplies, billingNav, glendyAgent: hostedAiEnabled() }
+  const autoReplies = await commentAutoReplyEnabledForUser(user?.id)
+  // billingNav shows the Billing item. glendyAgent gates built-in board chat.
+  return { autoReplies, billingNav: Boolean(user) && billingEnabled(), glendyAgent: hostedAiEnabled() }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })

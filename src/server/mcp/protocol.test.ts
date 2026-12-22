@@ -76,7 +76,6 @@ beforeEach(() => {
   testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
   testEnv.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64')
   testEnv.BILLING_ENABLED = 'false'
-  testEnv.AI_WALLET_ENABLED = 'false'
   testEnv.BYOM_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.COMMENT_AUTO_REPLY_ENABLED = 'false'
@@ -304,7 +303,6 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
   it('matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools', async () => {
     // Full registry parity check runs with hosted AI enabled so every shared tool is advertised.
     const testEnv = env as unknown as Record<string, unknown>
-    testEnv.AI_WALLET_ENABLED = 'true'
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     testEnv.COMMENT_AUTO_REPLY_ENABLED = 'true'
     const mcpNames = listMcpTools().map((t) => t.name)
@@ -760,7 +758,6 @@ describe('Free weekly and plan external agent call metering', () => {
   it('leaves list_brands unmetered, shares the free weekly quota across brands, blocks the 101st call, and is unmetered when self-hosted', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'true'
-    testEnv.AI_WALLET_ENABLED = 'false'
     testEnv.BYOM_ENABLED = 'false'
     sqlite.exec(`INSERT INTO brand (id, owner_user_id, name, created_at) VALUES ('b1_second', 'u1', 'Ada Second', ${Date.now() + 5000})`)
 
@@ -810,7 +807,7 @@ describe('Free weekly and plan external agent call metering', () => {
 describe('Hosted AI MCP tool gating', () => {
   const PURE_AI_TOOLS = ['convert_post', 'generate_carousel', 'retry_carousel', 'draft_caption', 'remove_captions'] as const
 
-  it('omits pure hosted-AI tools and strips create_carousel styleId/topic from tools/list unless both AI_WALLET_ENABLED and GLENDY_AGENT_ENABLED are true', async () => {
+  it('omits pure hosted-AI tools and strips create_carousel styleId/topic from tools/list unless GLENDY_AGENT_ENABLED is true and billing is off', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     const { actor } = await issueGrant('u1')
 
@@ -824,21 +821,21 @@ describe('Hosted AI MCP tool gating', () => {
       }
     }
 
-    for (const [wallet, agent] of [
+    for (const [billing, agent] of [
       ['false', 'false'],
       ['true', 'false'],
-      ['false', 'true'],
+      ['true', 'true'],
     ] as const) {
-      testEnv.AI_WALLET_ENABLED = wallet
+      testEnv.BILLING_ENABLED = billing
       testEnv.GLENDY_AGENT_ENABLED = agent
       const { names, createProps } = await listNamesAndCreateProps()
-      for (const tool of PURE_AI_TOOLS) expect(names, `${tool} with wallet=${wallet} agent=${agent}`).not.toContain(tool)
+      for (const tool of PURE_AI_TOOLS) expect(names, `${tool} with billing=${billing} agent=${agent}`).not.toContain(tool)
       expect(names).toContain('create_carousel')
       expect(createProps).not.toContain('styleId')
       expect(createProps).not.toContain('topic')
     }
 
-    testEnv.AI_WALLET_ENABLED = 'true'
+    testEnv.BILLING_ENABLED = 'false'
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     const enabled = await listNamesAndCreateProps()
     for (const tool of PURE_AI_TOOLS) expect(enabled.names).toContain(tool)
@@ -869,7 +866,6 @@ describe('Hosted AI MCP tool gating', () => {
       Number((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage`).get() as { n: number }).n)
 
     // Blank create_carousel works and consumes 1 free weekly call.
-    testEnv.AI_WALLET_ENABLED = 'false'
     testEnv.GLENDY_AGENT_ENABLED = 'false'
     const blank = await callRpc(1, 'create_carousel', { brandId: 'b1', title: 'External Agent Deck' })
     expect(blank.isError).toBe(false)
@@ -885,18 +881,18 @@ describe('Hosted AI MCP tool gating', () => {
       ['create_carousel', { brandId: 'b1', styleId: style.style.id, topic: '5 habits' }],
     ]
 
-    for (const [wallet, agent] of [
+    for (const [billing, agent] of [
       ['false', 'false'],
       ['true', 'false'],
-      ['false', 'true'],
+      ['true', 'true'],
     ] as const) {
-      testEnv.AI_WALLET_ENABLED = wallet
+      testEnv.BILLING_ENABLED = billing
       testEnv.GLENDY_AGENT_ENABLED = agent
       let id = 10
       for (const [toolName, args] of blockedCases) {
         const res = await callRpc(id++, toolName, args)
-        expect(res.isError, `${toolName} (${wallet}/${agent})`).toBe(true)
-        expect(res.structuredContent, `${toolName} (${wallet}/${agent})`).toMatchObject({
+        expect(res.isError, `${toolName} (${billing}/${agent})`).toBe(true)
+        expect(res.structuredContent, `${toolName} (${billing}/${agent})`).toMatchObject({
           ok: false,
           error: 'hosted_ai_disabled',
           tool: toolName,
@@ -910,8 +906,7 @@ describe('Hosted AI MCP tool gating', () => {
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel`).get() as { n: number }).n).toBe(1)
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel_ask`).get() as { n: number }).n).toBe(0)
 
-    // When both AI_WALLET_ENABLED and GLENDY_AGENT_ENABLED are true, styled create_carousel and pure-AI tools are no longer blocked by hosted_ai_disabled.
-    testEnv.AI_WALLET_ENABLED = 'true'
+    // With GLENDY_AGENT_ENABLED true and billing off, styled create_carousel and pure-AI tools are no longer blocked by hosted_ai_disabled.
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     testEnv.BILLING_ENABLED = 'false'
     const startedAsks: string[] = []
@@ -971,7 +966,6 @@ describe('brand kit and styled create_carousel tools', () => {
   it('create_carousel with styleId starts a styled carousel and Glendy ask, billed as model use; without, it is free', async () => {
     const started: string[] = []
     Object.assign(env, {
-      AI_WALLET_ENABLED: 'true',
       GLENDY_AGENT_ENABLED: 'true',
       CAROUSEL_ASK: { get: async () => ({ status: async () => ({ status: 'running' }) }), create: async ({ id }: { id: string }) => void started.push(id) },
     })

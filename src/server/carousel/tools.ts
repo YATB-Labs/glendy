@@ -639,7 +639,7 @@ export const TOOLS: CarouselTool[] = [
       platform: z.enum(PLATFORMS).optional().describe('The platform the caption is for. Omit for a caption that suits any.'),
       maxLength: z.number().int().min(1).max(LONGEST_CAPTION).optional().describe('The most characters the caption may have. Default 2200.'),
     }),
-    async (actor, { carouselId: id, batchId: batch, slides, platform, maxLength }) => {
+    async (actor, { carouselId: id, slides, platform, maxLength }) => {
       let ordinals: number[] | undefined
       if (slides) {
         const row = await owned(actor, id)
@@ -651,7 +651,7 @@ export const TOOLS: CarouselTool[] = [
         ordinals = slides.map((n) => doc.slides.findIndex((s, i) => (slots.indexOf(s.id) >= 0 ? slots.indexOf(s.id) : i) + 1 === n))
       }
       if (ordinals?.includes(-1)) return { ok: false, error: 'bad_slides' }
-      return draftCaption(actor, { carouselId: id, requestId: batch ?? crypto.randomUUID(), ordinals, platform, maxLength })
+      return draftCaption(actor, { carouselId: id, ordinals, platform, maxLength })
     },
   ),
   ...PUBLISH_TOOLS,

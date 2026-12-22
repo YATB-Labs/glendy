@@ -7,7 +7,7 @@ import { Aspect } from '#/lib/carousel-doc'
 import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
-import { agentCallsEnabled, byomEnabled, hostedMcpAiEnabled } from '#/server/billing/flags'
+import { agentCallsEnabled, byomEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
 import { createStyledScratchCarousel } from '#/server/carousel/scratch'
 import {
@@ -436,7 +436,7 @@ let cachedExternalOnlyDescriptors: McpToolDescriptor[] | undefined
 
 /** Tool definitions formatted for MCP `tools/list`, with hosted AI tools omitted while hosted AI is disabled. */
 export function listMcpTools(): McpToolDescriptor[] {
-  if (hostedMcpAiEnabled()) {
+  if (hostedAiEnabled()) {
     if (!cachedAllDescriptors) {
       cachedAllDescriptors = MCP_TOOLS.map(({ tool, annotations }) => ({
         name: tool.name,
@@ -502,7 +502,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (!entry) return { kind: 'unknown_tool' }
   // Without the flag an auto-reply tool doesn't exist: no metering, no parse, the same answer as a made-up name.
   if (AUTO_REPLY_TOOL_NAMES.has(name) && !(await commentAutoReplyEnabledForUser(actor.userId))) return { kind: 'unknown_tool' }
-  if (entry.cost === 'model' && !hostedMcpAiEnabled()) {
+  if (entry.cost === 'model' && !hostedAiEnabled()) {
     return hostedAiDisabledResult(name)
   }
   const parsed = entry.tool.input.safeParse(rawArgs ?? {})
@@ -519,7 +519,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
     }
   }
   const cost = typeof entry.cost === 'string' ? entry.cost : entry.cost(parsed.data as never)
-  if (cost === 'model' && !hostedMcpAiEnabled()) {
+  if (cost === 'model' && !hostedAiEnabled()) {
     return hostedAiDisabledResult(name)
   }
   let admitted: AdmittedAgentCall | null = null

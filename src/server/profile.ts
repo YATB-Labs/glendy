@@ -1,6 +1,5 @@
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { ensureWelcomeCredit } from './billing/wallet'
 import { ownedBrand } from './brands'
 import { db } from './db/client'
 import { profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
@@ -38,7 +37,6 @@ export async function finishOnboarding(actor: { userId: string }) {
     .where(eq(profile.userId, actor.userId))
     .returning({ userId: profile.userId })
   if (updated.length > 0) {
-    await ensureWelcomeCredit(actor.userId)
     captureFunnelEvent(actor.userId, { event: 'onboarding_completed' })
     return { ok: true as const }
   }

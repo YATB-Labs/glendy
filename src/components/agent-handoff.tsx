@@ -4,11 +4,11 @@ import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
-import { ERROR_COPY, Cover, START_ERROR_COPY, STEP_OF, STEPS, StartError } from '#/components/carousel'
+import { ERROR_COPY, Cover, START_ERROR_COPY, STEP_OF, STEPS } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { StylePicker } from '#/components/style-picker'
-import { Button, buttonClass, CopyButton } from '#/components/ui'
+import { Button, buttonClass, CopyButton, FormError } from '#/components/ui'
 import { actorPresentation } from '#/lib/agent-actor'
 import { agentCommand, agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf, type Connect, type HandoffAgentId } from '#/lib/agent-handoff'
 import type { ConversionError, ConversionStatus } from '#/lib/carousel'
@@ -367,7 +367,7 @@ function Waiting({
   if (failure) {
     return (
       <div className="mt-5 space-y-3">
-        <StartError message={failure} />
+        <FormError message={failure} />
         <Button type="button" onClick={onRetry}>
           Try again
         </Button>

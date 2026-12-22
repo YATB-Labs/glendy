@@ -9,7 +9,7 @@ import type { FontName } from '#/lib/brand-kit'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
-import { AGENT_CALL_ENTRY_KINDS, BYOM_INTERVALS, BYOM_SUBSCRIPTION_STATUSES, TOPUP_STATUSES, WALLET_ENTRY_TYPES, type WalletEntryMetadata } from '#/lib/billing'
+import { AGENT_CALL_ENTRY_KINDS, BYOM_INTERVALS, BYOM_SUBSCRIPTION_STATUSES, TOPUP_STATUSES, WALLET_ENTRY_TYPES } from '#/lib/billing'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -1481,7 +1481,7 @@ export const replyRate = sqliteTable(
 type LegacyCarouselLine = { tier: number; lo: number; hi: number; count: number; cents: number }
 const LEGACY_PURCHASE_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
 
-// The Stripe customer behind a user's billing activity, and their latest saved card.
+// The Stripe customer behind a user's subscriptions. The card columns are unused since the wallet was retired.
 export const billingCustomer = sqliteTable('billing_customer', {
   userId: text('user_id')
     .primaryKey()
@@ -1533,7 +1533,8 @@ export const carouselCharge = sqliteTable(
   (t) => [index('carousel_charge_user_idx').on(t.userId)],
 )
 
-// Prepaid wallet (src/server/billing/wallet.ts). The ledger is append-only (UPDATE/DELETE blocked by triggers in 0059),
+// Retired prepaid wallet (0059). Nothing reads or writes these two tables; existing rows stay in D1.
+// The ledger is append-only (UPDATE/DELETE blocked by triggers in 0059),
 // idempotent by `idempotency_key`, and stores amounts in integer microdollars ($1 = 1_000_000). Neither `user_id` nor
 // `carousel_id` cascades, so deleting carousels or accounts never erases financial history.
 export const walletLedger = sqliteTable(
@@ -1548,7 +1549,7 @@ export const walletLedger = sqliteTable(
     idempotencyKey: text('idempotency_key').notNull().unique(),
     referenceId: text('reference_id'),
     carouselId: text('carousel_id'),
-    metadata: text('metadata', { mode: 'json' }).$type<WalletEntryMetadata>().notNull().default(sql`'{}'`),
+    metadata: text('metadata', { mode: 'json' }).notNull().default(sql`'{}'`),
     createdAt: timestamps.createdAt,
   },
   (t) => [
@@ -1560,7 +1561,7 @@ export const walletLedger = sqliteTable(
   ],
 )
 
-// Mutable Stripe Checkout lifecycle for wallet top-ups. Settling to `paid` appends one idempotent credit to wallet_ledger.
+// Retired with the wallet: one Stripe Checkout top-up.
 export const walletTopup = sqliteTable(
   'wallet_topup',
   {

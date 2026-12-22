@@ -4,12 +4,11 @@
 // account's own) and, on Instagram, a trial switch. It reads plain media facts, so it doesn't care whether the files are
 // uploads or a carousel's slides.
 import { useCallback, useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
-import { StartError, WALLET_EMPTY } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
 import { tiktokSettings } from '#/lib/tiktok-publish'
 import { LockGlyph, TiktokConsent, TiktokReviewBubble, TiktokSettingsForm } from '#/components/publish-tiktok'
-import { buttonClass, Field, SWITCH, TEXTAREA } from '#/components/ui'
+import { buttonClass, Field, FormError, SWITCH, TEXTAREA } from '#/components/ui'
 import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
 import type { Cover } from '#/lib/meta-publish'
@@ -155,7 +154,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
               if (!result.ok) {
                 setDraftError({
                   tab: target.tab,
-                  message: result.error === 'insufficient_funds' ? WALLET_EMPTY : `${siteConfig.name} couldn't draft a caption. Try again.`,
+                  message: `${siteConfig.name} couldn't draft a caption. Try again.`,
                 })
                 return
               }
@@ -464,7 +463,7 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
       {counter(state.caption.length, max)}
       {error && (
         <div className="mt-2">
-          <StartError message={error} />
+          <FormError message={error} />
         </div>
       )}
       {reel && (
@@ -535,7 +534,7 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
       {counter(choice.caption.length, choice.captionMax)}
       {error && (
         <div className="mt-2">
-          <StartError message={error} />
+          <FormError message={error} />
         </div>
       )}
       {reel && (

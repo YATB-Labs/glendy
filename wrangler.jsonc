@@ -47,13 +47,11 @@
 		"META_PAGES_CONFIG_ID": "2085548838749913",
 		// Local override for the PostHog comment-auto-reply flag. Production uses PostHog.
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
-		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat, hosted AI MCP tools). Off, Convert hands the video to the creator's own agent.
+		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat, hosted AI MCP tools) while BILLING_ENABLED is off. Off, Convert hands the video to the creator's own agent.
 		"GLENDY_AGENT_ENABLED": "false",
 		// "true" enables hosted billing (100 free MCP calls a week, brand monthly MCP plans) and shows /billing.
 		// Off for self-hosted builds: no metering, no gating, /billing returns 404.
 		"BILLING_ENABLED": "false",
-		// Dec 16 hosted AI-token wallet (#138-#140). Kept disabled behind a flag for initial launch.
-		"AI_WALLET_ENABLED": "false",
 		// Dec 16 BYOM subscription & weekly MCP quota (#137). Kept disabled behind a flag for initial launch.
 		"BYOM_ENABLED": "false",
 		// Internal Slack bot (src/server/slack.ts): the optional secrets SLACK_BOT_TOKEN and SLACK_ALERTS_CHANNEL_ID, set in

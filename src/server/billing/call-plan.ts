@@ -17,6 +17,7 @@ import { db } from '#/server/db/client'
 import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
 import { sendCallLimitEmail } from '#/server/email'
 import type { AgentCallsActor } from './agent-calls'
+import { stripeCustomer } from './customer'
 import { agentCallsEnabled } from './flags'
 import {
   createBillingPortalSession,
@@ -30,7 +31,6 @@ import {
   type StripeSubscription,
   type VerifiedStripeEvent,
 } from './stripe'
-import { stripeCustomer } from './wallet'
 
 export const CALL_PLAN_KIND = 'agent_call_plan'
 // Stripe renews at period end and its webhook can lag, so entitlement outlives current_period_end by this much.
