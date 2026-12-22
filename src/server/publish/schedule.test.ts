@@ -9,6 +9,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
+const captured = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 vi.mock('./from-export', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./from-export')>()
@@ -24,8 +26,8 @@ vi.mock('./from-export', async (importOriginal) => {
 })
 
 const { writeDraft } = await import('#/server/carousel/carousels')
-const { createPost, getPost, listPosts } = await import('./posts')
-const { jobForRun } = await import('./jobs')
+const { createPost, getPost, listPosts, retryPostAccount } = await import('./posts')
+const { jobForRun, updateJob } = await import('./jobs')
 const { postCarousel, startPreparedJobs } = await import('./carousel-post')
 const { cancelScheduledPost, dispatchDuePosts, postScheduledNow, reschedulePost } = await import('./schedule')
 
@@ -54,6 +56,7 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 const future = (minutes = 60) => new Date(Date.now() + minutes * 60_000)
 
 beforeEach(() => {
+  captured.mockClear()
   started.length = 0
   failWorkflowStart = false
   harness.current = migratedDrizzle()
@@ -230,6 +233,21 @@ describe('scheduled posts', () => {
     // Later post is still scheduled.
     const later = await getPost(dana, { postId: uuid(42) })
     expect(later.ok && later.post.status).toBe('scheduled')
+  })
+
+  it('reports a scheduled post as scheduled when it ends, and a Try again after its time as not', async () => {
+    const due = future(30)
+    await createPost(dana, { postId: uuid(50), brandId: 'b1', mediaIds: ['s1'], caption: 'Later', scheduledAt: due, targets: [{ accountId: 'ig1', jobId: uuid(51), settings: {} }] })
+    await dispatchDuePosts(due.getTime())
+    expect(captured).not.toHaveBeenCalled()
+    await updateJob(uuid(51), { status: 'failed', errorCode: 'platform_rejected', platformError: null })
+    const ended = (status: string, scheduled: boolean, source: string) => ['u1', { event: 'post_publish_finished', properties: { platform: 'instagram', status, scheduled, source } }]
+    expect(captured.mock.calls).toEqual([ended('failed', true, 'web')])
+
+    exec(`UPDATE publish_post SET scheduled_at = ${Date.now() - 60_000}`)
+    expect(await retryPostAccount({ ...dana, via: 'mcp' }, { postId: uuid(50), accountId: 'ig1', jobId: uuid(52) })).toMatchObject({ ok: true })
+    await updateJob(uuid(52), { status: 'published', platformPostId: 'p1', permalink: null })
+    expect(captured.mock.calls.slice(1)).toEqual([ended('published', false, 'mcp')])
   })
 
   it('keeps scheduled carousel jobs in scheduled status after export finishes until due', async () => {

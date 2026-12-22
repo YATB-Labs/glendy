@@ -3,11 +3,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ExpectedError } from './expected-error'
 
 const pending = vi.hoisted(() => [] as Promise<unknown>[])
-vi.mock('cloudflare:workers', () => ({ waitUntil: (promise: Promise<unknown>) => void pending.push(promise) }))
+const waitUntil = vi.hoisted(() => vi.fn((promise: Promise<unknown>) => void pending.push(promise)))
+vi.mock('cloudflare:workers', () => ({ waitUntil }))
 
 vi.stubEnv('VITE_PUBLIC_POSTHOG_PROJECT_TOKEN', 'phc_test')
 vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', 'https://ph.test')
-const { captureServerException, standIn } = await import('./posthog')
+const { captureServerException, captureUserEvent, standIn } = await import('./posthog')
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -67,4 +68,25 @@ it('reports one error once, and a stand-in as its original', async () => {
   captureServerException(standIn(new Error('again'), new ExpectedError('refused')), 'workflow')
   const events = await sent(fetched)
   expect(events.map((e) => [e.properties.source, e.properties.$exception_list[0].type])).toEqual([['workflow', 'SyntaxError']])
+})
+
+const replied = { event: 'auto_reply_sent', properties: { platform: 'instagram', status: 'sent' } } as const
+
+it("sends a user's event on their Glendy id and keeps the Worker alive for it", async () => {
+  const fetched = stubFetch()
+  waitUntil.mockClear()
+  captureUserEvent('u1', replied)
+  expect(waitUntil).toHaveBeenCalledOnce()
+  expect(await sent(fetched)).toEqual([expect.objectContaining({ event: 'auto_reply_sent', distinct_id: 'u1', properties: expect.objectContaining(replied.properties) })])
+})
+
+it("never fails a user event's caller: not when PostHog is down, nor when nothing can wait for it", async () => {
+  stubFetch().mockRejectedValue(new Error('PostHog is down'))
+  waitUntil.mockClear()
+  captureUserEvent('u1', replied)
+  await expect(waitUntil.mock.calls[0][0]).resolves.toBeUndefined()
+  waitUntil.mockImplementationOnce(() => {
+    throw new Error('no request to extend')
+  })
+  expect(() => captureUserEvent('u1', replied)).not.toThrow()
 })

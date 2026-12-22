@@ -339,6 +339,7 @@ export async function createPost(actor: Actor, input: z.infer<typeof createPostI
         socialAccountId: target.accountId,
         platform: check.platform,
         createdByUserId: actor.userId,
+        actorVia: actor.via ?? 'web',
         caption: target.caption ?? input.caption,
         settings: check.settings,
         status: initialStatus,
@@ -425,6 +426,7 @@ export async function retryPostAccount(actor: Actor, input: z.infer<typeof retry
     socialAccountId: input.accountId,
     platform: last.platform,
     createdByUserId: actor.userId,
+    actorVia: actor.via ?? 'web',
     caption: last.caption,
     settings: last.settings,
   }

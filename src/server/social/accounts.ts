@@ -8,6 +8,7 @@ import { ownedBrand, requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { brand, OAUTH_RETURN_TOS, publishJob, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
+import { captureUserEvent } from '#/server/posthog'
 import { accountAvatarUrl } from '#/server/sync/avatars'
 import { connectOptions, startConnect, startSync, type Actor } from './connect'
 import { accessOf, availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
@@ -287,6 +288,7 @@ export async function disconnectAccount(
     await forgetConnectionReplies(connectionId)
     return { ok: true, revoked: false }
   }
+  captureUserEvent(actor.userId, { event: 'social_account_disconnected', properties: { platform: connection.platform, reason: 'user_requested' } })
   // Comment text and usernames go with the account.
   await forgetConnectionReplies(connectionId)
   if (!token) return { ok: true, revoked: false }
