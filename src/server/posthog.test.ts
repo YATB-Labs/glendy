@@ -46,6 +46,14 @@ it('sends nothing for an expected error, directly or as a cause', async () => {
   expect(await sent(fetched)).toEqual([])
 })
 
+it('does not report an error again inside the one that wraps it', async () => {
+  const fetched = stubFetch()
+  const cause = new Error('D1 is down')
+  captureServerException(cause, 'worker')
+  captureServerException(new Error('Failed to get session', { cause }), 'server_function')
+  expect((await sent(fetched)).map((e) => e.properties.source)).toEqual(['worker'])
+})
+
 it('reports one error once, and a stand-in as its original', async () => {
   const fetched = stubFetch()
   const original = new SyntaxError('row text')

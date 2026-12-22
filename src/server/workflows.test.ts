@@ -113,6 +113,17 @@ describe('trackWorkflow', () => {
     expect(captured).toEqual([{ error, source: 'workflow', properties: { workflow: 'glendy-test' } }])
   })
 
+  it('reports nothing when the instance is stopped, in a step or while it sleeps', async () => {
+    const stop = new Error('Aborting engine: User called terminate')
+    const rejects = async (_name: string, ...args: unknown[]) => {
+      await (args.at(-1) as Callback)({ attempt: 1, config: { retries: { limit: 3 } } })
+      throw stop
+    }
+    await expect(run((step) => step.do('load', async () => 1), engine({ do: rejects }))).rejects.toBe(stop)
+    await expect(run(() => Promise.reject(stop))).rejects.toBe(stop)
+    expect(captured).toEqual([])
+  })
+
   it("does not report a step's failure again from the Workflow's own catch", async () => {
     const { captureServerException } = await import('#/server/posthog')
     await run(async (step) => {

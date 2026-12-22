@@ -10,6 +10,7 @@ import { db } from '#/server/db/client'
 import { brand, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
+import { captureServerException } from '#/server/posthog'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
@@ -260,6 +261,7 @@ export async function checkAccount(request: {
       })
       if (problem) return { ok: false, error: problem }
     } catch (error) {
+      captureServerException(error, 'server_function')
       return { ok: false, error: errorFor(error) }
     }
   }

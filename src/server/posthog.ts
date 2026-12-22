@@ -60,7 +60,7 @@ export function captureServerException(error: unknown, source: ExceptionSource, 
   if (!(original instanceof Error)) return
   const chain = causeChain(original)
   if (chain.some((e) => e instanceof ExpectedError)) return
-  const seen = reported.has(original) || reported.has(error as Error)
+  const seen = reported.has(error as Error) || chain.some((e) => reported.has(e))
   markReported(original)
   markReported(error)
   if (seen || !token || !host) return

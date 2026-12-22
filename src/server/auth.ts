@@ -14,12 +14,16 @@ export const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_S
 
 export const MIN_PASSWORD_LENGTH = 10
 
-/** Better Auth's log, whose errors also go to Error Tracking, except its refusals (an APIError below 500). */
+/** Better Auth's log, whose errors also go to Error Tracking, except a refusal (an APIError below 500) and a stale OAuth callback. */
 function logAuth(level: 'debug' | 'info' | 'warn' | 'error', message: string, ...args: unknown[]) {
-  const error = [message, ...args].find((arg: unknown) => arg instanceof Error)
+  // Some callers nest the error one level down, such as the captcha plugin's { endpoint, message: error }.
+  const nested = args.flatMap((arg) => (arg && typeof arg === 'object' && !(arg instanceof Error) ? Object.values(arg) : [arg]))
+  const error = [message, ...nested].find((arg: unknown) => arg instanceof Error)
   if (isAPIError(error) && error.statusCode < 500) return
   console[level](`[Better Auth]: ${message}`, ...args)
-  if (level === 'error') captureServerException(error, 'worker', { route: 'auth' })
+  // Anyone can open the callback with an old or made-up state.
+  const stale = ['state_mismatch', 'state_security_mismatch', 'state_not_found', 'state_invalid'].includes(String((error as { code?: unknown } | undefined)?.code))
+  if (level === 'error' && !stale) captureServerException(error, 'worker', { route: 'auth' })
 }
 
 export const auth = betterAuth({

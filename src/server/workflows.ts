@@ -53,6 +53,9 @@ export function unwrap<T, C extends string>(result: Outcome<T, C>, Failure: Know
 /** A row's Workflow instance for one attempt. A retry is a new attempt, so it gets a fresh instance. */
 export const instanceId = (rowId: string, attempt: number) => `${rowId}-${attempt}`
 
+/** Whether the engine rejected because the instance was paused or terminated, which is not a failure. */
+const stopped = (error: unknown) => error instanceof Error && error.message.startsWith('Aborting engine: User called')
+
 /**
  * `step`, reporting what makes a step give up. The callback is the only place with the real stack and class: an error
  * loses both when the engine hands it back to run(). Earlier attempts stay silent, and a rejection is marked so no
@@ -86,9 +89,8 @@ function trackedStep(step: WorkflowStep, workflow: string): WorkflowStep {
       try {
         return await real.do(name, ...args)
       } catch (error) {
-        // A timeout or an unserialisable result: the callback had nothing to report. Pausing or stopping the instance
-        // isn't a failure.
-        if (started && !threw && !/^Aborting engine/.test(error instanceof Error ? error.message : '')) captureServerException(error, 'workflow', properties)
+        // A timeout or an unserialisable result: the callback had nothing to report.
+        if (started && !threw && !stopped(error)) captureServerException(error, 'workflow', properties)
         markReported(error)
         throw error
       }
@@ -110,7 +112,7 @@ export function trackWorkflow<C extends WorkflowClass>(Workflow: C): C {
       try {
         return await super.run(event, trackedStep(step, event.workflowName))
       } catch (error) {
-        captureServerException(error, 'workflow', { workflow: event.workflowName })
+        if (!stopped(error)) captureServerException(error, 'workflow', { workflow: event.workflowName })
         throw error
       }
     }

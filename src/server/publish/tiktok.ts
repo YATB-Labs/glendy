@@ -113,6 +113,7 @@ export const tiktokPublisher: Publisher = {
     try {
       return tiktokProblem(await tiktokCreatorInfo(token), tiktokSettings.parse(settings), media)
     } catch (error) {
+      captureServerException(error, 'server_function')
       return tiktokError(error)
     }
   },
