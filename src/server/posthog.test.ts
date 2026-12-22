@@ -3,12 +3,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ExpectedError } from './expected-error'
 
 const pending = vi.hoisted(() => [] as Promise<unknown>[])
-vi.mock('cloudflare:workers', () => ({ waitUntil: (promise: Promise<unknown>) => void pending.push(promise) }))
+const waitUntil = vi.hoisted(() => vi.fn((promise: Promise<unknown>) => void pending.push(promise)))
+vi.mock('cloudflare:workers', () => ({ waitUntil }))
 
 vi.stubEnv('VITE_PUBLIC_POSTHOG_PROJECT_TOKEN', 'phc_test')
 vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', 'https://ph.test')
-const waitUntil = vi.hoisted(() => vi.fn())
-vi.mock('cloudflare:workers', () => ({ waitUntil }))
 const { captureServerException, captureUserEvent, standIn } = await import('./posthog')
 
 afterEach(() => vi.restoreAllMocks())
