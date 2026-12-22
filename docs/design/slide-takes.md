@@ -22,7 +22,7 @@ Using a version from a card in the editor puts it in the carousel as in the room
 
 ## The focus room
 
-The editor shows **Edit this slide** beside the focused slide's label. It opens `/carousels/{conversionId}/{carouselId}/slides/{slideId}`, the slide's focus room, where the creator edits the slide with Glendy. The room keeps the editor's rail and Glendy's panel, so the chat stays where it is. Below lg, the chat sits under the room. The app nav hides there as it does in the editor.
+The editor shows **Edit this slide** beside the focused slide's label. It opens `/carousels/{conversionId}/{carouselId}/slides/{slideId}`, the slide's focus room, where the creator edits the slide with Glendy. The room keeps the editor's rail and Glendy's panel, so the chat stays where it is. Below lg, the chat sits under the room. The app nav stays beside the rail there, as it does in the editor.
 
 - **The chat.** An ask from the room is about this slide. Before the slide has any ask, **Show me new versions** sends that message.
 - **The header.** **← All slides** goes back to the editor. The slide strip switches slides. **Rounds | Tree** switches views and is kept in the URL (`?view=tree`). A slide's room opens with a take picked from `?take=`.

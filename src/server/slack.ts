@@ -1,4 +1,4 @@
-// Glendy's internal Slack bot (the glendy internal support agent): posts to internal channels with the Web API's
+// The team's Slack bot: posts to internal channels with the Web API's
 // chat.postMessage. Self-hosted builds leave SLACK_BOT_TOKEN unset, so nothing is ever sent.
 import { env } from 'cloudflare:workers'
 

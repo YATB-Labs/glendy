@@ -25,6 +25,7 @@ const {
   exchangeOAuthToken,
   listConnectedAgents,
   protectedResourceMetadata,
+  pruneExpiredOAuthRows,
   registerOAuthClient,
   revokeOAuthToken,
 } = await import('./oauth')
@@ -179,16 +180,6 @@ describe('Remote MCP OAuth 2.1 flow', () => {
     const at1 = exchanged.tokens.access_token
     const rt1 = exchanged.tokens.refresh_token
 
-    // Replaying the authorization code fails (single-use atomic delete).
-    const replayCode = await exchangeOAuthToken({
-      grant_type: 'authorization_code',
-      code,
-      client_id: reg.client.client_id,
-      redirect_uri: 'http://127.0.0.1:43210/callback',
-      code_verifier: verifier,
-    })
-    expect(replayCode).toMatchObject({ ok: false, error: 'invalid_grant' })
-
     // Tokens are hashed in D1, never stored plaintext.
     const grantRow = sqlite.prepare(`SELECT id, access_token_hash, refresh_token_hash FROM mcp_oauth_grant`).get() as {
       id: string
@@ -275,7 +266,7 @@ describe('Remote MCP OAuth 2.1 flow', () => {
     expect(captured.mock.calls).toEqual([['u1', { event: 'mcp_client_authorized', properties: { client_name: id } }]])
   })
 
-  it('rejects wrong PKCE verifier and expired refresh tokens', async () => {
+  it('rejects a wrong PKCE verifier, a replayed code and expired refresh tokens', async () => {
     const reg = await registerOAuthClient({ client_name: 'Test', redirect_uris: ['https://claude.ai/cb'] })
     if (!reg.ok) throw new Error('register failed')
     const { verifier, challenge } = await pkcePair('correct_verifier_for_s256_challenge_test_123456')
@@ -311,11 +302,42 @@ describe('Remote MCP OAuth 2.1 flow', () => {
       code_verifier: verifier,
     })
     if (!ex.ok) throw new Error('exchange failed')
+
+    // Someone else holds the code when it comes back a second time: it fails, and revokes the tokens it gave out.
+    const approved3 = await approveAuthorization({ userId: 'u1' }, authQuery)
+    if (!approved3.ok) throw new Error('approve3 failed')
+    const once = { grant_type: 'authorization_code', code: new URL(approved3.redirectTo).searchParams.get('code')!, client_id: reg.client.client_id, redirect_uri: 'https://claude.ai/cb', code_verifier: verifier }
+    const first = await exchangeOAuthToken(once)
+    if (!first.ok) throw new Error('first exchange failed')
+    expect(await authenticateOAuthToken(first.tokens.access_token)).not.toBeNull()
+    expect(await exchangeOAuthToken(once)).toMatchObject({ ok: false, error: 'invalid_grant' })
+    expect(await authenticateOAuthToken(first.tokens.access_token)).toBeNull()
+    expect(await authenticateOAuthToken(ex.tokens.access_token), 'the other grant is untouched').not.toBeNull()
+
     const expiredAt = new Date(Date.now() + 31 * 86_400_000)
     const expRefresh = await exchangeOAuthToken(
       { grant_type: 'refresh_token', refresh_token: ex.tokens.refresh_token, client_id: reg.client.client_id },
       expiredAt,
     )
     expect(expRefresh).toMatchObject({ ok: false, error: 'invalid_grant' })
+  })
+})
+
+describe('pruneExpiredOAuthRows', () => {
+  it('drops day-old clients no grant uses, however many are in use', async () => {
+    const day = 86_400_000
+    const now = new Date()
+    const client = sqlite.prepare(`INSERT INTO mcp_oauth_client (id, name, redirect_uris, created_at) VALUES (?, 'Agent', '[]', ?)`)
+    const grant = sqlite.prepare(`INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at) VALUES (?, 'u1', ?, 'x.co', 'mcp', 'r', ?, ?, 1, 1)`)
+    const old = now.getTime() - 2 * day
+    for (let i = 0; i < 120; i++) {
+      client.run(`used${i}`, old)
+      grant.run(`g${i}`, `used${i}`, `a${i}`, `r${i}`)
+    }
+    client.run('stale', old)
+    client.run('new', now.getTime())
+    await pruneExpiredOAuthRows(now)
+    expect(sqlite.prepare(`SELECT count(*) AS n FROM mcp_oauth_client WHERE id LIKE 'used%'`).get()).toEqual({ n: 120 })
+    expect(sqlite.prepare(`SELECT id FROM mcp_oauth_client WHERE id NOT LIKE 'used%'`).all()).toEqual([{ id: 'new' }])
   })
 })

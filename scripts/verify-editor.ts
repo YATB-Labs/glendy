@@ -89,13 +89,13 @@ export async function verifyEditor({ page, conversionId }: { page: Page; convers
   await zoomGroup.getByRole('button', { name: 'Fit' }).click()
   const glendy = page.getByRole('complementary', { name: 'Glendy' })
   expectEqual(
-    "Glendy's panel takes the nav's place with the creator's message and the draft's note, and no app nav",
+    "Glendy's panel shows the creator's message and the draft's note, beside the app nav",
     [
       await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
       await glendy.getByText(`Your draft is ready with ${designed.slides.length} slides.`).count(),
       await page.getByRole('navigation', { name: 'App' }).isVisible(),
     ].join(' '),
-    '1 1 false',
+    '1 1 true',
   )
   expectEqual(
     "and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, its summary, then the draft's note",
@@ -121,11 +121,14 @@ export async function verifyEditor({ page, conversionId }: { page: Page; convers
   )
   await shots(page, 'editor')
   const rail = page.getByRole('navigation', { name: 'Editor tools' })
-  await rail.getByRole('button', { name: 'Back to the app menu' }).click()
-  await page.getByRole('navigation', { name: 'App' }).waitFor()
+  expectEqual('no button swaps the app nav away', await page.getByRole('button', { name: /^Back to (the app menu|board|Glendy)$/ }).count(), 0)
+  const appNav = page.getByRole('navigation', { name: 'App' })
+  await rail.getByRole('button', { name: 'Text' }).click()
+  await page.getByRole('button', { name: 'Add a heading' }).waitFor()
+  const navWithText = await appNav.isVisible()
   await rail.getByRole('button', { name: 'Glendy', exact: false }).click()
   await glendy.waitFor()
-  ok("the rail's Back swaps the app's nav into the panel's place, and Glendy on the rail swaps it back")
+  expectEqual("the app nav stays while the rail opens Text, then Glendy's panel", `${navWithText} ${await appNav.isVisible()}`, 'true true')
 
   expectEqual('with no photo from the video selected there is no frame timeline', await page.getByRole('slider', { name: /^Frame for/ }).count(), 0)
 

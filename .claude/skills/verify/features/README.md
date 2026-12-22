@@ -17,6 +17,8 @@ paths:
   - 'src/styles.css'
   - 'wrangler.jsonc'
   - 'vite.config.ts'
+  - 'scripts/deploy-config.ts'
+  - 'scripts/optional-secrets.ts'
   - 'package.json'
   - 'package-lock.json'
   - 'scripts/verify-flow.ts'

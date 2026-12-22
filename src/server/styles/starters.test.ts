@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
+import { STARTER_STYLES } from './starter-catalog'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -9,9 +10,9 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 const r2 = { deleted: [] as string[] }
-Object.assign(env, { MEDIA: { delete: async (key: string) => void r2.deleted.push(key), list: async () => ({ objects: [], truncated: false }) } })
+Object.assign(env, { MEDIA: { get: async (key: string) => (['starter-styles/split-dialogue/slide-01.jpg', 'brands/b1/library/up_1'].includes(key) ? { key } : null), delete: async (key: string) => void r2.deleted.push(key), list: async () => ({ objects: [], truncated: false }) } })
 
-const { STARTER_STYLES, addStarterStyles, isStarterAssetKey, starterAssetPath } = await import('./starters')
+const { addStarterStyles, isStarterAssetKey, starterAssetPath, starterSlide } = await import('./starters')
 const { deleteStyle, getStyle, listStyles, removeStyleImage, restoreStarters, styleSnapshot } = await import('./styles')
 const { saveBrand } = await import('#/server/brands')
 
@@ -41,13 +42,19 @@ describe('starter styles', () => {
     expect(styles.map((s) => s.imageCount)).toEqual(STARTER_STYLES.map((s) => s.slides.length))
     expect(starters).toEqual([])
 
-    // The draft model reads the one shared R2 copy of each slide; the library shows the static file.
+    // The draft model reads the one shared R2 copy of each slide; the library shows the same copy.
     const snap = await styleSnapshot('b1', styles[0].id)
     expect(snap?.references.map((r) => r.key)).toEqual(STARTER_STYLES[0].slides.map((slide) => slide.path.slice(1)))
     const [row] = harness.current.sqlite.prepare(`select r2_key as key from carousel_style_image where style_id = '${styles[0].id}' and ordinal = 0`).all() as { key: string }[]
     expect(isStarterAssetKey(row.key) && starterAssetPath(row.key)).toBe('/starter-styles/split-dialogue/slide-01.jpg')
     const style = await getStyle(dana, { styleId: styles[0].id })
     expect(style.ok && style.style.starter).toBe(true)
+  })
+
+  it('serves a slide to anyone, and nothing outside starter-styles/', async () => {
+    const slide = STARTER_STYLES[0].slides[0].path.replace('/starter-styles/', '')
+    expect(await starterSlide(slide)).toEqual({ ok: true, object: { key: 'starter-styles/split-dialogue/slide-01.jpg' } })
+    for (const path of ['../brands/b1/library/up_1', 'brands/b1/library/up_1', '']) expect(await starterSlide(path)).toEqual({ ok: false, error: 'not_found' })
   })
 
   it('gives a brand made in onboarding the starters once, and not again on a rename', async () => {

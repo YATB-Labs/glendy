@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { accountAvatar } from '#/server/social/accounts'
+import { INERT_FILE } from '#/server/r2-response'
 import { verifiedUser } from '#/server/session'
 
 // Streams an account's profile picture from R2 to the signed-in owner. Avatars are never served from platform CDN URLs.
@@ -12,8 +13,8 @@ export const Route = createFileRoute('/api/accounts/$accountId/avatar')({
         if (!result?.ok) return new Response('Not found', { status: 404 })
         const etag = result.object.httpEtag
         const headers: Record<string, string> = {
+          ...INERT_FILE,
           'content-type': result.object.httpMetadata?.contentType ?? 'application/octet-stream',
-          'x-content-type-options': 'nosniff',
           'cache-control': 'private, max-age=86400',
           ...(etag ? { etag } : {}),
         }

@@ -6,7 +6,7 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 
 | Entry     | Path         | State                                          |
 | --------- | ------------ | ---------------------------------------------- |
-| Analytics | `/analytics` | Live. The posts and connected-accounts page.   |
+| Analytics | `/posts` | Live. The posts and connected-accounts page.   |
 | Publish   | `/publish`   | Live. Uploads media and posts it to a connected account. |
 | Carousels, Carousel Styles | `/carousels`, `/styles` | Live. |
 | Uploads | `/uploads` | Live. The brand's photo library. See [media-library.md](media-library.md). |
@@ -21,12 +21,13 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 
 - `src/routes/_app.tsx` is a pathless layout. It owns the `guard('app')` check, the sidebar, and an `<Outlet />`. URLs do not change.
 - A signed-in page is a file under `src/routes/_app/`. `analytics.tsx` moves there and loses its own header and log-out code. Its content is unchanged.
-- Publish is `src/routes/_app/publish.tsx` and serves `/publish`, flat like `/analytics`.
+- Publish is `src/routes/_app/publish.tsx` and serves `/publish`, flat like `/posts`.
 
 ## Behavior
 
 - **Active state.** TanStack Router's `Link` sets `aria-current="page"` on the entry for the current route. The style keys off that attribute: `brand-50` fill and `brand-700` text. Inactive entries are `zinc-600`.
 - **Wide screens (`md` and up).** A 15rem column that stays in view as the page scrolls. Logo at the top, entries below, account at the bottom: display name, email, and a Log out button.
+- **Carousel editor.** The sidebar stays beside the editor's tool rail. Nothing hides or collapses it.
 - **Phones.** The same elements reflow into a sticky top bar. The logo and Log out share the first row. The entries sit in a scrollable row below. No drawer and no hamburger, because with two entries a drawer only adds a tap.
 - **Locked entries.** Grey text with a "Soon" pill. They are plain text, not links, so they are not focusable and do nothing on click. Screen readers read the label and "Soon".
 

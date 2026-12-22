@@ -6,6 +6,7 @@ import { MAX_VIDEO_BYTES, type AssetRole } from '#/lib/carousel'
 import { db } from '#/server/db/client'
 import { postAsset } from '#/server/db/schema'
 import { ExpectedError } from '#/server/expected-error'
+import { fetchRemote } from '#/server/remote-file'
 import { ProcessFailure } from './failure'
 import type { ScrapedItem, ScrapedPost, ScrapeSource } from './scrape'
 
@@ -42,24 +43,22 @@ export async function downloadItem(
   const existing = await findAsset(target.postId, item.role, item.ordinal)
   if (existing) return { assetId: existing.id }
 
-  const response = await fetch(item.url, { signal: AbortSignal.timeout(HEADERS_TIMEOUT_MS) }).catch((cause: unknown) => {
-    throw new ExpectedError('download failed', { cause })
-  })
-  if ([403, 404, 410].includes(response.status)) {
-    await response.body?.cancel()
-    return { expired: true }
+  const fetched = await fetchRemote(item.url, { accept: '*/*', timeoutMs: HEADERS_TIMEOUT_MS, platform: true })
+  if (!fetched.ok) {
+    if (fetched.status && [403, 404, 410].includes(fetched.status)) return { expired: true }
+    throw new ExpectedError(`download failed with ${fetched.status ?? fetched.error}`)
   }
-  if (!response.ok || !response.body) {
-    await response.body?.cancel()
-    throw new ExpectedError(`download failed with ${response.status}`)
-  }
+  const { response } = fetched
+  if (!response.body) throw new ExpectedError(`download failed with ${response.status} and no body`)
   const max = item.role === 'video' ? MAX_VIDEO_BYTES : MAX_OTHER_BYTES
   const length = Number(response.headers.get('content-length') ?? NaN)
   if (length > max) {
     await response.body.cancel()
     throw new ProcessFailure(item.role === 'video' ? 'too_large' : 'download_failed', `${item.role} is ${length} bytes`)
   }
-  const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || item.contentType || DEFAULT_TYPE[item.role]
+  // Served later from our own origin, so only a media type we know is kept: never HTML or SVG, which can run script.
+  const claimed = [response.headers.get('content-type')?.split(';')[0]?.trim(), item.contentType]
+  const contentType = claimed.find((type) => type && Object.hasOwn(EXTENSIONS, type)) ?? DEFAULT_TYPE[item.role]
   const key = sourceKey(target.postId, item, contentType)
   // R2 streams a body of known length; without one, buffer it and check the size first.
   const body = Number.isFinite(length) ? response.body : await response.arrayBuffer()

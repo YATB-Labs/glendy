@@ -4,7 +4,9 @@ import { env } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { socialAccount } from '#/server/db/schema'
+import { fetchRemote } from '#/server/remote-file'
 import type { SocialAccountId } from '#/server/social/types'
+import { isPhotoType } from './covers'
 
 const MAX_BYTES = 5 * 1024 * 1024
 const DOWNLOAD_TIMEOUT_MS = 10_000
@@ -39,11 +41,16 @@ export async function storeAvatar(accountId: SocialAccountId, url: string | null
   }
   const key = avatarKey(accountId)
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
+    const fetched = await fetchRemote(url, { accept: 'image/*', timeoutMs: DOWNLOAD_TIMEOUT_MS, platform: true })
+    if (!fetched.ok) {
+      console.warn('Skipped an avatar', { accountId, status: fetched.status ?? fetched.error })
+      return false
+    }
+    const { response } = fetched
     const type = response.headers.get('content-type') ?? ''
     const length = Number(response.headers.get('content-length') ?? 0)
-    // An error page or an oversized file is not an avatar.
-    if (!response.ok || !type.startsWith('image/') || length > MAX_BYTES) {
+    // Only a photo of a sane size is an avatar.
+    if (!isPhotoType(type) || length > MAX_BYTES) {
       await response.body?.cancel()
       console.warn('Skipped an avatar', { accountId, status: response.status, type })
       return false

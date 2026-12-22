@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { coverKey, storeCovers } = await import('./covers')
+const { coverKey, isPhotoType, storeCovers } = await import('./covers')
 
 const server = await startFakeTiktok(0)
 const origin = `http://localhost:${(server.address() as AddressInfo).port}`
@@ -22,6 +22,8 @@ afterAll(() => {
 
 const bucket = new Map<string, { body: ArrayBuffer; contentType?: string }>()
 Object.assign(env, {
+  // The test server stands in for the platform, as the fake ones do in local development.
+  TIKTOK_API_ORIGIN: origin,
   MEDIA: {
     put: async (key: string, body: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }) => {
       bucket.set(key, { body, contentType: options?.httpMetadata?.contentType })
@@ -44,6 +46,13 @@ beforeEach(() => {
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a1', 'tiktok', 'union-dana')`)
+})
+
+describe('isPhotoType', () => {
+  it('takes photos and refuses what could run script from our origin', () => {
+    expect(['image/jpeg', 'image/webp; charset=binary', 'IMAGE/PNG', 'image/heic'].filter(isPhotoType)).toHaveLength(4)
+    expect(['image/svg+xml', 'text/html', 'image/svg', 'image/pngx', ''].filter(isPhotoType)).toEqual([])
+  })
 })
 
 describe('storeCovers', () => {

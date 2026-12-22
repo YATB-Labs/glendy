@@ -14,7 +14,7 @@ vi.mock('#/server/db/client', () => ({
 const { agentCallWeek, recordAgentCall, weeklyAlertsCrossed } = await import('./weekly-usage')
 
 const TOKEN = 'xoxb-weekly-secret-token'
-const CHANNEL = 'C0CU8GFTRV4'
+const CHANNEL = 'C0000000000'
 const testEnv = env as unknown as Record<string, unknown>
 const WEDNESDAY = new Date('2026-12-16T12:00:00Z')
 const WEEK_START = Date.UTC(2026, 11, 14)

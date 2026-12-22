@@ -25,7 +25,9 @@ export function parsePostUrl(raw: string): PostRef | null {
   if (host === 'instagram.com') {
     // /p/{code}, /reel/{code}, /reels/{code}, also behind a username: /{user}/p/{code}.
     const m = url.pathname.match(/^\/(?:[\w.]+\/)?(p|reels?)\/([\w-]+)/)
-    if (!m) return null
+    // Synced posts are keyed by Instagram's numeric media id, and a real shortcode is never all digits: taken as a code,
+    // such a link would open another creator's synced post.
+    if (!m || /^\d+$/.test(m[2])) return null
     return { platform: 'instagram', platformPostId: m[2], permalink: `https://www.instagram.com/${m[1] === 'p' ? 'p' : 'reel'}/${m[2]}/`, authorHandle: null }
   }
   return null

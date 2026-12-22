@@ -1,0 +1,77 @@
+// What differs between two deployments of glendy: the Cloudflare account, the database, the domain and the Meta login
+// configurations. wrangler.jsonc holds none of them. They come from the environment (Workers Builds variables, or
+// .env.production.local, see .env.example), and vite.config.ts lays them over wrangler.jsonc in the config that `vite build` emits
+// and `wrangler deploy` reads, dist/server/wrangler.json.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseEnv } from 'node:util'
+import { loadEnv } from 'vite'
+
+/** A deploy without one of these would target nothing, or publish pages that name someone else. */
+const REQUIRED = ['CLOUDFLARE_ACCOUNT_ID', 'D1_DATABASE_ID', 'VITE_PUBLIC_SITE_URL', 'VITE_PUBLIC_COMPANY', 'VITE_PUBLIC_CONTACT_EMAIL'] as const
+
+/** Empty turns the feature off. A deploy still has to name each one, so that none goes off by being forgotten. */
+const MAY_BE_EMPTY = [
+  'META_INSTAGRAM_CONFIG_ID',
+  'META_INSTAGRAM_VIEW_CONFIG_ID',
+  'META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID',
+  'META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID',
+  'META_PAGES_CONFIG_ID',
+] as const
+
+export const DEPLOY_VALUES = [...REQUIRED, ...MAY_BE_EMPTY]
+
+type Env = Record<string, string | undefined>
+
+/**
+ * The shell's variables over .env.production.local and Vite's other env files, in dev too. Throws when the shell and the
+ * file name different accounts: a stale export would send a deploy or its secrets to the wrong one.
+ */
+export function deployEnv(cwd = process.cwd()): Env {
+  const env = loadEnv('production', cwd, '')
+  const file = join(cwd, '.env.production.local')
+  const inFile = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')).CLOUDFLARE_ACCOUNT_ID : undefined
+  if (inFile && env.CLOUDFLARE_ACCOUNT_ID && inFile !== env.CLOUDFLARE_ACCOUNT_ID) {
+    throw new Error('CLOUDFLARE_ACCOUNT_ID in your shell differs from the one in .env.production.local. Unset it, or correct the file.')
+  }
+  return env
+}
+
+export interface WorkerConfig {
+  account_id?: string
+  workers_dev?: boolean
+  routes?: unknown[]
+  d1_databases?: { binding: string; database_id?: string }[]
+  vars?: Record<string, unknown>
+}
+
+/** Workers Builds, or `npm run deploy`. Any other build, such as `npm run check`, needs no deployment values. */
+export const isDeploy = (env: Env) => env.WORKERS_CI === '1' || env.GLENDY_DEPLOY === '1'
+
+/** Lays the deployment's values over wrangler.jsonc's config, in place. Throws when a deploy lacks one. */
+export function applyDeployEnv(config: WorkerConfig, env: Env): void {
+  if (isDeploy(env)) {
+    const missing = [...REQUIRED.filter((k) => !env[k]?.trim()), ...MAY_BE_EMPTY.filter((k) => env[k] === undefined)]
+    if (missing.length) {
+      throw new Error(`Not deploying: set ${missing.join(', ')} in .env.production.local, or in Workers Builds under Build variables. See .env.example and SELF_HOSTING.md.`)
+    }
+  }
+
+  const { CLOUDFLARE_ACCOUNT_ID: account, D1_DATABASE_ID: databaseId, VITE_PUBLIC_SITE_URL: siteUrl } = env
+  const vars = (config.vars ??= {})
+  for (const name of Object.keys(vars)) if (env[name] !== undefined) vars[name] = env[name]
+  if (account) {
+    config.account_id = account
+    vars.AI_GATEWAY_ACCOUNT_ID = account
+  }
+  const db = config.d1_databases?.find((d) => d.binding === 'DB')
+  if (db && databaseId) db.database_id = databaseId
+  if (siteUrl) {
+    const url = new URL(siteUrl)
+    if (url.protocol !== 'https:' || url.origin !== siteUrl) throw new Error(`VITE_PUBLIC_SITE_URL must be an https origin with no path or trailing slash, not ${siteUrl}`)
+    // Sign-in accepts one origin (BETTER_AUTH_URL), so the Worker answers on this host alone.
+    const workersDev = url.hostname.endsWith('.workers.dev')
+    config.workers_dev = workersDev
+    config.routes = workersDev ? [] : [{ pattern: url.hostname, custom_domain: true }]
+  }
+}

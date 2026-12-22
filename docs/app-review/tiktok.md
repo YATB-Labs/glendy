@@ -1,6 +1,6 @@
 # TikTok Direct Post review
 
-TikTok reviews app revisions and Direct Post access separately. The production app must match the product creators see. Explain the transition from Yorby to glendy in the revision. Confirm that any remaining clients have migrated before removing their callbacks. An existing app approval does not establish that TikTok will accept a product change.
+TikTok reviews app revisions and Direct Post access separately. The production app must match the product creators see. An existing app approval does not establish that TikTok will accept a product change.
 
 ## Before recording
 

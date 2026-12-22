@@ -16,4 +16,5 @@ todos.json
 !.dev.vars.example
 !.env.example
 
-.wrangler-yatb.jsonc
+# A deployment's secrets, on their way to `wrangler secret bulk` (SELF_HOSTING.md).
+.prod.vars*

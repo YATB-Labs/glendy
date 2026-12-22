@@ -66,7 +66,7 @@ Videos from your connected accounts.                 │  phone     │
   | `too_long` | This video is longer than 30 minutes. Glendy handles up to 30 for now. |
 
 - **Phones (390px):** a 3-column grid. The preview collapses into a sticky bottom sheet with the selected post, the reason line and the Convert button.
-- **Empty states:** no connected accounts links to Manage accounts on `/analytics`. Accounts still importing say "Glendy is still importing your posts" and poll. No videos at all says so and links to Publish.
+- **Empty states:** no connected accounts links to Manage accounts on `/posts`. Accounts still importing say "Glendy is still importing your posts" and poll. No videos at all says so and links to Publish.
 
 ### 3. Converting (the first carousel's editor)
 
@@ -291,7 +291,7 @@ Each source turns its own output into this one shape. The Workflow and the table
 
 ## Media processing: what runs where
 
-All video work runs in **ffmpeg on Cloudflare Containers**. Thomas chose this over the Media Transformations and Images bindings, which Phase 1 first shipped with, to lift their 10-minute and 100 MB limits. The design follows Yorby's media-processing-server.
+All video work runs in **ffmpeg on Cloudflare Containers**. Thomas chose this over the Media Transformations and Images bindings, which Phase 1 first shipped with, to lift their 10-minute and 100 MB limits.
 
 - `containers/media/`: a Dockerfile (Node 22 slim with ffmpeg and DejaVu fonts) and `server.mjs`, a dependency-free HTTP server with three routes:
   - `POST /probe`: length, size and whether the video has sound, from ffprobe.
@@ -341,7 +341,7 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 
 - Unit tests for the zod parsers of each Apify dataset item and Graph response (using recorded fixtures), the state-machine guards, and the `listConvertiblePosts` block reasons.
 - `scripts/fake-apify.ts` serves the run, poll and dataset endpoints and a fixture MP4 with speech, so `npm run verify:flow` drives TikTok and Instagram conversions end to end against local D1 and R2. The ffmpeg container runs locally in Docker, and Whisper answers from `scripts/fake-ai.ts`, so the journey calls no paid service.
-- A live run with a real connected post through the `dev.glendy.ai` tunnel needs a person and the Apify token.
+- A live run with a real connected post through a dev tunnel needs a person and the Apify token.
 - Screenshots of every screen at 1280px and 390px in the UI PR.
 
 ## Delivery
