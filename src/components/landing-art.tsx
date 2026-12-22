@@ -1,20 +1,23 @@
 import type { ReactNode } from 'react'
 import { BuildDemo, FeedPost } from '#/components/landing-demo'
+import { DEMO_VIDEO } from '#/lib/landing-demo'
 import { founderPhoto, landingCopy } from '#/lib/site'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** A muted looping clip that plays on its own, except under reduced motion, where it stays on its poster with controls. */
-/** Without a `label` it is decorative and hidden from screen readers. */
-function LoopVideo({ src, poster, label, className = '' }: { src: string; poster: string; label?: string; className?: string }) {
+/**
+ * A muted looping clip that plays on its own, except under reduced motion, where it stays on its poster with controls.
+ * Without a `label` it is decorative and hidden from screen readers. `bare` never shows controls, for a clip nobody can reach.
+ */
+export function LoopVideo({ src, poster, label, bare = false, className = '' }: { src: string; poster: string; label?: string; bare?: boolean; className?: string }) {
   return (
     <video
       ref={(v) => {
         if (!v) return
         v.muted = true
-        if (reducedMotion()) v.controls = true
-        else v.play().catch(() => (v.controls = true))
+        if (reducedMotion()) v.controls = !bare
+        else v.play().catch(() => (v.controls = !bare))
       }}
       src={src}
       poster={poster}
@@ -45,7 +48,7 @@ const RAIL_ICON = 'size-6 fill-none stroke-white stroke-[1.8] [stroke-linecap:ro
 function VideoPhone({ carousel }: { carousel: ShowcaseCarousel }) {
   return (
     <Phone className="bg-black">
-      <LoopVideo src="/landing/agents-video.mp4" poster="/landing/agents-video-poster.jpg" className="size-full object-cover" />
+      <LoopVideo {...DEMO_VIDEO} className="size-full object-cover" />
       <div aria-hidden className="absolute inset-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.35),transparent_18%,transparent_62%,rgb(0_0_0/0.6))]" />
       <div aria-hidden className="absolute inset-x-0 top-9 flex justify-center gap-3.5 text-xs font-semibold text-white/70">
         <span>Following</span>

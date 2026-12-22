@@ -1,15 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 import { asc, eq } from 'drizzle-orm'
-import { z } from 'zod'
 import { db } from './db/client'
-import { brand, profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
+import { brand, profile } from './db/schema'
 import { requireVerifiedUser } from './session'
 import { listLiveConnections } from './social/connections'
 import { commentAutoReplyEnabledForUser } from './replies/flag'
 import { connectablePlatforms, connectOptions } from './social/connect'
 import type { Platform } from './social/types'
 import { saveBrand, saveBrandInput } from './brands'
-import { finishOnboarding } from './profile'
+import { finishOnboarding, saveProfile, saveProfileInput } from './profile'
 
 function firstBrand(userId: string) {
   return db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt)).limit(1).get()
@@ -31,29 +30,9 @@ export const getOnboardingAnswers = createServerFn({ method: 'GET' }).handler(as
   }
 })
 
-const aboutYouInput = z
-  .object({
-    displayName: z.string().trim().min(1).max(80),
-    useCase: z.enum(USE_CASES),
-    referralSource: z.enum(REFERRAL_SOURCES),
-    referralDetail: z.string().trim().max(200),
-  })
-  .transform(({ referralDetail, ...rest }) => ({
-    ...rest,
-    referralDetail: rest.referralSource === 'other' && referralDetail ? referralDetail : null,
-  }))
-
 export const saveAboutYou = createServerFn({ method: 'POST' })
-  .validator(aboutYouInput)
-  .handler(async ({ data }) => {
-    const user = await requireVerifiedUser()
-    await db
-      .insert(profile)
-      // New users get product updates; they opt out from the emails. A later save keeps their choice.
-      .values({ userId: user.id, ...data, productUpdates: true })
-      .onConflictDoUpdate({ target: profile.userId, set: { ...data, updatedAt: new Date() } })
-    return { ok: true as const }
-  })
+  .validator(saveProfileInput)
+  .handler(async ({ data }) => saveProfile({ userId: (await requireVerifiedUser()).id }, data))
 
 export const saveBrandName = createServerFn({ method: 'POST' })
   .validator(saveBrandInput)

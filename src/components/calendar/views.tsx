@@ -65,6 +65,8 @@ export function Thumb({ post, className }: { post: PostView; className: string }
   return <img src={src} alt="" loading="lazy" className={`flex-none bg-zinc-100 object-cover ${className}`} />
 }
 
+const defaultThumb: DrawThumb = (post, className) => <Thumb post={post} className={className} />
+
 function PlatformDots({ post }: { post: PostView }) {
   const platforms = [...new Set(post.accounts.map((a) => a.platform))]
   return (
@@ -103,8 +105,11 @@ function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
   )
 }
 
+/** Draws a post's cover in place of `Thumb`, for a post with no stored media, such as the welcome story's. */
+export type DrawThumb = (post: PostView, className: string) => ReactNode
+
 /** A row: the list's, the phone agenda's and the busy day's. */
-export function PostRow({ post, onOpen, detail }: { post: PostView; onOpen: OpenPost; detail?: boolean }) {
+export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpen: OpenPost; detail?: boolean; thumb?: DrawThumb }) {
   const failed = post.accounts.filter((a) => a.status === 'failed')
   return (
     <button
@@ -112,7 +117,7 @@ export function PostRow({ post, onOpen, detail }: { post: PostView; onOpen: Open
       onClick={() => onOpen(post)}
       className={`flex w-full cursor-pointer items-center gap-3 p-3 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
     >
-      <Thumb post={post} className={detail ? 'h-15 w-12 rounded-xl' : 'h-12.5 w-10 rounded-xl'} />
+      {(thumb ?? defaultThumb)(post, detail ? 'h-15 w-12 rounded-xl' : 'h-12.5 w-10 rounded-xl')}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
           <span className="truncate text-sm font-medium text-zinc-900">{titleOf(post)}</span>
@@ -228,7 +233,7 @@ function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen
 }
 
 /** A week: one column per day, every post stacked. */
-export function WeekGrid({ days, posts, today, empty, onOpen, onNew }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null }) {
+export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = defaultThumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null; thumb?: DrawThumb }) {
   return (
     <div className="mt-6 grid flex-1 grid-cols-7 gap-2">
       {days.map((day) => {
@@ -251,7 +256,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew }: { days: D
                 onClick={() => onOpen(post)}
                 className={`flex cursor-pointer flex-col gap-2 rounded-2xl border border-zinc-100 p-1.5 text-left shadow-soft transition-colors hover:border-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : 'bg-white'}`}
               >
-                <Thumb post={post} className="h-16 w-full rounded-xl" />
+                {thumb(post, 'h-16 w-full rounded-xl')}
                 <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-0.5 text-xs">
                   <span className="font-semibold">{time.format(postTime(post))}</span>
                   <span className="truncate text-zinc-600">{titleOf(post)}</span>
@@ -270,7 +275,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew }: { days: D
 }
 
 /** Phones: the week as a strip of days with a dot per post, and the picked day's posts below. */
-export function PhoneWeek({ days, posts, today, empty, onOpen }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost }) {
+export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; thumb?: DrawThumb }) {
   const [picked, setPicked] = useState<Day | null>(null)
   const day = picked && days.includes(picked) ? picked : today && days.includes(today) ? today : days[0]
   const items = posts.get(day) ?? []
@@ -308,7 +313,7 @@ export function PhoneWeek({ days, posts, today, empty, onOpen }: { days: Day[]; 
       <ul className="space-y-2">
         {items.map((post) => (
           <li key={post.id}>
-            <PostRow post={post} onOpen={onOpen} />
+            <PostRow post={post} onOpen={onOpen} thumb={thumb} />
           </li>
         ))}
       </ul>

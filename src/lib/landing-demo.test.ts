@@ -1,10 +1,20 @@
+import { existsSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { liveStatus, type ConversationMessageView, type ConversationPart } from './carousel'
-import { CarouselDoc } from './carousel-doc'
-import { DEMO_CAROUSEL, DEMO_MESSAGES, replayFrames } from './landing-demo'
+import { CarouselDoc, slidePhotos } from './carousel-doc'
+import { DEMO_CAROUSEL, DEMO_MESSAGES, DEMO_POSTS, DEMO_SHOWCASE, DEMO_VIDEO, coverSrc, demoPhotoSrc, replayFrames } from './landing-demo'
 
 it('makes a carousel the editor and renderer accept', () => {
   expect(CarouselDoc.parse(DEMO_CAROUSEL)).toEqual(DEMO_CAROUSEL)
+})
+
+it('bundles every file the snapshot shows: its slides\' photos, its posts\' covers and the video', () => {
+  const photos = DEMO_CAROUSEL.slides.flatMap(slidePhotos).map(demoPhotoSrc)
+  const files = [...photos, ...DEMO_POSTS.map((p) => coverSrc(p.id)), DEMO_VIDEO.src, DEMO_VIDEO.poster]
+  expect(photos.length).toBeGreaterThan(0)
+  expect(files.filter((f) => !existsSync(`public${f}`))).toEqual([])
+  expect(DEMO_POSTS.map((p) => p.id)).toContain(DEMO_SHOWCASE.postId)
+  expect(coverSrc('some-live-post')).toBe('/api/showcase/some-live-post/cover')
 })
 
 const stepsOf = (messages: ConversationMessageView[]) => messages.flatMap((m) => m.parts.filter((p): p is Extract<ConversationPart, { type: 'step' }> => p.type === 'step'))

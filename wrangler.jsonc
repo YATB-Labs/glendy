@@ -73,10 +73,10 @@
 		// Empty is 10. .dev.vars sets 1, since the fake platforms answer at once (src/server/workflows.ts).
 		"WORKFLOW_POLL_SECONDS": "",
 		// The connected account whose latest videos the public landing page shows in its picker demo, as
-		// "platform:handle" (src/server/showcase/posts.ts). Empty shows the page's made-up posts instead.
+		// "platform:handle" (src/server/showcase/posts.ts). Empty shows the bundled snapshot of them instead.
 		"SHOWCASE_ACCOUNT": "tiktok:youraveragetechbro",
 		// The finished draft, made from one of that account's videos, that the landing page replays being built and
-		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays a made-up carousel instead.
+		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays the bundled one (src/lib/landing-demo.ts) instead.
 		"SHOWCASE_CAROUSEL": ""
 	},
 	// BLOG_MEDIA holds the blog's images and videos, served publicly at /blog-media/<key> (src/routes/blog-media.$.ts).

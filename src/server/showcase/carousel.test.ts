@@ -1,7 +1,11 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { DEMO_CAROUSEL } from '#/lib/landing-demo'
+import { slidePhotos } from '#/lib/carousel-doc'
+import { DEMO_CAROUSEL as SNAPSHOT } from '#/lib/landing-demo'
 import { migratedDrizzle } from '#/server/db/test-db'
+
+// The snapshot's cover shows a photo, which the showcase refuses, so the fixture is the rest of it.
+const DEMO_CAROUSEL = { ...SNAPSHOT, slides: SNAPSHOT.slides.filter((s) => !slidePhotos(s).length) }
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({

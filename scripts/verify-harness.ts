@@ -176,6 +176,14 @@ export async function pickOption(scope: Page | Locator, label: string, option: s
   await scope.getByRole('option', { name: startsWith(option) }).click()
 }
 
+/** A new user's first screen is the welcome story (docs/onboarding-story.md). Waits for it and skips it, onto About you. */
+export async function skipWelcomeStory(page: Page, base: string) {
+  await page.waitForURL(`${base}/onboarding/welcome`)
+  await hydrated(page, 'main button')
+  await page.getByRole('button', { name: 'Skip' }).click()
+  await page.waitForURL(`${base}/onboarding/you`)
+}
+
 /** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */
 export async function hydrated(page: Page, selector: string) {
   await page.waitForFunction(

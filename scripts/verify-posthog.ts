@@ -1,5 +1,6 @@
 // PostHog end to end against a local capture receiver, on a fresh local Worker (port 3150, VERIFY_PORT to change):
-// pageviews with the query and fragment stripped, waitlist_form_succeeded, identify on sign-up and an anonymous id after Log out, a browser
+// pageviews with the query and fragment stripped, waitlist_form_succeeded, identify on sign-up, the onboarding funnel's events in
+// order (docs/onboarding-funnel.md), an anonymous id after Log out, a browser
 // $exception, a Worker $exception from a server function's bad input (frames, no input), and nothing sent with the
 // PostHog variables blank. posthog-js drops headless Chrome as a bot, so Chrome runs with a desktop user agent and
 // without the AutomationControlled flag. Exits non-zero at the first failed check.
@@ -10,7 +11,7 @@ import { gunzipSync } from 'node:zlib'
 import { chromium, type Page } from 'playwright-core'
 import { landingCopy } from '../src/lib/site.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, hydrated, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3150'}`
@@ -122,14 +123,61 @@ try {
   await page.getByText('Check your email').waitFor()
   await page.getByLabel('Code').fill(await codeSentTo(() => log, email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
+  await page.waitForURL(`${BASE}/onboarding/welcome`)
+  await hydrated(page, 'main button')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByText('Screen 2 of', { exact: false }).waitFor({ state: 'attached' })
+  await page.getByRole('button', { name: 'Skip' }).click()
   await page.waitForURL(`${BASE}/onboarding/you`)
   const userId = (JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--json', '--command', `select id from user where email = '${email}'`], { encoding: 'utf8' })) as { results: { id: string }[] }[])[0].results[0].id
   await event('an $identify with the new user id', (e) => e.event === '$identify' && distinct(e) === userId)
   expect(true, "sign-up identifies the browser as the user's Glendy id")
+
+  await hydrated(page, 'input[name=displayName]')
+  await page.getByLabel('Your name').fill('Verify Private Name')
+  await page.getByRole('radio', { name: /Myself/ }).check()
+  await pickOption(page, 'How did you hear about Glendy?', 'Somewhere else')
+  await page.getByLabel('Where? (optional)').fill('verify private detail')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/brand`)
+  await hydrated(page, 'input[name=brandName]')
+  await page.getByLabel('Brand name').fill('Verify Private Brand')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${BASE}/onboarding/connect`)
+
+  const FUNNEL = ['signup_code_sent', 'signed_up', 'welcome_screen_viewed', 'welcome_finished', 'onboarding_step_completed', 'onboarding_completed']
+  const funnel = () => events.filter((e) => FUNNEL.includes(e.event))
+  const has = (name: string, props: Record<string, unknown>) =>
+    event(`${name} ${JSON.stringify(props)}`, (e) => e.event === name && distinct(e) === userId && Object.entries(props).every(([k, v]) => e.properties[k] === v))
+  await event('signup_code_sent', (e) => e.event === 'signup_code_sent')
+  await has('signed_up', { method: 'email' })
+  expect(true, 'the code request is signup_code_sent, and the new account is signed_up (email) from the Worker')
+  await has('welcome_screen_viewed', { screen: 'promise', screen_number: 1 })
+  await has('welcome_screen_viewed', { screen: 'agent', screen_number: 2 })
+  await has('welcome_finished', { outcome: 'skipped', screen: 'agent', screen_number: 2 })
+  expect(true, "the welcome story's first two screens and the skip on the second all carry the user's id")
+  await has('onboarding_step_completed', { step: 'you', use_case: 'creator', referral_source: 'other' })
+  await has('onboarding_step_completed', { step: 'brand' })
+  expect(true, 'About you and Your brand are onboarding_step_completed')
+
+  await page.goto(`${BASE}/onboarding/brand`)
   await page.getByRole('button', { name: 'Not you? Log out' }).click()
   await page.waitForURL(`${BASE}/`)
   const after = await event('a $pageview after Log out', (e) => e.event === '$pageview' && e.properties.$current_url === `${BASE}/` && events.indexOf(e) > events.findIndex((x) => x.event === '$identify'))
   expect(distinct(after) !== userId, 'Log out goes back to an anonymous id', distinct(after))
+
+  // Back in with the same account, to finish.
+  await page.goto(`${BASE}/login`)
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill('verify-posthog-password-1')
+  await submitWhenTurnstileReady(page, 'Log in')
+  await page.waitForURL(`${BASE}/onboarding/connect`)
+  await page.getByRole('button', { name: 'Skip for now' }).click()
+  await page.waitForURL(`${BASE}/mcp`)
+  await has('onboarding_completed', {})
+  expect(funnel().filter((e) => e.event === 'signed_up').length === 1, 'finishing sends onboarding_completed, and logging back in is not a second signed_up')
+  const sentFunnel = JSON.stringify(funnel())
+  expect(![email, 'Verify Private', 'verify private detail'].some((secret) => sentFunnel.includes(secret)), 'no email, name, brand name or free text in the funnel events')
 
   stopWorker()
   await page.context().close()
