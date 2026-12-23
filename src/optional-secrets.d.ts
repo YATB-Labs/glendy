@@ -16,6 +16,7 @@ declare namespace Cloudflare {
     STRIPE_CALL_PLAN_PRICE_ID?: string
     SLACK_BOT_TOKEN?: string
     SLACK_ALERTS_CHANNEL_ID?: string
+    SLACK_BILLING_ALERTS_CHANNEL_ID?: string
     TOKEN_ENCRYPTION_KEY_PREVIOUS?: string
   }
 }

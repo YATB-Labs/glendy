@@ -1609,8 +1609,8 @@ export const agentCallLimitAlert = sqliteTable(
   (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs, t.limitCalls] })],
 )
 
-// One row per billing event already sent to PostHog, so a repeated Stripe delivery is not counted again
-// (src/server/billing/analytics.ts).
+// One row per billing event already sent to PostHog (src/server/billing/analytics.ts) or, with a `slack:` key, to Slack
+// (src/server/billing/slack-alerts.ts), so a repeated Stripe delivery is not sent again.
 export const billingAnalyticsEvent = sqliteTable('billing_analytics_event', {
   eventKey: text('event_key').primaryKey(),
   createdAt: timestamps.createdAt,
