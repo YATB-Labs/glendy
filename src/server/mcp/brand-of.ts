@@ -15,6 +15,7 @@ import {
   photoEdit,
   postAsset,
   publishPost,
+  replyEvent,
   replyRule,
   videoConversion,
 } from '#/server/db/schema'
@@ -216,6 +217,16 @@ export async function byPublishPostId(actor: McpActor, input: { postId: string }
     .from(publishPost)
     .innerJoin(brand, eq(brand.id, publishPost.brandId))
     .where(and(eq(publishPost.id, input.postId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+export async function byReplyEventId(actor: McpActor, input: { eventId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: replyEvent.brandId })
+    .from(replyEvent)
+    .innerJoin(brand, eq(brand.id, replyEvent.brandId))
+    .where(and(eq(replyEvent.id, input.eventId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return found(row?.brandId)
 }

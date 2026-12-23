@@ -13,7 +13,8 @@ export const REPLY_DM_MODES = ['text', 'button'] as const
 export type ReplyDmMode = (typeof REPLY_DM_MODES)[number]
 
 /** One send's state. `calling` is set just before the call that may post; a crash after it ends `uncertain`, never a
- *  second send. `skipped`: the rule has no public reply (a message-only rule). */
+ *  second send. `skipped`: the rule has no public reply (a message-only rule), or the creator
+ *  deleted it (`deleted`). */
 export const REPLY_SEND_STATES = ['none', 'calling', 'sent', 'failed', 'uncertain', 'skipped'] as const
 export type ReplySendState = (typeof REPLY_SEND_STATES)[number]
 /** Why a send didn't go out, for the activity list. Free text, not a lookup table, like other error codes. */
@@ -35,6 +36,7 @@ export type ReplyFailure =
   | 'recovery_exhausted'
   // Ask first: Instagram refused the button, so the link went out as text in the one private message instead.
   | 'sent_as_text'
+  | 'deleted'
 /** What an activity row came to, for its filter. `sent_as_text`: Ask first's link went out as text. */
 export const REPLY_OUTCOMES = ['sent', 'waiting', 'failed', 'uncertain', 'sent_as_text'] as const
 export type ReplyOutcome = (typeof REPLY_OUTCOMES)[number]
@@ -202,6 +204,11 @@ function fitSigned(body: string, tail: string, unsigned: string, fits: (text: st
 
 /** The public reply as posted: with the sign-off when the watermark is on. Never cut: Instagram allows 2,200. */
 export const publicReplyText = (reply: string, watermark: boolean) => (watermark ? reply + SIGN_OFF : reply)
+
+export function unsignedReply(posted: string) {
+  const text = posted.trimEnd()
+  return text.endsWith(SIGN_OFF.trim()) ? text.slice(0, -SIGN_OFF.trim().length).trimEnd() : text
+}
 
 /** The private message as sent: the link on its own line after the text, then the sign-off when the watermark is on. */
 export const privateReplyText = (text: string, link: string | null, watermark: boolean) =>

@@ -26,6 +26,7 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Recovery and retention (`recover.ts`, Cron Trigger every five minutes): settles stuck calls as `uncertain`,
   restarts lost starts, deletes activity after 30 days; disconnecting deletes the account's activity (`forget.ts`).
 - Activity (`activity.ts`, `src/routes/_app/replies.activity.tsx`): filters by account and outcome, pages back.
+- Changing a reply (`public-reply.ts`): Reply, Edit and Delete on an Activity row write, replace and delete the public reply on Instagram.
 - Watermark (`src/server/replies/watermark.ts`, the builders in `src/lib/replies.ts`): each public reply and
   each private message ends with `this message was sent with glendy.ai` as its
   last line, while the rule's `watermark` is on (the default). `canRemoveReplyWatermark(brandId)` lets a brand turn it
@@ -33,7 +34,7 @@ optional link, or "Ask first": a message with a button, then the link after the 
   save refuses `plan_required`, and every send re-checks, so a lapsed plan signs the next sends again.
 - MCP tools (`src/server/mcp/tools.ts`): `get_auto_replies`, `list_auto_reply_activity`, `list_auto_reply_posts`,
   `get_auto_reply_rule`, `create_auto_reply_rule`, `update_auto_reply_rule`, `set_auto_reply_rule_status`,
-  `delete_auto_reply_rule` over the same operations; listed and callable only for a user with the flag.
+  `delete_auto_reply_rule`, `get_public_reply`, `update_public_reply`, `delete_public_reply` over the same operations; listed and callable only for a user with the flag.
 - The flag off for a user hides the sidebar entry and `/replies`, removes the permission picker and access switches,
   and refuses "Manage comments" at connect. System work continues while PostHog is configured.
 
@@ -54,10 +55,11 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 | `/__fake/instagram/fail-media?code=4` | Makes the next read of an account's posts fail: 2 (down, the default), 4 (rate limit) or 429 (a bare HTTP 429) |
 | `/__fake/instagram/redeliver?comment=` | Delivers that comment's webhook again |
 | `/__fake/instagram/tap?comment=&format=changes&mid=other&recipient=none&sender=` | Taps the Ask first button sent for the comment, in `messaging[]` or as a `messaging_postbacks` change, optionally with another message id, no recipient, or another sender |
-| `/__fake/instagram/fail?send=public\|private\|link&failure=&comment=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `rate_transient`, `temporary`, `gone` (100/33), `no_user` (100/2534014), `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template`. With `comment=`, every send of that kind for the comment fails, until `failure` is empty |
+| `/__fake/instagram/fail?send=public\|private\|link\|delete&failure=&comment=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `rate_transient`, `temporary`, `gone` (100/33), `no_user` (100/2534014), `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template`. With `comment=`, every send of that kind for the comment fails, until `failure` is empty |
 | `/__fake/instagram/limit?send=private&account=&max=750` | Refuses (613) an account's sends of that kind past `max` in a rolling hour |
 | `GET /__fake/instagram/refused` | Every send refused for a rate limit, with when |
 | `GET /__fake/instagram/sends` | Every reply, private message and link message the fake took |
+| `GET /__fake/instagram/replies` | The account's public replies that are up now |
 | `POST /__fake/subscribed-apps?fail=1` | Makes the next `subscribed_apps` call fail, for "Not confirmed" and Try again |
 | `GET /__fake/subscriptions`, `DELETE /__fake/subscriptions` | Each account's subscribed fields; clear them |
 | `GET /__fake/instagram` | A page to post comments and tap buttons by hand |

@@ -279,7 +279,7 @@ export async function deleteReplyRule(actor: Actor, input: z.input<typeof replyR
             receivedAt: replyEvent.receivedAt,
           })
           .from(replyEvent)
-          .where(and(eq(replyEvent.ruleId, ruleId), or(inArray(replyEvent.replyState, reached), inArray(replyEvent.dmState, reached)))),
+          .where(and(eq(replyEvent.ruleId, ruleId), or(inArray(replyEvent.replyState, reached), eq(replyEvent.failureCode, 'deleted'), inArray(replyEvent.dmState, reached)))),
       )
       .onConflictDoNothing(),
     db.delete(replyRule).where(eq(replyRule.id, ruleId)),

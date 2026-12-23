@@ -288,6 +288,35 @@ async function main() {
       await beat(page, 2500)
     })
 
+    await record(browser, storageState, 'c2-add-edit-delete', async (page) => {
+      const row = page.getByRole('listitem', { name: 'Comment by lena.b' })
+      const onInstagram = async () => {
+        await page.goto(`http://localhost:${FAKE_META_PORT}/__fake/instagram`)
+        await beat(page, 2500)
+        await page.goto(`${BASE}/replies/activity`)
+        await hydrated(page, 'main button')
+      }
+      const { commentId } = await comment('Recipe please!', '17841499999990051', 'lena.b')
+      await until('the reply', async () => ((await sends()).some((s) => s.kind === 'private' && s.commentId === commentId) ? true : null), 30_000)
+      await onInstagram()
+      await row.getByText('Replied').waitFor()
+      await beat(page, 1500)
+      await click(page, row.getByRole('button', { name: 'Edit' }), 1200)
+      await type(page, row.getByLabel('Your reply'), 'Thanks, Lena! Check your messages.', 1500)
+      await click(page, row.getByRole('button', { name: 'Reply' }), 2000)
+      await onInstagram()
+      await click(page, row.getByRole('button', { name: 'Delete' }), 1200)
+      await click(page, row.getByRole('button', { name: 'Delete' }), 1500)
+      await row.getByText('Reply deleted').waitFor()
+      await beat(page, 1500)
+      await onInstagram()
+      await click(page, row.getByRole('button', { name: 'Reply' }), 800)
+      await type(page, row.getByLabel('Your reply'), 'Enjoy the recipe!', 1000)
+      await click(page, row.getByRole('button', { name: 'Reply' }), 2000)
+      await onInstagram()
+      await beat(page, 1500)
+    })
+
     await record(browser, storageState, 'd-ask-first', async (page) => {
       await page.goto(`${BASE}/replies`)
       await hydrated(page, 'main a')

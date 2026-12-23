@@ -7,6 +7,7 @@ import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { SIDEBAR_COOKIE } from '#/server/sidebar'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
 import { listReplyActivity, listReplyActivityInput } from './activity'
+import { deletePublicReply, getPublicReply, publicReplyInput, writePublicReply, writePublicReplyInput } from './public-reply'
 import {
   createReplyRule,
   createReplyRuleInput,
@@ -72,3 +73,15 @@ export const getReplyPosts = createServerFn({ method: 'GET' })
 export const getActivity = createServerFn({ method: 'GET' })
   .validator(listReplyActivityInput)
   .handler(async ({ data }) => listReplyActivity({ userId: (await requireVerifiedUser()).id }, data))
+
+export const readReply = createServerFn({ method: 'GET' })
+  .validator(publicReplyInput)
+  .handler(async ({ data }) => getPublicReply({ userId: (await requireVerifiedUser()).id }, data))
+
+export const writeReply = createServerFn({ method: 'POST' })
+  .validator(writePublicReplyInput)
+  .handler(async ({ data }) => writePublicReply({ userId: (await requireVerifiedUser()).id }, data))
+
+export const deleteReply = createServerFn({ method: 'POST' })
+  .validator(publicReplyInput)
+  .handler(async ({ data }) => deletePublicReply({ userId: (await requireVerifiedUser()).id }, data))

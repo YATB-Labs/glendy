@@ -19,6 +19,9 @@ const REPLY_TOOLS = [
   'update_auto_reply_rule',
   'set_auto_reply_rule_status',
   'delete_auto_reply_rule',
+  'get_public_reply',
+  'update_public_reply',
+  'delete_public_reply',
 ]
 let checks = 0
 const expect = (ok: boolean, what: string, detail?: unknown) => {
@@ -138,6 +141,15 @@ try {
   expect(next.ok === true, 'create_auto_reply_rule next_post with View posts', next)
   const nextRule = (await w.call('get_auto_reply_rule', { ruleId: String(next.id) })).rule as { target: string; excludeKeywords: string[] }
   expect(nextRule.target === 'next_post' && JSON.stringify(nextRule.excludeKeywords) === '["refund"]', 'get_auto_reply_rule: it waits for the next post, with its excluded word', nextRule)
+  d1Rows(`INSERT INTO reply_event (id, brand_id, connection_id, rule_id, comment_id, media_id, commenter_id, comment_text, received_at, reply_state, reply_comment_id)
+    VALUES ('vr_e1', 'vr_b1', 'vr_c1', '${String(guide.id)}', '1', '2', '3', 'link', ${Date.now()}, 'sent', '4')`)
+  const listedEvents = (await w.call('list_auto_reply_activity', { brandId: 'vr_b1' })).events as { id: string; hasReply: boolean }[]
+  expect(listedEvents[0]?.id === 'vr_e1' && listedEvents[0].hasReply === true, 'list_auto_reply_activity says a reply is up', listedEvents)
+  for (const [name, args] of [['get_public_reply', {}], ['update_public_reply', { text: 'Hi' }], ['delete_public_reply', {}]] as const) {
+    const off = await w.call(name, { eventId: 'vr_e1', ...args })
+    expect(off.isError === true && off.error === 'replies_off', `${name} without a token: replies_off`, off)
+    expect((await w.call(name, { eventId: 'nope', ...args })).error === 'not_found', `${name} on an unknown event: not_found`)
+  }
   console.log(`PASS: verify-mcp-replies (${checks} checks)`)
 } catch (error) {
   console.error(w.log().split('\n').slice(-30).join('\n'))
