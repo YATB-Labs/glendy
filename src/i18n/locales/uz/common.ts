@@ -40,6 +40,7 @@ export default {
   navPosts: 'Postlar',
   navReplies: 'Avtojavoblar',
   navStyles: 'Karusel uslublari',
+  navSupport: 'Yordam',
   navUploads: 'Yuklanganlar',
   sidebarCollapse: 'Yon panelni yigʻish',
   sidebarExpand: 'Yon panelni yoyish',

@@ -40,6 +40,7 @@ export default {
   navPosts: 'Objave',
   navReplies: 'Automatski odgovori',
   navStyles: 'Stilovi karusela',
+  navSupport: 'Podrška',
   navUploads: 'Prijenosi',
   sidebarCollapse: 'Sažmi bočnu traku',
   sidebarExpand: 'Proširi bočnu traku',

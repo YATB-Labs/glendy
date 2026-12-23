@@ -41,6 +41,7 @@ export default {
   navPosts: 'Publicaciones',
   navReplies: 'Respuestas automáticas',
   navStyles: 'Estilos de carrusel',
+  navSupport: 'Soporte',
   navUploads: 'Archivos',
   sidebarCollapse: 'Contraer la barra lateral',
   sidebarExpand: 'Expandir la barra lateral',

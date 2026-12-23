@@ -40,6 +40,7 @@ export default {
   navPosts: 'פוסטים',
   navReplies: 'מענה אוטומטי',
   navStyles: 'סגנונות קרוסלה',
+  navSupport: 'תמיכה',
   navUploads: 'העלאות',
   sidebarCollapse: 'כיווץ סרגל הצד',
   sidebarExpand: 'הרחבת סרגל הצד',

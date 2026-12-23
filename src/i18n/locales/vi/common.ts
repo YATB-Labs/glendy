@@ -40,6 +40,7 @@ export default {
   navPosts: 'Bài đăng',
   navReplies: 'Trả lời tự động',
   navStyles: 'Phong cách carousel',
+  navSupport: 'Hỗ trợ',
   navUploads: 'Tệp tải lên',
   sidebarCollapse: 'Thu gọn thanh bên',
   sidebarExpand: 'Mở rộng thanh bên',

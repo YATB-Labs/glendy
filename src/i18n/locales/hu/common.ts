@@ -40,6 +40,7 @@ export default {
   navPosts: 'Bejegyzések',
   navReplies: 'Automatikus válaszok',
   navStyles: 'Karusszelstílusok',
+  navSupport: 'Támogatás',
   navUploads: 'Feltöltések',
   sidebarCollapse: 'Oldalsáv összecsukása',
   sidebarExpand: 'Oldalsáv kibontása',

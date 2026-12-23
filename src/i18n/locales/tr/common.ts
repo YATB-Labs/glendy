@@ -40,6 +40,7 @@ export default {
   navPosts: 'Gönderiler',
   navReplies: 'Otomatik yanıtlar',
   navStyles: 'Carousel stilleri',
+  navSupport: 'Destek',
   navUploads: 'Yüklemeler',
   sidebarCollapse: 'Kenar çubuğunu daralt',
   sidebarExpand: 'Kenar çubuğunu genişlet',

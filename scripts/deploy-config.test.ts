@@ -20,6 +20,8 @@ const env = {
   META_INSTAGRAM_VIEW_COMMENTS_CONFIG_ID: '',
   META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID: '',
   META_PAGES_CONFIG_ID: '',
+  VITE_PUBLIC_SUPPORT_EMAIL: '',
+  VITE_PUBLIC_SUPPORT_BOOKING_URL: '',
 }
 const applied = (over: Record<string, string | undefined> = {}) => {
   const c = config()

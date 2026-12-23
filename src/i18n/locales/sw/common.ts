@@ -40,6 +40,7 @@ export default {
   navPosts: 'Machapisho',
   navReplies: 'Majibu ya kiotomatiki',
   navStyles: 'Mitindo ya karuseli',
+  navSupport: 'Usaidizi',
   navUploads: 'Vipakiwa',
   sidebarCollapse: 'Kunja utepe',
   sidebarExpand: 'Panua utepe',

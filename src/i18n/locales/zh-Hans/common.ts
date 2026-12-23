@@ -40,6 +40,7 @@ export default {
   navPosts: '帖子',
   navReplies: '自动回复',
   navStyles: '轮播图风格',
+  navSupport: '支持',
   navUploads: '素材库',
   sidebarCollapse: '收起侧边栏',
   sidebarExpand: '展开侧边栏',

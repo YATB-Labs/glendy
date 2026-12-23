@@ -40,6 +40,7 @@ export default {
   navPosts: 'المنشورات',
   navReplies: 'الردود التلقائية',
   navStyles: 'أنماط الكاروسيل',
+  navSupport: 'الدعم',
   navUploads: 'الملفات المرفوعة',
   sidebarCollapse: 'طي الشريط الجانبي',
   sidebarExpand: 'توسيع الشريط الجانبي',

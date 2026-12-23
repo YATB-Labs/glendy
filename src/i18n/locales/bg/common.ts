@@ -40,6 +40,7 @@ export default {
   navPosts: 'Публикации',
   navReplies: 'Автоотговори',
   navStyles: 'Стилове за карусели',
+  navSupport: 'Поддръжка',
   navUploads: 'Качени файлове',
   sidebarCollapse: 'Свиване на страничната лента',
   sidebarExpand: 'Разгъване на страничната лента',

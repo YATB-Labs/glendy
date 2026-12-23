@@ -40,6 +40,7 @@ export default {
   navPosts: 'Príspevky',
   navReplies: 'Automatické odpovede',
   navStyles: 'Štýly karuselov',
+  navSupport: 'Podpora',
   navUploads: 'Nahrané súbory',
   sidebarCollapse: 'Zbaliť bočný panel',
   sidebarExpand: 'Rozbaliť bočný panel',

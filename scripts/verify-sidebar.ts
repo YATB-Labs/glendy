@@ -18,7 +18,8 @@ const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
 if (await fetch(BASE).then(() => true, () => false)) throw new Error(`${BASE} already answers: pass a free VERIFY_PORT`)
 const STATE = process.env.VERIFY_STATE ?? freshState(Date.now())
-const PAGES = ['/calendar', '/posts', '/carousels', '/styles', '/uploads', '/brand', '/mcp']
+const PAGES = ['/calendar', '/posts', '/carousels', '/styles', '/uploads', '/brand', '/mcp', '/support']
+const SUPPORT = { VITE_PUBLIC_SUPPORT_EMAIL: 'help@example.com', VITE_PUBLIC_SUPPORT_BOOKING_URL: 'https://example.com/book' }
 
 let failed = 0
 const check = (ok: boolean, msg: string) => {
@@ -68,7 +69,7 @@ try {
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: STATE },
+    env: { ...process.env, ...SUPPORT, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: STATE },
   })
   server.stdout!.on('data', (d: Buffer) => (log += d.toString()))
   server.stderr!.on('data', (d: Buffer) => (log += d.toString()))
@@ -81,6 +82,54 @@ try {
   await setup.close()
 
   const viewport = { width: 1280, height: 720 }
+
+  // The Support page: from the sidebar in English, then in Spanish and Arabic, wide and on a phone.
+  const help = await browser.newContext({ viewport, locale: 'en-US', storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw-support`, size: viewport } } : {}) })
+  const h = await help.newPage()
+  const helpErrors: string[] = []
+  h.on('pageerror', (e) => helpErrors.push(e.message))
+  h.on('console', (m) => m.type() === 'error' && helpErrors.push(m.text()))
+  await help.route(SUPPORT.VITE_PUBLIC_SUPPORT_BOOKING_URL, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Booking page</h1>' }))
+  await h.goto(`${BASE}/calendar`)
+  await hydrated(h, 'aside button[aria-expanded]')
+  await linger(h)
+  await app(h).getByRole('link', { name: 'Support', exact: true }).click()
+  await h.getByRole('heading', { level: 1, name: 'Support' }).waitFor()
+  check(new URL(h.url()).pathname === '/support' && (await h.title()).includes('Support'), 'Support in the sidebar opens /support')
+  await linger(h)
+  const popup = help.waitForEvent('page')
+  await h.locator('main').getByRole('link', { name: 'Book a call' }).click()
+  const booking = await popup
+  await booking.waitForURL(SUPPORT.VITE_PUBLIC_SUPPORT_BOOKING_URL)
+  check((await booking.evaluate(() => window.opener)) === null && new URL(h.url()).pathname === '/support', 'Book a call opens the booking page in a new tab, with no opener')
+  await booking.close()
+  for (const [code, dir] of [['en', 'ltr'], ['es', 'ltr'], ['ar', 'rtl']]) {
+    await help.addCookies([{ name: 'glendy_locale', value: code, url: BASE }])
+    for (const width of [1280, 390]) {
+      await h.setViewportSize({ width, height: width === 390 ? 844 : 720 })
+      await h.goto(`${BASE}/support`)
+      await hydrated(h, 'aside [role=combobox]')
+      const main = h.locator('main')
+      const mail = main.locator('a[href^="mailto:"]')
+      const book = main.locator('a[target=_blank]')
+      const seen = [
+        await h.evaluate(() => `${document.documentElement.lang} ${document.documentElement.dir}`),
+        await mail.getAttribute('href'),
+        (await mail.innerText()).replace(/[\u2068\u2069]/g, ''),
+        await book.getAttribute('href'),
+        await book.getAttribute('rel'),
+        await h.locator('aside a[aria-current=page]').getAttribute('href'),
+        await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      ].join(' | ')
+      const { VITE_PUBLIC_SUPPORT_EMAIL: to, VITE_PUBLIC_SUPPORT_BOOKING_URL: url } = SUPPORT
+      check(seen === [`${code} ${dir}`, `mailto:${to}`, to, url, 'noopener noreferrer', '/support', true].join(' | '), `/support in ${code} at ${width} px: ${seen}`)
+      await linger(h)
+      await shot(h, `support-${code}-${width}`)
+    }
+  }
+  check(helpErrors.length === 0, `/support has no page or console error${helpErrors.length ? `, but ${JSON.stringify(helpErrors.slice(0, 3))}` : ''}`)
+  await help.close()
+
   const context = await browser.newContext({ viewport, locale: 'en-US', storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw`, size: viewport } } : {}) })
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
@@ -105,6 +154,12 @@ try {
   check((await links.locator('svg:visible').count()) === names.length && names.length >= PAGES.length, `each of the ${names.length} sections has an icon beside its label`)
   await linger(page)
   await shot(page, 'sidebar-expanded')
+  await page.setViewportSize({ width: 1280, height: 560 })
+  const logOut = (await aside.getByRole('button', { name: 'Log out' }).boundingBox())!
+  await links.last().focus()
+  check(logOut.y + logOut.height <= 560 && (await links.last().evaluate((el) => el.getBoundingClientRect().bottom <= el.closest('nav')!.getBoundingClientRect().bottom)), 'on a short window the sections scroll, and Log out stays in view')
+  await shot(page, 'sidebar-short')
+  await page.setViewportSize(viewport)
   await toggle(page).click()
   await until('the rail', async () => ((await widthOf(aside)) === 64 ? true : null), 5_000)
   await page.mouse.move(700, 400)
@@ -242,10 +297,11 @@ try {
   await context.close()
 
   if (OUT) {
-    const raw = await page.video()!.path()
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/walkthrough.mp4`])
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/walkthrough.mp4`, '-vf', 'fps=8,scale=960:-1:flags=lanczos', `${OUT}/walkthrough.gif`])
-    rmSync(`${OUT}/raw`, { recursive: true, force: true })
+    for (const [from, name, raw] of [[page, 'walkthrough', 'raw'], [h, 'support', 'raw-support']] as const) {
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', await from.video()!.path(), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/${name}.mp4`])
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/${name}.mp4`, '-vf', 'fps=8,scale=960:-1:flags=lanczos', `${OUT}/${name}.gif`])
+      rmSync(`${OUT}/${raw}`, { recursive: true, force: true })
+    }
   }
 } finally {
   await browser.close()

@@ -40,6 +40,7 @@ export default {
   navPosts: 'Siaran',
   navReplies: 'Balasan automatik',
   navStyles: 'Gaya karusel',
+  navSupport: 'Sokongan',
   navUploads: 'Muat naik',
   sidebarCollapse: 'Kuncupkan bar sisi',
   sidebarExpand: 'Kembangkan bar sisi',

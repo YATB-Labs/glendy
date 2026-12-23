@@ -8,6 +8,7 @@ import type { PlainKey } from '#/i18n/translate'
 import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
 import { resetPostHogIdentity } from '#/lib/posthog'
+import { siteConfig } from '#/lib/site'
 import { fetchReleases } from '#/server/changelog-functions'
 import { getAppNav } from '#/server/replies/functions'
 import { setSidebarCollapsed } from '#/server/sidebar'
@@ -27,6 +28,8 @@ const NAV: readonly NavItem[] = [
 // Only while COMMENT_AUTO_REPLY_ENABLED is on.
 const AUTO_REPLIES: NavItem = { label: 'common.navReplies', icon: <><path d="M21 15a3 3 0 0 1-3 3H8l-5 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3Z" /><path d="M8 8.5h8M8 12.5h5" /></>, to: '/replies' }
 const BILLING: NavItem = { label: 'common.navBilling', icon: <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M2 10h20" /></>, to: '/billing' }
+// Only when the deployment names a support address.
+const SUPPORT: NavItem = { label: 'common.navSupport', icon: <><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="4" /><path d="m4.9 4.9 4.3 4.3M14.8 9.2l4.3-4.3M14.8 14.8l4.3 4.3M9.2 14.8l-4.3 4.3" /></>, to: '/support' }
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: guard('app'),
@@ -55,6 +58,7 @@ function AppShell() {
     ...NAV,
     ...(autoReplies ? [AUTO_REPLIES] : []),
     ...(billingNav ? [BILLING] : []),
+    ...(siteConfig.support ? [SUPPORT] : []),
   ]
   const navigate = useNavigate()
   const router = useRouter()
@@ -105,7 +109,7 @@ function AppShell() {
             <span className={`hidden rail:block ${RAIL_LABEL}`}>{toggleLabel}</span>
           </button>
         </div>
-        <nav aria-label={t('common.navApp')} className="order-last w-full md:order-none rail:w-auto">
+        <nav aria-label={t('common.navApp')} className="order-last w-full md:order-none md:min-h-0 md:overflow-y-auto rail:w-auto rail:overflow-visible">
           <ul className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col rail:overflow-visible">
             {nav.map((item) => (
               <li key={item.label}>

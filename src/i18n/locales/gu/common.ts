@@ -40,6 +40,7 @@ export default {
   navPosts: 'પોસ્ટ',
   navReplies: 'ઑટો જવાબ',
   navStyles: 'કૅરોસેલ સ્ટાઇલ',
+  navSupport: 'સહાય',
   navUploads: 'અપલોડ',
   sidebarCollapse: 'સાઇડબાર સંકેલો',
   sidebarExpand: 'સાઇડબાર ખોલો',

@@ -40,6 +40,7 @@ export default {
   navPosts: 'Δημοσιεύσεις',
   navReplies: 'Αυτόματες απαντήσεις',
   navStyles: 'Στυλ καρουζέλ',
+  navSupport: 'Υποστήριξη',
   navUploads: 'Μεταφορτώσεις',
   sidebarCollapse: 'Σύμπτυξη πλαϊνής στήλης',
   sidebarExpand: 'Ανάπτυξη πλαϊνής στήλης',

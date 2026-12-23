@@ -40,6 +40,7 @@ export default {
   navPosts: 'Postări',
   navReplies: 'Răspunsuri automate',
   navStyles: 'Stiluri de carusel',
+  navSupport: 'Asistență',
   navUploads: 'Încărcări',
   sidebarCollapse: 'Restrânge bara laterală',
   sidebarExpand: 'Extinde bara laterală',

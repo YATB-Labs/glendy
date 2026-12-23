@@ -40,6 +40,7 @@ export default {
   navPosts: 'پوسٹس',
   navReplies: 'خودکار جوابات',
   navStyles: 'کیروسل اسٹائلز',
+  navSupport: 'مدد',
   navUploads: 'اپ لوڈز',
   sidebarCollapse: 'سائیڈ بار سمیٹیں',
   sidebarExpand: 'سائیڈ بار پھیلائیں',

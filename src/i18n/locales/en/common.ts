@@ -40,6 +40,7 @@ export default {
   navPosts: 'Posts',
   navReplies: 'Auto replies',
   navStyles: 'Carousel Styles',
+  navSupport: 'Support',
   navUploads: 'Uploads',
   sidebarCollapse: 'Collapse sidebar',
   sidebarExpand: 'Expand sidebar',

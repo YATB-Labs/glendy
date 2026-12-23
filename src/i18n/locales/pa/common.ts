@@ -40,6 +40,7 @@ export default {
   navPosts: 'ਪੋਸਟਾਂ',
   navReplies: 'ਆਟੋ ਜਵਾਬ',
   navStyles: 'ਕੈਰੋਸਲ ਸਟਾਈਲ',
+  navSupport: 'ਸਹਾਇਤਾ',
   navUploads: 'ਅੱਪਲੋਡ',
   sidebarCollapse: 'ਸਾਈਡਬਾਰ ਛੋਟੀ ਕਰੋ',
   sidebarExpand: 'ਸਾਈਡਬਾਰ ਵੱਡੀ ਕਰੋ',

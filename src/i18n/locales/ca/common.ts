@@ -40,6 +40,7 @@ export default {
   navPosts: 'Publicacions',
   navReplies: 'Respostes automàtiques',
   navStyles: 'Estils de carrusel',
+  navSupport: 'Assistència',
   navUploads: 'Fitxers pujats',
   sidebarCollapse: 'Replega la barra lateral',
   sidebarExpand: 'Desplega la barra lateral',
