@@ -7,6 +7,7 @@ paths:
   - 'src/routes/changelog.tsx'
   - 'src/routes/changelog_.rss*.ts'
   - 'src/routes/sitemap*.ts'
+  - 'public/changelog/**'
   - 'scripts/publish-changelog.ts'
   - 'scripts/verify-changelog.ts'
 run:

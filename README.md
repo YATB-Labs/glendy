@@ -229,7 +229,7 @@ npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md     
 npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --remote   # production, live at once
 ```
 
-A line of its own, `![alt](/changelog/v1.1/editor.webp =1600x1000)`, shows an image; the `=WIDTHxHEIGHT` size is optional and keeps the page from jumping as it loads. Put the files in `public/changelog/<version>/` and deploy them before publishing the entry. Only paths on this site work.
+A line of its own, `![alt](/changelog/v1-1/editor.webp =1600x1000)`, shows an image; the `=WIDTHxHEIGHT` size is optional and keeps the page from jumping as it loads. Put the files in `public/changelog/<version>/` and deploy them before publishing the entry. Only paths on this site work.
 
 Publishing the same slug again updates the entry. The categories are `CATEGORIES` in `src/lib/changelog.ts`. `inApp: true` also shows the entry in What's new, with an unread dot. To remove an entry: `npx wrangler d1 execute DB --remote --config dist/server/wrangler.json --command "DELETE FROM changelog_entry WHERE slug = 'faster-exports'"`.
 
