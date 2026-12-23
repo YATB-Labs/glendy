@@ -1,19 +1,16 @@
 // The carousels already made from a converted video, on the /carousels/new picker and in the /posts Convert dialog.
 import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ERROR_KEY, STEP_KEYS, STEP_OF, ago } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
-import { FormError, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { ConversionView } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConversion } from '#/server/carousel/functions'
 
-const PAGE = 20
-
-type List = { at: 'loading' } | { at: 'failed' } | { at: 'ready'; conversion: ConversionView; carousels: CarouselListItem[]; next: string | null; more: 'idle' | 'loading' | 'failed' }
+type List = { at: 'loading' } | { at: 'failed' } | { at: 'ready'; conversion: ConversionView; carousels: CarouselListItem[] }
 
 /** A conversion's status and its carousels, newest first. Without a conversion it reads nothing. */
 export function useFromThisVideo(conversionId: string | null) {
@@ -25,9 +22,21 @@ export function useFromThisVideo(conversionId: string | null) {
   useEffect(() => {
     if (!conversionId) return
     let live = true
-    Promise.all([read({ data: { conversionId, limit: PAGE } }), readConversion({ data: { conversionId } })])
-      .then(([page, found]) => {
-        if (live) setList(page.ok && found.ok ? { at: 'ready', conversion: found.conversion, carousels: page.carousels, next: page.next, more: 'idle' } : { at: 'failed' })
+    // Every page, so the list only has to scroll.
+    async function readAll(id: string) {
+      const carousels: CarouselListItem[] = []
+      let before: string | undefined
+      do {
+        const page = await read({ data: { conversionId: id, limit: 100, before } })
+        if (!page.ok) return null
+        carousels.push(...page.carousels)
+        before = page.next ?? undefined
+      } while (before && live)
+      return carousels
+    }
+    Promise.all([readAll(conversionId), readConversion({ data: { conversionId } })])
+      .then(([carousels, found]) => {
+        if (live) setList(carousels && found.ok ? { at: 'ready', conversion: found.conversion, carousels } : { at: 'failed' })
       })
       .catch(() => live && setList({ at: 'failed' }))
     return () => {
@@ -41,22 +50,15 @@ export function useFromThisVideo(conversionId: string | null) {
       setList({ at: 'loading' })
       setAttempt((n) => n + 1)
     },
-    onMore: async () => {
-      if (!conversionId || list.at !== 'ready' || !list.next || list.more === 'loading') return
-      setList({ ...list, more: 'loading' })
-      const page = await read({ data: { conversionId, limit: PAGE, before: list.next } }).catch(() => null)
-      setList(page?.ok ? { ...list, carousels: [...list.carousels, ...page.carousels], next: page.next, more: 'idle' } : { ...list, more: 'failed' })
-    },
   }
 }
 
 const STATE = { draft: 'carousels.pickStateDraft', generating: 'carousels.pickStateGenerating', failed: 'carousels.pickStateFailed' } as const satisfies Record<CarouselListItem['status'], PlainKey>
 
 /** Each carousel opens in the editor. A video that isn't ready also links to its progress or failure page. */
-export function FromThisVideo({ conversionId, list, onRetry, onMore }: { conversionId: string } & ReturnType<typeof useFromThisVideo>) {
+export function FromThisVideo({ conversionId, list, onRetry }: { conversionId: string } & ReturnType<typeof useFromThisVideo>) {
   const i18n = useI18n()
   const { t } = i18n
-  const rows = useRef<HTMLUListElement>(null)
   if (list.at === 'loading') {
     return (
       <p role="status" className="py-4 text-center text-sm text-zinc-500">
@@ -74,14 +76,7 @@ export function FromThisVideo({ conversionId, list, onRetry, onMore }: { convers
       </div>
     )
   }
-  const { conversion, carousels, next, more } = list
-
-  // The last page removes the button, so focus goes to the first new row.
-  async function showMore() {
-    await onMore()
-    requestAnimationFrame(() => rows.current?.children[carousels.length]?.querySelector('a')?.focus())
-  }
-
+  const { conversion, carousels } = list
   const failed = conversion.status === 'failed'
   return (
     <>
@@ -99,9 +94,9 @@ export function FromThisVideo({ conversionId, list, onRetry, onMore }: { convers
             <h2 id="from-this-video" className="text-sm font-semibold text-zinc-700">
               {t('carousels.pickFromVideo')}
             </h2>
-            {!next && <span className="text-xs text-zinc-500">{t('carousels.carouselCount', { count: carousels.length })}</span>}
+            <span className="text-xs text-zinc-500">{t('carousels.carouselCount', { count: carousels.length })}</span>
           </div>
-          <ul ref={rows} className="max-h-56 [@media(max-height:600px)]:max-h-32 space-y-1 overflow-y-auto">
+          <ul className="max-h-56 [@media(max-height:600px)]:max-h-32 space-y-1 overflow-y-auto">
             {carousels.map((c) => (
               <li key={c.id}>
                 <Link
@@ -129,12 +124,6 @@ export function FromThisVideo({ conversionId, list, onRetry, onMore }: { convers
               </li>
             ))}
           </ul>
-          <FormError message={more === 'failed' ? t('carousels.pickFromVideoFailed') : null} />
-          {next && (
-            <button type="button" onClick={() => void showMore()} aria-busy={more === 'loading'} className={`w-full ${buttonClass('secondary', 'sm')}`}>
-              {t(more === 'loading' ? 'common.loading' : 'carousels.pickShowMore')}
-            </button>
-          )}
         </section>
       )}
     </>

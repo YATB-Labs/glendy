@@ -97,7 +97,6 @@ export default {
   pickStateFailed: 'Failed',
   pickFromVideo: 'From this video',
   pickFromVideoFailed: "Couldn't load this video's carousels.",
-  pickShowMore: 'Show more',
   pickDetails: 'See details',
   pickEdited: 'Edited {when}',
 

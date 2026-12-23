@@ -99,7 +99,6 @@ export default {
   pickStateFailed: 'Falló',
   pickFromVideo: 'De este video',
   pickFromVideoFailed: 'No se pudieron cargar los carruseles de este video.',
-  pickShowMore: 'Ver más',
   pickDetails: 'Ver detalles',
   pickEdited: 'Editado {when}',
 
