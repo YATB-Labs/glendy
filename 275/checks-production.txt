@@ -1,0 +1,114 @@
+✗ webkit 390 fi: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 20.0px, slot off by 0.2px, 107 frames; cursor by 9.2px, slot off by 0.0px, 106 frames; muse by 3.0px, slot off by 0.3px, 100 frames; antigravity by 20.0px, slot off by 0.4px, 47 frames)
+✗ webkit 390: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 20.0px, slot off by 0.2px, 116 frames; cursor by 9.9px, slot off by 0.0px, 96 frames; muse by 2.9px, slot off by 0.3px, 92 frames; antigravity by 20.0px, slot off by 0.4px, 45 frames)
+✗ webkit 390 de: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 20.0px, slot off by 0.2px, 122 frames; cursor by 9.0px, slot off by 0.0px, 98 frames; antigravity by 20.0px, slot off by 0.4px, 43 frames)
+✗ webkit 390 hu: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 20.0px, slot off by 0.2px, 179 frames; cursor by 10.1px, slot off by 0.0px, 143 frames; muse by 2.9px, slot off by 0.3px, 141 frames; antigravity by 20.0px, slot off by 0.4px, 77 frames)
+✗ webkit 390 ar: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 20.0px, slot off by 0.0px, 114 frames; cursor by 11.9px, slot off by 0.0px, 96 frames; muse by 3.2px, slot off by 0.0px, 76 frames; antigravity by 33.7px, slot off by 0.0px, 40 frames)
+✗ webkit 390 ur: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 20.0px, slot off by 0.0px, 130 frames; cursor by 12.9px, slot off by 0.0px, 104 frames; muse by 3.5px, slot off by 0.0px, 82 frames; antigravity by 20.0px, slot off by 0.0px, 43 frames)
+✗ webkit 1440: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 30.0px, slot off by 0.0px, 52 frames; cursor by 10.4px, slot off by 0.2px, 53 frames; muse by 3.5px, slot off by 0.2px, 36 frames; antigravity by 30.0px, slot off by 0.3px, 36 frames)
+✗ webkit 1280: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 30.0px, slot off by 0.0px, 56 frames; cursor by 12.5px, slot off by 0.2px, 51 frames; muse by 4.5px, slot off by 0.2px, 37 frames; antigravity by 30.0px, slot off by 0.3px, 30 frames)
+✗ chrome 390 ar: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: chatgpt by 9.6px, slot off by 0.2px, 260 frames; antigravity by 56.5px, slot off by 0.4px, 98 frames)
+✗ chrome 390 ur: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: antigravity by 7.7px, slot off by 0.4px, 91 frames)
+✓ chrome 390 de: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (95+ frames each)
+✓ chrome 1440: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (88+ frames each)
+✓ chrome 1280: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (93+ frames each)
+✓ chrome 390 hu: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (92+ frames each)
+✗ chrome 390 fi: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: antigravity by 34.1px, slot off by 0.2px, 92 frames)
+✗ chrome 390: on every frame each of the headline's 7 agents fits its pill, and the pill the screen (cut: antigravity by 6.3px, slot off by 0.2px, 92 frames)
+✗ webkit 390: claude, chatgpt, cursor keep their whole name on the hero board, on every frame (cut: claude by 1.1px, chatgpt by 2.5px, cursor by 1.1px)
+✗ webkit 1280: cursor, claude, chatgpt keep their whole name on the hero board, on every frame (cut: cursor by 1.8px, claude by 1.8px, chatgpt by 4.1px)
+✗ webkit 1440: cursor, claude, chatgpt keep their whole name on the hero board, on every frame (cut: cursor by 2.0px, claude by 2.0px, chatgpt by 4.5px)
+✗ chrome 1440: cursor, claude, chatgpt keep their whole name on the hero board, on every frame (cut: cursor by 2.0px, claude by 2.0px, chatgpt by 4.5px)
+✗ chrome 390: chatgpt, claude, cursor keep their whole name on the hero board, on every frame (cut: chatgpt by 2.5px, claude by 1.1px, cursor by 1.1px)
+✗ chrome 1280: cursor, claude, chatgpt keep their whole name on the hero board, on every frame (cut: cursor by 1.8px, claude by 1.8px, chatgpt by 4.2px)
+✗ webkit 390: claude, chatgpt keep their whole name on step 4, on every frame (cut: claude by 1.0px, chatgpt by 2.2px)
+✗ webkit 1280: claude, chatgpt, cursor keep their whole name on step 4, on every frame (cut: claude by 1.0px, chatgpt by 2.4px, cursor by 1.0px)
+✗ webkit 1440: claude, chatgpt, cursor keep their whole name on step 4, on every frame (cut: claude by 1.0px, chatgpt by 2.4px, cursor by 1.0px)
+✗ chrome 1440: claude, chatgpt, cursor keep their whole name on step 4, on every frame (cut: claude by 1.0px, chatgpt by 2.4px, cursor by 1.0px)
+✗ chrome 390: claude, chatgpt keep their whole name on step 4, on every frame (cut: claude by 1.0px, chatgpt by 2.2px)
+✗ chrome 1280: claude, chatgpt, cursor keep their whole name on step 4, on every frame (cut: claude by 1.0px, chatgpt by 2.4px, cursor by 1.0px)
+✗ webkit 1440: no image, icon, badge or text on the page is cut off (2884 looked at)
+    badge "Claude" by 2.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 2.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 4.5px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.4px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Claude" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    /agents/claude.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/chatgpt.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/gemini.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/cursor.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/muse.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/grok.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+✗ chrome 1440: no image, icon, badge or text on the page is cut off (2881 looked at)
+    badge "Claude" by 2.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 2.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 4.5px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.4px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Claude" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    /agents/claude.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/chatgpt.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/gemini.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/cursor.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/muse.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/grok.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+✗ webkit 1280: no image, icon, badge or text on the page is cut off (2831 looked at)
+    badge "Claude" by 1.8px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.8px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 4.1px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.8px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.4px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Claude" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    /agents/claude.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/chatgpt.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/gemini.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/cursor.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/muse.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/grok.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+✗ webkit 390: no image, icon, badge or text on the page is cut off (2535 looked at)
+    badge "ChatGPT" by 2.5px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.1px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Claude" by 1.1px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.1px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.2px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    /agents/claude.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/chatgpt.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/gemini.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/cursor.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/muse.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/grok.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+✗ chrome 1280: no image, icon, badge or text on the page is cut off (2831 looked at)
+    badge "Claude" by 1.8px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.8px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 4.2px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.8px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.4px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Claude" by 1.0px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    /agents/claude.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/chatgpt.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/gemini.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/cursor.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/muse.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/grok.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+✗ chrome 390: no image, icon, badge or text on the page is cut off (2556 looked at)
+    badge "ChatGPT" by 2.5px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 1.1px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Claude" by 1.1px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "Cursor" by 1.1px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    badge "ChatGPT" by 2.2px in div.relative.overflow-hidden.rounded-xl.shadow-soft
+    /agents/claude.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/chatgpt.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/gemini.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/cursor.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/muse.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+    /agents/grok.svg by 2.5px in span.grid.size-6.place-items-center.rounded-full
+✗ webkit: the headline's slot follows its pill across a resize (251.0 and 168.5px)
+✗ chrome: the headline's slot follows its pill across a resize (251.0 and 168.5px)
