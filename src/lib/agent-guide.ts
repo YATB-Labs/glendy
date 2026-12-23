@@ -8,6 +8,36 @@ const { name, url } = siteConfig
 export const GUIDE_URI = `${name}://guide/getting-started`
 export const GETTING_STARTED = 'getting_started'
 
+const IMAGE_SKILL_NAME = 'generate-image'
+export const IMAGE_SKILL_URI = `skill://${IMAGE_SKILL_NAME}/SKILL.md`
+export const IMAGE_SKILL_FRONTMATTER = {
+  name: IMAGE_SKILL_NAME,
+  description: `Generate or edit an image with ${name} when you have no image generation of your own, as in Claude. Paid from the creator's optional prepaid image wallet. Do not use it if you or your host can generate images.`,
+}
+
+/** The skill's SKILL.md, for a server with the wallet on. Also the generate_image prompt, for clients without MCP skills. */
+export const IMAGE_SKILL = `---
+name: ${IMAGE_SKILL_FRONTMATTER.name}
+description: ${IMAGE_SKILL_FRONTMATTER.description}
+---
+
+# Generate an image with ${name}
+
+generate_image is a fallback for agents that can't generate images, such as Claude. It is optional: everything else in ${name} works without it.
+
+1. If you or your host can generate images, as ChatGPT and Antigravity can, stop here. Use that, and add the result with upload_media or request_media_upload.
+2. Call generate_image with a prompt. To edit or follow existing pictures, pass their ids from list_uploads as referenceUploadIds. For a 4:5 slide, use size 1024x1280, or aspectRatio 4:5 with Nano Banana 3.
+3. If it answers status generating, poll get_image_generation. Never start the same image again to check on it.
+4. Look at the result with get_photo. Its uploadId works as a photoId in create_frame and update_frame. Put text and decoration in ${name}'s layers, not in the image.
+5. Tell the creator what it cost (costUsd).
+
+## The image wallet
+
+- It is prepaid money for these images only, on ${url}/billing. An image costs what the model's provider charges, with no markup. A failed image costs nothing.
+- On insufficient_balance, nothing was made or charged. Tell the creator what the wallet is for, that it is optional, and give them topUpUrl if they want to add money. Offer what works without it: a photo they upload, a design built from layers, or an AI app that generates images itself.
+- On refused, the model's safety system blocked the request. Change the prompt.
+`
+
 /** What a new creator pastes into their agent. It has to work alone: some agents read neither MCP prompts nor resources. */
 export const ONBOARDING_PROMPT = `I'm new to ${name}. Be my guide for a first session, and teach me how it works while we make something.
 
@@ -114,6 +144,9 @@ const SECTIONS: Section[] = [
 ]
 
 export const SERVER_INSTRUCTIONS = SECTIONS.map((s) => `${s.title}: ${s.brief}`).join('\n\n')
+
+/** Follows SERVER_INSTRUCTIONS while billing is on. Without the tool, a word about the wallet only sends agents looking for it. */
+export const WALLET_INSTRUCTIONS = `Image wallet: Can't generate images, as in Claude? generate_image can, from the creator's optional wallet. How: ${IMAGE_SKILL_URI}`
 
 const REFERENCE = SECTIONS.map((s) => `## ${s.title}\n\n${s.brief}${s.detail ? `\n\n${s.detail}` : ''}`).join('\n\n')
 

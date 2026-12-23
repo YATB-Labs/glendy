@@ -9,6 +9,7 @@ import { trackWorkflow } from '#/server/workflows'
 import { CarouselWorkflow as CarouselWorkflowBase } from '#/server/carousel/carousel-workflow'
 import { ExportWorkflow as ExportWorkflowBase } from '#/server/carousel/export-workflow'
 import { AssetAnalyzeWorkflow as AssetAnalyzeWorkflowBase } from '#/server/library/analyze-workflow'
+import { ImageGenerateWorkflow as ImageGenerateWorkflowBase } from '#/server/library/generate-image-workflow'
 import { PhotoEditWorkflow as PhotoEditWorkflowBase } from '#/server/carousel/photo-edit-workflow'
 import { CarouselAskWorkflow as CarouselAskWorkflowBase, TakeRequestWorkflow as TakeRequestWorkflowBase, TakeWorkflow as TakeWorkflowBase } from '#/server/carousel/take-workflows'
 import { ConversionWorkflow as ConversionWorkflowBase } from '#/server/carousel/workflow'
@@ -26,6 +27,7 @@ export { MediaProcessor } from '#/server/carousel/processor'
 export class CarouselWorkflow extends trackWorkflow(CarouselWorkflowBase) {}
 export class ExportWorkflow extends trackWorkflow(ExportWorkflowBase) {}
 export class AssetAnalyzeWorkflow extends trackWorkflow(AssetAnalyzeWorkflowBase) {}
+export class ImageGenerateWorkflow extends trackWorkflow(ImageGenerateWorkflowBase) {}
 export class PhotoEditWorkflow extends trackWorkflow(PhotoEditWorkflowBase) {}
 export class CarouselAskWorkflow extends trackWorkflow(CarouselAskWorkflowBase) {}
 export class TakeRequestWorkflow extends trackWorkflow(TakeRequestWorkflowBase) {}

@@ -11,6 +11,7 @@ import {
   carouselExport,
   carouselPhoto,
   carouselStyle,
+  imageGeneration,
   media,
   photoEdit,
   postAsset,
@@ -165,6 +166,17 @@ export async function byUploadId(actor: McpActor, input: { uploadId: string }): 
     .from(brandAsset)
     .innerJoin(brand, eq(brand.id, brandAsset.brandId))
     .where(and(eq(brandAsset.id, input.uploadId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `generationId` -> owned `image_generation.brand_id`. */
+export async function byImageGenerationId(actor: McpActor, input: { generationId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: imageGeneration.brandId })
+    .from(imageGeneration)
+    .innerJoin(brand, eq(brand.id, imageGeneration.brandId))
+    .where(and(eq(imageGeneration.id, input.generationId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return found(row?.brandId)
 }

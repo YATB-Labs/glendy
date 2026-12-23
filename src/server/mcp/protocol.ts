@@ -1,8 +1,10 @@
 // Pure stateless MCP Streamable HTTP JSON-RPC 2.0 protocol handler. No Request, headers, or cookies.
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import type { McpClientInfo } from '#/lib/agent-actor'
-import { GETTING_STARTED, GETTING_STARTED_MESSAGE, GUIDE, GUIDE_URI, SERVER_INSTRUCTIONS } from '#/lib/agent-guide'
+import { GETTING_STARTED, GETTING_STARTED_MESSAGE, GUIDE, GUIDE_URI, IMAGE_SKILL, IMAGE_SKILL_FRONTMATTER, IMAGE_SKILL_URI, SERVER_INSTRUCTIONS, WALLET_INSTRUCTIONS } from '#/lib/agent-guide'
 import { siteConfig } from '#/lib/site'
+import { billingEnabled } from '#/server/billing/flags'
 import type { McpAnalytics } from './analytics'
 import type { McpActor } from './oauth'
 import { executeMcpTool, listMcpToolsFor } from './tools'
@@ -52,8 +54,31 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 export const SERVER_VERSION = '0.1.0'
 
-const PROMPTS = [{ name: GETTING_STARTED, title: `Get started with ${siteConfig.name}`, description: 'A guided first session: set up, find a style, collect photos and make a first carousel.' }]
-const RESOURCES = [{ uri: GUIDE_URI, name: 'getting-started', title: `Getting started with ${siteConfig.name}`, description: `How to use every part of ${siteConfig.name}, and the first-session script for a new creator.`, mimeType: 'text/markdown' }]
+// `wallet` marks what explains generate_image, which exists only while billing is on.
+const PROMPTS = [
+  { name: GETTING_STARTED, title: `Get started with ${siteConfig.name}`, description: 'A guided first session: set up, find a style, collect photos and make a first carousel.', text: GETTING_STARTED_MESSAGE, wallet: false },
+  { name: 'generate_image', title: `Generate an image with ${siteConfig.name}`, description: IMAGE_SKILL_FRONTMATTER.description, text: IMAGE_SKILL, wallet: true },
+]
+const RESOURCES = [
+  { uri: GUIDE_URI, name: 'getting-started', title: `Getting started with ${siteConfig.name}`, description: `How to use every part of ${siteConfig.name}, and the first-session script for a new creator.`, mimeType: 'text/markdown', text: GUIDE, wallet: false },
+  { uri: IMAGE_SKILL_URI, ...IMAGE_SKILL_FRONTMATTER, title: `Generate an image with ${siteConfig.name}`, mimeType: 'text/markdown', text: IMAGE_SKILL, wallet: true },
+]
+/** What a client may see of `entries`, and the same without the fields that are not part of a listing. */
+const offered = <T extends { wallet: boolean }>(entries: T[]) => entries.filter((entry) => !entry.wallet || billingEnabled())
+const listing = <T extends { wallet: boolean; text: string }>(entries: T[]) => offered(entries).map(({ text: _text, wallet: _wallet, ...entry }) => entry)
+
+// The MCP Skills extension: https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx
+const SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
+const SKILLS = [
+  {
+    uri: IMAGE_SKILL_URI,
+    frontmatter: IMAGE_SKILL_FRONTMATTER,
+    resources: [{ uri: IMAGE_SKILL_URI, digest: `sha256:${createHash('sha256').update(IMAGE_SKILL).digest('hex')}`, size: Buffer.byteLength(IMAGE_SKILL) }],
+    wallet: true,
+  },
+]
+const skills = () => offered(SKILLS).map(({ wallet: _wallet, ...skill }) => skill)
+const SKILL_CACHE = { resultType: 'complete', ttlMs: 300_000, cacheScope: 'public' }
 
 // Transparent PNGs from `npm run brand:assets`, so clients draw the mascot without a white box behind it.
 const SERVER_ICONS = (
@@ -135,9 +160,9 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
       options.analytics?.initialize(clientInfo, protocolVersion)
       return rpcOk(id, {
         protocolVersion,
-        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false }, extensions: { [SKILLS_EXTENSION]: {} } },
         serverInfo: { name: siteConfig.name, version: SERVER_VERSION, icons: SERVER_ICONS },
-        instructions: SERVER_INSTRUCTIONS,
+        instructions: billingEnabled() ? `${SERVER_INSTRUCTIONS}\n\n${WALLET_INSTRUCTIONS}` : SERVER_INSTRUCTIONS,
       })
     }
     case 'ping':
@@ -178,21 +203,28 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
       return rpcOk(id, response)
     }
     case 'prompts/list':
-      return rpcOk(id, { prompts: PROMPTS })
+      return rpcOk(id, { prompts: listing(PROMPTS) })
     case 'prompts/get': {
-      const prompt = PROMPTS.find((p) => p.name === params.name)
+      const prompt = offered(PROMPTS).find((p) => p.name === params.name)
       if (!prompt) return rpcErr(id, -32602, `Unknown prompt: ${String(params.name)}`)
-      return rpcOk(id, { description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text: GETTING_STARTED_MESSAGE } }] })
+      return rpcOk(id, { description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text: prompt.text } }] })
     }
     case 'resources/list':
-      return rpcOk(id, { resources: RESOURCES })
+      return rpcOk(id, { resources: listing(RESOURCES) })
     // Clients that see the resources capability ask for templates too.
     case 'resources/templates/list':
       return rpcOk(id, { resourceTemplates: [] })
     case 'resources/read': {
-      const resource = RESOURCES.find((r) => r.uri === params.uri)
+      const resource = offered(RESOURCES).find((r) => r.uri === params.uri)
       if (!resource) return rpcErr(id, -32002, 'Resource not found', { uri: params.uri })
-      return rpcOk(id, { contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: GUIDE }] })
+      return rpcOk(id, { contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: resource.text }] })
+    }
+    case 'skills/list':
+      return rpcOk(id, { ...SKILL_CACHE, skills: skills() })
+    case 'skills/get': {
+      const skill = skills().find((s) => s.uri === params.uri)
+      if (!skill) return rpcErr(id, -32602, `Unknown skill: ${String(params.uri)}`)
+      return rpcOk(id, { ...SKILL_CACHE, skill })
     }
     default:
       return rpcErr(id, -32601, `Method not found: ${raw.method}`)

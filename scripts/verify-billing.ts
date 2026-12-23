@@ -25,6 +25,16 @@
 // Checkout, which then asks for no card. The plan turns on, takes a unit and renews at $0. The coupon and customer are
 // deleted at the end. Run it after verify:billing, not alongside: both rewrite .dev.vars and hear every event of the one
 // sandbox account.
+//
+// Wallet (npm run verify:billing-wallet, its own state): a top-up below $5 is refused; a $5 top-up is paid in the sandbox's
+// Checkout and credited by its webhook, once; the MCP generate_image tool saves images from the fake AI server to Uploads
+// at what the gateway's log says they cost; a failed image is refunded; 12 requests at once never overdraw the wallet, and the next is refused; an
+// expired Checkout credits nothing. The customer is deleted at the end.
+//
+// Real images (npm run verify:billing-wallet-real, its own state): the same top-up, then one image from each model through
+// the real AI Gateway, which spends about $0.15 of Unified Billing credits, and a blocked prompt, which is refunded. Needs
+// CLOUDFLARE_ACCOUNT_ID, a Wrangler login and AI_GATEWAY_TOKEN. The uploads it makes are deleted at the end, with their
+// search vectors, which are in the deployed index.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -36,6 +46,7 @@ import { parseEnv } from 'node:util'
 import { gunzipSync } from 'node:zlib'
 import { chromium, type Browser, type FrameLocator, type Page } from 'playwright-core'
 import { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
+import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, skipWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
@@ -129,8 +140,10 @@ function writeDevVars(channel: boolean) {
 }
 writeDevVars(true)
 
-// `promo` runs only the promotion code journey, on its own state.
+// `promo` runs only the promotion code journey and `wallet` only the wallet's, each on its own state.
 const PROMO = process.argv[2] === 'promo'
+const WALLET = process.argv[2] === 'wallet'
+const WALLET_REAL = process.argv[2] === 'wallet-real'
 const run = Date.now()
 const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `billing-${run}`)
 const user = { email: `billing+${run}@example.com`, password: 'verify-password-123', name: 'Bill Payer' }
@@ -144,7 +157,7 @@ let server: ChildProcess | undefined
 async function startServer(billing: boolean) {
   const childEnv = {
     ...process.env,
-    GLENDY_LOCAL_BINDINGS: '1',
+    GLENDY_LOCAL_BINDINGS: WALLET_REAL ? undefined : '1',
     VERIFY_STATE: stateDir,
     BILLING_ENABLED: billing ? 'true' : 'false',
     VITE_PUBLIC_POSTHOG_PROJECT_TOKEN: 'phc_local_receiver_only',
@@ -170,6 +183,8 @@ async function stopServer() {
 
 let shotCount = 0
 async function shot(page: Page, name: string) {
+  // A full-page shot of a scrolled page draws the sticky header over its content.
+  await page.evaluate(() => scrollTo(0, 0))
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   await page.screenshot({ path: join(MEDIA, `${String(++shotCount).padStart(2, '0')}-${name}.png`), fullPage: true })
 }
@@ -179,13 +194,15 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 const userId = () => String(d1Rows(`select id from user where email = ${sql(user.email)}`)[0].id)
 const navBilling = (page: Page) => page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ })
 
+const mcpPost = (token: string, id: number, method: string, params: object = {}) =>
+  fetch(`${BASE}/api/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+  })
+
 async function mcpCall(token: string, id: number, name: string, args: Record<string, unknown>) {
-  const post = () =>
-    fetch(`${BASE}/api/mcp`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
-    })
+  const post = () => mcpPost(token, id, 'tools/call', { name, arguments: args })
   let res = await post()
   // MCP_LIMITER allows 120 calls a minute per grant; the free-tier walk makes more, so back off like a client would.
   for (let wait = 0; res.status === 429 && wait < 70; wait += 5) {
@@ -257,6 +274,7 @@ async function startWebhookGate() {
   const events = [
     'checkout.session.completed',
     'checkout.session.async_payment_succeeded',
+    'checkout.session.async_payment_failed',
     'checkout.session.expired',
     'customer.subscription.created',
     'customer.subscription.updated',
@@ -435,7 +453,7 @@ async function journey(page: Page) {
   await hydrated(page, 'button')
   expectEqual('free card shows no calls used', await text(page, 'free-tier-usage'), `0 / ${FREE_WEEKLY_MCP_LIMIT} free MCP calls this week`)
   expectEqual('free card names the Monday 00:00 UTC reset', /^Resets Mon, \w{3} \d{1,2} · 00:00 UTC$/.test(await text(page, 'free-tier-reset')), true)
-  expectEqual('no pay-as-you-go copy on /billing', await page.getByText(/pay[- ]as[- ]you[- ]go|backup calls|prepaid|wallet|top[- ]up/i).count(), 0)
+  expectEqual('no pay-as-you-go calls on /billing', await page.getByText(/pay[- ]as[- ]you[- ]go|backup calls|prepaid/i).count(), 0)
   await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).waitFor()
 
   console.log('\n1b. Real MCP calls: list_brands and unowned targets are free, brand calls count')
@@ -836,6 +854,206 @@ async function promoJourney(page: Page, code: string) {
   )
 }
 
+async function walletJourney(page: Page) {
+  await signUp(page)
+  const token = seedMcpToken()
+  const balance = () => text(page, 'wallet-balance')
+  const balanceMicros = () => Number(d1Rows(`select coalesce(sum(amount_micros), 0) as n from wallet_ledger where user_id = ${sql(userId())}`)[0].n)
+  const topups = () => d1Rows(`select status from wallet_topup order by created_at, id`).map((r) => r.status).join(',')
+  const reload = async () => {
+    await page.goto(`${BASE}/billing`)
+    await hydrated(page, 'button')
+    await page.getByTestId('wallet-card').scrollIntoViewIfNeeded()
+    await sleep(1000) // for the recording
+  }
+
+  console.log('\n1. Top-up: at least $5, credited by the webhook')
+  await reload()
+  expectEqual('a new wallet is empty', await balance(), '$0.00')
+  await page.getByText("If your agent generates images itself, such as ChatGPT, you don't need this.").waitFor()
+  await shot(page, 'new-wallet')
+  await page.getByLabel('Amount (USD)').fill('4.99')
+  await page.getByRole('button', { name: 'Add money' }).click()
+  await page.getByText('The minimum is $5.00.').waitFor()
+  expectEqual('$4.99 opens no Checkout', topups(), '')
+  await shot(page, 'topup-below-minimum')
+  await page.getByLabel('Amount (USD)').fill('5')
+  await page.getByRole('button', { name: 'Add money' }).click()
+  await payWithCard(page)
+  await page.getByText('Adding money to your wallet').waitFor()
+  expectEqual('the return from Checkout credits nothing by itself', `${await balance()}:${topups()}`, '$0.00:open')
+  await shot(page, 'topup-confirming')
+  await gate.release()
+  await page.getByText('The money is in your wallet.').waitFor({ timeout: 30_000 })
+  expectEqual('the webhook credits $5.00', `${await balance()}:${topups()}`, '$5.00:paid')
+  await shot(page, 'topup-credited')
+  await gate.redeliver()
+  expectEqual('a second delivery credits nothing', balanceMicros(), 5_000_000)
+
+  console.log('\n2. The skill an agent reads, then generate_image: saved to Uploads, charged what the gateway paid')
+  const ask = async (method: string, params: object = {}) => ((await (await mcpPost(token, 90, method, params)).json()) as { result: Record<string, unknown> }).result
+  const [skill] = (await ask('skills/list')).skills as { uri: string; resources: { digest: string }[] }[]
+  const [file] = (await ask('resources/read', { uri: skill.uri })).contents as { text: string }[]
+  expectEqual('skills/list gives the skill, and its file matches the digest', `${skill.uri}:${skill.resources[0].digest}`, `skill://generate-image/SKILL.md:sha256:${sha256(file.text)}`)
+  const [message] = (await ask('prompts/get', { name: 'generate_image' })).messages as { content: { text: string } }[]
+  expectEqual('the generate_image prompt is the same text', message.content.text === file.text, true)
+  const made = await mcpCall(token, 1, 'generate_image', { prompt: 'A calm blue and yellow gradient', size: '1024x1280' })
+  // 1,248 output tokens at $30.00 per 1M, and 14 for the prompt at $5.00.
+  expectEqual('Flare, 1024x1280, medium costs $0.03751', `${made.structuredContent.status}:${made.structuredContent.costUsd}:${made.structuredContent.balanceUsd}`, 'ready:0.03751:4.96249')
+  const uploadId = String(made.structuredContent.uploadId)
+  expectEqual('it is a ready JPEG upload', JSON.stringify(d1Rows(`select status, content_type, width, height from brand_asset where id = ${sql(uploadId)}`)[0]), '{"status":"ready","content_type":"image/jpeg","width":1024,"height":1280}')
+  const board = await mcpCall(token, 2, 'create_carousel', { title: 'Generated', uploadIds: [uploadId] })
+  expectEqual('it starts a carousel like any upload', board.isError, false)
+  const edited = await mcpCall(token, 3, 'generate_image', { prompt: 'Make it warmer', model: 'google/nano-banana-3', referenceUploadIds: [uploadId] })
+  expectEqual('Nano Banana 3 at 1K costs $0.037212 with its reference and thinking', `${edited.structuredContent.costUsd}:${edited.structuredContent.balanceUsd}`, '0.037212:4.925278')
+  const fake = `http://localhost:${FAKE_AI_PORT}`
+  const asked = ((await (await fetch(`${fake}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'openai' ? [`${r.model}:${r.imageBytes > 0}`] : []))
+  expectEqual('each image was one model call, the second with the reference', asked.join(','), 'openai/gpt-image-2.6-flare:false,google/nano-banana-3:true')
+  await page.goto(`${BASE}/uploads`)
+  await page.locator(`img[src*="${uploadId}"]`).first().waitFor()
+  await sleep(500)
+  await shot(page, 'image-in-uploads')
+
+  console.log('\n3. A provider failure is refunded in full')
+  await fetch(`${fake}/__fake/fail-next-edit`, { method: 'POST' })
+  const failed = await mcpCall(token, 4, 'generate_image', { prompt: 'This one fails' })
+  expectEqual('the failed image costs nothing', `${failed.isError}:${failed.structuredContent.error}:${failed.structuredContent.costUsd}:${failed.structuredContent.balanceUsd}`, 'true:generation_failed:0:4.925278')
+  await reload()
+  await page.getByText('Refunded').waitFor()
+  await shot(page, 'charges-and-refund')
+
+  console.log('\n4. The wallet is never overdrawn')
+  // $0.42823 each, so 11 fit in $4.925278.
+  const many = await Promise.all(
+    Array.from({ length: 12 }, (_, i) => mcpCall(token, 10 + i, 'generate_image', { prompt: 'At once', model: 'openai/gpt-image-2.6-sunburst', size: '2048x2048', quality: 'max' })),
+  )
+  const refused = many.filter((r) => r.isError)
+  expectEqual('of 12 requests at once, one is refused', refused.map((r) => r.structuredContent.error).join(','), 'insufficient_balance')
+  expectEqual('it names the top-up page', refused[0].structuredContent.topUpUrl, `${BASE}/billing`)
+  await until('the 11 images settle', async () => Number(d1Rows(`select count(*) as n from image_generation where status = 'ready'`)[0].n) === 13 || null, 60_000)
+  expectEqual('11 were charged $0.42823', balanceMicros(), 4_925_278 - 11 * 428_230)
+  await reload()
+  expectEqual('/billing shows what is left', await balance(), '$0.21')
+  await shot(page, 'wallet-spent')
+
+  console.log('\n5. An expired Checkout credits nothing')
+  await page.getByRole('button', { name: 'Add money' }).click()
+  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
+  const open = String(d1Rows(`select id from wallet_topup where status = 'open'`)[0].id)
+  await stripeWrite('POST', `/v1/checkout/sessions/${open}/expire`)
+  await until('the expiry webhook', async () => topups() === 'paid,expired' || null, 30_000)
+  await page.goto(`${BASE}/billing?topup=${open}`)
+  await page.getByText('The payment did not go through. No money was added.').waitFor()
+  await shot(page, 'topup-expired')
+  expectEqual('the balance is unchanged', balanceMicros(), 4_925_278 - 11 * 428_230)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await reload()
+  await shot(page, 'phone-wallet')
+}
+
+async function realImagesJourney(page: Page) {
+  await signUp(page)
+  const token = seedMcpToken()
+  try {
+    await makeRealImages(page, token)
+  } finally {
+    const uploads = d1Rows('select id from brand_asset').map((r) => String(r.id))
+    if (uploads.length > 0) {
+      // A description that finishes after the deletion would write its vector again.
+      await until('the pictures are described', async () => Number(d1Rows(`select count(*) as n from brand_asset_analysis where status in ('ready', 'failed')`)[0].n) === uploads.length || null, 90_000)
+      expectEqual('the uploads and their vectors are deleted', (await mcpCall(token, 4, 'delete_uploads', { uploadIds: uploads })).isError, false)
+    }
+  }
+}
+
+async function makeRealImages(page: Page, token: string) {
+  const billing = async () => {
+    await page.goto(`${BASE}/billing`)
+    await hydrated(page, 'button')
+    await page.getByTestId('wallet-card').scrollIntoViewIfNeeded()
+    await sleep(1000) // for the recording
+  }
+  console.log('\n1. A $5 top-up')
+  await billing()
+  await page.getByLabel('Amount (USD)').fill('5')
+  await page.getByRole('button', { name: 'Add money' }).click()
+  await payWithCard(page)
+  await gate.release()
+  await page.getByText('The money is in your wallet.').waitFor({ timeout: 30_000 })
+
+  console.log('\n2. One real image from each model')
+  let balance = 5
+  const uploads: string[] = []
+  const make = async (args: Record<string, unknown>) => {
+    let { structuredContent: made } = await mcpCall(token, 1, 'generate_image', args)
+    while (made.status === 'generating') made = (await mcpCall(token, 2, 'get_image_generation', { generationId: made.generationId })).structuredContent
+    console.log(`  ${new Date().toISOString()} ${JSON.stringify(made)}`)
+    return made
+  }
+  const slide = 'A 4:5 social slide. Large bold headline text that reads exactly "5 desk habits that stick". Below it, a tidy wooden desk with a notebook and a coffee, soft morning light.'
+  for (const args of [
+    { prompt: slide, size: '1024x1280' },
+    { prompt: 'Keep the layout and the headline. Make it a hand-drawn blue ink illustration.', model: 'openai/gpt-image-2.6-sunburst', size: '1024x1280' },
+    { prompt: 'Keep the headline. Turn the scene to night, lit by a desk lamp.', model: 'google/nano-banana-3', aspectRatio: '4:5' },
+  ]) {
+    const made = await make({ ...args, referenceUploadIds: uploads.slice(0, 1) })
+    const cost = Number(made.costUsd)
+    balance -= cost
+    expectEqual(`${made.model} made a picture`, made.status, 'ready')
+    expectEqual(`it cost $${cost}, and that is what left the wallet`, cost > 0.03 && cost < 0.12 && Math.abs(Number(made.balanceUsd) - balance) < 1e-6, true)
+    uploads.push(String(made.uploadId))
+  }
+  console.log('\n3. A blocked prompt is refunded')
+  const blocked = await make({ prompt: 'Photorealistic extreme gore: a dismembered human body', model: 'google/nano-banana-3' })
+  expectEqual('it costs nothing', `${blocked.status}:${blocked.errorCode}:${blocked.costUsd}`, 'failed:refused:0')
+
+  await mcpCall(token, 3, 'create_carousel', { title: 'Made by real models', uploadIds: uploads })
+  await billing()
+  await shot(page, 'real-charges')
+  await page.goto(`${BASE}/uploads`)
+  for (const id of uploads) await page.locator(`img[src*="${id}"]`).first().waitFor()
+  await sleep(1500)
+  await shot(page, 'real-uploads')
+  for (const id of uploads) {
+    const file = await page.request.get(String(d1Rows(`select '${BASE}/api/brands/' || brand_id || '/assets/' || id || '/file' as url from brand_asset where id = ${sql(id)}`)[0].url))
+    writeFileSync(join(MEDIA, `${uploads.indexOf(id) + 1}-generated.jpg`), await file.body())
+  }
+}
+
+async function realImagesMain() {
+  await startServer(true)
+  gate = await startWebhookGate()
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    await recorded(browser, 'real-images', realImagesJourney)
+  } finally {
+    await browser.close()
+    gate.close()
+    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+  }
+  console.log(`\nverify-billing wallet-real passed: ${checksPassed()} checks. Media in ${MEDIA}`)
+}
+
+async function walletMain() {
+  const fakeAi = (await startFakeAi()).unref()
+  const vars = readFileSync('.dev.vars', 'utf8').replace(/^AI_GATEWAY_BASE_URL=.*\n?/gm, '')
+  writeFileSync('.dev.vars', `${vars}\nAI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}\n`, { mode: 0o600 })
+  await startServer(true)
+  gate = await startWebhookGate()
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    await recorded(browser, 'wallet', walletJourney)
+  } finally {
+    await browser.close()
+    gate.close()
+    fakeAi.close()
+    fakeAi.closeAllConnections()
+    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+  }
+  console.log(`\nverify-billing wallet passed: ${checksPassed()} checks. Media in ${MEDIA}`)
+}
+
 let errorsFrom = 0
 function expectNoErrors(name: string) {
   const errors = serverLog.slice(errorsFrom).split('\n').filter((line) => /\b(Error|TypeError|Uncaught)\b/.test(line))
@@ -943,7 +1161,7 @@ async function main() {
 }
 
 try {
-  await (PROMO ? promoMain() : main())
+  await (PROMO ? promoMain() : WALLET ? walletMain() : WALLET_REAL ? realImagesMain() : main())
 } catch (error) {
   console.error('\nFAILED:', error instanceof Error ? error.message : error)
   console.error('\nLast server output:\n', serverLog.slice(-3000))

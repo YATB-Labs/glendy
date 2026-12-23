@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { CallPlanCard, CallPlanReturned } from '#/components/billing/call-plan-card'
 import { FreeTierCard } from '#/components/billing/free-tier-card'
+import { TopupReturned, WalletCard } from '#/components/billing/wallet-card'
 import { useRefreshWhile } from '#/components/carousel'
 import { Picker } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
@@ -14,10 +15,12 @@ export const Route = createFileRoute('/_app/billing')({
     brand: z.string().optional().catch(undefined),
     plan: z.enum(['success', 'canceled']).optional().catch(undefined),
     checkout: z.uuid().optional().catch(undefined),
+    topup: z.string().min(1).optional().catch(undefined),
     portal: z.literal('returned').optional().catch(undefined),
   }),
   loaderDeps: ({ search }) => ({
     brandId: search.brand,
+    topupId: search.topup,
     portalReturned: search.portal === 'returned',
     canceledCheckoutId: search.plan === 'canceled' ? search.checkout : undefined,
   }),
@@ -27,7 +30,7 @@ export const Route = createFileRoute('/_app/billing')({
     if (deps.canceledCheckoutId && deps.brandId) {
       await recordCancel({ data: { brandId: deps.brandId, checkoutId: deps.canceledCheckoutId } }).catch(() => null)
     }
-    const billing = await fetchBillingPage({ data: { brandId: deps.brandId } })
+    const billing = await fetchBillingPage({ data: { brandId: deps.brandId, topupId: deps.topupId } })
     if (!billing.ok) throw notFound()
     return { billing }
   },
@@ -51,7 +54,8 @@ function BillingPage() {
     return () => clearTimeout(timer)
   }, [])
 
-  const polling = planSuccess && !billing.plan?.entitled && !gaveUp
+  const { topupStatus } = billing.wallet
+  const polling = ((planSuccess && !billing.plan?.entitled) || topupStatus === 'open') && !gaveUp
   useRefreshWhile(polling, 1500)
 
   return (
@@ -82,6 +86,8 @@ function BillingPage() {
         <p className="mt-6 rounded-2xl bg-zinc-50 px-4 py-3 text-sm text-zinc-700">{t('billing.noCharge')}</p>
       )}
 
+      {topupStatus && <TopupReturned status={topupStatus} slow={gaveUp} />}
+
       {!billing.plan?.entitled && <FreeTierCard free={billing.calls.free} mascot={!billing.plan} />}
       <CallPlanCard
         key={billing.calls.selectedBrandId}
@@ -89,6 +95,7 @@ function BillingPage() {
         brandName={billing.calls.selectedBrandName}
         plan={billing.plan}
       />
+      <WalletCard wallet={billing.wallet} />
     </main>
   )
 }

@@ -596,6 +596,13 @@
       "when": 1798057123861,
       "tag": "0084_refresh_starter_slides",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "6",
+      "when": 1798058722818,
+      "tag": "0085_wallet",
+      "breakpoints": true
     }
   ]
 }

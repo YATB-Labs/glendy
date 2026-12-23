@@ -1,4 +1,5 @@
 // What each cron trigger in wrangler.jsonc runs. cron.test.ts keeps this table and triggers.crons equal.
+import { refundAbandonedImages } from '#/server/library/generate-image'
 import { pruneMediaUploads } from '#/server/library/media-upload'
 import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
 import { pruneOldFreeCallUsage } from '#/server/billing/agent-calls'
@@ -9,8 +10,8 @@ import { captureServerException } from '#/server/posthog'
 import { syncConnectedAccounts } from '#/server/sync/refresh'
 
 export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
-  // Every five minutes: due posts, comment auto-replies' recovery sweep, and the prunes.
-  '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads()],
+  // Every five minutes: due posts, comment auto-replies' recovery sweep, refunds of abandoned images, and the prunes.
+  '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), refundAbandonedImages, () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads()],
   // 13, 18 and 23 UTC: 8 AM, 1 PM and 6 PM EST (9 AM, 2 PM and 7 PM EDT). Refreshes every connected account's posts.
   '0 13,18,23 * * *': [syncConnectedAccounts],
 }

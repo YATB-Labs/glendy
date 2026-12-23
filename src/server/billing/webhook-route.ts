@@ -6,11 +6,15 @@
 //     checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.expired (analytics and Slack only),
 //     customer.subscription.created, customer.subscription.updated, customer.subscription.deleted,
 //     invoice.paid, invoice.payment_failed
+//   Wallet top-ups (BILLING_ENABLED):
+//     checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed,
+//     checkout.session.expired
 import { env } from 'cloudflare:workers'
 import { captureServerException } from '#/server/posthog'
 import { applyCallPlanStripeEvent, CALL_PLAN_KIND } from './call-plan'
 import { billingEnabled } from './flags'
 import { stripeKeyMode, verifiedEvent, type CheckoutSession } from './stripe'
+import { applyTopupEvent, TOPUP_KIND } from './wallet'
 
 const MAX_WEBHOOK_BYTES = 256 * 1024
 
@@ -35,6 +39,7 @@ export async function receiveStripeWebhook(request: Request) {
     if (event.type.startsWith('checkout.session.')) {
       const session = event.data.object as unknown as CheckoutSession
       if (session.metadata?.kind === CALL_PLAN_KIND) await applyCallPlanStripeEvent(event)
+      else if (session.metadata?.kind === TOPUP_KIND) await applyTopupEvent(event)
     } else if (
       event.type.startsWith('customer.subscription.') ||
       event.type === 'invoice.paid' ||

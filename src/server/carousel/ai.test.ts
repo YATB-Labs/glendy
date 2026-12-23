@@ -242,7 +242,7 @@ describe('the gateway', () => {
   it.each([429, 503])('lets a %i throw as it is, so the Workflow step retries it instead of failing for good', async (status) => {
     const real = globalThis.fetch
     globalThis.fetch = async () =>
-      Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'busy' } }, { status, headers: { 'retry-after-ms': '0' } })
+      Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'busy (Provider returned no usable output)' } }, { status, headers: { 'retry-after-ms': '0' } })
     try {
       const draft = await askDraftModel(request([opening])).catch((e: unknown) => e)
       const edit = await removeCaptions(jpeg).catch((e: unknown) => e)

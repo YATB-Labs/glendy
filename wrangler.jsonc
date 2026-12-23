@@ -49,7 +49,7 @@
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
 		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat, hosted AI MCP tools) while BILLING_ENABLED is off. Off, Convert hands the video to the creator's own agent.
 		"GLENDY_AGENT_ENABLED": "false",
-		// "true" enables hosted billing (500 free MCP calls a week, brand monthly MCP plans) and shows /billing.
+		// "true" enables hosted billing (500 free MCP calls a week, brand monthly MCP plans, the wallet and the image tools it pays for) and shows /billing.
 		// Off for self-hosted builds: no metering, no gating, /billing returns 404.
 		"BILLING_ENABLED": "false",
 		// Internal Slack bot (src/server/slack.ts): the optional secrets SLACK_BOT_TOKEN, SLACK_ALERTS_CHANNEL_ID and
@@ -113,6 +113,8 @@
 		{ "name": "glendy-photo-edit", "binding": "PHOTO_EDIT", "class_name": "PhotoEditWorkflow" },
 		{ "name": "glendy-export", "binding": "EXPORT", "class_name": "ExportWorkflow" },
 		{ "name": "glendy-asset-analyze", "binding": "ASSET_ANALYZE", "class_name": "AssetAnalyzeWorkflow" },
+		// Images an agent makes with generate_image, paid from the wallet (src/server/library/generate-image.ts).
+		{ "name": "glendy-image-generate", "binding": "IMAGE_GENERATE", "class_name": "ImageGenerateWorkflow" },
 		// Slide takes: one instance per ask from the editor's chat, one per ask on a slide, and one per attempt of each take
 		// (src/server/carousel/take-workflows.ts).
 		{ "name": "glendy-carousel-ask", "binding": "CAROUSEL_ASK", "class_name": "CarouselAskWorkflow" },
