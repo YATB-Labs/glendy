@@ -1,9 +1,9 @@
-Make an Instagram carousel in glendy from my video “Why your carousel needs one idea”, in my style “Bold notes”. get_style {"styleId":"ae0a6d94-a30d-41af-9260-8b66644544c9"} and copy its fonts, colors and layouts.
+Make an Instagram carousel in glendy from my video “Why your carousel needs one idea”, in my style “Bold notes”. get_style {"styleId":"659fd73b-ec87-4aed-b148-09cf30b33d29"} and copy its fonts, colors and layouts.
 
 The video: https://www.tiktok.com/@dana.kim/video/1
 
 Use the glendy tools:
-1. First, convert_post {"brandId":"vh_b1","postId":"vh_video","requestId":"5eedcf16-2cdb-4385-8932-47940d74010a"}. It makes a blank board and starts to download and transcribe the video.
+1. First, convert_post {"brandId":"vh_b1","postId":"vh_video","requestId":"f2ab00e7-a8bc-44fc-888c-4e193786ab83"}. It makes a blank board and starts to download and transcribe the video.
 2. Show me the board before you do anything else, so I can watch you work. If you can open a browser, open the url from convert_post there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
 3. get_carousel with its carouselId every 10 seconds until videoStatus is "ready". If it is "failed", repeat step 1 once. If it fails again, stop and tell me why.
 4. get_transcript with the videoId from get_carousel. Find the hook and the ideas.
