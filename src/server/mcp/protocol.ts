@@ -161,9 +161,9 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
             ? { ...actor, client: { name: 'MCP', model: callModel } }
             : actor
       const args = params.arguments as Record<string, unknown> | undefined
-      // Takes out the `context` argument the analytics tools/list adds, before the tool validates its input.
-      const call = options.analytics?.startToolCall(name, args, meta)
-      if (call?.reportMissing) return rpcOk(id, call.reportMissing(effectiveActor.client?.model))
+      // Takes out the `context` and `llm_model` arguments the analytics tools/list adds, before the tool validates its input.
+      const call = options.analytics?.startToolCall(name, args, meta, effectiveActor.client?.model)
+      if (call?.reportMissing) return rpcOk(id, call.reportMissing())
       const executed = await executeMcpTool(effectiveActor, name, (call ? call.args : args) ?? {})
       if (executed.kind === 'unknown_tool') {
         call?.unknown()
@@ -174,7 +174,7 @@ export async function handleMcpMessage(actor: McpActor, raw: unknown, options: M
         structuredContent: executed.result,
         isError: executed.isError,
       }
-      call?.finish(response, effectiveActor.client?.model)
+      call?.finish(response)
       return rpcOk(id, response)
     }
     case 'prompts/list':
