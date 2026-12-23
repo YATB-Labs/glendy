@@ -1,8 +1,8 @@
-// raw captures -> public/changelog/v1-0/*.webp. 1600px is 2x the changelog's column.
+// raw captures -> content/changelog/v1-0/*.webp. 1600px is 2x the changelog's column.
 // Usage: copy to the repo root, then node encode.mjs [name …]
 import sharp from 'sharp'
 import { mkdirSync } from 'node:fs'
-const out = 'public/changelog/v1-0'
+const out = 'content/changelog/v1-0'
 mkdirSync(out, { recursive: true })
 const raw = '.pr-artifacts/capture/raw'
 const jobs = {

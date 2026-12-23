@@ -16,14 +16,14 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const storageState = '.pr-artifacts/capture/session.json'
 const context = (width: number, height: number, extra = {}) => browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, locale: 'en-US', storageState, ...extra })
 const settle = async (scope: Locator) => {
-  for (const img of await scope.locator('img[src^="/changelog/"]').all()) {
+  for (const img of await scope.locator('img[src^="/site/changelog/"]').all()) {
     await img.scrollIntoViewIfNeeded()
     await img.evaluate((el: HTMLImageElement) => el.decode())
   }
 }
 const verify = async (page: Page, scope: Locator, where: string) => {
   await settle(scope)
-  const got = await scope.locator('img[src^="/changelog/"]').evaluateAll((els) => (els as HTMLImageElement[]).map((e) => {
+  const got = await scope.locator('img[src^="/site/changelog/"]').evaluateAll((els) => (els as HTMLImageElement[]).map((e) => {
     const r = e.getBoundingClientRect()
     return { src: e.getAttribute('src'), nw: e.naturalWidth, nh: e.naturalHeight, w: r.width, h: r.height, left: r.left, right: r.right, alt: e.alt, lazy: e.loading, dec: e.decoding, crisp: e.naturalWidth / (r.width * devicePixelRatio) }
   }))
@@ -32,7 +32,7 @@ const verify = async (page: Page, scope: Locator, where: string) => {
   console.log(`     pixels per device pixel at 2x: ${got.map((g) => g.crisp.toFixed(2)).join(', ')}`)
   check((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${where}: no sideways scroll`)
 }
-const statuses = (page: Page, seen: Map<string, number>) => page.on('response', (r) => { const p = new URL(r.url()).pathname; if (p.startsWith('/changelog/v1-0/')) seen.set(p, r.status()) })
+const statuses = (page: Page, seen: Map<string, number>) => page.on('response', (r) => { const p = new URL(r.url()).pathname; if (p.startsWith('/site/changelog/v1-0/')) seen.set(p, r.status()) })
 const entry = (p: Page) => p.locator('li#glendy-is-here')
 
 try {
