@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useI18n } from '#/i18n/react'
 import { formatReleaseDate, parseBody, videoEmbed, type Release, type Span } from '#/lib/changelog'
 import { GlendyMark } from './glendy-mark'
+import { RAIL_LABEL } from './ui'
 
 const PILL_SHAPE =
   'inline-flex cursor-pointer items-center justify-center rounded-full border px-3.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500'
@@ -153,11 +154,11 @@ export function WhatsNew({ releases }: { releases: Release[] }) {
           setCleared(true)
           setOpen((o) => !o)
         }}
-        className="group flex h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
+        className="group group/item relative flex h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 rail:w-10 rail:justify-center rail:px-0"
       >
         <GlendyMark size={20} animated={false} />
-        {t('changelogPage.whatsNew')}
-        {unread && <span role="img" aria-label={t('changelogPage.unread')} className="ms-auto size-2 flex-none rounded-full bg-brand-500" />}
+        <span className={RAIL_LABEL}>{t('changelogPage.whatsNew')}</span>
+        {unread && <span role="img" aria-label={t('changelogPage.unread')} className="ms-auto size-2 flex-none rounded-full bg-brand-500 rail:absolute rail:end-0.5 rail:top-0.5" />}
       </button>
       {open && <WhatsNewDrawer releases={releases} pill={pill} onClose={() => setOpen(false)} />}
     </>

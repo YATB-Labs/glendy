@@ -184,6 +184,32 @@ export async function skipWelcomeStory(page: Page, base: string) {
   await page.waitForURL(`${base}/onboarding/you`)
 }
 
+/** Signs up a new user called `name` and finishes onboarding with no account connected, ending on /mcp. */
+export async function signUpAndOnboard(page: Page, base: string, log: () => string, name: string) {
+  const email = `${name.toLowerCase().replaceAll(' ', '-')}+${Date.now()}@example.com`
+  await page.goto(`${base}/signup`)
+  await hydrated(page, 'input[name=email]')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill('verify-password-123')
+  const since = log().length
+  await submitWhenTurnstileReady(page, 'Create account')
+  await page.getByLabel('Code').fill(await codeSentTo(log, email, since))
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await skipWelcomeStory(page, base)
+  await hydrated(page, 'input[name=displayName]')
+  await page.getByLabel('Your name').fill(name)
+  await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
+  await pickOption(page, 'How did you hear about', 'A friend or colleague')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${base}/onboarding/brand`)
+  await hydrated(page, 'input[name=brandName]')
+  await page.getByLabel('Brand name').fill(`${name} Studio`)
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.waitForURL(`${base}/onboarding/connect`)
+  await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
+  await page.waitForURL(`${base}/mcp`)
+}
+
 /** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */
 export async function hydrated(page: Page, selector: string) {
   await page.waitForFunction(
