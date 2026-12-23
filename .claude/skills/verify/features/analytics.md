@@ -8,6 +8,7 @@ paths:
   - 'src/routes/api/posts/**'
   - 'src/components/accounts-sheet.tsx'
   - 'src/components/post-card.tsx'
+  - 'src/components/from-this-video.tsx'
   - 'src/components/platform-badge.tsx'
   - 'src/components/app-nav.tsx'
   - 'src/components/sheet.tsx'

@@ -1,12 +1,14 @@
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { AllowButton } from '#/components/access'
 import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
 import { AccountsHeaderButton, AccountsSheet, ago } from '#/components/accounts-sheet'
-import { BLOCK_SHORT_KEY } from '#/components/carousel'
+import { BLOCK_SHORT_KEY, Cover } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
+import { FromThisVideo, useFromThisVideo } from '#/components/from-this-video'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PlatformBadge } from '#/components/platform-badge'
+import { Dialog } from '#/components/sheet'
 import { CARD, Button, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { getBrandOverview } from '#/server/analytics/functions'
@@ -305,26 +307,17 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
 
 /**
  * Converting happens on the /carousels/new picker, where the creator also picks a style; this opens it on the post.
- * While Glendy's own agent is off, it opens the hand-off sheet right here instead.
+ * While Glendy's own agent is off, it opens the hand-off sheet right here instead. A video converted before first
+ * shows the carousels made from it.
  */
 function ConvertAction({ accountId, post, brandId }: { accountId: string; post: Post; brandId: string }) {
   const glendyAgent = useGlendyAgentEnabled()
-  const [handoff, setHandoff] = useState(false)
+  const router = useRouter()
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState<'made' | 'handoff' | null>(null)
   const { t } = useI18n()
 
-  if (post.conversionId) {
-    return (
-      <Link
-        to="/carousels/$conversionId"
-        params={{ conversionId: post.conversionId }}
-        className={`w-full ${buttonClass('secondary', 'sm')}`}
-      >
-        {t('publishing.postsOpenConversion')}
-      </Link>
-    )
-  }
-
-  if (post.blocked) {
+  if (post.blocked && !post.conversionId) {
     const reason = `convert-reason-${post.id}`
     return (
       <div className="space-y-1">
@@ -338,20 +331,66 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
     )
   }
 
-  if (!glendyAgent) {
+  const picker = { to: '/carousels/new', search: { account: accountId, post: post.id } } as const
+  if (glendyAgent && !post.conversionId) {
     return (
-      <>
-        <Button type="button" variant="secondary" size="sm" onClick={() => setHandoff(true)}>
-          {t('publishing.postsConvert')}
-        </Button>
-        {handoff && <HandoffSheet brandId={brandId} post={post} onClose={() => setHandoff(false)} />}
-      </>
+      <Link {...picker} className={`w-full ${buttonClass('secondary', 'sm')}`}>
+        {t('publishing.postsConvert')}
+      </Link>
     )
   }
 
+  // Reloads the posts, so the next click lists the new carousel.
+  function onConverted(conversionId: string) {
+    if (conversionId !== post.conversionId) void router.invalidate()
+  }
+
+  function close() {
+    setOpen(null)
+    // The hand-off sheet can open from the first dialog, whose button is gone by now.
+    button.current?.focus()
+  }
+
   return (
-    <Link to="/carousels/new" search={{ account: accountId, post: post.id }} className={`w-full ${buttonClass('secondary', 'sm')}`}>
-      {t('publishing.postsConvert')}
-    </Link>
+    <>
+      <button ref={button} type="button" onClick={() => setOpen(post.conversionId ? 'made' : 'handoff')} className={`w-full ${buttonClass('secondary', 'sm')}`}>
+        {t('publishing.postsConvert')}
+      </button>
+      {open === 'made' && post.conversionId && (
+        <MadeDialog post={post} conversionId={post.conversionId} onClose={close}>
+          {post.blocked ? null : glendyAgent ? (
+            <Link {...picker} className={`w-full ${buttonClass()}`}>
+              {t('publishing.postsNewCarousel')}
+            </Link>
+          ) : (
+            <Button type="button" onClick={() => setOpen('handoff')}>
+              {t('publishing.postsNewCarousel')}
+            </Button>
+          )}
+        </MadeDialog>
+      )}
+      {open === 'handoff' && <HandoffSheet brandId={brandId} post={post} onClose={close} onConverted={onConverted} />}
+    </>
+  )
+}
+
+/** The carousels already made from a video, with the way to a new one as `children`. */
+function MadeDialog({ post, conversionId, onClose, children }: { post: Post; conversionId: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useI18n()
+  const titleId = useId()
+  const made = useFromThisVideo(conversionId)
+  return (
+    <Dialog labelledBy={titleId} onClose={onClose}>
+      <div className="flex items-center gap-3 pe-10">
+        <Cover post={post} className="w-9 rounded-lg" />
+        <h2 id={titleId} className="font-semibold">
+          {t('publishing.postsConvert')}
+        </h2>
+      </div>
+      <div className="mt-5 space-y-4">
+        <FromThisVideo conversionId={conversionId} {...made} />
+        {children}
+      </div>
+    </Dialog>
   )
 }

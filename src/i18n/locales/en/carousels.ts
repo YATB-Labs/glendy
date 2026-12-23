@@ -96,6 +96,9 @@ export default {
   pickStateGenerating: 'Writing…',
   pickStateFailed: 'Failed',
   pickFromVideo: 'From this video',
+  pickFromVideoFailed: "Couldn't load this video's carousels.",
+  pickShowMore: 'Show more',
+  pickDetails: 'See details',
   pickEdited: 'Edited {when}',
 
   convertingTitle: 'Getting your video ready',

@@ -35,6 +35,7 @@ paths:
   - 'scripts/verify-share-post.ts'
   - 'scripts/fixtures/**'
   - 'src/components/carousel.tsx'
+  - 'src/components/from-this-video.tsx'
   - 'src/components/agent-handoff.tsx'
   - 'src/lib/agent-handoff.ts'
   - 'src/lib/format.ts'

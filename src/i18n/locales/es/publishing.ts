@@ -317,6 +317,6 @@ export default {
   postsLikes: 'me gusta',
   postsComments: 'comentarios',
   postsShares: 'compartidos',
-  postsOpenConversion: 'Abrir conversión',
+  postsNewCarousel: 'Crear un carrusel nuevo',
   postsConvert: 'Convertir en carrusel',
 } as const satisfies Translation<typeof en>

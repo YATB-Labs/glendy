@@ -71,7 +71,8 @@ export function useHandoffAgent(poll: boolean) {
 
 type HandoffPost = Pick<PostSummary, 'id' | 'hasCover' | 'caption'>
 
-export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post: HandoffPost; onClose: () => void }) {
+/** `onConverted` gets the conversion's id once its board is saved, even when the sheet has closed by then. */
+export function HandoffSheet({ brandId, post, onClose, onConverted }: { brandId: string; post: HandoffPost; onClose: () => void; onConverted?: (conversionId: string) => void }) {
   const titleId = useId()
   // The board the prompt names. A new sheet is a new hand-off, so a new board.
   const [carouselId] = useState(() => crypto.randomUUID())
@@ -101,6 +102,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
     const result = await start({ data: { brandId, postId: post.id, blankBoardId: carouselId } }).catch(() => null)
     if (!result?.ok) return setError(t(result ? START_ERROR_KEY[result.error] : ERROR_KEY.unknown))
     setConversionId(result.conversion.id)
+    onConverted?.(result.conversion.id)
   }
 
   return (

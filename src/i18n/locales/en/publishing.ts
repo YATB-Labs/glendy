@@ -316,6 +316,6 @@ export default {
   postsLikes: 'likes',
   postsComments: 'comments',
   postsShares: 'shares',
-  postsOpenConversion: 'Open conversion',
+  postsNewCarousel: 'Create a new carousel',
   postsConvert: 'Convert to carousel',
 } as const
