@@ -22,11 +22,11 @@ export const YATB_REELS = ['software-dying', 'ai-agents', 'tech-stack', 'system-
 export const YATB_STYLES = [
   { title: 'YATB', mine: true, slides: [1, 2, 3].map((n) => `${DIR}/ainative/0${n}.jpg`) },
   ...[
-    ['Editorial Spotlight', 'editorial-spotlight'],
+    ['Editorial Spotlight', 'editorial-spotlight/v2'],
     ['Clean White Breakdown', 'clean-breakdown'],
     ['Scrapbook Editorial', 'scrapbook-editorial'],
-    ['Split-Screen Podcast', 'split-dialogue'],
-  ].map(([title, slug]) => ({ title, mine: false, slides: [1, 2, 3].map((n) => `/starter-styles/${slug}/slide-0${n}.jpg`) })),
+    ['Split-Screen Podcast', 'split-dialogue/v2'],
+  ].map(([title, directory]) => ({ title, mine: false, slides: [1, 2, 3].map((n) => `/starter-styles/${directory}/slide-0${n}.jpg`) })),
 ]
 
 /** Six of his uploads (Uploads in the app): desk and camera b-roll and a screen. */

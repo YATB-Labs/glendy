@@ -132,7 +132,7 @@ rm .prod.vars
 
 The first command builds, applies the database migrations and deploys the Worker with its secrets. The first deploy also uploads the container image, which takes a few minutes. The second downloads the starter styles' slides, which are not in git, and puts them in your bucket. Until it runs, those styles show no images.
 
-Later deploys are just `npm run deploy`. Secrets stay on the Worker.
+For later deploys, run `npm run deploy`. Secrets stay on the Worker. When an update changes the starter slides in `src/server/styles/starter-catalog.ts`, run `npm run starters:r2 -- --remote` **before** deploying so the new files are available when the database migration runs. Keep the old files for customized styles.
 
 ### 2.7 Create your account, then close sign-up
 

@@ -69,7 +69,7 @@ INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instruction
   ('mcp_st1', 'mcp_b1', 'mcp_u1', 'MCP Visual Style', 'Warm editorial layout');
 INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height) VALUES
   ('mcp_si1', 'mcp_st1', 0, 'brands/mcp_b1/styles/mcp_st1/mcp_si1', 'glendy-1024.png', 'image/png', 12000, 1024, 1024),
-  ('mcp_si_starter', 'mcp_st1', 1, 'asset:/starter-styles/split-dialogue/slide-01.jpg', 'slide-01.jpg', 'image/jpeg', 12000, 1080, 1350);
+  ('mcp_si_starter', 'mcp_st1', 1, 'asset:/starter-styles/split-dialogue/v2/slide-01.jpg', 'slide-01.jpg', 'image/jpeg', 12000, 1080, 1350);
 INSERT INTO post (id, platform, platform_post_id, permalink, media_type, process_status) VALUES
   ('mcp_po_inspo', 'instagram', 'ig_mcp_1', 'https://instagram.com/p/mcp1', 'carousel', 'ready'),
   ('mcp_po_vid', 'tiktok', 'tk_mcp_1', 'https://tiktok.com/@mcp/video/1', 'video', 'ready');

@@ -133,27 +133,27 @@ async function starters(page: Page, brandId: string) {
   await page.goto(`${BASE}/styles`)
   await hydrated(page, 'main')
   expectEqual('D1 seeded the five starters, each with its slug and slides', JSON.stringify(startersIn(brandId)), JSON.stringify([
-    { title: 'Split-Screen Podcast', slug: 'split-dialogue', slides: 7 },
-    { title: 'Editorial Photo Guide', slug: 'editorial-guide', slides: 9 },
-    { title: 'Editorial Spotlight', slug: 'editorial-spotlight', slides: 10 },
+    { title: 'Split-Screen Podcast', slug: 'split-dialogue', slides: 6 },
+    { title: 'Editorial Photo Guide', slug: 'editorial-guide', slides: 8 },
+    { title: 'Editorial Spotlight', slug: 'editorial-spotlight', slides: 9 },
     { title: 'Scrapbook Editorial', slug: 'scrapbook-editorial', slides: 9 },
     { title: 'Clean White Breakdown', slug: 'clean-breakdown', slides: 8 },
   ]))
   expectEqual('the library shows them in catalog order', (await cardTitles(page)).join(' | '), STARTERS.join(' | '))
   await imagesLoaded(page.locator('main > ul'), 15)
   ok('every card fans three starter slides')
-  expectEqual('an untouched starter says it came from glendy', await page.getByText('7 slides · glendy starter').count(), 1)
+  expectEqual('an untouched starter says it came from glendy', await page.getByText('6 slides · glendy starter').count(), 1)
   expectEqual('nothing is offered while the brand has every starter', await shelf(page).count(), 0)
-  expectEqual('R2 holds the shared copy of every starter slide the draft model reads (npm run starters:r2)', r2Keys('starter-styles/').length, 43)
+  expectEqual('R2 holds the shared copy of every starter slide the draft model reads (npm run starters:r2)', r2Keys('starter-styles/').length, 40)
   await shot(page, 'desktop-starters')
 
   await page.getByRole('link', { name: /Editorial Spotlight/ }).click()
   await hydrated(page, '#style-title')
   const styleId = new URL(page.url()).pathname.split('/').at(-1)!
-  await imagesLoaded(page.locator('ul:has(li[data-tile])'), 10)
+  await imagesLoaded(page.locator('ul:has(li[data-tile])'), 9)
   const [first] = imagesOf(styleId)
   const redirect = await page.request.get(`${BASE}/api/styles/${styleId}/images/${first.id}`, { maxRedirects: 0 })
-  expectEqual('a starter slide redirects to its shared copy', `${redirect.status()} ${redirect.headers().location}`, `302 ${BASE}/starter-styles/editorial-spotlight/slide-01.jpg`)
+  expectEqual('a starter slide redirects to its shared copy', `${redirect.status()} ${redirect.headers().location}`, `302 ${BASE}/starter-styles/editorial-spotlight/v2/slide-01.jpg`)
   await shot(page, 'desktop-starter-editor')
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   const dialog = page.getByRole('alertdialog')
@@ -175,7 +175,7 @@ async function starters(page: Page, brandId: string) {
   const back = page.getByRole('link', { name: /Editorial Spotlight/ })
   await back.getByText('Just added · make it yours').waitFor()
   expectEqual('it comes back first in the library', (await cardTitles(page))[0], 'Editorial Spotlight')
-  expectEqual('D1 restored it with its slug and all 10 slides', JSON.stringify(startersIn(brandId)[0]), JSON.stringify({ title: 'Editorial Spotlight', slug: 'editorial-spotlight', slides: 10 }))
+  expectEqual('D1 restored it with its slug and all 9 slides', JSON.stringify(startersIn(brandId)[0]), JSON.stringify({ title: 'Editorial Spotlight', slug: 'editorial-spotlight', slides: 9 }))
   await imagesLoaded(back, 3)
   await shot(page, 'desktop-starter-restored')
   console.log('\nDelete from the card menu')

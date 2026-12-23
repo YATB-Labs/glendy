@@ -51,7 +51,7 @@ export async function addStarterStyles(brandId: string, userId: string, slugs: r
     return { style, images }
   })
   try {
-    // A row a statement: D1 binds at most 100 parameters to one, and the five starters' slides alone are 430.
+    // A row a statement: D1 binds at most 100 parameters to one, and the five starters' slides alone need 400.
     const [first, ...rest] = styles.flatMap((s) => [db.insert(carouselStyle).values(s.style), ...s.images.map((image) => db.insert(carouselStyleImage).values(image))])
     await db.batch([first, ...rest])
   } catch (error) {
