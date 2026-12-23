@@ -73,7 +73,7 @@ export type ReplyRuleError =
   // Another rule for the same posts has one of these keywords; the result names it.
   | 'keyword_taken'
   | 'account_taken'
-  // Turning the watermark off needs a paid plan for the brand.
+  // Turning the watermark off needs the brand's auto-reply add-on.
   | 'plan_required'
 
 /** An Instagram media id, as a comment webhook names it. */
@@ -188,7 +188,7 @@ const composePrivate = (text: string, link: string | null, watermark: boolean) =
 
 /**
  * `body + tail` when it fits, else the body cut by whole characters and ended with "…". A rule saved before its
- * watermark came back (a lapsed plan) can be too long for the sign-off; the link and sign-off are never cut, and if even
+ * watermark came back (a lapsed add-on) can be too long for the sign-off; the link and sign-off are never cut, and if even
  * that can't fit, the message goes out unsigned, as it was validated. The watermark never fails a send.
  */
 function fitSigned(body: string, tail: string, unsigned: string, fits: (text: string) => boolean) {
@@ -319,7 +319,7 @@ export const replyRuleContent = z
     dmButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
     linkDmText: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH).nullable().default(null),
     linkButtonLabel: z.string().trim().min(1).max(MAX_BUTTON_LABEL_LENGTH).nullable().default(null),
-    /** Sign what glendy sends. Turning it off needs a paid plan, checked by the operations and again at send time. */
+    /** Sign what glendy sends. Turning it off needs the brand's auto-reply add-on, checked by the operations and again at send time. */
     watermark: z.boolean().default(true),
   })
   .superRefine((value, ctx) => {

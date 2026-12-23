@@ -27,6 +27,8 @@ const PERIOD_START = seconds('2027-01-01T00:00:00Z')
 const PERIOD_END = seconds('2027-02-01T00:00:00Z')
 const testEnv = env as unknown as Record<string, unknown>
 
+const addonItem = { id: 'si_2', quantity: 1, current_period_end: PERIOD_END, price: { id: 'price_test_addon', currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' } } }
+const withAddon = (quantity: number) => ({ data: [addonItem, ...items(quantity).data] })
 const items = (quantity: number) => ({
   data: [{ id: 'si_1', quantity, current_period_end: PERIOD_END, price: { id: PRICE_ID, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' } } }],
 })
@@ -106,6 +108,7 @@ beforeEach(() => {
     STRIPE_SECRET_KEY: 'sk_test_slackalerts123',
     STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
     STRIPE_CALL_PLAN_PRICE_ID: PRICE_ID,
+    STRIPE_AUTO_REPLY_ADDON_PRICE_ID: 'price_test_addon',
     SLACK_BOT_TOKEN: TOKEN,
     SLACK_ALERTS_CHANNEL_ID: WEEKLY_CHANNEL,
     SLACK_BILLING_ALERTS_CHANNEL_ID: CHANNEL,
@@ -215,6 +218,21 @@ const CASES: Case[] = [
     previous: { status: from },
     lines: [`*${icon} Subscription is ${to.replace('_', ' ')}*`, 'Brand: Dana Studio (b1)', `Status: ${from} → ${to}`, PLAN, SUB_LINK],
   })),
+  {
+    name: 'the auto-reply add-on added',
+    type: 'customer.subscription.updated',
+    object: makeSub({ items: withAddon(2) }),
+    sub: makeSub({ items: withAddon(2) }),
+    previous: { items: items(2) },
+    lines: ['*:arrow_up: Auto-reply add-on added*', 'Brand: Dana Studio (b1)', 'Its replies can go out without the watermark', 'Plan: 2 × 1M calls/mo + no-watermark auto-replies ($60.00/mo before discounts)', SUB_LINK],
+  },
+  {
+    name: 'the auto-reply add-on removed',
+    type: 'customer.subscription.updated',
+    object: makeSub(),
+    previous: { items: withAddon(2) },
+    lines: ['*:arrow_down: Auto-reply add-on removed*', 'Brand: Dana Studio (b1)', 'Its replies carry the watermark again', PLAN, SUB_LINK],
+  },
   {
     name: 'several changes in one event, as one message',
     type: 'customer.subscription.updated',

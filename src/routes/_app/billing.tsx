@@ -2,6 +2,7 @@
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
+import { AutoRepliesCard } from '#/components/billing/auto-replies-card'
 import { CallPlanCard, CallPlanReturned } from '#/components/billing/call-plan-card'
 import { FreeTierCard } from '#/components/billing/free-tier-card'
 import { TopupReturned, WalletCard } from '#/components/billing/wallet-card'
@@ -95,6 +96,9 @@ function BillingPage() {
         brandName={billing.calls.selectedBrandName}
         plan={billing.plan}
       />
+      {billing.autoReplies && (
+        <AutoRepliesCard key={`replies-${billing.calls.selectedBrandId}`} brandId={billing.calls.selectedBrandId} plan={billing.plan} />
+      )}
       <WalletCard wallet={billing.wallet} />
     </main>
   )

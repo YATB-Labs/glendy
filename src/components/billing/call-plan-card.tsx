@@ -1,16 +1,18 @@
+import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { ActivePlan, type PortalFlow } from '#/components/billing/active-plan'
+import { changeError } from '#/components/billing/change-error'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
-import { manageCallPlan, subscribeCallPlan } from '#/server/billing/functions'
+import { manageCallPlan, raiseUnits, subscribeCallPlan } from '#/server/billing/functions'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
 const UNIT_PRICE = `$${CALL_PLAN_UNIT_CENTS / 100}`
 
-/** Subscribing goes to Stripe Checkout; everything after it goes to the Stripe Customer Portal. */
+/** Subscribing goes to Stripe Checkout, and changes to the Stripe Customer Portal, except the ones it refuses (subscription-changes.ts). */
 export function CallPlanCard({
   brandId,
   brandName,
@@ -23,6 +25,8 @@ export function CallPlanCard({
   const { t } = useI18n()
   const startCheckout = useServerFn(subscribeCallPlan)
   const startPortal = useServerFn(manageCallPlan)
+  const raise = useServerFn(raiseUnits)
+  const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -44,8 +48,24 @@ export function CallPlanCard({
     setError(t('billing.cardPortalFailed'))
   }
 
+  async function addUnit(quantity: number) {
+    setPending(true)
+    setError(null)
+    const result = await raise({ data: { brandId, quantity } }).catch(() => null)
+    if (result?.ok) await router.invalidate()
+    else setError(t(changeError(result?.error)))
+    setPending(false)
+  }
+
   if (plan) {
-    return <ActivePlan brandName={brandName} plan={plan} portal={{ open: (flow) => void openPortal(flow), pending, error }} />
+    return (
+      <ActivePlan
+        brandName={brandName}
+        plan={plan}
+        portal={{ open: (flow) => void openPortal(flow), pending, error }}
+        addUnit={plan.autoReplyAddon ? () => void addUnit(plan.quantity + 1) : null}
+      />
+    )
   }
 
   return (

@@ -1,14 +1,16 @@
 // The landing page's pricing: Free (calls every week, forever) beside Monthly. Its numbers are `pricingTiers`.
 import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { AGENT_BG } from '#/components/landing-demo'
 import { CARD, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
+import { AUTO_REPLY_ADDON_PRICE } from '#/lib/billing'
 import { heroAgents, pricingTiers } from '#/lib/site'
 
 const WORDS = {
-  free: { name: 'landing.pricingFreeName', per: 'landing.pricingFreePer', callsPer: 'landing.pricingFreeCalls', note: null },
-  monthly: { name: 'landing.pricingMonthlyName', per: 'landing.pricingMonthlyPer', callsPer: 'landing.pricingMonthlyCalls', note: 'landing.pricingMonthlyNote' },
+  free: { name: 'landing.pricingFreeName', per: 'landing.pricingFreePer', callsPer: 'landing.pricingFreeCalls', note: null, replies: 'landing.pricingFreeReplies' },
+  monthly: { name: 'landing.pricingMonthlyName', per: 'landing.pricingMonthlyPer', callsPer: 'landing.pricingMonthlyCalls', note: 'landing.pricingMonthlyNote', replies: 'landing.pricingMonthlyReplies' },
 } as const
 
 /** The agents that make the calls, as a row of circles that overlap up to, but not over, each logo. */
@@ -28,7 +30,20 @@ function Agents() {
   )
 }
 
-export function Pricing() {
+function Included({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-50">
+        <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+          <path d="m3 8.5 3 3 7-7" />
+        </svg>
+      </span>
+      <div>{children}</div>
+    </div>
+  )
+}
+
+export function Pricing({ autoReplies }: { autoReplies: boolean }) {
   const { t, locale } = useI18n()
   return (
     <section id="pricing" aria-labelledby="pricing-heading" className="scroll-mt-4 px-4 py-16 sm:py-20">
@@ -49,19 +64,19 @@ export function Pricing() {
                 <span className="font-display text-5xl font-extrabold tracking-tight text-brand-600">{tier.price ?? t('landing.pricingFreePrice')}</span>
                 <span className="text-sm font-medium text-zinc-600">{t(words.per)}</span>
               </p>
-              <div className="mt-6 flex flex-1 gap-3">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-50">
-                  <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
-                    <path d="m3 8.5 3 3 7-7" />
-                  </svg>
-                </span>
-                <div>
+              <div className="mt-6 flex-1 space-y-4">
+                <Included>
                   <p className="text-base text-zinc-700">
                     <span className="font-bold text-zinc-950">{new Intl.NumberFormat(locale).format(tier.calls)}</span> {t(words.callsPer)}
                   </p>
                   {words.note && <p className="text-sm text-zinc-500">{t(words.note)}</p>}
                   <Agents />
-                </div>
+                </Included>
+                {autoReplies && (
+                  <Included>
+                    <p className="text-base text-zinc-700">{t(words.replies, { price: AUTO_REPLY_ADDON_PRICE })}</p>
+                  </Included>
+                )}
               </div>
               <Link to="/signup" className={`mt-8 w-full ${buttonClass(free ? 'primary' : 'secondary')}`}>
                 {t('landing.ctaStart')}

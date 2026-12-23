@@ -127,7 +127,7 @@ export default {
   errorKeywordTakenNamed: 'Another rule for the same posts already uses “{keyword}”. Remove it from one of them.',
   errorAccountTaken: `Another ${siteConfig.name} brand already answers this account's comments. Pause its rules there first.`,
   // The quoted words are the watermark itself, which is sent in English.
-  errorPlanRequired: `Turning off “sent with ${siteConfig.host}” needs a paid plan for this brand. Turn it back on to save.`,
+  errorAddonRequired: `Turning off “sent with ${siteConfig.host}” needs the no-watermark add-on for this brand. Turn it back on to save.`,
   errorChoosePost: 'Choose the post.',
   errorSaveFailed: "That didn't save. Check your connection and try again.",
   errorLoadPosts: "Couldn't load your posts. Try again.",
@@ -201,7 +201,7 @@ export default {
   watermark: 'Watermark',
   // The quoted words are the watermark itself, which is sent in English.
   watermarkAdd: `Add “sent with ${siteConfig.host}”`,
-  watermarkPaid: 'Removing it needs a paid plan. <link>See plans</link>',
+  watermarkRemove: 'Remove watermark · {price}/mo',
   saveRule: 'Save rule',
   // The preview: a sample comment and what it gets back.
   previewYou: 'you',

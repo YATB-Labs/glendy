@@ -5,6 +5,7 @@ import {
   ENTITLED_STATUSES,
   SUBSCRIPTION_STATUSES,
   TERMINAL_STATUSES,
+  AUTO_REPLY_ADDON_CENTS,
   CALL_PLAN_UNIT_CENTS,
   CALLS_PER_PLAN_UNIT,
   MAX_SAFE_PLAN_QUANTITY,
@@ -23,6 +24,9 @@ import { stripeCustomer } from './customer'
 import { billingEnabled } from './flags'
 import { alertCallLimit, alertCheckoutExpired, alertStripeEvent } from './slack-alerts'
 import {
+  autoReplyAddonItem,
+  autoReplyAddonPriceId,
+  callPlanItem,
   createBillingPortalSession,
   callPlanPriceId,
   createCheckoutSession,
@@ -32,6 +36,7 @@ import {
   type CheckoutSession,
   type StripeInvoice,
   type StripeSubscription,
+  type StripeSubscriptionItem,
   type VerifiedStripeEvent,
 } from './stripe'
 
@@ -47,6 +52,8 @@ export type CallPlanView = {
   entitled: boolean
   cancelAtPeriodEnd: boolean
   quantity: number
+  /** Whether the subscription holds the auto-reply add-on, which works while `entitled`. */
+  autoReplyAddon: boolean
   /** Calls allowed in the current billing period: `quantity` million. */
   limit: number
   /** Calls admitted so far in the current billing period. */
@@ -60,6 +67,15 @@ export type CallPlanView = {
 export function isCallPlanEntitled(row: Pick<SubscriptionRow, 'status' | 'currentPeriodEnd'>, nowMs = Date.now()): boolean {
   if (!(ENTITLED_STATUSES as readonly string[]).includes(row.status)) return false
   return !row.currentPeriodEnd || row.currentPeriodEnd.getTime() + PERIOD_GRACE_MS > nowMs
+}
+
+export async function isAutoReplyAddonEntitled(brandId: string, nowMs = Date.now()): Promise<boolean> {
+  if (!autoReplyAddonPriceId()) return false
+  const rows = await db
+    .select({ status: agentCallSubscription.status, currentPeriodEnd: agentCallSubscription.currentPeriodEnd })
+    .from(agentCallSubscription)
+    .where(and(eq(agentCallSubscription.brandId, brandId), eq(agentCallSubscription.autoReplyAddon, true)))
+  return rows.some((row) => isCallPlanEntitled(row, nowMs))
 }
 
 const planLimit = (quantity: number) => quantity * CALLS_PER_PLAN_UNIT
@@ -83,6 +99,7 @@ async function toView(row: SubscriptionRow, nowMs = Date.now()): Promise<CallPla
     entitled,
     cancelAtPeriodEnd: row.cancelAtPeriodEnd,
     quantity: row.quantity,
+    autoReplyAddon: row.autoReplyAddon,
     limit,
     used,
     blocked: entitled && used >= limit,
@@ -99,7 +116,7 @@ const brandRows = (brandId: string) =>
     .orderBy(desc(agentCallSubscription.updatedAt))
     .limit(10)
 
-async function currentRow(brandId: string, nowMs = Date.now()) {
+export async function currentRow(brandId: string, nowMs = Date.now()) {
   const rows = await brandRows(brandId)
   return rows.find((r) => isCallPlanEntitled(r, nowMs)) ?? rows.find((r) => NEEDS_PAYMENT.includes(r.status)) ?? null
 }
@@ -299,7 +316,7 @@ export async function recordCheckoutCanceled(
 
 export const openCallPlanPortalInput = callPlanBrandInput.extend({ flow: z.enum(['update']).optional() })
 
-/** A Stripe Customer Portal URL, the only place a subscription is changed. `update` lands on the units change. */
+/** A Stripe Customer Portal URL. `update` lands on the units change, which Stripe refuses with the add-on (subscription-changes.ts). */
 export async function openCallPlanPortal(
   actor: AgentCallsActor,
   input: z.infer<typeof openCallPlanPortalInput>,
@@ -311,7 +328,7 @@ export async function openCallPlanPortal(
   if (!row) return { ok: false, error: 'not_found' }
   try {
     const returnUrl = billingUrl(brandId, '&portal=returned')
-    const updating = flow === 'update' && isCallPlanEntitled(row)
+    const updating = flow === 'update' && isCallPlanEntitled(row) && !row.autoReplyAddon
     const { url } = await createBillingPortalSession(
       row.stripeCustomerId,
       returnUrl,
@@ -340,8 +357,11 @@ const idOf = (ref: string | { id: string } | null | undefined): string | null =>
 
 // Newer Stripe API versions move the billing period from the subscription onto its items.
 const periodDate = (sec: number | null | undefined): Date | null => (typeof sec === 'number' && Number.isFinite(sec) ? new Date(sec * 1000) : null)
-const periodEnd = (sub: StripeSubscription) => periodDate(sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end)
-const periodStart = (sub: StripeSubscription) => periodDate(sub.current_period_start ?? sub.items?.data?.[0]?.current_period_start)
+const periodEnd = (sub: StripeSubscription) => periodDate(sub.current_period_end ?? callPlanItem(sub)?.current_period_end)
+const periodStart = (sub: StripeSubscription) => periodDate(sub.current_period_start ?? callPlanItem(sub)?.current_period_start)
+
+const isMonthlyPrice = ({ price }: StripeSubscriptionItem, cents: number) =>
+  price?.unit_amount === cents && price.currency?.toLowerCase() === 'usd' && price.recurring?.interval === 'month' && (price.recurring.interval_count ?? 1) === 1
 
 export async function syncCallPlanSubscription(
   sub: StripeSubscription,
@@ -359,23 +379,20 @@ export async function syncCallPlanSubscription(
   if (!brandId || !userId) return null
   if (existing && sub.metadata?.brand_id && sub.metadata.brand_id !== existing.brandId) return null
 
-  const expectedPriceId = callPlanPriceId()
-  if (!expectedPriceId) throw new StripeError('STRIPE_CALL_PLAN_PRICE_ID is not set')
+  if (!callPlanPriceId()) throw new StripeError('STRIPE_CALL_PLAN_PRICE_ID is not set')
   const items = sub.items?.data ?? []
-  const item = items[0]
-  const price = item?.price
+  const item = callPlanItem(sub)
+  const addon = autoReplyAddonItem(sub)
   if (
-    items.length !== 1 ||
-    price?.id !== expectedPriceId ||
-    price.unit_amount !== CALL_PLAN_UNIT_CENTS ||
-    price.currency?.toLowerCase() !== 'usd' ||
-    price.recurring?.interval !== 'month' ||
-    (price.recurring.interval_count ?? 1) !== 1
+    !item ||
+    items.some((other) => other !== item && other !== addon) ||
+    !isMonthlyPrice(item, CALL_PLAN_UNIT_CENTS) ||
+    (addon && (addon.quantity !== 1 || !isMonthlyPrice(addon, AUTO_REPLY_ADDON_CENTS)))
   ) {
-    console.error('Call plan subscription price mismatch', { subscriptionId: sub.id, items: items.length, priceId: price?.id })
+    console.error('Call plan subscription price mismatch', { subscriptionId: sub.id, priceIds: items.map((i) => i.price?.id) })
     return null
   }
-  const quantity = item?.quantity
+  const quantity = item.quantity
   if (typeof quantity !== 'number' || !quantitySchema.safeParse(quantity).success) {
     console.error('Call plan subscription quantity invalid', { subscriptionId: sub.id, quantity })
     return null
@@ -394,6 +411,7 @@ export async function syncCallPlanSubscription(
     stripeCheckoutSessionId: opts.checkoutSessionId ?? existing?.stripeCheckoutSessionId ?? null,
     status: sub.status as SubscriptionStatus,
     quantity,
+    autoReplyAddon: Boolean(addon),
     cancelAtPeriodEnd,
     currentPeriodStart: periodStart(sub) ?? existing?.currentPeriodStart ?? null,
     currentPeriodEnd,

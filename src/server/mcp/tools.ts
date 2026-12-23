@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect } from '#/lib/carousel-doc'
-import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { WATERMARK_HOST } from '#/lib/replies'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
@@ -181,7 +181,7 @@ const retryCarouselMcpInput = z.object({
   carouselId: z.string().min(1).describe('Failed carousel id to retry generating.'),
 })
 
-const WATERMARK_RULE = `watermark (default true) adds the ${WATERMARK_HOST} sign-off to its replies and messages; only a brand with a paid plan may set it false, otherwise the call returns plan_required.`
+const WATERMARK_RULE = `watermark (default true) adds the ${WATERMARK_HOST} sign-off to its replies and messages; only a brand with the no-watermark add-on (${AUTO_REPLY_ADDON_PRICE}/mo, which its owner adds on /billing) may set it false, otherwise the call returns plan_required.`
 
 /** Comment auto-reply tools: listed and callable only for a user with the comment-auto-reply flag (executeMcpTool). */
 const AUTO_REPLY_TOOLS: readonly McpTool[] = [

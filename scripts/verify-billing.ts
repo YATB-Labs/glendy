@@ -35,6 +35,12 @@
 // the real AI Gateway, which spends about $0.15 of Unified Billing credits, and a blocked prompt, which is refunded. Needs
 // CLOUDFLARE_ACCOUNT_ID, a Wrangler login and AI_GATEWAY_TOKEN. The uploads it makes are deleted at the end, with their
 // search vectors, which are in the deployed index.
+//
+// The auto-reply add-on (npm run verify:billing-addon, its own state): needs STRIPE_AUTO_REPLY_ADDON_PRICE_ID too. With the
+// monthly plan alone the rule editor keeps the watermark locked and leads to /billing. The add-on goes on the same
+// subscription as a second item, a calls unit is added beside it, a declined card changes nothing, and a removal made in
+// Stripe or on /billing, or a canceled subscription, locks the watermark again. Then the same pages with the auto-reply flag
+// off (nothing about it shows) and with billing off (the watermark is free to turn off).
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -113,7 +119,7 @@ const SLACK_API = `http://localhost:${(slack.address() as AddressInfo).port}/api
 
 // The billing funnel's PostHog events land on a local receiver, never in a real project.
 type PostHogEvent = { event: string; distinct_id: string; properties: Record<string, unknown> }
-const BILLING_EVENT = /^(checkout_|subscription_|billing_portal_|free_weekly_limit_)/
+const BILLING_EVENT = /^(auto_reply_addon_|checkout_|subscription_|billing_portal_|free_weekly_limit_)/
 const billingEvents: PostHogEvent[] = []
 const posthog = createServer((req, res) => {
   const chunks: Buffer[] = []
@@ -133,17 +139,19 @@ await new Promise<void>((r) => posthog.listen(0, '127.0.0.1', r))
 const eventNames = () => billingEvents.map((e) => (e.event === 'checkout_canceled' ? `${e.event}:${e.properties.reason}` : e.event))
 const withoutSlack = origDevVars.replace(/^(SLACK_BOT_TOKEN|SLACK_ALERTS_CHANNEL_ID|SLACK_BILLING_ALERTS_CHANNEL_ID|SLACK_API_BASE_URL)=.*\n?/gm, '')
 // SLACK_ALERTS_CHANNEL_ID is an optional secret: vite.config.ts passes it from .dev.vars, and a missing one sends nothing.
-function writeDevVars(channel: boolean) {
-  const base = needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack
+function writeDevVars(channel: boolean, autoReplies = false) {
+  const local = needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack
+  const base = `${local.replace(/^COMMENT_AUTO_REPLY_ENABLED=.*\n?/m, '')}\nCOMMENT_AUTO_REPLY_ENABLED=${autoReplies}`
   const slackLines = [`SLACK_BOT_TOKEN=${SLACK_TOKEN}`, ...(channel ? [`SLACK_ALERTS_CHANNEL_ID=${SLACK_CHANNEL}`] : []), `SLACK_API_BASE_URL=${SLACK_API}`]
   writeFileSync('.dev.vars', `${base}\n${slackLines.join('\n')}\n`, { mode: 0o600 })
 }
-writeDevVars(true)
-
-// `promo` runs only the promotion code journey and `wallet` only the wallet's, each on its own state.
-const PROMO = process.argv[2] === 'promo'
-const WALLET = process.argv[2] === 'wallet'
-const WALLET_REAL = process.argv[2] === 'wallet-real'
+// `promo`, `addon`, `wallet` and `wallet-real` each run only their own journey, on its own state.
+const MODE = process.argv[2]
+if (MODE === 'addon' && !parsedDevVars.STRIPE_AUTO_REPLY_ADDON_PRICE_ID?.trim()) {
+  throw new Error('Put the sandbox add-on Price ID (STRIPE_AUTO_REPLY_ADDON_PRICE_ID) in .dev.vars: a $20 USD monthly price')
+}
+writeDevVars(true, MODE === 'addon')
+const WALLET_REAL = MODE === 'wallet-real'
 const run = Date.now()
 const MEDIA = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `billing-${run}`)
 const user = { email: `billing+${run}@example.com`, password: 'verify-password-123', name: 'Bill Payer' }
@@ -318,12 +326,12 @@ async function submitCheckout(page: Page, form: FrameLocator) {
   await returned(60_000)
 }
 
-/** Pays the open Checkout with card 4242, after a card that Stripe declines. */
-async function payWithCard(page: Page) {
+/** Pays the open Checkout with card 4242, by default after a card that Stripe declines. */
+async function payWithCard(page: Page, { declineFirst = true } = {}) {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
   const form = page.frameLocator('iframe[title="Secure embedded form frame"]')
   await form.getByText('Card', { exact: true }).first().click()
-  await form.locator('#payment-numberInput').fill('4000000000000002')
+  await form.locator('#payment-numberInput').fill(declineFirst ? '4000000000000002' : '4242424242424242')
   await form.locator('#payment-expiryInput').fill('12 / 34')
   await form.locator('#payment-cvcInput').fill('123')
   const nameInput = form.locator('#payment-nameInput')
@@ -343,6 +351,7 @@ async function payWithCard(page: Page) {
     // Link's phone field collapses after the uncheck; a click during that layout shift misses the button.
     await form.locator('input[type=tel]').first().waitFor({ state: 'hidden' })
   }
+  if (!declineFirst) return submitCheckout(page, form)
   await form.getByTestId('payment-form-submit-button').click()
   await form.getByText(/declined/i).first().waitFor({ timeout: 30_000 })
   ok('Checkout declines the first card and stays open')
@@ -1097,6 +1106,191 @@ async function promoMain() {
   console.log(`\nverify-billing promo passed: ${checksPassed()} checks. Media in ${MEDIA}`)
 }
 
+const addonRow = (brandId: string) =>
+  d1Rows(`select status || ':' || quantity || ':' || auto_reply_addon as s from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]?.s
+type SubItems = { status: string; items: { data: { id: string; quantity: number; price: { id: string } }[] } }
+const addonPriceId = parsedDevVars.STRIPE_AUTO_REPLY_ADDON_PRICE_ID?.trim()
+const stripeItems = (sub: SubItems) => sub.items.data.map((i) => `${i.price.id === addonPriceId ? 'addon' : 'calls'}x${i.quantity}`).sort().join('+')
+
+async function addonJourney(page: Page) {
+  await signUp(page)
+  const brandId = String(d1Rows(`select id from brand where owner_user_id = ${sql(userId())}`)[0].id)
+  const billingUrl = `${BASE}/billing?brand=${encodeURIComponent(brandId)}`
+  d1Rows(`insert into social_account (id, platform, platform_account_id, handle) values ('va-ig', 'instagram', '17841400000008888', 'fake.va.studio')`)
+  d1Rows(
+    `insert into social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) values ('va-c', ${sql(brandId)}, 'va-ig', 'instagram', 'active', 'instagram_basic instagram_manage_comments instagram_manage_messages', ${sql(userId())}, 0)`,
+  )
+  d1Rows(
+    `insert into reply_rule (id, brand_id, connection_id, target, trigger, public_replies, watermark, status, created_by_user_id) values ('va-rule', ${sql(brandId)}, 'va-c', 'all_posts', 'any_comment', '["Thanks!"]', 1, 'active', ${sql(userId())})`,
+  )
+  const card = page.getByTestId('auto-replies-card')
+  const upsell = () => page.getByRole('link', { name: 'Remove watermark · $20/mo' })
+  const openBilling = async () => {
+    await page.goto(billingUrl)
+    await hydrated(page, 'button')
+  }
+  const editor = async () => {
+    await page.goto(`${BASE}/replies/va-rule`)
+    await hydrated(page, 'form button')
+    const signOff = page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
+    await signOff.scrollIntoViewIfNeeded()
+    return `checked:${await signOff.isChecked()} locked:${await signOff.isDisabled()} upsell:${await upsell().count()}`
+  }
+  const LOCKED = 'checked:true locked:true upsell:1'
+  const ruleWatermark = () => d1Rows(`select watermark from reply_rule where id = 'va-rule'`)[0].watermark
+
+  console.log('\n1. No plan: auto-replies are free and signed, and the add-on needs the monthly plan')
+  await openBilling()
+  expectEqual('the card says so', await text(page, 'auto-replies-state'), 'Free, with “sent with glendy.ai” on every reply and DM.')
+  await card.getByText('Removing the watermark is $20/mo on top of an active monthly plan.').waitFor()
+  expectEqual('and has nothing to buy', await card.getByRole('button').count(), 0)
+  await shot(page, 'addon-no-plan')
+
+  console.log('\n2. The monthly plan alone keeps the watermark, and the editor leads to the add-on')
+  await gate.release()
+  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).click()
+  await payWithCard(page, { declineFirst: false })
+  await page.getByText(/The monthly plan is on for/).waitFor({ timeout: 30_000 })
+  expectEqual('D1: one unit, no add-on', addonRow(brandId), 'active:1:0')
+  expectEqual('the editor keeps the watermark locked on', await editor(), LOCKED)
+  await shot(page, 'addon-editor-locked')
+  await upsell().click()
+  await page.waitForURL(`${BASE}/billing?brand=*#auto-replies`)
+  await card.getByText(/^Charges your saved card now for the days until/).waitFor()
+  await shot(page, 'addon-offer')
+
+  console.log('\n3. Adding it: a second item on the same subscription, paid with the saved card')
+  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
+  await card.getByText('No watermark · $20/mo.').waitFor({ timeout: 30_000 })
+  const { id: subId, customer } = d1Rows(`select stripe_subscription_id as id, stripe_customer_id as customer from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
+  const live = () => stripeGet<SubItems>(`/v1/subscriptions/${subId}`)
+  expectEqual('D1: the plan is as it was, with the add-on', addonRow(brandId), 'active:1:1')
+  expectEqual('Stripe holds two items', stripeItems(await live()), 'addonx1+callsx1')
+  const [invoice] = (await stripeGet<{ data: { status: string; amount_paid: number; billing_reason: string }[] }>(`/v1/invoices?subscription=${subId}&limit=1`)).data
+  expectEqual('and the card paid for it', `${invoice.billing_reason}:${invoice.status}:${invoice.amount_paid > 0}`, 'subscription_update:paid:true')
+  await page.getByText('$40/mo', { exact: true }).waitFor()
+  await shot(page, 'addon-on')
+  expectEqual('the editor unlocks the watermark', await editor(), 'checked:true locked:false upsell:0')
+  await page.getByRole('checkbox', { name: /sent with glendy\.ai/ }).uncheck()
+  await shot(page, 'addon-editor-unlocked')
+  await page.getByRole('button', { name: 'Save rule' }).click()
+  await page.waitForURL(`${BASE}/replies`)
+  await page.getByRole('listitem', { name: 'Rule: All posts' }).waitFor()
+  expectEqual('and saves the rule without it', ruleWatermark(), 0)
+
+  console.log('\n4. The plan still works with two items: more calls, the portal, and a renewal webhook')
+  await openBilling()
+  await page.getByRole('button', { name: 'Add 1M calls · $20/mo' }).click()
+  await page.getByText('0 / 2,000,000 calls').waitFor({ timeout: 30_000 })
+  expectEqual('D1: two units and the add-on', addonRow(brandId), 'active:2:1')
+  await page.getByRole('button', { name: 'Manage subscription' }).click()
+  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
+  await page.getByTestId('return-url-link').waitFor()
+  await page.getByText(/\$60\.00/).first().waitFor({ timeout: 30_000 })
+  await shot(page, 'addon-portal')
+  await backFromPortal(page)
+  expectEqual('back from the portal, both items stand', addonRow(brandId), 'active:2:1')
+  const periodStart = Number(planRow(brandId).current_period_start)
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { 'billing_cycle_anchor[type]': 'now', proration_behavior: 'none' })
+  await until('the webhook moves the period', () => Number(planRow(brandId).current_period_start) > periodStart || null, 30_000)
+  expectEqual('a new period keeps both items', addonRow(brandId), 'active:2:1')
+
+  console.log('\n5. Removed in Stripe: the webhook alone brings the watermark back')
+  const addonItem = (await live()).items.data.find((i) => i.price.id === addonPriceId)!
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { 'items[0][id]': addonItem.id, 'items[0][deleted]': 'true', proration_behavior: 'always_invoice' })
+  await until('the webhook clears the add-on', () => addonRow(brandId) === 'active:2:0' || null, 30_000)
+  ok('D1: the plan keeps its two units without the add-on')
+  expectEqual('the editor locks the watermark on again', await editor(), LOCKED)
+  expectEqual('while the rule keeps its own choice', ruleWatermark(), 0)
+
+  console.log('\n6. Added again on the credit, then canceled on /billing')
+  await openBilling()
+  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
+  await card.getByText('No watermark · $20/mo.').waitFor({ timeout: 30_000 })
+  await card.getByRole('button', { name: 'Cancel add-on' }).click()
+  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).waitFor({ timeout: 30_000 })
+  expectEqual('D1: the add-on is off, the plan is not', addonRow(brandId), 'active:2:0')
+  expectEqual('Stripe holds the calls alone', stripeItems(await live()), 'callsx2')
+  const { balance } = await stripeGet<{ balance: number }>(`/v1/customers/${customer}`)
+  expectEqual('the unused days are credit', balance < 0, true)
+  await shot(page, 'addon-canceled')
+
+  console.log('\n7. A declined card changes nothing')
+  const { default_payment_method: paid } = await stripeGet<{ default_payment_method: string }>(`/v1/subscriptions/${subId}`)
+  const declines = await stripeWrite<{ id: string }>('POST', '/v1/payment_methods/pm_card_chargeCustomerFail/attach', { customer: String(customer) })
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { default_payment_method: declines.id })
+  await stripeWrite('POST', `/v1/customers/${customer}`, { balance: '0' })
+  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
+  await card.getByText("The payment didn't go through, so nothing changed.", { exact: false }).waitFor({ timeout: 30_000 })
+  await shot(page, 'addon-declined')
+  expectEqual('Stripe: still active with the calls alone', `${(await live()).status}:${stripeItems(await live())}`, 'active:callsx2')
+  expectEqual('D1 agrees', addonRow(brandId), 'active:2:0')
+
+  console.log('\n8. Canceling the whole subscription takes the add-on with it')
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { default_payment_method: String(paid) })
+  await openBilling()
+  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
+  await card.getByText('No watermark · $20/mo.').waitFor({ timeout: 30_000 })
+  await stripeWrite('DELETE', `/v1/subscriptions/${subId}`)
+  await until('the webhook ends the plan', () => subStatus(brandId) === 'canceled' || null, 30_000)
+  expectEqual('the editor locks the watermark on', await editor(), LOCKED)
+  await openBilling()
+  await card.getByText('Removing the watermark is $20/mo on top of an active monthly plan.').waitFor()
+  ok('/billing offers the monthly plan first again')
+  await until('the add-on events', () => eventNames().filter((e) => e === 'auto_reply_addon_removed').length === 2 || null, 10_000)
+  expectEqual('PostHog got each add-on change once', eventNames().filter((e) => e.startsWith('auto_reply_addon')).sort().join(' '), [...Array(3).fill('auto_reply_addon_added'), ...Array(2).fill('auto_reply_addon_removed')].join(' '))
+}
+
+async function addonMain() {
+  await startServer(true)
+  gate = await startWebhookGate()
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const storageState = await recorded(browser, 'addon', addonJourney)
+    expectNoErrors('the dev server logged no errors')
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState })
+    let page = await context.newPage()
+    // A page left open reloads itself when the server returns, which would cut off the next navigation.
+    const restart = async (billing: boolean, autoReplies: boolean) => {
+      await page.close()
+      await stopServer()
+      writeDevVars(true, autoReplies)
+      await startServer(billing)
+      page = await context.newPage()
+    }
+    const pricing = async () => {
+      await page.goto(BASE)
+      return page.locator('#pricing').getByText(/auto-replies/i).count()
+    }
+    expectEqual('flag on: the landing prices name auto-replies on both plans', await pricing(), 2)
+    await page.locator('#pricing').screenshot({ path: join(MEDIA, 'landing-pricing-flag-on.png') })
+
+    console.log('\n9. The auto-reply flag off: nothing about it shows')
+    await restart(true, false)
+    await page.goto(`${BASE}/billing`)
+    await page.getByTestId('call-plan-card').waitFor()
+    expectEqual('/billing has no auto-replies card', await page.getByTestId('auto-replies-card').count(), 0)
+    expectEqual('nor a word about replies or the watermark', await page.getByText(/auto-repl|watermark/i).count(), 0)
+    await shot(page, 'addon-flag-off')
+    expectEqual('the landing prices do not name them', await pricing(), 0)
+
+    console.log('\n10. Billing off (self-hosted): the watermark is free to turn off')
+    await restart(false, true)
+    await page.goto(`${BASE}/replies/va-rule`)
+    await hydrated(page, 'form button')
+    const signOff = page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
+    expectEqual('the editor leaves it unlocked and off, with nothing to buy', `${await signOff.isChecked()} ${await signOff.isDisabled()} ${await page.getByRole('link', { name: /Remove watermark/ }).count()}`, 'false false 0')
+    await shot(page, 'addon-self-hosted')
+    await context.close()
+  } finally {
+    await browser.close()
+    gate.close()
+    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+  }
+  expectNoErrors('the dev server logged no errors with the flag or billing off')
+  console.log(`\nverify-billing addon passed: ${checksPassed()} checks. Media in ${MEDIA}`)
+}
+
 async function main() {
   await startServer(true)
   console.log(`dev server up on ${BASE} with billing on`)
@@ -1161,7 +1355,7 @@ async function main() {
 }
 
 try {
-  await (PROMO ? promoMain() : WALLET ? walletMain() : WALLET_REAL ? realImagesMain() : main())
+  await (MODE === 'promo' ? promoMain() : MODE === 'addon' ? addonMain() : MODE === 'wallet' ? walletMain() : WALLET_REAL ? realImagesMain() : main())
 } catch (error) {
   console.error('\nFAILED:', error instanceof Error ? error.message : error)
   console.error('\nLast server output:\n', serverLog.slice(-3000))

@@ -1371,7 +1371,7 @@ export const replyRule = sqliteTable(
     linkDmText: text('link_dm_text'),
     linkButtonLabel: text('link_button_label'),
     // The creator's choice to sign what glendy sends with "sent with glendy.ai". Sends add it anyway while the brand
-    // has no paid plan (canRemoveReplyWatermark).
+    // has no auto-reply add-on (canRemoveReplyWatermark).
     watermark: integer('watermark', { mode: 'boolean' }).notNull().default(true),
     status: text('status', { enum: REPLY_RULE_STATUSES })
       .notNull()
@@ -1589,6 +1589,7 @@ export const agentCallSubscription = sqliteTable(
       .notNull()
       .references(() => byomSubscriptionStatus.code),
     quantity: integer('quantity').notNull().default(1),
+    autoReplyAddon: integer('auto_reply_addon', { mode: 'boolean' }).notNull().default(false),
     cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
     currentPeriodStart: ms('current_period_start'),
     currentPeriodEnd: ms('current_period_end'),

@@ -4,6 +4,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
+import { AUTO_REPLY_ADDON_PRICE } from '#/lib/billing'
 import {
   buttonMessageText,
   KEYWORD_COMMA,
@@ -40,7 +41,7 @@ const RULE_ERROR = {
   view_off: 'replies.errorViewOff',
   keyword_taken: 'replies.errorKeywordTaken',
   account_taken: 'replies.errorAccountTaken',
-  plan_required: 'replies.errorPlanRequired',
+  plan_required: 'replies.errorAddonRequired',
 } as const satisfies Record<ReplyRuleError, PlainKey>
 
 const ruleError = (t: I18n['t'], { error, keyword }: { error: ReplyRuleError; keyword?: string }) =>
@@ -320,7 +321,7 @@ function PostPicker({
 
 type RuleEditorProps = {
   brandId: string
-  /** Whether the brand may send without the watermark: a paid plan, or billing off. */
+  /** Whether the brand may send without the watermark: the auto-reply add-on, or billing off. */
   canRemoveWatermark: boolean
   /** The accounts a new rule can be for: each one that can answer comments. */
   accounts: { connectionId: string; handle: string | null }[]
@@ -349,7 +350,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
   const navigate = useNavigate()
   const create = useServerFn(createRule)
   const update = useServerFn(updateRule)
-  const { t, rich } = useI18n()
+  const { t } = useI18n()
   const editing = Boolean(initial.id)
   const [connectionId, setConnectionId] = useState(initial.connectionId)
   const [target, setTarget] = useState(initial.target)
@@ -367,7 +368,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
   const [linkButtonLabel, setLinkButtonLabel] = useState(initial.linkButtonLabel ?? t('replies.defaultLinkButton'))
   const askFirst = dmMode === 'button'
   const [watermarkChoice, setWatermarkChoice] = useState(initial.watermark ?? true)
-  // Without a paid plan every send is signed, so the form saves, checks and previews it that way.
+  // Without the add-on every send is signed, so the form saves, checks and previews it that way.
   const watermark = watermarkChoice || !canRemoveWatermark
   const limits = replyLimits(watermark)
   const [sample, setSample] = useState('')
@@ -628,15 +629,9 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
               {t('replies.watermarkAdd')}
             </label>
             {!canRemoveWatermark && (
-              <p className="text-sm text-zinc-500">
-                {rich('replies.watermarkPaid', {
-                  link: (words) => (
-                    <Link to="/billing" search={{ brand: brandId }} className="font-medium text-brand-700 underline-offset-2 hover:underline">
-                      {words}
-                    </Link>
-                  ),
-                })}
-              </p>
+              <Link to="/billing" search={{ brand: brandId }} hash="auto-replies" className={buttonClass('secondary', 'sm')}>
+                {t('replies.watermarkRemove', { price: AUTO_REPLY_ADDON_PRICE })}
+              </Link>
             )}
           </Section>
 

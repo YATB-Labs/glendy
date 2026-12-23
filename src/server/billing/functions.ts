@@ -1,5 +1,6 @@
 // The web app's adapter for billing: server functions that resolve the signed-in user and call billing operations.
 import { createServerFn } from '@tanstack/react-start'
+import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { requireVerifiedUser } from '#/server/session'
 import { getBrandCallsOverview, getBrandCallsOverviewInput } from './agent-calls'
 import {
@@ -14,6 +15,7 @@ import {
   startCallPlanCheckoutInput,
 } from './call-plan'
 import { billingEnabled } from './flags'
+import { raiseCallPlanUnits, raiseCallPlanUnitsInput, setAutoReplyAddon, setAutoReplyAddonInput } from './subscription-changes'
 import { getWallet, getWalletInput, startTopup, startTopupInput } from './wallet'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
@@ -25,9 +27,13 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
     const who = await actor()
     const calls = await getBrandCallsOverview(who, data)
     if (!calls.ok) return { ok: false as const, error: calls.error }
-    const [plan, wallet] = await Promise.all([getCallPlan(who, { brandId: calls.selectedBrandId }), getWallet(who, data)])
+    const [plan, wallet, autoReplies] = await Promise.all([
+      getCallPlan(who, { brandId: calls.selectedBrandId }),
+      getWallet(who, data),
+      commentAutoReplyEnabledForUser(who.userId),
+    ])
     if (!wallet.ok) return wallet
-    return { ok: true as const, calls, plan: plan.ok ? plan.plan : null, wallet: wallet.wallet }
+    return { ok: true as const, calls, plan: plan.ok ? plan.plan : null, wallet: wallet.wallet, autoReplies }
   })
 
 export const subscribeCallPlan = createServerFn({ method: 'POST' })
@@ -37,6 +43,14 @@ export const subscribeCallPlan = createServerFn({ method: 'POST' })
 export const manageCallPlan = createServerFn({ method: 'POST' })
   .validator(openCallPlanPortalInput)
   .handler(async ({ data }) => openCallPlanPortal(await actor(), data))
+
+export const switchAutoReplyAddon = createServerFn({ method: 'POST' })
+  .validator(setAutoReplyAddonInput)
+  .handler(async ({ data }) => setAutoReplyAddon(await actor(), data))
+
+export const raiseUnits = createServerFn({ method: 'POST' })
+  .validator(raiseCallPlanUnitsInput)
+  .handler(async ({ data }) => raiseCallPlanUnits(await actor(), data))
 
 export const recordCancel = createServerFn({ method: 'POST' })
   .validator(recordCheckoutCanceledInput)

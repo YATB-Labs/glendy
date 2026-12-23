@@ -8,6 +8,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { chromium, type Page } from 'playwright-core'
+import { AUTO_REPLY_ADDON_PRICE } from '../src/lib/billing.ts'
 import { YATB_REELS, YATB_STYLES, YATB_TAKES } from '../src/lib/landing-yatb.ts'
 import words from '../src/i18n/locales/en/landing.ts'
 import { demoHeadline, founder, founderPhoto, pricingTiers, siteConfig } from '../src/lib/site.ts'
@@ -27,6 +28,8 @@ const tiers = pricingTiers.map((t) => {
     price: t.price ?? words.pricingFreePrice,
     per: monthly ? words.pricingMonthlyPer : words.pricingFreePer,
     calls: `${t.calls.toLocaleString('en-US')} ${monthly ? words.pricingMonthlyCalls : words.pricingFreeCalls}`,
+    // The fake .dev.vars turns the auto-reply flag on.
+    replies: monthly ? words.pricingMonthlyReplies.replace('{price}', AUTO_REPLY_ADDON_PRICE) : words.pricingFreeReplies,
   }
 })
 const BASE = process.env.LANDING_URL ?? `http://localhost:${process.env.VERIFY_PORT ?? '3152'}`
@@ -163,7 +166,7 @@ try {
     check((await page.locator('header a[href="#pricing"]').textContent()) === words.navPricing, `${name}: the header's "${words.navPricing}" goes to the pricing`)
     // Pricing: free and monthly, with their prices.
     const pricing = await page.locator('#pricing').innerText()
-    check(tiers.every((t) => [t.name, t.price, t.per, t.calls].every((text) => pricing.includes(text))), `${name}: pricing shows ${tiers.map((t) => `${t.name} at ${t.price} ${t.per} with ${t.calls}`).join(', ')}`)
+    check(tiers.every((t) => [t.name, t.price, t.per, t.calls, t.replies].every((text) => pricing.includes(text))), `${name}: pricing shows ${tiers.map((t) => `${t.name} at ${t.price} ${t.per} with ${t.calls} and "${t.replies}"`).join(', ')}`)
     const star = await page.getByRole('link', { name: words.buildItStar }).getAttribute('href')
     check(star === siteConfig.repo, `${name}: "${words.buildItStar}" links to the repo (${star})`)
     // FAQ: every question, closed until clicked, and the same questions in the FAQPage structured data.

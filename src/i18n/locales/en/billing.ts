@@ -22,6 +22,26 @@ export default {
   planUpdatePayment: 'Update payment',
   planAddCalls: 'Add calls',
   planManage: 'Manage subscription',
+  // Charges the saved card at once, with no page in between.
+  planAddUnit: 'Add 1M calls · {price}/mo',
+
+  changePaymentFailed: "The payment didn't go through, so nothing changed. Update your card in Manage subscription, then try again.",
+  changeScheduled: 'Your calls are already set to change next period. Undo that in Manage subscription, or try again after it takes effect.',
+  changeFailed: "That change didn't go through. Try again in a moment.",
+
+  // The auto-replies card: unlimited and free with the watermark, or without it for a monthly price.
+  repliesTitle: 'Auto-replies',
+  repliesUnlimited: 'Unlimited',
+  // The quoted words are the watermark itself, which is sent in English.
+  repliesSigned: `Free, with “sent with ${siteConfig.host}” on every reply and DM.`,
+  repliesUnsigned: 'No watermark · {price}/mo. <link>Turn it off on each rule</link>',
+  repliesOnHold: 'Your no-watermark add-on is on hold until your payment goes through. Replies keep sending.',
+  repliesRemove: 'Remove watermark · {price}/mo',
+  repliesRemoveHint: 'Charges your saved card now for the days until {date}, then renews with your plan.',
+  repliesNeedsPlan: 'Removing the watermark is {price}/mo on top of an active monthly plan.',
+  repliesUnavailable: "Removing the watermark isn't available right now. Try again later.",
+  repliesCancel: 'Cancel add-on',
+  repliesCancelHint: 'The watermark comes back now. Unused days become credit on your next bill.',
 
   cardPrice: '{price}/mo per 1M MCP calls',
   cardSubscribe: 'Subscribe · {price}/mo per 1M calls',

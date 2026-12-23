@@ -106,6 +106,9 @@ export default {
   pricingMonthlyPer: '/ mo',
   pricingMonthlyCalls: 'external agent calls a month',
   pricingMonthlyNote: 'Enough to create 10,000 to 20,000 carousels',
+  // The quoted words are the watermark itself, which is sent in English.
+  pricingFreeReplies: `Unlimited auto-replies, with “sent with ${siteConfig.host}”`,
+  pricingMonthlyReplies: 'Unlimited auto-replies, with no watermark for {price} / mo more',
 
   // The question people ask after the demos, in Thomas's words.
   buildItTitle: `Want to use ${siteConfig.name} for free?`,

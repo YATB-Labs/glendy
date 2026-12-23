@@ -299,20 +299,24 @@ describe('the watermark', () => {
     expect(watermarks()).toEqual([{ watermark: 0 }])
   })
 
-  it('needs a paid plan for the brand to turn it off while billing is on', async () => {
-    Object.assign(env, { BILLING_ENABLED: 'true' })
+  it('needs the auto-reply add-on on an entitled plan to turn it off while billing is on', async () => {
+    Object.assign(env, { BILLING_ENABLED: 'true', STRIPE_AUTO_REPLY_ADDON_PRICE_ID: 'price_addon' })
     expect(await canRemove()).toBe(false)
     expect(await create({ target: 'all_posts', watermark: false })).toEqual({ ok: false, error: 'plan_required' })
     const created = await create({ target: 'all_posts' })
     if (!created.ok) throw new Error(created.error)
     expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, watermark: false } })).toEqual({ ok: false, error: 'plan_required' })
-    // A plan that ended over 48 hours ago doesn't count.
-    plan('active', Date.now() - 49 * 3_600_000)
+    // The monthly plan alone isn't enough, and an add-on whose plan ended over 48 hours ago doesn't count.
+    plan('active', Date.now() + 86_400_000)
+    expect(await canRemove()).toBe(false)
+    harness.current.sqlite.exec(`UPDATE agent_call_subscription SET auto_reply_addon = 1, current_period_end = ${Date.now() - 49 * 3_600_000}`)
     expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, watermark: false } })).toEqual({ ok: false, error: 'plan_required' })
     expect(watermarks()).toEqual([{ watermark: 1 }])
     harness.current.sqlite.exec(`UPDATE agent_call_subscription SET current_period_end = ${Date.now() + 86_400_000}`)
     expect(await canRemove()).toBe(true)
     expect(await updateReplyRule(dana, { ruleId: created.id, rule: { ...content, watermark: false } })).toEqual({ ok: true })
     expect(watermarks()).toEqual([{ watermark: 0 }])
+    Object.assign(env, { STRIPE_AUTO_REPLY_ADDON_PRICE_ID: undefined })
+    expect(await canRemove()).toBe(false)
   })
 })

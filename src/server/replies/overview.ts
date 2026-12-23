@@ -50,7 +50,7 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
   return {
     ok: true as const,
     brand: { id: brand.id, name: brand.name },
-    /** Whether the brand's rules may go out without the watermark: a paid plan, or billing off. */
+    /** Whether the brand's rules may go out without the watermark: the auto-reply add-on, or billing off. */
     canRemoveWatermark,
     accounts: accounts.map(({ scopes, repliesSubscriptionPending, ...a }) => {
       const features = featuresOf.get(a.connectionId) ?? []

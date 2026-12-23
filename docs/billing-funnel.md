@@ -11,10 +11,11 @@ PostHog events that show how many users start, complete or leave a Checkout, and
 | `billing_portal_opened` | Stripe opened a Customer Portal session | `brand_id`, `flow`: `update` or `home` | Every opening counts |
 | `subscription_upgraded`, `subscription_downgraded` | `customer.subscription.updated` changed the units | plan, `previous_quantity` | Stripe event ID |
 | `subscription_cancel_scheduled`, `subscription_resumed` | `customer.subscription.updated` set or cleared the cancellation | plan | Stripe event ID |
+| `auto_reply_addon_added`, `auto_reply_addon_removed` | `customer.subscription.updated` added or removed the auto-reply add-on | plan | Stripe event ID |
 | `subscription_payment_failed` | `invoice.payment_failed`, for each attempt | plan, `attempt` | Stripe event ID |
 | `subscription_ended` | `customer.subscription.deleted` | plan, `reason` (Stripe's cancellation reason) | Subscription ID |
 
-"plan" is `brand_id`, `plan`, `quantity` and `list_price_cents`, the monthly price before any promotion code.
+"plan" is `brand_id`, `plan`, `quantity` and `list_price_cents`, the monthly price of the calls before any promotion code. The auto-reply add-on is not in it.
 
 - **Starts and completions can differ in `quantity`.** The user picks the units in Checkout. `checkout_completed` has the units they bought.
 - **A canceled Checkout can still complete.** Stripe keeps the session open for 24 hours after the cancel link, so a user who goes back and pays sends both events.

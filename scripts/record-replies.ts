@@ -21,6 +21,7 @@ const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
 if (devVars.TIKTOK_AUTH_ORIGIN !== `http://localhost:${FAKE_TIKTOK_PORT}`) throw new Error('Point the TIKTOK_* values in .dev.vars at the fake TikTok server, as in .dev.vars.example')
 if (devVars.META_AUTH_ORIGIN !== `http://localhost:${FAKE_META_PORT}`) throw new Error('Point the META_* values in .dev.vars at the fake Meta server, as in .dev.vars.example')
 if (devVars.COMMENT_AUTO_REPLY_ENABLED !== 'true') throw new Error('Set COMMENT_AUTO_REPLY_ENABLED=true in .dev.vars, as in .dev.vars.example')
+if (!devVars.STRIPE_AUTO_REPLY_ADDON_PRICE_ID) throw new Error('Set STRIPE_AUTO_REPLY_ADDON_PRICE_ID in .dev.vars to any price ID: the sign-off recordings seed the add-on')
 if (devVars.TIKTOK_PUBLISH_ENABLED !== 'true') throw new Error('Set TIKTOK_PUBLISH_ENABLED=true in .dev.vars, as in .dev.vars.example')
 
 const branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim().replaceAll('/', '-')
@@ -378,8 +379,8 @@ async function main() {
       await commentAndShow(page, '17841499999990021', 'free.fan')
     })
     d1Rows(
-      `insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at)
-       values ('${plan}', '${owner.brand}', '${owner.user}', 'cus_${plan}', 'active', 1, ${Date.now()}, ${Date.now() + 7 * 86_400_000}, ${Date.now()})`,
+      `insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, auto_reply_addon, current_period_start, current_period_end, stripe_synced_at)
+       values ('${plan}', '${owner.brand}', '${owner.user}', 'cus_${plan}', 'active', 1, 1, ${Date.now()}, ${Date.now() + 7 * 86_400_000}, ${Date.now()})`,
     )
     await record(browser, storageState, 'g-sign-off-paid', async (page) => {
       await editRule(page)
