@@ -96,11 +96,6 @@ try {
     VALUES ('vl_r1', 'vl_b1', 'vl_c1', 'all_posts', 'keywords', '["link"]', '["Sent you a hello!"]', 'A private hello', 'active', 'vl_u1')`)
   const ids = { rule_id: 'vl_r1', connection_id: 'vl_c1' }
 
-  console.log('\nA rate limit is transient')
-  const limited = await comment({ public: 'rate_transient' })
-  const [retrying] = await logged(limited.eventId, 1)
-  expect(has(retrying, { ...ids, channel: 'public_reply', outcome: 'retrying', attempt: 1, failure_class: 'transient', platform_http_status: 400, platform_error_code: 4, platform_is_transient: true }) && 'retry_at' in retrying, 'it is logged as retrying, with when', retrying)
-
   console.log('\nThe failure of 2026-12-22: 100/33, then 100/2534014')
   const gone = await comment({ public: 'gone', private: 'no_user' })
   await settled(gone.eventId, 'failed', 'failed')
@@ -125,11 +120,20 @@ try {
   expect(took < 2000, `the private message still went out, ${took} ms after the comment, before the log's two-second limit`)
   expect(inConsole(slow.eventId) === 1 && inPosthog(slow.eventId).length === 0, 'Cloudflare still has the failure')
 
+  console.log('\nA rate limit is transient')
+  const limited = await comment({ public: 'rate_transient' })
+  const [retrying] = await logged(limited.eventId, 1)
+  expect(has(retrying, { ...ids, channel: 'public_reply', outcome: 'retrying', attempt: 1, failure_class: 'transient', platform_http_status: 400, platform_error_code: 4, platform_is_transient: true }) && 'retry_at' in retrying, 'it is logged as retrying, with when', retrying)
+
   if (process.argv.includes('--wait')) {
     console.log('\nThe rate limit, two minutes later')
     await settled(limited.eventId, 'sent', 'sent', 180_000)
-    expect(JSON.stringify(await sends(limited.commentId)) === '["public","private"]', 'the reply went out once, then the message once', await sends(limited.commentId))
+    expect(JSON.stringify(await sends(limited.commentId)) === '["private","public"]', 'the message went out at once, then the reply once', await sends(limited.commentId))
     expect(has((await logged(limited.eventId, 2))[1], { outcome: 'sent', attempt: 2, channel: 'public_reply' }), 'the retry that worked is logged as attempt 2')
+  } else {
+    // It closed the account's public replies for two minutes: open them for the check below.
+    d1Rows(`UPDATE reply_event SET reply_state = 'skipped' WHERE id = '${limited.eventId}'`)
+    d1Rows(`DELETE FROM reply_lane`)
   }
 
   console.log('\nA lost permission')

@@ -81,6 +81,21 @@ describe('listReplyActivity', () => {
     expect(await ids({ outcome: 'waiting' })).toEqual(['e2'])
   })
 
+  it('says when each waiting send goes out at the earliest, and no time once its lane is open', async () => {
+    const soon = Date.now() + 600_000
+    harness.current.sqlite.exec(`
+      UPDATE reply_event SET reply_state = 'none', failure_code = 'waiting_limit', dm_state = 'none', dm_failure_code = 'waiting_provider_limit' WHERE id IN ('e1', 'e2');
+      UPDATE reply_event SET dm_wait_until = ${soon + 1000} WHERE id = 'e2';
+      INSERT INTO reply_lane (key, retry_at) VALUES ('public:1', ${Date.now() - 1000}), ('private:1', ${soon}), ('private:2', ${soon + 9000});
+    `)
+    const result = await listReplyActivity(dana, {})
+    expect(result.ok && result.events.map((e) => [e.replyWaitUntil, e.dmWaitUntil, e.linkWaitUntil])).toEqual([
+      [null, new Date(soon), null],
+      [null, new Date(soon + 1000), null],
+      [null, null, null],
+    ])
+  })
+
   it('is not found while the flag is off', async () => {
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
     expect(await ids()).toBe('not_found')

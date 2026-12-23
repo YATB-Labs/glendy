@@ -120,7 +120,7 @@ async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeou
     if (ok.success) return ok.data
   }
   const error = graphError.safeParse(json)
-  const kind = (down && 'transient') || (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || (response.status === 429 ? 'rate_limited' : 'bad_response')
+  const kind = (down && 'transient') || (response.status === 429 && 'rate_limited') || (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || 'bad_response'
   const { code, error_subcode: subcode, fbtrace_id: logId, message, type, is_transient: isTransient } = error.data?.error ?? {}
   throw new PlatformError(kind, { httpStatus: response.status, code, subcode, logId, message, type, isTransient })
 }

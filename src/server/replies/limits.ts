@@ -1,38 +1,175 @@
-// glendy's own send caps per Instagram account and hour (docs/design/auto-replies.md, "Limits"), counted in D1 before
-// each send, and how long to back off when Instagram itself says too many.
-import { lt, sql } from 'drizzle-orm'
-import { REPLY_HOURLY_LIMITS } from '#/lib/replies'
+// Instagram's limits per account, and the queue behind them (docs/design/auto-replies.md, "Limits"). Each kind of send
+// is a lane of its own on each account. A send takes a slot first; without one it waits in its lane, which the queue
+// (workflow.ts) sends oldest first. The queue is the reply_event rows themselves: `none` with a waiting code.
+import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
+import type { ReplyFailure } from '#/lib/replies'
 import { db } from '#/server/db/client'
-import { replyRate } from '#/server/db/schema'
+import { replyEvent, replyLane, replyRate, socialAccount, socialConnection } from '#/server/db/schema'
 
-const MINUTE = 60_000
+const SECOND = 1000
+const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
 
 /**
- * Takes one send from the account's hourly cap, or says when the next window opens. One statement: the count only goes
- * up while it is under the cap, so concurrent sends can't pass it. A send that then fails still counts, which keeps the
- * cap conservative.
+ * `cap`: Meta's documented calls per account (developers.facebook.com/docs/graph-api/overview/rate-limiting), counted in
+ * windows of `window` ms. A window counts until `per` after it ends, so no rolling period passes the cap, whichever way
+ * Meta counts. Meta documents no number for public replies, so only its refusals hold those back.
  */
-export async function takeReplySlot(kind: keyof typeof REPLY_HOURLY_LIMITS, igId: string, now: number) {
-  const windowStart = Math.floor(now / HOUR) * HOUR
-  const [taken] = await db
-    .insert(replyRate)
-    .values({ key: `${kind}:${igId}`, windowStart: new Date(windowStart), count: 1 })
-    .onConflictDoUpdate({
-      target: [replyRate.key, replyRate.windowStart],
-      set: { count: sql`${replyRate.count} + 1` },
-      setWhere: lt(replyRate.count, REPLY_HOURLY_LIMITS[kind]),
-    })
-    .returning({ count: replyRate.count })
-  return taken ? ({ ok: true } as const) : ({ ok: false, retryAt: windowStart + HOUR } as const)
+const LANES = {
+  reply: { prefix: 'public', cap: null, columns: { state: 'replyState', code: 'failureCode', since: 'receivedAt', aside: 'replyWaitUntil' } },
+  dm: { prefix: 'private', cap: { calls: 750, per: HOUR, window: MINUTE }, columns: { state: 'dmState', code: 'dmFailureCode', since: 'receivedAt', aside: 'dmWaitUntil' } },
+  // Meta gives 100 a second in one section and 300 in another.
+  link: { prefix: 'link', cap: { calls: 100, per: SECOND, window: SECOND }, columns: { state: 'linkState', code: 'linkFailureCode', since: 'tappedAt', aside: 'linkWaitUntil' } },
+} as const
+export type Channel = keyof typeof LANES
+export const CHANNELS = Object.keys(LANES) as Channel[]
+export const laneKey = (channel: Channel, igId: string) => `${LANES[channel].prefix}:${igId}`
+
+const WAITING: ReplyFailure[] = ['waiting_limit', 'waiting_provider_limit']
+type Events = typeof replyEvent
+const columns = (channel: Channel, e: Events) => {
+  const { state, code, since, aside } = LANES[channel].columns
+  return { state: e[state], code: e[code], since: e[since], aside: e[aside] }
 }
 
-/** How many times a send waits out Instagram's rate limit: about a day, past Meta's rolling 24-hour limits. */
-export const MAX_PROVIDER_RETRIES = 100
+/** A send in line, and not stepped aside. */
+function inLine(channel: Channel, now: number, e: Events = replyEvent) {
+  const { state, code, since, aside } = columns(channel, e)
+  // `since` narrows the link's index to people who tapped.
+  return and(eq(state, 'none'), isNotNull(since), inArray(code, WAITING), or(isNull(aside), lte(aside, new Date(now))))
+}
+/** The events on an Instagram account, through any brand's connection. */
+const onAccount = (igId: string, e: Events = replyEvent) =>
+  inArray(
+    e.connectionId,
+    db
+      .select({ id: socialConnection.id })
+      .from(socialConnection)
+      .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
+      .where(and(eq(socialAccount.platform, 'instagram'), eq(socialAccount.platformAccountId, igId))),
+  )
 
-/** When to try again after Instagram's own rate limit (4, 17, 32, 613): 2, 4, 8, then 15 minutes at most. Only those
- *  answers back off; they are refusals, so nothing was sent and trying again can't send twice. */
-export const providerRetryAt = (now: number, attempt: number) => now + MINUTE * Math.min(15, 2 ** Math.min(attempt + 1, 4))
+/**
+ * Takes one call from the lane, or says when the lane has room again. One statement decides and counts, so concurrent
+ * sends can't pass the cap; a send that then fails still counts. The oldest goes first: `event` waits while any older one
+ * is in line, and leaves room for older ones about to be sent. A `queued` one is the lane's next (nextInLine), sent by its queue.
+ */
+export async function takeReplySlot(channel: Channel, igId: string, now: number, event: { id: string; since: Date; queued: boolean }) {
+  const { cap } = LANES[channel]
+  const key = laneKey(channel, igId)
+  const window = cap?.window ?? MINUTE
+  const windowStart = Math.floor(now / window) * window
+  const { state, code, since } = columns(channel, replyEvent)
+  const older = and(onAccount(igId), lte(since, event.since), or(lt(since, event.since), and(eq(since, event.since), lt(replyEvent.id, event.id))))
+  const counted = cap ? and(eq(replyRate.key, key), gt(replyRate.windowStart, new Date(now - cap.per - cap.window))) : undefined
+  const about = sql`(SELECT count(*) FROM ${replyEvent} WHERE ${and(older, eq(state, 'none'), isNull(code))})`
+  const open = and(
+    sql`NOT EXISTS (SELECT 1 FROM ${replyLane} WHERE ${and(eq(replyLane.key, key), gt(replyLane.retryAt, new Date(now)))})`,
+    event.queued ? undefined : sql`NOT EXISTS (SELECT 1 FROM ${replyEvent} WHERE ${and(older, inLine(channel, now))})`,
+    cap ? sql`(SELECT coalesce(sum(${replyRate.count}), 0) FROM ${replyRate} WHERE ${counted!}) + ${about} < ${cap.calls}` : undefined,
+  )
+  const taken = await db.all(sql`INSERT INTO reply_rate (key, window_start, count) SELECT ${key}, ${windowStart}, 1 WHERE ${open!}
+    ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1 RETURNING count`)
+  if (taken.length) return { ok: true } as const
+  // At the cap: open when the oldest window stops counting. At the cap only with the older sends on their way: open in a
+  // moment, for the queue to send in order. Otherwise the lane's time stands.
+  let until = 0
+  if (cap) {
+    const [used] = await db
+      .select({ calls: sql<number>`coalesce(sum(${replyRate.count}), 0)`, about: sql<number>`${about}`, oldest: sql<number | null>`min(${replyRate.windowStart})` })
+      .from(replyRate)
+      .where(counted!)
+    if (used.oldest !== null && used.calls >= cap.calls) until = used.oldest + cap.per + cap.window
+    else if (used.calls + used.about >= cap.calls) until = now + 5 * SECOND
+  }
+  return { ok: false, retryAt: await holdLane(channel, igId, until) } as const
+}
 
-/** Drops windows that ended more than an hour ago. */
+/** Counts a call made without asking for a slot, so the next ones leave room for it. */
+export const countReplyCall = (channel: Channel, igId: string, now: number) => {
+  const window = LANES[channel].cap?.window ?? MINUTE
+  return db
+    .insert(replyRate)
+    .values({ key: laneKey(channel, igId), windowStart: new Date(Math.floor(now / window) * window), count: 1 })
+    .onConflictDoUpdate({ target: [replyRate.key, replyRate.windowStart], set: { count: sql`${replyRate.count} + 1` } })
+}
+
+/** Keeps the lane closed at least until `until`, and returns when it opens. */
+export async function holdLane(channel: Channel, igId: string, until: number) {
+  const [lane] = await db
+    .insert(replyLane)
+    .values({ key: laneKey(channel, igId), retryAt: new Date(until) })
+    .onConflictDoUpdate({ target: replyLane.key, set: { retryAt: sql`max(${replyLane.retryAt}, ${until})` } })
+    .returning({ retryAt: replyLane.retryAt })
+  return lane.retryAt.getTime()
+}
+
+/** Gives an open lane a new time, for a new queue run. Of several callers that saw the time `from`, one sets it and all
+ *  get the same, so they start one run. */
+export async function renewLane(channel: Channel, igId: string, from: number) {
+  await db
+    .update(replyLane)
+    .set({ retryAt: new Date(Math.max(Date.now(), from + 1)) })
+    .where(and(eq(replyLane.key, laneKey(channel, igId)), eq(replyLane.retryAt, new Date(from))))
+  return holdLane(channel, igId, 0)
+}
+
+/** The oldest send in line on the account's lane. One that stepped aside rejoins the line at the time it comes back:
+ *  in its old place, a few that Instagram always refuses would hold up all the others. */
+export const nextInLine = (channel: Channel, igId: string, now: number) => {
+  const { since, aside } = columns(channel, replyEvent)
+  return db
+    .select({ id: replyEvent.id })
+    .from(replyEvent)
+    .where(and(onAccount(igId), inLine(channel, now)))
+    .orderBy(sql`coalesce(${aside}, ${since})`, asc(since), asc(replyEvent.id))
+    .limit(1)
+    .get()
+}
+
+/** The open lanes with a send in line, for the recovery sweep: each should have a queue run sending it.
+ *  shortcut: all of them at once, about 300 within D1's 1,000 queries; page them when that many accounts wait at a time. */
+export const lanesInLine = (channel: Channel, openedBefore: number, now: number) =>
+  db
+    .selectDistinct({ igId: socialAccount.platformAccountId })
+    .from(replyEvent)
+    .innerJoin(socialConnection, eq(socialConnection.id, replyEvent.connectionId))
+    .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
+    .leftJoin(replyLane, eq(replyLane.key, sql`${laneKey(channel, '')} || ${socialAccount.platformAccountId}`))
+    .where(and(inLine(channel, now), or(isNull(replyLane.retryAt), lt(replyLane.retryAt, new Date(openedBefore)))))
+
+const others = alias(replyEvent, 'others')
+/** SQL: `at`, when another send waits behind this one on its account; otherwise null, and it keeps its place. */
+export const stepAside = (channel: Channel, igId: string, at: number, now: number) =>
+  sql`CASE WHEN EXISTS (SELECT 1 FROM ${replyEvent} ${sql.identifier('others')} WHERE ${and(onAccount(igId, others as unknown as Events), inLine(channel, now, others as unknown as Events), sql`${others.id} <> ${sql.raw('"reply_event"."id"')}`)}) THEN ${at} END`
+
+/** From this many refusals in a row, the send refused steps aside until STEP_ASIDE after the lane opens, if others wait.
+ *  Instagram doesn't say whether it refuses the account or one send, so the next one tries. */
+export const STEP_ASIDE_AFTER = 3
+export const STEP_ASIDE = 10 * MINUTE
+
+/** When to try the lane again after Instagram's own rate limit: 2, 4, 8, then 15 minutes. Meta counts calls made meanwhile,
+ *  so the whole lane waits and one send tries first. */
+export const providerRetryAt = (now: number, refusals: number) => now + MINUTE * Math.min(15, 2 ** Math.min(refusals + 1, 4))
+
+/** Closes the lane after a refusal that `event` still waits to record. `seen`: the lane's refusals before the call, so calls
+ *  refused together count once. */
+export const refuseLane = (channel: Channel, igId: string, until: number, seen: number, event: SQL | undefined) =>
+  db
+    .insert(replyLane)
+    .values({ key: laneKey(channel, igId), retryAt: new Date(until), refusals: 1 })
+    .onConflictDoUpdate({
+      target: replyLane.key,
+      set: {
+        retryAt: sql`max(${replyLane.retryAt}, ${until})`,
+        refusals: sql`${replyLane.refusals} + (${replyLane.refusals} = ${seen})`,
+      },
+      setWhere: exists(db.select({ id: replyEvent.id }).from(replyEvent).where(event)),
+    })
+
+/** Once Instagram answers a send again: the next refusal starts the backoff over. */
+export const clearRefusals = (channel: Channel, igId: string) =>
+  db.update(replyLane).set({ refusals: 0 }).where(and(eq(replyLane.key, laneKey(channel, igId)), gt(replyLane.refusals, 0)))
+
 export const pruneReplyRates = (now: number) => db.delete(replyRate).where(lt(replyRate.windowStart, new Date(now - 2 * HOUR)))

@@ -19,11 +19,18 @@ vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>())
 
 const { receiveInstagramWebhook, verifyInstagramWebhook } = await import('./webhook-route')
 const { parseInstagramDelivery } = await import('./webhook')
-const { pickPublicReply, recordLinkMessage, recordPrivateReply, recordPublicReply, sendLinkMessage, sendPrivateReply, sendPublicReply } =
-  await import('./send')
+const { pickPublicReply, record, send: sendOn } = await import('./send')
+// As the queue sends them, so one that waits is tried again.
+const sendPublicReply = (id: string, now?: number) => sendOn('reply', id, now, true)
+const sendPrivateReply = (id: string, now?: number) => sendOn('dm', id, now, true)
+const sendLinkMessage = (id: string, now?: number) => sendOn('link', id, now, true)
+type Outcome = Awaited<ReturnType<typeof sendOn>>
+const recordPublicReply = (id: string, outcome: Outcome) => record('reply', id, outcome)
+const recordPrivateReply = (id: string, outcome: Outcome) => record('dm', id, outcome)
+const recordLinkMessage = (id: string, outcome: Outcome) => record('link', id, outcome)
 const { createReplyRule, deleteReplyRule } = await import('./rules')
 const { signReplyPostback } = await import('./postback')
-const { MAX_PROVIDER_RETRIES, providerRetryAt, takeReplySlot } = await import('./limits')
+const { providerRetryAt } = await import('./limits')
 /** What the Workflow does: the send, then recording what it came to. */
 const send = async (eventId: string) => recordPublicReply(eventId, await sendPublicReply(eventId))
 const { storeTokens } = await import('#/server/social/tokens')
@@ -543,18 +550,20 @@ describe('the public reply', () => {
     const { commentId } = await comment('link')
     await control('/__fake/instagram/fail', { send: 'public', failure: 'rate' })
     const now = Date.now()
-    const outcome = await sendPublicReply(eventId(), 0, now)
-    expect(outcome).toEqual({ state: 'waiting', until: now + 2 * 60_000, code: 'waiting_provider_limit', claimed: true })
+    const outcome = await sendPublicReply(eventId(), now)
+    expect(outcome).toMatchObject({ state: 'waiting', until: now + 2 * 60_000, code: 'waiting_provider_limit' })
     await recordPublicReply(eventId(), outcome)
-    expect(rows(`SELECT reply_state AS state, failure_code AS code, wait_until AS until FROM reply_event`)).toEqual([
-      { state: 'none', code: 'waiting_provider_limit', until: now + 2 * 60_000 },
+    // Recorded again by a retried step: still one refusal.
+    await recordPublicReply(eventId(), outcome)
+    expect(rows(`SELECT reply_state AS state, failure_code AS code, key, retry_at AS at, l.refusals AS inRow FROM reply_event e, reply_lane l`)).toEqual([
+      { state: 'none', code: 'waiting_provider_limit', key: `public:${STUDIO}`, at: now + 2 * 60_000, inRow: 1 },
     ])
     expect(rows(`SELECT status FROM social_connection`)).toEqual([{ status: 'active' }])
     expect(captured).not.toHaveBeenCalled()
     // Woken early, it keeps waiting; at the time, it sends.
-    expect(await sendPublicReply(eventId(), 1, now + 60_000)).toMatchObject({ state: 'waiting', code: 'waiting_provider_limit' })
-    await recordPublicReply(eventId(), await sendPublicReply(eventId(), 1, now + 2 * 60_000))
-    expect(rows(`SELECT reply_state AS state, wait_until AS until FROM reply_event`)).toEqual([{ state: 'sent', until: null }])
+    expect(await sendPublicReply(eventId(), now + 60_000)).toEqual({ state: 'waiting', until: now + 2 * 60_000, code: 'waiting_limit' })
+    await recordPublicReply(eventId(), await sendPublicReply(eventId(), now + 2 * 60_000))
+    expect(rows(`SELECT reply_state AS state, l.refusals AS inRow FROM reply_event, reply_lane l`)).toEqual([{ state: 'sent', inRow: 0 }])
     expect((await sends()).filter((x) => x.commentId === commentId)).toHaveLength(1)
   })
 
@@ -659,7 +668,7 @@ describe('Ask first', () => {
     await recordPublicReply(id, await sendPublicReply(id))
     await recordPrivateReply(id, await sendPrivateReply(id))
   }
-  const link = async (id: string, now?: number) => recordLinkMessage(id, await sendLinkMessage(id, 0, now))
+  const link = async (id: string, now?: number) => recordLinkMessage(id, await sendLinkMessage(id, now))
   const tap = (commentId: string, params: Record<string, string> = {}) =>
     control('/__fake/instagram/tap', { comment: commentId, ...params }) as Promise<{ status: number }>
   const state = () =>
@@ -804,19 +813,6 @@ describe('Ask first', () => {
     expect(harness.started.filter((x) => x.endsWith('-link'))).toHaveLength(1)
   })
 
-  it('waits for the hourly private cap before sending the link', async () => {
-    const { commentId } = await comment('link')
-    const id = eventId()
-    await opening(id)
-    await tap(commentId)
-    const now = Date.now()
-    const windowStart = Math.floor(now / 3_600_000) * 3_600_000
-    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('private:${STUDIO}', ${windowStart}, 150)
-      ON CONFLICT (key, window_start) DO UPDATE SET count = 150`)
-    expect(await sendLinkMessage(id, 0, now)).toEqual({ state: 'waiting', until: windowStart + 3_600_000, code: 'waiting_limit' })
-    expect(rows(`SELECT link_state AS link, link_failure_code AS code FROM reply_event`)).toEqual([{ link: 'none', code: 'waiting_limit' }])
-  })
-
   it('never claims or fails a link that nobody tapped, even once the rule stops', async () => {
     await comment('link')
     const id = eventId()
@@ -913,72 +909,21 @@ describe('limits and windows', () => {
   const eventId = () => (rows(`SELECT id FROM reply_event`) as { id: string }[])[0].id
   const HOUR = 3_600_000
 
-  it("waits for the next hour when the account's hourly cap is full, and sends nothing meanwhile", async () => {
-    const now = Date.now()
-    const windowStart = Math.floor(now / HOUR) * HOUR
-    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${windowStart}, 300)`)
-    const { commentId } = await comment('link')
-    const outcome = await sendPublicReply(eventId(), 0, now)
-    expect(outcome).toEqual({ state: 'waiting', until: windowStart + HOUR, code: 'waiting_limit' })
-    expect(rows(`SELECT reply_state AS state, failure_code AS code FROM reply_event`)).toEqual([{ state: 'none', code: 'waiting_limit' }])
-    expect((await sends()).filter((x) => x.commentId === commentId)).toEqual([])
-  })
-
-  it('counts sends up to the cap and no further, per account, kind and hour', async () => {
-    const now = Date.now()
-    const windowStart = Math.floor(now / HOUR) * HOUR
-    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${windowStart}, 298)`)
-    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: true })
-    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: true })
-    expect(await takeReplySlot('public', STUDIO, now)).toEqual({ ok: false, retryAt: windowStart + HOUR })
-    expect(await takeReplySlot('private', STUDIO, now)).toEqual({ ok: true })
-    expect(await takeReplySlot('public', STUDIO, windowStart + HOUR)).toEqual({ ok: true })
-    expect(rows(`SELECT key, count FROM reply_rate ORDER BY key, window_start`)).toEqual([
-      { key: `private:${STUDIO}`, count: 1 },
-      { key: `public:${STUDIO}`, count: 300 },
-      { key: `public:${STUDIO}`, count: 1 },
-    ])
-  })
-
   it("backs off Instagram's rate limit 2, 4, 8, then 15 minutes", () => {
-    expect([0, 1, 2, 3, 4, 9].map((attempt) => providerRetryAt(0, attempt) / 60_000)).toEqual([2, 4, 8, 15, 15, 15])
+    expect([0, 1, 2, 3, 4, 9].map((refusals) => providerRetryAt(0, refusals) / 60_000)).toEqual([2, 4, 8, 15, 15, 15])
   })
 
-  it('fails a public reply whose wait would end past 30 days instead of waiting', async () => {
-    const { commentId } = await comment('link')
-    const late = Date.now() + 30 * 24 * HOUR - 60_000
-    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('public:${STUDIO}', ${Math.floor(late / HOUR) * HOUR}, 300)`)
-    expect(await sendPublicReply(eventId(), 0, late)).toEqual({ state: 'skipped' })
-    expect(rows(`SELECT reply_state AS state, failure_code AS code, wait_until AS until FROM reply_event`)).toEqual([
-      { state: 'failed', code: 'rate_limited', until: null },
-    ])
-    expect((await sends()).filter((x) => x.commentId === commentId)).toEqual([])
-  })
-
-  it('fails a private reply that Instagram rate-limits too close to its 7-day window', async () => {
+  it('keeps a message Instagram rate-limits in line right up to its 7-day window, and never sends it after', async () => {
     harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here'`)
-    await comment('link')
+    const { commentId } = await comment('link')
+    const [{ at }] = rows(`SELECT received_at AS at FROM reply_event`) as { at: number }[]
+    const closes = at + 7 * 24 * HOUR
+    // Many refusals in, and two minutes before the window closes.
+    harness.current.sqlite.exec(`INSERT INTO reply_lane (key, retry_at, refusals) VALUES ('private:${STUDIO}', 0, 500)`)
     await control('/__fake/instagram/fail', { send: 'private', failure: 'rate' })
-    const outcome = await sendPrivateReply(eventId(), 0, Date.now() + 7 * 24 * HOUR - 60_000)
-    expect(outcome).toEqual({ state: 'failed', code: 'window_closed' })
-    await recordPrivateReply(eventId(), outcome)
-    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
-  })
-
-  it('never sends a private reply more than 7 days after the comment, nor waits past it', async () => {
-    harness.current.sqlite.exec(`UPDATE reply_rule SET dm_text = 'Here'`)
-    const { commentId } = await comment('link')
-    const late = Date.now() + 7 * 24 * HOUR
-    await recordPrivateReply(eventId(), await sendPrivateReply(eventId(), 0, late))
-    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
-    harness.current.sqlite.exec(`DELETE FROM reply_event`)
-    await comment('link', { from: '17841499999999990' })
-    // 10 minutes before the next hour, with the window closing 5 minutes later: the cap's wait would end past it.
-    const windowStart = Math.floor(Date.now() / HOUR) * HOUR + 7 * 24 * HOUR
-    const almost = windowStart + 50 * 60_000
-    harness.current.sqlite.exec(`UPDATE reply_event SET received_at = ${almost + 5 * 60_000 - 7 * 24 * HOUR}`)
-    harness.current.sqlite.exec(`INSERT INTO reply_rate (key, window_start, count) VALUES ('private:${STUDIO}', ${windowStart}, 150)`)
-    await sendPrivateReply(eventId(), 0, almost)
+    await recordPrivateReply(eventId(), await sendPrivateReply(eventId(), closes - 2 * 60_000 - 1))
+    expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'none', code: 'waiting_provider_limit' }])
+    await recordPrivateReply(eventId(), await sendPrivateReply(eventId(), closes))
     expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
     expect((await sends()).filter((x) => x.commentId === commentId && x.kind === 'private')).toEqual([])
   })
@@ -1028,17 +973,53 @@ describe('what the logs say about a send', () => {
     const { commentId } = await comment('link')
     await control('/__fake/instagram/fail', { send: 'private', failure })
     const now = Date.now()
-    const dm = async (attempt: number, at: number) => recordPrivateReply(eventId(), await sendPrivateReply(eventId(), attempt, at))
-    await dm(0, now)
+    const dm = async (at: number) => recordPrivateReply(eventId(), await sendPrivateReply(eventId(), at))
+    await dm(now)
     expect(entries).toMatchObject([{ outcome, failure_class: failureClass, reply_event_id: eventId(), rule_id: 'r1', connection_id: 'c1', channel: 'private_message', attempt: 1 }])
     // Run it twice more, as a retry and a stray restart would.
     harness.current.sqlite.exec(`UPDATE social_connection SET status = 'active'`)
-    await dm(1, now + 3 * 60_000)
-    await dm(1, now + 3 * 60_000)
+    await dm(now + 3 * 60_000)
+    await dm(now + 3 * 60_000)
     const sent = (await sends()).filter((s) => s.kind === 'private' && s.commentId === commentId)
     // `lost` did go out: that is why an unclear answer is never tried again.
     expect(sent).toHaveLength(failureClass === 'transient' || failure === 'lost' ? 1 : 0)
     expect(entries.slice(1)).toMatchObject(failureClass === 'transient' ? [{ level: 'info', outcome: 'sent', attempt: 2 }] : [])
+  })
+
+  it.each([{ code: 2, is_transient: true }, { code: 10 }, { code: 190 }])('keeps a 429 in line whatever else it says: %o', async (error) => {
+    await comment('link')
+    meta(429, { message: 'Slow down', type: 'OAuthException', ...error })
+    await recordPrivateReply(eventId(), await sendPrivateReply(eventId()))
+    expect(state()).toEqual([{ reply: 'none', dm: 'none' }])
+    expect(rows(`SELECT dm_failure_code AS code FROM reply_event`)).toEqual([{ code: 'waiting_provider_limit' }])
+  })
+
+  it('backs off from a refusal that arrives while the lane is held for a moment', async () => {
+    await comment('link')
+    meta(400, { code: 613, message: 'limit' })
+    const now = Date.now()
+    const refused = await sendPrivateReply(eventId(), now)
+    harness.current.sqlite.exec(`INSERT INTO reply_lane (key, retry_at) VALUES ('private:${STUDIO}', ${now + 5000})`)
+    await recordPrivateReply(eventId(), refused)
+    await recordPrivateReply(eventId(), refused)
+    expect(rows(`SELECT retry_at AS at, refusals FROM reply_lane`)).toEqual([{ at: now + 2 * 60_000, refusals: 1 }])
+  })
+
+  it('ignores a record repeated after the queue claimed the send again', async () => {
+    await comment('link')
+    meta(400, { code: 613, message: 'limit' })
+    const now = Date.now()
+    const refused = await sendPrivateReply(eventId(), now)
+    await recordPrivateReply(eventId(), refused)
+    meta(502, {})
+    const unclear = await sendPrivateReply(eventId(), now + 3 * 60_000)
+    await recordPrivateReply(eventId(), refused)
+    expect(state()).toEqual([{ reply: 'none', dm: 'calling' }])
+    await recordPrivateReply(eventId(), unclear)
+    await recordPrivateReply(eventId(), refused)
+    // Nor one that a Workflow from before the queue recorded.
+    await recordPrivateReply(eventId(), { ...refused, claim: undefined })
+    expect(state()).toEqual([{ reply: 'none', dm: 'uncertain' }])
   })
 
   it("keeps Meta's status, code, subcode, type, words and trace id", async () => {
@@ -1068,14 +1049,6 @@ describe('what the logs say about a send', () => {
     ])
   })
 
-  it('stops after the last retry', async () => {
-    await comment('link')
-    await control('/__fake/instagram/fail', { send: 'public', failure: 'rate' })
-    await recordPublicReply(eventId(), await sendPublicReply(eventId(), MAX_PROVIDER_RETRIES))
-    expect(entries).toMatchObject([{ outcome: 'failed', failure_code: 'rate_limited', failure_class: 'transient', attempt: MAX_PROVIDER_RETRIES + 1 }])
-    expect(state()).toEqual([{ reply: 'failed', dm: 'none' }])
-  })
-
   it('never writes what Meta quotes back: the token, the comment, the message or the username', async () => {
     await comment('link for Zoë')
     const access = await fakeToken(REPLIES.split(' '))
@@ -1097,7 +1070,7 @@ describe('what the logs say about a send', () => {
     expect(fetched).toHaveBeenCalledTimes(1)
     expect(state()).toEqual([{ reply: 'none', dm: 'uncertain' }])
     meta(503, { code: 4, message: 'limit' })
-    expect(await sendPublicReply(eventId())).toEqual({ state: 'uncertain', code: 'uncertain' })
+    expect(await sendPublicReply(eventId())).toMatchObject({ state: 'uncertain', code: 'uncertain' })
     expect(entries).toMatchObject([
       { outcome: 'uncertain', platform_http_status: 500, platform_error_code: 100 },
       { outcome: 'uncertain', platform_http_status: 503, platform_error_code: 4 },

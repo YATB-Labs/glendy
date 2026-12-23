@@ -254,9 +254,9 @@ function sendOutcome(
     case 'sent':
       return { label: t(copy.sent), tone: 'good' }
     case 'none':
-      if ((failure === 'waiting_limit' || failure === 'waiting_provider_limit') && waitUntil) {
-        const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(waitUntil)
-        return { label: t(copy.waiting), tone: 'neutral', detail: `${t(FAILURE_COPY[failure])} ${t('replies.activitySendsAt', { time })}` }
+      if (failure === 'waiting_limit' || failure === 'waiting_provider_limit') {
+        const time = waitUntil && new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(waitUntil)
+        return { label: t(copy.waiting), tone: 'neutral', detail: `${t(FAILURE_COPY[failure])}${time ? ` ${t('replies.activitySendsAfter', { time })}` : ''}` }
       }
       return { label: t(copy.sending), tone: 'neutral' }
     case 'calling':
@@ -291,12 +291,12 @@ export function ActivityList({ events, filtered = false }: { events: ActivityEve
     <ul aria-label={t('replies.activityLabel')} className="mt-6 divide-y divide-zinc-100">
       {events.map((e) => {
         const outcomes = [
-          sendOutcome(i18n, 'reply', e.replyState, e.failureCode, e.waitUntil),
-          sendOutcome(i18n, 'message', e.dmState, e.dmFailureCode, e.waitUntil),
+          sendOutcome(i18n, 'reply', e.replyState, e.failureCode, e.replyWaitUntil),
+          sendOutcome(i18n, 'message', e.dmState, e.dmFailureCode, e.dmWaitUntil),
           // Ask first: the link waits for the person to tap the button first.
           e.linkState === 'none' && !e.tappedAt
             ? ({ label: t('replies.activityWaitingTap'), tone: 'neutral', detail: t('replies.activityWaitingTapDetail') } satisfies Outcome)
-            : sendOutcome(i18n, 'link', e.linkState, e.linkFailureCode, e.waitUntil),
+            : sendOutcome(i18n, 'link', e.linkState, e.linkFailureCode, e.linkWaitUntil),
         ].filter((o) => o !== null)
         return (
           <li key={e.id} aria-label={e.commenterUsername != null ? t('replies.activityCommentBy', { name: e.commenterUsername }) : t('replies.activityCommentBySomeone')} className="space-y-1 py-3 text-sm">

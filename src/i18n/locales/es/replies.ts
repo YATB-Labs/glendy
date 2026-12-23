@@ -26,7 +26,7 @@ export default {
   activityWaitingTap: 'Esperando un toque',
   activityWaitingTapDetail: 'El enlace se envía cuando tocan el botón.',
   // {time} is a time of day.
-  activitySendsAt: 'Se enviará: {time}.',
+  activitySendsAfter: 'Se enviará después de: {time}.',
   outcomeReplied: 'Respondido',
   outcomeMessageSent: 'Mensaje enviado',
   outcomeLinkSent: 'Enlace enviado',
@@ -52,7 +52,7 @@ export default {
   failureLinkWindowClosed: 'Instagram solo permite enviar el enlace dentro de las 24 horas posteriores al toque.',
   failureAlreadyReplied: 'Otra aplicación ya respondió a este comentario por mensaje directo.',
   failureMessagesClosed: 'La cuenta no permite el acceso a los mensajes. Actívalo en la aplicación de Instagram.',
-  failureWaitingLimit: `Se alcanzó el límite por hora de ${siteConfig.name} para esta cuenta.`,
+  failureWaitingLimit: 'En cola por el límite de envíos de Instagram.',
   failureRecovery: `${siteConfig.name} no llegó a tiempo.`,
   failureSentAsText: 'Instagram no permitió el botón, así que el enlace se envió como texto en el primer mensaje.',
 

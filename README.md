@@ -23,7 +23,7 @@ Glendy helps creators plan, make and publish content. It turns a TikTok or Insta
 | Sign-in codes and email verification | Email Service, `send_email` binding `EMAIL` | `src/server/email.ts` |
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
-| Comment auto-replies: each send at most once, waits for the hourly caps, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` for the caps | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
+| Comment auto-replies: each send at most once, a queue per account behind Instagram's limits, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` and `reply_lane` for the limits | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
 | Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER`. A video goes up in signed parts to `/api/media/{id}/parts/{n}`, an R2 multipart upload, and becomes a `media` row to publish | `src/server/library/media-upload.ts`, `src/server/publish/agent-upload.ts` |
 | Secrets | Wrangler secrets (`.dev.vars` locally) | `secrets.required` in `wrangler.jsonc`, `scripts/optional-secrets.ts` |
 
