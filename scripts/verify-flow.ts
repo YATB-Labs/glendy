@@ -2047,27 +2047,29 @@ async function main() {
       await shots(page, 'replies-activity-message')
       ok('Activity shows the reply and the message')
 
-      section('Auto replies: the hourly cap')
-      // Fill this hour's and the next hour's public window, so the test can't straddle an hour boundary.
-      const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000
-      d1Rows(`insert into reply_rate (key, window_start, count) values ('public:${studioId}', ${hour}, 300), ('public:${studioId}', ${hour + 3_600_000}, 300) on conflict (key, window_start) do update set count = 300`)
-      const capped = await igComment('Love it', { from: '17841499999990021', username: 'lee.w' })
-      const waiting = await until('the reply to wait for the cap', () => {
-        const [e] = d1Rows(`select reply_state as state, failure_code as code, wait_until as at from reply_event where brand_id in (${thisBrand}) and comment_id = '${capped.commentId}'`)
+      section("Auto replies: Instagram's hourly limit")
+      // The account's last hour of private messages is used up. Public replies have no such limit.
+      const minute = Math.floor(Date.now() / 60_000) * 60_000
+      d1Rows(`insert into reply_rate (key, window_start, count) values ('private:${studioId}', ${minute}, 750) on conflict (key, window_start) do update set count = 750`)
+      const capped = await igComment('Recipe now', { from: '17841499999990021', username: 'lee.w' })
+      const waiting = await until('the message to wait for the limit', () => {
+        const [e] = d1Rows(`select reply_state as reply, dm_state as dm, dm_failure_code as code from reply_event where brand_id in (${thisBrand}) and comment_id = '${capped.commentId}'`)
         return e?.code === 'waiting_limit' ? e : null
       })
       expectEqual(
-        'a comment over the account’s hourly cap waits for the next window instead of sending',
-        `${String(waiting.state)} ${Number(waiting.at) > Date.now()} ${(await fakeSends()).some((x) => x.commentId === capped.commentId)}`,
-        'none true false',
+        'a comment over the account’s 750 messages an hour gets its public reply now, and its message waits',
+        `${String(waiting.reply)} ${String(waiting.dm)} ${(await fakeSends()).filter((x) => x.commentId === capped.commentId).map((x) => x.kind).join(',')}`,
+        'sent none public',
       )
       await page.goto(`${BASE}/replies/activity`)
       const lee = page.getByRole('listitem', { name: 'Comment by lee.w' })
-      await lee.getByText('Reply waiting').waitFor()
-      await lee.getByText(/Sends at/).waitFor()
+      await lee.getByText('Message waiting').waitFor()
+      await lee.getByText(/Sends after/).waitFor()
       await shots(page, 'replies-activity-waiting')
-      ok('Activity says the reply is waiting and when it goes out')
-      d1Rows(`delete from reply_rate where key = 'public:${studioId}'`)
+      ok('Activity says the message is waiting and when it goes out')
+      d1Rows(`delete from reply_rate where key = 'private:${studioId}'`)
+      d1Rows(`delete from reply_lane where key = 'private:${studioId}'`)
+      d1Rows(`update reply_event set dm_state = 'failed', dm_failure_code = 'failed' where comment_id = '${capped.commentId}'`)
 
       section('Auto replies: Ask first, then the link after the tap')
       await page.goto(`${BASE}/replies`)

@@ -21,8 +21,8 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Webhook (`src/routes/api/webhooks/instagram.ts`, `webhook-route.ts`, `webhook.ts`): GET verification with
   `META_WEBHOOK_VERIFY_TOKEN`, signed POST (`META_APP_SECRET`), comments and Ask first taps (both envelopes).
 - Sends (`send.ts`, `workflow.ts`, binding `REPLY`): public reply, private message, Ask first's link, each at most once
-  (`none` → `calling` in a never-retried step, recorded in a retried one); hourly caps (`limits.ts`) and Instagram's
-  rate limit make a send wait (`wait_until`).
+  (`none` → `calling` in a never-retried step, recorded in a retried one). Instagram's limits (`limits.ts`) put a
+  send in its account's queue, which goes out oldest first (`reply_lane`, `queue-…` instances).
 - Recovery and retention (`recover.ts`, Cron Trigger every five minutes): settles stuck calls as `uncertain`,
   restarts lost starts, deletes activity after 30 days; disconnecting deletes the account's activity (`forget.ts`).
 - Activity (`activity.ts`, `src/routes/_app/replies.activity.tsx`): filters by account and outcome, pages back.
@@ -54,7 +54,9 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 | `/__fake/instagram/fail-media?code=4` | Makes the next read of an account's posts fail: 2 (down, the default), 4 (rate limit) or 429 (a bare HTTP 429) |
 | `/__fake/instagram/redeliver?comment=` | Delivers that comment's webhook again |
 | `/__fake/instagram/tap?comment=&format=changes&mid=other&recipient=none&sender=` | Taps the Ask first button sent for the comment, in `messaging[]` or as a `messaging_postbacks` change, optionally with another message id, no recipient, or another sender |
-| `/__fake/instagram/fail?send=public\|private\|link&failure=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `rate_transient`, `temporary`, `gone` (100/33), `no_user` (100/2534014), `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template` |
+| `/__fake/instagram/fail?send=public\|private\|link&failure=&comment=` | Makes the next send of that kind fail: `auth`, `permission`, `rate`, `rate_transient`, `temporary`, `gone` (100/33), `no_user` (100/2534014), `failed`, `lost`, `window`, `window_messenger`, `already_replied`, `already_replied_messenger`, `messages_closed`, `template`. With `comment=`, every send of that kind for the comment fails, until `failure` is empty |
+| `/__fake/instagram/limit?send=private&account=&max=750` | Refuses (613) an account's sends of that kind past `max` in a rolling hour |
+| `GET /__fake/instagram/refused` | Every send refused for a rate limit, with when |
 | `GET /__fake/instagram/sends` | Every reply, private message and link message the fake took |
 | `POST /__fake/subscribed-apps?fail=1` | Makes the next `subscribed_apps` call fail, for "Not confirmed" and Try again |
 | `GET /__fake/subscriptions`, `DELETE /__fake/subscriptions` | Each account's subscribed fields; clear them |
@@ -63,7 +65,7 @@ delivers webhooks the way Meta does. Its controls, by POST with query parameters
 Look for the `✓` lines under the "Auto replies: …" groups: allow replies, rules, the webhook and public replies,
 many rules for all posts (the longest matching keyword answers), the next post with an excluded word and a deleted rule's
 comment delivered again, a
-private message with a link, the hourly cap, Ask first, and Reply to comments from a published Instagram post. Every
+private message with a link, Instagram's hourly limit, Ask first, and Reply to comments from a published Instagram post. Every
 D1 lookup there is scoped to the run's user, and the run empties `reply_rate` for the fake account first: the fake's
 comment ids and its Instagram account repeat across runs.
 
@@ -87,6 +89,14 @@ event id, with Meta's answer and without the token, comment, message or username
 twice and that a hanging PostHog holds nothing up. Add `-- --wait` to wait out the two-minute rate limit backoff and see
 the reply go out once. Pass ends `PASS: verify-reply-logs`.
 
+`npm run verify:reply-queue` (port 3152, about a minute) fills all but 12 of an account's 750 messages an hour, posts a
+burst of comments and then new ones as the limit opens. It checks at the fake that waiting messages go out oldest first
+and before newer ones, once each, past one Instagram refuses for good, while a tapped link and a second account go out
+at once. Add `-- --refuse` (two minutes more) for a rate limit in the middle of the backlog, or `-- --burst 800` for a
+real burst over the limit, which takes the real hour. Pass ends `PASS: verify-reply-queue`.
+`src/server/replies/queue.test.ts` covers the rest on a clock it moves: the rolling hour, the backoff, the 7-day and
+24-hour windows, overlapping and lost queue runs.
+
 To check the rollout, set `COMMENT_AUTO_REPLY_ENABLED=false` in `.dev.vars` and configure a test PostHog project in
 `.env.local`. Set `comment-auto-reply` to match one test user's `glendy_user_id`. In the local Worker, sign in with that
 user and open Auto replies. Sign in with another user and confirm the sidebar has no Auto replies and `/replies` is
@@ -100,7 +110,7 @@ Not done yet: it needs the comment configurations, the webhook set up on the Met
 ## Gotchas
 
 - The cron sweep doesn't run in `vite dev`; `src/server/replies/recover.test.ts` covers it.
-- A test that seeds `reply_rate` must clean it up: the caps are per Instagram account, and the fake's accounts are the
+- A test that seeds `reply_rate` must clean it up, and the lane's `reply_lane` row: limits are per Instagram account, and the fake's accounts are the
   same every run.
 - Playwright: a `<label>` wrapping a `<textarea>` includes the textarea's text in its name, so match those labels by
   substring, not `exact`.

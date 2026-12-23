@@ -133,6 +133,8 @@ export type FakeSend = {
   commentId: string
   message: string
   id: string
+  /** When it reached the fake. */
+  at: number
   /** A private reply's recipient in the message thread. */
   recipientId?: string
   /** Ask first: the message's button, a postback (the first message) or a link. */
@@ -191,6 +193,11 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   const deliveries = new Map<string, string>()
   const sends: FakeSend[] = []
   const nextFailure: Partial<Record<FakeSend['kind'], Failure>> = {}
+  // By kind and comment: every such send fails.
+  const alwaysFails = new Map<string, Failure>()
+  // By kind and account: sends allowed per rolling hour, then 613.
+  const hourlyLimit = new Map<string, number>()
+  const refused: { kind: FakeSend['kind']; commentId: string; at: number }[] = []
   // Ask first: who tapped which comment's button, so only they can get its link.
   const tapped = new Map<string, string>()
   let lastComment = 0
@@ -217,10 +224,14 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     deliveries.set(id, body)
     return { commentId: id, status: await deliver(body) }
   }
-  /** The failure switched on for a send, consumed. */
-  function failureFor(kind: FakeSend['kind']) {
-    const failure = nextFailure[kind]
+  /** The failure switched on for a send: the next one's is consumed, a comment's own and the hourly limit stay. */
+  function failureFor(kind: FakeSend['kind'], accountId: string, commentId: string): Failure | undefined {
+    const next = nextFailure[kind]
     delete nextFailure[kind]
+    const limit = hourlyLimit.get(`${kind}:${accountId}`)
+    const full = limit !== undefined && sends.filter((x) => x.kind === kind && x.accountId === accountId && x.at > Date.now() - 3_600_000).length >= limit
+    const failure = next ?? alwaysFails.get(`${kind}:${commentId}`) ?? (full ? 'rate' : undefined)
+    if (failure === 'rate' || failure === 'rate_transient') refused.push({ kind, commentId, at: Date.now() })
     return failure
   }
 
@@ -441,9 +452,18 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       return json(200, { failNextThumbnail })
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail') {
-      nextFailure[q.get('send') as FakeSend['kind']] = q.get('failure') as Failure
+      // With comment=, every send of that kind for it fails, until failure is empty.
+      const [send, failure, comment] = [q.get('send') as FakeSend['kind'], q.get('failure') as Failure, q.get('comment')]
+      if (!comment) nextFailure[send] = failure
+      else if (failure) alwaysFails.set(`${send}:${comment}`, failure)
+      else alwaysFails.delete(`${send}:${comment}`)
       return json(200, nextFailure)
     }
+    if (req.method === 'POST' && path === '/__fake/instagram/limit') {
+      hourlyLimit.set(`${q.get('send')}:${q.get('account')}`, Number(q.get('max')))
+      return json(200, {})
+    }
+    if (req.method === 'GET' && path === '/__fake/instagram/refused') return { status: 200, type: 'application/json', body: JSON.stringify(refused) }
     // Exact JSON: the log is read by tests, not by the app, so its ids stay strings.
     if (req.method === 'GET' && path === '/__fake/instagram/sends') return { status: 200, type: 'application/json', body: JSON.stringify(sends) }
     if (req.method === 'GET' && path === '/__fake/instagram') {
@@ -490,12 +510,12 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       const commented = comments.get(commentReplies[1])
       if (!commented || !sharedInstagram(commented.accountId)) return graphError()
       const granted = grants.get(q.get('access_token') ?? '')?.permissions ?? []
-      const failure = failureFor('public') ?? (granted.includes('instagram_manage_comments') ? undefined : 'permission')
+      const failure = failureFor('public', commented.accountId, commentReplies[1]) ?? (granted.includes('instagram_manage_comments') ? undefined : 'permission')
       if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
       const message = q.get('message') ?? ''
       if (!message) return json(400, { error: { code: 100, message: 'Missing message', type: 'OAuthException' } })
       const id = newCommentId()
-      sends.push({ kind: 'public', accountId: commented.accountId, commentId: commentReplies[1], message, id })
+      sends.push({ kind: 'public', accountId: commented.accountId, commentId: commentReplies[1], message, id, at: Date.now() })
       // Like Instagram, the reply is a comment too, and its webhook arrives: from the account itself, under the comment.
       const reply: FakeComment = {
         accountId: commented.accountId,
@@ -532,13 +552,13 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       if (typeof recipient?.id === 'string') {
         const commentId = tapped.get(`${messages[1]}:${recipient.id}`)
         if (!sharedInstagram(messages[1]) || !commentId) return json(400, { error: { code: 100, message: 'No matching user found', type: 'OAuthException' } })
-        const failure = failureFor('link')
+        const failure = failureFor('link', messages[1], commentId)
         if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
         if (button?.type !== 'web_url' || !template?.text || !/^https:\/\//.test(button.url)) {
           return json(400, { error: { code: 100, message: 'Invalid link message', type: 'OAuthException' } })
         }
         const id = `aWdfZAG1faWQ${sends.length + 1}`
-        sends.push({ kind: 'link', accountId: messages[1], commentId, message: template.text, id, recipientId: recipient.id, button })
+        sends.push({ kind: 'link', accountId: messages[1], commentId, message: template.text, id, at: Date.now(), recipientId: recipient.id, button })
         if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
         return json(200, { recipient_id: recipient.id, message_id: id })
       }
@@ -549,7 +569,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       }
       const granted = grants.get(q.get('access_token') ?? '')?.permissions ?? []
       const already = sends.some((x) => x.kind === 'private' && x.commentId === commentId) ? 'already_replied' : undefined
-      const switched = failureFor('private')
+      const switched = failureFor('private', messages[1], commentId)
       // The button refusal applies only to a message with a button; the text that follows goes through.
       const failure = (switched === 'template' && !button ? undefined : switched) ?? (granted.includes('instagram_manage_messages') ? already : 'permission')
       if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
@@ -559,7 +579,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       // Instagram's id for the person in the thread: deliberately not the comment's from.id.
       const recipientId = `9${commented.fromId.slice(1)}`
       const id = `aWdfZAG1faWQ${sends.length + 1}`
-      sends.push({ kind: 'private', accountId: commented.accountId, commentId, message: text, id, recipientId, ...(button ? { button } : {}) })
+      sends.push({ kind: 'private', accountId: commented.accountId, commentId, message: text, id, at: Date.now(), recipientId, ...(button ? { button } : {}) })
       if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
       return json(200, { recipient_id: recipientId, message_id: id })
     }
