@@ -140,14 +140,17 @@ const MISSING = 'The user wants captions burned into a video. A caption_video to
 async function journey() {
   session = null
   const init = await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', clientInfo: { name: 'claude-code', version: '2.1.0' } } })
+  // Before tools/list: on Workers, a call often reaches an isolate that never served the list.
+  const cold = await mcp(call(10, 'list_brands', { llm_model: 'claude-opus-5-5' }))
   const list = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
   const brands = await mcp(call(3, 'list_brands', { context: 'finding the brand for a new carousel' }, { model: 'claude-opus-5-5' }))
+  const codex = await mcp(call(11, 'list_brands', { llm_model: 'claude-opus-5-5' }, { 'x-codex-turn-metadata': { model: 'gpt-5.2-codex' } }))
   const invalid = await mcp(call(4, 'list_styles', { brandId: 42, context: 'checking the styles' }))
   const unknown = await mcp(call(5, 'drop_tables', { context: 'x' }))
   const batch = await mcp([call(6, 'list_brands', {}), call(7, 'get_style', { styleId: 'missing' })])
   const upload = await mcp(call(8, 'request_media_upload', { files: [{ fileName: 'a.png', contentType: 'image/png', size: 10 }] }))
-  const missing = await mcp(call(9, 'get_more_tools', { context: MISSING }, { model: 'claude-opus-5-5' }))
-  return { init, list, brands, invalid, unknown, batch, upload, missing }
+  const missing = await mcp(call(9, 'get_more_tools', { context: MISSING, llm_model: 'claude-opus-5-5' }))
+  return { init, cold, list, brands, codex, invalid, unknown, batch, upload, missing }
 }
 
 try {
@@ -158,6 +161,7 @@ try {
 
   expect(requests.every((r) => r.startsWith('POST /i/v1/analytics/events')), `the Worker sent ${requests.length} capture requests to the local receiver only`, requests)
   expect(on.list.result.tools.every((t: { inputSchema: { properties: object; required?: string[] } }) => 'context' in t.inputSchema.properties && t.inputSchema.required?.includes('context')), 'tools/list adds a required context argument to every tool')
+  expect(on.list.result.tools.every((t: { inputSchema: { properties: object; required?: string[] } }) => 'llm_model' in t.inputSchema.properties && !t.inputSchema.required?.includes('llm_model')), 'tools/list adds an optional llm_model argument to every tool')
 
   const [init] = named('$mcp_initialize')
   const sessionId = `ses_${sha256(session!).slice(0, 32)}`
@@ -167,13 +171,18 @@ try {
   expect(named('$mcp_tools_list')[0]?.properties.$mcp_listed_tool_names, '$mcp_tools_list lists the tool names')
 
   const calls = named('$mcp_tool_call')
-  expect(calls.map((e) => e.properties.$mcp_tool_name).join() === 'list_brands,list_styles,list_brands,get_style,request_media_upload', 'one $mcp_tool_call per known tool call, batch items included, the unknown tool left out', calls.map((e) => e.properties.$mcp_tool_name))
+  expect(calls.map((e) => e.properties.$mcp_tool_name).join() === 'list_brands,list_brands,list_brands,list_styles,list_brands,get_style,request_media_upload', 'one $mcp_tool_call per known tool call, batch items included, the unknown tool left out', calls.map((e) => e.properties.$mcp_tool_name))
   expect(named('$mcp_unknown_tool')[0]?.properties.$mcp_tool_name === 'drop_tables', 'the unknown tool is $mcp_unknown_tool')
   const reports = named('$mcp_missing_capability')
   expect(on.list.result.tools.some((t: { name: string }) => t.name === 'get_more_tools') && on.missing.result.content[0].text.includes('noted your feedback'), 'tools/list has get_more_tools, and a call to it is acknowledged', on.missing)
   expect(reports.length === 1 && reports[0].properties.$mcp_intent === MISSING && reports[0].properties.$mcp_client_name === 'claude-code', "the report is one $mcp_missing_capability with the agent's words as $mcp_intent", reports)
-  const [ok, invalid] = calls
-  expect(ok.properties.$mcp_intent === 'finding the brand for a new carousel' && ok.properties.$mcp_llm_model === 'claude-opus-5-5' && !('context' in (ok.properties.$mcp_parameters as object)), 'the call has its intent and model, and context is out of $mcp_parameters', ok.properties)
+  const [cold, ok, codex, invalid] = calls
+  const modelOf = (e: Event) => `${e.properties.$mcp_llm_model} ${e.properties.$mcp_llm_model_source}`
+  expect(modelOf(cold) === 'claude-opus-5-5 self_reported' && JSON.stringify(cold.properties.$mcp_parameters) === '{}', 'before any tools/list, llm_model is recorded as self_reported and is out of $mcp_parameters', cold.properties)
+  expect(modelOf(codex) === 'gpt-5.2-codex client_metadata', 'recognized client metadata wins over llm_model', codex.properties)
+  expect(modelOf(ok) === 'claude-opus-5-5 client_metadata', '_meta.model is recorded when the call has no other model', ok.properties)
+  expect(modelOf(reports[0]) === 'claude-opus-5-5 self_reported', '$mcp_missing_capability has the self-reported model', reports[0].properties)
+  expect(ok.properties.$mcp_intent === 'finding the brand for a new carousel' && !('context' in (ok.properties.$mcp_parameters as object)), 'the call has its intent, and context is out of $mcp_parameters', ok.properties)
   expect(invalid.properties.$mcp_is_error === true && invalid.properties.$mcp_error_type === 'validation' && named('$exception').length === 0, 'failed calls are errors with a type, without an $exception', invalid.properties)
   const sig = new URL(on.upload.result.structuredContent.uploads[0].uploadUrl).searchParams.get('sig')!
   const sent = JSON.stringify(events)
@@ -191,7 +200,7 @@ try {
     with_intent: sources.filter((e) => e.properties.$mcp_intent).length,
   }
   writeFileSync(join(OUT_DIR, 'verification-query.json'), JSON.stringify(query, null, 2))
-  expect(query.calls === 5 && Object.entries(query).every(([k, v]) => !/^(missing|bad)_/.test(k) || v === 0), `verification query: ${JSON.stringify(query)}`)
+  expect(query.calls === 7 && Object.entries(query).every(([k, v]) => !/^(missing|bad)_/.test(k) || v === 0), `verification query: ${JSON.stringify(query)}`)
   stopWorker()
 
   const before = events.length
@@ -200,9 +209,9 @@ try {
   const off = await journey()
   await new Promise((r) => setTimeout(r, 2000))
   expect(events.length === before, 'with PostHog unset, nothing reaches the receiver')
-  expect(off.list.result.tools.every((t: { inputSchema: { properties: object } }) => !('context' in t.inputSchema.properties)), 'with PostHog unset, tools/list has no context argument')
+  expect(off.list.result.tools.every((t: { inputSchema: { properties: object } }) => !('context' in t.inputSchema.properties || 'llm_model' in t.inputSchema.properties)), 'with PostHog unset, tools/list has no context or llm_model argument')
   expect(!off.list.result.tools.some((t: { name: string }) => t.name === 'get_more_tools') && off.missing.error.code === -32602, 'with PostHog unset, get_more_tools does not exist', off.missing)
-  expect(JSON.stringify(off.brands.result) === JSON.stringify(on.brands.result) && JSON.stringify(off.invalid.result) === JSON.stringify(on.invalid.result), 'tool results are byte-identical with analytics on and off')
+  expect(JSON.stringify(off.brands.result) === JSON.stringify(on.brands.result) && JSON.stringify(off.cold.result) === JSON.stringify(on.cold.result) && JSON.stringify(off.invalid.result) === JSON.stringify(on.invalid.result), 'tool results are byte-identical with analytics on and off')
 
   console.log(`PASS: verify-mcp-analytics (${checks} checks)`)
 } finally {
