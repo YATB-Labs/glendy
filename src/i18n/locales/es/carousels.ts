@@ -98,6 +98,8 @@ export default {
   pickStateGenerating: 'Escribiendo…',
   pickStateFailed: 'Falló',
   pickFromVideo: 'De este video',
+  pickFromVideoFailed: 'No se pudieron cargar los carruseles de este video.',
+  pickDetails: 'Ver detalles',
   pickEdited: 'Editado {when}',
 
   convertingTitle: 'Preparando tu video',
