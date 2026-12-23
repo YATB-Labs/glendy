@@ -1,29 +1,29 @@
 
 A burst of 800 comments
-posted in 18.6 s, from 02:39:26.527
-750 messages out by 02:39:43.920; 50 wait until 03:40:00.000
+posted in 19.4 s, from 03:22:23.225
+750 messages out by 03:22:41.351; 50 wait until 04:23:00.000
 ✓ Instagram's limit is used in full: 750 messages right away
 ✓ the ones that wait are the newest
 
 A tap, and another account, during the backlog
-✓ the link goes out 24 ms after the tap
-✓ the other account's message goes out after 60 ms
+✓ the link goes out 15 ms after the tap
+✓ the other account's message goes out after 37 ms
 
-New comments from five seconds before 03:40:00.000
+New comments from five seconds before 04:23:00.000
 
 The order they reached Instagram in
-  03:40:00.010  #751 (burst, commented 02:39:43.913)
-  03:40:00.018  #752 (burst, commented 02:39:43.934)
-  03:40:00.024  #753 (burst, commented 02:39:43.971)
-  03:40:00.032  #754 (burst, commented 02:39:43.994)
-  03:40:00.038  #755 (burst, commented 02:39:44.024)
-  03:40:00.045  #756 (burst, commented 02:39:44.050)
-  03:40:12.797  #835 (late, commented 03:40:12.770)
-  03:40:13.311  #836 (late, commented 03:40:13.288)
-  03:40:13.844  #837 (late, commented 03:40:13.802)
-  03:40:14.366  #838 (late, commented 03:40:14.330)
-  03:40:14.892  #839 (late, commented 03:40:14.853)
-  03:40:15.408  #840 (late, commented 03:40:15.376)
+  04:23:00.019  #751 (burst, commented 03:22:41.341)
+  04:23:00.030  #752 (burst, commented 03:22:41.363)
+  04:23:00.039  #753 (burst, commented 03:22:41.397)
+  04:23:00.047  #754 (burst, commented 03:22:41.420)
+  04:23:00.053  #755 (burst, commented 03:22:41.458)
+  04:23:00.062  #756 (burst, commented 03:22:41.484)
+  04:23:13.071  #835 (late, commented 04:23:13.024)
+  04:23:13.589  #836 (late, commented 04:23:13.553)
+  04:23:14.129  #837 (late, commented 04:23:14.080)
+  04:23:14.661  #838 (late, commented 04:23:14.615)
+  04:23:15.181  #839 (late, commented 04:23:15.143)
+  04:23:15.710  #840 (late, commented 04:23:15.671)
 90 went out after the wait, 0 did not; 0 were overtaken by a newer comment
 ✓ no waiting message was overtaken by a newer comment
 ✓ no one got a message twice
@@ -31,4 +31,3 @@ The order they reached Instagram in
 ✓ Instagram refused 0 calls for its limit
 ✓ the recovery sweep sends nothing again
 PASS: verify-reply-queue (9 checks)
-exit 0
