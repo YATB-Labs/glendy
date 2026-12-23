@@ -61,6 +61,7 @@
     "verify:landing": "node scripts/verify-landing.ts",
     "verify:blog": "node scripts/verify-blog.ts",
     "verify:changelog": "node scripts/verify-changelog.ts",
+    "verify:sidebar": "node scripts/verify-sidebar.ts",
     "verify:i18n": "node scripts/verify-i18n.ts",
     "brand:assets": "node scripts/brand-assets.ts",
     "fake:tiktok": "node scripts/fake-tiktok.ts",
