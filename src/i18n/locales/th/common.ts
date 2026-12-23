@@ -40,6 +40,7 @@ export default {
   navPosts: 'โพสต์',
   navReplies: 'ตอบกลับอัตโนมัติ',
   navStyles: 'สไตล์แครูเซล',
+  navSupport: 'ฝ่ายสนับสนุน',
   navUploads: 'ไฟล์ที่อัปโหลด',
   sidebarCollapse: 'ย่อแถบด้านข้าง',
   sidebarExpand: 'ขยายแถบด้านข้าง',

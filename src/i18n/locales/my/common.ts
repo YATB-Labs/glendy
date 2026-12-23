@@ -40,6 +40,7 @@ export default {
   navPosts: 'ပို့စ်များ',
   navReplies: 'အလိုအလျောက်ပြန်စာများ',
   navStyles: 'ကာရိုဆယ်စတိုင်များ',
+  navSupport: 'အကူအညီ',
   navUploads: 'အပ်လုဒ်များ',
   sidebarCollapse: 'ဘေးဘားကို ခေါက်ရန်',
   sidebarExpand: 'ဘေးဘားကို ဖြန့်ရန်',

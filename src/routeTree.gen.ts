@@ -28,6 +28,7 @@ import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppMcpRouteImport } from './routes/_app/mcp'
 import { Route as AppPostsRouteImport } from './routes/_app/posts'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
+import { Route as AppSupportRouteImport } from './routes/_app/support'
 import { Route as AppUploadsRouteImport } from './routes/_app/uploads'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
@@ -185,6 +186,11 @@ const AppPostsRoute = AppPostsRouteImport.update({
 const AppPublishRoute = AppPublishRouteImport.update({
   id: '/publish',
   path: '/publish',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSupportRoute = AppSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
   getParentRoute: () => AppRoute,
 } as any)
 const AppUploadsRoute = AppUploadsRouteImport.update({
@@ -539,6 +545,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof AppMcpRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
+  '/support': typeof AppSupportRoute
   '/uploads': typeof AppUploadsRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
@@ -619,6 +626,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof AppMcpRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
+  '/support': typeof AppSupportRoute
   '/uploads': typeof AppUploadsRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
@@ -704,6 +712,7 @@ export interface FileRoutesById {
   '/_app/mcp': typeof AppMcpRoute
   '/_app/posts': typeof AppPostsRoute
   '/_app/publish': typeof AppPublishRoute
+  '/_app/support': typeof AppSupportRoute
   '/_app/uploads': typeof AppUploadsRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
@@ -788,6 +797,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/posts'
     | '/publish'
+    | '/support'
     | '/uploads'
     | '/login'
     | '/signup'
@@ -868,6 +878,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/posts'
     | '/publish'
+    | '/support'
     | '/uploads'
     | '/login'
     | '/signup'
@@ -952,6 +963,7 @@ export interface FileRouteTypes {
     | '/_app/mcp'
     | '/_app/posts'
     | '/_app/publish'
+    | '/_app/support'
     | '/_app/uploads'
     | '/_guest/login'
     | '/_guest/signup'
@@ -1203,6 +1215,13 @@ declare module '@tanstack/react-router' {
       path: '/publish'
       fullPath: '/publish'
       preLoaderRoute: typeof AppPublishRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/support': {
+      id: '/_app/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof AppSupportRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/uploads': {
@@ -1674,6 +1693,7 @@ interface AppRouteChildren {
   AppMcpRoute: typeof AppMcpRoute
   AppPostsRoute: typeof AppPostsRoute
   AppPublishRoute: typeof AppPublishRoute
+  AppSupportRoute: typeof AppSupportRoute
   AppUploadsRoute: typeof AppUploadsRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
   AppCarouselsNewRoute: typeof AppCarouselsNewRoute
@@ -1696,6 +1716,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMcpRoute: AppMcpRoute,
   AppPostsRoute: AppPostsRoute,
   AppPublishRoute: AppPublishRoute,
+  AppSupportRoute: AppSupportRoute,
   AppUploadsRoute: AppUploadsRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
   AppCarouselsNewRoute: AppCarouselsNewRoute,

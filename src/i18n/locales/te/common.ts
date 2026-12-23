@@ -40,6 +40,7 @@ export default {
   navPosts: 'పోస్ట్‌లు',
   navReplies: 'ఆటో రిప్లైలు',
   navStyles: 'కరౌసెల్ స్టైల్‌లు',
+  navSupport: 'సహాయం',
   navUploads: 'అప్‌లోడ్‌లు',
   sidebarCollapse: 'సైడ్‌బార్‌ను కుదించండి',
   sidebarExpand: 'సైడ్‌బార్‌ను విస్తరించండి',

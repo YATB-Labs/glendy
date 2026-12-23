@@ -16,7 +16,7 @@ import { freshState } from './verify-state.ts'
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
 const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
-const APP_PAGES = ['/calendar', '/posts', '/carousels', '/carousels/new', '/styles', '/styles/new', '/uploads', '/brand', '/mcp']
+const APP_PAGES = ['/calendar', '/posts', '/carousels', '/carousels/new', '/styles', '/styles/new', '/uploads', '/brand', '/mcp', '/support']
 
 let failed = 0
 const check = (ok: boolean, msg: string) => {
@@ -77,7 +77,7 @@ try {
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) },
+    env: { ...process.env, VITE_PUBLIC_SUPPORT_EMAIL: 'help@example.com', VITE_PUBLIC_SUPPORT_BOOKING_URL: 'https://example.com/book', GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) },
   })
   server.stdout!.on('data', (d: Buffer) => (log += d.toString()))
   server.stderr!.on('data', (d: Buffer) => (log += d.toString()))

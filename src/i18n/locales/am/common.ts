@@ -40,6 +40,7 @@ export default {
   navPosts: 'ልጥፎች',
   navReplies: 'ራስ-ሰር ምላሾች',
   navStyles: 'የካሩሰል ቅጦች',
+  navSupport: 'ድጋፍ',
   navUploads: 'ሰቀላዎች',
   sidebarCollapse: 'የጎን አሞሌን ሰብስብ',
   sidebarExpand: 'የጎን አሞሌን ዘርጋ',

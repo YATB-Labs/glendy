@@ -40,6 +40,7 @@ export default {
   navPosts: 'Mga post',
   navReplies: 'Mga auto-reply',
   navStyles: 'Mga carousel style',
+  navSupport: 'Suporta',
   navUploads: 'Mga upload',
   sidebarCollapse: 'I-collapse ang sidebar',
   sidebarExpand: 'I-expand ang sidebar',

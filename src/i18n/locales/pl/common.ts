@@ -40,6 +40,7 @@ export default {
   navPosts: 'Posty',
   navReplies: 'Automatyczne odpowiedzi',
   navStyles: 'Style karuzel',
+  navSupport: 'Pomoc',
   navUploads: 'Przesłane',
   sidebarCollapse: 'Zwiń pasek boczny',
   sidebarExpand: 'Rozwiń pasek boczny',

@@ -4,7 +4,7 @@ const name = 'glendy'
 // Who runs this deployment, from the build's environment (.env.example). A deploy fails without them
 // (scripts/deploy-config.ts), so the fallbacks are only ever seen locally. Node scripts import this file too, and have
 // no import.meta.env.
-const { VITE_PUBLIC_SITE_URL, VITE_PUBLIC_COMPANY, VITE_PUBLIC_CONTACT_EMAIL } = import.meta.env ?? {}
+const { VITE_PUBLIC_SITE_URL, VITE_PUBLIC_COMPANY, VITE_PUBLIC_CONTACT_EMAIL, VITE_PUBLIC_SUPPORT_EMAIL, VITE_PUBLIC_SUPPORT_BOOKING_URL } = import.meta.env ?? {}
 const url: string = VITE_PUBLIC_SITE_URL || 'https://glendy.ai'
 
 export const siteConfig = {
@@ -16,6 +16,8 @@ export const siteConfig = {
   repo: 'https://github.com/YATB-Labs/glendy',
   company: (VITE_PUBLIC_COMPANY || 'Example Company') as string,
   contactEmail: (VITE_PUBLIC_CONTACT_EMAIL || 'support@example.com') as string,
+  /** Where the Support page sends people. Null, which hides the page, unless the deployment names both. */
+  support: VITE_PUBLIC_SUPPORT_EMAIL && VITE_PUBLIC_SUPPORT_BOOKING_URL ? { email: VITE_PUBLIC_SUPPORT_EMAIL as string, bookingUrl: VITE_PUBLIC_SUPPORT_BOOKING_URL as string } : null,
   tagline: 'Beautiful carousels from the AI you already pay for.',
   description: `${name} gives the AI subscription you already pay for a carousel studio. Connect Claude, ChatGPT, Codex or Cursor, watch it design every slide, then post or schedule it.`,
   title: `${name} | Make beautiful carousels for social media`,

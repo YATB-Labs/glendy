@@ -40,6 +40,7 @@ export default {
   navPosts: 'Opslag',
   navReplies: 'Autosvar',
   navStyles: 'Karruselstile',
+  navSupport: 'Support',
   navUploads: 'Uploads',
   sidebarCollapse: 'Skjul sidepanel',
   sidebarExpand: 'Vis sidepanel',

@@ -40,6 +40,7 @@ export default {
   navPosts: 'Julkaisut',
   navReplies: 'Automaattivastaukset',
   navStyles: 'Karusellityylit',
+  navSupport: 'Tuki',
   navUploads: 'Mediakirjasto',
   sidebarCollapse: 'Pienennä sivupalkki',
   sidebarExpand: 'Laajenna sivupalkki',

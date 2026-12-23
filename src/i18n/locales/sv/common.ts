@@ -40,6 +40,7 @@ export default {
   navPosts: 'Inlägg',
   navReplies: 'Autosvar',
   navStyles: 'Karusellstilar',
+  navSupport: 'Support',
   navUploads: 'Uppladdningar',
   sidebarCollapse: 'Dölj sidofältet',
   sidebarExpand: 'Visa sidofältet',

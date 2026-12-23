@@ -40,6 +40,7 @@ export default {
   navPosts: 'پست‌ها',
   navReplies: 'پاسخ خودکار',
   navStyles: 'سبک‌های کاروسل',
+  navSupport: 'پشتیبانی',
   navUploads: 'آپلودها',
   sidebarCollapse: 'بستن نوار کناری',
   sidebarExpand: 'باز کردن نوار کناری',

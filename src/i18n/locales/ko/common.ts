@@ -40,6 +40,7 @@ export default {
   navPosts: '게시물',
   navReplies: '자동 답글',
   navStyles: '캐러셀 스타일',
+  navSupport: '지원',
   navUploads: '업로드 항목',
   sidebarCollapse: '사이드바 접기',
   sidebarExpand: '사이드바 펼치기',

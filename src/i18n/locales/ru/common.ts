@@ -40,6 +40,7 @@ export default {
   navPosts: 'Публикации',
   navReplies: 'Автоответы',
   navStyles: 'Стили каруселей',
+  navSupport: 'Поддержка',
   navUploads: 'Загрузки',
   sidebarCollapse: 'Свернуть боковую панель',
   sidebarExpand: 'Развернуть боковую панель',

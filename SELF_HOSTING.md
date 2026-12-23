@@ -287,6 +287,7 @@ The landing page, its prices, its demos and the founder letter are Glendy's own 
 
 - Edit the product name and landing copy in `src/lib/site.ts`.
 - Have the Privacy Policy and Terms (`src/routes/privacy.tsx`, `src/routes/terms.tsx`) reviewed. They take your company, contact email and host from `.env.production.local`, but describe Glendy's practices.
+- The Support page says that Thomas, Glendy's founder, answers. Leave `VITE_PUBLIC_SUPPORT_EMAIL` and `VITE_PUBLIC_SUPPORT_BOOKING_URL` empty to hide it, or set both and put your own name in `src/i18n/locales/*/support.ts`.
 - The changelog starts empty, and the app hides What's new until you publish an entry. See [Changelog](README.md#changelog).
 - Upload the founder photo that the landing page shows, or remove it: `npx wrangler r2 object put glendy-media/site/founder/thomas.jpg --file photo.jpg --content-type image/jpeg --remote`.
 

@@ -40,6 +40,7 @@ export default {
   navPosts: 'Beiträge',
   navReplies: 'Auto-Antworten',
   navStyles: 'Karussell-Stile',
+  navSupport: 'Support',
   navUploads: 'Uploads',
   sidebarCollapse: 'Seitenleiste einklappen',
   sidebarExpand: 'Seitenleiste ausklappen',

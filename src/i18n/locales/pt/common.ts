@@ -40,6 +40,7 @@ export default {
   navPosts: 'Posts',
   navReplies: 'Respostas automáticas',
   navStyles: 'Estilos de carrossel',
+  navSupport: 'Suporte',
   navUploads: 'Uploads',
   sidebarCollapse: 'Recolher barra lateral',
   sidebarExpand: 'Expandir barra lateral',
