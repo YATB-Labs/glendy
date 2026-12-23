@@ -224,10 +224,6 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'fotoğraf gönderisi',
   formatMultiPhoto: 'çoklu fotoğraf',
-
-  noticeNoMusicTitle: 'Instagram’da müziksiz paylaşım',
-  noticeNoMusicBody: 'Müzik olmadan bu carousel Reels sekmesinde yer alamaz. Yine de profilinde ve takipçilerinin akışında görünebilir. Müzik yalnızca Instagram uygulamasında eklenebilir.',
-  noticeNoMusicShort: 'müziksiz',
   progressScheduling: 'Planlanıyor…',
   progressGettingReady: 'Hazırlanıyor',
   progressTiktokDelay: '{status}. Profilinde görünmesi birkaç dakika sürebilir.',

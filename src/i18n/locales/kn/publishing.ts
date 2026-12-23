@@ -224,10 +224,6 @@ export default {
   formatVideo: 'ವೀಡಿಯೊ',
   formatPhotoPost: 'ಫೋಟೋ ಪೋಸ್ಟ್',
   formatMultiPhoto: 'ಬಹು ಫೋಟೋ',
-
-  noticeNoMusicTitle: 'ಸಂಗೀತವಿಲ್ಲದೆ Instagram ಗೆ ಪೋಸ್ಟ್',
-  noticeNoMusicBody: 'ಸಂಗೀತವಿಲ್ಲದೆ ಈ ಕ್ಯಾರೊಸೆಲ್ Reels ಟ್ಯಾಬ್‌ನಲ್ಲಿ ಕಾಣಿಸಲು ಅರ್ಹವಾಗುವುದಿಲ್ಲ. ಆದರೂ ಇದು ನಿಮ್ಮ ಪ್ರೊಫೈಲ್‌ನಲ್ಲಿ ಮತ್ತು ನಿಮ್ಮ ಫಾಲೋವರ್‌ಗಳ ಫೀಡ್‌ನಲ್ಲಿ ಕಾಣಿಸಬಹುದು. ಸಂಗೀತವನ್ನು Instagram ಆ್ಯಪ್‌ನಲ್ಲಿ ಮಾತ್ರ ಸೇರಿಸಬಹುದು.',
-  noticeNoMusicShort: 'ಸಂಗೀತವಿಲ್ಲ',
   progressScheduling: 'ನಿಗದಿಪಡಿಸಲಾಗುತ್ತಿದೆ…',
   progressGettingReady: 'ಸಿದ್ಧವಾಗುತ್ತಿದೆ',
   progressTiktokDelay: '{status}. ನಿಮ್ಮ ಪ್ರೊಫೈಲ್‌ನಲ್ಲಿ ಕಾಣಿಸಲು ಕೆಲವು ನಿಮಿಷಗಳು ಬೇಕಾಗಬಹುದು.',

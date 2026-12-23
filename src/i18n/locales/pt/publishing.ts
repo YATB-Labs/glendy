@@ -224,10 +224,6 @@ export default {
   formatVideo: 'vídeo',
   formatPhotoPost: 'post de foto',
   formatMultiPhoto: 'várias fotos',
-
-  noticeNoMusicTitle: 'Publicação no Instagram sem música',
-  noticeNoMusicBody: 'Sem música, este carrossel não poderá aparecer na aba Reels. Ele ainda pode aparecer no seu perfil e no feed dos seus seguidores. Só dá para adicionar música no app do Instagram.',
-  noticeNoMusicShort: 'sem música',
   progressScheduling: 'Agendando…',
   progressGettingReady: 'Preparando',
   progressTiktokDelay: '{status}. Pode levar alguns minutos para aparecer no seu perfil.',

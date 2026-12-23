@@ -224,10 +224,6 @@ export default {
   formatVideo: 'వీడియో',
   formatPhotoPost: 'ఫోటో పోస్ట్',
   formatMultiPhoto: 'మల్టీ-ఫోటో',
-
-  noticeNoMusicTitle: 'మ్యూజిక్ లేకుండా Instagram‌లో పోస్ట్',
-  noticeNoMusicBody: 'మ్యూజిక్ లేకుండా ఈ కరౌసెల్ Reels ట్యాబ్‌లో కనిపించడానికి అర్హత పొందదు. అయినా ఇది మీ ప్రొఫైల్‌లో, మీ ఫాలోవర్‌ల ఫీడ్‌లో కనిపించవచ్చు. మ్యూజిక్‌ను Instagram యాప్‌లో మాత్రమే జోడించగలరు.',
-  noticeNoMusicShort: 'మ్యూజిక్ లేదు',
   progressScheduling: 'షెడ్యూల్ చేస్తోంది…',
   progressGettingReady: 'సిద్ధం చేస్తోంది',
   progressTiktokDelay: '{status}. మీ ప్రొఫైల్‌లో కనిపించడానికి కొన్ని నిమిషాలు పట్టవచ్చు.',

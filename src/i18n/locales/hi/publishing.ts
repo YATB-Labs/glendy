@@ -224,10 +224,6 @@ export default {
   formatVideo: 'वीडियो',
   formatPhotoPost: 'फ़ोटो पोस्ट',
   formatMultiPhoto: 'कई फ़ोटो',
-
-  noticeNoMusicTitle: 'बिना म्यूज़िक के Instagram पर पोस्ट',
-  noticeNoMusicBody: 'म्यूज़िक के बिना यह कैरोसेल Reels टैब में दिखने के योग्य नहीं होगा। यह फिर भी आपकी प्रोफ़ाइल पर और आपके फ़ॉलोअर के फ़ीड में दिख सकता है। म्यूज़िक सिर्फ़ Instagram ऐप में जोड़ा जा सकता है।',
-  noticeNoMusicShort: 'बिना म्यूज़िक',
   progressScheduling: 'शेड्यूल हो रही है…',
   progressGettingReady: 'तैयारी हो रही है',
   progressTiktokDelay: '{status}। आपकी प्रोफ़ाइल पर दिखने में कुछ मिनट लग सकते हैं।',

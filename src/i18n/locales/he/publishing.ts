@@ -224,10 +224,6 @@ export default {
   formatVideo: 'סרטון',
   formatPhotoPost: 'פוסט תמונה',
   formatMultiPhoto: 'כמה תמונות',
-
-  noticeNoMusicTitle: 'פרסום ב-Instagram בלי מוזיקה',
-  noticeNoMusicBody: 'בלי מוזיקה, הקרוסלה הזו לא תוכל להופיע בכרטיסייה Reels. היא עדיין יכולה להופיע בפרופיל שלכם ובפיד של העוקבים שלכם. אפשר להוסיף מוזיקה רק באפליקציית Instagram.',
-  noticeNoMusicShort: 'בלי מוזיקה',
   progressScheduling: 'בתזמון…',
   progressGettingReady: 'בהכנה',
   progressTiktokDelay: '{status}. ייתכן שיעברו כמה דקות עד שיופיע בפרופיל שלכם.',

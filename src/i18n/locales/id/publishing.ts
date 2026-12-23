@@ -224,10 +224,6 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'postingan foto',
   formatMultiPhoto: 'multi-foto',
-
-  noticeNoMusicTitle: 'Memposting ke Instagram tanpa musik',
-  noticeNoMusicBody: 'Tanpa musik, carousel ini tidak memenuhi syarat untuk tab Reels. Carousel tetap bisa tampil di profilmu dan di feed pengikutmu. Musik hanya bisa ditambahkan di aplikasi Instagram.',
-  noticeNoMusicShort: 'tanpa musik',
   progressScheduling: 'Menjadwalkan…',
   progressGettingReady: 'Bersiap',
   progressTiktokDelay: '{status}. Mungkin perlu beberapa menit sampai muncul di profil Anda.',

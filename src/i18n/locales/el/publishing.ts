@@ -224,10 +224,6 @@ export default {
   formatVideo: 'βίντεο',
   formatPhotoPost: 'δημοσίευση φωτογραφιών',
   formatMultiPhoto: 'πολλές φωτογραφίες',
-
-  noticeNoMusicTitle: 'Δημοσίευση στο Instagram χωρίς μουσική',
-  noticeNoMusicBody: 'Χωρίς μουσική, αυτό το καρουζέλ δεν θα μπορεί να εμφανιστεί στην καρτέλα Reels. Μπορεί ακόμα να εμφανιστεί στο προφίλ σας και στη ροή όσων σας ακολουθούν. Μουσική προστίθεται μόνο στην εφαρμογή Instagram.',
-  noticeNoMusicShort: 'χωρίς μουσική',
   progressScheduling: 'Προγραμματισμός…',
   progressGettingReady: 'Προετοιμασία',
   progressTiktokDelay: '{status}. Ίσως χρειαστούν λίγα λεπτά μέχρι να φανεί στο προφίλ σας.',

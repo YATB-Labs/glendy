@@ -224,10 +224,6 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'chapisho la picha',
   formatMultiPhoto: 'picha kadhaa',
-
-  noticeNoMusicTitle: 'Kuchapisha kwenye Instagram bila muziki',
-  noticeNoMusicBody: 'Bila muziki, karuseli hii haitastahiki kuonekana kwenye kichupo cha Reels. Bado inaweza kuonekana kwenye wasifu wako na kwenye mipasho ya wafuasi wako. Muziki unaweza kuongezwa kwenye programu ya Instagram pekee.',
-  noticeNoMusicShort: 'bila muziki',
   progressScheduling: 'Inaratibu…',
   progressGettingReady: 'Inaandaa',
   progressTiktokDelay: '{status}. Huenda ikachukua dakika chache kuonekana kwenye wasifu wako.',

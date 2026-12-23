@@ -224,10 +224,6 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'fotoopslag',
   formatMultiPhoto: 'flere fotos',
-
-  noticeNoMusicTitle: 'Opslag på Instagram uden musik',
-  noticeNoMusicBody: 'Uden musik kan denne karrusel ikke komme med på fanen Reels. Den kan stadig vises på din profil og i dine følgeres feeds. Musik kan kun tilføjes i Instagram-appen.',
-  noticeNoMusicShort: 'uden musik',
   progressScheduling: 'Planlægger…',
   progressGettingReady: 'Gør klar',
   progressTiktokDelay: '{status}. Der kan gå et par minutter, før det vises på din profil.',

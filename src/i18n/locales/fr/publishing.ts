@@ -224,10 +224,6 @@ export default {
   formatVideo: 'vidéo',
   formatPhotoPost: 'publication photo',
   formatMultiPhoto: 'plusieurs photos',
-
-  noticeNoMusicTitle: 'Publication sur Instagram sans musique',
-  noticeNoMusicBody: 'Sans musique, ce carrousel ne pourra pas apparaître dans l’onglet Reels. Il peut toujours s’afficher sur votre profil et dans le fil de vos abonnés. La musique ne peut être ajoutée que dans l’application Instagram.',
-  noticeNoMusicShort: 'sans musique',
   progressScheduling: 'Programmation…',
   progressGettingReady: 'Préparation',
   progressTiktokDelay: '{status}. L’affichage sur votre profil peut prendre quelques minutes.',

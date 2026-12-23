@@ -76,7 +76,7 @@ const UNCERTAIN: Failure = { state: 'uncertain', code: 'uncertain', failureClass
 const RATE_LIMITS: readonly unknown[] = [4, 9, 17, 32, 613, 80001, 80002]
 
 /** How a send failed: `failed` when the platform answered, `uncertain` when it may have posted. */
-function sendFailure(error: unknown): Failure {
+export function sendFailure(error: unknown): Failure {
   if (!(error instanceof PlatformError)) return UNCERTAIN
   const { code, subcode, httpStatus } = error.detail
   switch (error.kind) {

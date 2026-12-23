@@ -224,10 +224,6 @@ export default {
   formatVideo: 'film',
   formatPhotoPost: 'post ze zdjęciem',
   formatMultiPhoto: 'kilka zdjęć',
-
-  noticeNoMusicTitle: 'Publikacja na Instagramie bez muzyki',
-  noticeNoMusicBody: 'Bez muzyki ta karuzela nie będzie mogła pojawić się na karcie Reels. Nadal może się wyświetlać na Twoim profilu i w aktualnościach Twoich obserwujących. Muzykę można dodać tylko w aplikacji Instagram.',
-  noticeNoMusicShort: 'bez muzyki',
   progressScheduling: 'Planowanie…',
   progressGettingReady: 'Przygotowywanie',
   progressTiktokDelay: '{status}. Na profilu może to być widoczne dopiero po kilku minutach.',

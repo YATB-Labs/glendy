@@ -224,10 +224,6 @@ export default {
   formatVideo: 'ویڈیو',
   formatPhotoPost: 'تصویری پوسٹ',
   formatMultiPhoto: 'متعدد تصاویر',
-
-  noticeNoMusicTitle: 'موسیقی کے بغیر Instagram پر پوسٹ',
-  noticeNoMusicBody: 'موسیقی کے بغیر یہ کیروسل Reels ٹیب میں دکھائے جانے کا اہل نہیں ہوگا۔ یہ پھر بھی آپ کی پروفائل پر اور آپ کے فالوورز کی فیڈ میں نظر آ سکتا ہے۔ موسیقی صرف Instagram ایپ میں شامل کی جا سکتی ہے۔',
-  noticeNoMusicShort: 'موسیقی کے بغیر',
   progressScheduling: 'شیڈول ہو رہی ہے…',
   progressGettingReady: 'تیاری ہو رہی ہے',
   progressTiktokDelay: '{status}۔ آپ کی پروفائل پر نظر آنے میں چند منٹ لگ سکتے ہیں۔',

@@ -224,10 +224,6 @@ export default {
   formatVideo: 'ဗီဒီယို',
   formatPhotoPost: 'ဓာတ်ပုံပို့စ်',
   formatMultiPhoto: 'ဓာတ်ပုံအများ',
-
-  noticeNoMusicTitle: 'ဂီတမပါဘဲ Instagram မှာ ပို့စ်တင်ခြင်း',
-  noticeNoMusicBody: 'ဂီတမပါရင် ဒီကာရိုဆယ်ဟာ Reels တဘ်မှာ ပြဖို့ အရည်အချင်း မပြည့်မီပါဘူး။ သင့်ပရိုဖိုင်နဲ့ သင့်ဖော်လိုဝါတွေရဲ့ ဖိဒ်မှာတော့ ပေါ်နိုင်ပါသေးတယ်။ ဂီတကို Instagram အက်ပ်ထဲမှာပဲ ထည့်လို့ရပါတယ်။',
-  noticeNoMusicShort: 'ဂီတမပါ',
   progressScheduling: 'အချိန်သတ်မှတ်နေပါတယ်…',
   progressGettingReady: 'ပြင်ဆင်နေပါတယ်',
   progressTiktokDelay: '{status}။ သင့်ပရိုဖိုင်မှာ ပေါ်လာဖို့ မိနစ်အနည်းငယ် ကြာနိုင်ပါတယ်။',

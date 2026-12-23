@@ -224,10 +224,6 @@ export default {
   formatVideo: 'วิดีโอ',
   formatPhotoPost: 'โพสต์รูปภาพ',
   formatMultiPhoto: 'หลายรูปภาพ',
-
-  noticeNoMusicTitle: 'กำลังจะโพสต์ลง Instagram โดยไม่มีเพลง',
-  noticeNoMusicBody: 'หากไม่มีเพลง แครูเซลนี้จะไม่มีสิทธิ์แสดงในแท็บ Reels แต่ยังแสดงในโปรไฟล์ของคุณและในฟีดของผู้ติดตามได้ การเพิ่มเพลงทำได้ในแอป Instagram เท่านั้น',
-  noticeNoMusicShort: 'ไม่มีเพลง',
   progressScheduling: 'กำลังตั้งเวลา…',
   progressGettingReady: 'กำลังเตรียม',
   progressTiktokDelay: '{status} อาจใช้เวลาไม่กี่นาทีกว่าจะแสดงบนโปรไฟล์ของคุณ',

@@ -224,10 +224,6 @@ export default {
   formatVideo: 'videozapis',
   formatPhotoPost: 'objava s fotografijom',
   formatMultiPhoto: 'više fotografija',
-
-  noticeNoMusicTitle: 'Objava na Instagramu bez glazbe',
-  noticeNoMusicBody: 'Bez glazbe se ovaj karusel neće moći pojaviti na kartici Reels. I dalje se može prikazati na tvom profilu i u feedu tvojih pratitelja. Glazba se može dodati samo u aplikaciji Instagram.',
-  noticeNoMusicShort: 'bez glazbe',
   progressScheduling: 'Zakazivanje…',
   progressGettingReady: 'Priprema',
   progressTiktokDelay: '{status}. Može proći nekoliko minuta dok se ne prikaže na tvojem profilu.',

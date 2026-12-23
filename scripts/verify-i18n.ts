@@ -29,7 +29,7 @@ const shot = async (page: Page, name: string) => {
 }
 
 type Catalog = Record<string, Record<string, string | Record<string, string>>>
-/** For each language, matches every English text it says differently, its placeholders filled. The catalogs import without extensions, so Vite loads them. */
+/** For each language, matches every English text it says differently, apart from messages not translated yet, its placeholders filled. The catalogs import without extensions, so Vite loads them. */
 async function englishLeftIn() {
   const vite = await createServer({ configFile: false, resolve: { tsconfigPaths: true }, server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
   const load = async (locale: string) => ((await vite.ssrLoadModule(`/src/i18n/locales/${locale}/index.ts`)) as { default: Catalog }).default
@@ -40,7 +40,8 @@ async function englishLeftIn() {
   const only = (catalog: Catalog) => {
     const translated = new Set(textsOf(catalog))
     // A text that is only placeholders and marks would match anything.
-    const own = textsOf(en).filter((text) => !translated.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
+    const inBoth = Object.fromEntries(Object.entries(en).map(([file, messages]) => [file, Object.fromEntries(Object.entries(messages).filter(([key]) => catalog[file]?.[key]))]))
+    const own = textsOf(inBoth).filter((text) => !translated.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
     const patterns = own.map((text) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{count\}/g, '[\\d.,]+').replace(/\{\w+\}/g, '\\S+'))
     return new RegExp(`^(?:${patterns.join('|')})$`)
   }

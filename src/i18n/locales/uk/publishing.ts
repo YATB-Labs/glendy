@@ -224,10 +224,6 @@ export default {
   formatVideo: 'відео',
   formatPhotoPost: 'фотодопис',
   formatMultiPhoto: 'кілька фото',
-
-  noticeNoMusicTitle: 'Публікація в Instagram без музики',
-  noticeNoMusicBody: 'Без музики ця карусель не зможе потрапити на вкладку Reels. Вона все одно може з’явитися у вашому профілі та у стрічках підписників. Додати музику можна лише в застосунку Instagram.',
-  noticeNoMusicShort: 'без музики',
   progressScheduling: 'Плануємо…',
   progressGettingReady: 'Готуємо',
   progressTiktokDelay: '{status}. У вашому профілі допис може з’явитися за кілька хвилин.',

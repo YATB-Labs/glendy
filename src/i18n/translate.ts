@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { createElement, Fragment } from 'react'
 import { CATALOGS, type Catalog, type Message, type Plural } from './catalogs'
-import { LOCALES, type Locale } from './config'
+import { DEFAULT_LOCALE, LOCALES, type Locale } from './config'
 
 type KeyOf<N extends keyof Catalog> = N extends string ? `${N}.${Extract<keyof Catalog[N], string>}` : never
 /** Every message, as "file.key". */
@@ -72,4 +72,11 @@ export function createI18n(lang: Locale, catalog: Record<string, Record<string, 
   }
 }
 
-export const loadI18n = async (locale: Locale) => createI18n(locale, (await CATALOGS[locale]()).default)
+type Messages = Record<string, Record<string, Message>>
+/** A catalog with English in place of each message it doesn't have yet. */
+export const withEnglish = (english: Messages, translated: Partial<Messages>): Messages => Object.fromEntries(Object.entries(english).map(([file, messages]) => [file, { ...messages, ...translated[file] }]))
+
+export async function loadI18n(locale: Locale) {
+  const [english, translated] = await Promise.all([CATALOGS[DEFAULT_LOCALE](), CATALOGS[locale]()])
+  return createI18n(locale, withEnglish(english.default as Messages, translated.default as Partial<Messages>))
+}

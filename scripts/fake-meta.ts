@@ -192,12 +192,12 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
   const comments = new Map<string, FakeComment>()
   const deliveries = new Map<string, string>()
   const sends: FakeSend[] = []
-  const nextFailure: Partial<Record<FakeSend['kind'], Failure>> = {}
+  const nextFailure: Partial<Record<FakeSend['kind'] | 'delete', Failure>> = {}
   // By kind and comment: every such send fails.
   const alwaysFails = new Map<string, Failure>()
   // By kind and account: sends allowed per rolling hour, then 613.
   const hourlyLimit = new Map<string, number>()
-  const refused: { kind: FakeSend['kind']; commentId: string; at: number }[] = []
+  const refused: { kind: FakeSend['kind'] | 'delete'; commentId: string; at: number }[] = []
   // Ask first: who tapped which comment's button, so only they can get its link.
   const tapped = new Map<string, string>()
   let lastComment = 0
@@ -225,7 +225,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     return { commentId: id, status: await deliver(body) }
   }
   /** The failure switched on for a send: the next one's is consumed, a comment's own and the hourly limit stay. */
-  function failureFor(kind: FakeSend['kind'], accountId: string, commentId: string): Failure | undefined {
+  function failureFor(kind: FakeSend['kind'] | 'delete', accountId: string, commentId: string): Failure | undefined {
     const next = nextFailure[kind]
     delete nextFailure[kind]
     const limit = hourlyLimit.get(`${kind}:${accountId}`)
@@ -453,7 +453,7 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     }
     if (req.method === 'POST' && path === '/__fake/instagram/fail') {
       // With comment=, every send of that kind for it fails, until failure is empty.
-      const [send, failure, comment] = [q.get('send') as FakeSend['kind'], q.get('failure') as Failure, q.get('comment')]
+      const [send, failure, comment] = [q.get('send') as FakeSend['kind'] | 'delete', q.get('failure') as Failure, q.get('comment')]
       if (!comment) nextFailure[send] = failure
       else if (failure) alwaysFails.set(`${send}:${comment}`, failure)
       else alwaysFails.delete(`${send}:${comment}`)
@@ -464,6 +464,10 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
       return json(200, {})
     }
     if (req.method === 'GET' && path === '/__fake/instagram/refused') return { status: 200, type: 'application/json', body: JSON.stringify(refused) }
+    if (req.method === 'GET' && path === '/__fake/instagram/replies') {
+      const up = [...comments].filter(([, c]) => c.parentId && c.fromId === c.accountId).map(([id, c]) => ({ id, commentId: c.parentId, message: c.text }))
+      return { status: 200, type: 'application/json', body: JSON.stringify(up) }
+    }
     // Exact JSON: the log is read by tests, not by the app, so its ids stay strings.
     if (req.method === 'GET' && path === '/__fake/instagram/sends') return { status: 200, type: 'application/json', body: JSON.stringify(sends) }
     if (req.method === 'GET' && path === '/__fake/instagram') {
@@ -477,7 +481,8 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
               : x.button?.type === 'web_url'
                 ? ` [${escape(x.button.title)} → ${escape(x.button.url)}]`
                 : ''
-          return `<li>${KIND[x.kind]}: ${escape(x.message)} (on ${x.commentId})${tap}</li>`
+          const line = `${KIND[x.kind]}: ${escape(x.message)} (on ${x.commentId})`
+          return `<li>${x.kind === 'public' && !comments.has(x.id) ? `<del>${line}</del> deleted` : line}${tap}</li>`
         })
         .join('')
       return {
@@ -505,6 +510,17 @@ export function startFakeMeta(port = FAKE_META_PORT, webhook?: { appOrigin: stri
     const sharedPage = (id: string) =>
       Object.entries(FAKE_PAGES).find(([k, p]) => p.id === id && assets?.some((s) => s.kind === 'page' && s.key === k))
 
+    const comment = comments.get(path.slice(1))
+    if (comment && (req.method === 'GET' || req.method === 'DELETE')) {
+      const granted = grants.get(q.get('access_token') ?? '')?.permissions ?? []
+      if (!sharedInstagram(comment.accountId) || !granted.includes('instagram_manage_comments')) return graphError()
+      if (req.method === 'GET') return json(200, pick({ id: path.slice(1), text: comment.text }))
+      const failure = failureFor('delete', comment.accountId, path.slice(1))
+      if (failure && failure !== 'lost') return json(failure === 'auth' ? 401 : 400, { error: { ...GRAPH_FAILURES[failure], type: 'OAuthException', fbtrace_id: 'fake' } })
+      comments.delete(path.slice(1))
+      if (failure === 'lost') return { status: 502, type: 'text/plain', body: 'Bad gateway' }
+      return json(200, { success: true })
+    }
     const commentReplies = /^\/(\d+)\/replies$/.exec(path)
     if (req.method === 'POST' && commentReplies) {
       const commented = comments.get(commentReplies[1])

@@ -224,10 +224,6 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'bài đăng ảnh',
   formatMultiPhoto: 'nhiều ảnh',
-
-  noticeNoMusicTitle: 'Đăng lên Instagram không có nhạc',
-  noticeNoMusicBody: 'Không có nhạc, carousel này sẽ không đủ điều kiện hiển thị trong tab Reels. Bài vẫn có thể xuất hiện trên trang cá nhân của bạn và trong bảng tin của người theo dõi. Chỉ có thể thêm nhạc trong ứng dụng Instagram.',
-  noticeNoMusicShort: 'không có nhạc',
   progressScheduling: 'Đang lên lịch…',
   progressGettingReady: 'Đang chuẩn bị',
   progressTiktokDelay: '{status}. Có thể mất vài phút để bài hiện trên hồ sơ của bạn.',

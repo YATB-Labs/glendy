@@ -388,7 +388,8 @@ waiting: Instagram refused, so nothing went out.
 | `none` with a waiting code | Reply waiting, Message waiting or Link waiting, and the earliest time it goes out: when its lane opens. No time once the queue is sending |
 | `failed` | Not sent, and why: Instagram access ended, too many for now, the rule or account stopped first, the 7-day window passed, another app answered in private, the account doesn't allow access to messages, or Instagram refused it |
 | `uncertain` | Not confirmed: check on Instagram |
-| `skipped`, or no message | Nothing shown for that send |
+| Reply `skipped` with `deleted` | Reply deleted: the creator deleted it here |
+| Any other `skipped`, or no message | Nothing shown for that send |
 | Link `none`, not tapped | Waiting for a tap |
 | Link `skipped` with `sent_as_text` | Link sent as text, and why |
 
@@ -396,3 +397,28 @@ Each row shows the public reply, the message and Ask first's link separately. Th
 than one) and the outcome: sent, sending or waiting, not sent, not confirmed, or link sent as text. An outcome matches
 when any of the sends reached it; a link waiting for its tap is not "sending or waiting". "Older" pages back 50 at a
 time.
+
+### Changing a reply
+
+The creator can answer a comment by hand, edit the reply under it, or delete that reply, from its row in Activity
+(`src/server/replies/public-reply.ts`). An agent does the same with `get_public_reply`, `update_public_reply` and
+`delete_public_reply`.
+
+- **Edit posts a new reply, then deletes the old one.** Instagram's API can't change a comment's text. In this order a
+  refused post leaves the old reply up. If only the delete is refused, both are up and the error says so
+  (`old_reply_left`).
+- **The text is read from Instagram** (`GET /{comment-id}?fields=text`) when the creator opens the editor. glendy
+  doesn't store what it posted. The watermark is left out of the editor and added again on posting.
+- **One change at a time.** Each write moves the event to `calling`, as a send does, or answers `busy`. A refusal puts
+  the event back as it was. While Instagram's rate limit holds the account's public replies, a write answers
+  `rate_limited` without calling.
+- **A post without a clear answer is `uncertain`.** The new reply may be up, and glendy has no id for it. Delete then
+  removes the reply glendy knows and the event stays `uncertain`, so the creator still checks Instagram. A delete without
+  a clear answer leaves the event as it was, because trying again is safe.
+- **A reply deleted in the Instagram app** counts as deleted: Edit opens an empty form, and Delete succeeds. Meta gives
+  one answer (code 100, subcode 33) for a comment that is gone and one the token can't reach, so glendy also checks that
+  the comment above it can still be read.
+- **Only a dead token (190) disconnects the account** on a read or a delete. Code 10 there is a refusal of that call.
+- **A deleted reply stays deleted.** The event ends `skipped` with `deleted`, so no rule answers that comment again. The
+  creator still can.
+- The row must be under 30 days old, and the account must still allow replies.

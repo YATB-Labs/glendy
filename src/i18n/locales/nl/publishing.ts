@@ -224,10 +224,6 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'fotopost',
   formatMultiPhoto: 'meerdere foto’s',
-
-  noticeNoMusicTitle: 'Zonder muziek op Instagram plaatsen',
-  noticeNoMusicBody: 'Zonder muziek komt deze carrousel niet in aanmerking voor het tabblad Reels. Hij kan nog wel op je profiel en in de feed van je volgers verschijnen. Muziek toevoegen kan alleen in de Instagram-app.',
-  noticeNoMusicShort: 'zonder muziek',
   progressScheduling: 'Inplannen…',
   progressGettingReady: 'Voorbereiden',
   progressTiktokDelay: '{status}. Het kan een paar minuten duren voordat de post op je profiel staat.',

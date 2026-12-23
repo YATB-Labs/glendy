@@ -224,10 +224,6 @@ export default {
   formatVideo: '動画',
   formatPhotoPost: '写真投稿',
   formatMultiPhoto: '複数の写真',
-
-  noticeNoMusicTitle: '音楽なしでInstagramに投稿します',
-  noticeNoMusicBody: '音楽がないカルーセルは、リールタブの表示対象になりません。プロフィールやフォロワーのフィードには表示されることがあります。音楽はInstagramアプリでのみ追加できます。',
-  noticeNoMusicShort: '音楽なし',
   progressScheduling: '予約中…',
   progressGettingReady: '準備中',
   progressTiktokDelay: '{status}。プロフィールに表示されるまで数分かかることがあります。',
