@@ -1,0 +1,14 @@
+{
+  "arguments": {
+    "brandId": "vh_b1",
+    "postId": "vh_video",
+    "requestId": "5eedcf16-2cdb-4385-8932-47940d74010a"
+  },
+  "result": {
+    "ok": true,
+    "conversionId": "531698c2-af35-414e-98f6-95e104bcd3d3",
+    "carouselId": "5eedcf16-2cdb-4385-8932-47940d74010a",
+    "url": "http://localhost:3160/carousels/531698c2-af35-414e-98f6-95e104bcd3d3/5eedcf16-2cdb-4385-8932-47940d74010a",
+    "videoStatus": "queued"
+  }
+}

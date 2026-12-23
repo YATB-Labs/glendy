@@ -1,0 +1,14 @@
+Make an Instagram carousel in glendy from my video “Why your carousel needs one idea”, in my style “Bold notes”. get_style {"styleId":"ae0a6d94-a30d-41af-9260-8b66644544c9"} and copy its fonts, colors and layouts.
+
+The video: https://www.tiktok.com/@dana.kim/video/1
+
+Use the glendy tools:
+1. First, convert_post {"brandId":"vh_b1","postId":"vh_video","requestId":"5eedcf16-2cdb-4385-8932-47940d74010a"}. It makes a blank board and starts to download and transcribe the video.
+2. Show me the board before you do anything else, so I can watch you work. If you can open a browser, open the url from convert_post there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
+3. get_carousel with its carouselId every 10 seconds until videoStatus is "ready". If it is "failed", repeat step 1 once. If it fails again, stop and tell me why.
+4. get_transcript with the videoId from get_carousel. Find the hook and the ideas.
+5. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. cut_frame grabs moments worth showing.
+6. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
+7. get_frame each slide and fix any text that overflows.
+Write the slides yourself. Don't call generate_carousel.
+When you're done, send me the url again.
