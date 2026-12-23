@@ -4,11 +4,18 @@ import { useI18n } from '#/i18n/react'
 import { siteConfig } from '#/lib/site'
 import { GlendyMark } from './glendy-mark'
 
+/**
+ * The words beside an icon in the app sidebar. On the collapsed rail they leave the row and become its tooltip, shown on
+ * hover and keyboard focus, so the link or button keeps its name. Its parent is `group/item relative`.
+ */
+export const RAIL_LABEL =
+  'rail:pointer-events-none rail:absolute rail:start-full rail:top-1/2 rail:ms-4 rail:-translate-y-1/2 rail:rounded-lg rail:bg-zinc-900 rail:px-2.5 rail:py-1.5 rail:text-xs rail:font-medium rail:tracking-normal rail:whitespace-nowrap rail:text-white rail:opacity-0 rail:group-hover/item:opacity-100 rail:group-focus-visible/item:opacity-100'
+
 export function GlendyLogo() {
   return (
-    <Link to="/" className="group inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
+    <Link to="/" className="group group/item relative inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
       <GlendyMark size={32} />
-      {siteConfig.name}
+      <span className={RAIL_LABEL}>{siteConfig.name}</span>
     </Link>
   )
 }

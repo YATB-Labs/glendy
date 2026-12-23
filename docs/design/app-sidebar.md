@@ -26,8 +26,11 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 ## Behavior
 
 - **Active state.** TanStack Router's `Link` sets `aria-current="page"` on the entry for the current route. The style keys off that attribute: `brand-50` fill and `brand-700` text. Inactive entries are `zinc-600`.
-- **Wide screens (`md` and up).** A 15rem column that stays in view as the page scrolls. Logo at the top, entries below, account at the bottom: display name, email, and a Log out button.
-- **Carousel editor.** The sidebar stays beside the editor's tool rail. Nothing hides or collapses it.
+- **Wide screens (`md` and up).** Expanded, a 15rem column that stays in view as the page scrolls. Logo at the top, entries below, account at the bottom: display name, email, and a Log out button.
+- **Icon rail.** From `md` up, the button beside the logo collapses the sidebar to a 4rem rail and expands it again. Every section has an icon, `icon` in `NAV`, beside its label. On the rail the label becomes the icon's tooltip, on hover and on keyboard focus, so the link keeps its name (`RAIL_LABEL` in `src/components/ui.tsx`). What's new keeps its unread dot, and Log out becomes an icon. The name, email and language picker show again when it is expanded.
+- **Remembering it.** The choice is per browser, in the `glendy_sidebar_collapsed` cookie. The server sets and reads it (`src/server/sidebar.ts`, `getAppNav`), so a reload draws the right width at once. It starts expanded.
+- **Styling it.** `<aside data-rail>` turns on the `rail:` variant in `src/styles.css`, for itself and everything inside it. The variant does nothing below `md`.
+- **Carousel editor.** The sidebar, open or as the rail, stays beside the editor's tool rail. Nothing hides it. Collapsing it gives the board 176px.
 - **Phones.** The same elements reflow into a sticky top bar. The logo and Log out share the first row. The entries sit in a scrollable row below. No drawer and no hamburger, because with two entries a drawer only adds a tap.
 - **Locked entries.** Grey text with a "Soon" pill. They are plain text, not links, so they are not focusable and do nothing on click. Screen readers read the label and "Soon".
 

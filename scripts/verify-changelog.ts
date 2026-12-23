@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { hydrated, signUpAndOnboard, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3153'}`
@@ -65,30 +65,9 @@ try {
   check((await (await fetch(`${BASE}/changelog`)).text()).includes('No releases yet.'), 'before the first entry, /changelog says there are no releases yet')
 
   // A finished new user, set up off the recording.
-  const email = `changelog+${Date.now()}@example.com`
   const setup = await browser.newContext()
   const s = await setup.newPage()
-  await s.goto(`${BASE}/signup`)
-  await hydrated(s, 'input[name=email]')
-  await s.getByLabel('Email').fill(email)
-  await s.getByLabel('Password').fill('verify-password-123')
-  const since = log.length
-  await submitWhenTurnstileReady(s, 'Create account')
-  await s.getByLabel('Code').fill(await codeSentTo(() => log, email, since))
-  await s.getByRole('button', { name: 'Create account' }).click()
-  await skipWelcomeStory(s, BASE)
-  await hydrated(s, 'input[name=displayName]')
-  await s.getByLabel('Your name').fill('Changelog Check')
-  await s.getByRole('radio', { name: /Creators or brands I manage/ }).check()
-  await pickOption(s, 'How did you hear about', 'A friend or colleague')
-  await s.getByRole('button', { name: 'Continue' }).click()
-  await s.waitForURL(`${BASE}/onboarding/brand`)
-  await hydrated(s, 'input[name=brandName]')
-  await s.getByLabel('Brand name').fill('Changelog Studio')
-  await s.getByRole('button', { name: 'Continue' }).click()
-  await s.waitForURL(`${BASE}/onboarding/connect`)
-  await s.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-  await s.waitForURL(`${BASE}/mcp`)
+  await signUpAndOnboard(s, BASE, () => log, 'Changelog Check')
   await hydrated(s, 'aside button')
   check((await s.getByRole('button', { name: /What's new/ }).count()) === 0, "before the first entry, the app has no What's new pill")
   const storageState = await setup.storageState()
