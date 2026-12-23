@@ -1,6 +1,7 @@
 // Drives the landing page at `/` in installed Chrome at desktop (1280) and phone (390) widths: the headline and
 // every section of the landing catalog renders, the agent board and the step demos work, nothing scrolls sideways, the
-// CTAs and footer links go where they should, and the art holds still under reduced motion. With an output dir it also saves full-page screenshots
+// CTAs and footer links go where they should, and the art holds still under reduced motion. It starts with
+// scripts/verify-landing-fit.ts, which checks in WebKit too that nothing is cut off. With an output dir it also saves full-page screenshots
 // and a scroll-through recording per width as mp4 and GIF (recording needs ffmpeg).
 // Usage: `npm run verify:landing [-- <out-dir>]` starts its own `vite dev` on port 3152 (VERIFY_PORT) on a fresh state and the
 // fake .dev.vars. LANDING_URL drives a server that is already running instead.
@@ -12,6 +13,7 @@ import words from '../src/i18n/locales/en/landing.ts'
 import { demoHeadline, founder, founderPhoto, pricingTiers, siteConfig } from '../src/lib/site.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { until } from './verify-harness.ts'
+import { checkFit } from './verify-landing-fit.ts'
 import { freshState } from './verify-state.ts'
 
 const counted = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)
@@ -63,6 +65,7 @@ async function scrollThrough(page: Page) {
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
+  await checkFit(BASE, check, OUT && `${OUT}/fit`)
   for (const [name, width, height] of WIDTHS) {
     const viewport = { width, height }
     const context = await browser.newContext({ viewport, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'], ...(OUT ? { recordVideo: { dir: `${OUT}/raw-${name}`, size: viewport } } : {}) })

@@ -17,7 +17,8 @@ Every journey runs locally against fakes (TikTok, Meta, Apify and AI servers in 
 
 1. `npm ci` if `node_modules` is missing.
 2. Start Docker (OrbStack on macOS). The video-to-carousel ffmpeg container needs it.
-3. Nothing else. Each script writes a fake `.dev.vars` when there is none (removed on exit), or sets the user's aside and restores it, and starts its own `vite dev` and fakes on its own port.
+3. `npx playwright-core install webkit` once, for `verify:landing`, which also drives Safari's engine.
+4. Nothing else. Each script writes a fake `.dev.vars` when there is none (removed on exit), or sets the user's aside and restores it, and starts its own `vite dev` and fakes on its own port.
 
 ## Doctor
 

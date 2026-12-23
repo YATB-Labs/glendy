@@ -264,13 +264,15 @@ function AgentHeadline() {
     const id = setInterval(() => setAt((i) => (i + 1) % agents.length), 2400)
     return () => clearInterval(id)
   }, [reduced, agents.length])
-  // The slot takes the shown name's width, so the words around it close up; again once the font has loaded.
+  // The slot takes the shown name's width, so the words around it close up; again when a font or breakpoint resizes the name.
   const names = useRef<(HTMLSpanElement | null)[]>([])
   const [width, setWidth] = useState<number>()
   useEffect(() => {
-    const measure = () => setWidth(names.current[at]?.offsetWidth)
-    measure()
-    void document.fonts.ready.then(measure)
+    const name = names.current[at]
+    if (!name) return
+    const observer = new ResizeObserver(() => setWidth(Math.ceil(name.getBoundingClientRect().width)))
+    observer.observe(name)
+    return () => observer.disconnect()
   }, [at])
 
   return (
@@ -281,9 +283,10 @@ function AgentHeadline() {
           // The agent's line stands apart from sm up, so the line above never reflows as the name changes.
           br: <br className="max-sm:hidden" />,
           // Every name sits in one grid cell; before it is measured the slot has the widest one's width.
-          // The slot grows toward the line's end; a name keeps its logo on the left.
+          // The slot grows toward the line's end; a name keeps its logo on the left. w-max: Safari would shrink a name to a narrower slot, by its logo's width.
+          // On a phone the slot's width decides where the line breaks, so it changes at once: eased, a long name would run off the screen until it wraps.
           agent: (
-            <span dir={LOCALES[lang].dir} className="inline-grid grid-cols-[100%] motion-safe:transition-[width] motion-safe:duration-500" style={{ width }}>
+            <span dir={LOCALES[lang].dir} className="inline-grid grid-cols-[100%] sm:motion-safe:transition-[width] sm:motion-safe:duration-500" style={{ width }}>
               {agents.map((name, i) => {
                 const id = name.toLowerCase()
                 return (
@@ -295,7 +298,7 @@ function AgentHeadline() {
                     }}
                     data-agent={id}
                     data-shown={i === at || undefined}
-                    className={`inline-flex items-center gap-[0.14em] justify-self-start rounded-[0.32em] py-[0.02em] pe-[0.22em] ps-[0.14em] whitespace-nowrap text-white transition duration-500 [grid-area:1/1] ${AGENT_BG[id] ?? 'bg-zinc-950'} ${i === at ? '' : 'translate-y-[0.3em] opacity-0'}`}
+                    className={`inline-flex w-max items-center gap-[0.14em] justify-self-start rounded-[0.32em] py-[0.02em] pe-[0.22em] ps-[0.14em] whitespace-nowrap text-white transition duration-500 [grid-area:1/1] ${AGENT_BG[id] ?? 'bg-zinc-950'} ${i === at ? '' : 'translate-y-[0.3em] opacity-0 max-sm:transition-none'}`}
                   >
                     <img src={`/agents/${id}.svg`} alt="" className="size-[0.72em] shrink-0" />
                     {name}

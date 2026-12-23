@@ -7,7 +7,7 @@ import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { useI18n } from '#/i18n/react'
 import { actorPresentation, type ActorStyle, type LiveActor } from '#/lib/agent-actor'
 import { isActive, liveStatus, type CarouselProgress } from '#/lib/carousel'
-import { ASPECT_RATIO, clamp, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { DRAG_MS, elapsedLayerCount, MOVE_MS, type Work } from '#/lib/live-work'
 import { layerLabel, useSize, useSource } from './shared'
 
@@ -26,7 +26,7 @@ export function LiveChip({ progress, prep }: { progress: CarouselProgress | null
   return t(status[at] === 'checking' ? 'editorPanels.liveCheckingSlide' : 'editorPanels.liveDesigningSlide', { number: at + 1 })
 }
 
-/** An agent's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. */
+/** An agent's pointer and name, its tip at the element's top left, the way a teammate shows in a design tool. The caller positions it. */
 export function Pointer({
   named,
   label,
@@ -44,7 +44,7 @@ export function Pointer({
 }) {
   const { t } = useI18n()
   return (
-    <span className={`absolute -mt-px -ms-px flex items-start gap-0.5 ${className}`} style={style}>
+    <span className={`-mt-px -ms-px flex items-start gap-0.5 ${className}`} style={style}>
       <svg width="14" height="16" viewBox="0 0 14 16" className="shrink-0">
         <path d="M1 1l11 6.5-5 1.2-2.4 5.3z" strokeWidth="1.4" strokeLinejoin="round" className={`${actorStyle.fill} stroke-white`} />
       </svg>
@@ -77,8 +77,6 @@ export function Selection({ actorStyle, className = '', style }: { actorStyle: A
   )
 }
 
-// Room the pointer and its name take right of and below their tip, so they stay on the slide.
-const POINTER = { named: { width: 72, height: 26 }, bare: { width: 14, height: 16 } }
 const NAMED_MIN_WIDTH = 90
 
 type Box = { left: number; top: number; width: number; height: number }
@@ -108,11 +106,10 @@ function Cursor({
   mood: 'idle' | 'thinking'
 }) {
   const { t } = useI18n()
-  const glide = 'motion-safe:transition-[left,top,width,height] motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
+  const glide = 'motion-safe:transition-[left,top,width,height,flex-basis] motion-safe:ease-[cubic-bezier(0.65,0,0.35,1)]'
   const at = box ?? { left: size.width * 0.2, top: size.height * 0.4, width: 0, height: 0 }
   const named = size.width >= NAMED_MIN_WIDTH
-  const room = POINTER[named ? 'named' : 'bare']
-  const tip = { left: clamp(at.left + at.width, 0, Math.max(0, size.width - room.width)), top: clamp(at.top + at.height, 0, Math.max(0, size.height - room.height)) }
+  const transitionDuration = `${ms}ms`
   return (
     <span
       aria-hidden
@@ -121,8 +118,15 @@ function Cursor({
       data-cursor-layer={layer}
       className="pointer-events-none absolute inset-0"
     >
-      {box && <Selection actorStyle={actorStyle} className={glide} style={{ ...box, transitionDuration: `${ms}ms` }} />}
-      <Pointer named={named} label={doing && t(doing === 'checking' ? 'editorPanels.liveChecking' : 'editorPanels.liveThinking')} actorStyle={actorStyle} mood={mood} className={glide} style={{ ...tip, transitionDuration: `${ms}ms` }} />
+      {box && <Selection actorStyle={actorStyle} className={glide} style={{ ...box, transitionDuration }} />}
+      {/* The spacers push the pointer to the box's bottom right and shrink before it leaves the slot, which clips. */}
+      <span dir="ltr" className="absolute inset-0 end-1 bottom-1 flex flex-col">
+        <span className={glide} style={{ flexBasis: at.top + at.height, transitionDuration }} />
+        <span className="flex shrink-0">
+          <span className={glide} style={{ flexBasis: at.left + at.width, transitionDuration }} />
+          <Pointer named={named} label={doing && t(doing === 'checking' ? 'editorPanels.liveChecking' : 'editorPanels.liveThinking')} actorStyle={actorStyle} mood={mood} className="shrink-0" />
+        </span>
+      </span>
     </span>
   )
 }

@@ -11,11 +11,11 @@ const WORDS = {
   monthly: { name: 'landing.pricingMonthlyName', per: 'landing.pricingMonthlyPer', callsPer: 'landing.pricingMonthlyCalls', note: 'landing.pricingMonthlyNote' },
 } as const
 
-/** The agents that make the calls, as a row of overlapping logos. */
+/** The agents that make the calls, as a row of circles that overlap up to, but not over, each logo. */
 function Agents() {
   const { t } = useI18n()
   return (
-    <p role="img" aria-label={t('landing.pricingAgents', { agents: heroAgents.join(', ') })} className="mt-2 flex -space-x-1.5">
+    <p role="img" aria-label={t('landing.pricingAgents', { agents: heroAgents.join(', ') })} className="mt-2 flex -space-x-1">
       {heroAgents.map((name) => {
         const id = name.toLowerCase()
         return (

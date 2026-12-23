@@ -157,7 +157,8 @@ export function ConnectDemo({ label, endpoint }: { label: string; endpoint: stri
   const row = (shift: number, reverse: boolean) => {
     const order = [...agents.slice(shift), ...agents.slice(0, shift)]
     return (
-      <div dir="ltr" className="overflow-hidden mask-x-from-85% mask-x-to-100%">
+      // The padding is room for the tiles' shadows, which the row would clip.
+      <div dir="ltr" className="-mb-5 overflow-hidden mask-x-from-85% mask-x-to-100% pb-5">
         {/* Twice over, so the marquee loops without a seam. */}
         <div className={`flex w-max gap-3 motion-safe:animate-marquee sm:gap-4 lg:gap-5 ${reverse ? '[animation-direction:reverse]' : ''}`}>
           {[...order, ...order, ...order, ...order].map((name, i) => {
@@ -242,8 +243,8 @@ export function BoardDemo() {
         <img src={YATB_UPLOADS[1]} alt="" className={`absolute rounded-lg object-cover ${GLIDE}`} style={at(photo)} />
         <Selection actorStyle={CLAUDE} className={fade(step === 1)} style={at(HEAD)} />
         <Selection actorStyle={YOU} className={fade(step === 2)} style={at(photo)} />
-        <Pointer named actorStyle={CLAUDE} mood="idle" className={GLIDE} style={tipOf(step === 1 ? HEAD : [4, 30, 20, 10])} />
-        <Pointer named actorStyle={YOU} mood="idle" className={GLIDE} style={tipOf(step >= 2 ? [8, 52, 42, 21] : [6, 88, 20, 6])} />
+        <Pointer named actorStyle={CLAUDE} mood="idle" className={`absolute ${GLIDE}`} style={tipOf(step === 1 ? [8, 10, 42, 30] : [4, 30, 20, 10])} />
+        <Pointer named actorStyle={YOU} mood="idle" className={`absolute ${GLIDE}`} style={tipOf(step >= 2 ? [8, 52, 42, 21] : [6, 88, 20, 6])} />
       </div>
       <div aria-hidden className="mt-16 w-36 shrink-0 space-y-1.5 rounded-2xl bg-white p-2.5 text-[10px] leading-snug shadow-soft ring-1 ring-zinc-200">
         <p className="flex items-center gap-1.5 border-b border-zinc-100 pb-1.5 font-semibold">
@@ -461,7 +462,7 @@ export function BuildDemo({ label }: { label: string }) {
   const agent = agents[at % agents.length]
   const id = agent.toLowerCase()
   return (
-    <div ref={ref} className="relative w-full min-w-0 pb-6">
+    <div ref={ref} className="relative w-full min-w-0 pb-10">
       <AgentBoard label={label} takes={[{ ...YATB_TAKES[0], name: '' }]} />
       <div aria-hidden className="absolute inset-x-0 bottom-0 flex justify-center px-2">
         <div className="flex w-full max-w-md items-center gap-3 rounded-full bg-white py-2 pe-2 ps-2.5 shadow-[0_24px_60px_-16px_rgb(0_0_0/0.35)] ring-1 ring-zinc-200">
