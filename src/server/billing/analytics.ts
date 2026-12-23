@@ -57,9 +57,23 @@ export const checkoutIdOf = (session: CheckoutSession) => session.metadata?.chec
 const cancelScheduled = (sub: StripeSubscription) => Boolean(sub.cancel_at_period_end || sub.cancel_at)
 
 /**
- * Sends the events a verified call plan webhook stands for, once its subscription is saved. Changes come from the event's
- * own `previous_attributes`, because a portal return often saves them before the webhook arrives.
+ * What a `customer.subscription.updated` event changed. It comes from the event's own `previous_attributes`, because a
+ * portal return often saves the change before the webhook arrives.
  */
+export function subscriptionChange(event: VerifiedStripeEvent, savedQuantity: number) {
+  const sub = event.data.object as unknown as StripeSubscription
+  const changed = (event.data.previous_attributes ?? {}) as Partial<StripeSubscription>
+  const quantity = sub.items?.data?.[0]?.quantity ?? savedQuantity
+  const scheduled = cancelScheduled(sub)
+  return {
+    quantity,
+    previousQuantity: changed.items?.data?.[0]?.quantity ?? quantity,
+    previousStatus: changed.status ?? sub.status,
+    cancellation: cancelScheduled({ ...sub, ...changed }) === scheduled ? null : scheduled ? ('scheduled' as const) : ('resumed' as const),
+  }
+}
+
+/** Sends the events a verified call plan webhook stands for, once its subscription is saved. */
 export function captureStripeEvent(event: VerifiedStripeEvent, saved: { userId: string; brandId: string; quantity: number }) {
   const timestamp = event.created ? new Date(event.created * 1000) : undefined
   const plan = planProperties(saved.brandId, saved.quantity)
@@ -78,19 +92,16 @@ export function captureStripeEvent(event: VerifiedStripeEvent, saved: { userId: 
       })
     }
     case 'customer.subscription.updated': {
-      const sub = event.data.object as unknown as StripeSubscription
-      const changed = (event.data.previous_attributes ?? {}) as Partial<StripeSubscription>
-      const quantity = sub.items?.data?.[0]?.quantity ?? saved.quantity
+      const { quantity, previousQuantity, cancellation } = subscriptionChange(event, saved.quantity)
       const now = planProperties(saved.brandId, quantity)
-      const previous = changed.items?.data?.[0]?.quantity ?? quantity
-      if (previous !== quantity) {
+      if (previousQuantity !== quantity) {
         send(`quantity:${event.id}`, {
-          event: quantity > previous ? 'subscription_upgraded' : 'subscription_downgraded',
-          properties: { ...now, previous_quantity: previous },
+          event: quantity > previousQuantity ? 'subscription_upgraded' : 'subscription_downgraded',
+          properties: { ...now, previous_quantity: previousQuantity },
         })
       }
-      if (cancelScheduled({ ...sub, ...changed }) !== cancelScheduled(sub)) {
-        send(`cancel:${event.id}`, { event: cancelScheduled(sub) ? 'subscription_cancel_scheduled' : 'subscription_resumed', properties: now })
+      if (cancellation) {
+        send(`cancel:${event.id}`, { event: cancellation === 'scheduled' ? 'subscription_cancel_scheduled' : 'subscription_resumed', properties: now })
       }
       return
     }

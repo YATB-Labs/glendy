@@ -21,6 +21,7 @@ import type { AgentCallsActor } from './agent-calls'
 import { captureBillingEvent, captureCheckoutCanceled, captureStripeEvent, checkoutIdOf, planProperties } from './analytics'
 import { stripeCustomer } from './customer'
 import { billingEnabled } from './flags'
+import { alertCallLimit, alertCheckoutExpired, alertStripeEvent } from './slack-alerts'
 import {
   createBillingPortalSession,
   callPlanPriceId,
@@ -167,6 +168,7 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
 const billingUrl = (brandId: string, extra = '') => new URL(`/billing?brand=${encodeURIComponent(brandId)}${extra}`, env.BETTER_AUTH_URL).toString()
 
 export async function sendCallLimitAlert(input: { brandId: string; periodStartMs: number; limit: number }): Promise<void> {
+  alertCallLimit(input)
   if (!billingEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
   const { brandId, periodStartMs, limit } = input
   try {
@@ -439,6 +441,7 @@ export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Prom
     const { kind, brand_id: brandId, user_id: userId } = session.metadata ?? {}
     if (session.livemode !== expectedLivemode() || kind !== CALL_PLAN_KIND || !brandId || !userId) return
     captureCheckoutCanceled(userId, brandId, checkoutIdOf(session), 'expired', event.created ? new Date(event.created * 1000) : undefined)
+    alertCheckoutExpired(event, brandId)
     return
   } else if (event.type.startsWith('customer.subscription.')) {
     const sub = object as unknown as StripeSubscription
@@ -453,5 +456,7 @@ export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Prom
   const syncedAtMs = Date.now()
   const authoritative = await getSubscription(subscriptionId)
   const saved = await syncCallPlanSubscription(authoritative, { checkoutSessionId, syncedAtMs })
-  if (saved) captureStripeEvent(event, saved)
+  if (!saved) return
+  captureStripeEvent(event, saved)
+  alertStripeEvent(event, saved)
 }

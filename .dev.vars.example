@@ -66,11 +66,13 @@ STRIPE_WEBHOOK_SECRET=
 # Price ID of the $20 USD monthly recurring per-unit call plan price: the sandbox price in dev, the live price in prod. Optional
 # secret; without it the plan can't be bought. Not a secret value, but it is set like one.
 STRIPE_CALL_PLAN_PRICE_ID=
-# The internal Slack bot's token (xoxb-...) and the channel id for the weekly external agent call alerts. Optional:
-# either one empty sends nothing. Leave both empty locally; verify:billing sets them and points SLACK_API_BASE_URL at a
-# local mock, so it never reaches Slack.
+# The internal Slack bot's token (xoxb-...), the channel id for the weekly external agent call alerts, and the one for
+# billing events (Checkouts, plan changes, invoices, the monthly limit). Optional: without the token or its channel, an
+# alert is not sent. Leave all empty locally; verify:billing sets the first two and points SLACK_API_BASE_URL at a local
+# mock, so it never reaches Slack.
 SLACK_BOT_TOKEN=
 SLACK_ALERTS_CHANNEL_ID=
+SLACK_BILLING_ALERTS_CHANNEL_ID=
 
 # Apify scrapes TikTok and Instagram posts for video to carousel. Locally it points at the fake Apify server
 # (npm run fake:apify, started by verify:flow), which accepts any token.
