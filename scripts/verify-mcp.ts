@@ -72,6 +72,7 @@ try {
   expect(['prompts', 'resources', 'tools'].every((c) => c in (init.result?.capabilities as object)), 'initialize advertises tools, prompts and resources', init.result?.capabilities)
   const instructions = String(init.result?.instructions)
   expect(instructions.length < 4000 && instructions.includes('getting_started'), `initialize instructions name getting_started (${instructions.length} characters)`)
+  expect(/Image generation: .*burned-in captions.*HTML layers inside the frames/.test(instructions), 'initialize instructions: image generation cleans up the base image, decoration goes in layers')
   const prompts = (await w.rpc(1, 'prompts/list')).result?.prompts as { name: string }[]
   expect(prompts.length === 1 && prompts[0].name === 'getting_started', 'prompts/list has getting_started', prompts)
   const messages = (await w.rpc(1, 'prompts/get', { name: 'getting_started' })).result?.messages as { content: { text: string } }[]

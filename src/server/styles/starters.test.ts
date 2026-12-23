@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { applyMigrations, migratedDb, migratedDrizzle } from '#/server/db/test-db'
 import { STARTER_STYLES } from './starter-catalog'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -123,5 +123,26 @@ describe('starter styles', () => {
     expect(await removeStyleImage(dana, { styleId: first.id, imageId: first.fan[0].id })).toEqual({ ok: true })
     expect((await library()).styles[0].imageCount).toBe(STARTER_STYLES[0].slides.length - 1)
     expect(r2.deleted).toEqual([])
+  })
+
+  it("migration 0083 updates an untouched Split-Screen Podcast copy, and leaves a creator's edit and their other styles alone", () => {
+    const current = STARTER_STYLES[0].instructions
+    const original = current.split('\n').slice(0, 5).join('\n')
+    const { db, pending } = migratedDb({ before: '0083' })
+    db.exec("INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1)")
+    const brand = db.prepare("INSERT INTO brand (id, owner_user_id, name) VALUES (?, 'u1', ?)")
+    const style = db.prepare("INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions, starter_slug, updated_at) VALUES (?, ?, 'u1', ?, ?, ?, 1000)")
+    for (const id of ['b1', 'b2']) brand.run(id, id)
+    style.run('untouched', 'b1', 'Split-Screen Podcast', original, 'split-dialogue')
+    style.run('edited', 'b2', 'Split-Screen Podcast', `${original} Mine.`, 'split-dialogue')
+    style.run('own', 'b1', 'My podcast', original, null)
+    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
+    const rows = db.prepare('SELECT id, instructions, updated_at AS at FROM carousel_style ORDER BY id').all().map((r) => ({ ...r }))
+    expect(rows).toEqual([
+      { id: 'edited', instructions: `${original} Mine.`, at: 1000 },
+      { id: 'own', instructions: original, at: 1000 },
+      { id: 'untouched', instructions: current, at: 1000 },
+    ])
   })
 })

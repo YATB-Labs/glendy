@@ -67,6 +67,10 @@ const SECTIONS: Section[] = [
 - To choose a photo for a slide, offer about five from list_uploads, look at them with get_photo, and let the creator pick.`,
   },
   {
+    title: 'Image generation',
+    brief: `Feel free to use it for carousels, mostly to clean up or enhance a base image: remove burned-in captions, clean up video frames, improve a photo. Use your host's built-in tool if the creator's subscription includes one, or ${name}'s own image generation tool, when one is available. Put decoration (text, badges, overlays, accents) in ${name}'s HTML layers inside the frames as much as possible, not in the generated image.`,
+  },
+  {
     title: 'Create a carousel',
     brief: 'From an idea: create_carousel -> create_frame / update_frame -> update_carousel (slide.link puts a frame in the Final Carousel) -> get_frame on every slide -> send the url. import_frames copies frames from another carousel of the brand.',
     detail: `- A strong opener has a short hook and a photo of the creator. Then give each idea its own slide, and close with a call to action. Few words a slide.
