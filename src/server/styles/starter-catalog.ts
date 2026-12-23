@@ -30,6 +30,8 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
       'Center clean chartreuse/soft lime-yellow sans-serif subtitles near the bottom of each panel with a soft dark drop shadow.',
       'Keep each caption short and conversational (one punchy sentence per panel).',
       'Optional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.',
+      'Where a base image needs cleanup, use any type of image generation: remove burned-in captions, clean up source video frames, or fix anything else that needs it.',
+      'Do all decoration as editable layers in the frame where possible (divider, subtitles, watermark, CTA), not inside a generated image.',
     ].join('\n'),
     slides: slidesFor('split-dialogue', 1080, 1440, [294754, 322432, 308230, 301821, 312804, 318877, 511385]),
   },

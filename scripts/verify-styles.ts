@@ -3,6 +3,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
+import { STARTER_STYLES } from '../src/server/styles/starter-catalog.ts'
 import { startFakeApify } from './fake-apify.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, submitWhenTurnstileReady, pickOption, until, skipWelcomeStory } from './verify-harness.ts'
@@ -146,6 +147,14 @@ async function starters(page: Page, brandId: string) {
   expectEqual('nothing is offered while the brand has every starter', await shelf(page).count(), 0)
   expectEqual('R2 holds the shared copy of every starter slide the draft model reads (npm run starters:r2)', r2Keys('starter-styles/').length, 43)
   await shot(page, 'desktop-starters')
+
+  await page.getByRole('link', { name: /Split-Screen Podcast/ }).click()
+  await hydrated(page, '#style-title')
+  expectEqual("the podcast starter's editor shows its catalog instructions", await page.getByRole('textbox', { name: 'Instructions' }).inputValue(), STARTER_STYLES[0].instructions)
+  await imagesLoaded(page.locator('ul:has(li[data-tile])'), 7)
+  await shot(page, 'desktop-podcast-starter')
+  await page.goto(`${BASE}/styles`)
+  await hydrated(page, 'main')
 
   await page.getByRole('link', { name: /Editorial Spotlight/ }).click()
   await hydrated(page, '#style-title')
