@@ -1,3 +1,5 @@
+import { siteConfig } from '#/lib/site'
+
 export default {
   noCharge: 'No charge. The monthly plan is still available below.',
   brand: 'Brand',
@@ -40,8 +42,10 @@ export default {
   freeResets: 'Resets {date} · 00:00 UTC',
   freeShared: 'Shared by your brands without a monthly plan.',
 
-  walletTitle: 'Wallet',
-  walletUse: 'Pays for images your AI agent generates.',
+  walletTitle: 'Image wallet',
+  walletOptional: 'Optional',
+  walletUse: 'Only used when your AI agent, such as Claude, wants to generate an image but has no image model of its own.',
+  walletNotNeeded: `If your agent generates images itself, such as ChatGPT, you don't need this. Everything else in ${siteConfig.name} works without it.`,
   walletAmount: 'Amount (USD)',
   walletAdd: 'Add money',
   walletMinimum: 'The minimum is {amount}.',

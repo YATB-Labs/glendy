@@ -83,6 +83,10 @@ try {
   expect(contents[0].mimeType === 'text/markdown' && contents[0].text.length > instructions.length, `resources/read gives ${resources[0].uri} (${contents[0].text.length} characters)`)
   expect((await w.rpc(1, 'resources/read', { uri: 'glendy://nope' })).error?.code === -32002, 'resources/read of an unknown uri is -32002')
 
+  // The image skill comes with the wallet, and billing is off here. verify:billing-wallet reads it with billing on.
+  const skills = await w.rpc(1, 'skills/list')
+  expect(Array.isArray(skills.result?.skills) && skills.result.skills.length === 0, 'skills/list is empty while billing is off', skills)
+
   const d1 = (sql: string) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', w.stateDir, '--command', sql], { stdio: 'ignore' })
   d1(`INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('vm_u1', 'User 1', 'creator', ${Date.now()})`)
   const browser = await chromium.launch({ channel: 'chrome', headless: true })

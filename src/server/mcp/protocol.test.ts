@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
-import { GETTING_STARTED, GUIDE, GUIDE_URI, ONBOARDING_PROMPT } from '#/lib/agent-guide'
+import { GETTING_STARTED, GUIDE, GUIDE_URI, IMAGE_SKILL, IMAGE_SKILL_URI, ONBOARDING_PROMPT } from '#/lib/agent-guide'
 import { defaultTextLayer, Op } from '#/lib/carousel-doc'
 import { SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { migratedDrizzle } from '#/server/db/test-db'
@@ -182,7 +183,7 @@ describe('getting-started guide', () => {
 
   it('initialize advertises prompts and resources, with instructions short enough that clients keep them whole', async () => {
     const { result } = (await rpc('initialize')) as { result: { capabilities: object; instructions: string } }
-    expect(Object.keys(result.capabilities)).toEqual(['tools', 'prompts', 'resources'])
+    expect(Object.keys(result.capabilities)).toEqual(['tools', 'prompts', 'resources', 'extensions'])
     expect(result.instructions).toContain(GETTING_STARTED)
     expect(result.instructions).toContain(GUIDE_URI)
     expect(result.instructions.length).toBeLessThan(4000)
@@ -214,9 +215,50 @@ describe('getting-started guide', () => {
     const tools = new Set(MCP_TOOLS.map(({ tool }) => tool.name))
     const verbs = new Set([...tools].map((name) => name.split('_')[0]))
     // The guide holds the instructions and the onboarding prompt. Any snake_case word that starts like a tool must be one.
-    const named = [...new Set(GUIDE.match(/\b[a-z]+(?:_[a-z]+)+\b/g))].filter((word) => verbs.has(word.split('_')[0]) && word !== GETTING_STARTED)
+    const named = [...new Set((GUIDE + IMAGE_SKILL).match(/\b[a-z]+(?:_[a-z]+)+\b/g))].filter((word) => verbs.has(word.split('_')[0]) && word !== GETTING_STARTED)
     expect(named.length).toBeGreaterThan(30)
     expect(named.filter((word) => !tools.has(word))).toEqual([])
+  })
+})
+
+describe('the generate-image skill', () => {
+  const actor = { userId: 'u1', via: 'mcp', runId: 'run', grantId: 'grant' } as const
+  const rpc = async (method: string, params: object = {}) => (await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method, params })) as unknown as { result: never; error?: { code: number } }
+
+  it('is served as an MCP skill, a resource and a prompt, all the same text', async () => {
+    ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
+    const init: { capabilities: { extensions: object }; instructions: string } = (await rpc('initialize')).result
+    expect(init.instructions).toContain(IMAGE_SKILL_URI)
+    expect(init.instructions.length).toBeLessThan(4000)
+    expect(init.capabilities.extensions).toEqual({ 'io.modelcontextprotocol/skills': {} })
+
+    const list: { skills: { uri: string; frontmatter: Record<string, string>; resources: { uri: string; digest: string; size: number }[] }[] } = (await rpc('skills/list')).result
+    expect(list).toMatchObject({ resultType: 'complete', ttlMs: expect.any(Number), cacheScope: 'public', skills: [{ uri: 'skill://generate-image/SKILL.md' }] })
+    const [skill] = list.skills
+    expect((await rpc('skills/get', { uri: skill.uri })).result).toMatchObject({ resultType: 'complete', skill })
+
+    const read: { contents: { text: string; mimeType: string }[] } = (await rpc('resources/read', { uri: skill.uri })).result
+    const { text, mimeType } = read.contents[0]
+    expect(mimeType).toBe('text/markdown')
+    // A client checks the file against the listed size and digest, and the listed frontmatter must be the file's own.
+    expect(skill.resources).toEqual([{ uri: skill.uri, digest: `sha256:${createHash('sha256').update(text).digest('hex')}`, size: Buffer.byteLength(text) }])
+    expect(text.startsWith(`---\nname: ${skill.frontmatter.name}\ndescription: ${skill.frontmatter.description}\n---\n`)).toBe(true)
+    expect(skill.frontmatter.description).not.toMatch(/: | #/)
+
+    const resources: { resources: object[] } = (await rpc('resources/list')).result
+    expect(resources.resources[1]).toEqual({ uri: skill.uri, ...skill.frontmatter, title: expect.any(String), mimeType: 'text/markdown' })
+    const prompts: { prompts: object[] } = (await rpc('prompts/list')).result
+    expect(prompts.prompts[1]).toEqual({ name: 'generate_image', title: expect.any(String), description: skill.frontmatter.description })
+    expect((await rpc('prompts/get', { name: 'generate_image' })).result).toMatchObject({ messages: [{ role: 'user', content: { type: 'text', text } }] })
+  })
+
+  it("is not offered while billing is off, like its tool", async () => {
+    const init: { instructions: string } = (await rpc('initialize')).result
+    expect(init.instructions).not.toContain('wallet')
+    expect((await rpc('skills/list')).result).toMatchObject({ skills: [] })
+    expect((await rpc('skills/get', { uri: IMAGE_SKILL_URI })).error?.code).toBe(-32602)
+    expect((await rpc('resources/read', { uri: IMAGE_SKILL_URI })).error?.code).toBe(-32002)
+    expect((await rpc('prompts/get', { name: 'generate_image' })).error?.code).toBe(-32602)
   })
 })
 

@@ -193,13 +193,15 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 const userId = () => String(d1Rows(`select id from user where email = ${sql(user.email)}`)[0].id)
 const navBilling = (page: Page) => page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: /^Billing/ })
 
+const mcpPost = (token: string, id: number, method: string, params: object = {}) =>
+  fetch(`${BASE}/api/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+  })
+
 async function mcpCall(token: string, id: number, name: string, args: Record<string, unknown>) {
-  const post = () =>
-    fetch(`${BASE}/api/mcp`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
-    })
+  const post = () => mcpPost(token, id, 'tools/call', { name, arguments: args })
   let res = await post()
   // MCP_LIMITER allows 120 calls a minute per grant; the free-tier walk makes more, so back off like a client would.
   for (let wait = 0; res.status === 429 && wait < 70; wait += 5) {
@@ -864,6 +866,8 @@ async function walletJourney(page: Page) {
   console.log('\n1. Top-up: at least $5, credited by the webhook')
   await reload()
   expectEqual('a new wallet is empty', await balance(), '$0.00')
+  await page.getByText("If your agent generates images itself, such as ChatGPT, you don't need this.").waitFor()
+  await shot(page, 'new-wallet')
   await page.getByLabel('Amount (USD)').fill('4.99')
   await page.getByRole('button', { name: 'Add money' }).click()
   await page.getByText('The minimum is $5.00.').waitFor()
@@ -882,7 +886,13 @@ async function walletJourney(page: Page) {
   await gate.redeliver()
   expectEqual('a second delivery credits nothing', balanceMicros(), 5_000_000)
 
-  console.log('\n2. generate_image: saved to Uploads, charged what the gateway paid')
+  console.log('\n2. The skill an agent reads, then generate_image: saved to Uploads, charged what the gateway paid')
+  const ask = async (method: string, params: object = {}) => ((await (await mcpPost(token, 90, method, params)).json()) as { result: Record<string, unknown> }).result
+  const [skill] = (await ask('skills/list')).skills as { uri: string; resources: { digest: string }[] }[]
+  const [file] = (await ask('resources/read', { uri: skill.uri })).contents as { text: string }[]
+  expectEqual('skills/list gives the skill, and its file matches the digest', `${skill.uri}:${skill.resources[0].digest}`, `skill://generate-image/SKILL.md:sha256:${sha256(file.text)}`)
+  const [message] = (await ask('prompts/get', { name: 'generate_image' })).messages as { content: { text: string } }[]
+  expectEqual('the generate_image prompt is the same text', message.content.text === file.text, true)
   const made = await mcpCall(token, 1, 'generate_image', { prompt: 'A calm blue and yellow gradient', size: '1024x1280' })
   // 1,248 output tokens at $30.00 per 1M, and 14 for the prompt at $5.00.
   expectEqual('Flare, 1024x1280, medium costs $0.03751', `${made.structuredContent.status}:${made.structuredContent.costUsd}:${made.structuredContent.balanceUsd}`, 'ready:0.03751:4.96249')

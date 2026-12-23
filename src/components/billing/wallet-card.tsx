@@ -38,10 +38,14 @@ export function WalletCard({ wallet }: { wallet: WalletView }) {
 
   return (
     <section aria-labelledby="wallet-heading" data-testid="wallet-card" className={`mt-5 p-5 sm:p-6 ${CARD}`}>
-      <h2 id="wallet-heading" className="text-lg font-semibold">
-        {t('billing.walletTitle')}
-      </h2>
-      <p className="text-sm text-zinc-500">{t('billing.walletUse')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="wallet-heading" className="text-lg font-semibold">
+          {t('billing.walletTitle')}
+        </h2>
+        <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700">{t('billing.walletOptional')}</span>
+      </div>
+      <p className="mt-2 text-sm text-zinc-700">{t('billing.walletUse')}</p>
+      <p className="mt-1 text-sm text-zinc-500">{t('billing.walletNotNeeded')}</p>
       <p data-testid="wallet-balance" className="mt-4 text-4xl font-semibold tracking-tight text-zinc-900 tabular-nums">
         {/* Whole cents, rounded down, so it never shows money that isn't there. */}
         <bdi>{usd(locale, Math.floor(wallet.balanceMicros / MICROS_PER_CENT) * MICROS_PER_CENT)}</bdi>
