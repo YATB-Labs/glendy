@@ -302,8 +302,11 @@ type ConvertPostResult =
   | { ok: true; conversion: ConversionView; created: boolean; carouselId: string | null }
   | { ok: false; error: 'not_found' | BlockReason }
 
-/** The brand's conversion of a post: a new one, the one it has, or a failed one queued again. Starts nothing. */
-async function openConversion(actor: Actor, input: z.infer<typeof convertPostInput>) {
+/**
+ * The brand's conversion of a post: a new one, the one it has, or a failed one queued again. Starts no Workflow. Refuses a
+ * `boardId` that names another conversion's carousel before it writes anything.
+ */
+async function openConversion(actor: Actor, input: z.infer<typeof convertPostInput>, boardId?: string) {
   const owned = await ownedBrand(actor.userId, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' } as const
   const target = await db
@@ -314,6 +317,8 @@ async function openConversion(actor: Actor, input: z.infer<typeof convertPostInp
   if (!target) return { ok: false, error: 'not_found' } as const
   const blocked = blockReason(target.mediaType, target.durationMs)
   if (blocked) return { ok: false, error: blocked } as const
+  const taken = boardId && (await db.select({ brandId: carousel.brandId, postId: videoConversion.postId }).from(carousel).innerJoin(videoConversion, eq(videoConversion.id, carousel.conversionId)).where(eq(carousel.id, boardId)).get())
+  if (taken && (taken.brandId !== owned.id || taken.postId !== target.id)) return { ok: false, error: 'not_found' } as const
 
   const id = crypto.randomUUID()
   await db
@@ -363,14 +368,11 @@ export async function convertPostToBoard(
   actor: BoardActor,
   input: z.infer<typeof convertPostToBoardInput>,
 ): Promise<{ ok: true; conversion: ConversionView; carouselId: string } | Extract<ConvertPostResult, { ok: false }>> {
-  const opened = await openConversion(actor, input)
+  const opened = await openConversion(actor, input, input.requestId)
   if (!opened.ok) return opened
   const { row, target } = opened
   // The conversion's own id names its first board, so two calls at once save one.
   const carouselId = input.requestId ?? (await newestDraft(row.id))?.id ?? row.id
-  // A board id that names another conversion's carousel is not the actor's to write.
-  const taken = await db.select({ conversionId: carousel.conversionId }).from(carousel).where(eq(carousel.id, carouselId)).get()
-  if (taken && taken.conversionId !== row.id) return { ok: false, error: 'not_found' }
   const title = target.title?.trim() || target.caption?.trim().split('\n')[0]?.slice(0, 80) || 'Untitled carousel'
   // Saved before the Workflow starts, which would have Glendy draft a conversion that has no carousel.
   await db.batch(blankCarouselWrites({ id: carouselId, conversionId: row.id, brandId: row.brandId, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect: '4:5' }))

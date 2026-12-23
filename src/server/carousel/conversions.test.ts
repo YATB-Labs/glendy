@@ -136,6 +136,7 @@ const conversionRow = () => rows(`SELECT status, attempt, error_code FROM video_
 const postRow = (id = 'p1') => rows(`SELECT process_status, process_attempt, process_error_code, media_type, scrape_run_id, scrape_cost_usd FROM post WHERE id = '${id}'`)[0]
 
 beforeEach(() => {
+  Object.assign(env, { GLENDY_AGENT_ENABLED: 'true', BILLING_ENABLED: 'false' })
   Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, durationMs: 48_000, hasAudio: true })
   sleeps.length = 0
   created.length = 0
@@ -287,6 +288,17 @@ describe('convertPostToBoard', () => {
     expect(created).toEqual([`${first.conversion.id}-1`, `${first.conversion.id}-2`])
   })
 
+  it('with hosted AI off, the Workflow drafts nothing even when the board is gone', async () => {
+    Object.assign(env, { GLENDY_AGENT_ENABLED: 'false' })
+    stubNetwork()
+    const first = await convertPostToBoard(dana, { postId: 'p1' })
+    if (!first.ok) throw new Error('expected ok')
+    harness.current.sqlite.exec(`DELETE FROM carousel`)
+    expect(await runWorkflow(first.conversion.id)).toEqual({ status: 'ready' })
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 0 }])
+    expect(carouselRuns).toEqual([])
+  })
+
   it('lets the Workflow finish without a Glendy draft', async () => {
     stubNetwork()
     const first = await convertPostToBoard(dana, { postId: 'p1', requestId: board })
@@ -302,6 +314,7 @@ describe('convertPostToBoard', () => {
     expect(await convertPostToBoard(dana, { postId: 'p2', requestId: board })).toEqual({ ok: false, error: 'already_carousel' })
     harness.current.sqlite.exec(`UPDATE post SET media_type = 'video', duration_ms = 1000 WHERE id = 'p2'`)
     expect(await convertPostToBoard(dana, { postId: 'p2', requestId: board })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT post_id FROM video_conversion`)).toEqual([{ post_id: 'p1' }])
   })
 })
 

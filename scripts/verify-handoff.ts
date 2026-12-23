@@ -139,6 +139,8 @@ try {
   }, 180_000)
   const transcript = await w.call('get_transcript', { videoId: ready.videoId })
   expectEqual('get_carousel says the video is ready, and get_transcript has its words', transcript.isError === false && JSON.stringify(transcript).length > 200, true)
+  await page.getByRole('button', { name: 'Original post' }).waitFor()
+  ok('the open board gets the video too, without a reload')
   const text = (words: string, y: number, size: number, color: string) => ({ type: 'text', text: words, x: 0.08, y, w: 0.84, rotation: 0, opacity: 1, background: null, font: 'Inter', size, weight: 800, color, align: 'left', outline: null })
   const slides = [['Why your carousel', 'needs one idea'], ['One idea a slide', 'Few words, big type'], ['Save this', 'for your next post']]
   const made = await w.call('create_frame', { carouselId, batchId: crypto.randomUUID(), frames: slides.map(([a, b]) => ({ background: '#18181b', layers: [text(a, 0.3, 0.11, '#ffffff'), text(b, 0.6, 0.07, '#548cff')] })) })

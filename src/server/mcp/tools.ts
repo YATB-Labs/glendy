@@ -353,7 +353,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'convert_post',
-    'Starts a carousel from a synced video post: makes a blank board for you to design on, and downloads and transcribes the video in the background. Answers at once with the board\'s carouselId and its url: open the url in a browser, or send it to the creator, before you do anything else, so they can watch. Then poll get_carousel until videoStatus is "ready", and read get_transcript. Calling again returns the same board, and retries a video that failed.',
+    'Starts a carousel from a synced video post: makes a blank board for you to design on, and downloads and transcribes the video in the background. Answers at once with the board\'s carouselId and its url: open the url in a browser, or send it to the creator, before you do anything else, so they can watch. Then poll get_carousel until videoStatus is "ready", and read get_transcript. Calling again returns the same board, and retries a video that failed. A video converted before can come back with a board that has slides on it: to start over, send a new requestId.',
     convertPostToBoardInput.extend({
       brandId: convertPostToBoardInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
       postId: convertPostToBoardInput.shape.postId.describe('The post, by id (from list_convertible_posts).'),
