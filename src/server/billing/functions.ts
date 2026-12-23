@@ -36,6 +36,13 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
     return { ok: true as const, calls, plan: plan.ok ? plan.plan : null, wallet: wallet.wallet, autoReplies }
   })
 
+export const fetchCallPlan = createServerFn({ method: 'GET' })
+  .validator(callPlanBrandInput)
+  .handler(async ({ data }) => {
+    const result = await getCallPlan(await actor(), data)
+    return result.ok ? result.plan : null
+  })
+
 export const subscribeCallPlan = createServerFn({ method: 'POST' })
   .validator(startCallPlanCheckoutInput)
   .handler(async ({ data }) => startCallPlanCheckout(await actor(), data))

@@ -201,7 +201,7 @@ export default {
   watermark: 'Watermark',
   // The quoted words are the watermark itself, which is sent in English.
   watermarkAdd: `Add “sent with ${siteConfig.host}”`,
-  watermarkRemove: 'Remove watermark · {price}/mo',
+  watermarkBought: 'The no-watermark add-on is on. Save the rule to send it without the watermark.',
   saveRule: 'Save rule',
   // The preview: a sample comment and what it gets back.
   previewYou: 'you',

@@ -31,7 +31,8 @@ optional link, or "Ask first": a message with a button, then the link after the 
   each private message ends with `this message was sent with glendy.ai` as its
   last line, while the rule's `watermark` is on (the default). `canRemoveReplyWatermark(brandId)` lets a brand turn it
   off when billing is off (self-hosted) or the brand has the auto-reply add-on on an entitled subscription
-  ([billing.md](billing.md)); the editor locks it on otherwise, the save refuses `plan_required`, and every send
+  ([billing.md](billing.md)); otherwise unticking it in the editor keeps it on and
+  offers the add-on (`WatermarkDialog`, `src/components/billing/watermark-addon.tsx`), the save refuses `plan_required`, and every send
   re-checks, so a lost add-on signs the next sends again.
 - MCP tools (`src/server/mcp/tools.ts`): `get_auto_replies`, `list_auto_reply_activity`, `list_auto_reply_posts`,
   `get_auto_reply_rule`, `create_auto_reply_rule`, `update_auto_reply_rule`, `set_auto_reply_rule_status`,
@@ -73,8 +74,8 @@ D1 lookup there is scoped to the run's user, and the run empties `reply_rate` fo
 comment ids and its Instagram account repeat across runs.
 
 The last group, "Auto replies: the glendy.ai sign-off, and removing it with the add-on", checks the sends above carry
-the sign-off, then restarts the Worker with `BILLING_ENABLED=true` on the same state: the editor locks the sign-off on
-with a "Remove watermark · $20/mo" link to `/billing?brand=<id>#auto-replies`, an `active` `agent_call_subscription`
+the sign-off, then restarts the Worker with `BILLING_ENABLED=true` on the same state: unticking the sign-off
+keeps it on and opens the "Remove the watermark" offer, an `active` `agent_call_subscription`
 row it inserts keeps it locked until the row has the add-on (`auto_reply_addon = 1`), the
 public reply, the text message, Ask first's first message and the link after the tap then reach the fake exactly as
 written, and once the row is `canceled` the next comment is answered and signed again though D1 still says off. It

@@ -2,10 +2,10 @@
 import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { AutoRepliesCard } from '#/components/billing/auto-replies-card'
 import { CallPlanCard, CallPlanReturned } from '#/components/billing/call-plan-card'
 import { FreeTierCard } from '#/components/billing/free-tier-card'
 import { TopupReturned, WalletCard } from '#/components/billing/wallet-card'
+import { WatermarkCard } from '#/components/billing/watermark-addon'
 import { useRefreshWhile } from '#/components/carousel'
 import { Picker } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
@@ -97,7 +97,12 @@ function BillingPage() {
         plan={billing.plan}
       />
       {billing.autoReplies && (
-        <AutoRepliesCard key={`replies-${billing.calls.selectedBrandId}`} brandId={billing.calls.selectedBrandId} plan={billing.plan} />
+        <WatermarkCard
+          key={`replies-${billing.calls.selectedBrandId}`}
+          brandId={billing.calls.selectedBrandId}
+          plan={billing.plan}
+          sample={{ name: billing.calls.selectedBrandName, text: t('replies.defaultReplyThanks') }}
+        />
       )}
       <WalletCard wallet={billing.wallet} />
     </main>

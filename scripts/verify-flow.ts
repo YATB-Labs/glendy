@@ -2220,11 +2220,11 @@ async function main() {
 
       await restartServer({ BILLING_ENABLED: 'true' })
       await editAllPosts()
-      const plans = page.getByRole('link', { name: 'Remove watermark · $20/mo' })
+      const offer = page.getByRole('dialog', { name: 'Remove the watermark' })
       expectEqual(
-        'billing on, no add-on: the sign-off is locked on, with a link to the add-on on /billing for this brand',
-        `${await signOff().isChecked()} ${await signOff().isDisabled()} ${await plans.getAttribute('href')}`,
-        `true true /billing?brand=${String(d1Rows(thisBrand)[0].id)}#auto-replies`,
+        'billing on, no add-on: unticking the sign-off keeps it on and offers the add-on',
+        await signOff().click().then(async () => `${await signOff().isChecked()} ${await offer.count()}`),
+        'true 1',
       )
       await shots(page, 'replies-sign-off-free')
 
@@ -2235,11 +2235,11 @@ async function main() {
          values ('sub_verify_${run}', '${brandId}', '${userId}', 'cus_verify_${run}', 'active', 1, 0, ${Date.now()}, ${Date.now() + 7 * 86_400_000}, ${Date.now()})`,
       )
       await editAllPosts()
-      expectEqual('the monthly plan alone keeps it locked on', `${await signOff().isDisabled()} ${await plans.count()}`, 'true 1')
+      expectEqual('the monthly plan alone keeps it locked on', await signOff().click().then(async () => `${await signOff().isChecked()} ${await offer.count()}`), 'true 1')
       d1Rows(`update agent_call_subscription set auto_reply_addon = 1 where stripe_subscription_id = 'sub_verify_${run}'`)
       await editAllPosts()
-      expectEqual('the add-on unlocks the sign-off', `${await signOff().isChecked()} ${await signOff().isDisabled()} ${await plans.count()}`, 'true false 0')
       await signOff().uncheck()
+      expectEqual('the add-on unlocks the sign-off', `${await signOff().isChecked()} ${await offer.count()}`, 'false 0')
       await preview.getByText('this message was sent with glendy.ai').first().waitFor({ state: 'detached' })
       await page.getByRole('radio', { name: 'Send the link right away' }).check()
       await page.getByLabel('Message').fill('Here’s the recipe, enjoy!')
@@ -2278,7 +2278,7 @@ async function main() {
         JSON.stringify([true, `Want the recipe? Tap below.${SIGNED}`, 0]),
       )
       await editAllPosts()
-      expectEqual('and the editor shows the sign-off locked on again', `${await signOff().isChecked()} ${await signOff().isDisabled()}`, 'true true')
+      expectEqual('and the editor shows the sign-off locked on again', await signOff().click().then(async () => `${await signOff().isChecked()} ${await offer.count()}`), 'true 1')
       await shots(page, 'replies-sign-off-lapsed')
       await restartServer()
     }

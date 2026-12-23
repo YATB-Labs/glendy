@@ -37,7 +37,7 @@
 // search vectors, which are in the deployed index.
 //
 // The auto-reply add-on (npm run verify:billing-addon, its own state): needs STRIPE_AUTO_REPLY_ADDON_PRICE_ID too. With the
-// monthly plan alone the rule editor keeps the watermark locked and leads to /billing. The add-on goes on the same
+// monthly plan alone the rule editor keeps the watermark on and offers the add-on. Bought there, it goes on the same
 // subscription as a second item, a calls unit is added beside it, a declined card changes nothing, and a removal made in
 // Stripe or on /billing, or a canceled subscription, locks the watermark again. Then the same pages with the auto-reply flag
 // off (nothing about it shows) and with billing off (the watermark is free to turn off).
@@ -1124,59 +1124,75 @@ async function addonJourney(page: Page) {
     `insert into reply_rule (id, brand_id, connection_id, target, trigger, public_replies, watermark, status, created_by_user_id) values ('va-rule', ${sql(brandId)}, 'va-c', 'all_posts', 'any_comment', '["Thanks!"]', 1, 'active', ${sql(userId())})`,
   )
   const card = page.getByTestId('auto-replies-card')
-  const upsell = () => page.getByRole('link', { name: 'Remove watermark · $20/mo' })
+  const box = () => page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
+  const offer = () => page.getByRole('dialog', { name: 'Remove the watermark' })
   const openBilling = async () => {
     await page.goto(billingUrl)
     await hydrated(page, 'button')
   }
+  /** Opens the rule and presses its ticked watermark box. */
   const editor = async () => {
     await page.goto(`${BASE}/replies/va-rule`)
     await hydrated(page, 'form button')
-    const signOff = page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
-    await signOff.scrollIntoViewIfNeeded()
-    return `checked:${await signOff.isChecked()} locked:${await signOff.isDisabled()} upsell:${await upsell().count()}`
+    await box().click()
+    return `ticked:${await box().isChecked()} offer:${await offer().count()}`
   }
-  const LOCKED = 'checked:true locked:true upsell:1'
+  const LOCKED = 'ticked:true offer:1'
   const ruleWatermark = () => d1Rows(`select watermark from reply_rule where id = 'va-rule'`)[0].watermark
 
-  console.log('\n1. No plan: auto-replies are free and signed, and the add-on needs the monthly plan')
+  console.log('\n1. No plan: /billing and the rule editor make the same offer, which starts with the monthly plan')
+  const NEEDS_PLAN = 'Needs the monthly plan, $20/mo. $40/mo in total.'
   await openBilling()
-  expectEqual('the card says so', await text(page, 'auto-replies-state'), 'Free, with “sent with glendy.ai” on every reply and DM.')
-  await card.getByText('Removing the watermark is $20/mo on top of an active monthly plan.').waitFor()
-  expectEqual('and has nothing to buy', await card.getByRole('button').count(), 0)
+  await card.getByText(NEEDS_PLAN).waitFor()
+  expectEqual('/billing leads to the plan', await card.getByRole('button').allInnerTexts().then((names) => names.join()), 'Get the monthly plan')
   await shot(page, 'addon-no-plan')
+  expectEqual('unticking the watermark keeps it on and opens the offer', await editor(), LOCKED)
+  await offer().getByText(NEEDS_PLAN).waitFor()
+  expectEqual('with “Keep it” focused, so a second key press buys nothing', await page.evaluate(() => document.activeElement?.textContent), 'Keep it')
+  await shot(page, 'addon-editor-no-plan')
+  await page.setViewportSize({ width: 375, height: 812 })
+  await shot(page, 'addon-editor-no-plan-phone')
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await offer().getByRole('button', { name: 'Keep it' }).click()
+  await offer().waitFor({ state: 'detached' })
+  expectEqual('“Keep it” leaves the watermark on', await box().isChecked(), true)
 
-  console.log('\n2. The monthly plan alone keeps the watermark, and the editor leads to the add-on')
+  console.log('\n2. From an unsaved rule: Checkout in a new tab, and the offer goes on once the plan is active')
+  await page.getByRole('textbox', { name: 'Reply 1' }).fill('Unsaved words')
+  await box().click()
   await gate.release()
-  await page.getByRole('button', { name: 'Subscribe · $20/mo per 1M calls' }).click()
-  await payWithCard(page, { declineFirst: false })
-  await page.getByText(/The monthly plan is on for/).waitFor({ timeout: 30_000 })
+  const opened = page.context().waitForEvent('page')
+  await offer().getByRole('button', { name: 'Get the monthly plan' }).click()
+  const checkout = await opened
+  await checkout.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
+  await payWithCard(checkout, { declineFirst: false })
+  await checkout.getByText(/The monthly plan is on for/).waitFor({ timeout: 30_000 })
+  await checkout.close()
   expectEqual('D1: one unit, no add-on', addonRow(brandId), 'active:1:0')
-  expectEqual('the editor keeps the watermark locked on', await editor(), LOCKED)
-  await shot(page, 'addon-editor-locked')
-  await upsell().click()
-  await page.waitForURL(`${BASE}/billing?brand=*#auto-replies`)
-  await card.getByText(/^Charges your saved card now for the days until/).waitFor()
-  await shot(page, 'addon-offer')
+  await offer().getByText(/^Charged to your saved card today, for the days until/).waitFor({ timeout: 30_000 })
+  await shot(page, 'addon-editor-offer')
 
-  console.log('\n3. Adding it: a second item on the same subscription, paid with the saved card')
-  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
-  await card.getByText('No watermark · $20/mo.').waitFor({ timeout: 30_000 })
+  console.log('\n3. Adding it there: a second item on the same subscription, paid with the saved card')
+  await offer().getByRole('button', { name: 'Remove watermark' }).click()
+  await page.getByText('The no-watermark add-on is on. Save the rule to send it without the watermark.').waitFor({ timeout: 30_000 })
+  expectEqual('the offer closes and the box unticks itself', `${await box().isChecked()} ${await offer().count()}`, 'false 0')
+  expectEqual('the unsaved words are still there', await page.getByRole('textbox', { name: 'Reply 1' }).inputValue(), 'Unsaved words')
+  await shot(page, 'addon-editor-bought')
   const { id: subId, customer } = d1Rows(`select stripe_subscription_id as id, stripe_customer_id as customer from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
   const live = () => stripeGet<SubItems>(`/v1/subscriptions/${subId}`)
   expectEqual('D1: the plan is as it was, with the add-on', addonRow(brandId), 'active:1:1')
   expectEqual('Stripe holds two items', stripeItems(await live()), 'addonx1+callsx1')
   const [invoice] = (await stripeGet<{ data: { status: string; amount_paid: number; billing_reason: string }[] }>(`/v1/invoices?subscription=${subId}&limit=1`)).data
   expectEqual('and the card paid for it', `${invoice.billing_reason}:${invoice.status}:${invoice.amount_paid > 0}`, 'subscription_update:paid:true')
-  await page.getByText('$40/mo', { exact: true }).waitFor()
-  await shot(page, 'addon-on')
-  expectEqual('the editor unlocks the watermark', await editor(), 'checked:true locked:false upsell:0')
-  await page.getByRole('checkbox', { name: /sent with glendy\.ai/ }).uncheck()
-  await shot(page, 'addon-editor-unlocked')
+  expectEqual('the saved rule changes only when they save', ruleWatermark(), 1)
   await page.getByRole('button', { name: 'Save rule' }).click()
   await page.waitForURL(`${BASE}/replies`)
   await page.getByRole('listitem', { name: 'Rule: All posts' }).waitFor()
   expectEqual('and saves the rule without it', ruleWatermark(), 0)
+  await openBilling()
+  await page.getByText('$40/mo', { exact: true }).waitFor()
+  await card.getByRole('heading', { name: 'The no-watermark add-on is on' }).waitFor()
+  await shot(page, 'addon-on')
 
   console.log('\n4. The plan still works with two items: more calls, the portal, and a renewal webhook')
   await openBilling()
@@ -1205,10 +1221,10 @@ async function addonJourney(page: Page) {
 
   console.log('\n6. Added again on the credit, then canceled on /billing')
   await openBilling()
-  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
-  await card.getByText('No watermark · $20/mo.').waitFor({ timeout: 30_000 })
+  await card.getByRole('button', { name: 'Remove watermark' }).click()
+  await card.getByRole('heading', { name: 'The no-watermark add-on is on' }).waitFor({ timeout: 30_000 })
   await card.getByRole('button', { name: 'Cancel add-on' }).click()
-  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).waitFor({ timeout: 30_000 })
+  await card.getByRole('button', { name: 'Remove watermark' }).waitFor({ timeout: 30_000 })
   expectEqual('D1: the add-on is off, the plan is not', addonRow(brandId), 'active:2:0')
   expectEqual('Stripe holds the calls alone', stripeItems(await live()), 'callsx2')
   const { balance } = await stripeGet<{ balance: number }>(`/v1/customers/${customer}`)
@@ -1220,7 +1236,7 @@ async function addonJourney(page: Page) {
   const declines = await stripeWrite<{ id: string }>('POST', '/v1/payment_methods/pm_card_chargeCustomerFail/attach', { customer: String(customer) })
   await stripeWrite('POST', `/v1/subscriptions/${subId}`, { default_payment_method: declines.id })
   await stripeWrite('POST', `/v1/customers/${customer}`, { balance: '0' })
-  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
+  await card.getByRole('button', { name: 'Remove watermark' }).click()
   await card.getByText("The payment didn't go through, so nothing changed.", { exact: false }).waitFor({ timeout: 30_000 })
   await shot(page, 'addon-declined')
   expectEqual('Stripe: still active with the calls alone', `${(await live()).status}:${stripeItems(await live())}`, 'active:callsx2')
@@ -1229,13 +1245,13 @@ async function addonJourney(page: Page) {
   console.log('\n8. Canceling the whole subscription takes the add-on with it')
   await stripeWrite('POST', `/v1/subscriptions/${subId}`, { default_payment_method: String(paid) })
   await openBilling()
-  await card.getByRole('button', { name: 'Remove watermark · $20/mo' }).click()
-  await card.getByText('No watermark · $20/mo.').waitFor({ timeout: 30_000 })
+  await card.getByRole('button', { name: 'Remove watermark' }).click()
+  await card.getByRole('heading', { name: 'The no-watermark add-on is on' }).waitFor({ timeout: 30_000 })
   await stripeWrite('DELETE', `/v1/subscriptions/${subId}`)
   await until('the webhook ends the plan', () => subStatus(brandId) === 'canceled' || null, 30_000)
   expectEqual('the editor locks the watermark on', await editor(), LOCKED)
   await openBilling()
-  await card.getByText('Removing the watermark is $20/mo on top of an active monthly plan.').waitFor()
+  await card.getByText(NEEDS_PLAN).waitFor()
   ok('/billing offers the monthly plan first again')
   await until('the add-on events', () => eventNames().filter((e) => e === 'auto_reply_addon_removed').length === 2 || null, 10_000)
   expectEqual('PostHog got each add-on change once', eventNames().filter((e) => e.startsWith('auto_reply_addon')).sort().join(' '), [...Array(3).fill('auto_reply_addon_added'), ...Array(2).fill('auto_reply_addon_removed')].join(' '))
@@ -1279,7 +1295,7 @@ async function addonMain() {
     await page.goto(`${BASE}/replies/va-rule`)
     await hydrated(page, 'form button')
     const signOff = page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
-    expectEqual('the editor leaves it unlocked and off, with nothing to buy', `${await signOff.isChecked()} ${await signOff.isDisabled()} ${await page.getByRole('link', { name: /Remove watermark/ }).count()}`, 'false false 0')
+    expectEqual('the box ticks freely, with nothing to buy', await signOff.click().then(async () => `${await signOff.isChecked()} ${await page.getByRole('dialog').count()}`), 'true 0')
     await shot(page, 'addon-self-hosted')
     await context.close()
   } finally {

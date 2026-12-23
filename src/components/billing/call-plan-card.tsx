@@ -3,11 +3,12 @@ import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { ActivePlan, type PortalFlow } from '#/components/billing/active-plan'
 import { changeError } from '#/components/billing/change-error'
+import { useSubscribe } from '#/components/billing/use-subscribe'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
-import { manageCallPlan, raiseUnits, subscribeCallPlan } from '#/server/billing/functions'
+import { manageCallPlan, raiseUnits } from '#/server/billing/functions'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
 const UNIT_PRICE = `$${CALL_PLAN_UNIT_CENTS / 100}`
@@ -23,22 +24,14 @@ export function CallPlanCard({
   plan: CallPlanView | null
 }) {
   const { t } = useI18n()
-  const startCheckout = useServerFn(subscribeCallPlan)
+  const checkout = useSubscribe(brandId)
   const startPortal = useServerFn(manageCallPlan)
   const raise = useServerFn(raiseUnits)
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Both leave the page on success, so `pending` stays on until the browser navigates.
-  async function subscribe() {
-    setPending(true)
-    setError(null)
-    const result = await startCheckout({ data: { brandId } }).catch(() => null)
-    if (result?.ok) return window.location.assign(result.checkoutUrl)
-    setPending(false)
-    setError(t(result?.error === 'plan_unavailable' ? 'billing.cardUnavailable' : 'billing.cardCheckoutFailed'))
-  }
+  // Leaves the page on success, so `pending` stays on until the browser navigates.
   async function openPortal(flow?: PortalFlow) {
     setPending(true)
     setError(null)
@@ -77,11 +70,11 @@ export function CallPlanCard({
 
       <div className="mt-5 space-y-4 border-t border-zinc-100 pt-5">
         <div className="sm:max-w-sm">
-          <Button type="button" onClick={() => void subscribe()} disabled={pending}>
-            {pending ? t('billing.cardOpening') : t('billing.cardSubscribe', { price: UNIT_PRICE })}
+          <Button type="button" onClick={() => void checkout.subscribe()} disabled={checkout.pending}>
+            {checkout.pending ? t('billing.cardOpening') : t('billing.cardSubscribe', { price: UNIT_PRICE })}
           </Button>
         </div>
-        <FormError message={error} />
+        <FormError message={checkout.error} />
       </div>
     </section>
   )

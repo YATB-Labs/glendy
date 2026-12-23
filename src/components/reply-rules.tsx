@@ -4,7 +4,6 @@ import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
-import { AUTO_REPLY_ADDON_PRICE } from '#/lib/billing'
 import {
   buttonMessageText,
   KEYWORD_COMMA,
@@ -21,8 +20,10 @@ import {
   type ReplyRuleError,
   type ReplyTrigger,
 } from '#/lib/replies'
+import type { CallPlanView } from '#/server/billing/call-plan'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { createRule, deleteRule, getReplyPosts, setRuleStatus, updateRule } from '#/server/replies/functions'
+import { WatermarkDialog } from './billing/watermark-addon'
 import { GlendyMark } from './glendy-mark'
 import { Button, buttonClass, CARD, CHECKBOX, Field, FormError, INPUT, Picker, TEXTAREA } from './ui'
 
@@ -320,9 +321,11 @@ function PostPicker({
 }
 
 type RuleEditorProps = {
-  brandId: string
+  brand: { id: string; name: string }
   /** Whether the brand may send without the watermark: the auto-reply add-on, or billing off. */
   canRemoveWatermark: boolean
+  /** The brand's monthly plan, for the add-on's offer. */
+  plan: CallPlanView | null
   /** The accounts a new rule can be for: each one that can answer comments. */
   accounts: { connectionId: string; handle: string | null }[]
   initial: {
@@ -346,7 +349,8 @@ type RuleEditorProps = {
 }
 
 /** Create or edit a rule, with a live preview. The account and post are fixed once saved. */
-export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: RuleEditorProps) {
+export function RuleEditor({ brand, canRemoveWatermark, plan, accounts, initial }: RuleEditorProps) {
+  const brandId = brand.id
   const navigate = useNavigate()
   const create = useServerFn(createRule)
   const update = useServerFn(updateRule)
@@ -368,6 +372,8 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
   const [linkButtonLabel, setLinkButtonLabel] = useState(initial.linkButtonLabel ?? t('replies.defaultLinkButton'))
   const askFirst = dmMode === 'button'
   const [watermarkChoice, setWatermarkChoice] = useState(initial.watermark ?? true)
+  // Unticking the locked box offers the add-on. The choice stands meanwhile, so the box unticks once the add-on is on.
+  const [offered, setOffered] = useState(false)
   // Without the add-on every send is signed, so the form saves, checks and previews it that way.
   const watermark = watermarkChoice || !canRemoveWatermark
   const limits = replyLimits(watermark)
@@ -623,15 +629,18 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
                 type="checkbox"
                 className={CHECKBOX}
                 checked={watermark}
-                disabled={!canRemoveWatermark}
-                onChange={(e) => setWatermarkChoice(e.target.checked)}
+                aria-haspopup={canRemoveWatermark ? undefined : 'dialog'}
+                onChange={(e) => {
+                  setWatermarkChoice(e.target.checked)
+                  setOffered(!canRemoveWatermark)
+                }}
               />
               {t('replies.watermarkAdd')}
             </label>
-            {!canRemoveWatermark && (
-              <Link to="/billing" search={{ brand: brandId }} hash="auto-replies" className={buttonClass('secondary', 'sm')}>
-                {t('replies.watermarkRemove', { price: AUTO_REPLY_ADDON_PRICE })}
-              </Link>
+            {offered && !watermark && (
+              <p role="status" className="text-sm text-emerald-700">
+                {t('replies.watermarkBought')}
+              </p>
             )}
           </Section>
 
@@ -645,6 +654,17 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             </Button>
           </div>
         </form>
+        {offered && !canRemoveWatermark && (
+          <WatermarkDialog
+            brandId={brandId}
+            plan={plan}
+            sample={{ name: accountHandle ?? brand.name, text: rule.publicReplies[0] ?? rule.dmText ?? t('replies.defaultReplyThanks') }}
+            onClose={() => {
+              setOffered(false)
+              setWatermarkChoice(true)
+            }}
+          />
+        )}
 
         <aside aria-label={t('common.preview')} className={`h-fit space-y-3 p-4 md:sticky md:top-6 ${CARD}`}>
           <p className="text-xs font-medium tracking-wide text-zinc-500 uppercase">{t('common.preview')}</p>

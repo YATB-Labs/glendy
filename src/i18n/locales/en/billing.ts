@@ -25,20 +25,29 @@ export default {
   // Charges the saved card at once, with no page in between.
   planAddUnit: 'Add 1M calls · {price}/mo',
 
-  changePaymentFailed: "The payment didn't go through, so nothing changed. Update your card in Manage subscription, then try again.",
-  changeScheduled: 'Your calls are already set to change next period. Undo that in Manage subscription, or try again after it takes effect.',
+  changePaymentFailed: "The payment didn't go through, so nothing changed. Update your card on the Billing page, then try again.",
+  changeScheduled: 'Your calls are already set to change next period. Undo that on the Billing page, or try again after it takes effect.',
   changeFailed: "That change didn't go through. Try again in a moment.",
 
-  // The auto-replies card: unlimited and free with the watermark, or without it for a monthly price.
-  repliesTitle: 'Auto-replies',
-  repliesUnlimited: 'Unlimited',
-  // The quoted words are the watermark itself, which is sent in English.
-  repliesSigned: `Free, with “sent with ${siteConfig.host}” on every reply and DM.`,
-  repliesUnsigned: 'No watermark · {price}/mo. <link>Turn it off on each rule</link>',
+  // The offer to take the watermark off auto-replies, on this page and in the rule editor.
+  repliesTitle: 'Remove the watermark',
+  repliesOnTitle: 'The no-watermark add-on is on',
+  repliesPrice: '<big>{price}</big>/mo',
+  repliesUnlimited: 'Unlimited replies and DMs, only your words.',
+  repliesEachRule: 'Turn the watermark off on each rule',
+  // Labels above two sample replies: with the watermark, then without it.
+  repliesNow: 'Now',
+  repliesWithAddon: 'With the add-on',
+  repliesWatermarkOn: 'Watermark on',
+  repliesWatermarkOff: 'Watermark off',
+  repliesRemove: 'Remove watermark',
+  // Closes the offer without buying: "it" is the watermark.
+  repliesKeep: 'Keep it',
+  repliesGetPlan: 'Get the monthly plan',
+  repliesRemoveHint: 'Charged to your saved card today, for the days until {date}. Then it renews with your plan.',
+  repliesNeedsPlan: 'Needs the monthly plan, {price}/mo. {total}/mo in total.',
+  repliesPaymentFirst: 'Your monthly plan needs a payment first.',
   repliesOnHold: 'Your no-watermark add-on is on hold until your payment goes through. Replies keep sending.',
-  repliesRemove: 'Remove watermark · {price}/mo',
-  repliesRemoveHint: 'Charges your saved card now for the days until {date}, then renews with your plan.',
-  repliesNeedsPlan: 'Removing the watermark is {price}/mo on top of an active monthly plan.',
   repliesUnavailable: "Removing the watermark isn't available right now. Try again later.",
   repliesCancel: 'Cancel add-on',
   repliesCancelHint: 'The watermark comes back now. Unused days become credit on your next bill.',

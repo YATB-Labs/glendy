@@ -346,7 +346,7 @@ async function main() {
       await beat(page, 3000)
     })
 
-    // The glendy.ai sign-off with billing on: locked on without a plan, off with one, back on once the plan lapses.
+    // The glendy.ai sign-off with billing on: kept on with an offer to remove it, off with the add-on, back on once the plan lapses.
     await stopServer()
     await startServer({ BILLING_ENABLED: 'true' })
     const [owner] = d1Rows(
@@ -374,7 +374,7 @@ async function main() {
       await editRule(page)
       await glide(page, signOff(page))
       await beat(page, 1500)
-      await glide(page, page.getByRole('link', { name: 'See plans' }))
+      await click(page, signOff(page), 2000)
       await beat(page, 2000)
       await commentAndShow(page, '17841499999990021', 'free.fan')
     })
