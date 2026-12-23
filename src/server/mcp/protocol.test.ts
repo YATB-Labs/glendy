@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { GETTING_STARTED, GUIDE, GUIDE_URI, ONBOARDING_PROMPT } from '#/lib/agent-guide'
 import { defaultTextLayer, Op } from '#/lib/carousel-doc'
 import { SLIDE_LAYOUTS } from '#/lib/slide-layouts'
@@ -724,7 +725,7 @@ describe('MCP HTTP adapter (OAuth 2.1 discovery + CORS)', () => {
 })
 
 describe('Free-tier weekly MCP quota enforcement', () => {
-  it('excludes protocol/discovery/invalid calls, counts batches across grants, and blocks at 100 without side effects', async () => {
+  it('excludes protocol/discovery/invalid calls, counts batches across grants, and blocks at the limit without side effects', async () => {
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'true'
     const { actor: grantA } = await issueGrant('u1')
     const { actor: grantB } = await issueGrant('u1')
@@ -763,8 +764,8 @@ describe('Free-tier weekly MCP quota enforcement', () => {
     await handleMcpMessage(grantB, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_styles', arguments: { brandId: 'b1' } } })
     expect(usageCount()).toBe(3)
 
-    // Fast-forward user u1 to 100/100 calls and attempt a mutating tool call.
-    sqlite.exec(`UPDATE agent_call_free_weekly_usage SET call_count = 100 WHERE user_id = 'u1'`)
+    // Fast-forward user u1 to the limit and attempt a mutating tool call.
+    sqlite.exec(`UPDATE agent_call_free_weekly_usage SET call_count = ${FREE_WEEKLY_MCP_LIMIT} WHERE user_id = 'u1'`)
     const blocked = await handleMcpMessage(grantB, {
       jsonrpc: '2.0',
       id: 7,
@@ -777,14 +778,14 @@ describe('Free-tier weekly MCP quota enforcement', () => {
     expect(result.structuredContent).toMatchObject({
       ok: false,
       error: 'weekly_free_limit_reached',
-      limit: 100,
-      used: 100,
+      limit: FREE_WEEKLY_MCP_LIMIT,
+      used: FREE_WEEKLY_MCP_LIMIT,
     })
     // Prove the tool body did not run.
     const createdCarousels = sqlite.prepare(`SELECT count(*) AS n FROM carousel`).get() as { n: number }
     expect(createdCarousels.n).toBe(0)
 
-    // Self-hosted (BILLING_ENABLED=false) bypasses the limit even when row is at 100.
+    // Self-hosted (BILLING_ENABLED=false) bypasses the limit even when row is at the limit.
     ;(env as unknown as Record<string, unknown>).BILLING_ENABLED = 'false'
     const unblocked = await handleMcpMessage(grantB, {
       jsonrpc: '2.0',
@@ -797,7 +798,7 @@ describe('Free-tier weekly MCP quota enforcement', () => {
 })
 
 describe('Free weekly and plan external agent call metering', () => {
-  it('leaves list_brands unmetered, shares the free weekly quota across brands, blocks the 101st call, and is unmetered when self-hosted', async () => {
+  it('leaves list_brands unmetered, shares the free weekly quota across brands, blocks the call past the limit, and is unmetered when self-hosted', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'true'
     sqlite.exec(`INSERT INTO brand (id, owner_user_id, name, created_at) VALUES ('b1_second', 'u1', 'Ada Second', ${Date.now() + 5000})`)
@@ -820,28 +821,28 @@ describe('Free weekly and plan external agent call metering', () => {
     expect((await call(3, 'get_carousel', { carouselId: 'does_not_exist' })).structuredContent.error).toBe('not_found')
     expect(freeUsed()).toBe(1)
 
-    sqlite.prepare(`UPDATE agent_call_free_weekly_usage SET call_count = 99 WHERE user_id = 'u1'`).run()
+    sqlite.prepare(`UPDATE agent_call_free_weekly_usage SET call_count = ? WHERE user_id = 'u1'`).run(FREE_WEEKLY_MCP_LIMIT - 1)
     expect((await call(4, 'list_styles', { brandId: 'b1_second' })).isError).toBe(false)
-    expect(freeUsed()).toBe(100)
+    expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
 
     const blocked = await call(5, 'create_carousel', { brandId: 'b1', title: 'Blocked' })
     expect(blocked.isError).toBe(true)
     expect(blocked.structuredContent).toMatchObject({
       ok: false,
       error: 'weekly_free_limit_reached',
-      used: 100,
-      limit: 100,
+      used: FREE_WEEKLY_MCP_LIMIT,
+      limit: FREE_WEEKLY_MCP_LIMIT,
       remaining: 0,
       resetsAt: expect.stringMatching(/T00:00:00\.000Z$/),
       billingUrl: 'http://localhost:3000/billing?brand=b1',
     })
-    expect(String(blocked.structuredContent.message)).toContain('100 / 100 free MCP calls used this week')
+    expect(String(blocked.structuredContent.message)).toContain('500 / 500 free MCP calls used this week')
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel WHERE title = 'Blocked'`).get() as { n: number }).n).toBe(0)
     expect((await call(6, 'list_brands', {})).isError).toBe(false)
 
     testEnv.BILLING_ENABLED = 'false'
     expect((await call(7, 'create_carousel', { brandId: 'b1_second', title: 'Self Hosted' })).isError).toBe(false)
-    expect(freeUsed()).toBe(100)
+    expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
   })
 })
 

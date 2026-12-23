@@ -1,6 +1,6 @@
 // Feature flags for glendy billing.
 // Self-hosted builds leave BILLING_ENABLED off: no metering, no gating, no /billing.
-// Launch meters external agent calls (100 free per week, or a brand monthly plan) when BILLING_ENABLED=true.
+// Launch meters external agent calls (FREE_WEEKLY_MCP_LIMIT free per week, or a brand monthly plan) when BILLING_ENABLED=true.
 import { env } from 'cloudflare:workers'
 import { glendyAgentEnabled } from '#/server/glendy-agent'
 

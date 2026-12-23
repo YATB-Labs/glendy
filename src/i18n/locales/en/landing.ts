@@ -1,3 +1,4 @@
+import { FREE_WEEKLY_MCP_LIMIT } from '../../../lib/billing.ts'
 import { siteConfig } from '../../../lib/site.ts'
 
 // The public landing page at `/`, top to bottom. scripts/verify-*.ts read this file in plain Node.
@@ -127,9 +128,9 @@ export default {
   faq6Q: 'What counts as an external agent call?',
   faq6A: `Each tool call your agent makes to ${siteConfig.name}. Failed calls don’t count.`,
   faq7Q: 'How many carousels can I make for free?',
-  faq7A: '100 calls a week is usually enough for 1 or 2 carousels, depending on how much your agent does for each one. Every feature is included, with no watermarks.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} calls a week is usually enough for 5 to 10 carousels, depending on how much your agent does for each one. Every feature is included, with no watermarks.`,
   faq8Q: 'When do free calls reset?',
-  faq8A: 'Every Monday at 00:00 UTC. Your 100 free calls are shared across all your brands.',
+  faq8Answer: `Every Monday at 00:00 UTC. Your ${FREE_WEEKLY_MCP_LIMIT} free calls are shared across all your brands.`,
   faq9Q: 'What happens when I run out?',
   faq9A: 'Your agent’s calls are refused until the Monday reset. Upgrade to Monthly to keep going.',
   faq10Q: 'How does the Monthly plan work?',

@@ -4,7 +4,7 @@ PostHog events that show how many users start, complete or leave a Checkout, and
 
 | Event | Sent when | Properties | Counted once by |
 | - | - | - | - |
-| `free_weekly_limit_reached` | An MCP call is refused because the 100 free calls are spent | `brand_id`, `limit` | User and UTC week |
+| `free_weekly_limit_reached` | An MCP call is refused because the 500 free calls are spent | `brand_id`, `limit` | User and UTC week |
 | `checkout_started` | Stripe opened a Checkout session | plan, `checkout_id` | Sent as the session is created |
 | `checkout_completed` | `checkout.session.completed` that is paid or needs no payment, or `checkout.session.async_payment_succeeded` | plan, `checkout_id`, `payment_status` | `checkout_id` |
 | `checkout_canceled` | The user takes Checkout's cancel link (`reason: returned`), or `checkout.session.expired` arrives (`reason: expired`) | `brand_id`, `checkout_id`, `reason` | `checkout_id`, shared by both reasons |
