@@ -120,7 +120,7 @@ function CalendarPage() {
   return (
     <main className="flex min-h-dvh flex-col px-4 py-6 md:px-10 md:py-8">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-2 text-2xl font-semibold tracking-tight">{t('common.navCalendar')}</h1>
+        <h1 className="me-2 text-2xl font-semibold tracking-tight">{t('common.navCalendar')}</h1>
         <Segments label={t('publishing.calendarView')} items={[['calendar', 'publishing.calendarViewCalendar', { view: undefined, statuses: undefined, sources: undefined }], ['list', 'publishing.calendarViewList', { view: 'list' }]]} value={view} />
         <div className="flex-1" />
         {view === 'calendar' && (

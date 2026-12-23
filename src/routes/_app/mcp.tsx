@@ -152,7 +152,7 @@ function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgai
       <div className="flex flex-wrap items-center gap-3">
         <GlendyMark size={44} mood="happy" />
         <p className="text-lg font-semibold tracking-tight">{t('mcp.handoffConnected', { agent: HANDOFF_AGENTS[agent].label })}</p>
-        <button type="button" onClick={onSetupAgain} className="ml-auto cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
+        <button type="button" onClick={onSetupAgain} className="ms-auto cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
           {t('mcp.pageSetUpAgain')}
         </button>
       </div>
@@ -171,9 +171,9 @@ function OnboardingPrompt() {
   return (
     <>
       <p>{t('mcp.pagePastePrompt')}</p>
-      <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pr-1 pl-4 font-mono text-xs font-normal text-zinc-900 ring-1 ring-zinc-900/5">
+      <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pe-1 ps-4 font-mono text-xs font-normal text-zinc-900 ring-1 ring-zinc-900/5">
         <div className="min-w-0 flex-1 py-2.5">
-          <pre lang="en" className="max-h-64 overflow-y-auto break-words whitespace-pre-wrap">{full ? ONBOARDING_PROMPT : previewOf(ONBOARDING_PROMPT)}</pre>
+          <pre lang="en" dir="ltr" className="max-h-64 overflow-y-auto break-words whitespace-pre-wrap">{full ? ONBOARDING_PROMPT : previewOf(ONBOARDING_PROMPT)}</pre>
           <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="mt-1 cursor-pointer font-sans font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
             {t(full ? 'mcp.handoffShowLess' : 'mcp.pageShowAll')}
           </button>

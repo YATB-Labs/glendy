@@ -223,6 +223,7 @@ export function Workspace({
     <div
       ref={ref}
       data-workspace
+      dir="ltr"
       className="relative min-h-0 flex-1 touch-none overflow-hidden overscroll-none bg-[radial-gradient(var(--color-zinc-300)_1px,transparent_1px)] bg-size-[18px_18px] select-none"
       onPointerDownCapture={(e) => {
         if (e.pointerType !== 'touch') return
@@ -396,7 +397,7 @@ export function Workspace({
                     onPointerCancel={endFrame}
                     onLostPointerCapture={endFrame}
                     aria-label={t('editor.frameDrag', { label })}
-                    className="absolute -bottom-4 left-1/2 z-[2] inline-flex -translate-x-1/2 cursor-grab touch-none items-center gap-1.5 rounded-full bg-zinc-900 py-1 pr-3 pl-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-md shadow-zinc-900/25 ring-2 ring-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing"
+                    className="absolute -bottom-4 left-1/2 z-[2] inline-flex -translate-x-1/2 cursor-grab touch-none items-center gap-1.5 rounded-full bg-zinc-900 py-1 pe-3 ps-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-md shadow-zinc-900/25 ring-2 ring-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing"
                   >
                     <span className="flex size-5 items-center justify-center rounded-full bg-white text-[11px] font-bold tabular-nums text-zinc-900">
                       {slotIndex + 1}
@@ -414,7 +415,7 @@ export function Workspace({
         </div>
       ) : null}
       {v && showZoom && (
-        <div className="absolute right-3 bottom-4 z-[4] flex items-center gap-2">
+        <div className="absolute end-3 bottom-4 z-[4] flex items-center gap-2">
           <button
             type="button"
             onClick={onAddBoardSlide}
@@ -870,7 +871,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
           <span key={`x${g}`} aria-hidden className="pointer-events-none absolute top-0 bottom-0 w-px bg-brand-500" style={{ left: g }} />
         ))}
         {guides.y.map((g) => (
-          <span key={`y${g}`} aria-hidden className="pointer-events-none absolute right-0 left-0 h-px bg-brand-500" style={{ top: g }} />
+          <span key={`y${g}`} aria-hidden className="pointer-events-none absolute end-0 start-0 h-px bg-brand-500" style={{ top: g }} />
         ))}
         {marquee && Math.hypot(marquee.now.x - marquee.start.x, marquee.now.y - marquee.start.y) >= 4 && (
           <div
@@ -1125,7 +1126,7 @@ function CropMode({
             aria-hidden
             data-handle={`crop-${hy < 0 ? 'top' : 'bottom'}-${hx < 0 ? 'left' : 'right'}`}
             onPointerDown={(e) => grab(e, 'frame', hx, hy)}
-            className={`pointer-events-auto absolute size-4 touch-none border-white drop-shadow max-lg:size-6 ${RESIZE_CURSOR(hx, hy)} ${hx < 0 ? 'border-l-4' : 'border-r-4'} ${hy < 0 ? 'border-t-4' : 'border-b-4'}`}
+            className={`pointer-events-auto absolute size-4 touch-none border-white drop-shadow max-lg:size-6 ${RESIZE_CURSOR(hx, hy)} ${hx < 0 ? 'border-s-4' : 'border-e-4'} ${hy < 0 ? 'border-t-4' : 'border-b-4'}`}
             style={{ left: (hx * F.w) / 2 - (hx < 0 ? 2 : 14), top: (hy * F.h) / 2 - (hy < 0 ? 2 : 14) }}
           />
         ))}

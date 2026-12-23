@@ -8,6 +8,7 @@ import { MadeCarousels } from '#/components/made-carousels'
 import { Button, CARD, TEXTAREA, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
+import { rowStep } from '#/lib/direction'
 import { createStyleSession, type StyleSession, type StyleTransport, type Tile } from '#/lib/style-session'
 import { IMAGE_TYPES, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, STYLE_ERRORS, STYLE_ERROR_KEY, fileRefusalCopy, styleName } from '#/lib/styles'
 import { addStarters, fetchStyle, removeImage, removeStyle, reorderImages, saveStyle, startStyle } from '#/server/styles/functions'
@@ -55,7 +56,7 @@ function Fan({ srcs }: { srcs: string[] }) {
     )
   }
   return (
-    <div className="relative aspect-[4/5] w-20 sm:w-24">
+    <div dir="ltr" className="relative aspect-[4/5] w-20 sm:w-24">
       {srcs.map((src, i) => (
         <img
           key={src}
@@ -175,7 +176,7 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
   const { t } = useI18n()
   const [step, setStep] = useState<'closed' | 'menu' | 'confirm' | 'deleting'>('closed')
   const close = () => setStep((s) => (s === 'deleting' ? s : 'closed'))
-  const item = 'flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
+  const item = 'flex min-h-11 w-full items-center rounded-xl px-3 text-start text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
   const focus = (el: HTMLElement | null) => el?.focus()
   async function remove() {
     setStep('deleting')
@@ -188,7 +189,7 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
   }
   return (
     <div
-      className="absolute top-6 right-6 z-10"
+      className="absolute top-6 end-6 z-10"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || step === 'closed') return
         e.stopPropagation()
@@ -209,7 +210,7 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={close} />
           {step === 'menu' ? (
-            <div role="menu" aria-label={styleName(style.title, t)} className={`absolute top-full right-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
+            <div role="menu" aria-label={styleName(style.title, t)} className={`absolute top-full end-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
               <Link role="menuitem" ref={focus} to="/styles/$styleId" params={{ styleId: style.id }} className={item}>
                 {t('styles.menuEdit')}
               </Link>
@@ -218,7 +219,7 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
               </button>
             </div>
           ) : (
-            <div role="alertdialog" aria-labelledby={`delete-${style.id}`} aria-describedby={`delete-detail-${style.id}`} className={`absolute top-full right-0 z-40 mt-1 w-72 p-4 ${CARD}`}>
+            <div role="alertdialog" aria-labelledby={`delete-${style.id}`} aria-describedby={`delete-detail-${style.id}`} className={`absolute top-full end-0 z-40 mt-1 w-72 p-4 ${CARD}`}>
               <p id={`delete-${style.id}`} className="font-semibold tracking-tight">
                 {t('styles.deleteTitle', { title: styleName(style.title, t) })}
               </p>
@@ -482,7 +483,7 @@ export function StyleEditor({
     <Root className={onUse ? 'flex-1 px-6 pb-6' : 'mx-auto max-w-5xl px-4 pt-8 pb-20'}>
       {!onUse && (
         <Link to="/styles" className="text-sm font-medium text-brand-700 hover:underline">
-          ← {t('common.navStyles')}
+          <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t('common.navStyles')}
         </Link>
       )}
 
@@ -574,7 +575,7 @@ export function StyleEditor({
                 <p className="font-medium">
                   {t('styles.editorRefused', { count: state.refused.files.length })}
                 </p>
-                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                <ul className="mt-1 list-disc space-y-0.5 ps-5">
                   {state.refused.files.map((file) => fileRefusalCopy(t, file, file.error)).map((line) => (
                     <li key={line}>{line}</li>
                   ))}
@@ -614,7 +615,7 @@ export function StyleEditor({
           className={`mt-4 resize-y text-sm leading-relaxed ${TEXTAREA}`}
         />
         {state.instructions.length > MAX_INSTRUCTIONS * 0.9 && (
-          <p className="mt-1.5 text-right text-xs text-zinc-500">
+          <p className="mt-1.5 text-end text-xs text-zinc-500">
             {state.instructions.length.toLocaleString(locale)} / {MAX_INSTRUCTIONS.toLocaleString(locale)}
           </p>
         )}
@@ -753,7 +754,7 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
   }
 
   function moveWithKeys(e: ReactKeyboardEvent, index: number, id: string) {
-    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]
+    const by = { ArrowUp: -1, ArrowDown: 1 }[e.key] ?? rowStep(e.key, e.currentTarget)
     if (e.target !== e.currentTarget || !by || index + by < 0 || index + by >= tiles.length) return
     e.preventDefault()
     session.move(index, index + by)
@@ -792,10 +793,10 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
             />
           </div>
           {index === 0 && tile.status === 'ready' && (
-            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">{t('styles.tileCover')}</span>
+            <span className="absolute bottom-1.5 start-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">{t('styles.tileCover')}</span>
           )}
           {tile.status === 'ready' && tile.width !== null && tile.height !== null && Math.min(tile.width, tile.height) < 320 && (
-            <span className="absolute inset-x-1.5 top-1.5 mr-8 rounded-xl bg-white/90 px-2 py-1 text-[11px] leading-tight text-zinc-700">
+            <span className="absolute inset-x-1.5 top-1.5 me-8 rounded-xl bg-white/90 px-2 py-1 text-[11px] leading-tight text-zinc-700">
               {t('styles.tileTiny')}
             </span>
           )}
@@ -818,7 +819,7 @@ function TileGrid({ session, tiles, dragging, onFiles }: { session: StyleSession
             type="button"
             aria-label={t('styles.tileRemove', { index: index + 1 })}
             onClick={() => session.remove(tile.id)}
-            className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-500 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+            className="absolute top-0 end-0 flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-500 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-100"
           >
             <span className="flex size-7 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm hover:bg-white">
               <X />

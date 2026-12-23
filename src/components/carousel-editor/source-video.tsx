@@ -73,8 +73,8 @@ export function SourceVideo() {
         {t('editor.sourceTitle')}
       </button>
       {/* Always mounted, so the video keeps its place between opens and keeps playing once popped out. */}
-      <section id="source-video" aria-label={t('editor.sourceTitle')} hidden={!open} className={`absolute top-full left-0 z-40 mt-2 w-72 p-3 sm:right-0 sm:left-auto sm:w-75 ${CARD}`}>
-        <div className="flex items-center gap-1 pb-2 pl-1.5">
+      <section id="source-video" aria-label={t('editor.sourceTitle')} hidden={!open} className={`absolute top-full start-0 z-40 mt-2 w-72 p-3 sm:end-0 sm:start-auto sm:w-75 ${CARD}`}>
+        <div className="flex items-center gap-1 pb-2 ps-1.5">
           <h2 className="flex-1 text-sm font-semibold">{t('editor.sourceTitle')}</h2>
           {canPop && (
             <button type="button" onClick={popOut} className={buttonClass('secondary', 'sm')}>

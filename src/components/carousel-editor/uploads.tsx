@@ -94,7 +94,7 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
           <button
             type="button"
             onClick={onMoment}
-            className="flex w-full items-center gap-3 rounded-2xl border border-zinc-200 p-2 text-left transition-colors hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500"
+            className="flex w-full items-center gap-3 rounded-2xl border border-zinc-200 p-2 text-start transition-colors hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500"
           >
             <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600">
               <svg viewBox="0 0 24 24" className="size-6 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">

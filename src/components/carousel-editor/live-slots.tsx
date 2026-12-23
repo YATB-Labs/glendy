@@ -44,7 +44,7 @@ export function Pointer({
 }) {
   const { t } = useI18n()
   return (
-    <span className={`absolute -mt-px -ml-px flex items-start gap-0.5 ${className}`} style={style}>
+    <span className={`absolute -mt-px -ms-px flex items-start gap-0.5 ${className}`} style={style}>
       <svg width="14" height="16" viewBox="0 0 14 16" className="shrink-0">
         <path d="M1 1l11 6.5-5 1.2-2.4 5.3z" strokeWidth="1.4" strokeLinejoin="round" className={`${actorStyle.fill} stroke-white`} />
       </svg>
@@ -70,7 +70,7 @@ export function Selection({ actorStyle, className = '', style }: { actorStyle: A
         <rect width="100%" height="100%" fill="none" strokeWidth="3" className="stroke-white/90" />
         <rect width="100%" height="100%" fill="none" strokeWidth="1.5" strokeDasharray="5 3" className={`${actorStyle.stroke} motion-safe:animate-flow`} />
       </svg>
-      {['-top-[3px] -left-[3px]', '-top-[3px] -right-[3px]', '-bottom-[3px] -left-[3px]', '-right-[3px] -bottom-[3px]'].map((at) => (
+      {['-top-[3px] -start-[3px]', '-top-[3px] -end-[3px]', '-bottom-[3px] -start-[3px]', '-end-[3px] -bottom-[3px]'].map((at) => (
         <span key={at} className={`absolute size-1.5 border ${actorStyle.border} bg-white ${at}`} />
       ))}
     </span>

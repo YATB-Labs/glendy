@@ -21,6 +21,7 @@ export async function postSlackMessage({ channel, text, blocks }: SlackMessage):
       method: 'POST',
       headers: { authorization: `Bearer ${token!.trim()}`, 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ channel, text, blocks }),
+      signal: AbortSignal.timeout(5000),
     })
     const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null
     if (response.ok && body?.ok === true) return { ok: true }

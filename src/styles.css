@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* An element's own direction. The built-in `rtl:` also matches inside a `dir="ltr"` picture on a right-to-left page. */
+@custom-variant rtl (&:where(:dir(rtl)));
+
+/* The app sidebar collapsed to icons (src/routes/_app.tsx): on the <aside> and inside it, from md up. */
+@custom-variant rail {
+  @media (width >= 48rem) {
+    &:is([data-rail], [data-rail] *) {
+      @slot;
+    }
+  }
+}
+
 /* Brand tokens. Change these to rebrand; components only use `brand-*` and Tailwind neutrals. */
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -123,5 +135,14 @@
 @layer base {
   body {
     @apply bg-white text-zinc-900 antialiased;
+  }
+  /* What a creator writes takes the direction of its own words, in any language of the app. */
+  textarea {
+    unicode-bidi: plaintext;
+  }
+  /* Code and addresses read left to right in every language. */
+  code, pre, span.font-mono, input:is([type="email"], [type="url"]) {
+    direction: ltr;
+    unicode-bidi: isolate;
   }
 }

@@ -44,9 +44,9 @@ export function CoverStep({ brandId, forWhom, video, cover, framesOnly, grid, ke
   )
   return (
     <>
-      <div className="flex items-center gap-2 pr-10">
+      <div className="flex items-center gap-2 pe-10">
         <button type="button" onClick={onBack} aria-label={t('common.back')} className={`${buttonClass('secondary', 'sm')} size-9 px-0`}>
-          <span aria-hidden>←</span>
+          <span aria-hidden className="inline-block rtl:-scale-x-100">←</span>
         </button>
         <h2 id="cover-heading" className="text-xl font-semibold tracking-tight">
           {t('publishing.coverTitle')}
@@ -126,7 +126,7 @@ function FramePreview({ src, ms, grid, onFail }: { src: string; ms: number; grid
       />
       {grid && (
         <span aria-hidden className="absolute inset-x-0 top-[21.875%] h-[56.25%] border-y border-dashed border-white/80">
-          <span className="absolute top-1.5 right-1.5 rounded-full bg-zinc-900/70 px-1.5 text-[10px] font-semibold text-white">{t('publishing.coverGrid')}</span>
+          <span className="absolute top-1.5 end-1.5 rounded-full bg-zinc-900/70 px-1.5 text-[10px] font-semibold text-white">{t('publishing.coverGrid')}</span>
         </span>
       )}
     </div>
@@ -240,7 +240,7 @@ function UploadCover({ brandId, cover, notes, onUse }: { brandId: string; cover:
                 abort.current?.abort()
                 setPhoto(null)
               }}
-              className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-white text-sm text-zinc-600 shadow ring-1 ring-zinc-200 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+              className="absolute top-1.5 end-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-white text-sm text-zinc-600 shadow ring-1 ring-zinc-200 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
               ×
             </button>

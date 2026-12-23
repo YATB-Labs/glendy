@@ -48,7 +48,7 @@ function AppWindow({ at, heading, children }: { at: (typeof DEMO_NAV)[number]; h
   const { t } = useI18n()
   return (
     <div className="absolute inset-2 flex overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-zinc-900/10">
-      <div className="w-[150px] flex-none border-r border-zinc-200 px-2 py-4">
+      <div className="w-[150px] flex-none border-e border-zinc-200 px-2 py-4">
         <p className="px-3 pb-3 text-base font-semibold tracking-tight">{siteConfig.name}</p>
         {DEMO_NAV.map((label) => (
           <p key={label} className={`flex h-8 items-center rounded-full px-3 text-xs font-medium ${MOVE} ${label === at ? 'bg-brand-50 text-brand-700' : 'text-zinc-600'}`}>
@@ -75,17 +75,17 @@ function TwoPosts({ posts, carousel }: StoryData) {
       <div className="absolute top-[90px] motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 80 : 290 }}>
         <SourceVideo posts={posts} carousel={carousel} className="w-[220px] rounded-3xl shadow-soft" />
       </div>
-      <p className={`absolute top-[262px] left-[332px] text-4xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
+      <p className={`absolute top-[262px] start-[332px] text-4xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
       {fan.map((slide, i) => (
         <div key={slide.id} className={`absolute ${arrive(beat >= 1)}`} style={{ left: 400 + i * 32, top: 130 - i * 10, zIndex: fan.length - i, rotate: `${i * 5}deg`, ...stagger(i, 140) }}>
           <StorySlide slide={slide} aspect={doc.aspect} width={270} />
         </div>
       ))}
-      <div className={`absolute top-[510px] left-[80px] w-[220px] text-center ${arrive(beat >= 2)}`}>
+      <div className={`absolute top-[510px] start-[80px] w-[220px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-base font-semibold">{t('welcome.video')}</p>
         <p className="text-sm text-zinc-500">{t('welcome.videoNote')}</p>
       </div>
-      <div className={`absolute top-[510px] left-[400px] w-[334px] text-center ${arrive(beat >= 2)}`}>
+      <div className={`absolute top-[510px] start-[400px] w-[334px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-base font-semibold">{t('welcome.madeCarousel')}</p>
         <p className="text-sm text-zinc-500">{t('welcome.madeCarouselNote')}</p>
       </div>
@@ -104,7 +104,7 @@ function Agent({ carousel }: StoryData) {
     <>
       <AgentSwitcher skin={job.skin} className="inset-x-0 top-2" zoom={1.3} />
       <div className="absolute inset-x-1.5 top-[58px] bottom-2 flex overflow-hidden rounded-2xl shadow-xl ring-1 ring-zinc-900/10" style={skinVars(job.skin)}>
-        <div className="w-[296px] flex-none border-r border-(--a-line)">
+        <div className="w-[296px] flex-none border-e border-(--a-line)">
           <AgentChat job={job} />
         </div>
         <div className="min-w-0 flex-1">
@@ -140,7 +140,7 @@ function Posts({ posts, carousel }: StoryData) {
           </li>
         ))}
       </ul>
-      <div className={`absolute bottom-6 left-1/2 -ml-[110px] w-[220px] rounded-full shadow-xl ${arrive(beat >= 3)} ${beat >= 4 ? 'scale-95' : ''}`}>
+      <div className={`absolute bottom-6 left-1/2 -ms-[110px] w-[220px] rounded-full shadow-xl ${arrive(beat >= 3)} ${beat >= 4 ? 'scale-95' : ''}`}>
         <Button>{t('welcome.convert')}</Button>
       </div>
       <Cursor {...(beat >= 4 ? { x: 330, y: 656 } : beat >= 2 ? { x: 76 + (pick % POSTS_COLS) * 120, y: pick < POSTS_COLS ? 200 : 458 } : { x: 520, y: 420 })} press={beat >= 3} />
@@ -182,10 +182,10 @@ function Scratch({ carousel }: StoryData) {
           </li>
         ))}
       </ul>
-      <GlendyMark size={96} mood={drafted ? 'happy' : 'idle'} className="absolute bottom-5 left-[269px]" />
+      <GlendyMark size={96} mood={drafted ? 'happy' : 'idle'} className="absolute bottom-5 start-[269px]" />
       {/* The page dims under the dialog, as under the app's dialogs. */}
       <div className={`absolute inset-0 bg-zinc-900/20 ${MOVE} ${beat >= 2 && !drafted ? '' : 'opacity-0'}`} />
-      <ScratchDialog beat={beat} carousel={carousel} from={{ x: 330, y: -50 }} className="top-[96px] left-[98px]" zoom={1.25} />
+      <ScratchDialog beat={beat} carousel={carousel} from={{ x: 330, y: -50 }} className="top-[96px] start-[98px]" zoom={1.25} />
     </AppWindow>
   )
 }
@@ -201,7 +201,7 @@ function Look({ posts, carousel }: StoryData) {
           <StorySlide slide={slide} aspect={carousel.doc.aspect} width={240} />
         </div>
       ))}
-      <Shelves beat={beat} posts={posts} carousel={carousel} className="top-[276px] left-[80px] w-[328px]" zoom={1.3} />
+      <Shelves beat={beat} posts={posts} carousel={carousel} className="top-[276px] start-[80px] w-[328px]" zoom={1.3} />
     </AppWindow>
   )
 }
@@ -231,7 +231,7 @@ function Calendar(data: StoryData) {
       </div>
       {/* The page dims under the composer, as under the app's dialogs. */}
       <div className={`absolute inset-0 bg-zinc-900/20 ${MOVE} ${sent ? 'opacity-0' : ''}`} />
-      <Composer beat={beat} {...data} className="top-[96px] left-[98px]" zoom={1.25} />
+      <Composer beat={beat} {...data} className="top-[96px] start-[98px]" zoom={1.25} />
     </AppWindow>
   )
 }
@@ -242,7 +242,7 @@ function Setup() {
   const { t } = useI18n()
   return (
     <>
-      <GlendyMark size={176} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-[130px] left-[312px]" />
+      <GlendyMark size={176} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-[130px] start-[312px]" />
       <ol className="absolute inset-x-5 top-[380px] grid grid-cols-4 gap-4">
         {SETUP_STEPS.map((step, i) => (
           <li key={step} className={`flex h-[150px] flex-col justify-between rounded-3xl border border-zinc-100 bg-white p-5 shadow-soft ${arrive(beat >= i + 1)}`}>

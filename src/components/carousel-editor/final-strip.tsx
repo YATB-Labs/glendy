@@ -32,12 +32,12 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
           type="button"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-full py-1 pr-2 pl-1 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+          className="inline-flex items-center gap-1.5 rounded-full py-1 pe-2 ps-1 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
           <svg
             aria-hidden
             viewBox="0 0 24 24"
-            className={`size-4 fill-none stroke-zinc-500 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] motion-safe:transition-transform ${collapsed ? '-rotate-90' : ''}`}
+            className={`size-4 fill-none stroke-zinc-500 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] motion-safe:transition-transform ${collapsed ? '-rotate-90 rtl:rotate-90' : ''}`}
           >
             <path d="m6 9 6 6 6-6" />
           </svg>
@@ -46,7 +46,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium tabular-nums text-zinc-600">
           {doc.slides.length} / {slots.length}
         </span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ms-auto flex items-center gap-2">
           <button
             type="button"
             disabled={doc.slides.length === 0}
@@ -76,7 +76,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
         </div>
       </div>
       {!collapsed && (
-        <ol className="flex gap-2 overflow-x-auto px-3 py-2.5 sm:px-4">
+        <ol dir="ltr" className="flex gap-2 overflow-x-auto px-3 py-2.5 sm:px-4">
           {slots.map((slotId, index) => {
             const slide = slotId ? slidesById.get(slotId) : undefined
             const isDrop = dropTargetIndex === index
@@ -104,7 +104,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                       aria-label={t('editor.stripRemoveEmptyLabel', { number: index + 1 })}
                       title={t('editor.stripRemoveEmpty')}
                       onClick={() => onRemoveSlot(index)}
-                      className={`${buttonClass('secondary', 'sm')} absolute top-2 right-2 h-5 w-5 p-0 text-xs opacity-100 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
+                      className={`${buttonClass('secondary', 'sm')} absolute top-2 end-2 h-5 w-5 p-0 text-xs opacity-100 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
                     >
                       ×
                     </button>
@@ -134,7 +134,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                   aria-label={t('editor.stripRemoveLabel', { number: index + 1 })}
                   title={t('editor.stripRemoveHint')}
                   onClick={() => onUnlink(slide.id)}
-                  className={`${buttonClass('secondary', 'sm')} absolute top-2 right-2 h-5 w-5 p-0 text-xs opacity-100 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
+                  className={`${buttonClass('secondary', 'sm')} absolute top-2 end-2 h-5 w-5 p-0 text-xs opacity-100 sm:h-5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100`}
                 >
                   ×
                 </button>
@@ -187,7 +187,7 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
               onPointerLeave={() => onHoverSlot(null)}
               onFocus={() => onHoverSlot(index)}
               onBlur={() => onHoverSlot(null)}
-              className={`flex w-full items-center gap-2.5 rounded-xl border px-2 py-1.5 text-left motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${
+              className={`flex w-full items-center gap-2.5 rounded-xl border px-2 py-1.5 text-start motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 ${
                 isCurrent
                   ? 'border-brand-500 bg-brand-50'
                   : isEmpty
@@ -232,7 +232,7 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
         <button
           type="button"
           onClick={onAppendSlot}
-          className="flex w-full items-center gap-2.5 rounded-xl border border-dashed border-zinc-200 bg-zinc-50/70 px-2 py-1.5 text-left motion-safe:transition-colors hover:border-brand-500 hover:bg-brand-50/50 focus-visible:outline-2 focus-visible:outline-brand-500"
+          className="flex w-full items-center gap-2.5 rounded-xl border border-dashed border-zinc-200 bg-zinc-50/70 px-2 py-1.5 text-start motion-safe:transition-colors hover:border-brand-500 hover:bg-brand-50/50 focus-visible:outline-2 focus-visible:outline-brand-500"
         >
           <span
             style={{ width: thumbWidth, height: thumbHeight }}

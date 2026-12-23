@@ -30,4 +30,4 @@ export function resolveLocale({ cookie, acceptLanguage }: { cookie?: string | nu
 }
 
 /** What `<html>` carries, on the server and the client alike. */
-export const htmlAttributes = (locale: Locale) => ({ lang: locale, dir: LOCALES[locale].dir })
+export const htmlAttributes = (locale: Locale): { lang: Locale; dir: 'ltr' | 'rtl' } => ({ lang: locale, dir: LOCALES[locale].dir })

@@ -105,7 +105,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
-      <div className="flex items-center gap-3 pr-10">
+      <div className="flex items-center gap-3 pe-10">
         <Cover post={post} className="w-9 rounded-lg" />
         <div className="min-w-0">
           <p className="text-xs text-zinc-500">{t('mcp.handoffEyebrow')}</p>
@@ -181,7 +181,7 @@ function PromptCard({ prompt, full, onFull, onCopy }: { prompt: string; full: bo
     <div className="rounded-3xl bg-zinc-50 p-4">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium">{t('mcp.handoffPrompt')}</p>
-        <CopyButton text={prompt} label={t('mcp.handoffCopyPrompt')} onCopy={onCopy} className="-mr-2" />
+        <CopyButton text={prompt} label={t('mcp.handoffCopyPrompt')} onCopy={onCopy} className="-me-2" />
       </div>
       <pre className="mt-1 max-h-64 overflow-y-auto font-mono text-xs/5 whitespace-pre-wrap text-zinc-700">{full ? prompt : preview}</pre>
       {cut && (
@@ -217,7 +217,7 @@ export function MainAction({ agent, prompt, onUse }: { agent: HandoffAgentId; pr
     const command = agentCommand(open.bin, prompt)
     return (
       <div className="space-y-2">
-        <div className="flex items-center gap-2 rounded-full bg-zinc-900 py-1 pr-1 pl-4 font-mono text-xs text-zinc-100">
+        <div className="flex items-center gap-2 rounded-full bg-zinc-900 py-1 pe-1 ps-4 font-mono text-xs text-zinc-100">
           <span className="min-w-0 flex-1 truncate">{command}</span>
           <button type="button" onClick={() => copy(command)} className="h-9 shrink-0 cursor-pointer rounded-full bg-brand-600 px-4 font-sans text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-white">
             {t(copied ? 'common.copied' : 'mcp.handoffCopyCommand')}
@@ -259,7 +259,7 @@ function Markup({ text }: { text: string }) {
 /** A mono block with a copy button. */
 export function CopyRow({ text, label }: { text: string; label: string }) {
   return (
-    <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pr-1 pl-4 font-mono text-xs text-zinc-900 ring-1 ring-zinc-900/5">
+    <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pe-1 ps-4 font-mono text-xs text-zinc-900 ring-1 ring-zinc-900/5">
       <pre className="min-w-0 flex-1 py-2.5 break-words whitespace-pre-wrap">{text}</pre>
       <CopyButton text={text} label={label} />
     </div>

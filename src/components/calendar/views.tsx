@@ -91,7 +91,7 @@ function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
     <button
       type="button"
       onClick={() => onOpen(post)}
-      className={`flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-xl p-1 text-left text-xs transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : ''}`}
+      className={`flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-xl p-1 text-start text-xs transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : ''}`}
     >
       <Thumb post={post} className="h-6.5 w-5.5 rounded-md" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -118,7 +118,7 @@ export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpe
     <button
       type="button"
       onClick={() => onOpen(post)}
-      className={`flex w-full cursor-pointer items-center gap-3 p-3 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
+      className={`flex w-full cursor-pointer items-center gap-3 p-3 text-start transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
     >
       {(thumb ?? defaultThumb)(post, detail ? 'h-15 w-12 rounded-xl' : 'h-12.5 w-10 rounded-xl')}
       <span className="min-w-0 flex-1">
@@ -186,14 +186,14 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
           </div>
         ))}
       </div>
-      <div className="grid flex-1 auto-rows-[minmax(7.5rem,1fr)] grid-cols-7 overflow-hidden rounded-2xl border-t border-l border-zinc-100">
+      <div className="grid flex-1 auto-rows-[minmax(7.5rem,1fr)] grid-cols-7 overflow-hidden rounded-2xl border-t border-s border-zinc-100">
         {days.map((day) => {
           const items = posts.get(day) ?? []
           const date = dateOf(day)
           const outside = date.getMonth() !== month
           const canAdd = today !== null && day >= today && !(day === today && empty) && onNew !== null
           return (
-            <section key={day} aria-label={longDay.format(date)} className={`flex min-w-0 flex-col gap-0.5 border-r border-b border-zinc-100 p-1.5 ${outside ? 'bg-zinc-50' : ''}`}>
+            <section key={day} aria-label={longDay.format(date)} className={`flex min-w-0 flex-col gap-0.5 border-e border-b border-zinc-100 p-1.5 ${outside ? 'bg-zinc-50' : ''}`}>
               <span className="flex items-center justify-between">
                 <span
                   className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold ${day === today ? 'bg-brand-600 text-white' : outside ? 'text-zinc-400' : 'text-zinc-700'}`}
@@ -258,7 +258,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
             <header className="flex items-baseline gap-1.5 px-1 pt-1">
               <span className="text-xs font-medium text-zinc-500">{weekday.format(date)}</span>
               <span className={`text-xl font-semibold ${day === today ? 'text-brand-700' : ''}`}>{date.getDate()}</span>
-              {items.length > 0 && <span className="ml-auto text-xs text-zinc-500">{items.length}</span>}
+              {items.length > 0 && <span className="ms-auto text-xs text-zinc-500">{items.length}</span>}
               {canAdd && <NewOnDay onNew={() => onNew(day)} />}
             </header>
             {day === today && empty}
@@ -267,7 +267,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
                 key={post.id}
                 type="button"
                 onClick={() => onOpen(post)}
-                className={`flex cursor-pointer flex-col gap-2 rounded-2xl border border-zinc-100 p-1.5 text-left shadow-soft transition-colors hover:border-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : 'bg-white'}`}
+                className={`flex cursor-pointer flex-col gap-2 rounded-2xl border border-zinc-100 p-1.5 text-start shadow-soft transition-colors hover:border-zinc-200 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : 'bg-white'}`}
               >
                 {thumb(post, 'h-16 w-full rounded-xl')}
                 <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-0.5 text-xs">
@@ -275,7 +275,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
                   <span className="truncate text-zinc-600">{titleOf(t, post)}</span>
                   <span className="flex items-center gap-1">
                     <PlatformDots post={post} />
-                    <span className={`ml-1 truncate font-medium ${POST_STATUS[post.status].text}`}>{statusLabel(t, post)}</span>
+                    <span className={`ms-1 truncate font-medium ${POST_STATUS[post.status].text}`}>{statusLabel(t, post)}</span>
                   </span>
                 </span>
               </button>
@@ -321,7 +321,7 @@ export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: 
           )
         })}
       </div>
-      <h2 className="mt-5 mb-2 ml-0.5 text-sm font-semibold text-zinc-500">
+      <h2 className="mt-5 mb-2 ms-0.5 text-sm font-semibold text-zinc-500">
         {longDay.format(dateOf(day))}
         {items.length > 0 && ` · ${t('publishing.viewsPostCount', { count: items.length })}`}
       </h2>
@@ -358,7 +358,7 @@ export function ListView({ posts, today, onOpen, more }: { posts: PostView[]; to
     <div className="mt-2">
       {groups.map(([day, items]) => (
         <section key={day} className="mt-6">
-          <h2 className="mb-2.5 ml-1 text-sm font-semibold text-zinc-500">{label(day)}</h2>
+          <h2 className="mb-2.5 ms-1 text-sm font-semibold text-zinc-500">{label(day)}</h2>
           <ul className="space-y-2.5">
             {items.map((post) => (
               <li key={post.id}>

@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
+import type { Locale } from './config'
 import { htmlAttributes, resolveLocale } from './resolve'
+import { createI18n } from './translate'
 
 // A made-up right-to-left language (qaa is a private-use code), added to the config alone: that is all its direction needs.
 vi.mock(import('./config'), async (original) => {
@@ -33,4 +35,10 @@ it('gives <html> the language and its direction', () => {
   expect(htmlAttributes('en')).toEqual({ lang: 'en', dir: 'ltr' })
   expect(htmlAttributes('es')).toEqual({ lang: 'es', dir: 'ltr' })
   expect(htmlAttributes(resolveLocale({ acceptLanguage: 'qaa-EG' }))).toEqual({ lang: 'qaa', dir: 'rtl' })
+})
+
+it('keeps a value’s own direction in a right-to-left sentence', () => {
+  const say = (locale: string) => (createI18n(locale as Locale, { test: { by: 'By {name}' } }).t as unknown as (key: string, params: object) => string)('test.by', { name: '@ana' })
+  expect(say('qaa')).toBe('By \u2068@ana\u2069')
+  expect(say('en')).toBe('By @ana')
 })

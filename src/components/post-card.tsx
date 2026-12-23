@@ -16,17 +16,17 @@ export function PostCard({ post, selected, onSelect, cover }: { post: Convertibl
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className="block w-full rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"
+      className="block w-full rounded-2xl text-start focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"
     >
       <div
         className={`relative overflow-hidden rounded-2xl transition-shadow ${selected ? 'ring-3 ring-brand-500 ring-offset-2' : 'hover:ring-2 hover:ring-zinc-200'}`}
       >
         {cover ? cover(coverClass) : <Cover post={post} className={coverClass} />}
-        <span className="absolute top-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">
+        <span className="absolute top-1.5 start-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-zinc-800">
           {t(kindKey(post))}
         </span>
         {post.conversionId && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">{t('publishing.cardConverted')}</span>
+          <span className="absolute bottom-1.5 start-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">{t('publishing.cardConverted')}</span>
         )}
       </div>
       <p className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || t('publishing.noCaption')}</p>
@@ -53,7 +53,7 @@ export function PhonePreview({ post, meta, className = '', cover }: { post: Conv
         <div className="relative size-full">
           {cover ? cover('size-full') : <Cover post={post} className="size-full" />}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-zinc-950/85 to-transparent px-4 pt-16 pb-5 text-sm text-white">
-            <p className="font-semibold">{accountLabel(post)}</p>
+            <p className="font-semibold"><bdi>{accountLabel(post)}</bdi></p>
             <p className="mt-1 line-clamp-3">{post.caption || t('publishing.noCaption')}</p>
             <p className="mt-1.5 text-xs text-white/75">{meta}</p>
           </div>

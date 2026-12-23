@@ -110,7 +110,7 @@ export function FeedPreview({
         </label>
       </div>
 
-      <div className="mt-5 flex items-center justify-center gap-3">
+      <div dir="ltr" className="mt-5 flex items-center justify-center gap-3">
         {count > 1 && (
           <button
             type="button"
@@ -164,7 +164,7 @@ export function FeedPreview({
                   {count > 1 && (
                     <span
                       aria-hidden
-                      className={`pointer-events-none absolute top-2 right-2 rounded-full bg-zinc-950/65 px-2 py-0.5 text-[10px] font-medium text-white tabular-nums ${safeZones ? 'ring-1 ring-dashed ring-white/80' : ''}`}
+                      className={`pointer-events-none absolute top-2 end-2 rounded-full bg-zinc-950/65 px-2 py-0.5 text-[10px] font-medium text-white tabular-nums ${safeZones ? 'ring-1 ring-dashed ring-white/80' : ''}`}
                     >
                       {current + 1}/{count}
                     </span>
@@ -338,7 +338,7 @@ function TikTokSafeZones({ account, caption }: { account: string | null; caption
           width: `${right.width * 100}%`,
           height: `${right.height * 100}%`,
         }}
-        className="absolute flex flex-col items-center justify-around rounded-l-xl border-y border-l border-dashed border-white/45 bg-zinc-950/45 py-2"
+        className="absolute flex flex-col items-center justify-around rounded-s-xl border-y border-s border-dashed border-white/45 bg-zinc-950/45 py-2"
       >
         <span className="size-4 rounded-full bg-white/55" />
         <span className="size-4 rounded-full bg-white/55" />

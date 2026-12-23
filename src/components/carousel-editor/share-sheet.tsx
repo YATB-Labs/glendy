@@ -11,6 +11,7 @@ import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import { EXPORT_SIZE, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
+import { rowStep } from '#/lib/direction'
 import { MAX_TITLE } from '#/lib/styles'
 import type { ExportView } from '#/server/carousel/exports'
 import { draftPostCaption } from '#/server/carousel/functions'
@@ -70,9 +71,10 @@ function Tabs({ tab, disabled, onTab }: { tab: Tab; disabled: boolean; onTab: (t
           disabled={disabled}
           onClick={() => onTab(id)}
           onKeyDown={(e) => {
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+            const by = rowStep(e.key, e.currentTarget)
+            if (!by) return
             const at = TABS.findIndex(([t]) => t === id)
-            const other = TABS[(at + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0]
+            const other = TABS[(at + by + TABS.length) % TABS.length][0]
             onTab(other)
             document.getElementById(`share-tab-${other}`)?.focus()
           }}
@@ -249,7 +251,7 @@ export function ShareSheet({
           </h2>
           <Tabs tab={tab} disabled={rendering || saving} onTab={setTab} />
           <div className="mt-4 flex items-center justify-end gap-3 text-sm text-zinc-600">
-            <span aria-live="polite" className="mr-auto tabular-nums">
+            <span aria-live="polite" className="me-auto tabular-nums">
               {t('editorPanels.nOfTotal', { number: picked.length, total })}
             </span>
             <button type="button" disabled={rendering || saving || picked.length === 0} onClick={() => setPreviewing(true)} className={buttonClass('secondary', 'sm')}>
@@ -275,7 +277,7 @@ export function ShareSheet({
                     <div className={`overflow-hidden rounded-xl ring-2 motion-safe:transition ${on ? 'ring-brand-500' : 'opacity-40 ring-transparent'}`}>
                       <CarouselSlide slide={s} aspect={doc.aspect} width={88} photoSrc={(id) => photoUrl(conversionId, id)} />
                     </div>
-                    <span aria-hidden className={`absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full ${on ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-zinc-300'}`}>
+                    <span aria-hidden className={`absolute top-1.5 end-1.5 flex size-5 items-center justify-center rounded-full ${on ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-zinc-300'}`}>
                       {on && (
                         <svg viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-[2.5] [stroke-linecap:round] [stroke-linejoin:round]">
                           <path d="m3.5 8.5 3 3 6-7" />

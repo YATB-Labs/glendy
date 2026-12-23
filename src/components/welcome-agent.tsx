@@ -80,7 +80,7 @@ function TitleBar({ skin }: { skin: AgentSkin }) {
       {skin.kind === 'terminal' ? (
         <span className="absolute inset-x-0 text-center text-[11px] text-(--a-muted)">{skin.title}</span>
       ) : (
-        <span className="ml-2 flex items-center gap-1.5 text-xs font-semibold">
+        <span className="ms-2 flex items-center gap-1.5 text-xs font-semibold">
           <AgentMark mark={skin.mark} className="size-3.5 text-(--a-mark)" />
           {skin.title}
         </span>
@@ -97,7 +97,7 @@ function AppThread({ job: { skin, request, asked, calls, reply, replied }, compa
   const claude = skin.id === 'claude'
   return (
     <>
-      <p className={`ml-auto max-w-[88%] bg-(--a-bubble) px-3 py-2 text-[13px] leading-snug ${claude ? 'rounded-xl' : 'rounded-[1.1rem]'} ${line(asked, compact)}`}>{request}</p>
+      <p className={`ms-auto max-w-[88%] bg-(--a-bubble) px-3 py-2 text-[13px] leading-snug ${claude ? 'rounded-xl' : 'rounded-[1.1rem]'} ${line(asked, compact)}`}>{request}</p>
       <div className={`flex flex-col ${claude ? 'gap-1' : 'gap-1.5 py-0.5'}`}>
         {calls.map((call, i) => (
           <p
@@ -107,7 +107,7 @@ function AppThread({ job: { skin, request, asked, calls, reply, replied }, compa
             {call.state === 'running' ? <Spinner /> : <Icon d={CHECK} className="size-3" width={2} />}
             {claude && <span className="font-medium text-(--a-text)">{siteConfig.name}</span>}
             <span className={`truncate ${claude ? 'font-mono text-[11px]' : ''}`}>{skin.tool(call.name, t)}</span>
-            <Icon d="m6 3.5 4.5 4.5L6 12.5" className={`size-2.5 ${claude ? 'ml-auto' : ''}`} />
+            <Icon d="m6 3.5 4.5 4.5L6 12.5" className={`size-2.5 ${claude ? 'ms-auto' : ''}`} />
           </p>
         ))}
       </div>
@@ -220,7 +220,7 @@ function Frame({ carousel, index, width, on, label }: { carousel: ShowcaseCarous
       <StorySlide slide={carousel.doc.slides[index]} aspect={carousel.doc.aspect} width={width} className="rounded-lg!" />
       <span className="absolute -bottom-2.5 left-1/2 flex h-5 -translate-x-1/2 items-center gap-1 rounded-full bg-zinc-900 px-0.5 text-[9px] font-semibold whitespace-nowrap text-white ring-2 ring-white">
         <span className="grid size-4 place-items-center rounded-full bg-white text-zinc-900 tabular-nums">{index + 1}</span>
-        {label && <span className="pr-2">{t('welcome.slide', { number: index + 1 })}</span>}
+        {label && <span className="pe-2">{t('welcome.slide', { number: index + 1 })}</span>}
       </span>
     </li>
   )
@@ -268,7 +268,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
         </div>
         <div className={`absolute inset-0 flex ${MOVE} ${opened ? '' : 'opacity-0'}`}>
           {!compact && (
-            <div className="flex w-[54px] flex-none flex-col items-center gap-4 border-r border-zinc-100 pt-3.5 text-zinc-700">
+            <div className="flex w-[54px] flex-none flex-col items-center gap-4 border-e border-zinc-100 pt-3.5 text-zinc-700">
               <Icon d={BACK} className="size-4" />
               {TOOLS.map(([label, icon]) => (
                 <p key={label} className="flex flex-col items-center gap-1 text-[9px] font-medium text-zinc-600">
@@ -284,7 +284,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
                 <Icon d={BACK} className="size-4 text-zinc-700" />
                 <p className="min-w-0 truncate text-[13px] font-semibold">{carousel.title}</p>
                 <span className="flex-none text-[10px] text-zinc-400">{t('welcome.saved')}</span>
-                <span className={`${buttonClass('primary', 'sm')} ml-auto flex-none`} style={{ zoom: 0.8 }}>
+                <span className={`${buttonClass('primary', 'sm')} ms-auto flex-none`} style={{ zoom: 0.8 }}>
                   {t('welcome.share')}
                 </span>
               </div>
@@ -297,7 +297,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
               </span>
               {!compact && (
                 <>
-                  <span className={`${chip} ml-auto`}>{t('common.preview')}</span>
+                  <span className={`${chip} ms-auto`}>{t('common.preview')}</span>
                   <span className={chip}>
                     <Icon d={PLUS} className="size-2.5" />
                     {t('welcome.addSlide')}
@@ -310,7 +310,7 @@ export function AgentBrowser({ job, carousel, compact = false }: { job: Job; car
                 <Frame key={slide.id} carousel={carousel} index={i} width={compact ? 56 : 102} on={i < landed} label={!compact} />
               ))}
               {!compact && (
-                <li className="absolute right-2.5 bottom-2.5 flex h-7 items-center gap-2.5 rounded-full bg-white px-3 text-[10px] font-medium text-zinc-700 shadow-soft ring-1 ring-zinc-900/5">
+                <li className="absolute end-2.5 bottom-2.5 flex h-7 items-center gap-2.5 rounded-full bg-white px-3 text-[10px] font-medium text-zinc-700 shadow-soft ring-1 ring-zinc-900/5">
                   <span>−</span>
                   <span className="tabular-nums">33%</span>
                   <span>+</span>

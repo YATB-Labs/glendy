@@ -132,7 +132,7 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
     onSelect(selection)
     onOpen?.()
   }
-  const row = 'flex h-11 min-w-0 items-center gap-2 rounded-xl text-left text-sm lg:h-9'
+  const row = 'flex h-11 min-w-0 items-center gap-2 rounded-xl text-start text-sm lg:h-9'
 
   return (
     <div>
@@ -182,7 +182,7 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
                   if (e.shiftKey) return onSelect(toggleLayerSelection(selection, l.id))
                   pick(layerSelection(l.id))
                 }}
-                className={`${row} flex-1 pr-3`}
+                className={`${row} flex-1 pe-3`}
               >
                 <LayerIcon of={l} active={selected} />
                 <span className="truncate">{label}</span>
@@ -204,7 +204,7 @@ export function LayerStack({ slide, index, label, selection, onSelect, onOrder, 
               if (selection.kind !== 'none') onSelect(NONE)
               onOpen?.()
             }}
-            className={`${row} w-full pr-3 pl-7 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700`}
+            className={`${row} w-full pe-3 ps-7 hover:bg-zinc-50 aria-[current=true]:bg-brand-50 aria-[current=true]:text-brand-700`}
           >
             <LayerIcon of="slide" active={selectedKey === 'slide'} />
             <span className="truncate">{label ?? t('editor.slideNumber', { number: index + 1 })}</span>

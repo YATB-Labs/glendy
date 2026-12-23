@@ -1,14 +1,22 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
+import { rowStep } from '#/lib/direction'
 import { siteConfig } from '#/lib/site'
 import { GlendyMark } from './glendy-mark'
 
+/**
+ * The words beside an icon in the app sidebar. On the collapsed rail they leave the row and become its tooltip, shown on
+ * hover and keyboard focus, so the link or button keeps its name. Its parent is `group/item relative`.
+ */
+export const RAIL_LABEL =
+  'rail:pointer-events-none rail:absolute rail:start-full rail:top-1/2 rail:ms-4 rail:-translate-y-1/2 rail:rounded-lg rail:bg-zinc-900 rail:px-2.5 rail:py-1.5 rail:text-xs rail:font-medium rail:tracking-normal rail:whitespace-nowrap rail:text-white rail:opacity-0 rail:group-hover/item:opacity-100 rail:group-focus-visible/item:opacity-100'
+
 export function GlendyLogo() {
   return (
-    <Link to="/" className="group inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
+    <Link to="/" className="group group/item relative inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
       <GlendyMark size={32} />
-      {siteConfig.name}
+      <span className={RAIL_LABEL}>{siteConfig.name}</span>
     </Link>
   )
 }
@@ -50,7 +58,7 @@ export const INPUT = `${CONTROL} h-11 rounded-full`
 export const TEXTAREA = `${CONTROL} rounded-3xl py-3`
 /** An on/off switch: a checkbox with `role="switch"` and an `aria-label`. */
 export const SWITCH =
-  'relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-zinc-300 transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform checked:bg-brand-600 checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none'
+  'relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-zinc-300 transition-colors before:absolute before:top-0.5 before:start-0.5 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform checked:bg-brand-600 checked:before:translate-x-4 rtl:checked:before:-translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none'
 /** A checkbox for a choice that applies when the form or action is submitted: a soft square whose tick pops in. For a setting that takes effect at once, use SWITCH. */
 export const CHECKBOX =
   'checkbox-tick size-5 shrink-0 cursor-pointer appearance-none rounded-[7px] border-[1.5px] border-zinc-300 bg-white bg-[length:0] bg-center bg-no-repeat transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:border-brand-500 checked:border-transparent checked:bg-brand-600 checked:bg-[length:12px] checked:shadow-sm checked:shadow-brand-600/30 focus-visible:ring-4 focus-visible:ring-brand-100 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 motion-safe:not-disabled:active:scale-90 motion-reduce:transition-none'
@@ -152,7 +160,7 @@ export function Picker({
     else if (e.key === 'Home') setActive(step(-1, 1))
     else if (e.key === 'End') setActive(step(rows, -1))
     else if (e.key === 'Enter' || e.key === ' ') choose(active)
-    else if (e.key === 'ArrowRight' && onPreview && options[active]?.preview) preview(active)
+    else if (rowStep(e.key, e.currentTarget) === 1 && onPreview && options[active]?.preview) preview(active)
     else if (e.key === 'Escape') {
       // Stopped, so a dialog around the picker stays open.
       e.stopPropagation()
@@ -183,11 +191,11 @@ export function Picker({
         onKeyDown={onKeyDown}
         // Firefox clicks on Space's keyup; a pick made on keydown must not reopen the list.
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
-        className={`${CONTROL} flex ${compact ? 'h-11 sm:h-9' : 'h-12'} cursor-pointer items-center gap-3 rounded-full pr-3 pl-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60`}
+        className={`${CONTROL} flex ${compact ? 'h-11 sm:h-9' : 'h-12'} cursor-pointer items-center gap-3 rounded-full pe-3 ps-3 text-start text-sm disabled:cursor-not-allowed disabled:opacity-60`}
       >
         {selected[0]?.icon && pickerIcon(selected[0].icon)}
-        <span className={`min-w-0 flex-1 truncate ${selected.length ? 'font-medium text-zinc-900' : 'pl-1 text-zinc-400'}`}>
-          {selected.length ? selected.map((o) => o.label).join(', ') : (placeholder ?? t('common.pickOne'))}
+        <span className={`min-w-0 flex-1 truncate ${selected.length ? 'font-medium text-zinc-900' : 'ps-1 text-zinc-400'}`}>
+          <bdi>{selected.length ? selected.map((o) => o.label).join(', ') : (placeholder ?? t('common.pickOne'))}</bdi>
         </span>
         <svg aria-hidden viewBox="0 0 16 16" className={`size-4 flex-none fill-none stroke-zinc-500 stroke-2 [stroke-linecap:round] [stroke-linejoin:round] motion-safe:transition-transform ${open ? 'rotate-180' : ''}`}>
           <path d="m4 6 4 4 4-4" />
@@ -218,7 +226,7 @@ export function Picker({
               >
                 {pickerIcon(o.icon)}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-zinc-900">{o.label}</span>
+                  <span className="block truncate font-medium text-zinc-900"><bdi>{o.label}</bdi></span>
                   {o.detail && <span className="block truncate text-xs text-zinc-500">{o.detail}</span>}
                 </span>
                 {picked(o.value) && (
@@ -236,7 +244,7 @@ export function Picker({
                       e.stopPropagation()
                       preview(i)
                     }}
-                    className="-mr-1.5 flex size-8 flex-none cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white hover:text-brand-700 max-sm:size-11"
+                    className="-me-1.5 flex size-8 flex-none cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white hover:text-brand-700 max-sm:size-11"
                   >
                     <svg aria-hidden viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.6]">
                       <path d="M1.5 10s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6S1.5 10 1.5 10Z" />

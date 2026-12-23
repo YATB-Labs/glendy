@@ -202,7 +202,7 @@ export function CaptionTools({ edits, slide, layer: photo, slides, dispatch }: C
                 role="radio"
                 aria-checked={looking === version.photoId}
                 onClick={() => edits.compare(version.photoId === photo.photoId ? null : version.photoId)}
-                className="group text-left text-sm font-medium text-zinc-700"
+                className="group text-start text-sm font-medium text-zinc-700"
               >
                 <span
                   className="block w-full overflow-hidden rounded-2xl bg-zinc-900 ring-offset-2 group-aria-checked:ring-2 group-aria-checked:ring-brand-500 group-focus-visible:ring-2 group-focus-visible:ring-brand-500"
@@ -297,7 +297,7 @@ export function CaptionToast({ edits, slides, dispatch }: { edits: PhotoEdits; s
     edits.dismissToast()
   }
   return (
-    <p role="status" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+    <p role="status" className="absolute inset-x-4 bottom-20 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pe-1.5 ps-4 text-sm text-white shadow-soft">
       {t('editorPanels.captionsRemoved', { number: toast.index + 1 })}
       <button type="button" onClick={undo} className="h-9 rounded-full px-3 font-semibold text-brand-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-500">
         {t('editorPanels.undo')}

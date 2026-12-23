@@ -9,6 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
@@ -101,6 +102,11 @@ try {
     check((await page.evaluate(() => document.documentElement.lang + document.documentElement.dir)) === 'esltr' && left.length === 0, `${where}: lang="es" dir="ltr", nothing left in English${left.length ? `, but found ${JSON.stringify(left)}` : ''}`)
   }
 
+  const mirrors = async (on: Page, where: string) => {
+    const off = await unmirrored(on)
+    check(off.length === 0, `${where}: right to left, every box is the mirror image of its place${off.map((box) => `\n    ${box}`).join('')}`)
+  }
+
   // Signed out: the footer's toggle.
   await page.goto(BASE)
   await hydrated(page, '[role=combobox]')
@@ -122,12 +128,14 @@ try {
   check((await first!.text()).includes('<html lang="es" dir="ltr">'), 'after a reload, the server’s own HTML is in Spanish')
   await hydrated(page, '[role=combobox]')
   await allSpanish('/ after a reload')
+  await mirrors(page, '/')
   noErrors('/')
   for (const path of ['/blog', '/changelog', '/login', '/signup', '/oauth/authorize', '/nope']) {
     await page.goto(BASE + path)
     await page.waitForTimeout(700)
     await allSpanish(path)
     noErrors(path)
+    await mirrors(page, path)
   }
 
   // A new user, back in English for the forms, then the sidebar's toggle.
@@ -143,10 +151,15 @@ try {
   await submitWhenTurnstileReady(page, 'Create account')
   await page.getByLabel('Code').fill(await codeSentTo(() => log, email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
+  await page.waitForURL(`${BASE}/onboarding/welcome`)
+  await hydrated(page, 'main button')
+  await page.waitForTimeout(700)
+  await mirrors(page, '/onboarding/welcome')
   await skipWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await switchTo(page, 'Español', 'es')
   await allSpanish('/onboarding/you')
+  await mirrors(page, '/onboarding/you')
   await linger(page)
   await shot(page, 'onboarding-es')
   await switchTo(page, 'English', 'en')
@@ -176,12 +189,54 @@ try {
     await page.waitForTimeout(700)
     await allSpanish(path)
     noErrors(path)
+    await mirrors(page, path)
     await shot(page, `app${path.replaceAll('/', '-')}-es`)
   }
   // Moving between pages in the browser keeps the language too.
   await page.getByRole('link', { name: 'Publicaciones' }).click()
   await page.getByRole('heading', { level: 1, name: 'Publicaciones' }).waitFor()
   await allSpanish('/posts through its link')
+
+  // What opens over a page, and the editor. The page stays right to left from here, as a language like Arabic sets it.
+  const turn = () => page.evaluate(() => void (document.documentElement.dir = 'rtl'))
+  await page.goto(`${BASE}/calendar`)
+  await hydrated(page, 'aside [role=combobox]')
+  await turn()
+  await toggle(page).click()
+  await mirrors(page, 'the open language list')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '+ Nueva publicación' }).first().click()
+  await page.getByRole('heading', { name: 'Cuentas conectadas' }).waitFor()
+  await page.waitForTimeout(500)
+  await mirrors(page, 'the accounts sheet')
+
+  await page.goto(`${BASE}/carousels`)
+  await hydrated(page, 'aside [role=combobox]')
+  await page.getByRole('button', { name: 'Crear desde cero' }).first().click()
+  const blank = page.getByRole('button', { name: 'Empezar en blanco' })
+  await Promise.race([page.waitForURL(/carousels\/sc_/), blank.waitFor()])
+  if (await blank.isVisible()) {
+    await mirrors(page, 'the new carousel dialog')
+    await blank.click()
+  }
+  await page.waitForURL(/carousels\/sc_/)
+  await hydrated(page, '[data-workspace]')
+  await page.waitForTimeout(1500)
+  await mirrors(page, 'the editor')
+  await shot(page, 'ltr-editor')
+  await turn()
+  const tools = page.getByRole('navigation', { name: 'Herramientas del editor' }).getByRole('button', { pressed: false })
+  const panels = await tools.allInnerTexts()
+  check(panels.length > 0, `the editor has panels to open: ${panels.join(', ')}`)
+  for (const name of panels) {
+    await page.getByRole('navigation', { name: 'Herramientas del editor' }).getByRole('button', { name, exact: true }).click()
+    await page.waitForTimeout(400)
+    await mirrors(page, `the editor’s ${name} panel`)
+  }
+  const back = page.getByRole('link', { name: 'Volver a De video a carrusel' }).locator('svg').locator('visible=true')
+  check((await back.evaluate((svg) => getComputedStyle(svg).scale)) === '-1 1', 'the editor’s back arrow points right')
+  await shot(page, 'rtl-editor')
+  noErrors('right to left')
   await context.close()
 
   const phone = await browser.newContext({ viewport: { width: 320, height: 640 }, locale: 'es-MX' })
@@ -195,6 +250,7 @@ try {
       return box.left < logo.right && box.right > logo.left && box.top < logo.bottom && box.bottom > logo.top
     })
     check(!covered, `on ${path}, the toggle leaves the logo clear at 320 px`)
+    await mirrors(m, `${path} at 320 px`)
     await shot(m, `phone${path === '/' ? '-landing' : path.replace('/', '-')}-es`)
   }
   await phone.close()

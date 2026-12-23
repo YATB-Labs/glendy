@@ -5,6 +5,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass, CARD, TEXTAREA } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
+import { rowStep } from '#/lib/direction'
 import { answerWords, isAnswered, type Answer, type Question, type QuestionsView } from '#/lib/questions'
 import { answerGlendyQuestions } from '#/server/carousel/functions'
 import { CHIP } from './glendy-chat'
@@ -48,7 +49,7 @@ function Intro({ text }: { text: string }) {
   return (
     <div className="flex items-start gap-2">
       <GlendyMark size={28} className="mt-0.5 shrink-0" />
-      <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{text}</p>
+      <p className="rounded-2xl rounded-ss-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{text}</p>
     </div>
   )
 }
@@ -73,21 +74,21 @@ export function QuestionsEcho({ view }: { view: QuestionsView }) {
     <>
       <li className="space-y-1.5">
         <Intro text={view.intro} />
-        <details className="group ml-9 text-xs text-zinc-500">
+        <details className="group ms-9 text-xs text-zinc-500">
           <summary className="cursor-pointer list-none rounded-full py-1 hover:text-zinc-800 [&::-webkit-details-marker]:hidden">
             {questions.length === 1 ? questions[0].prompt : t('editorPanels.questionsCount', { count: questions.length })}{' '}
-            <span className="inline-block group-open:rotate-90 motion-safe:transition-transform">›</span>
+            <span className="inline-block group-open:rotate-90 rtl:group-open:-rotate-90 motion-safe:transition-transform">›</span>
           </summary>
-          <ul className="mt-1 space-y-0.5 pl-2">
+          <ul className="mt-1 space-y-0.5 ps-2">
             {questions.map((q, i) => (
               <li key={i}>{q.prompt}</li>
             ))}
           </ul>
         </details>
       </li>
-      <li className="ml-auto w-fit max-w-[85%]">
+      <li className="ms-auto w-fit max-w-[85%]">
         {view.status === 'answered' ? (
-          <dl aria-label={t('editorPanels.questionsYourAnswers')} className="space-y-1 rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
+          <dl aria-label={t('editorPanels.questionsYourAnswers')} className="space-y-1 rounded-2xl rounded-se-md bg-zinc-100 px-3 py-2 text-sm">
             {questions.map((q, i) => (
               <div key={i} className="flex items-baseline gap-2">
                 <dt className={`${CHIP} shrink-0`}>{q.header}</dt>
@@ -96,7 +97,7 @@ export function QuestionsEcho({ view }: { view: QuestionsView }) {
             ))}
           </dl>
         ) : (
-          <p className={`rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm ${view.reply ? '' : 'text-zinc-500'}`}>{view.reply ?? (said && t(said))}</p>
+          <p className={`rounded-2xl rounded-se-md bg-zinc-100 px-3 py-2 text-sm ${view.reply ? '' : 'text-zinc-500'}`}>{view.reply ?? (said && t(said))}</p>
         )}
       </li>
     </>
@@ -224,8 +225,9 @@ export function QuestionsCard({ view, onAnswer, onReply, error }: CardProps) {
       toggle(n - 1)
       return
     }
-    if (!typing && e.key === 'ArrowRight' && !last) setTab(tab + 1)
-    else if (!typing && e.key === 'ArrowLeft' && tab > 0) setTab(tab - 1)
+    const by = typing ? 0 : rowStep(e.key, e.currentTarget)
+    if (by === 1 && !last) setTab(tab + 1)
+    else if (by === -1 && tab > 0) setTab(tab - 1)
     else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (done(q, d) || q.kind === 'text')) {
       e.preventDefault()
       next()

@@ -8,6 +8,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { BLOCKED, ERROR_MESSAGE, PLATFORM_LABEL, reconnectHref, targetName } from '#/components/publish'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
+import { rowStep } from '#/lib/direction'
 import { tiktokSettings } from '#/lib/tiktok-publish'
 import { LockGlyph, TiktokConsent, TiktokReviewBubble, TiktokSettingsForm } from '#/components/publish-tiktok'
 import { buttonClass, Field, FormError, SWITCH, TEXTAREA } from '#/components/ui'
@@ -222,13 +223,13 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
                 disabled={block !== null && !locked}
                 onClick={() => (locked ? setPeek(peek === target.accountId ? null : target.accountId) : dispatch({ type: 'toggle', accountId: target.accountId }))}
                 onBlur={locked ? () => setPeek(null) : undefined}
-                className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pr-4 pl-1.5 text-left text-sm text-zinc-900 transition-colors not-disabled:not-aria-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-disabled:cursor-help aria-disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
+                className="inline-flex h-12 max-w-full items-center gap-2.5 rounded-full border border-zinc-200 pe-4 ps-1.5 text-start text-sm text-zinc-900 transition-colors not-disabled:not-aria-disabled:hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:text-zinc-400 aria-disabled:cursor-help aria-disabled:text-zinc-400 aria-pressed:border-brand-500 aria-pressed:bg-brand-50"
               >
                 <Avatar target={target} dim={block !== null} />
                 <span className="min-w-0 leading-tight">
                   <span className="block truncate">
                     <span className="sr-only">{PLATFORM_LABEL[target.platform]} </span>
-                    {targetName(target, t('publishing.account'))}
+                    <bdi>{targetName(target, t('publishing.account'))}</bdi>
                   </span>
                   {(format || block) && (
                     <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
@@ -253,7 +254,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
         <ul className="mt-3 space-y-1 text-xs text-zinc-600">
           {stopped.map(({ target, block }) => (
             <li key={target.accountId} id={`reason-${target.accountId}`}>
-              <span className="font-medium text-zinc-700">{targetName(target, t('publishing.account'))}</span> · {reasons[block!] ?? reasonText(t, target.platform, block!, media.length)}{' '}
+              <span className="font-medium text-zinc-700"><bdi>{targetName(target, t('publishing.account'))}</bdi></span> · {reasons[block!] ?? reasonText(t, target.platform, block!, media.length)}{' '}
               {(block === 'needs_reauth' || block === 'missing_scope') && (
                 <a href={reconnectHref(target, brandId)} className={LINK}>
                   {t('publishing.reconnect')}
@@ -354,7 +355,8 @@ function Tabs({ active, tab, onTab }: { active: Choice[]; tab: string; onTab: (t
     tabIndex: tab === id ? 0 : -1,
     onClick: () => onTab(id),
     onKeyDown: (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') move(id, e.key === 'ArrowRight' ? 1 : -1)
+      const by = rowStep(e.key, e.currentTarget)
+      if (by) move(id, by)
     },
   })
   return (
@@ -369,13 +371,13 @@ function Tabs({ active, tab, onTab }: { active: Choice[]; tab: string; onTab: (t
             key={id}
             {...tabProps(id)}
             aria-label={targetName(c.target, t('publishing.account'))}
-            className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full pr-1 pl-0.5 text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:pr-3 aria-selected:text-zinc-900 aria-selected:shadow-sm"
+            className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full pe-1 ps-0.5 text-sm font-medium text-zinc-600 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:pe-3 aria-selected:text-zinc-900 aria-selected:shadow-sm"
           >
-            <span className="origin-left scale-[0.89]">
+            <span className="origin-left scale-[0.89] rtl:origin-right">
               <Avatar target={c.target} />
             </span>
-            {tab === id && <span className="-ml-1 truncate">{targetName(c.target, t('publishing.account'))}</span>}
-            {(c.needs || c.customized) && <span aria-hidden className={`absolute top-1 right-1 size-2 rounded-full ring-2 ring-zinc-100 ${c.needs ? 'bg-amber-500' : 'bg-brand-600'}`} />}
+            {tab === id && <span className="-ms-1 truncate"><bdi>{targetName(c.target, t('publishing.account'))}</bdi></span>}
+            {(c.needs || c.customized) && <span aria-hidden className={`absolute top-1 end-1 size-2 rounded-full ring-2 ring-zinc-100 ${c.needs ? 'bg-amber-500' : 'bg-brand-600'}`} />}
           </button>
         )
       })}
@@ -384,7 +386,7 @@ function Tabs({ active, tab, onTab }: { active: Choice[]; tab: string; onTab: (t
 }
 
 const counter = (length: number, max: number) => (
-  <p className={`mt-1 text-right text-xs tabular-nums ${length > max ? 'font-medium text-red-700' : 'text-zinc-400'}`}>
+  <p className={`mt-1 text-end text-xs tabular-nums ${length > max ? 'font-medium text-red-700' : 'text-zinc-400'}`}>
     {length} / {max}
   </p>
 )
@@ -492,7 +494,9 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
               onClick={() => dispatch({ type: 'tab', tab: c.target.accountId })}
               className="inline-flex h-6 cursor-pointer items-center rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
-              {targetName(c.target, t('publishing.account'))} · {t(NEEDS[c.needs!])}
+              <span>
+                <bdi>{targetName(c.target, t('publishing.account'))}</bdi> · {t(NEEDS[c.needs!])}
+              </span>
             </button>
           ))}
         </p>
@@ -521,7 +525,7 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
           <span className="text-xs font-normal text-zinc-500">{t('publishing.formSameAsAll')}</span>
         )}
         {captionDraft && (
-          <span className="ml-auto">
+          <span className="ms-auto">
             <DraftCaptionButton
               drafting={drafting}
               disabled={captionDraft.disabled}
@@ -573,7 +577,7 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
             <div>
               <Switch label={t('publishing.formTrialReel')} hint={t('publishing.formTrialHint')} checked={trial !== null} onChange={(on) => dispatch({ type: 'trial', accountId: id, trial: on ? { shareIfGood: true } : undefined })} />
               {trial && (
-                <div className="mt-3 border-l-2 border-zinc-100 pl-3">
+                <div className="mt-3 border-s-2 border-zinc-100 ps-3">
                   <Switch label={t('publishing.formTrialShare')} checked={trial.shareIfGood} onChange={(shareIfGood) => dispatch({ type: 'trial', accountId: id, trial: { shareIfGood } })} />
                 </div>
               )}
