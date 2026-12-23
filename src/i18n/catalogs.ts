@@ -7,11 +7,11 @@ export type Message = string | Plural
 
 /** English, the source of truth for which messages exist. */
 export type Catalog = typeof en
-/** The shape a translation of one English file must have: the same keys, no more and no fewer. */
-export type Translation<File> = { [K in keyof File]: File[K] extends string ? string : Plural }
+/** A translation of one English file. It may lag behind English, by keys it lacks or still has, until the localization workflow runs. */
+export type Translation<File> = { [K in keyof File]?: File[K] extends string ? string : Plural } & Record<string, Message | undefined>
 
-// One chunk per language, so a visitor downloads only their own.
-export const CATALOGS: Record<Locale, () => Promise<{ default: { [N in keyof Catalog]: Translation<Catalog[N]> } }>> = {
+// One chunk per language, so a visitor downloads only their own, and English for what it lacks.
+export const CATALOGS: Record<Locale, () => Promise<{ default: { [N in keyof Catalog]?: Translation<Catalog[N]> } }>> = {
   ca: () => import('./locales/ca'),
   cs: () => import('./locales/cs'),
   da: () => import('./locales/da'),

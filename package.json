@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "check:translations": "CHECK_TRANSLATIONS=1 vitest run src/i18n",
     "check": "npm run typecheck && npm run lint && npm test && npm run check:migrations && npm run build",
     "check:migrations": "node scripts/check-migrations.ts",
     "db:generate": "drizzle-kit generate",
