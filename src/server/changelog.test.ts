@@ -9,6 +9,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { listReleases } = await import('./changelog')
+const { Route } = await import('#/routes/changelog_.rss[.]xml')
 
 describe('listReleases', () => {
   beforeEach(() => {
@@ -30,5 +31,24 @@ describe('listReleases', () => {
     expect(await listReleases({ inApp: true, limit: 1 })).toEqual([
       { slug: 'ten', title: 'ten', date: '2026-12-01', version: 'v0.10', category: ['Editor', 'Publishing'], summary: 's', shortVideoUrl: null, longVideoUrl: null, prNumbers: [7], inApp: true, body: '- b' },
     ])
+  })
+})
+
+describe('the changelog feed', () => {
+  beforeEach(() => {
+    harness.current = migratedDrizzle()
+  })
+
+  it('gives an image an absolute URL, its size when known, and escaped alt text', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES
+        ('pics', 'pics', '2026-12-01', 'v1.0', '["Editor"]', 's', '[]', 1, '![a "b" & <c>](/changelog/v1.0/a.webp =800x600)
+
+![](/b.webp)');
+    `)
+    const { GET } = Route.options.server!.handlers as { GET: () => Promise<Response> }
+    expect(await (await GET()).text()).toContain(
+      '<p><img src="https://glendy.ai/changelog/v1.0/a.webp" alt="a &quot;b&quot; &amp; &lt;c&gt;" width="800" height="600"></p><p><img src="https://glendy.ai/b.webp" alt=""></p>',
+    )
   })
 })

@@ -5,7 +5,14 @@ import { listReleases } from '#/server/changelog'
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const spansHtml = (spans: Span[]) => spans.map((s) => (s.style === 'code' ? `<code>${escape(s.text)}</code>` : s.style === 'bold' ? `<strong>${escape(s.text)}</strong>` : escape(s.text))).join('')
-const blockHtml = (block: Block) => (block.kind === 'list' ? `<ul>${block.items.map((item) => `<li>${spansHtml(item)}</li>`).join('')}</ul>` : `<p>${spansHtml(block.spans)}</p>`)
+// A feed reader has no base URL, so an image's path is made absolute.
+const imageHtml = ({ src, alt, width, height }: Extract<Block, { kind: 'image' }>) =>
+  `<p><img src="${escape(siteConfig.url + src)}" alt="${escape(alt)}"${width ? ` width="${width}" height="${height}"` : ''}></p>`
+const blockHtml = (block: Block) => {
+  if (block.kind === 'image') return imageHtml(block)
+  if (block.kind === 'list') return `<ul>${block.items.map((item) => `<li>${spansHtml(item)}</li>`).join('')}</ul>`
+  return `<p>${spansHtml(block.spans)}</p>`
+}
 const pubDate = (date: string) => new Date(`${date}T00:00:00Z`).toUTCString()
 
 const page = `${siteConfig.url}/changelog`
