@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CATALOGS, type Message, type Translation } from './catalogs'
 import { LOCALE_CODES } from './config'
-import { createI18n, type I18n } from './translate'
+import { createI18n, withEnglish, type I18n } from './translate'
 
 const plain = { test: { text: 'Hi {name}, {name}', slides: { one: '{count} slide', other: '{count} slides' }, link: 'By {name}, see <a>the {name} terms</a>.' } }
 // The keys are this test's own, so the typed keys are set aside.
@@ -21,6 +21,14 @@ it('puts elements where the tags and placeholders are', () => {
   expect(renderToStaticMarkup(node)).toBe('By Glendy, see <a href="/terms">the Glendy terms</a>.')
 })
 
+it('says a message in English until it is translated', () => {
+  const english = { test: { a: 'A', slides: { one: '{count} slide', other: '{count} slides' } }, added: { b: 'B' } }
+  const catalog = withEnglish(english, { test: { a: 'Ä' } })
+  expect(catalog).toEqual({ test: { ...english.test, a: 'Ä' }, added: { b: 'B' } })
+  const { t } = createI18n('ar', catalog) as unknown as { t: (key: string, params?: object) => string }
+  expect(t('test.slides', { count: 3 })).toContain('slides')
+})
+
 // tsc checks these: an expected error that isn't one fails `npm run typecheck`.
 export function typeErrors({ t }: I18n, key: 'common.saving' | 'common.previewOption') {
   // @ts-expect-error an unknown key
@@ -34,10 +42,10 @@ export function typeErrors({ t }: I18n, key: 'common.saving' | 'common.previewOp
   // @ts-expect-error one of two messages, where one needs a param
   t(key)
   type File = { a: 'A'; b: 'B' }
-  // @ts-expect-error a translation with a key missing
-  void ({ a: 'x' } satisfies Translation<File>)
-  // @ts-expect-error a translation with a key English doesn't have
-  void ({ a: 'x', b: 'x', c: 'x' } satisfies Translation<File>)
+  // A translation may lag behind English: a key missing, or one English no longer has.
+  void ({ a: 'x', c: 'x' } satisfies Translation<File>)
+  // @ts-expect-error a count where English has a text
+  void ({ a: { other: 'x' } } satisfies Translation<File>)
 }
 
 it('has no English message that nothing shows', async () => {
@@ -48,20 +56,26 @@ it('has no English message that nothing shows', async () => {
 })
 
 type Loaded = Record<string, Record<string, Message>>
-const load = async (locale: (typeof LOCALE_CODES)[number]): Promise<Loaded> => (await CATALOGS[locale]()).default
+const load = async (locale: (typeof LOCALE_CODES)[number]): Promise<Loaded> => (await CATALOGS[locale]()).default as Loaded
 const textsOf = (message: Message) => (typeof message === 'string' ? [message] : Object.values(message))
 /** The `{name}`s, `<tag>`s and `</tag>`s of a text, sorted. */
 const slots = (text: string) => (text.match(/\{\w+\}|<\/?\w+>/g) ?? []).sort()
 
 describe.each(LOCALE_CODES)('the %s catalog', (locale) => {
-  it('has English’s keys, with the same placeholders and tags in every text', async () => {
+  // Only the localization workflow needs this: `npm run check:translations`.
+  it.runIf(process.env.CHECK_TRANSLATIONS)('has English’s keys, no more and no fewer', async () => {
+    const keysOf = (catalog: Loaded) => Object.entries(catalog).flatMap(([file, messages]) => Object.keys(messages).map((key) => `${file}.${key}`))
+    const [english, translated] = (await Promise.all([load('en'), load(locale)])).map(keysOf)
+    expect({ missing: english.filter((key) => !translated.includes(key)), extra: translated.filter((key) => !english.includes(key)) }).toEqual({ missing: [], extra: [] })
+  })
+
+  it('has English’s placeholders and tags in every text it translates', async () => {
     const [english, translated] = await Promise.all([load('en'), load(locale)])
     const problems: string[] = []
-    for (const file of new Set([...Object.keys(english), ...Object.keys(translated)])) {
-      for (const key of new Set([...Object.keys(english[file] ?? {}), ...Object.keys(translated[file] ?? {})])) {
-        const [from, to] = [english[file]?.[key], translated[file]?.[key]]
-        if (!from || !to) problems.push(`${file}.${key} is missing in ${from ? locale : 'en'}`)
-        else {
+    for (const [file, messages] of Object.entries(english)) {
+      for (const [key, from] of Object.entries(messages)) {
+        const to = translated[file]?.[key]
+        if (to !== undefined) {
           const wanted = slots(textsOf(from).at(-1)!).join(' ')
           // A plural's own number may go unsaid ("one slide"), and in English too.
           const same = (text: string) => typeof from !== 'string' || slots(text).join(' ') === wanted
@@ -82,7 +96,7 @@ describe.each(LOCALE_CODES)('the %s catalog', (locale) => {
     const english = await load('en')
     const problems = Object.entries(await load(locale)).flatMap(([file, messages]) =>
       Object.entries(messages).flatMap(([key, message]) => {
-        if (typeof message === 'string') return []
+        if (typeof message === 'string' || !english[file]?.[key]) return []
         const says = textsOf(english[file][key]).at(-1)!.includes('{count}')
         return [...counts].filter(([form, numbers]) => !message[form] || (says && numbers > 1 && !message[form].includes('{count}'))).map(([form]) => `${file}.${key}.${form}`)
       }),
