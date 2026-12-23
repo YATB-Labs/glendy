@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import type { TranscriptSegment } from '#/server/db/schema'
-import { runFake } from './ai'
+import { runFake, runModel } from './ai'
 import { ProcessFailure } from './failure'
 import { processorFetch } from './processor'
 
@@ -59,7 +59,7 @@ export async function transcribeChunk(key: string, chunk: number): Promise<Trans
   const input = { audio: bytes.toString('base64') }
   // The var is typed as its production value, "". verify:flow points it at scripts/fake-ai.ts, so no run pays for Whisper.
   const fake: string = env.AI_GATEWAY_BASE_URL
-  const result = whisper.parse(fake ? await runFake(fake, WHISPER, input) : await env.AI.run(WHISPER, input))
+  const result = whisper.parse(fake ? await runFake(fake, WHISPER, input) : (await runModel(WHISPER, input)).answer)
   return {
     text: result.text.trim(),
     language: result.transcription_info?.language ?? null,

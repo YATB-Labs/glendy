@@ -124,11 +124,15 @@ describe('the ledger', () => {
     expect(() => harness.current.sqlite.exec('DELETE FROM wallet_ledger')).toThrow('wallet_ledger_immutable')
   })
 
+  it.each([5, -5])('takes a settlement of %i', (amount) => {
+    expect(() => insert('image_settle', amount)).not.toThrow()
+  })
+
   it.each([
     ['topup', -5],
     ['topup', 0],
     ['image_hold', 5],
-    ['image_release', -5],
+    ['image_settle', 0],
   ])('refuses %s of %i', (type, amount) => {
     expect(() => insert(type, amount)).toThrow('wallet_ledger_sign')
   })

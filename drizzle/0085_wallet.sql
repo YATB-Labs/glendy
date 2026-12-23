@@ -52,7 +52,7 @@ CREATE TABLE `wallet_topup_status` (
 	`code` text PRIMARY KEY NOT NULL
 );
 --> statement-breakpoint
-INSERT INTO `wallet_entry_type` (`code`) VALUES ('topup'), ('image_hold'), ('image_release');
+INSERT INTO `wallet_entry_type` (`code`) VALUES ('topup'), ('image_hold'), ('image_settle');
 --> statement-breakpoint
 INSERT INTO `wallet_topup_status` (`code`) VALUES ('open'), ('processing'), ('paid'), ('failed'), ('expired');
 --> statement-breakpoint
@@ -69,9 +69,9 @@ BEGIN
 	SELECT RAISE(ABORT, 'wallet_ledger_immutable');
 END;
 --> statement-breakpoint
--- A hold takes money and everything else adds it.
+-- A hold takes money, a top-up adds it, and a settlement does either.
 CREATE TRIGGER `wallet_ledger_sign` BEFORE INSERT ON `wallet_ledger`
-WHEN (NEW.`entry_type` = 'image_hold') <> (NEW.`amount_micros` < 0) OR NEW.`amount_micros` = 0
+WHEN NEW.`amount_micros` = 0 OR (NEW.`entry_type` = 'image_hold' AND NEW.`amount_micros` > 0) OR (NEW.`entry_type` = 'topup' AND NEW.`amount_micros` < 0)
 BEGIN
 	SELECT RAISE(ABORT, 'wallet_ledger_sign');
 END;

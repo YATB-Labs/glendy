@@ -19,6 +19,7 @@ run:
   - npx vitest run src/server/billing src/lib/image-models.test.ts src/server/library/generate-image.test.ts src/server/slack.test.ts src/server/mcp/brand-of.test.ts src/server/mcp/protocol.test.ts src/server/db/schema.test.ts
   - 'manual: npm run verify:billing: runs against the Glendy Stripe sandbox, so it needs the sandbox keys and a sandbox STRIPE_CALL_PLAN_PRICE_ID in .dev.vars and stripe listen'
   - 'manual: npm run verify:billing-wallet: same setup, on its own: the wallet top-up and generate_image, with a fake AI server'
+  - 'manual: npm run verify:billing-wallet-real: spends about $0.15 of real AI Gateway credits: one image from each model, at the cost in the gateway log'
   - 'manual: npm run verify:billing-promo: same setup, after verify:billing: a sandbox 100%-off code in the plan Checkout'
 ---
 

@@ -227,9 +227,9 @@ export const byomSubscriptionStatus = lookupTable('byom_subscription_status', SU
 export const AGENT_CALL_ALERT_KINDS = ['milestone', 'exceeded_1m'] as const
 export const agentCallAlertKind = lookupTable('agent_call_alert_kind', AGENT_CALL_ALERT_KINDS)
 
-// The prepaid wallet (src/server/billing/wallet.ts). An image takes a hold for the most it can cost, then a release gives
-// back what it did not cost: all of it when the image fails.
-export const WALLET_ENTRY_TYPES = ['topup', 'image_hold', 'image_release'] as const
+// The prepaid wallet (src/server/billing/wallet.ts). An image takes a hold for an estimate of its cost, then a settlement
+// gives back or takes the difference to its real cost, which is 0 when the image fails.
+export const WALLET_ENTRY_TYPES = ['topup', 'image_hold', 'image_settle'] as const
 export const walletEntryType = lookupTable('wallet_entry_type', WALLET_ENTRY_TYPES)
 export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUSES)
 export const IMAGE_GENERATION_STATUSES = ['generating', 'ready', 'failed'] as const
@@ -1692,7 +1692,7 @@ export const changelogEntry = sqliteTable('changelog_entry', {
 })
 
 // Every movement of a user's prepaid wallet, in microdollars ($1 = 1,000,000). The balance is the sum. Triggers in the
-// migration make it append-only and fix each type's sign. The primary key lets each top-up credit, hold and release happen
+// migration make it append-only and fix each type's sign. The primary key lets each top-up credit, hold and settlement happen
 // once. `reference_id` is the wallet_topup or image_generation. No foreign key to user: a cascade could not delete the rows.
 export const walletLedger = sqliteTable(
   'wallet_ledger',

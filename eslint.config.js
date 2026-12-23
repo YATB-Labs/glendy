@@ -19,6 +19,10 @@ const restrictedSyntax = [
     selector,
     message: 'The app reaches Cloudflare only through bindings, never the Cloudflare or R2 S3 API with a token (AGENTS.md, Cloudflare: one token).',
   })),
+  {
+    selector: "CallExpression[callee.property.name='run'][callee.object.property.name='AI']",
+    message: 'Call runModel in src/server/carousel/ai.ts: calls to the AI binding that run at once share their options.',
+  },
   ...physicalSides,
 ]
 

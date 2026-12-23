@@ -223,7 +223,11 @@ Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` a
 4. Save the Customer Portal's default configuration in Stripe. The README's environment table lists its settings.
 5. Set up the [AI Gateway](#turn-videos-into-carousels) with Unified Billing credits, and check that it can run `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare` and `google/nano-banana-3`.
 
-Billing also turns on each user's prepaid wallet on `/billing` and the MCP tool `generate_image`, which spends it. Users pay the image providers' list prices with no markup. Your gateway credits pay for the images, and three costs stay with you: Cloudflare's 5% fee on Unified Billing credits, Stripe's fee on each top-up, and the tokens of an image that can't be counted: its prompt, references and thinking when the gateway reports no token usage, and anything above the hold when it does. References are the largest of these, by our estimate up to about $0.90 for one GPT image with 16 of them, so set a budget on the gateway with a [policy](https://developers.cloudflare.com/ai-gateway/features/policies/). A Stripe refund or dispute of a top-up does not change the wallet.
+Billing also turns on each user's prepaid wallet on `/billing` and the MCP tool `generate_image`, which spends it. Your gateway credits pay for the images, and each user pays the cost that the gateway's log records for theirs, with no markup.
+
+These costs stay with you: Cloudflare's 5% fee on Unified Billing credits, Stripe's fee on each top-up, an image that the model made but Glendy couldn't save or price (the user is refunded), and any part of a cost above both the hold and the user's balance. Set a spend limit on the gateway.
+
+Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/billing.md`): it proves that the Worker can read costs from your gateway's log. When it can't, every image fails after you paid for it, so don't let log storage fill up: turn on **Automatic Log Deletion** where the gateway has it. An image also fails when the credits run out, so turn on auto top-up in the gateway's credit settings. A Stripe refund or dispute of a top-up does not change the wallet.
 
 ### Analytics and alerts
 

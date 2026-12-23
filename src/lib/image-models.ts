@@ -1,4 +1,5 @@
-// The image models generate_image offers, what each accepts, and the providers' list prices, with no markup. Money is in
+// The image models generate_image offers, what each accepts, and the providers' list prices, from which an image's hold is
+// worked out. The charge itself is what AI Gateway paid for the image (src/server/library/generate-image.ts). Money is in
 // microdollars ($1 = 1,000,000), so a price per million tokens is also the microdollars per token.
 // Prices and token counts checked 2026-12-23:
 //   https://developers.openai.com/api/docs/pricing
@@ -33,7 +34,7 @@ const isSize = (size: string) => {
 
 const outputFormat = z.enum(IMAGE_FORMATS).default('jpeg')
 
-// No `auto` size or quality: the most an image can cost has to be known before it is made.
+// No `auto` size or quality: what an image costs has to be known before it is made.
 export const imageSettings = z.discriminatedUnion('model', [
   z.strictObject({
     model: z.enum(GPT_IMAGE_MODELS),
@@ -50,22 +51,25 @@ export const imageSettings = z.discriminatedUnion('model', [
 ])
 export type ImageSettings = z.infer<typeof imageSettings>
 
-type Tokens = { text: number; cachedText: number; image: number; cachedImage: number; outputText: number; outputImage: number }
+type Tokens = { text: number; image: number; thinking: number; outputImage: number }
 
-const GPT_IMAGE_PRICE: Tokens = { text: 5, cachedText: 1.25, image: 8, cachedImage: 2, outputText: 0, outputImage: 30 }
+const GPT_IMAGE_PRICE: Tokens = { text: 5, image: 8, thinking: 0, outputImage: 30 }
 const PRICE: Record<ImageModel, Tokens> = {
   'openai/gpt-image-2.6-sunburst': GPT_IMAGE_PRICE,
   'openai/gpt-image-2.6-flare': GPT_IMAGE_PRICE,
-  // Google lists no cached price for this model, and bills its thinking as output text.
-  'google/nano-banana-3': { text: 1.5, cachedText: 1.5, image: 1.5, cachedImage: 1.5, outputText: 7.5, outputImage: 30 },
+  'google/nano-banana-3': { text: 1.5, image: 1.5, thinking: 7.5, outputImage: 30 },
 }
 
 /** How many reference pictures each model takes. */
 export const MAX_REFERENCES: Record<ImageModel, number> = { 'openai/gpt-image-2.6-sunburst': 16, 'openai/gpt-image-2.6-flare': 16, 'google/nano-banana-3': 14 }
 
-// Neither provider publishes how many tokens a reference picture is for these models, so the hold allows for the most in
-// their nearest published rule: OpenAI's for gpt-image-1 at high fidelity, and Google's for a picture it upsamples.
-const REFERENCE_TOKENS: Record<ImageModel, number> = { 'openai/gpt-image-2.6-sunburst': 7000, 'openai/gpt-image-2.6-flare': 7000, 'google/nano-banana-3': 1120 }
+// Neither provider publishes these, so they come from what the gateway charged for real images on 2026-12-23. A GPT
+// reference is at most 1,536 tokens, one for each 32 px square, plus about 10 of text; Nano Banana 3 takes 1,120 for any
+// reference, and thought for 255 to 2,585 tokens.
+const REFERENCE_TOKENS: Record<ImageModel, number> = { 'openai/gpt-image-2.6-sunburst': 1550, 'openai/gpt-image-2.6-flare': 1550, 'google/nano-banana-3': 1120 }
+const THINKING_TOKENS = 8000
+// The text a provider adds around the prompt.
+const PROMPT_EXTRA_TOKENS = 20
 
 // OpenAI's calculator. `scale` is in tenths, so the products stay whole numbers until the last division.
 const QUALITY = { low: { base: 16, scale: 42 }, medium: { base: 24, scale: 33 }, high: { base: 48, scale: 10 }, xhigh: { base: 64, scale: 10 }, max: { base: 96, scale: 10 } }
@@ -82,47 +86,16 @@ export function outputImageTokens(settings: ImageSettings): number {
   return Math.ceil((Math.ceil((grid * (2_000_000 + w * h)) / 4_000_000) * scale) / 10)
 }
 
-const costOf = (model: ImageModel, tokens: Partial<Tokens>) => Object.entries(tokens).reduce((sum, [kind, n]) => sum + n * PRICE[model][kind as keyof Tokens], 0)
+/** What the provider's list price makes one image's output cost. */
+export const outputCostMicros = (settings: ImageSettings) => outputImageTokens(settings) * PRICE[settings.model].outputImage
 
 /**
- * The most an image is charged: its output, a token for every byte of the prompt, and an allowance for each reference.
- * Google publishes no limit for the thinking tokens it can report, so what they add beyond this is not charged.
+ * What is held for an image before it is made: its output, a token for every byte of the prompt, and allowances for its
+ * references and the model's thinking. A provider can still charge more, which the settlement takes too.
  */
-export function maxImageCostMicros(settings: ImageSettings, prompt: string, references: number): number {
+export function imageHoldMicros(settings: ImageSettings, prompt: string, references: number): number {
   const { model } = settings
-  return Math.ceil(costOf(model, { text: new TextEncoder().encode(prompt).length, image: references * REFERENCE_TOKENS[model], outputImage: outputImageTokens(settings) }))
-}
-
-const count = z.number().int().nonnegative()
-const split = z.object({ text_tokens: count.default(0), image_tokens: count.default(0) })
-// The Images API's usage, and the Gemini API's.
-const openaiUsage = z.object({ input_tokens_details: split.extend({ cached_tokens_details: split.optional() }), output_tokens: count })
-const geminiUsage = z.object({
-  promptTokenCount: count,
-  thoughtsTokenCount: count.default(0),
-  candidatesTokenCount: count,
-  candidatesTokensDetails: z.array(z.object({ modality: z.string(), tokenCount: count })),
-})
-
-function usageTokens(model: ImageModel, usage: unknown): Partial<Tokens> | null {
-  if (model === NANO_BANANA) {
-    const { data } = geminiUsage.safeParse(usage)
-    if (!data) return null
-    const outputImage = data.candidatesTokensDetails.filter((d) => d.modality === 'IMAGE').reduce((sum, d) => sum + d.tokenCount, 0)
-    return { text: data.promptTokenCount, outputImage, outputText: data.candidatesTokenCount - outputImage + data.thoughtsTokenCount }
-  }
-  const { data } = openaiUsage.safeParse(usage)
-  if (!data) return null
-  const { text_tokens: text, image_tokens: image, cached_tokens_details: cached } = data.input_tokens_details
-  const cachedText = cached?.text_tokens ?? 0
-  const cachedImage = cached?.image_tokens ?? 0
-  return { text: text - cachedText, cachedText, image: image - cachedImage, cachedImage, outputImage: data.output_tokens }
-}
-
-/**
- * What a finished image costs. With the provider's usage, exactly those tokens. Without it (the AI Gateway catalog
- * documents none), only the published output tokens: the prompt and the references can't be counted, so they are free.
- */
-export function imageCostMicros(settings: ImageSettings, usage: unknown): number {
-  return Math.floor(costOf(settings.model, usageTokens(settings.model, usage) ?? { outputImage: outputImageTokens(settings) }))
+  const price = PRICE[model]
+  const text = new TextEncoder().encode(prompt).length + PROMPT_EXTRA_TOKENS
+  return Math.ceil(outputCostMicros(settings) + text * price.text + references * REFERENCE_TOKENS[model] * price.image + THINKING_TOKENS * price.thinking)
 }

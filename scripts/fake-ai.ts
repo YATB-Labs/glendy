@@ -8,7 +8,9 @@
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added. Whisper (an /ai/run with `audio`) answers
 // the fixture video's words, so a local conversion never calls the paid remote AI binding. describe_image names a
 // library picture "Blue mascot on white".
-// A generated image (an /ai/run with `size` or `aspect_ratio`) is a plain gradient of the size and format asked for.
+// A generated image (an /ai/run with `size` or `aspect_ratio`) is a plain gradient of the size and format asked for. GET
+// /ai/logs/<cf-aig-log-id> has its cost, as the gateway's log does: the list price of its output, and of the prompt, reference
+// and thinking tokens that real calls used (generatedCostUsd).
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
 // POST /__fake/hold-edits holds each image edit until POST /__fake/release-edits, which answers once every held edit
@@ -39,6 +41,7 @@ import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
+import { imageSettings, NANO_BANANA, outputCostMicros } from '../src/lib/image-models.ts'
 
 export const FAKE_AI_PORT = Number(process.env.FAKE_PORT_BASE ?? 3100) + 4
 const origin = `http://localhost:${FAKE_AI_PORT}`
@@ -404,6 +407,14 @@ export function editJpeg(jpeg: Uint8Array) {
 const fakeImage = (size: string, png: boolean) =>
   spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', `gradients=s=${size}:c0=0x548CFF:c1=0xFFD166:x0=0:y0=0:n=2`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', png ? 'png' : 'mjpeg', 'pipe:1'], { maxBuffer: 64 * 1024 ** 2 }).stdout
 
+type ImageInput = { prompt: string; images?: string[]; image_input?: string[]; audio?: string; size?: string; quality?: string; aspect_ratio?: string; resolution?: string; output_format?: string }
+
+function generatedCostUsd(model: string, { size, quality, resolution, images = [], image_input = [] }: ImageInput) {
+  const [settings, extra] =
+    model === NANO_BANANA ? [{ model, resolution }, 8 * 1.5 + image_input.length * 1120 * 1.5 + 256 * 7.5] : [{ model, size, quality }, 14 * 5 + images.length * 1521 * 8]
+  return (outputCostMicros(imageSettings.parse(settings)) + extra) / 1_000_000
+}
+
 export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let requests: FakeAiRequest[] = []
   let failNextEdit = false
@@ -415,6 +426,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let takeDelayMs = 0
   let draftQuestions = false
   const cached = new Set<string>()
+  const costs: number[] = []
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', origin)
     const json = (status: number, body: unknown) =>
@@ -601,7 +613,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return void res.end(event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: outTokens } }) + event('message_stop', {}))
       }
       if (req.method === 'POST' && url.pathname === '/ai/run') {
-        const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[]; image_input?: string[]; audio?: string; size?: string; aspect_ratio?: string; output_format?: string } }
+        const { model, input } = JSON.parse(await text(req)) as { model: string; input: ImageInput }
         if (input.audio !== undefined) return input.audio ? json(200, FIXTURE_TRANSCRIPT) : json(400, { error: { message: 'audio is required' } })
         const generated = input.size !== undefined || input.aspect_ratio !== undefined
         const image = (input.images ?? input.image_input)?.[0] ?? ''
@@ -617,10 +629,12 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           failNextEdit = false
           json(400, { error: { message: 'fake AI: the image model did not finish' } })
         } else {
+          if (generated) res.setHeader('cf-aig-log-id', costs.push(generatedCostUsd(model, input)) - 1)
           json(200, generated ? { state: 'Completed', result: { image: fakeImage(input.size ?? '1024x1024', input.output_format === 'png').toString('base64') } } : { image: editJpeg(bytes).toString('base64') })
         }
         return answer()
       }
+      if (req.method === 'GET' && url.pathname.startsWith('/ai/logs/')) return json(200, { cost: costs[Number(url.pathname.slice(9))] })
       json(404, { error: { message: `fake AI has no ${req.method} ${url.pathname}` } })
     })().catch((error: unknown) => res.writeHead(500).end(String(error)))
   })

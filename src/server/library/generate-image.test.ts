@@ -14,6 +14,7 @@ vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] })
 
 const { generateImage, generateImageInput, getImageGeneration, refundAbandonedImages } = await import('./generate-image')
 const { ImageGenerateWorkflow } = await import('./generate-image-workflow')
+const { embedTexts, EMBEDDING_MODEL } = await import('#/server/carousel/ai')
 const { getWallet, walletBalanceMicros } = await import('#/server/billing/wallet')
 const { listBrandAssets } = await import('./assets')
 const { executeMcpTool, listMcpTools } = await import('#/server/mcp/tools')
@@ -24,6 +25,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 const objects = new Map<string, { bytes: Uint8Array; customMetadata?: Record<string, string> }>()
 let started: string[]
+let aiOptions: AiOptions
+/** What the gateway's log says each request cost, in dollars; the last repeats. */
+let cost: ReturnType<typeof vi.fn<(logId: string) => Promise<number | undefined>>>
 /** What the model answers, one per call; the last repeats. */
 let model: ReturnType<typeof vi.fn<(name: string, input: Record<string, unknown>) => Promise<unknown>>>
 
@@ -44,6 +48,7 @@ const count = (table: string) => (harness.current.sqlite.prepare(`SELECT count(*
 beforeEach(() => {
   objects.clear()
   started = []
+  cost = vi.fn(async () => COST / 1e6)
   model = vi.fn(async () => ({ state: 'Completed', result: { image: PNG.toString('base64') } }))
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -60,15 +65,17 @@ beforeEach(() => {
     AI_GATEWAY_BASE_URL: '',
     AI_GATEWAY_TOKEN: 'unit',
     AI_GATEWAY_ID: 'gw',
-    // The binding hides the HTTP status unless it is asked for the raw response.
     AI: {
-      run: async (name: string, input: Record<string, unknown>, options: { returnRawResponse?: boolean }) => {
+      // Like the binding: the options are kept on it, and read when the answer arrives.
+      run: async (name: string, input: Record<string, unknown>, options: AiOptions) => {
+        aiOptions = options
         const answer = await model(name, input)
-        const response = answer instanceof Response ? answer : Response.json(answer)
-        if (options.returnRawResponse) return response
+        const response = answer instanceof Response ? answer : Response.json(answer, { headers: { 'cf-aig-log-id': 'log-1' } })
+        if (aiOptions.returnRawResponse) return response
         if (!response.ok) throw new Error(await response.text())
         return response.json()
       },
+      gateway: () => ({ getLog: async (id: string) => ({ cost: await cost(id) }) }),
     },
     ASSET_ANALYZE: { create: async () => {} },
     IMAGE_GENERATE: { create: async ({ id }: { id: string }) => void started.push(id) },
@@ -97,12 +104,12 @@ const read = async (generationId: string) => {
   return result.generation
 }
 
-// Flare, 1024x1024, medium: 1,449 published output tokens. The hold adds a token for each of the prompt's 5 bytes.
-const COST = 43_470
-const HOLD = COST + 5 * 5
+// Flare, 1024x1024, medium: 1,449 output tokens, and 9 for the prompt. The hold allows 25 for the prompt.
+const COST = 43_515
+const HOLD = 43_595
 
 describe('a generated image', () => {
-  it('holds the most it can cost, joins the library, and is charged the published price', async () => {
+  it('holds an estimate of its cost, joins the library, and is charged what the gateway paid', async () => {
     fund(500)
     const { generationId, heldUsd, balanceUsd } = await begun()
     expect([heldUsd, balanceUsd]).toEqual([HOLD / 1e6, 5 - HOLD / 1e6])
@@ -110,22 +117,47 @@ describe('a generated image', () => {
 
     await runWorkflow(generationId)
     expect(model.mock.calls).toEqual([['openai/gpt-image-2.6-flare', { prompt: 'a cat', size: '1024x1024', quality: 'medium', output_format: 'png' }]])
+    expect(aiOptions.gateway).toEqual({ id: 'gw', collectLog: true, skipCache: true })
     const done = await read(generationId)
-    expect(done).toMatchObject({ status: 'ready', costUsd: 0.04347, balanceUsd: 4.95653, url: `https://glendy.test/api/brands/b1/assets/${done.uploadId}/file` })
+    expect(done).toMatchObject({ status: 'ready', costUsd: 0.043515, balanceUsd: 4.956485, url: `https://glendy.test/api/brands/b1/assets/${done.uploadId}/file` })
     const library = await listBrandAssets(dana, { brandId: 'b1' })
     expect(library.ok && library.assets.find((a) => a.id === done.uploadId)).toMatchObject({ contentType: 'image/png', width: 1, height: 1 })
     expect(await getWallet(dana)).toMatchObject({ wallet: { activity: [{ kind: 'image', status: 'ready', amountMicros: -COST }, { kind: 'topup' }] } })
   })
 
-  it('charges the tokens the provider reports, but never more than the hold', async () => {
-    fund(500)
-    model.mockResolvedValueOnce({ result: { image: PNG.toString('base64'), usage: { input_tokens_details: { text_tokens: 2, image_tokens: 0 }, output_tokens: 1449 } } })
-    model.mockResolvedValueOnce({ result: { image: PNG.toString('base64'), usage: { input_tokens_details: { text_tokens: 2, image_tokens: 0 }, output_tokens: 90_000 } } })
-    const [first, second] = [await begun(), await begun()]
+  it('is charged its whole cost when that is more than the hold, as far as the wallet goes', async () => {
+    fund(10)
+    cost.mockResolvedValueOnce(0.06)
+    const first = await begun()
     await runWorkflow(first.generationId)
+    expect(await read(first.generationId)).toMatchObject({ status: 'ready', costUsd: 0.06, balanceUsd: 0.04 })
+    harness.current.sqlite.exec(`INSERT INTO wallet_ledger VALUES ('cs_more', 'topup', 'u1', 10000, 1)`)
+    cost.mockResolvedValueOnce(0.06)
+    const second = await begun()
     await runWorkflow(second.generationId)
-    expect((await read(first.generationId)).costUsd).toBe((COST + 10) / 1e6)
-    expect((await read(second.generationId)).costUsd).toBe(HOLD / 1e6)
+    expect(await read(second.generationId)).toMatchObject({ status: 'ready', costUsd: 0.05, balanceUsd: 0 })
+  })
+
+  it('waits for a cost that is not in the log yet, without paying the model again', async () => {
+    fund(500)
+    cost.mockResolvedValueOnce(undefined)
+    const { generationId } = await begun()
+    await runWorkflow(generationId)
+    expect(await read(generationId)).toMatchObject({ status: 'ready', costUsd: COST / 1e6 })
+    expect([model.mock.calls.length, cost.mock.calls]).toEqual([1, [['log-1'], ['log-1']]])
+  })
+
+  it('is asked for once when another model call starts while it is being made', async () => {
+    fund(500)
+    const { generationId } = await begun()
+    model.mockImplementation(async (name) => {
+      if (name === EMBEDDING_MODEL) return { data: [[1]] }
+      expect(await embedTexts(['pear'])).toEqual([[1]])
+      return { result: { image: PNG.toString('base64') } }
+    })
+    await runWorkflow(generationId)
+    expect((await read(generationId)).status).toBe('ready')
+    expect(model.mock.calls.map(([name]) => name)).toEqual(['openai/gpt-image-2.6-flare', EMBEDDING_MODEL])
   })
 
   it('sends references from the brand’s library, in the shape each model takes', async () => {
@@ -178,6 +210,8 @@ describe('the wallet', () => {
   const failures: [string, () => void, string][] = [
     ['the provider fails on every try', () => model.mockImplementation(async () => new Response('7005: upstream unavailable', { status: 503 })), 'generation_failed'],
     ['the safety system refuses', () => model.mockImplementation(async () => new Response('Rejected by the safety system', { status: 400 })), 'refused'],
+    ['Google returns no picture', () => model.mockImplementation(async () => new Response('Model execution failed (Provider returned no usable output)', { status: 502 })), 'refused'],
+    ['the cost never arrives', () => cost.mockResolvedValue(undefined), 'generation_failed'],
     ['the answer has no image', () => model.mockResolvedValue({ result: {} }), 'generation_failed'],
     ['storage fails', () => Object.assign(testEnv.MEDIA as object, { put: async () => Promise.reject(new Error('R2 is down')) }), 'generation_failed'],
     ['the brand is deleted', () => harness.current.sqlite.exec(`DELETE FROM brand_asset; DELETE FROM brand WHERE id = 'b1'`), 'generation_failed'],
@@ -256,7 +290,7 @@ describe('the MCP tools', () => {
     testEnv.IMAGE_GENERATE = { create: async ({ id }: { id: string }) => void (await runWorkflow(id)) }
     expect(await executeMcpTool(actor, 'generate_image', { prompt: 'a cat' })).toMatchObject({ isError: true, result: { error: 'insufficient_balance', topUpUrl: 'https://glendy.test/billing' } })
     fund(500)
-    expect(await executeMcpTool(actor, 'generate_image', { prompt: 'a cat', outputFormat: 'png' })).toMatchObject({ isError: false, result: { ok: true, status: 'ready', uploadId: expect.stringMatching(/^as_/), costUsd: 0.04347, balanceUsd: 4.95653 } })
+    expect(await executeMcpTool(actor, 'generate_image', { prompt: 'a cat', outputFormat: 'png' })).toMatchObject({ isError: false, result: { ok: true, status: 'ready', uploadId: expect.stringMatching(/^as_/), costUsd: 0.043515, balanceUsd: 4.956485 } })
   })
 })
 

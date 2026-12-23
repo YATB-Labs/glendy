@@ -47,10 +47,12 @@ function final(failure: AiFailure['code'], error: unknown): never {
   // chat() throws the SDK's error with its HTTP status as a string `code`. A connection error has no status, only its
   // name or message ("Connection error.", "Request timed out.").
   const http = Number(status ?? code)
+  // The gateway's 502 for a picture Google's safety system blocked: asking again gets the same.
+  const blocked = failure === 'generation_failed' && /no usable output/i.test(String(message))
+  const refused = blocked || /moderation|safety|content.policy|prohibited/i.test(String(message))
   const transient = Number.isInteger(http) ? http === 429 || http >= 500 : error instanceof TypeError || /connection|timed out/i.test(`${name} ${message}`)
-  if (transient) throw error
+  if (transient && !blocked) throw error
   // A 4xx or no gateway token is our request or setup at fault, unless the model's safety system refused the picture.
-  const refused = /moderation|safety|content.policy|prohibited/i.test(String(message))
   if ((Number.isInteger(http) || message === NO_GATEWAY) && !refused) captureServerException(error, failure === 'caption_failed' ? 'server_function' : 'workflow', { ai_failure: failure })
   throw new AiFailure(refused && failure === 'generation_failed' ? 'refused' : failure, String(message ?? error).slice(0, 500))
 }
@@ -163,14 +165,14 @@ export async function askDraftModel(request: DraftRequest, watch?: (chunk: Strea
 /** Removes the burned-in captions from a photo and returns the edited JPEG. */
 export async function removeCaptions(jpeg: Uint8Array): Promise<Uint8Array> {
   try {
-    return await imageBytes(await runImageModel(IMAGE_MODEL, { prompt: REMOVE_CAPTIONS_PROMPT, images: [dataUri(jpeg)], output_format: 'jpeg' }))
+    return await imageBytes((await runImageModel(IMAGE_MODEL, { prompt: REMOVE_CAPTIONS_PROMPT, images: [dataUri(jpeg)], output_format: 'jpeg' })).answer)
   } catch (error) {
     final('edit_failed', error)
   }
 }
 
-/** Makes one image from a prompt and any reference JPEGs. `usage` is the provider's token count, when the catalog passes it on. */
-export async function generateImage(settings: ImageSettings, prompt: string, references: Uint8Array[]): Promise<{ bytes: Uint8Array; usage: unknown }> {
+/** Makes one image from a prompt and any reference JPEGs. `logId` is its request in the gateway's log, for requestCostMicros. */
+export async function generateImage(settings: ImageSettings, prompt: string, references: Uint8Array[]): Promise<{ bytes: Uint8Array; logId: string }> {
   const images = references.map(dataUri)
   const input =
     settings.model === NANO_BANANA
@@ -183,8 +185,10 @@ export async function generateImage(settings: ImageSettings, prompt: string, ref
         }
       : { prompt, size: settings.size, quality: settings.quality, output_format: settings.outputFormat, ...(images.length > 0 && { images }) }
   try {
-    const answer = (await runImageModel(settings.model, input)) as CatalogImage | null
-    return { bytes: await imageBytes(answer), usage: answer?.usage ?? answer?.result?.usage ?? answer?.usageMetadata ?? answer?.result?.usageMetadata }
+    // The log is what the image is charged by, and a cached answer would be an old picture at no cost.
+    const { answer, logId } = await runImageModel(settings.model, input, { collectLog: true, skipCache: true })
+    if (!logId) throw new Error('AI Gateway did not log the image, so its cost is unknown')
+    return { bytes: await imageBytes(answer), logId }
   } catch (error) {
     final('generation_failed', error)
   }
@@ -193,25 +197,49 @@ export async function generateImage(settings: ImageSettings, prompt: string, ref
 const dataUri = (jpeg: Uint8Array) => `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`
 
 /** Runs a catalog image model through AI Gateway, or the fake AI server. */
-async function runImageModel(model: string, input: object): Promise<unknown> {
+async function runImageModel(model: string, input: object, options: Omit<GatewayOptions, 'id'> = {}): Promise<ModelAnswer> {
   const fake: string = env.AI_GATEWAY_BASE_URL
   if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
-  if (fake) return runFake(fake, model, input)
-  // The raw response, because the error the binding throws has no HTTP status, and `final` retries by it.
-  const response = (await env.AI.run(model as never, input as never, { gateway: { id: env.AI_GATEWAY_ID }, returnRawResponse: true })) as unknown as Response
-  if (!response.ok) throw Object.assign(new Error((await response.text()) || `the image model answered ${response.status}`), { status: response.status })
-  return response.json()
+  return fake ? answerOf(await askFake(fake, model, input)) : runModel(model, input, { gateway: { id: env.AI_GATEWAY_ID, ...options } })
 }
 
-/** The fake AI server's stand-in for env.AI.run, which a dev server can't point anywhere else. */
-export async function runFake(base: string, model: string, input: object): Promise<unknown> {
-  const response = await fetch(`${base.replace(/\/$/, '')}/ai/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, input }) })
-  if (!response.ok) throw Object.assign(new Error(`${response.status} ${await response.text()}`), { status: response.status })
-  return response.json()
+/** A model's JSON answer, and the id of its request in the gateway's log when it went through a gateway. */
+type ModelAnswer = { answer: unknown; logId: string | null }
+
+async function answerOf(response: Response): Promise<ModelAnswer> {
+  if (!response.ok) throw Object.assign(new Error((await response.text()) || `the model answered ${response.status}`), { status: response.status })
+  return { answer: await response.json(), logId: response.headers.get('cf-aig-log-id') }
 }
 
-type Usage = { usage?: unknown; usageMetadata?: unknown }
-type CatalogImage = Usage & { image?: unknown; result?: Usage & { image?: unknown }; data?: { b64_json?: unknown; url?: unknown }[] }
+/**
+ * The only call to the AI binding, and it always asks for the raw response. The binding keeps a call's options on itself
+ * and reads `returnRawResponse` when the answer arrives, so one call without it would turn the Response of every other
+ * call still running into parsed JSON: an image that is paid for, lost and asked for again. The raw response also has
+ * the HTTP status, which `final` retries by.
+ */
+export async function runModel(model: string, input: object, options: AiOptions = {}): Promise<ModelAnswer> {
+  // eslint-disable-next-line no-restricted-syntax -- the one call the rule sends every other one to
+  return answerOf((await env.AI.run(model as never, input as never, { ...options, returnRawResponse: true })) as unknown as Response)
+}
+
+/**
+ * What a finished request cost, from the gateway's log: the amount taken from the Unified Billing credits, for all of the
+ * prompt, the references, the thinking and the output. Throws until the log has it.
+ */
+export async function requestCostMicros(logId: string): Promise<number> {
+  const fake: string = env.AI_GATEWAY_BASE_URL
+  const { cost } = fake ? await (await fetch(`${fake.replace(/\/$/, '')}/ai/logs/${logId}`)).json<{ cost?: number }>() : await env.AI.gateway(env.AI_GATEWAY_ID).getLog(logId)
+  if (!cost) throw new Error(`AI Gateway has no cost for request ${logId}`)
+  return Math.round(cost * 1_000_000)
+}
+
+const askFake = (base: string, model: string, input: object) =>
+  fetch(`${base.replace(/\/$/, '')}/ai/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, input }) })
+
+/** The fake AI server's stand-in for the AI binding, which a dev server can't point anywhere else. */
+export const runFake = async (base: string, model: string, input: object) => (await answerOf(await askFake(base, model, input))).answer
+
+type CatalogImage = { image?: unknown; result?: { image?: unknown }; data?: { b64_json?: unknown; url?: unknown }[] }
 
 /** The catalog answers with the image as base64, a data URI, or a URL to fetch, at the top level or under `result`. */
 async function imageBytes(answer: unknown): Promise<Uint8Array> {
@@ -355,6 +383,6 @@ export const describeImage = (image: { bytes: Uint8Array; contentType: string },
 
 /** Embeds each text with EMBEDDING_MODEL, in order. Any failure throws as it is, so a Workflow step retries it. */
 export async function embedTexts(texts: string[]): Promise<number[][]> {
-  const { data } = (await env.AI.run(EMBEDDING_MODEL as never, { text: texts } as never, { gateway: { id: env.AI_GATEWAY_ID } })) as unknown as { data: number[][] }
-  return data
+  const { answer } = await runModel(EMBEDDING_MODEL, { text: texts }, { gateway: { id: env.AI_GATEWAY_ID } })
+  return (answer as { data: number[][] }).data
 }

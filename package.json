@@ -57,6 +57,7 @@
     "verify:handoff": "node scripts/verify-handoff.ts",
     "verify:billing": "node scripts/verify-billing.ts",
     "verify:billing-wallet": "node scripts/verify-billing.ts wallet",
+    "verify:billing-wallet-real": "node scripts/verify-billing.ts wallet-real",
     "verify:billing-promo": "node scripts/verify-billing.ts promo",
     "record:carousel": "node scripts/record-carousel.ts",
     "record:replies": "node scripts/record-replies.ts",

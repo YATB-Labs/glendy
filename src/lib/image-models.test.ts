@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IMAGE_QUALITIES, imageCostMicros, imageSettings, maxImageCostMicros, outputImageTokens } from './image-models'
+import { IMAGE_QUALITIES, imageHoldMicros, imageSettings, outputCostMicros, outputImageTokens } from './image-models'
 
 const gpt = (size: string, quality: string) => imageSettings.parse({ model: 'openai/gpt-image-2.6-flare', size, quality })
 const nano = (resolution: string) => imageSettings.parse({ model: 'google/nano-banana-3', resolution })
@@ -13,32 +13,27 @@ describe('list prices', () => {
     ['2048x2048', [1668, 2944, 3568, 6343, 14_272], [50_040, 88_320, 107_040, 190_290, 428_160]],
   ])('GPT Image at %s', (size, tokens, micros) => {
     expect(IMAGE_QUALITIES.map((q) => outputImageTokens(gpt(size, q)))).toEqual(tokens)
-    expect(IMAGE_QUALITIES.map((q) => imageCostMicros(gpt(size, q), undefined))).toEqual(micros)
+    expect(IMAGE_QUALITIES.map((q) => outputCostMicros(gpt(size, q)))).toEqual(micros)
   })
 
   it('Nano Banana 3 by resolution', () => {
-    expect(['1K', '2K', '4K'].map((r) => imageCostMicros(nano(r), undefined))).toEqual([33_600, 50_400, 113_400])
+    expect(['1K', '2K', '4K'].map((r) => outputCostMicros(nano(r)))).toEqual([33_600, 50_400, 113_400])
   })
 })
 
-describe('imageCostMicros with reported usage', () => {
-  it('prices each kind of OpenAI token, cached input at its own rate', () => {
-    const usage = { input_tokens_details: { text_tokens: 100, image_tokens: 1000, cached_tokens_details: { text_tokens: 40, image_tokens: 500 } }, output_tokens: 1449 }
-    expect(imageCostMicros(gpt('1024x1024', 'medium'), usage)).toBe(60 * 5 + 40 * 1.25 + 500 * 8 + 500 * 2 + 1449 * 30)
-  })
-
-  it('prices Gemini thinking as output text', () => {
-    const usage = { promptTokenCount: 10, thoughtsTokenCount: 200, candidatesTokenCount: 1120, candidatesTokensDetails: [{ modality: 'IMAGE', tokenCount: 1120 }] }
-    expect(imageCostMicros(nano('1K'), usage)).toBe(10 * 1.5 + 200 * 7.5 + 33_600)
-  })
-
-  it('falls back to the published count when the usage has another shape', () => {
-    expect(imageCostMicros(nano('1K'), { tokens: 5 })).toBe(33_600)
-  })
-})
-
-it('holds the published output, a token per prompt byte and an allowance per reference', () => {
-  expect(maxImageCostMicros(gpt('1024x1024', 'low'), 'héllo', 2)).toBe(24_720 + 6 * 5 + 14_000 * 8)
+// What AI Gateway charged for real images on 2026-12-23, in dollars, with references as large as Glendy sends them.
+it.each([
+  ['GPT, a one-letter prompt', gpt('1024x1024', 'low'), 'x', 0, 0.024755],
+  ['GPT, a square reference', gpt('1024x1024', 'low'), 'Turn this into a watercolor', 1, 0.036993],
+  ['GPT, 16 references', gpt('1024x1024', 'low'), 'Turn this into a watercolor', 16, 0.220263],
+  ['GPT, high, a 4:5 reference', gpt('1024x1280', 'high'), 'Turn this into a watercolor', 1, 0.056875],
+  ['Nano Banana 3', nano('1K'), 'A single green pear on a white table', 0, 0.0355245],
+  ['Nano Banana 3, 14 references', nano('1K'), 'Turn this into a watercolor', 14, 0.059775],
+  ['Nano Banana 3, a puzzle to think about', nano('1K'), 'Work out who owns the fish, then draw the solution', 0, 0.053127],
+])('holds enough for a real call: %s', (_, settings, prompt, references, usd) => {
+  const hold = imageHoldMicros(settings, prompt, references)
+  expect(hold).toBeGreaterThanOrEqual(usd * 1e6)
+  expect(hold).toBeLessThan(usd * 1e6 + 62_000)
 })
 
 describe('imageSettings', () => {

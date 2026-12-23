@@ -157,11 +157,17 @@ export const holdForImage = (generationId: string) =>
     .onConflictDoNothing()
 
 /**
- * Gives back what a finished image did not cost, all of it when `costMicros` is 0. Batch it with the update that takes
- * the generation out of `generating`, which is what makes it happen once.
+ * Settles a finished image's hold to `costMicros`: gives back what is left of it, or takes what the image cost beyond it,
+ * as far as the balance goes. Batch it with the update that takes the generation out of `generating`, which is what makes
+ * it happen once.
  */
-export const releaseImageHold = (generationId: string, costMicros: number) =>
-  db.insert(walletLedger).select(
-    sql`select ${imageGeneration.id}, 'image_release', ${imageGeneration.userId}, ${imageGeneration.holdMicros} - ${costMicros}, ${Date.now()} from ${imageGeneration}
-      where ${imageGeneration.id} = ${generationId} and ${imageGeneration.status} = 'generating' and ${imageGeneration.holdMicros} > ${costMicros}`,
+export const settleImageHold = (generationId: string, costMicros: number) => {
+  const change = sql`max(${imageGeneration.holdMicros} - ${costMicros}, -(select coalesce(sum(${walletLedger.amountMicros}), 0) from ${walletLedger} where ${walletLedger.userId} = ${imageGeneration.userId}))`
+  return db.insert(walletLedger).select(
+    sql`select ${imageGeneration.id}, 'image_settle', ${imageGeneration.userId}, ${change}, ${Date.now()} from ${imageGeneration}
+      where ${imageGeneration.id} = ${generationId} and ${imageGeneration.status} = 'generating' and ${change} <> 0`,
   )
+}
+
+/** What the wallet paid for a settled generation. */
+export const chargedMicros = sql<number>`${imageGeneration.holdMicros} - coalesce((select ${walletLedger.amountMicros} from ${walletLedger} where ${walletLedger.referenceId} = ${imageGeneration.id} and ${walletLedger.entryType} = 'image_settle'), 0)`
