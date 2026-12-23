@@ -84,7 +84,20 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     'true true true',
   )
   expectEqual('+ Connect leads to Accounts on Posts', await sheet.getByRole('link', { name: '+ Connect' }).getAttribute('href'), '/posts')
+  const notice = sheet.getByRole('note')
+  const noticeText = await notice.textContent()
   await shots(page, 'share-post-compose')
+  await chip(/dana\.studio/).click()
+  const withoutInstagram = await notice.count()
+  await chip(/dana\.studio/).click()
+  await notice.getByRole('button', { name: 'Download instead' }).click()
+  const onDownload = await sheet.getByRole('tab', { name: 'Download' }).getAttribute('aria-selected')
+  await sheet.getByRole('tab', { name: 'Post' }).click()
+  expectEqual(
+    'an Instagram carousel says it posts without music, only while an Instagram account is picked, and Download instead opens the Download tab',
+    `${noticeText?.startsWith('Posting to Instagram without music')} ${withoutInstagram} ${await notice.count()} ${onDownload} ${(await chip(/dana\.studio/).textContent())?.includes('carousel · no music')}`,
+    'true 0 1 true true',
+  )
 
   await sheet.getByRole('button', { name: 'Select none' }).click()
   expectEqual('with no slide picked Post waits for one', await sheet.getByRole('button', { name: 'Pick a slide' }).isDisabled(), true)
@@ -209,6 +222,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
     `${await viewLinkOf(postedRow)} | ${await viewLinkOf(pageRow)}`,
     `${carousel.permalink} _blank | https://www.facebook.com/${pagePost.id} _blank`,
   )
+  expectEqual("Instagram's row says the carousel went out without music", await postedRow.getByRole('status').textContent(), 'Posted · carousel · no music')
   await shots(page, 'share-post-done')
   const [exported] = d1Rows(`select id, revision from carousel_export where carousel_id = '${carouselId}' and status = 'ready' order by rowid desc limit 1`)
   const published = (j: typeof job) => ({ ...j, id: undefined, remoteId: undefined })

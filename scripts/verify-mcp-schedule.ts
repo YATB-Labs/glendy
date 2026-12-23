@@ -147,6 +147,7 @@ try {
 
   const targets = await call(tok1, 'list_post_targets', { carouselId: 'sch_cr1' })
   expect(!targets.isError && targets.structuredContent.targets[0]?.accountId === 'sch_ig1' && targets.structuredContent.targets[0].captionMax === 2200, 'list_post_targets: the fake Instagram account, carousel format, caption limit 2200')
+  expect(targets.structuredContent.targets[0].notices[0]?.code === 'instagram_carousel_no_music', 'list_post_targets: the notice that an Instagram carousel posts without music')
 
   const at = new Date(Date.now() + 40 * 86_400_000).toISOString()
   const args = { carouselId: 'sch_cr1', batchId: '22222222-2222-4222-8222-222222222222', scheduledAt: at, caption: 'Three tips for better salt', targets: [{ accountId: 'sch_ig1' }] }
@@ -155,6 +156,7 @@ try {
   const scheduled = await call(tok1, 'schedule_post', args)
   const postId = scheduled.structuredContent.postId as string
   expect(!scheduled.isError && scheduled.structuredContent.posts[0].status === 'scheduled', 'schedule_post: job is scheduled (40 days out)')
+  expect(scheduled.structuredContent.posts[0].notices[0]?.code === 'instagram_carousel_no_music', 'schedule_post: the same notice on the Instagram account')
   const again = await call(tok1, 'schedule_post', args)
   expect(again.structuredContent.postId === postId && again.structuredContent.posts[0].jobId === scheduled.structuredContent.posts[0].jobId, 'schedule_post again with the same batchId: same post and job')
   const denied = await call(tok2, 'schedule_post', args)

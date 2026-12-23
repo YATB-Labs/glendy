@@ -135,7 +135,7 @@ try {
   const [cookie] = (await context.cookies()).filter((c) => c.name === 'glendy_locale')
   check(cookie?.value === 'es' && cookie.expires > Date.now() / 1000 + 360 * 86_400, 'the choice is a cookie that lasts a year')
   const first = await page.reload()
-  check((await first!.text()).includes('<html lang="es" dir="ltr">'), 'after a reload, the server’s own HTML is in Spanish')
+  check((await first!.text()).includes('<html lang="es" dir="ltr"'), 'after a reload, the server’s own HTML is in Spanish')
   await hydrated(page, '[role=combobox]')
   await allSpanish('/ after a reload')
   await mirrors(page, '/')

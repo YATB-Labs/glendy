@@ -188,7 +188,7 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
       await c.reason('@dana.cooks'),
     ]),
     JSON.stringify([
-      'true/on carousel',
+      'true/on carousel · no music',
       'false/off photos only',
       'false/off one video only',
       'false/off reconnect',
@@ -449,7 +449,7 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
       await c.state(/dana\.kim/),
       await tiles.first().getByRole('button').first().evaluate((b) => b.getBoundingClientRect().width === b.getBoundingClientRect().height),
     ]),
-    JSON.stringify(['true/on carousel', 'true/on multi-photo', 'true/on photo post', true]),
+    JSON.stringify(['true/on carousel · no music', 'true/on multi-photo', 'true/on photo post', true]),
   )
   await chip(/dana\.kim/).click()
   await dialog.getByLabel('Caption', { exact: true }).fill('Three photos, squared')

@@ -120,6 +120,16 @@ describe('scheduling tools', () => {
     expect(await runTool(eve, 'list_post_targets', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
   })
 
+  it('warns that an Instagram carousel posts without music, before and after posting, and only then', async () => {
+    const codes = (list: { accountId: string; notices?: { code: string }[] }[]) => Object.fromEntries(list.map((a) => [a.accountId, a.notices?.map((n) => n.code)]))
+    const listed = (await runTool(dana, 'list_post_targets', { carouselId: 'c1' })) as { targets: { accountId: string; notices: { code: string }[] }[] }
+    expect(codes(listed.targets)).toMatchObject({ ig1: ['instagram_carousel_no_music'], fb1: [] })
+    const posted = (await schedule()) as { posts: { accountId: string; notices: { code: string }[] }[] }
+    expect(codes(posted.posts)).toEqual({ ig1: ['instagram_carousel_no_music'], fb1: [] })
+    const onePhoto = (await schedule({ slides: [1], batchId: crypto.randomUUID() })) as typeof posted
+    expect(codes(onePhoto.posts)).toEqual({ ig1: [], fb1: [] })
+  })
+
   it('schedules far ahead, once per batchId, lists it, moves it, and cancels it', async () => {
     const first = (await executeMcpTool(mcp('u1'), 'schedule_post', { carouselId: 'c1', batchId: batch, scheduledAt: days(40), caption: 'Three tips', slides: [3, 1], targets: [{ accountId: 'ig1' }, { accountId: 'fb1' }] })) as unknown as { result: Scheduled }
     expect(first.result).toMatchObject({ ok: true, revision: 1, posts: [{ accountId: 'ig1', ok: true, status: 'preparing' }, { accountId: 'fb1', ok: true, status: 'preparing' }] })

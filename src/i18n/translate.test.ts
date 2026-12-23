@@ -111,10 +111,10 @@ export function typeErrors({ t }: I18n, key: 'common.saving' | 'common.previewOp
   // @ts-expect-error one of two messages, where one needs a param
   t(key)
   type File = { a: 'A'; b: 'B' }
-  // A translation may leave a key out: it shows in English.
-  void ({ a: 'x' } satisfies Translation<File>)
-  // @ts-expect-error a translation with a key English doesn't have
-  void ({ a: 'x', b: 'x', c: 'x' } satisfies Translation<File>)
+  // A translation may lag behind English: a key missing, or one English no longer has.
+  void ({ a: 'x', c: 'x' } satisfies Translation<File>)
+  // @ts-expect-error a count where English has a text
+  void ({ a: { other: 'x' } } satisfies Translation<File>)
 }
 
 it('has no English message that nothing shows', async () => {
@@ -132,14 +132,20 @@ const textsOf = (message: Message) => (typeof message === 'string' ? [message] :
 const slots = (text: string) => (text.match(/\{\w+\}|<\/?\w+>/g) ?? []).sort()
 
 describe.each(LOCALE_CODES)('the %s catalog', (locale) => {
-  it('has only English’s keys, with the same placeholders and tags in every text', async () => {
+  // Only the localization workflow needs this: `npm run check:translations`.
+  it.runIf(process.env.CHECK_TRANSLATIONS)('says everything English does, and nothing more', async () => {
+    const [english, translated] = await Promise.all([load('en'), load(locale)])
+    const extra = Object.entries(translated).flatMap(([file, messages]) => Object.keys(messages).filter((key) => !english[file]?.[key]).map((key) => `${file}.${key}`))
+    expect({ missing: gapsIn(locale, translated, english), extra }).toEqual({ missing: [], extra: [] })
+  })
+
+  it('has English’s placeholders and tags in every text it translates', async () => {
     const [english, translated] = await Promise.all([load('en'), load(locale)])
     const problems: string[] = []
     for (const [file, messages] of Object.entries(translated)) {
       for (const [key, to] of Object.entries(messages)) {
         const from = english[file]?.[key]
-        if (!from) problems.push(`${file}.${key} is not in English`)
-        else {
+        if (from) {
           const wanted = slots(textsOf(from).at(-1)!).join(' ')
           // A plural's own number may go unsaid ("one slide"), and in English too.
           const same = (text: string) => typeof from !== 'string' || slots(text).join(' ') === wanted
@@ -156,7 +162,7 @@ describe.each(LOCALE_CODES)('the %s catalog', (locale) => {
     const english = await load('en')
     const problems = Object.entries(await load(locale)).flatMap(([file, messages]) =>
       Object.entries(messages).flatMap(([key, message]) => {
-        if (typeof message === 'string') return []
+        if (typeof message === 'string' || !english[file]?.[key]) return []
         const says = textsOf(english[file][key]).at(-1)!.includes('{count}')
         return [...formsOf(locale)].filter(([form, numbers]) => says && numbers > 1 && message[form]?.trim() && !message[form].includes('{count}')).map(([form]) => `${file}.${key}.${form}`)
       }),

@@ -86,7 +86,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Export and post',
-    brief: "export_carousel, then poll get_export for the image and zip links. schedule_post posts right away unless you give scheduledAt, so first confirm the accounts, caption and time with the creator.",
+    brief: "export_carousel, then poll get_export for the image and zip links. schedule_post posts right away unless you give scheduledAt, so first confirm the accounts, caption and time with the creator, and pass on any notices from list_post_targets.",
     detail: `- The image and zip links open in a browser where the creator is signed in to ${name}. They can also use Share on the board to download, post or save a style.
 - Write the caption yourself from the slides and the transcript, or call draft_caption if you have it. list_post_targets gives each account's caption limit and settings.
 - "Post to my Instagram accounts" is enough of a request to start from: list the targets, show the caption, and post once they agree.
