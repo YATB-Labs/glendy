@@ -699,7 +699,7 @@ async function main() {
       await page.getByRole('heading', { name: 'MCP' }).waitFor()
       await page.getByRole('tab', { name: 'Claude', exact: true }).waitFor()
       await shots(page, 'mcp-after-onboarding')
-      // An agent's sign-in lands while the page waits: the tab flips to connected with the onboarding prompt's command.
+      // An agent's sign-in lands while the page waits: the tab flips to connected with the onboarding prompt.
       await page.getByRole('tab', { name: 'Claude Code' }).click()
       await page.getByText('Waiting for Claude Code to sign in…').waitFor()
       const grantExpiry = Date.now() + 3600_000
@@ -709,7 +709,7 @@ async function main() {
          select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${grantExpiry}, 'vf_rt', ${grantExpiry} from user where email = '${user.email}'`,
       )
       await page.getByText('Claude Code is connected').waitFor({ timeout: 10_000 })
-      await page.getByText("claude 'I'\\''m new to glendy.").waitFor()
+      await page.getByText("I'm new to glendy.").waitFor()
       await page.locator('li').filter({ hasText: 'claude-code' }).waitFor()
       await shots(page, 'mcp-agent-connected')
       ok('/mcp waits for the sign-in, then shows Claude Code connected with the onboarding prompt and in Connected agents')

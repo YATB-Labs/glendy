@@ -60,6 +60,16 @@ This repository is meant to be public, and others deploy it.
 - A secret every deployment needs goes in `secrets.required` in `wrangler.jsonc`. A secret of an optional integration goes in `scripts/optional-secrets.ts` and `src/optional-secrets.d.ts`, and the app must work without it.
 - When you add a Cloudflare binding, an environment variable or a third-party service, update `SELF_HOSTING.md` in the same PR.
 
+## Images live in R2, not in git
+
+Thomas decided this on 2026-12-22. Never commit an image or graphic: a photo, screenshot, slide, illustration or video. This holds even when a task names a folder such as `public/`.
+
+- Upload it to the `glendy-media` bucket under `site/`. The `/site/*` route serves it to the public with a one-year cache, so a changed image needs a new file name.
+- A changelog entry's images go up with `npm run changelog:publish`. For any other, run `npx wrangler r2 object put glendy-media/site/<path> --file <file> --content-type <type> --remote` before the code that shows it goes live.
+- When the app needs an image to run, add a script that fetches it for a new deployment, as `scripts/starter-styles-r2.ts` does, and say so in `SELF_HOSTING.md`.
+- The exceptions are the files `npm run brand:assets` reads or writes, and the product icons in `public/agents/`. The images in `public/landing/`, `docs/design/` and `scripts/fixtures/` predate this rule. Don't add to them.
+- Proof for a PR goes on the `pr-artifacts` branch, which never merges into `main`.
+
 ## Languages
 
 Every word the web app shows comes from `src/i18n/locales`. `en/` is the source of truth: its files define the keys, and each other language must have the same keys and placeholders. The compiler, ESLint and `src/i18n/translate.test.ts` check that in `npm run check`.

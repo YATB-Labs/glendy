@@ -225,9 +225,11 @@ inApp: true
 ```
 
 ```sh
-npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md            # local D1
+npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md            # local D1 and R2
 npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --remote   # production, live at once
 ```
+
+A line of its own, `![alt](/site/changelog/v1-1/editor.webp =1600x1000)`, shows an image. The `=WIDTHxHEIGHT` size is optional and keeps the page from jumping as it loads. Images live in R2, not in this repository: put this one at `v1-1/editor.webp` beside the Markdown file, and the script uploads it to `site/changelog/v1-1/editor.webp` in `glendy-media` before it writes the entry. Browsers keep an image for a year, so give a changed image a new file name.
 
 Publishing the same slug again updates the entry. The categories are `CATEGORIES` in `src/lib/changelog.ts`. `inApp: true` also shows the entry in What's new, with an unread dot. To remove an entry: `npx wrangler d1 execute DB --remote --config dist/server/wrangler.json --command "DELETE FROM changelog_entry WHERE slug = 'faster-exports'"`.
 

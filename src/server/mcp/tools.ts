@@ -19,8 +19,8 @@ import {
   generateCarousel,
 } from '#/server/carousel/carousels'
 import {
-  convertPost,
-  convertPostInput,
+  convertPostToBoard,
+  convertPostToBoardInput,
   getConversion,
   getConversionInput,
   listConversions,
@@ -29,7 +29,7 @@ import {
   listConvertiblePostsInput,
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
-import { inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
+import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
 import { captureServerException } from '#/server/posthog'
 import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
@@ -353,10 +353,19 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'convert_post',
-    'Starts converting a synced post or pasted TikTok/Instagram video URL into a carousel (runs server-side transcription and AI drafting). Poll get_conversion and get_carousel.',
-    convertPostInput,
-    { cost: 'model', annotations: { openWorldHint: true }, brand: byOptionalBrand },
-    (actor, input) => convertPost(actor, input),
+    'Starts a carousel from a synced video post: makes a blank board for you to design on, and downloads and transcribes the video in the background. Answers at once with the board\'s carouselId and its url: open the url in a browser, or send it to the creator, before you do anything else, so they can watch. Then poll get_carousel until videoStatus is "ready", and read get_transcript. Calling again returns the same board, and retries a video that failed. A video converted before can come back with a board that has slides on it: to start over, send a new requestId.',
+    convertPostToBoardInput.extend({
+      brandId: convertPostToBoardInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
+      postId: convertPostToBoardInput.shape.postId.describe('The post, by id (from list_convertible_posts).'),
+      requestId: convertPostToBoardInput.shape.requestId.describe('A UUID that names the board: the same one returns the same board, and a new one adds another board for the same video. Omit to get the newest board the video has, or its first.'),
+    }),
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true }, brand: byOptionalBrand },
+    async (actor, input) => {
+      const result = await convertPostToBoard(actor, input)
+      if (!result.ok) return result
+      const { conversion, carouselId } = result
+      return { ok: true, conversionId: conversion.id, carouselId, url: carouselUrl(conversion.id, carouselId), videoStatus: conversion.status }
+    },
   ),
   makeTool(
     'generate_carousel',

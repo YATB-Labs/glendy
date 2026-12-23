@@ -37,6 +37,25 @@ describe('parseRelease', () => {
   })
 })
 
+describe('parseBody images', () => {
+  it('reads a block that is only a same-origin image, with and without a size', () => {
+    expect(parseBody('![The editor](/changelog/v1.0/editor-2.webp =1634x1604)\n\n![](/a.webp)')).toEqual([
+      { kind: 'image', src: '/changelog/v1.0/editor-2.webp', alt: 'The editor', width: 1634, height: 1604 },
+      { kind: 'image', src: '/a.webp', alt: '' },
+    ])
+  })
+
+  it.each([
+    '![x](//evil.com/x.png)',
+    '![x](/\\evil.com/x.png)',
+    '![x](https://evil.com/x.png)',
+    '![x](javascript:alert(1))',
+    '![x](/a"onerror="alert(1).png)',
+    '![x](/a b.png)',
+    'see ![x](/a.webp) here',
+  ])('keeps %s as text', (body) => expect(parseBody(body)).toMatchObject([{ kind: 'paragraph' }]))
+})
+
 describe('videoEmbed', () => {
   it.each([
     ['https://www.youtube.com/watch?v=abc123', 'https://www.youtube-nocookie.com/embed/abc123'],

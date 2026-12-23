@@ -319,10 +319,13 @@ async function resolveBoardOps(actor: Actor, carouselId: string, ops: BoardOpInp
   return { ok: true, ops: out }
 }
 
+/** The board in the creator's browser. */
+export const carouselUrl = (conversionId: string, id: string) => `${mcpOrigin()}/carousels/${conversionId}/${id}`
+
 export const TOOLS: CarouselTool[] = [
   tool(
     'get_carousel',
-    'Reads the carousel: its status ("generating", "draft" or "failed"; poll while generating), its source videoId (for get_transcript), its videoStatus ("ready" once the video is downloaded and transcribed; until then wait a few seconds and read again; "failed" comes with videoErrorCode), its editor url (give it to the creator when you are done), and once it is a draft its slides, board frames and loose elements with their layers, back to front, each box in px. An html layer gives its full markup (photos in it are <img src="photo:ph_…">). A photo layer says its video moment and the words said then.',
+    'Reads the carousel: its status ("generating", "draft" or "failed"; poll while generating), its source videoId (for get_transcript), its videoStatus ("ready" once the video is downloaded and transcribed; until then wait a few seconds and read again; "failed" comes with videoErrorCode), its editor url (give it to the creator early, so they can watch), and once it is a draft its slides, board frames and loose elements with their layers, back to front, each box in px. An html layer gives its full markup (photos in it are <img src="photo:ph_…">). A photo layer says its video moment and the words said then.',
     z.object({ carouselId }),
     async (actor, { carouselId: id }) => {
       const row = await owned(actor, id)
@@ -338,7 +341,7 @@ export const TOOLS: CarouselTool[] = [
         videoId: video?.assetId ?? null,
         videoStatus: conversion?.status ?? null,
         videoErrorCode: conversion?.errorCode ?? null,
-        url: `${mcpOrigin()}/carousels/${row.conversionId}/${row.id}`,
+        url: carouselUrl(row.conversionId, row.id),
       }
       if (!row.doc) return { ...head, title: row.title }
       const kit = await getBrandKit(actor, { brandId: row.brandId })

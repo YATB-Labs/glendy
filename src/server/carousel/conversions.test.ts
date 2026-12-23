@@ -30,7 +30,7 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { convertPost, deleteConversion, getConversion, listConversions, listConvertiblePosts } = await import('./conversions')
+const { convertPost, convertPostToBoard, deleteConversion, getConversion, listConversions, listConvertiblePosts } = await import('./conversions')
 const { ConversionWorkflow } = await import('./workflow')
 const { PostWorkflow } = await import('#/server/posts/workflow')
 const { processPost } = await import('#/server/posts/process')
@@ -136,6 +136,7 @@ const conversionRow = () => rows(`SELECT status, attempt, error_code FROM video_
 const postRow = (id = 'p1') => rows(`SELECT process_status, process_attempt, process_error_code, media_type, scrape_run_id, scrape_cost_usd FROM post WHERE id = '${id}'`)[0]
 
 beforeEach(() => {
+  Object.assign(env, { GLENDY_AGENT_ENABLED: 'true', BILLING_ENABLED: 'false' })
   Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, durationMs: 48_000, hasAudio: true })
   sleeps.length = 0
   created.length = 0
@@ -244,35 +245,76 @@ describe('convertPost', () => {
   })
 })
 
-describe('convertPost with blankBoardId', () => {
+describe('convertPostToBoard', () => {
   const board = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
 
-  it("saves one blank draft board named for the post and no Glendy draft, once for a doubled submit", async () => {
-    const first = await convertPost(dana, { postId: 'p1', blankBoardId: board })
-    await convertPost(dana, { postId: 'p1', blankBoardId: board })
-    expect(first).toMatchObject({ ok: true, created: true, carouselId: board })
-    expect(rows(`SELECT id, status, title, revision FROM carousel`)).toEqual([{ id: board, status: 'draft', title: 'Week in the Bay', revision: 1 }])
+  it('saves one blank draft board named for the post and no Glendy draft, however often it is called', async () => {
+    const [first] = await Promise.all([convertPostToBoard(dana, { postId: 'p1' }), convertPostToBoard(dana, { postId: 'p1' })])
+    if (!first.ok) throw new Error('expected ok')
+    expect(await convertPostToBoard(dana, { postId: 'p1' })).toMatchObject({ ok: true, carouselId: first.carouselId, conversion: { id: first.conversion.id, status: 'queued' } })
+    expect(rows(`SELECT id, status, title, revision FROM carousel`)).toEqual([{ id: first.carouselId, status: 'draft', title: 'Week in the Bay', revision: 1 }])
     expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 1 }])
     expect(rows(`SELECT count(*) AS n FROM carousel_conversation`)).toEqual([{ n: 1 }])
+    expect(created).toEqual([`${first.conversion.id}-1`])
+  })
+
+  it('names the board after requestId: the same one finds it again, a new one adds a board to the same conversion', async () => {
+    const first = await convertPostToBoard(dana, { postId: 'p1', requestId: board })
+    expect(first).toMatchObject({ ok: true, carouselId: board })
+    expect(await convertPostToBoard(dana, { postId: 'p1', requestId: board })).toEqual(first)
+    const other = '7a1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+    expect(await convertPostToBoard(dana, { postId: 'p1', requestId: other })).toMatchObject({ ok: true, carouselId: other })
+    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 2 }])
+  })
+
+  it('without requestId, returns the newest draft of a post converted before, and starts nothing again once it is ready', async () => {
+    stubNetwork()
+    const first = await convertPostToBoard(dana, { postId: 'p1' })
+    if (!first.ok) throw new Error('expected ok')
+    await runWorkflow(first.conversion.id)
+    await convertPostToBoard(dana, { postId: 'p1', requestId: board })
+    harness.current.sqlite.exec(`UPDATE carousel SET created_at = created_at + 1000 WHERE id = '${board}'`)
+    expect(await convertPostToBoard(dana, { postId: 'p1' })).toMatchObject({ ok: true, carouselId: board, conversion: { status: 'ready' } })
     expect(created).toHaveLength(1)
   })
 
-  it('gives a conversion that already exists a new board, and lets the Workflow finish without drafting either', async () => {
+  it('retries a failed video on the same board', async () => {
+    stubNetwork({ dataset: [] })
+    const first = await convertPostToBoard(dana, { postId: 'p1', requestId: board })
+    if (!first.ok) throw new Error('expected ok')
+    await runWorkflow(first.conversion.id)
+    expect(await convertPostToBoard(dana, { postId: 'p1', requestId: board })).toMatchObject({ ok: true, carouselId: board, conversion: { status: 'queued', attempt: 2 } })
+    expect(created).toEqual([`${first.conversion.id}-1`, `${first.conversion.id}-2`])
+  })
+
+  it('with hosted AI off, the Workflow drafts nothing even when the board is gone', async () => {
+    Object.assign(env, { GLENDY_AGENT_ENABLED: 'false' })
     stubNetwork()
-    const glendy = await convertPost(dana, { postId: 'p1' })
-    if (!glendy.ok) throw new Error('expected ok')
+    const first = await convertPostToBoard(dana, { postId: 'p1' })
+    if (!first.ok) throw new Error('expected ok')
     harness.current.sqlite.exec(`DELETE FROM carousel`)
-    expect(await convertPost(dana, { postId: 'p1', blankBoardId: board })).toMatchObject({ ok: true, created: false, carouselId: board })
-    expect(await runWorkflow(glendy.conversion.id)).toEqual({ status: 'ready' })
+    expect(await runWorkflow(first.conversion.id)).toEqual({ status: 'ready' })
+    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 0 }])
+    expect(carouselRuns).toEqual([])
+  })
+
+  it('lets the Workflow finish without a Glendy draft', async () => {
+    stubNetwork()
+    const first = await convertPostToBoard(dana, { postId: 'p1', requestId: board })
+    if (!first.ok) throw new Error('expected ok')
+    expect(await runWorkflow(first.conversion.id)).toEqual({ status: 'ready' })
     expect(rows(`SELECT id, status FROM carousel`)).toEqual([{ id: board, status: 'draft' }])
     expect(carouselRuns).toEqual([])
   })
 
-  it("refuses a board id that is another conversion's", async () => {
-    await convertPost(dana, { postId: 'p1', blankBoardId: board })
-    expect(await convertPost(dana, { postId: 'p2', blankBoardId: board })).toEqual({ ok: false, error: 'already_carousel' })
+  it("refuses a post it can't convert, and a board id that is another conversion's", async () => {
+    await convertPostToBoard(dana, { postId: 'p1', requestId: board })
+    expect(await convertPostToBoard(eve, { postId: 'p1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await convertPostToBoard(dana, { postId: 'p2', requestId: board })).toEqual({ ok: false, error: 'already_carousel' })
     harness.current.sqlite.exec(`UPDATE post SET media_type = 'video', duration_ms = 1000 WHERE id = 'p2'`)
-    expect(await convertPost(dana, { postId: 'p2', blankBoardId: board })).toEqual({ ok: false, error: 'not_found' })
+    expect(await convertPostToBoard(dana, { postId: 'p2', requestId: board })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT post_id FROM video_conversion`)).toEqual([{ post_id: 'p1' }])
   })
 })
 

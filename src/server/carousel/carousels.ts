@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-actor'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
+import { hostedAiEnabled } from '#/server/billing/flags'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, carousel, carouselConversation, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
@@ -860,10 +861,11 @@ const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL
 
 /**
  * The CONVERT Workflow's last step: starts writing the conversion's first carousel, which convertPost saved at
- * Convert. It makes one as the creator only when none is left, as after a crash before that save. Idempotent, so a
+ * Convert. With hosted AI off it does nothing: the creator's own agent designs the board. It makes one as the creator only when none is left, as after a crash before that save. Idempotent, so a
  * rerun step finds the carousel instead of making a second one.
  */
 export async function startFirstCarousel(conversionId: string) {
+  if (!hostedAiEnabled()) return
   const first = await firstCarousel(conversionId)
   if (first?.status === 'generating') return startCarouselWorkflow({ carouselId: first.id, attempt: first.attempt })
   if (first) return

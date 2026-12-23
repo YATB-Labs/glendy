@@ -1,12 +1,13 @@
-// Publishes changelog entries to D1: each Markdown file is checked, then inserted, or updated when its slug exists.
-// Usage: `npm run changelog:publish -- <yyyy-mm-dd>-<slug>.md... [--remote]`. Local D1 by default; --remote writes the
-// deployed database, which CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID name (.env.production.local). Format: README.md, Changelog.
+// Publishes changelog entries: each Markdown file is checked, its images go to R2, then its row in D1 is inserted, or
+// updated when its slug exists. Usage: `npm run changelog:publish -- <yyyy-mm-dd>-<slug>.md... [--remote]`. Local by
+// default; --remote writes the deployed bucket and database, which CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID name
+// (.env.production.local). Format: README.md, Changelog.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { parseRelease } from '../src/lib/changelog.ts'
+import { parseBody, parseRelease } from '../src/lib/changelog.ts'
 import { deployEnv } from './deploy-config.ts'
 
 const { values, positionals } = parseArgs({
@@ -17,8 +18,20 @@ const { values, positionals } = parseArgs({
 if (!positionals.length) throw new Error('Name at least one file: npm run changelog:publish -- <yyyy-mm-dd>-<slug>.md')
 
 const text = (value: string | null | undefined) => (value ? `'${value.replaceAll("'", "''")}'` : 'NULL')
+// The /site route serves the bucket's site/ files. An image at /site/changelog/<file> is read from <file> beside the entry.
+const IMAGES = '/site/changelog/'
+const IMAGE_TYPES: Record<string, string> = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif' }
+const images = new Map<string, { file: string; type: string }>()
 const statements = positionals.map((path) => {
   const r = parseRelease(path, readFileSync(path, 'utf8'))
+  for (const block of parseBody(r.body)) {
+    if (block.kind !== 'image') continue
+    const file = join(dirname(path), block.src.slice(IMAGES.length))
+    const type = IMAGE_TYPES[extname(file)]
+    if (!block.src.startsWith(IMAGES) || !type) throw new Error(`${path}: ${block.src} must be ${IMAGES}<file>, a ${Object.keys(IMAGE_TYPES).join(', ')}`)
+    if (!existsSync(file)) throw new Error(`${path}: ${block.src} needs the file ${file}`)
+    images.set(block.src, { file, type })
+  }
   const columns = {
     slug: text(r.slug),
     title: text(r.title),
@@ -37,12 +50,19 @@ const statements = positionals.map((path) => {
   return `INSERT INTO changelog_entry (${names.join(', ')}) VALUES (${Object.values(columns).join(', ')}) ON CONFLICT (slug) DO UPDATE SET ${names.map((n) => `${n} = excluded.${n}`).join(', ')};`
 })
 
+const persist = values['persist-to'] ? ['--persist-to', values['persist-to']] : []
+// Before the rows, so that a live entry never points at a missing image.
+const putImages = (env: NodeJS.ProcessEnv, ...target: string[]) => {
+  for (const [src, { file, type }] of images)
+    execFileSync('npx', ['wrangler', 'r2', 'object', 'put', `glendy-media${src}`, '--file', file, '--content-type', type, ...target], { stdio: ['ignore', 'ignore', 'inherit'], env })
+}
 const execute = (...target: string[]) =>
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', ...target, '--command', statements.join('\n')], { stdio: ['ignore', 'ignore', 'inherit'] })
 
 if (values.remote) {
   const { CLOUDFLARE_ACCOUNT_ID: account_id, D1_DATABASE_ID: database_id } = deployEnv()
   if (!account_id || !database_id) throw new Error('Set CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID in .env.production.local. See .env.example.')
+  putImages({ ...process.env, CLOUDFLARE_ACCOUNT_ID: account_id }, '--remote')
   // By id: wrangler.jsonc has only a name, and a deployment's database can have another.
   const dir = mkdtempSync(join(tmpdir(), 'glendy-publish-'))
   try {
@@ -52,5 +72,8 @@ if (values.remote) {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-} else execute('--local', ...(values['persist-to'] ? ['--persist-to', values['persist-to']] : []))
-console.log(`published ${positionals.length} to ${values.remote ? 'production' : 'local'} D1`)
+} else {
+  putImages(process.env, '--local', ...persist)
+  execute('--local', ...persist)
+}
+console.log(`published ${positionals.length} to ${values.remote ? 'production' : 'local'} D1, with ${images.size} images in R2`)

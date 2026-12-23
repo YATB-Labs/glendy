@@ -2,13 +2,13 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'
-import { ConnectSteps, MainAction, useHandoffAgent, WaitingForSignIn } from '#/components/agent-handoff'
+import { AgentTabs, ConnectSteps, PromptToPaste, useAgentTab } from '#/components/agent-handoff'
 import { VideoPlayer } from '#/components/changelog'
 import { GlendyMark } from '#/components/glendy-mark'
-import { Button, buttonClass, CARD, CopyButton, FormError } from '#/components/ui'
+import { Button, buttonClass, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { ONBOARDING_PROMPT } from '#/lib/agent-guide'
-import { agentFor, HANDOFF_AGENTS, MCP_PAGE_AGENTS, previewOf, type HandoffAgentId } from '#/lib/agent-handoff'
+import { agentFor, HANDOFF_AGENTS, type HandoffAgentId } from '#/lib/agent-handoff'
 import { siteConfig } from '#/lib/site'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
@@ -27,10 +27,9 @@ function McpPage() {
   const { t } = useI18n()
   const disconnect = useServerFn(disconnectMcpAgent)
 
-  // Only the remembered tab comes from the hook; which agents are connected comes from this page's loader.
-  const handoff = useHandoffAgent(false)
-  const agentId: HandoffAgentId = (MCP_PAGE_AGENTS as readonly HandoffAgentId[]).includes(handoff.agent) ? handoff.agent : 'claude'
-  const connected = agentFor(agents.map((a) => a.clientName)).includes(agentId)
+  const connectedIds = agentFor(agents.map((a) => a.clientName))
+  const [agentId, setAgentId] = useAgentTab(connectedIds[0])
+  const connected = connectedIds.includes(agentId)
   const [setupAgain, setSetupAgain] = useState(false)
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -84,35 +83,18 @@ function McpPage() {
           </div>
         )}
 
-        <div role="tablist" aria-label={t('mcp.pageAgentTabs')} className="flex flex-wrap gap-1 rounded-3xl bg-zinc-100 p-1">
-          {MCP_PAGE_AGENTS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={id === agentId}
-              onClick={() => {
-                setSetupAgain(false)
-                handoff.setAgent(id)
-              }}
-              className="h-9 cursor-pointer rounded-full px-4 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
-            >
-              {HANDOFF_AGENTS[id].label}
-            </button>
-          ))}
-        </div>
+        <AgentTabs
+          agent={agentId}
+          onPick={(id) => {
+            setSetupAgain(false)
+            setAgentId(id)
+          }}
+        />
 
         {connected && !setupAgain ? (
           <Connected agent={agentId} onSetupAgain={() => setSetupAgain(true)} />
         ) : (
-          <>
-            <ConnectSteps agent={agentId} endpoint={endpoint} lastStep={<OnboardingPrompt />} />
-            {waiting && (
-              <div className="border-t border-zinc-100 pt-4">
-                <WaitingForSignIn label={HANDOFF_AGENTS[agentId].label} />
-              </div>
-            )}
-          </>
+          <ConnectSteps agent={agentId} endpoint={endpoint} lastStep={<PromptToPaste prompt={ONBOARDING_PROMPT} />} waiting={waiting} />
         )}
       </section>
 
@@ -144,7 +126,7 @@ function McpPage() {
   )
 }
 
-/** The moment it works: the onboarding prompt, and the way to send it. */
+/** The moment it works: the onboarding prompt. */
 function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgain: () => void }) {
   const { t } = useI18n()
   return (
@@ -156,31 +138,8 @@ function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgai
           {t('mcp.pageSetUpAgain')}
         </button>
       </div>
-      <div className="space-y-2 text-sm font-medium">
-        <OnboardingPrompt />
-      </div>
-      <MainAction key={agent} agent={agent} prompt={ONBOARDING_PROMPT} />
+      <PromptToPaste prompt={ONBOARDING_PROMPT} />
     </div>
-  )
-}
-
-/** The last step of connecting: the first-session prompt, its first lines with the rest behind Show all. */
-function OnboardingPrompt() {
-  const [full, setFull] = useState(false)
-  const { t } = useI18n()
-  return (
-    <>
-      <p>{t('mcp.pagePastePrompt')}</p>
-      <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pe-1 ps-4 font-mono text-xs font-normal text-zinc-900 ring-1 ring-zinc-900/5">
-        <div className="min-w-0 flex-1 py-2.5">
-          <pre lang="en" dir="ltr" className="max-h-64 overflow-y-auto break-words whitespace-pre-wrap">{full ? ONBOARDING_PROMPT : previewOf(ONBOARDING_PROMPT)}</pre>
-          <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="mt-1 cursor-pointer font-sans font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-            {t(full ? 'mcp.handoffShowLess' : 'mcp.pageShowAll')}
-          </button>
-        </div>
-        <CopyButton text={ONBOARDING_PROMPT} label={t('mcp.handoffCopyPrompt')} />
-      </div>
-    </>
   )
 }
 
