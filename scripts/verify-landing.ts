@@ -19,7 +19,7 @@ import { freshState } from './verify-state.ts'
 const counted = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)
 const proof = words.heroProof.replace(/\{(tiktok|instagram|youtube)\}/g, (_, p: keyof typeof founder.counts) => counted(founder.counts[p].followers))
 const steps = ([1, 2, 3, 4, 5] as const).map((i) => ({ title: words[`how${i}Title`], demo: words[`how${i}Demo`] }))
-const faqs = Array.from({ length: 17 }, (_, i) => ({ q: words[`faq${i + 1}Q` as 'faq1Q'], a: words[`faq${i + 1}A` as 'faq1A'] }))
+const faqs = Array.from({ length: 17 }, (_, i) => ({ q: words[`faq${i + 1}Q` as 'faq1Q'], a: words[`faq${i + 1}A` as 'faq1A'] ?? words[`faq${i + 1}Answer` as 'faq7Answer'] }))
 const tiers = pricingTiers.map((t) => {
   const monthly = t.id === 'monthly'
   return {

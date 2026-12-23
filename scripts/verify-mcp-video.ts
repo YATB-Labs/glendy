@@ -22,6 +22,7 @@ const { FAKE_APIFY_PORT } = await import('./fake-apify.ts')
 const { codeSentTo, d1Rows, hydrated, r2Keys, r2Object, submitWhenTurnstileReady, until } = await import('./verify-harness.ts')
 const { installFakeDevVarsForVerify } = await import('./verify-fake-dev-vars.ts')
 const { startMcpWorker } = await import('./verify-mcp-worker.ts')
+const { FREE_WEEKLY_MCP_LIMIT } = await import('../src/lib/billing.ts')
 const { importKeyring, seal } = await import('../src/server/social/seal.ts')
 
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-${Date.now()}`)
@@ -239,8 +240,8 @@ try {
   const before = freeCalls()
   await w.call('list_post_targets', { mediaIds })
   await until('the call to be counted', () => (freeCalls() === before + 1 ? true : null))
-  expect(true, 'a call counts against the 100 free a week')
-  d1Rows(`UPDATE agent_call_free_weekly_usage SET call_count = 100 WHERE user_id = 'vv_u1'`)
+  expect(true, 'a call counts against the free calls of the week')
+  d1Rows(`UPDATE agent_call_free_weekly_usage SET call_count = ${FREE_WEEKLY_MCP_LIMIT} WHERE user_id = 'vv_u1'`)
   const files = Number(d1Rows('SELECT count(*) AS n FROM media')[0].n)
   const blocked = [await request(videoPath, 'video/mp4'), await w.call('schedule_post', { mediaIds, caption: 'x', targets: [{ accountId: 'vv_ig' }] })]
   expect(blocked.every((r) => r.isError) && Number(d1Rows('SELECT count(*) AS n FROM media')[0].n) === files && FAKE_META_POSTS.length === 5, `past the free calls, uploads and posts are refused: ${String(blocked[0].error)}`)
