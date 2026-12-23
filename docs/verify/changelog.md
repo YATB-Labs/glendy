@@ -8,6 +8,7 @@
 - Publishing a slug again updates its entry.
 - `/changelog/rss.xml` is `application/rss+xml`, passes `xmllint`, has one item per entry, newest first, each linking to `https://glendy.ai/changelog#<slug>`.
 - `/sitemap.xml` lists `/changelog`. Signed out, `/changelog` renders with its canonical link and `og:url`.
+- Publishing puts an entry's image in R2, and `/site/changelog/` serves it.
 - An image in an entry loads with its alt text on `/changelog` and in the drawer, fits a phone's screen, and has an absolute URL in the feed.
 - A category filter shows only that category's entries, and All shows every entry again.
 - An entry with both videos gets Long-form and Short-form tabs: a lazy YouTube embed by default, an mp4 `<video>` on Short-form. An entry with no videos shows neither tabs nor a player.

@@ -5,7 +5,7 @@
 // Usage: `npm run verify:changelog [-- <out-dir>]` starts its own `vite dev` on port 3153 (VERIFY_PORT) on a fresh state
 // and the fake .dev.vars.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
@@ -28,12 +28,15 @@ const FIXTURES = [
 ]
 const ENTRIES = FIXTURES.length
 const IMAGE_ALT = 'The social card'
+const IMAGE = '/site/changelog/v0-6/card.png'
 const drafts = mkdtempSync(join(tmpdir(), 'glendy-changelog-'))
+mkdirSync(join(drafts, 'v0-6'))
+copyFileSync('public/og-image.png', join(drafts, 'v0-6/card.png'))
 const publish = (summary: string, fixtures = FIXTURES) => {
   const files = fixtures.map(({ slug, category, inApp, short = '', long = '' }) => {
     const n = ENTRIES - FIXTURES.findIndex((f) => f.slug === slug)
     const file = join(drafts, `2026-01-0${n}-${slug}.md`)
-    const image = slug === 'verify-videos' ? `\n![${IMAGE_ALT}](/og-image.png =1200x630)\n` : ''
+    const image = slug === 'verify-videos' ? `\n![${IMAGE_ALT}](${IMAGE} =1200x630)\n` : ''
     writeFileSync(file, `---\ntitle: ${slug}\ndate: 2026-01-0${n}\nversion: v0.${n}\ncategory: [${category}]\nsummary: ${summary}\nshortVideoUrl: ${short}\nlongVideoUrl: ${long}\nprNumbers: [1]\ninApp: ${inApp}\n---\n- it's a bullet; with \`code\` and **bold**.\n${image}`)
     return file
   })
@@ -101,7 +104,9 @@ try {
   const links = [...feed.matchAll(/<item><title>[^<]*<\/title><link>([^<]+)<\/link>/g)].map((m) => m[1])
   check(links.length === ENTRIES, `the feed has an item per entry (${links.length} of ${ENTRIES})`)
   check(links[0] === 'https://glendy.ai/changelog#verify-videos' && links.every((l) => l.startsWith('https://glendy.ai/changelog#')), 'items link to https://glendy.ai/changelog#<slug>, newest first')
-  check(feed.includes(`<img src="https://glendy.ai/og-image.png" alt="${IMAGE_ALT}"`), 'the feed gives an image its absolute URL')
+  check(feed.includes(`<img src="https://glendy.ai${IMAGE}" alt="${IMAGE_ALT}"`), 'the feed gives an image its absolute URL')
+  const image = await fetch(BASE + IMAGE)
+  check(image.ok && image.headers.get('content-type') === 'image/png', `publishing puts the entry's image in R2, served at ${IMAGE}`)
   check((await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('<loc>https://glendy.ai/changelog</loc>'), 'sitemap.xml lists /changelog')
   const html = await (await fetch(`${BASE}/changelog`)).text()
   check(html.includes('<link rel="canonical" href="https://glendy.ai/changelog"/>') && html.includes('<meta property="og:url" content="https://glendy.ai/changelog"/>'), 'signed out, /changelog renders with its canonical and og:url')
