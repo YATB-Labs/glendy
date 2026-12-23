@@ -27,12 +27,14 @@ const FIXTURES = [
   { slug: 'verify-six', category: 'Editor', inApp: true },
 ]
 const ENTRIES = FIXTURES.length
+const IMAGE_ALT = 'The social card'
 const drafts = mkdtempSync(join(tmpdir(), 'glendy-changelog-'))
 const publish = (summary: string, fixtures = FIXTURES) => {
   const files = fixtures.map(({ slug, category, inApp, short = '', long = '' }) => {
     const n = ENTRIES - FIXTURES.findIndex((f) => f.slug === slug)
     const file = join(drafts, `2026-01-0${n}-${slug}.md`)
-    writeFileSync(file, `---\ntitle: ${slug}\ndate: 2026-01-0${n}\nversion: v0.${n}\ncategory: [${category}]\nsummary: ${summary}\nshortVideoUrl: ${short}\nlongVideoUrl: ${long}\nprNumbers: [1]\ninApp: ${inApp}\n---\n- it's a bullet; with \`code\` and **bold**.\n`)
+    const image = slug === 'verify-videos' ? `\n![${IMAGE_ALT}](/og-image.png =1200x630)\n` : ''
+    writeFileSync(file, `---\ntitle: ${slug}\ndate: 2026-01-0${n}\nversion: v0.${n}\ncategory: [${category}]\nsummary: ${summary}\nshortVideoUrl: ${short}\nlongVideoUrl: ${long}\nprNumbers: [1]\ninApp: ${inApp}\n---\n- it's a bullet; with \`code\` and **bold**.\n${image}`)
     return file
   })
   execFileSync('npm', ['run', '-s', 'changelog:publish', '--', ...files, '--persist-to', STATE], { stdio: 'inherit' })
@@ -46,6 +48,13 @@ const check = (ok: boolean, msg: string) => {
 const linger = (page: Page) => (OUT ? page.waitForTimeout(1200) : Promise.resolve())
 const shot = async (target: Page | Locator, name: string) => {
   if (OUT) await target.screenshot({ path: `${OUT}/${name}.png` })
+}
+
+// Lazy images load only once scrolled to.
+const imageLoads = async (scope: Locator) => {
+  const img = scope.getByRole('img', { name: IMAGE_ALT })
+  await img.scrollIntoViewIfNeeded()
+  return img.evaluate((el: HTMLImageElement) => el.decode().then(() => el.naturalWidth > 0, () => false))
 }
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -113,6 +122,7 @@ try {
   const links = [...feed.matchAll(/<item><title>[^<]*<\/title><link>([^<]+)<\/link>/g)].map((m) => m[1])
   check(links.length === ENTRIES, `the feed has an item per entry (${links.length} of ${ENTRIES})`)
   check(links[0] === 'https://glendy.ai/changelog#verify-videos' && links.every((l) => l.startsWith('https://glendy.ai/changelog#')), 'items link to https://glendy.ai/changelog#<slug>, newest first')
+  check(feed.includes(`<img src="https://glendy.ai/og-image.png" alt="${IMAGE_ALT}"`), 'the feed gives an image its absolute URL')
   check((await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('<loc>https://glendy.ai/changelog</loc>'), 'sitemap.xml lists /changelog')
   const html = await (await fetch(`${BASE}/changelog`)).text()
   check(html.includes('<link rel="canonical" href="https://glendy.ai/changelog"/>') && html.includes('<meta property="og:url" content="https://glendy.ai/changelog"/>'), 'signed out, /changelog renders with its canonical and og:url')
@@ -133,6 +143,7 @@ try {
   await withVideos.scrollIntoViewIfNeeded()
   await linger(page)
   await shot(withVideos, 'video-long')
+  check(await imageLoads(withVideos), '/changelog loads an entry\'s image, with its alt text')
   await withVideos.getByRole('button', { name: 'Short-form · 9:16' }).click()
   await page.waitForTimeout(800)
   check((await withVideos.locator('video[controls]').count()) === 1, 'Short-form plays the mp4 in a 9:16 <video controls>')
@@ -167,6 +178,8 @@ try {
   check((await dot.count()) === 0, 'opening the drawer clears the dot')
   await linger(page)
   await shot(page, 'drawer-open')
+  check(await imageLoads(drawer), 'the drawer loads the image too')
+  await shot(page, 'drawer-image')
   const second = drawer.locator('ol > li').nth(1).getByRole('button')
   await second.click()
   await page.waitForTimeout(800)
@@ -200,6 +213,9 @@ try {
   await hydrated(m, 'button[aria-pressed]')
   check((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, 'on a phone, /changelog does not scroll sideways')
   await shot(m, 'changelog-mobile')
+  const phoneImage = m.locator('li#verify-videos')
+  check((await imageLoads(phoneImage)) && (await phoneImage.getByRole('img', { name: IMAGE_ALT }).evaluate((el) => el.getBoundingClientRect().right <= innerWidth)), 'on a phone the image loads and fits the screen')
+  await shot(m, 'image-mobile')
   await m.goto(`${BASE}/posts`)
   await hydrated(m, 'aside button[aria-haspopup=dialog]')
   await m.getByRole('button', { name: /What's new/ }).click()

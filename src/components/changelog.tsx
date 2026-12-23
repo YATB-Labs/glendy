@@ -33,21 +33,25 @@ function Spans({ spans }: { spans: Span[] }) {
 export function ReleaseBody({ body, className }: { body: string; className: string }) {
   return (
     <div lang="en" className={`space-y-3 text-zinc-700 ${className}`}>
-      {parseBody(body).map((block, i) =>
-        block.kind === 'list' ? (
-          <ul key={i} className="list-disc space-y-1 pl-5 marker:text-zinc-300">
-            {block.items.map((item, j) => (
-              <li key={j}>
-                <Spans spans={item} />
-              </li>
-            ))}
-          </ul>
-        ) : (
+      {parseBody(body).map((block, i) => {
+        if (block.kind === 'image')
+          return <img key={i} src={block.src} alt={block.alt} width={block.width} height={block.height} loading="lazy" decoding="async" className="h-auto w-full rounded-xl border border-zinc-200" />
+        if (block.kind === 'list')
+          return (
+            <ul key={i} className="list-disc space-y-1 pl-5 marker:text-zinc-300">
+              {block.items.map((item, j) => (
+                <li key={j}>
+                  <Spans spans={item} />
+                </li>
+              ))}
+            </ul>
+          )
+        return (
           <p key={i}>
             <Spans spans={block.spans} />
           </p>
-        ),
-      )}
+        )
+      })}
     </div>
   )
 }
