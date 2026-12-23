@@ -97,12 +97,12 @@ async function graph<T>(
   path: string,
   params: Record<string, string>,
   schema: z.ZodType<T>,
-  method: 'GET' | 'POST' = 'GET',
+  method: 'GET' | 'POST' | 'DELETE' = 'GET',
 ): Promise<T> {
   const url = new URL(`/${GRAPH_VERSION}${path}`, env.META_GRAPH_ORIGIN)
   const form = new URLSearchParams(params)
-  if (method === 'GET') url.search = form.toString()
-  return send(url, method === 'GET' ? {} : { method, body: form }, schema)
+  if (method !== 'POST') url.search = form.toString()
+  return send(url, method === 'POST' ? { method, body: form } : { method }, schema)
 }
 
 const usage = z.object({ call_count: z.number(), total_cputime: z.number(), total_time: z.number() }).partial()
@@ -708,6 +708,15 @@ export async function metaSubscribeReplies(accessToken: string, igId: string) {
 export async function metaReplyToComment(accessToken: string, commentId: string, message: string) {
   const { id } = await graph(`/${commentId}/replies`, { message, access_token: accessToken }, created, 'POST')
   return id
+}
+
+export async function metaCommentText(accessToken: string, commentId: string) {
+  return (await graph(`/${commentId}`, { fields: 'text', access_token: accessToken }, z.object({ text: z.string() }))).text
+}
+
+/** Deletes a comment on the account's own post. */
+export async function metaDeleteComment(accessToken: string, commentId: string) {
+  await graph(`/${commentId}`, { access_token: accessToken }, z.object({ success: z.literal([true, 'true']) }), 'DELETE')
 }
 
 /** One private reply to a comment's author, as text: Instagram allows one per comment, within 7 days of it. Returns

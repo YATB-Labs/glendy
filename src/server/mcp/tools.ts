@@ -48,6 +48,7 @@ import {
   updateReplyRule,
   updateReplyRuleInput,
 } from '#/server/replies/rules'
+import { deletePublicReply, getPublicReply, publicReplyInput, writePublicReply, writePublicReplyInput } from '#/server/replies/public-reply'
 import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
@@ -62,6 +63,7 @@ import {
   byPhotoId,
   byPostSource,
   byPublishPostId,
+  byReplyEventId,
   byReplyRuleId,
   byStyleId,
   byUploadId,
@@ -236,6 +238,27 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
     replyRuleIdInput,
     { cost: 'free', annotations: { destructiveHint: true, openWorldHint: false }, brand: byReplyRuleId },
     (actor, input) => deleteReplyRule(actor, input),
+  ),
+  makeTool(
+    'get_public_reply',
+    'Reads the public reply under a matched comment as it is on Instagram now, without the sign-off. Errors: not_found, no_reply, replies_off, reconnect, rate_limited, unreadable.',
+    publicReplyInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: true }, brand: byReplyEventId },
+    (actor, input) => getPublicReply(actor, input),
+  ),
+  makeTool(
+    'update_public_reply',
+    'Posts text on Instagram as the public reply under a matched comment. A reply that is already up is replaced: Instagram cannot edit a comment, so the new one is posted and the old one deleted. Confirm the text with the creator first. Errors: not_found, replies_off, busy (the auto reply or another change is still going out), old_reply_left (the new reply is up, the old one could not be deleted), reconnect, rate_limited, failed, uncertain (it may have been posted: check on Instagram before trying again).',
+    writePublicReplyInput,
+    { cost: 'free', annotations: { destructiveHint: true, openWorldHint: true }, brand: byReplyEventId },
+    (actor, input) => writePublicReply(actor, input),
+  ),
+  makeTool(
+    'delete_public_reply',
+    'Deletes the public reply under a matched comment from Instagram. No rule answers that comment again. Errors: not_found, no_reply, replies_off, busy, reconnect, rate_limited, failed, uncertain (check on Instagram: a reply may still be up).',
+    publicReplyInput,
+    { cost: 'free', annotations: { destructiveHint: true, openWorldHint: true }, brand: byReplyEventId },
+    (actor, input) => deletePublicReply(actor, input),
   ),
 ]
 

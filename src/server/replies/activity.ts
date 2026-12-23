@@ -57,6 +57,7 @@ export async function listReplyActivity(actor: Actor, input: z.input<typeof list
       receivedAt: replyEvent.receivedAt,
       replyState: replyEvent.replyState,
       failureCode: replyEvent.failureCode,
+      hasReply: sql<number>`${replyEvent.replyCommentId} IS NOT NULL`.mapWith(Boolean),
       dmState: replyEvent.dmState,
       dmFailureCode: replyEvent.dmFailureCode,
       dmMode: replyRule.dmMode,

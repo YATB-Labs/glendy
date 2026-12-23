@@ -5,12 +5,13 @@ import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
-import type { ReplyFailure, ReplySendState } from '#/lib/replies'
+import { MAX_PUBLIC_REPLY_LENGTH, type ReplyFailure, type ReplySendState } from '#/lib/replies'
 import type { ReplyActivity } from '#/server/replies/activity'
 import type { RepliesOverview } from '#/server/replies/overview'
-import { retrySubscription } from '#/server/replies/functions'
+import { deleteReply, readReply, retrySubscription, writeReply } from '#/server/replies/functions'
+import type { PublicReplyError } from '#/server/replies/public-reply'
 import { connectNotice, missingSentence, TONE, type ConnectReturn, type Notice } from './connect-card'
-import { Button, buttonClass } from './ui'
+import { Button, buttonClass, FormError, TEXTAREA } from './ui'
 
 type Account = RepliesOverview['accounts'][number]
 
@@ -210,6 +211,7 @@ const FAILURE_COPY = {
   waiting_provider_limit: 'replies.failureRateLimited',
   recovery_exhausted: 'replies.failureRecovery',
   sent_as_text: 'replies.failureSentAsText',
+  deleted: 'replies.outcomeReplyDeleted',
 } as const satisfies Record<ReplyFailure, PlainKey>
 
 type SendKind = 'reply' | 'message' | 'link'
@@ -250,6 +252,7 @@ function sendOutcome(
     case null:
       return null
     case 'skipped':
+      if (failure === 'deleted') return { label: t(FAILURE_COPY.deleted), tone: 'neutral' }
       return failure === 'sent_as_text' ? { label: t('replies.outcomeLinkAsText'), tone: 'good', detail: t(FAILURE_COPY.sent_as_text) } : null
     case 'sent':
       return { label: t(copy.sent), tone: 'good' }
@@ -274,6 +277,126 @@ function sendOutcome(
       return unknown
     }
   }
+}
+
+const REPLY_ERROR = {
+  ...FAILURE_COPY,
+  not_found: 'replies.ruleActionFailed',
+  replies_off: 'replies.errorRepliesOff',
+  busy: 'replies.outcomeReplySending',
+  no_reply: 'replies.outcomeReplyDeleted',
+  old_reply_left: 'replies.replyOldLeft',
+  unreadable: 'replies.ruleActionFailed',
+} as const satisfies Record<PublicReplyError, PlainKey>
+
+function ReplyActions({ eventId, hasReply, sending }: { eventId: string; hasReply: boolean; sending: boolean }) {
+  const router = useRouter()
+  const read = useServerFn(readReply)
+  const write = useServerFn(writeReply)
+  const remove = useServerFn(deleteReply)
+  const [mode, setMode] = useState<'idle' | 'writing' | 'deleting'>('idle')
+  const [text, setText] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const { t } = useI18n()
+
+  async function run<T extends { ok: true } | { ok: false; error: PublicReplyError }>(action: () => Promise<T>, done: (result: Extract<T, { ok: true }>) => unknown) {
+    setPending(true)
+    setError(null)
+    try {
+      const result = await action()
+      if (result.ok) await done(result as Extract<T, { ok: true }>)
+      else {
+        setError(t(REPLY_ERROR[result.error]))
+        if (result.error === 'old_reply_left' || result.error === 'uncertain') setMode('idle')
+        await router.invalidate()
+      }
+    } catch {
+      setError(t('replies.ruleActionFailed'))
+    } finally {
+      setPending(false)
+    }
+  }
+  /** Deleted in the Instagram app: the form opens empty, and posting replaces nothing. */
+  async function readText() {
+    const reply = await read({ data: { eventId } })
+    return !reply.ok && reply.error === 'no_reply' ? { ok: true as const, text: '' } : reply
+  }
+  const close = () => {
+    setMode('idle')
+    return router.invalidate()
+  }
+
+  // An open form stays while another change is running, so its text isn't lost.
+  if (sending && mode === 'idle' && !error) return null
+  return (
+    <div className="space-y-2 pt-1">
+      {mode === 'idle' && !sending && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-auto!"
+            disabled={pending}
+            onClick={() => {
+              if (hasReply) return run(readText, (reply) => (setText(reply.text), setMode('writing')))
+              setText('')
+              setMode('writing')
+            }}
+          >
+            {t(hasReply ? 'common.edit' : 'replies.replyWrite')}
+          </Button>
+          {hasReply && (
+            <Button variant="secondary" size="sm" className="w-auto!" disabled={pending} onClick={() => setMode('deleting')}>
+              {t('common.delete')}
+            </Button>
+          )}
+        </div>
+      )}
+      {mode === 'writing' && (
+        <form
+          className="space-y-2 rounded-3xl border border-zinc-200 p-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(() => write({ data: { eventId, text } }), close)
+          }}
+        >
+          <textarea
+            aria-label={t('replies.replyText')}
+            dir="auto"
+            autoFocus
+            required
+            rows={2}
+            maxLength={MAX_PUBLIC_REPLY_LENGTH}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className={TEXTAREA}
+          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {hasReply && <span className="me-auto text-zinc-600">{t('replies.replyEditHint')}</span>}
+            <Button type="button" variant="secondary" size="sm" className="w-auto!" disabled={pending} onClick={() => setMode('idle')}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" size="sm" className="w-auto!" disabled={pending || !text.trim()}>
+              {t('replies.replyWrite')}
+            </Button>
+          </div>
+        </form>
+      )}
+      {mode === 'deleting' && (
+        <div className="flex flex-wrap items-center justify-end gap-2 rounded-3xl border border-zinc-200 p-3">
+          <span className="me-auto text-zinc-700">{t('replies.replyConfirmDelete')}</span>
+          <Button variant="secondary" size="sm" className="w-auto!" disabled={pending} onClick={() => setMode('idle')}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" size="sm" className="w-auto!" disabled={pending} onClick={() => run(() => remove({ data: { eventId } }), close)}>
+            {t('common.delete')}
+          </Button>
+        </div>
+      )}
+      <FormError message={error} />
+    </div>
+  )
 }
 
 export function ActivityList({ events, filtered = false }: { events: ActivityEvent[]; filtered?: boolean }) {
@@ -319,6 +442,7 @@ export function ActivityList({ events, filtered = false }: { events: ActivityEve
                 )}
               </p>
             ))}
+            <ReplyActions eventId={e.id} hasReply={e.hasReply} sending={e.replyState === 'none' || e.replyState === 'calling'} />
           </li>
         )
       })}

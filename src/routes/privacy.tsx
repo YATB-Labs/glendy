@@ -11,7 +11,7 @@ const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 22, 2026">
+    <LegalPage title="Privacy Policy" updated="December 23, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
@@ -25,7 +25,8 @@ function PrivacyPolicy() {
           <li>
             {name} posts to your accounts only when you press Post, at a time you schedule, or when an AI agent you
             connected posts or schedules for you. It replies to comments only by the auto-reply rules that you, or that
-            agent, write and turn on. It never posts, comments or messages otherwise.
+            agent, write and turn on, or when you, or that agent, write, change or delete a reply in Activity. It never
+            posts, comments or messages otherwise.
           </li>
           <li>We do not sell your data, and we do not use it for advertising.</li>
           <li>
@@ -86,8 +87,8 @@ function PrivacyPolicy() {
           <li>instagram_manage_insights, to read insights about your posts and account, such as reach and saves.</li>
           <li>instagram_content_publish, to publish photos and Reels you submit.</li>
           <li>
-            instagram_manage_comments, to receive comments on your posts and post the replies in your auto-reply
-            rules.
+            instagram_manage_comments, to receive comments on your posts, post the replies in your auto-reply rules,
+            and read, post, replace or delete a reply when you ask.
           </li>
           <li>
             instagram_manage_messages, to send the private message in your auto-reply rule to a person who commented,
@@ -111,7 +112,7 @@ function PrivacyPolicy() {
         <p>
           <strong>Access tokens.</strong> Connecting an account gives {name} access tokens from TikTok or Meta. We
           store them encrypted and use them only to read the data above, to publish the posts you submit, and to send
-          the replies and messages your auto-reply rules describe.
+          the replies and messages that you write or your auto-reply rules describe.
         </p>
         <p>
           <strong>Comments that match your auto-reply rules.</strong> We store the comment's text (up to 300

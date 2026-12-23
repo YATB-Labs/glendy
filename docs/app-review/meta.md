@@ -128,8 +128,29 @@ case ("Ready for testing"), and the two comment configurations created (IG View 
 [Login configurations](#login-configurations)), with their ids in the deployment's environment (`.env.example`; they are `vars`, not secrets).
 Both comment configurations keep Assets Instagram-only so they stay `Instagram Login Compatible`, and request only the
 Instagram scopes (no `pages_manage_metadata` needed under Unified Login).
-Never add a comment or message permission to `META_INSTAGRAM_CONFIG_ID`. Nothing was submitted
-for App Review.
+Never add a comment or message permission to `META_INSTAGRAM_CONFIG_ID`.
+
+### Review history
+
+| Submitted | Permission | Result |
+| --- | --- | --- |
+| December 7, 2026 | `instagram_manage_messages` | Approved December 23, 2026 |
+| December 7, 2026 | `instagram_manage_comments` | Rejected December 23, 2026: "Screencast Not Aligned with Use Case Details", Developer Policy 1.6 |
+
+Meta allowed the use case and rejected the screencast. It asked for a new one that shows:
+
+1. The complete Meta login flow.
+2. A user granting the app the permission.
+3. The end-to-end experience of the use case.
+4. English as the app's language, with captions and tooltips that explain the buttons.
+5. If the app is server-to-server or uses a system user token, a statement of that in the submission.
+
+The reviewer added: "We need to see a complete comment moderation loop. Please re-record: add a comment from your app,
+edit that comment, and delete it, then open the native client to confirm the final state on that post."
+
+Screencast C showed only a rule's automatic reply, without captions, and glendy had no way to edit or delete a reply.
+Activity now has Reply, Edit and Delete ([Changing a reply](../design/auto-replies.md#changing-a-reply)), and
+[Screencast D](#screencast-d-instagram_manage_comments) shows the loop.
 
 ### Webhook
 
@@ -161,7 +182,7 @@ Bindings: Workflow `REPLY` (`glendy-reply`) and the five-minute Cron Trigger, bo
 
 | Permission | Access | Used for |
 | --- | --- | --- |
-| `instagram_manage_comments` | Advanced | Receive the `comments` webhook for the creator's posts and post the creator's reply under a matching comment (`POST /{comment-id}/replies`). |
+| `instagram_manage_comments` | Advanced | Receive the `comments` webhook for the creator's posts and post the creator's reply under a comment (`POST /{comment-id}/replies`), read that reply to edit it (`GET /{comment-id}?fields=text`) and delete it (`DELETE /{comment-id}`). |
 | `instagram_manage_messages` | Advanced | Send one private reply to the comment's author (`POST /{ig-id}/messages` with `recipient={"comment_id": …}`), receive the button tap (`messaging_postbacks`), and send the link in the conversation the tap opened (`recipient={"id": …}`). |
 
 `instagram_basic` is already requested. Both permissions need Business Verification, which publishing needs too.
@@ -171,8 +192,9 @@ Bindings: Workflow `REPLY` (`glendy-reply`) and the five-minute Cron Trigger, bo
 **`instagram_manage_comments`.** glendy is a content assistant for creators. A creator who asks followers to comment a
 keyword (for example "recipe") writes an auto-reply rule in glendy: one post, all posts or the next post, some keywords or any
 comment, and one or more short replies. When a follower comments that keyword, Instagram sends glendy the comment through the comments webhook, and
-glendy posts one of the creator's replies under it. glendy reads only comments on the connected account's own posts,
-never replies to replies, and never its own replies. Comment text and usernames are shown to the creator in an activity
+glendy posts one of the creator's replies under it. In Activity, the creator sees each matched comment and manages the
+reply under it: write one, edit it, or delete it. glendy reads only comments on the connected account's own posts,
+never answers replies, and never its own replies. Comment text and usernames are shown to the creator in an activity
 list and deleted after 30 days, or at once when the account is disconnected.
 
 **`instagram_manage_messages`.** The same rule can send the follower one private reply to their comment, with the link
@@ -201,6 +223,55 @@ and captions naming each permission as it is used. Use the creator's professiona
 7. **Turn it off.** Pause the rule. From commenter C, comment "recipe" on the post, and show that nothing is sent.
    (A new commenter, because glendy answers each person once per post.)
 
+### Screencast D: instagram_manage_comments
+
+For the resubmission of `instagram_manage_comments` alone. Meta's points above are the requirements, so record it in one
+take, in English, with a caption on every step.
+
+Before recording:
+
+- Deploy the version with Reply, Edit and Delete in Activity, and run the whole loop once on production.
+- Set glendy and Instagram to English. Disconnect the creator's Instagram account in glendy, so the login shows in full.
+  This deletes its activity and pauses its rules, so turn the rule back on after step 2.
+- Log out of Facebook in the recording browser, so the login page shows.
+- Have a second browser or a phone ready with Instagram open on the creator's post, and a commenter who hasn't
+  commented on that post before.
+
+| Step | Show | Caption |
+| --- | --- | --- |
+| 1 | Log in to glendy. Open "Manage accounts" on `/posts`, choose "+ Add an Instagram account" and tick "Manage comments". | "The creator connects Instagram and asks glendy to manage comments." |
+| 2 | Meta's whole login: the Facebook email and password page, the business portfolio, the Instagram account, and the permission list with comments on it. Hold on that list for a few seconds, then approve. | "The creator grants instagram_manage_comments." |
+| 3 | `/replies` with "Replies on", and the rule: its keyword and its replies. Turn it on. | "The rule: when someone comments this keyword, glendy replies." |
+| 4 | As the commenter, comment the keyword on the post in Instagram. | "A follower comments on the creator's post." |
+| 5 | Activity in glendy: the comment, and "Replied". | "**Add**: glendy posted the creator's reply with instagram_manage_comments." |
+| 6 | Reload the post in Instagram. The reply is under the comment. | "The reply on Instagram." |
+| 7 | In Activity, press Edit, change the text, and press Reply. | "**Edit**: the creator changes the reply. Instagram's API can't edit a comment, so glendy posts the new text and deletes the old reply." |
+| 8 | Reload the post in Instagram. Only the new text is there. | "The edited reply on Instagram." |
+| 9 | In Activity, press Delete and confirm. The row shows "Reply deleted". | "**Delete**: the creator deletes the reply." |
+| 10 | Press Reply on the same row, write a reply, and press Reply again. Reload Instagram to show it. Then delete it again. | "The creator can also write a reply by hand." |
+| 11 | Open the post in the Instagram app. The follower's comment is there without a reply. | "Final state in the Instagram app: the reply is gone." |
+
+Send these notes with it, after the use-case text:
+
+> This screencast shows the complete loop you asked for: Meta login, granting instagram_manage_comments, then adding,
+> editing and deleting a reply from our app, with the result on Instagram after each step.
+>
+> Our app uses Facebook Login for Business and calls the API from our server with a Business Integration System User
+> access token. The login and the permission grant are visible in the screencast at 0:00. The API calls after it are
+> server-to-server.
+>
+> The Instagram API can't change the text of a comment. When the creator edits a reply, our app publishes the new reply
+> with POST /{comment-id}/replies and deletes the old one with DELETE /{comment-id}.
+>
+> To test: log in with the credentials below, open Auto replies, then Activity. Each row has Reply, or Edit and Delete.
+
+Replace 0:00 with the time of the login. Name only permissions the app requests. The December 7 notes said
+`pages_manage_metadata` delivers the button taps, but no configuration requests it.
+
+Any call that uses the permission counts as the required test call, such as the `POST /{comment-id}/replies` of an auto
+reply. Meta says it can take 24 hours to show and is valid for 30 days. Before submitting, check that the app's Testing
+page shows `instagram_manage_comments` as completed.
+
 ### Test accounts
 
 - The creator: an Instagram professional (Business or Creator) account linked to a Facebook Page in a business
@@ -216,7 +287,8 @@ and captions naming each permission as it is used. Use the creator's professiona
 ### Proposed privacy policy and terms updates
 
 Applied to `src/routes/privacy.tsx` and `src/routes/terms.tsx`. Since December 22, 2026 their sentences about posting also
-name scheduled posts and posts from an AI agent the creator connected.
+name scheduled posts and posts from an AI agent the creator connected. Since December 23, 2026 they also name
+the replies the creator, or that agent, writes, replaces or deletes in Activity.
 
 Privacy policy (`src/routes/privacy.tsx`):
 
@@ -265,6 +337,8 @@ Terms (`src/routes/terms.tsx`), **Connected accounts and posting**:
   user token from a comment configuration, which holds no Page permission. Meta's reference may also want
   `pages_show_list` or `pages_read_engagement` (as it does for publishing); if a call fails with code 10 or 200, add
   them to the two comment configurations.
+- `GET /{comment-id}?fields=text` and `DELETE /{comment-id}` with a system user token. Meta's reference says only the
+  owner of the media can delete a comment on it, which the creator is.
 - Private replies and the button template on `graph.facebook.com/{ig-id}/messages` with a system user token. An earlier
   app proved them on `graph.instagram.com` only.
 - The postback: its `mid` (it can differ from the message id), `recipient.id`, its timestamp's
@@ -290,8 +364,10 @@ The Meta app has one Instagram webhook callback. Verify it before recording the 
       verification succeeds.
 - [ ] Confirm the App Review account can open Auto replies at `https://glendy.ai`. Keep that account targeted through
       Meta's review.
-- [ ] Record Screencast C and submit `instagram_manage_comments` and `instagram_manage_messages` with the use-case
+- [x] Record Screencast C and submit `instagram_manage_comments` and `instagram_manage_messages` with the use-case
       text and the reviewer credentials.
+- [ ] Record [Screencast D](#screencast-d-instagram_manage_comments) and submit `instagram_manage_comments` again with
+      its notes.
 - [ ] If Meta refuses, pause the review rules and disable `comment-auto-reply` in PostHog.
 - [ ] Open questions to decide: a permission picker for Facebook Pages (today fixed to view and publish), and whether a
       second brand connecting the same Instagram account should ever answer its comments (today it can't while another

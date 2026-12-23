@@ -1210,6 +1210,9 @@ describe('comment auto-reply MCP tools', () => {
     'update_auto_reply_rule',
     'set_auto_reply_rule_status',
     'delete_auto_reply_rule',
+    'get_public_reply',
+    'update_public_reply',
+    'delete_public_reply',
   ]
   const listedNames = async (actor: Awaited<ReturnType<typeof issueGrant>>['actor']) => {
     const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
