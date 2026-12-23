@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyMigrations, migratedDrizzle } from '#/server/db/test-db'
+import { applyMigrations, migratedDb, migratedDrizzle } from '#/server/db/test-db'
 import { STARTER_STYLES } from './starter-catalog'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -55,7 +55,7 @@ describe('starter styles', () => {
       }
     }
     const slides = (slug: string) => sqlite.prepare('SELECT r2_key, size_bytes FROM carousel_style_image WHERE style_id = ? ORDER BY ordinal').all(slug)
-    const migrate = () => applyMigrations(sqlite, ['0083_refresh_starter_slides.sql'])
+    const migrate = () => applyMigrations(sqlite, ['0084_refresh_starter_slides.sql'])
     sqlite.exec('SAVEPOINT original')
     migrate()
     for (const [slug] of originals) {
@@ -159,5 +159,26 @@ describe('starter styles', () => {
     expect(await removeStyleImage(dana, { styleId: first.id, imageId: first.fan[0].id })).toEqual({ ok: true })
     expect((await library()).styles[0].imageCount).toBe(STARTER_STYLES[0].slides.length - 1)
     expect(r2.deleted).toEqual([])
+  })
+
+  it("migrations 0083 and 0084 update an untouched Split-Screen Podcast copy and leave a creator's edit and their other styles alone", () => {
+    const current = STARTER_STYLES[0].instructions
+    const original = [...current.split('\n').slice(0, 4), 'Optional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.'].join('\n')
+    const { db, pending } = migratedDb({ before: '0083' })
+    db.exec("INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1)")
+    const brand = db.prepare("INSERT INTO brand (id, owner_user_id, name) VALUES (?, 'u1', ?)")
+    const style = db.prepare("INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions, starter_slug, created_at, updated_at) VALUES (?, ?, 'u1', ?, ?, ?, 1000, ?)")
+    for (const id of ['b1', 'b2']) brand.run(id, id)
+    style.run('untouched', 'b1', 'Split-Screen Podcast', original, 'split-dialogue', 1000)
+    style.run('edited', 'b2', 'Split-Screen Podcast', `${original} Mine.`, 'split-dialogue', 1001)
+    style.run('own', 'b1', 'My podcast', original, null, 1000)
+    applyMigrations(db, pending)
+    applyMigrations(db, pending.slice(0, 1))
+    const rows = db.prepare('SELECT id, instructions, updated_at AS at FROM carousel_style ORDER BY id').all().map((r) => ({ ...r }))
+    expect(rows).toEqual([
+      { id: 'edited', instructions: `${original} Mine.`, at: 1001 },
+      { id: 'own', instructions: original, at: 1000 },
+      { id: 'untouched', instructions: current, at: 1000 },
+    ])
   })
 })

@@ -29,7 +29,7 @@ const shot = async (page: Page, name: string) => {
 }
 
 type Catalog = Record<string, Record<string, string | Record<string, string>>>
-/** For each language, matches every English text it says differently, apart from messages not translated yet, its placeholders filled. The catalogs import without extensions, so Vite loads them. */
+/** For each language, matches every English text it says differently, its placeholders filled. One it has no translation for shows in English on purpose, so that isn't matched. The catalogs import without extensions, so Vite loads them. */
 async function englishLeftIn() {
   const vite = await createServer({ configFile: false, resolve: { tsconfigPaths: true }, server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
   const load = async (locale: string) => ((await vite.ssrLoadModule(`/src/i18n/locales/${locale}/index.ts`)) as { default: Catalog }).default
@@ -37,11 +37,12 @@ async function englishLeftIn() {
   await vite.close()
   const en = Object.fromEntries(catalogs).en
   const textsOf = (catalog: Catalog) => Object.values(catalog).flatMap((file) => Object.values(file).flatMap((m) => (typeof m === 'string' ? [m] : Object.values(m))))
+  const hasOwn = (message?: Catalog[string][string]) => Boolean((typeof message === 'object' ? message.other : message)?.trim())
   const only = (catalog: Catalog) => {
-    const translated = new Set(textsOf(catalog))
+    const lacking = Object.entries(en).map(([file, messages]) => [file, Object.fromEntries(Object.entries(messages).filter(([key]) => !hasOwn(catalog[file]?.[key])))])
+    const translated = new Set([...textsOf(catalog), ...textsOf(Object.fromEntries(lacking))])
     // A text that is only placeholders and marks would match anything.
-    const inBoth = Object.fromEntries(Object.entries(en).map(([file, messages]) => [file, Object.fromEntries(Object.entries(messages).filter(([key]) => catalog[file]?.[key]))]))
-    const own = textsOf(inBoth).filter((text) => !translated.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
+    const own = textsOf(en).filter((text) => !translated.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
     const patterns = own.map((text) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{count\}/g, '[\\d.,]+').replace(/\{\w+\}/g, '\\S+'))
     return new RegExp(`^(?:${patterns.join('|')})$`)
   }
@@ -95,7 +96,7 @@ try {
     ['Accept-Language ar-EG', { 'accept-language': 'ar-EG' }, 'ar'],
   ] as const) {
     const tag = await htmlTag('/login', headers)
-    check(tag === `<html lang="${lang}" dir="${LOCALES[lang].dir}">`, `${what}: the server sends ${tag}`)
+    check(Boolean(tag?.startsWith(`<html lang="${lang}" dir="${LOCALES[lang].dir}"`)), `${what}: the server sends ${tag}`)
   }
 
   const viewport = { width: 1280, height: 800 }
@@ -134,7 +135,7 @@ try {
   const [cookie] = (await context.cookies()).filter((c) => c.name === 'glendy_locale')
   check(cookie?.value === 'es' && cookie.expires > Date.now() / 1000 + 360 * 86_400, 'the choice is a cookie that lasts a year')
   const first = await page.reload()
-  check((await first!.text()).includes('<html lang="es" dir="ltr">'), 'after a reload, the server’s own HTML is in Spanish')
+  check((await first!.text()).includes('<html lang="es" dir="ltr"'), 'after a reload, the server’s own HTML is in Spanish')
   await hydrated(page, '[role=combobox]')
   await allSpanish('/ after a reload')
   await mirrors(page, '/')

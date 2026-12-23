@@ -29,6 +29,8 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
       'Use warm studio or candid video frames, alternating speakers or two moments of the same point.',
       'Center clean chartreuse/soft lime-yellow sans-serif subtitles near the bottom of each panel with a soft dark drop shadow.',
       'Keep each caption short and conversational (one punchy sentence per panel).',
+      'Where a base image needs cleanup, use any type of image generation: remove burned-in captions, clean up source video frames, or fix anything else that needs it.',
+      'Do all decoration as editable layers in the frame where possible (divider, subtitles), not inside a generated image.',
     ].join('\n'),
     slides: slidesFor('split-dialogue/v2', 1080, 1440, [457807, 452174, 454593, 445458, 451329, 448116]),
   },

@@ -23,7 +23,8 @@ WHERE style_id IN (SELECT id FROM carousel_style WHERE created_at = updated_at A
   );
 --> statement-breakpoint
 UPDATE carousel_style
-SET instructions = replace(instructions, char(10) || 'Optional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.', '')
+SET instructions = replace(replace(instructions, char(10) || 'Optional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.', ''),
+    '(divider, subtitles, watermark, CTA)', '(divider, subtitles)')
 WHERE created_at = updated_at AND starter_slug = 'split-dialogue';
 --> statement-breakpoint
 UPDATE carousel_style

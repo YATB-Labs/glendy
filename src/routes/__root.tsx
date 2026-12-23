@@ -69,9 +69,9 @@ function PostHogIdentity() {
 }
 
 function RootDocument({ children }: { children: ReactNode }) {
-  const { lang } = useI18n()
+  const { lang, partial } = useI18n()
   return (
-    <html {...htmlAttributes(lang)}>
+    <html {...htmlAttributes(lang)} data-partial={partial || undefined}>
       <head>
         <HeadContent />
       </head>

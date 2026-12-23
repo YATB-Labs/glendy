@@ -2,8 +2,10 @@ import type { Locale } from './config'
 import type en from './locales/en'
 
 /** A message whose words depend on `count`: one entry per plural category the language has, `other` for the rest. */
-export type Plural = { other: string } & Partial<Record<Intl.LDMLPluralRule, string>>
+export type Plural = Partial<Record<Intl.LDMLPluralRule, string>>
 export type Message = string | Plural
+/** A language's messages by file and key. What isn't there is shown in English. */
+export type Messages = { readonly [file: string]: { readonly [key: string]: Message | undefined } | undefined }
 
 /** English, the source of truth for which messages exist. */
 export type Catalog = typeof en
