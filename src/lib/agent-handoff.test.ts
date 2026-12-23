@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentFor, carouselPrompt, HANDOFF_AGENTS, MCP_PAGE_AGENTS, previewOf } from './agent-handoff'
+import { agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -48,34 +48,16 @@ describe('shellQuote', () => {
   })
 })
 
-describe('deep links', () => {
-  it('carry the whole prompt encoded', () => {
-    const prompt = 'a & b?\n“c”'
-    for (const id of ['claude', 'chatgpt', 'cursor'] as const) {
-      const open = HANDOFF_AGENTS[id].open
-      const url = open.kind === 'link' ? open.url(prompt) : ''
-      expect(decodeURIComponent(url.split(/[?]\w+=/)[1])).toBe(prompt)
-    }
-    expect(HANDOFF_AGENTS.claude.open.url('x')).toBe('https://claude.ai/new?q=x')
-  })
-
-  it('install Cursor with the MCP url in the config', () => {
-    const link = HANDOFF_AGENTS.cursor.connect.steps[0].link.url('https://glendy.ai/api/mcp')
-    expect(link).toMatch(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=glendy&config=/)
-    expect(JSON.parse(atob(link.split('config=')[1]))).toEqual({ url: 'https://glendy.ai/api/mcp' })
-  })
-})
-
 describe('connect steps', () => {
-  it('every MCP page agent has steps, and the terminal ones carry the endpoint', () => {
-    for (const id of MCP_PAGE_AGENTS) expect(HANDOFF_AGENTS[id].connect.steps.length).toBeGreaterThan(0)
+  it('every agent has steps, and the terminal ones carry the endpoint', () => {
+    for (const id of HANDOFF_AGENT_IDS) expect(HANDOFF_AGENTS[id].connect.steps.length).toBeGreaterThan(0)
     for (const id of ['claudeCode', 'codex'] as const) expect(HANDOFF_AGENTS[id].connect.steps[0].copy.text('https://x.test/api/mcp')).toContain('https://x.test/api/mcp')
   })
 })
 
 describe('agentFor', () => {
   it('maps live clients to tabs, Claude Code apart from Claude, in tab order', () => {
-    expect(agentFor(['codex-mcp-client', 'Claude Code', 'claude-ai', 'Cursor', 'ChatGPT', 'something else'])).toEqual(['claude', 'chatgpt', 'cursor', 'claudeCode', 'codex'])
+    expect(agentFor(['codex-mcp-client', 'Claude Code', 'claude-ai', 'Cursor', 'ChatGPT', 'something else'])).toEqual(['claude', 'chatgpt', 'claudeCode', 'codex'])
     expect(agentFor(['claude-code'])).toEqual(['claudeCode'])
     expect(agentFor([])).toEqual([])
   })

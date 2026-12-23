@@ -1,5 +1,6 @@
-// Handing a video to the creator's own agent. While Glendy's own agent is off, Convert opens this sheet: a ready
-// prompt and a way into the creator's agent. The sheet starts nothing; the agent does, with convert_post.
+// Handing a video to the creator's own agent. While Glendy's own agent is off, Convert opens this sheet: a ready prompt
+// to paste into any connected agent, or, with none connected, how to connect one. The sheet starts nothing; the agent
+// does, with convert_post. The MCP page shares the tabs, the connect steps and the prompt box.
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
@@ -7,9 +8,9 @@ import { Cover } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { StylePicker } from '#/components/style-picker'
-import { Button, buttonClass, CopyButton } from '#/components/ui'
+import { Button, CopyButton } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { agentCommand, agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf, type Connect, type HandoffAgentId } from '#/lib/agent-handoff'
+import { carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf, type Connect, type HandoffAgentId } from '#/lib/agent-handoff'
 import { siteConfig } from '#/lib/site'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { fetchConnectedAgents } from '#/server/mcp/functions'
@@ -21,71 +22,56 @@ const LAST_AGENT = `${siteConfig.name}:handoff-agent`
 /** Whether Glendy's own agent is on. Off, Convert hands the video to the creator's agent. Read once, in the app shell. */
 export { useGlendyAgentEnabled }
 
-// The last agent used, in localStorage; a write tells every reader on the page.
+// The last agent tab picked, in localStorage; a write tells every reader on the page.
 const lastListeners = new Set<() => void>()
 const subscribeLast = (listener: () => void) => (lastListeners.add(listener), () => void lastListeners.delete(listener))
+const pickAgent = (id: HandoffAgentId) => {
+  localStorage.setItem(LAST_AGENT, id)
+  lastListeners.forEach((listener) => listener())
+}
 
-/**
- * The agent a hand-off is for: the one the creator last used, else the first with a live grant, else Claude. While
- * `poll` is on and that agent isn't connected, it reads the grants again every few seconds, for a creator who is
- * connecting it right now.
- */
-export function useHandoffAgent(poll: boolean) {
-  const read = useServerFn(fetchConnectedAgents)
-  const [grants, setGrants] = useState<{ connected: HandoffAgentId[]; endpoint: string } | null>(null)
+/** The agent tab to show: the one the creator last picked, else `fallback`. */
+export function useAgentTab(fallback: HandoffAgentId = 'claude') {
   const last = useSyncExternalStore(subscribeLast, () => localStorage.getItem(LAST_AGENT), () => null)
+  return [last && last in HANDOFF_AGENTS ? (last as HandoffAgentId) : fallback, pickAgent] as const
+}
 
-  const connected = grants?.connected ?? []
-  const agent = last && last in HANDOFF_AGENTS ? (last as HandoffAgentId) : (connected[0] ?? 'claude')
-  // Other has no sign-in to wait for.
-  const isConnected = agent === 'other' || connected.includes(agent)
-  const waiting = poll && !isConnected
+/** Whether the account has any agent connected, read again every few seconds until it does. */
+function useConnection() {
+  const read = useServerFn(fetchConnectedAgents)
+  const [found, setFound] = useState<{ connected: boolean; endpoint: string } | null>(null)
+  const [failed, setFailed] = useState(false)
+  const connected = found?.connected ?? false
 
   useEffect(() => {
+    if (connected) return
     let live = true
     const load = () =>
       void read().then(
-        (r) => live && setGrants({ connected: agentFor(r.clientNames), endpoint: r.endpoint }),
-        () => {},
+        (r) => {
+          if (!live) return
+          setFound({ connected: r.clientNames.length > 0, endpoint: r.endpoint })
+          setFailed(false)
+        },
+        () => live && setFailed(true),
       )
     load()
-    if (!waiting) return () => void (live = false)
     const timer = setInterval(load, POLL_MS)
     return () => {
       live = false
       clearInterval(timer)
     }
-  }, [read, waiting])
+  }, [read, connected])
 
-  return {
-    agent,
-    setAgent: (id: HandoffAgentId) => {
-      localStorage.setItem(LAST_AGENT, id)
-      lastListeners.forEach((listener) => listener())
-    },
-    connected,
-    isConnected,
-    endpoint: grants?.endpoint ?? '/api/mcp',
-  }
+  return { found, failed }
 }
 
 type HandoffPost = Pick<PostSummary, 'id' | 'hasCover' | 'caption' | 'permalink'>
 
 export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post: HandoffPost; onClose: () => void }) {
   const titleId = useId()
-  // Names the board the agent makes. A new sheet is a new hand-off, so a new board.
-  const [requestId] = useState(() => crypto.randomUUID())
-  const [styles, setStyles] = useState<StyleListItem[]>([])
-  // A style id, STYLE_NONE for none, or '' until the styles are read.
-  const [chosen, setChosen] = useState('')
-  const [styleError, setStyleError] = useState<string | null>(null)
-  const [full, setFull] = useState(false)
-  const agent = useHandoffAgent(true)
+  const { found, failed } = useConnection()
   const { t } = useI18n()
-  const info = HANDOFF_AGENTS[agent.agent]
-
-  const picked = styles.find((s) => s.id === chosen)
-  const prompt = carouselPrompt({ brandId, post, requestId, style: picked ? { id: picked.id, title: picked.title } : null })
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
@@ -99,111 +85,118 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
         </div>
       </div>
       <div className="mt-5 space-y-5">
-        <div className="space-y-1.5">
-          <StylePicker
-            brandId={brandId}
-            value={chosen}
-            onChange={setChosen}
-            onStylesChange={setStyles}
-            onError={setStyleError}
-            noneOption={{ label: t('mcp.handoffStyleNone'), detail: t('mcp.handoffStyleNoneDetail') }}
-            defaultToNone
-          />
-          {styleError && <p className="text-xs text-red-700">{styleError}</p>}
-        </div>
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-3">
-            <p className="text-sm font-medium">{t('mcp.handoffMakeWith')}</p>
-            {agent.agent !== 'other' && agent.isConnected && (
-              <p className="flex items-center gap-1.5 text-xs text-zinc-600">
-                <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
-                {t('mcp.handoffConnected', { agent: info.label })}
-              </p>
-            )}
-          </div>
-          <div role="tablist" aria-label={t('mcp.handoffAgentTabs')} className="grid grid-cols-3 gap-1 rounded-3xl bg-zinc-100 p-1 text-sm">
-            {HANDOFF_AGENT_IDS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={id === agent.agent}
-                onClick={() => agent.setAgent(id)}
-                className="h-9 cursor-pointer truncate rounded-full px-2 text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
-              >
-                {HANDOFF_AGENTS[id].label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {!agent.isConnected && <ConnectStep agent={agent.agent} endpoint={agent.endpoint} />}
-        <PromptCard prompt={prompt} full={full} onFull={setFull} />
-        {agent.isConnected && <MainAction agent={agent.agent} prompt={prompt} />}
+        {found?.connected ? (
+          <StyledPrompt brandId={brandId} post={post} />
+        ) : found ? (
+          <ConnectFirst endpoint={found.endpoint} />
+        ) : (
+          <p role="status" className="flex items-center gap-2.5 text-sm text-zinc-600">
+            <GlendyMark size={32} mood={failed ? 'error' : 'thinking'} />
+            {t(failed ? 'mcp.handoffCheckFailed' : 'common.loading')}
+          </p>
+        )}
       </div>
     </Dialog>
   )
 }
 
-/** The prompt's first lines, with the rest behind Show all, and a copy icon. Always shown: it is what the agent gets. */
-function PromptCard({ prompt, full, onFull }: { prompt: string; full: boolean; onFull: (full: boolean) => void }) {
-  const preview = previewOf(prompt)
-  const cut = preview !== prompt
+/** A style, and the prompt that names it. */
+function StyledPrompt({ brandId, post }: { brandId: string; post: HandoffPost }) {
+  // Names the board the agent makes. A new sheet is a new hand-off, so a new board.
+  const [requestId] = useState(() => crypto.randomUUID())
+  const [styles, setStyles] = useState<StyleListItem[]>([])
+  // A style id, STYLE_NONE for none, or '' until the styles are read.
+  const [chosen, setChosen] = useState('')
+  const [styleError, setStyleError] = useState<string | null>(null)
+  const { t } = useI18n()
+  const picked = styles.find((s) => s.id === chosen)
+
+  return (
+    <>
+      <div className="space-y-1.5">
+        <StylePicker
+          brandId={brandId}
+          value={chosen}
+          onChange={setChosen}
+          onStylesChange={setStyles}
+          onError={setStyleError}
+          noneOption={{ label: t('mcp.handoffStyleNone'), detail: t('mcp.handoffStyleNoneDetail') }}
+          defaultToNone
+        />
+        {styleError && <p className="text-xs text-red-700">{styleError}</p>}
+      </div>
+      <PromptToPaste prompt={carouselPrompt({ brandId, post, requestId, style: picked ? { id: picked.id, title: picked.title } : null })} />
+    </>
+  )
+}
+
+/** No agent is connected, so a prompt would do nothing: how to connect one, until its sign-in lands. */
+function ConnectFirst({ endpoint }: { endpoint: string }) {
+  const [agent, setAgent] = useAgentTab()
   const { t } = useI18n()
   return (
-    <div className="rounded-3xl bg-zinc-50 p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium">{t('mcp.handoffPrompt')}</p>
-        <CopyButton text={prompt} label={t('mcp.handoffCopyPrompt')} className="-mr-2" />
+    <>
+      <div className="flex items-center gap-2.5">
+        <GlendyMark size={32} />
+        <p className="text-sm font-semibold">{t('mcp.handoffConnectFirst')}</p>
       </div>
-      <pre className="mt-1 max-h-64 overflow-y-auto font-mono text-xs/5 break-words whitespace-pre-wrap text-zinc-700">{full ? prompt : preview}</pre>
-      {cut && (
-        <button type="button" onClick={() => onFull(!full)} className="mt-1 cursor-pointer text-xs font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-          {full ? t('mcp.handoffShowLess') : t('mcp.handoffShowAll', { count: prompt.length })}
+      <AgentTabs agent={agent} onPick={setAgent} />
+      <ConnectSteps agent={agent} endpoint={endpoint} waiting />
+    </>
+  )
+}
+
+/** One tab per agent we know how to connect. */
+export function AgentTabs({ agent, onPick }: { agent: HandoffAgentId; onPick: (id: HandoffAgentId) => void }) {
+  const { t } = useI18n()
+  return (
+    <div role="tablist" aria-label={t('mcp.pageAgentTabs')} className="flex flex-wrap gap-1 rounded-3xl bg-zinc-100 p-1">
+      {HANDOFF_AGENT_IDS.map((id) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={id === agent}
+          onClick={() => onPick(id)}
+          className="h-9 cursor-pointer rounded-full px-4 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
+        >
+          {HANDOFF_AGENTS[id].label}
         </button>
-      )}
+      ))}
     </div>
   )
 }
 
-/** The one main action for a connected agent: open it with the prompt, or copy what to paste. */
-export function MainAction({ agent, prompt }: { agent: HandoffAgentId; prompt: string }) {
-  const { label, open } = HANDOFF_AGENTS[agent]
-  const [copied, setCopied] = useState(false)
+/** A prompt to paste into the creator's AI app: its first lines, the rest behind Show all, and a copy button. */
+export function PromptToPaste({ prompt }: { prompt: string }) {
+  const [full, setFull] = useState(false)
+  // The prompt last copied: a new style makes a new prompt, not copied yet.
+  const [copied, setCopied] = useState<string | null>(null)
   const { t } = useI18n()
-  const copy = (text: string) => {
-    void navigator.clipboard.writeText(text)
-    setCopied(true)
-  }
-  if (open.kind === 'link') {
-    return (
-      <div className="space-y-2">
-        <a href={open.url(prompt)} target="_blank" rel="noreferrer" className={`w-full ${buttonClass()}`}>
-          {t('mcp.handoffOpenIn', { agent: label })}
-        </a>
-        <p className="text-center text-xs text-zinc-600">{t('mcp.handoffOpenHint')}</p>
-      </div>
-    )
-  }
-  if (open.kind === 'command') {
-    const command = agentCommand(open.bin, prompt)
-    return (
-      <div className="space-y-2">
-        <div className="flex items-center gap-2 rounded-full bg-zinc-900 py-1 pr-1 pl-4 font-mono text-xs text-zinc-100">
-          <span className="min-w-0 flex-1 truncate">{command}</span>
-          <button type="button" onClick={() => copy(command)} className="h-9 shrink-0 cursor-pointer rounded-full bg-brand-600 px-4 font-sans text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-white">
-            {t(copied ? 'common.copied' : 'mcp.handoffCopyCommand')}
-          </button>
-        </div>
-        <p className="text-center text-xs text-zinc-600">{t('mcp.handoffCommandHint')}</p>
-      </div>
-    )
-  }
   return (
     <div className="space-y-2">
-      <Button type="button" onClick={() => copy(prompt)}>
-        {t(copied ? 'common.copied' : 'mcp.handoffCopyPrompt')}
-      </Button>
-      <p className="text-center text-xs text-zinc-600">{t('mcp.handoffPasteHint')}</p>
+      <p className="text-sm font-medium">{t('mcp.pagePastePrompt')}</p>
+      <div className="rounded-2xl bg-zinc-50 p-4 ring-1 ring-zinc-900/5">
+        <pre lang="en" className="max-h-64 overflow-y-auto font-mono text-xs/5 break-words whitespace-pre-wrap text-zinc-900">
+          {full ? prompt : previewOf(prompt)}
+        </pre>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <button type="button" aria-expanded={full} onClick={() => setFull(!full)} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            {t(full ? 'mcp.handoffShowLess' : 'mcp.pageShowAll')}
+          </button>
+          <Button
+            type="button"
+            size="sm"
+            className="w-auto!"
+            onClick={() => {
+              void navigator.clipboard.writeText(prompt)
+              setCopied(prompt)
+            }}
+          >
+            {t(copied === prompt ? 'common.copied' : 'mcp.handoffCopyPrompt')}
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -228,7 +221,7 @@ function Markup({ text }: { text: string }) {
 }
 
 /** A mono block with a copy button. */
-export function CopyRow({ text, label }: { text: string; label: string }) {
+function CopyRow({ text, label }: { text: string; label: string }) {
   return (
     <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pr-1 pl-4 font-mono text-xs text-zinc-900 ring-1 ring-zinc-900/5">
       <pre className="min-w-0 flex-1 py-2.5 break-words whitespace-pre-wrap">{text}</pre>
@@ -246,9 +239,10 @@ function NumberedStep({ n, children }: { n: number; children: ReactNode }) {
   )
 }
 
-/** How to connect an agent, from the registry: numbered steps, a copy row or link under the ones that need it, then the note. `lastStep` adds a step after them. */
-export function ConnectSteps({ agent, endpoint, lastStep }: { agent: HandoffAgentId; endpoint: string; lastStep?: ReactNode }) {
-  const { steps, note }: Connect = HANDOFF_AGENTS[agent].connect
+/** How to connect an agent, from the registry: numbered steps, a copy row under the ones that need it, then the note. `lastStep` adds a step after them, and `waiting` a line that says the page is watching for the sign-in. */
+export function ConnectSteps({ agent, endpoint, lastStep, waiting }: { agent: HandoffAgentId; endpoint: string; lastStep?: ReactNode; waiting: boolean }) {
+  const { label, connect } = HANDOFF_AGENTS[agent]
+  const { steps, note }: Connect = connect
   const url = absoluteUrl(endpoint)
   const { t } = useI18n()
   return (
@@ -260,45 +254,17 @@ export function ConnectSteps({ agent, endpoint, lastStep }: { agent: HandoffAgen
               <Markup text={t(step.text)} />
             </p>
             {step.copy && <CopyRow text={step.copy.text(url)} label={t(step.copy.label)} />}
-            {step.link && (
-              <a href={step.link.url(url)} className={buttonClass()}>
-                {t(step.link.label)}
-              </a>
-            )}
           </NumberedStep>
         ))}
         {lastStep && <NumberedStep n={steps.length + 1}>{lastStep}</NumberedStep>}
       </ol>
       {note && <p className="text-xs text-zinc-500">{t(note)}</p>}
-    </div>
-  )
-}
-
-/** The amber dot and line shown until the agent's sign-in lands. */
-export function WaitingForSignIn({ label }: { label: string }) {
-  const { t } = useI18n()
-  return (
-    <p role="status" className="flex items-center gap-2 text-sm text-zinc-600">
-      <span aria-hidden className="size-2 rounded-full bg-amber-400 motion-safe:animate-pulse" />
-      {t('mcp.handoffWaitingSignIn', { agent: label })}
-    </p>
-  )
-}
-
-/** The hand-off sheet's connect step: a heading, the steps, and the wait. */
-function ConnectStep({ agent, endpoint }: { agent: HandoffAgentId; endpoint: string }) {
-  const { label } = HANDOFF_AGENTS[agent]
-  const { t } = useI18n()
-  return (
-    <div className="space-y-4 rounded-3xl bg-zinc-50 p-4">
-      <div className="flex items-center gap-2.5">
-        <GlendyMark size={32} />
-        <p className="text-sm font-semibold">
-          {t('mcp.handoffConnectFirst', { agent: label })}
+      {waiting && (
+        <p role="status" className="flex items-center gap-2 border-t border-zinc-100 pt-4 text-sm text-zinc-600">
+          <span aria-hidden className="size-2 rounded-full bg-amber-400 motion-safe:animate-pulse" />
+          {agent === 'other' ? t('mcp.handoffWaitingAny') : t('mcp.handoffWaitingSignIn', { agent: label })}
         </p>
-      </div>
-      <ConnectSteps agent={agent} endpoint={endpoint} />
-      <WaitingForSignIn label={label} />
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 // Drives the hand-off of a posted video to the creator's own agent against a fresh local Worker (port 3160, VERIFY_PORT
-// to change) with Glendy's own agent off, as in wrangler.jsonc. First the browser: Convert, a style, Copy prompt and Open
-// in Claude on /posts and /carousels/new must start nothing. Then it plays the agent: it runs the copied prompt's
+// to change) with Glendy's own agent off, as in wrangler.jsonc. First the browser: with no agent connected, Convert shows how
+// to connect one and no prompt; once a grant lands, a style and Copy prompt on /posts and /carousels/new must start
+// nothing. Then it plays the agent: it runs the copied prompt's
 // convert_post over MCP, opens the url that answers, and builds slides while the open board follows. Docker must run
 // (the ffmpeg container). The fakes listen on the port + 1 to 4. Screenshots, the prompt and a recording: VERIFY_MEDIA.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -44,8 +45,8 @@ try {
   d1Rows(`INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, duration_ms, caption, posted_at) VALUES
     ('vh_video', 'tiktok', 'vh_tt', '1', 'https://www.tiktok.com/@dana.kim/video/1', 'video', 17000, 'Why your carousel needs one idea', ${now - 1000}),
     ('vh_slides', 'tiktok', 'vh_tt', '2', 'https://www.tiktok.com/@dana.kim/photo/2', 'carousel', NULL, 'Three slides already', ${now - 2000})`)
-  // The hand-off sheet knows an agent by its client's name.
-  d1Rows(`UPDATE mcp_oauth_client SET name = 'Claude' WHERE id = 'vh_client'`)
+  // A client with no tab of its own: any live grant must unlock the prompt.
+  d1Rows(`UPDATE mcp_oauth_client SET name = 'Some other agent' WHERE id = 'vh_client'`)
   const styleId = crypto.randomUUID()
   await w.call('create_style', { id: styleId, brandId: 'vh_b1', title: 'Bold notes', instructions: 'Big sans headlines on a dark background, one blue accent.' })
 
@@ -65,8 +66,6 @@ try {
 
   const context = await browser.newContext({ viewport, storageState: await guest.storageState(), recordVideo: { dir: OUT, size: viewport }, permissions: ['clipboard-read', 'clipboard-write'] })
   await guest.close()
-  // Open in Claude opens a real chat. Its link is what matters here, so nothing leaves the machine.
-  await context.route('https://claude.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: 'Claude' }))
   context.setDefaultTimeout(15_000)
   page = await context.newPage()
   // The server functions the page calls, by name, from the id in each URL.
@@ -78,31 +77,39 @@ try {
   const copied = () => page!.evaluate(() => navigator.clipboard.readText())
 
   section('The creator, on /posts')
+  d1Rows(`UPDATE mcp_oauth_grant SET revoked_at = ${now} WHERE user_id = 'vh_u1'`)
   await page.goto(`${BASE}/posts`)
   await hydrated(page, 'main button')
   calls.length = 0
   await page.getByRole('button', { name: 'Convert to carousel' }).and(page.locator(':enabled')).click()
   const sheet = page.getByRole('dialog', { name: 'Why your carousel needs one idea' })
+  await sheet.getByText('Connect glendy to your AI app to get the prompt').waitFor()
+  await sheet.getByText('Waiting for Claude to sign in…').waitFor()
+  const locked = async () => JSON.stringify([await sheet.getByRole('button', { name: 'Copy prompt' }).count(), (await sheet.textContent())!.includes('convert_post')])
+  expectEqual('with no agent connected, the sheet shows how to connect and no prompt', await locked(), '[0,false]')
+  await page.screenshot({ path: join(OUT, '1-no-agent-connected.png') })
+  await sheet.getByRole('tab', { name: 'Claude Code' }).click()
+  await sheet.getByText('claude mcp add --transport http').waitFor()
+  // Past one poll, with the grant still revoked.
+  await page.waitForTimeout(4000)
+  expectEqual('it stays locked while no sign-in lands', await locked(), '[0,false]')
+  d1Rows(`UPDATE mcp_oauth_grant SET revoked_at = NULL WHERE user_id = 'vh_u1'`)
   await sheet.getByRole('button', { name: 'Copy prompt' }).waitFor()
-  await sheet.getByText('Claude is connected').waitFor()
+  ok('any agent signing in unlocks the prompt, without a reload')
   await pickOption(sheet, 'Style', 'Bold notes')
   await sheet.getByText('in my style “Bold notes”').waitFor()
   await sheet.getByRole('button', { name: 'Copy prompt' }).click()
   const prompt = await copied()
   writeFileSync(join(OUT, 'prompt.txt'), prompt)
-  await sheet.getByRole('button', { name: /^Show all/ }).click()
+  await sheet.getByRole('button', { name: 'Copied' }).waitFor()
+  await sheet.getByRole('button', { name: 'Show all' }).click()
   expectEqual('the whole prompt fits the card without cutting a line', await sheet.locator('pre').evaluate((el) => el.scrollWidth <= el.clientWidth), true)
-  await page.screenshot({ path: join(OUT, '1-prompt-on-posts.png') })
-  const [claude] = await Promise.all([context.waitForEvent('page'), sheet.getByRole('link', { name: 'Open in Claude' }).click()])
-  expectEqual('Open in Claude opens a chat with the same prompt', new URL(claude.url()).searchParams.get('q'), prompt)
-  await claude.close()
-  await sheet.getByRole('tab', { name: 'Claude Code' }).click()
-  await sheet.getByText('Waiting for Claude Code to sign in…').waitFor()
-  // Longer than the sheet's old 3 second poll, so a late call would show.
+  expectEqual('the sheet has no link into an AI app', await sheet.getByRole('link').count(), 0)
+  await page.screenshot({ path: join(OUT, '2-prompt-on-posts.png') })
+  // Longer than the sheet's 3 second poll, so a late call would show.
   await page.waitForTimeout(4000)
-  await page.screenshot({ path: join(OUT, '2-agent-not-connected.png') })
   console.log(`  server functions called: ${[...new Set(calls)].join(', ')}`)
-  expectEqual('Convert, a style, Copy prompt and Open in Claude read styles and connected agents, and nothing else', [...new Set(calls)].sort().join(), 'fetchConnectedAgents,fetchStyles')
+  expectEqual('Convert, connecting, a style and Copy prompt read styles and connected agents, and nothing else', [...new Set(calls)].sort().join(), 'fetchConnectedAgents,fetchStyles')
   expectEqual('D1 has no conversion, no carousel and no processed post', started(), NOTHING)
 
   section('The creator, on /carousels/new')
