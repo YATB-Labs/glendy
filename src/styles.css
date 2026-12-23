@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* The app sidebar collapsed to icons (src/routes/_app.tsx): on the <aside> and inside it, from md up. */
+@custom-variant rail {
+  @media (width >= 48rem) {
+    &:is([data-rail], [data-rail] *) {
+      @slot;
+    }
+  }
+}
+
 /* Brand tokens. Change these to rebrand; components only use `brand-*` and Tailwind neutrals. */
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
