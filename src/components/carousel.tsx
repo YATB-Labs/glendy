@@ -7,7 +7,6 @@ import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
-import type { Locale } from '#/i18n/config'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import { STYLE_NONE, StylePicker } from '#/components/style-picker'
@@ -251,9 +250,9 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
 }
 
 // UTC, so the server render and the browser agree.
-export const dayFormat = (locale: Locale) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+export const dayFormat = (locale: string) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-function since(locale: Locale, justNow: string, date: Date, now: number) {
+function since(locale: string, justNow: string, date: Date, now: number) {
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
   const minutes = Math.round((now - date.getTime()) / 60_000)
   if (minutes < 1) return justNow

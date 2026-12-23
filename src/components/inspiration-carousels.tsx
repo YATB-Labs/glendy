@@ -272,7 +272,7 @@ function CarouselCard({
             <span className="text-sm font-semibold">{handle}</span>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PILL[c.state]}`}>{status(t, c)}</span>
           </div>
-          {c.caption && <p className="truncate text-sm text-zinc-600">{c.caption}</p>}
+          {c.caption && <p dir="auto" className="truncate text-sm text-zinc-600">{c.caption}</p>}
         </div>
         <CardMenu label={handle} onRemove={onRemove}>
           <a role="menuitem" href={c.permalink} target="_blank" rel="noreferrer" className={MENU_ITEM}>

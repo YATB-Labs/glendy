@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 import { createElement, Fragment } from 'react'
 import { CATALOGS, type Catalog, type Message, type Plural } from './catalogs'
-import type { Locale } from './config'
-import { htmlAttributes } from './resolve'
+import { LOCALES, type Locale } from './config'
 
 type KeyOf<N extends keyof Catalog> = N extends string ? `${N}.${Extract<keyof Catalog[N], string>}` : never
 /** Every message, as "file.key". */
@@ -27,7 +26,10 @@ export type TextKey = Exclude<MessageKey, HasTags<MessageKey>>
 export type PlainKey = Exclude<TextKey, HasParams<TextKey>>
 
 export type I18n = {
-  locale: Locale
+  /** The language, as `<html lang>` and the picker name it. */
+  lang: Locale
+  /** The language for `Intl`: dates in the calendar that posts are scheduled in, and the digits that `{count}` has. */
+  locale: string
   /** A message as text, for example `t('common.stepOf', { step: 1, total: 3 })`. */
   t: <K extends TextKey>(key: K, ...params: [K] extends [PlainKey] ? [] : [TextParams<K>]) => string
   /** A message with elements in it: `<link>words</link>` calls `link('words')`, and a `{name}` can be an element. */
@@ -36,20 +38,22 @@ export type I18n = {
 
 const PARTS = /<(\w+)>(.*?)<\/\1>|\{(\w+)\}/gs
 
-export function createI18n(locale: Locale, catalog: Record<string, Record<string, Message>>): I18n {
-  const plurals = new Intl.PluralRules(locale)
+export function createI18n(lang: Locale, catalog: Record<string, Record<string, Message>>): I18n {
+  const { dir, intl = lang }: { dir: string; intl?: string } = LOCALES[lang]
+  const plurals = new Intl.PluralRules(intl)
   const textOf = (key: string, params?: Record<string, unknown>) => {
     const [file, name] = key.split('.')
     const message: string | Plural = catalog[file][name]
     return typeof message === 'string' ? message : (message[plurals.select(Number(params?.count))] ?? message.other)
   }
   // In a right-to-left sentence a value keeps its own direction, or "@ana" would show as "ana@".
-  const rtl = htmlAttributes(locale).dir === 'rtl'
+  const rtl = dir === 'rtl'
   const isolate = (value: string) => (rtl ? `\u2068${value}\u2069` : value)
   const fill = (text: string, params?: Record<string, unknown>) => text.replace(/\{(\w+)\}/g, (_, name: string) => isolate(String(params?.[name])))
 
   return {
-    locale,
+    lang,
+    locale: `${intl}-u-ca-gregory-nu-latn`,
     t: (key, ...[params]) => fill(textOf(key, params), params),
     rich: (key, params) => {
       const values = params as Record<string, unknown>

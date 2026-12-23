@@ -8,8 +8,9 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
+import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
 import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
-import { unmirrored } from './verify-mirror.ts'
+import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
@@ -28,18 +29,22 @@ const shot = async (page: Page, name: string) => {
 }
 
 type Catalog = Record<string, Record<string, string | Record<string, string>>>
-/** Matches every English text Spanish says differently, its placeholders filled. The catalogs import without extensions, so Vite loads them. */
-async function englishOnly() {
+/** For each language, matches every English text it says differently, its placeholders filled. The catalogs import without extensions, so Vite loads them. */
+async function englishLeftIn() {
   const vite = await createServer({ configFile: false, resolve: { tsconfigPaths: true }, server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
   const load = async (locale: string) => ((await vite.ssrLoadModule(`/src/i18n/locales/${locale}/index.ts`)) as { default: Catalog }).default
-  const [en, es] = [await load('en'), await load('es')]
+  const catalogs = await Promise.all(LOCALE_CODES.map(async (code) => [code, await load(code)] as const))
   await vite.close()
+  const en = Object.fromEntries(catalogs).en
   const textsOf = (catalog: Catalog) => Object.values(catalog).flatMap((file) => Object.values(file).flatMap((m) => (typeof m === 'string' ? [m] : Object.values(m))))
-  const spanish = new Set(textsOf(es))
-  // A text that is only placeholders and marks would match anything.
-  const own = textsOf(en).filter((text) => !spanish.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
-  const patterns = own.map((text) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+'))
-  return new RegExp(`^(?:${patterns.join('|')})$`)
+  const only = (catalog: Catalog) => {
+    const translated = new Set(textsOf(catalog))
+    // A text that is only placeholders and marks would match anything.
+    const own = textsOf(en).filter((text) => !translated.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
+    const patterns = own.map((text) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{count\}/g, '[\\d.,]+').replace(/\{\w+\}/g, '\\S+'))
+    return new RegExp(`^(?:${patterns.join('|')})$`)
+  }
+  return Object.fromEntries(catalogs.filter(([code]) => code !== 'en').map(([code, catalog]) => [code, only(catalog)]))
 }
 
 /** What a person reads or hears on the page, apart from what is marked as English. */
@@ -62,7 +67,8 @@ async function switchTo(page: Page, language: string, code: string) {
   await hydrated(page, '[role=combobox]')
 }
 
-const english = await englishOnly()
+const leftIn = await englishLeftIn()
+const english = leftIn.es
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 let log = ''
 let server: ReturnType<typeof spawn> | undefined
@@ -83,10 +89,12 @@ try {
     ['the cookie en over Accept-Language es', { 'accept-language': 'es', cookie: 'glendy_locale=en' }, 'en'],
     ['the cookie es over Accept-Language en', { 'accept-language': 'en-US', cookie: 'glendy_locale=es' }, 'es'],
     ['an unknown cookie, then Accept-Language es', { 'accept-language': 'es', cookie: 'glendy_locale=xx' }, 'es'],
-    ['an unsupported Accept-Language', { 'accept-language': 'fr' }, 'en'],
+    ['an unsupported Accept-Language', { 'accept-language': 'cy' }, 'en'],
+    ['Accept-Language zh-TW', { 'accept-language': 'zh-TW' }, 'zh-Hant'],
+    ['Accept-Language ar-EG', { 'accept-language': 'ar-EG' }, 'ar'],
   ] as const) {
     const tag = await htmlTag('/login', headers)
-    check(tag === `<html lang="${lang}" dir="ltr">`, `${what}: the server sends ${tag}`)
+    check(tag === `<html lang="${lang}" dir="${LOCALES[lang].dir}">`, `${what}: the server sends ${tag}`)
   }
 
   const viewport = { width: 1280, height: 800 }
@@ -155,6 +163,24 @@ try {
   await hydrated(page, 'main button')
   await page.waitForTimeout(700)
   await mirrors(page, '/onboarding/welcome')
+  await context.addCookies([{ name: 'glendy_locale', value: 'ar', url: BASE }])
+  await page.reload()
+  await hydrated(page, 'main button')
+  const jumbled = new Set<string>()
+  const screens = await page.locator('main [aria-hidden] > span.rounded-full').count()
+  for (let screen = 1; screen <= screens; screen++) {
+    // The scenes play on their own, so look at each a few times.
+    for (let look = 0; look < 5; look++) {
+      await page.waitForTimeout(400)
+      for (const text of await misread(page)) jumbled.add(text)
+    }
+    if (screen < screens) await page.locator('main > div:last-child button').first().click()
+  }
+  check(screens > 1 && jumbled.size === 0, `the welcome story’s ${screens} screens in Arabic: words and numbers in the scenes read in order${[...jumbled].map((text) => `\n    ${text}`).join('')}`)
+  await shot(page, 'ar-welcome')
+  await context.addCookies([{ name: 'glendy_locale', value: 'en', url: BASE }])
+  await page.reload()
+  await hydrated(page, 'main button')
   await skipWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await switchTo(page, 'Español', 'es')
@@ -237,7 +263,45 @@ try {
   check((await back.evaluate((svg) => getComputedStyle(svg).scale)) === '-1 1', 'the editor’s back arrow points right')
   await shot(page, 'rtl-editor')
   noErrors('right to left')
+
+  // Every language, on the landing page and in the app, wide and on a phone; the right-to-left ones on every page, and first, because they take longest. Six at a time.
+  const editor = new URL(page.url()).pathname
+  const signedIn = await context.storageState()
   await context.close()
+  const queue = LOCALE_CODES.filter((code) => code !== 'en').sort((a, b) => LOCALES[b].dir.localeCompare(LOCALES[a].dir))
+  await Promise.all(
+    [1, 2, 3, 4, 5, 6].map(async () => {
+      const each = await browser.newContext({ storageState: signedIn })
+      const on = await each.newPage()
+      const problems: string[] = []
+      on.on('pageerror', (e) => problems.push(e.message.slice(0, 300)))
+      on.on('console', (m) => m.type() === 'error' && !/\/site\/founder\//.test(m.location().url) && problems.push(m.text().slice(0, 300)))
+      for (let code = queue.shift(); code; code = queue.shift()) {
+        await each.addCookies([{ name: 'glendy_locale', value: code, url: BASE }])
+        for (const width of [1280, 390]) {
+          await on.setViewportSize({ width, height: 800 })
+          for (const path of LOCALES[code].dir === 'rtl' ? ['/', ...APP_PAGES, editor] : ['/', '/calendar']) {
+            await on.goto(BASE + path)
+            await hydrated(on, path === '/' ? '[role=combobox]' : path === editor ? '[data-workspace]' : 'aside [role=combobox]')
+            const at = `${path} at ${width} px`
+            const root = await on.evaluate(() => ({ tag: `${document.documentElement.lang} ${document.documentElement.dir}`, over: document.documentElement.scrollWidth - innerWidth }))
+            if (root.tag !== `${code} ${LOCALES[code].dir}`) problems.push(`${at} is ${root.tag}`)
+            if (root.over > 0) problems.push(`${at} scrolls ${root.over} px sideways`)
+            problems.push(...(await words(on)).filter((text) => leftIn[code].test(text) && !('intl' in LOCALES[code] && /^[A-Z][a-z]{2}$/.test(text))).map((text) => `${at} has English: ${text}`))
+            if (LOCALES[code].dir === 'rtl') problems.push(...(await unmirrored(on)).map((box) => `${at} does not mirror ${box}`))
+            problems.push(...(await misread(on)).map((text) => `${at} reads in the wrong order: ${text}`))
+            if (width === 1280 && path === '/calendar') {
+              const wrapped = await on.locator('aside nav a').evaluateAll((links) => links.filter((a) => a.clientHeight > 44 || a.scrollWidth > a.clientWidth).map((a) => a.textContent))
+              if (wrapped.length) problems.push(`the sidebar breaks ${wrapped.join(', ')}`)
+            }
+            await shot(on, `${code}-${path === '/' ? 'landing' : path === editor ? 'editor' : path.slice(1).replaceAll('/', '-')}-${width}`)
+          }
+        }
+        check(problems.length === 0, `${code}: ${LOCALES[code].dir === 'rtl' ? 'every page fits' : 'the landing page and the calendar fit'}, with no English and no error${problems.splice(0).map((p) => `\n    ${p}`).join('')}`)
+      }
+      await each.close()
+    }),
+  )
 
   const phone = await browser.newContext({ viewport: { width: 320, height: 640 }, locale: 'es-MX' })
   const m = await phone.newPage()

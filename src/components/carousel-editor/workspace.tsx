@@ -415,11 +415,11 @@ export function Workspace({
         </div>
       ) : null}
       {v && showZoom && (
-        <div className="absolute end-3 bottom-4 z-[4] flex items-center gap-2">
+        <div className="pointer-events-none absolute start-1 end-3 bottom-4 z-[4] flex flex-wrap items-center justify-end gap-1.5 *:pointer-events-auto">
           <button
             type="button"
             onClick={onAddBoardSlide}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-900 shadow-soft transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
+            className="flex h-9 max-w-max grow basis-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-900 shadow-soft transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
           >
             <span aria-hidden className="text-sm leading-none">+</span>
             {t('editor.newFrame')}

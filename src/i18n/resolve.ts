@@ -2,7 +2,16 @@ import { DEFAULT_LOCALE, LOCALES, type Locale } from './config'
 
 export const isLocale = (value: unknown): value is Locale => typeof value === 'string' && Object.hasOwn(LOCALES, value)
 
-/** The best supported language in an Accept-Language header: by weight, then "es-MX" falls back to "es" (RFC 4647 lookup). */
+/** A tag with its script, so "zh-TW" is looked up as "zh-Hant-TW". "no" and "nn" read Norwegian as we have it, Bokmål. */
+function withScript(tag: string) {
+  try {
+    return new Intl.Locale(tag).maximize().toString().replace(/^n[no]-/, 'nb-')
+  } catch {
+    return ''
+  }
+}
+
+/** The best supported language in an Accept-Language header: by weight, then "es-Latn-MX" falls back to "es" (RFC 4647 lookup). */
 function fromAcceptLanguage(header: string): Locale | null {
   const ranges = header
     .split(',')
@@ -15,7 +24,7 @@ function fromAcceptLanguage(header: string): Locale | null {
     .sort((a, b) => b.weight - a.weight)
   const codes = Object.keys(LOCALES) as Locale[]
   for (const { tag } of ranges) {
-    for (let parts = tag.toLowerCase().split('-'); parts.length > 0; parts = parts.slice(0, -1)) {
+    for (let parts = withScript(tag).toLowerCase().split('-'); parts.length > 0; parts = parts.slice(0, -1)) {
       const match = codes.find((code) => code.toLowerCase() === parts.join('-'))
       if (match) return match
     }

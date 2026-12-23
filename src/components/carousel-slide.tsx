@@ -118,6 +118,8 @@ export function textStyles(layer: TextLayer, width: number): { block: CSSPropert
       color: layer.color,
       overflowWrap: 'break-word',
       whiteSpace: 'pre-wrap',
+      // Each line reads in its own direction, so an Arabic one has its full stop on the left.
+      unicodeBidi: 'plaintext',
     },
     span: {
       // paint-order puts the stroke behind the fill, so the outline grows outward and the letters keep their weight.

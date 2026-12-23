@@ -29,7 +29,7 @@ export function PostCard({ post, selected, onSelect, cover }: { post: Convertibl
           <span className="absolute bottom-1.5 start-1.5 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-medium text-white">{t('publishing.cardConverted')}</span>
         )}
       </div>
-      <p className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || t('publishing.noCaption')}</p>
+      <p dir="auto" className="mt-2 line-clamp-2 text-xs text-zinc-800 sm:text-sm">{post.caption || t('publishing.noCaption')}</p>
       <p className="mt-0.5 hidden text-xs text-zinc-500 sm:block">{[post.postedAt && dayFormat(locale).format(new Date(post.postedAt)), length].filter(Boolean).join(' · ')}</p>
     </button>
   )
@@ -54,7 +54,7 @@ export function PhonePreview({ post, meta, className = '', cover }: { post: Conv
           {cover ? cover('size-full') : <Cover post={post} className="size-full" />}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-zinc-950/85 to-transparent px-4 pt-16 pb-5 text-sm text-white">
             <p className="font-semibold"><bdi>{accountLabel(post)}</bdi></p>
-            <p className="mt-1 line-clamp-3">{post.caption || t('publishing.noCaption')}</p>
+            <p dir="auto" className="mt-1 line-clamp-3">{post.caption || t('publishing.noCaption')}</p>
             <p className="mt-1.5 text-xs text-white/75">{meta}</p>
           </div>
         </div>

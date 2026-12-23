@@ -77,15 +77,15 @@ Every word the web app shows comes from `src/i18n/locales`. `en/` is the source 
 - In a component, `const { t, rich, locale } = useI18n()` from `#/i18n/react`. In a route's `head`, take it from the match: `head: ({ match: { context: { i18n: { t } } } }) => …`. In a helper, take `t` as an argument. Never keep a `t` or a locale in a module variable: one Worker serves many visitors at once.
 - `t('calendar.empty')`, `t('calendar.by', { name })`, and for a count `{ one: '{count} post', other: '{count} posts' }` with `t('calendar.posts', { count })`. For words with an element inside, write `'Read the <link>terms</link>'` and call `rich('x.terms', { link: (words) => <a href="/terms">{words}</a> })`. Never build a sentence from parts: word order differs between languages.
 - Map a code or a status to its words with a table of keys: `const COPY = { denied: 'accounts.denied' } as const satisfies Record<ConnectError, PlainKey>`, then `t(COPY[error])`.
-- Format dates and numbers with `locale`: `new Intl.DateTimeFormat(locale, …)`.
+- Format dates and numbers with `locale`: `new Intl.DateTimeFormat(locale, …)`. It keeps the Gregorian calendar and the digits 0-9 in every language. `lang` is the plain code.
 - A name that is the same in every language stays in the code as `{'TikTok'}`. Import `siteConfig.name` for the product's own name, in the locale files too.
 - English on purpose: blog posts, changelog entries, the legal pages, prompts and tool text written for an AI model, and the text placed on slides.
 - The layout follows the language's direction. Use logical classes (`ms-`, `pe-`, `start-`, `text-end`, `rounded-ss-`), which ESLint requires.
   - A picture must not mirror: a slide, the editor's canvas, a timeline, a mock-up. Put `dir="ltr"` on it.
   - An arrow or chevron that means back or forward gets `rtl:-scale-x-100`. A `translate-x`, `rotate` or `origin` needs its own `rtl:` class.
   - Arrow keys go through `rowStep(key, element)` and drags through `isRtl(element)`, both in `src/lib/direction.ts`.
-  - Wrap a handle or a name that stands alone in `<bdi>`. `t` and `rich` already isolate their values.
-- To add a language, add its entry (with its `dir`) to `src/i18n/config.ts`, its folder in `src/i18n/locales`, and its loader in `src/i18n/catalogs.ts`.
+  - Wrap a handle or a name that stands alone in `<bdi>`, and put `dir="auto"` on a paragraph that a person or an AI wrote, such as a caption. `t` and `rich` already isolate their values.
+- To add a language, add its entry (with its `dir`) to `src/i18n/config.ts`, its folder in `src/i18n/locales`, and its loader in `src/i18n/catalogs.ts`. A count needs every form of `Intl.PluralRules` that the language uses. If Chrome has no dates for it (`Intl.DateTimeFormat.supportedLocalesOf`), add `intl: 'en'`. A script that stacks its marks also goes in the `:lang()` list in `src/styles.css`.
 
 ## Design
 

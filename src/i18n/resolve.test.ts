@@ -14,7 +14,7 @@ it('takes the visitor’s choice over their browser’s language', () => {
   expect(resolveLocale({ cookie: 'en', acceptLanguage: 'es' })).toBe('en')
 })
 
-it.each(['', 'fr', 'ES', '../es', 'toString', '__proto__'])('ignores the cookie %j and reads the browser’s language', (cookie) => {
+it.each(['', 'cy', 'ES', '../es', 'toString', '__proto__'])('ignores the cookie %j and reads the browser’s language', (cookie) => {
   expect(resolveLocale({ cookie, acceptLanguage: 'es' })).toBe('es')
 })
 
@@ -22,9 +22,17 @@ it.each([
   ['es', 'es'],
   ['es-MX,es;q=0.9,en;q=0.8', 'es'],
   ['en;q=0.5, ES-ar;q=0.9', 'es'],
-  ['fr-FR,fr;q=0.9,es;q=0.4', 'es'],
-  ['es;q=0,fr', 'en'],
-  ['fr,*;q=0.5', 'en'],
+  ['cy-GB,cy;q=0.9,es;q=0.4', 'es'],
+  ['es;q=0,cy', 'en'],
+  ['cy,*;q=0.5', 'en'],
+  ['zh-CN', 'zh-Hans'],
+  ['zh', 'zh-Hans'],
+  ['zh-TW', 'zh-Hant'],
+  ['zh-HK', 'zh-Hant'],
+  ['no', 'nb'],
+  ['nn-NO', 'nb'],
+  ['iw', 'he'],
+  ['tl', 'fil'],
   [';;q=,', 'en'],
   [null, 'en'],
 ])('reads Accept-Language %j as %s', (acceptLanguage, locale) => {

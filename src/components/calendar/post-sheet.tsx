@@ -187,7 +187,7 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
                 {t(copied ? 'common.copied' : 'common.copy')}
               </button>
             </div>
-            <p className="mt-1.5 text-sm/relaxed whitespace-pre-line text-zinc-700">{shown.caption}</p>
+            <p dir="auto" className="mt-1.5 text-sm/relaxed whitespace-pre-line text-zinc-700">{shown.caption}</p>
           </div>
         )}
 

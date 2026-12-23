@@ -79,22 +79,32 @@ export type ReplyRuleError =
 /** An Instagram media id, as a comment webhook names it. */
 export const platformId = z.string().regex(/^\d{1,40}$/)
 
-/** NFKC, lower case, accents off, so "Café" matches "cafe". Emoji modifiers and keycaps stay. */
+/** A comma between keywords, as each language types it. */
+export const KEYWORD_COMMA = /[,，、،]/
+
+/** NFKC, lower case, accents off, so "Café" matches "cafe". Emoji modifiers and keycaps stay, and so do the marks that
+ *  make another letter: Hindi vowel signs, Thai tones, the dots of が. */
 const normalizeKeyword = (value: string) =>
   value
     .trim()
     .normalize('NFKC')
     .toLowerCase()
     .normalize('NFD')
-    .replace(/(?![\uFE0E\uFE0F\u20E3])\p{M}/gu, '')
+    .replace(/(?![\uFE0E\uFE0F\u20E3\u3099\u309A])(?=\p{M})\p{Script=Inherited}/gu, '')
+    .normalize('NFC')
 
 const emojiEdge = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u{E0020}-\u{E007F}]|\uFE0F|\u20E3|\u200D/u
 const keycapAt = '[\\p{N}#*]\\uFE0F?\\u20E3'
+// Written without spaces between words, or with endings joined on: a word boundary there can't be seen.
+const joined = '[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{Script=Hangul}\\p{Script=Thai}\\p{Script=Myanmar}\\p{Script=Khmer}\\p{Script=Lao}]'
+const joinedEdge = new RegExp(joined, 'u')
+const wordEnd = `[^\\p{L}\\p{N}\\p{M}]|[\\uFE0E\\uFE0F\\u20E3]|${joined}`
 const leadingKeycap = new RegExp('^' + keycapAt, 'u')
 
 /**
  * Whether a comment matches: any comment, or one that holds a keyword as whole words, with Unicode word boundaries
- * ("link" matches "Link please!" but not "linked"). An emoji keyword matches wherever its sequence appears.
+ * ("link" matches "Link please!" but not "linked"). A keyword in a script that doesn't show them (リンク in リンクください),
+ * or an emoji, matches wherever it appears.
  */
 export function matchComment(comment: string, trigger: ReplyTrigger, keywords: readonly string[]): { matched: boolean; keyword?: string } {
   if (trigger === 'any_comment') return { matched: true }
@@ -104,8 +114,8 @@ export function matchComment(comment: string, trigger: ReplyTrigger, keywords: r
     if (!word) continue
     const literal = word.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')
     const chars = [...word]
-    const left = emojiEdge.test(chars[0]) || leadingKeycap.test(word) ? '' : '(?:^|[^\\p{L}\\p{N}])'
-    const right = emojiEdge.test(chars.at(-1)!) ? '' : '(?!\\uFE0F?\\u20E3)(?=$|[^\\p{L}\\p{N}]|' + keycapAt + ')'
+    const left = emojiEdge.test(chars[0]) || joinedEdge.test(chars[0]) || leadingKeycap.test(word) ? '' : `(?:^|${wordEnd})`
+    const right = emojiEdge.test(chars.at(-1)!) || joinedEdge.test(chars.at(-1)!) ? '' : `(?!\\uFE0F?\\u20E3)(?=$|${wordEnd}|${keycapAt})`
     if (new RegExp(left + literal + right, 'u').test(text)) return { matched: true, keyword }
   }
   return { matched: false }
@@ -287,7 +297,7 @@ function askFirstProblems(value: Parameters<typeof replyContentProblems>[0]): Re
 }
 
 /** One keyword or phrase. The editor separates them with commas, so none is saved with one (a full-width one becomes one). */
-const keywordInput = z.string().trim().min(1).max(MAX_KEYWORD_LENGTH).refine((k) => !normalizeKeyword(k).includes(','), 'One keyword or phrase each, without commas.')
+const keywordInput = z.string().trim().min(1).max(MAX_KEYWORD_LENGTH).refine((k) => !KEYWORD_COMMA.test(k), 'One keyword or phrase each, without commas.')
 
 /** What a rule says and when: everything but its account and post, which don't change once saved. A rule needs a public
  *  reply, a private message, or both. */

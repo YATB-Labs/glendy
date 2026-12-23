@@ -289,8 +289,10 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
 
 /** Phones: the week as a strip of days with a dot per post, and the picked day's posts below. */
 export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; thumb?: DrawThumb }) {
-  const { t, locale } = useI18n()
-  const weekday = weekdayFormat(locale)
+  const { t, lang, locale } = useI18n()
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'narrow' })
+  // Intl's one-letter Urdu weekdays are the English letters.
+  const letter = (date: Date) => (lang === 'ur' ? weekdayFormat(locale).format(date).slice(0, 1) : weekday.format(date))
   const longDay = longDayFormat(locale)
   const [picked, setPicked] = useState<Day | null>(null)
   const day = picked && days.includes(picked) ? picked : today && days.includes(today) ? today : days[0]
@@ -310,7 +312,7 @@ export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: 
               onClick={() => setPicked(d)}
               className={`flex h-17 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl ${d === day ? 'bg-zinc-900 text-white' : d === today ? 'bg-brand-50 text-brand-700' : ''}`}
             >
-              <span className="text-[11px] font-medium opacity-75">{weekday.format(date).slice(0, 1)}</span>
+              <span className="text-[11px] font-medium opacity-75">{letter(date)}</span>
               <span className="text-base font-semibold">{date.getDate()}</span>
               <span className="flex h-1.5 gap-0.5">
                 {(posts.get(d) ?? []).slice(0, 3).map((p) => (

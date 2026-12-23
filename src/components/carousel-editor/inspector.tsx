@@ -249,7 +249,7 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
         ))}
         <button
           type="button"
-          aria-label={t('editor.swatchPick', { name: label.toLowerCase() })}
+          aria-label={t('editor.swatchPick', { name: label })}
           title={t('editor.swatchDropper')}
           disabled={sampling}
           onClick={() => void sampleColor()}
@@ -266,7 +266,7 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
           className="relative flex size-9 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-zinc-200 focus-within:ring-2 focus-within:ring-brand-500 focus-within:ring-offset-2"
           style={{ background: value ?? DEFAULT_FRAME_BACKGROUND }}
         >
-          <span className="sr-only">{t('editor.swatchCustom', { name: label.toLowerCase() })}</span>
+          <span className="sr-only">{t('editor.swatchCustom', { name: label })}</span>
           <input
             ref={colorInput}
             type="color"

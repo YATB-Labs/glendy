@@ -165,6 +165,10 @@ export function Picker({
       // Stopped, so a dialog around the picker stays open.
       e.stopPropagation()
       setOpen(false)
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // A letter goes to the next option that starts with it, accents aside, as in a native select.
+      const next = options.map((_, i) => (active + 1 + i) % options.length).find((i) => enabled(i) && options[i].label.slice(0, 1).localeCompare(e.key, undefined, { sensitivity: 'base' }) === 0)
+      if (next !== undefined) setActive(next)
     } else return
     e.preventDefault()
   }

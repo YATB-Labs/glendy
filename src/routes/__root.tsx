@@ -69,9 +69,9 @@ function PostHogIdentity() {
 }
 
 function RootDocument({ children }: { children: ReactNode }) {
-  const { locale } = useI18n()
+  const { lang } = useI18n()
   return (
-    <html {...htmlAttributes(locale)}>
+    <html {...htmlAttributes(lang)}>
       <head>
         <HeadContent />
       </head>
