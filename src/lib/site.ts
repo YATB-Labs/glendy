@@ -1,4 +1,6 @@
 // Single place for product name and branding. The pages' words are in src/i18n/locales.
+import { FREE_WEEKLY_MCP_LIMIT } from './billing.ts'
+
 const name = 'glendy'
 
 // Who runs this deployment, from the build's environment (.env.example). A deploy fails without them
@@ -51,7 +53,7 @@ export const founder = {
 
 /** The plans' numbers (src/server/billing/call-plan.ts): any number of Monthly units, each $20/mo for 1,000,000 calls. A null price is free. */
 export const pricingTiers = [
-  { id: 'free', price: null, calls: 100 },
+  { id: 'free', price: null, calls: FREE_WEEKLY_MCP_LIMIT },
   { id: 'monthly', price: '$20', calls: 1_000_000 },
 ] as const
 

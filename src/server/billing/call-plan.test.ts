@@ -31,7 +31,7 @@ const {
 const { admitAgentCall } = await import('./agent-calls')
 const { receiveStripeWebhook } = await import('./webhook-route')
 const { executeMcpTool, MCP_ONLY_TOOLS } = await import('#/server/mcp/tools')
-const { mcpWeekWindow } = await import('#/lib/billing')
+const { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow } = await import('#/lib/billing')
 
 const dana = { userId: 'u1' }
 const eli = { userId: 'u2' }
@@ -477,11 +477,12 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(weekCount('b2')).toBe(0)
   })
 
-  it('shares one free weekly quota across the actor brands and blocks the 101st call with weekly_free_limit_reached', async () => {
+  it('shares one free weekly quota across the actor brands and blocks the call past the limit with weekly_free_limit_reached', async () => {
     sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'u1', 'Dana Second')`)
-    for (let i = 0; i < 60; i++) expect(await callTool('b1')).toMatchObject({ isError: false })
-    for (let i = 0; i < 40; i++) expect(await callTool('b3')).toMatchObject({ isError: false })
-    expect(freeUsed()).toBe(100)
+    setFree(FREE_WEEKLY_MCP_LIMIT - 5)
+    for (let i = 0; i < 3; i++) expect(await callTool('b1')).toMatchObject({ isError: false })
+    for (let i = 0; i < 2; i++) expect(await callTool('b3')).toMatchObject({ isError: false })
+    expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
     for (const brandId of ['b1', 'b3']) {
       expect(await callTool(brandId)).toMatchObject({
         kind: 'result',
@@ -489,28 +490,28 @@ describe('Metering with the call plan (executeMcpTool)', () => {
         result: {
           ok: false,
           error: 'weekly_free_limit_reached',
-          used: 100,
-          limit: 100,
+          used: FREE_WEEKLY_MCP_LIMIT,
+          limit: FREE_WEEKLY_MCP_LIMIT,
           remaining: 0,
           resetsAt: mcpWeekWindow().resetsAt,
           billingUrl: `https://glendy.ai/billing?brand=${brandId}`,
-          message: expect.stringMatching(/100 \/ 100 free MCP calls used this week.*Monday 00:00 UTC.*\/billing\?brand=.*\$20\/mo for 1,000,000 MCP calls/),
+          message: expect.stringMatching(/500 \/ 500 free MCP calls used this week.*Monday 00:00 UTC.*\/billing\?brand=.*\$20\/mo for 1,000,000 MCP calls/),
         },
       })
     }
-    expect(freeUsed()).toBe(100)
-    await settle(60)
-    await settle(40, 'b3')
+    expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
+    await settle(3)
+    await settle(2, 'b3')
     // Another user has their own quota.
     expect(await executeMcpTool({ ...mcpActor, userId: 'u2' }, 'list_styles', { brandId: 'b2' })).toMatchObject({ isError: false })
   })
 
   it('draws a subscribed brand from its plan and never touches the free weekly quota', async () => {
-    setFree(100)
+    setFree(FREE_WEEKLY_MCP_LIMIT)
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
     for (let i = 0; i < 4; i++) expect(await callTool()).toMatchObject({ kind: 'result', isError: false })
     expect(usedNow()).toBe(4)
-    expect(freeUsed()).toBe(100)
+    expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
     await settle(4)
   })
 
@@ -628,14 +629,14 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     })
 
     it('frees the last free call when it fails, and still refuses a user who is out of calls', async () => {
-      setFree(99)
+      setFree(FREE_WEEKLY_MCP_LIMIT - 1)
       failNext('error')
       expect(await callTool()).toMatchObject({ isError: true, result: { error: 'not_found' } })
-      expect(freeUsed()).toBe(99)
+      expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT - 1)
       expect(await callTool()).toMatchObject({ isError: false })
-      expect(freeUsed()).toBe(100)
+      expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
       expect(await callTool()).toMatchObject({ isError: true, result: { error: 'weekly_free_limit_reached' } })
-      expect(freeUsed()).toBe(100)
+      expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
     })
 
     it('still refuses a plan at its limit, and a failed call there frees its slot', async () => {
@@ -650,15 +651,15 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     })
 
     it('holds the slot while a call runs, so concurrent calls cannot go over the limit', async () => {
-      setFree(99)
+      setFree(FREE_WEEKLY_MCP_LIMIT - 1)
       let finish!: (v: { ok: false; error: string }) => void
       vi.spyOn(listStyles, 'run').mockReturnValueOnce(new Promise((r) => (finish = r)) as never)
       const inFlight = callTool()
-      await vi.waitFor(() => expect(freeUsed()).toBe(100))
+      await vi.waitFor(() => expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT))
       expect(await callTool()).toMatchObject({ isError: true, result: { error: 'weekly_free_limit_reached' } })
       finish({ ok: false, error: 'not_found' })
       expect(await inFlight).toMatchObject({ isError: true })
-      expect(freeUsed()).toBe(99)
+      expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT - 1)
     })
   })
 
@@ -911,14 +912,14 @@ describe('Billing analytics', () => {
     const spy = capture()
     const now = new Date()
     const { startMs } = mcpWeekWindow(now)
-    const spend = (weekStartMs: number) => sqlite.prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, 99)`).run(weekStartMs)
+    const spend = (weekStartMs: number) => sqlite.prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, ?)`).run(weekStartMs, FREE_WEEKLY_MCP_LIMIT - 1)
     spend(startMs)
     expect((await admitAgentCall(dana, 'b1', now)).ok).toBe(true)
     await settle()
     expect(spy).not.toHaveBeenCalled()
     for (let i = 0; i < 3; i++) expect(await admitAgentCall(dana, 'b1', now)).toMatchObject({ error: 'weekly_free_limit_reached' })
     await settle()
-    expect(spy.mock.calls.map(([e]) => [e.distinctId, e.event, e.properties])).toEqual([['u1', 'free_weekly_limit_reached', { brand_id: 'b1', limit: 100 }]])
+    expect(spy.mock.calls.map(([e]) => [e.distinctId, e.event, e.properties])).toEqual([['u1', 'free_weekly_limit_reached', { brand_id: 'b1', limit: FREE_WEEKLY_MCP_LIMIT }]])
     const nextWeek = new Date(now.getTime() + 7 * DAY_MS)
     spend(mcpWeekWindow(nextWeek).startMs)
     for (let i = 0; i < 2; i++) await admitAgentCall(dana, 'b1', nextWeek)

@@ -1,4 +1,4 @@
-// Free external agent (MCP) calls: 100 per user per Monday 00:00 UTC week, shared by the user's brands without a plan.
+// Free external agent (MCP) calls: FREE_WEEKLY_MCP_LIMIT per user per Monday 00:00 UTC week, shared by the user's brands without a plan.
 import { waitUntil } from 'cloudflare:workers'
 import { and, eq, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'

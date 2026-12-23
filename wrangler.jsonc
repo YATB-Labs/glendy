@@ -49,7 +49,7 @@
 		"COMMENT_AUTO_REPLY_ENABLED": "false",
 		// "true" turns on Glendy's built-in agent (the first draft at Convert, the editor chat, hosted AI MCP tools) while BILLING_ENABLED is off. Off, Convert hands the video to the creator's own agent.
 		"GLENDY_AGENT_ENABLED": "false",
-		// "true" enables hosted billing (100 free MCP calls a week, brand monthly MCP plans, the wallet and the image tools it pays for) and shows /billing.
+		// "true" enables hosted billing (500 free MCP calls a week, brand monthly MCP plans, the wallet and the image tools it pays for) and shows /billing.
 		// Off for self-hosted builds: no metering, no gating, /billing returns 404.
 		"BILLING_ENABLED": "false",
 		// Internal Slack bot (src/server/slack.ts): the optional secrets SLACK_BOT_TOKEN, SLACK_ALERTS_CHANNEL_ID and
