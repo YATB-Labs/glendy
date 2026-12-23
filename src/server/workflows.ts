@@ -53,8 +53,9 @@ export function unwrap<T, C extends string>(result: Outcome<T, C>, Failure: Know
 /** A row's Workflow instance for one attempt. A retry is a new attempt, so it gets a fresh instance. */
 export const instanceId = (rowId: string, attempt: number) => `${rowId}-${attempt}`
 
-/** Whether the engine rejected because the instance was paused or terminated, which is not a failure. */
-const stopped = (error: unknown) => error instanceof Error && error.message.startsWith('Aborting engine: User called')
+/** Whether the engine rejected because the instance was paused or terminated, or hibernates while it sleeps
+ *  ("Grace period complete") and runs again when it wakes. Neither is a failure. */
+const stopped = (error: unknown) => error instanceof Error && /^Aborting engine: (User called|Grace period complete)/.test(error.message)
 
 /**
  * `step`, reporting what makes a step give up. The callback is the only place with the real stack and class: an error

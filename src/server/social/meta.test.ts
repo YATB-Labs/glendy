@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FAKE_META_POSTS, startFakeMeta } from '../../../scripts/fake-meta'
 import {
   metaAuthorizeUrl,
@@ -27,6 +27,7 @@ import {
   metaPage,
   metaPagePosts,
   metaPages,
+  metaPrivateReply,
   metaRevoke,
 } from './meta'
 import type { PlatformPost } from './types'
@@ -517,5 +518,54 @@ describe('publishing', () => {
     } finally {
       fetchSpy.mockRestore()
     }
+  })
+})
+
+describe("Meta's usage headers", () => {
+  type Entry = Record<string, unknown>
+  let entries: Entry[]
+  beforeEach(() => {
+    entries = []
+    for (const level of ['info', 'warn'] as const) vi.spyOn(console, level).mockImplementation((entry: unknown) => void entries.push({ level, ...(entry as Entry) }))
+    return () => vi.restoreAllMocks()
+  })
+  const headers = {
+    'x-app-usage': JSON.stringify({ call_count: 36, total_cputime: 98, total_time: 41 }),
+    'x-business-use-case-usage': JSON.stringify({ '555000111': [{ type: 'messenger', call_count: 12, total_cputime: 1, total_time: 2, estimated_time_to_regain_access: 7 }] }),
+  }
+  const answers = (status: number, body: unknown, h: Record<string, string> = headers) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body), { status, headers: h }))
+  const refusal = { error: { code: 4, message: '(#4) Application request limit reached' } }
+  const message = () => metaPrivateReply('secret-token', '17841400000000001', '17900000000000001', 'A private hello')
+
+  it('logs a refused message with how much of each allowance is used, and nothing private', async () => {
+    answers(403, refusal)
+    await expect(message()).rejects.toThrow()
+    expect(entries).toEqual([
+      {
+        level: 'warn', message: 'Meta API usage', operation: 'POST /:id/messages', http_status: 403, rate_limited: true, duration_ms: expect.any(Number),
+        app_call_count: 36, app_total_cputime: 98, app_total_time: 41,
+        messenger_call_count: 12, messenger_total_cputime: 1, messenger_total_time: 2, messenger_regain_access_minutes: 7,
+      },
+    ])
+    expect(JSON.stringify(entries)).not.toMatch(/secret-token|private hello|17841400000000001|555000111/)
+  })
+
+  it('logs a message that went out, but a read only when it is refused', async () => {
+    answers(200, { message_id: 'm', recipient_id: '1' })
+    await message()
+    expect(entries).toMatchObject([{ level: 'info', rate_limited: false, http_status: 200 }])
+    answers(200, { id: '1' })
+    await metaInstagramAccount('t', '1')
+    expect(entries).toHaveLength(1)
+    answers(400, refusal)
+    await expect(metaInstagramAccount('t', '1')).rejects.toThrow()
+    expect(entries[1]).toMatchObject({ level: 'warn', operation: 'GET /:id' })
+  })
+
+  it.each([{}, { 'x-app-usage': 'not json' }, { 'x-app-usage': '[]', 'x-business-use-case-usage': '{"1":[{"type":"a b"}]}' }])('sends as usual when the headers are missing or unreadable: %o', async (h) => {
+    answers(200, { message_id: 'm', recipient_id: '1' }, h as Record<string, string>)
+    await expect(message()).resolves.toMatchObject({ messageId: 'm' })
+    expect(entries).toEqual([])
   })
 })

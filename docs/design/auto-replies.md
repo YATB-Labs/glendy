@@ -307,8 +307,8 @@ retried, because only there does Meta's answer show that nothing was posted.
 | `unknown` | 100/33 (missing, not permitted and not supported look the same), and any code not listed here | `failed` |
 | `unknown` | A timeout, a 5xx, `is_transient` without a rate limit code or a 429, or an answer glendy can't read | `uncertain`: it may have posted |
 
-Each failed, uncertain, waiting or retried send writes one entry through `log` in `src/server/log.ts`. So do a refused
-button, a send that worked on a retry, a step that broke, and what the recovery sweep settles, restarts or gives up on.
+Each send writes one entry through `log` in `src/server/log.ts` when it goes out, fails, is uncertain, starts to wait or
+is refused by a limit. So do a refused button, a step that broke, and what the recovery sweep settles, restarts or gives up on.
 The entry goes to Cloudflare Workers Logs and, when PostHog is configured, to PostHog Logs. To follow one comment, take
 its event id from the activity list and filter on `reply_event_id`:
 
@@ -316,13 +316,36 @@ its event id from the activity list and filter on `reply_event_id`:
 - PostHog: Logs, filter the attribute `reply_event_id` equals the id.
 
 The fields of a send are `rule_id`, `connection_id`, `channel` (`public_reply`, `private_message`, `link_message`),
+`queued` (sent by the queue), `waited_ms` (since the comment, or the tap for a link), `duration_ms` (Instagram's answer),
 `attempt` (1, or for a send in line after a rate limit, one more than the lane's refusals in a row), `outcome`, `failure_code`,
-`failure_class` and `retry_at`. Meta's answer is in `platform_http_status`, `platform_error_code`,
+`failure_class` and `retry_at`. A refusal by a limit also has `refusals` (in a row) and `steps_aside`. Meta's answer is in `platform_http_status`, `platform_error_code`,
 `platform_error_subcode`, `platform_error_type`, `platform_error_message`, `platform_trace_id` and
 `platform_is_transient`. Without an answer, `platform_network_error` says why.
 
 Entries hold ids, codes and states. `platformError` takes tokens and links out of Meta's message, and withholds the whole
 message when it repeats the comment, the username or one of the rule's texts. Logging never throws and never holds up a send: PostHog gets one try of two seconds in `waitUntil`.
+
+Three more entries show the queue as a whole:
+
+| Entry | When | Fields |
+| --- | --- | --- |
+| `Auto-reply line` | Every five minutes, for each line with someone in it | `channel`, `account_id`, `waiting`, `oldest_waited_ms`, `refusals`, `opens_at`, `stuck` |
+| `Auto-reply queue run ended` | Each queue run | `channel`, `account_id`, `opened_at`, `outcome` (`drained`, `limited` or `run_full`), and how many sends were `sent`, `failed`, `uncertain`, `skipped`, `waiting` or `broken` |
+| `Meta API usage` | Each Graph call that writes, and each call a rate limit refuses, when Meta sends its usage headers | `operation` (ids masked), `http_status`, `rate_limited`, `duration_ms`, `app_*` from `X-App-Usage`, and `{type}_*` from `X-Business-Use-Case-Usage`. Usage is in percent of the allowance |
+
+### Alerts
+
+What needs a person goes to PostHog Error Tracking, where an alert can send it on. Each kind is its own issue:
+
+| Issue | Means |
+| --- | --- |
+| `AutoReplyLineStuck` | Someone has waited 12 hours, half of the link's window. It's an alert, not a limit: the line goes on |
+| `AutoReplyExpiredInLine` | A send's window closed before its turn came, so the person never got it |
+| `AutoReplyLostMidCall` | The sweep found a send whose Workflow was lost during the call: it may have gone out |
+| `AutoReplyGivenUp` | Every restart of a send ended without sending |
+| Any other error | A step, a start or a restart broke. The `reply_event_id` or `step` property says where |
+
+A refusal by Instagram, a rate limit and a lost permission are only logged: they are the platform's answer, not a fault.
 
 ## Recovery
 

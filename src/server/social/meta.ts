@@ -5,6 +5,7 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import type { ConnectFeature } from '#/lib/connect'
+import { log, type LogFields } from '#/server/log'
 import { PlatformError, type Grant, type PlatformPost, type PlatformProfile, type PostPage } from './types'
 
 const GRAPH_VERSION = 'v27.0'
@@ -104,9 +105,38 @@ async function graph<T>(
   return send(url, method === 'GET' ? {} : { method, body: form }, schema)
 }
 
+const usage = z.object({ call_count: z.number(), total_cputime: z.number(), total_time: z.number() }).partial()
+const appUsage = usage.catch({})
+/** By business id, then one entry for each kind of call. */
+const businessUsage = z
+  .record(z.string(), z.array(usage.extend({ type: z.string().regex(/^\w{1,40}$/), estimated_time_to_regain_access: z.number().optional() })))
+  .catch({})
+
+/**
+ * Logs how much of its allowance the app has used, in percent, as Meta counts it: for each call that writes and each one
+ * its rate limit refuses. Reads are left out, since one sync makes thousands. The path's ids are masked, and the query,
+ * which carries the token, stays out.
+ */
+function logUsage(url: URL, method: string, response: Response, started: number, limited: boolean) {
+  const app = appUsage.parse(parseJson(response.headers.get('x-app-usage') ?? '{}'))
+  const business = Object.values(businessUsage.parse(parseJson(response.headers.get('x-business-use-case-usage') ?? '{}'))).flat()
+  const fields: LogFields = { app_call_count: app.call_count, app_total_cputime: app.total_cputime, app_total_time: app.total_time }
+  for (const { type, call_count, total_cputime, total_time, estimated_time_to_regain_access } of business) {
+    fields[`${type}_call_count`] = call_count
+    fields[`${type}_total_cputime`] = total_cputime
+    fields[`${type}_total_time`] = total_time
+    fields[`${type}_regain_access_minutes`] = estimated_time_to_regain_access
+  }
+  // Meta leaves the headers out of some answers.
+  if (Object.values(fields).every((value) => value === undefined)) return
+  const operation = url.pathname.split('/').slice(2).map((part) => (/\d/.test(part) ? ':id' : part)).join('/')
+  log(limited ? 'warn' : 'info', 'Meta API usage', { operation: `${method} /${operation}`, http_status: response.status, rate_limited: limited, duration_ms: Date.now() - started, ...fields })
+}
+
 /** Makes a Graph request and parses its answer, mapping a timeout, a 5xx or Graph's error body to a PlatformError. */
 async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeoutMs = GRAPH_TIMEOUT_MS): Promise<T> {
   let response: Response
+  const started = Date.now()
   try {
     response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
   } catch (error) {
@@ -115,11 +145,13 @@ async function send<T>(url: URL, init: RequestInit, schema: z.ZodType<T>, timeou
   const down = response.status >= 500
   // A 5xx is `transient` whatever it says: its body only adds detail, so one that can't be read changes nothing.
   const json = parseJson(await (down ? response.text().catch(() => '') : response.text()))
+  const error = graphError.safeParse(json)
+  const limited = response.status === 429 || (error.success && ERROR_KINDS[error.data.error.code] === 'rate_limited')
+  if (limited || init.method === 'POST') logUsage(url, init.method ?? 'GET', response, started, limited)
   if (!down) {
     const ok = schema.safeParse(json)
     if (ok.success) return ok.data
   }
-  const error = graphError.safeParse(json)
   const kind = (down && 'transient') || (response.status === 429 && 'rate_limited') || (error.success && (error.data.error.is_transient ? 'transient' : ERROR_KINDS[error.data.error.code])) || 'bad_response'
   const { code, error_subcode: subcode, fbtrace_id: logId, message, type, is_transient: isTransient } = error.data?.error ?? {}
   throw new PlatformError(kind, { httpStatus: response.status, code, subcode, logId, message, type, isTransient })
