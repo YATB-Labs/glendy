@@ -8,6 +8,7 @@
 // burned-in clock blurred away, when ffmpeg is on PATH, and a JPEG comment added. Whisper (an /ai/run with `audio`) answers
 // the fixture video's words, so a local conversion never calls the paid remote AI binding. describe_image names a
 // library picture "Blue mascot on white".
+// A generated image (an /ai/run with `size` or `aspect_ratio`) is a plain gradient of the size and format asked for.
 // Every call is recorded: GET /__fake/requests lists them and POST /__fake/reset clears the list and the controls.
 // verify:flow steers it: POST /__fake/fail-next-edit makes the next image edit fail the way a model refusal does,
 // POST /__fake/hold-edits holds each image edit until POST /__fake/release-edits, which answers once every held edit
@@ -400,6 +401,9 @@ export function editJpeg(jpeg: Uint8Array) {
   return markJpeg(run.status === 0 && run.stdout.length ? run.stdout : jpeg)
 }
 
+const fakeImage = (size: string, png: boolean) =>
+  spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', `gradients=s=${size}:c0=0x548CFF:c1=0xFFD166:x0=0:y0=0:n=2`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', png ? 'png' : 'mjpeg', 'pipe:1'], { maxBuffer: 64 * 1024 ** 2 }).stdout
+
 export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
   let requests: FakeAiRequest[] = []
   let failNextEdit = false
@@ -597,10 +601,11 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         return void res.end(event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: outTokens } }) + event('message_stop', {}))
       }
       if (req.method === 'POST' && url.pathname === '/ai/run') {
-        const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[]; audio?: string } }
+        const { model, input } = JSON.parse(await text(req)) as { model: string; input: { prompt: string; images?: string[]; image_input?: string[]; audio?: string; size?: string; aspect_ratio?: string; output_format?: string } }
         if (input.audio !== undefined) return input.audio ? json(200, FIXTURE_TRANSCRIPT) : json(400, { error: { message: 'audio is required' } })
-        const image = input.images?.[0]
-        if (!image) return json(400, { error: { message: 'images is required' } })
+        const generated = input.size !== undefined || input.aspect_ratio !== undefined
+        const image = (input.images ?? input.image_input)?.[0] ?? ''
+        if (!image && !generated) return json(400, { error: { message: 'images is required' } })
         const bytes = new Uint8Array(Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64'))
         requests.push({ provider: 'openai', model, prompt: input.prompt, imageBytes: bytes.length })
         let answer = () => {}
@@ -612,7 +617,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
           failNextEdit = false
           json(400, { error: { message: 'fake AI: the image model did not finish' } })
         } else {
-          json(200, { image: editJpeg(bytes).toString('base64') })
+          json(200, generated ? { state: 'Completed', result: { image: fakeImage(input.size ?? '1024x1024', input.output_format === 'png').toString('base64') } } : { image: editJpeg(bytes).toString('base64') })
         }
         return answer()
       }

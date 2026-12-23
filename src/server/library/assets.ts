@@ -18,7 +18,7 @@ type Actor = { userId: string }
 /** Where a brand's library asset is served, for the signed-in owner. `small` serves its small copy once there is one. */
 export const brandAssetUrl = (brandId: string, assetId: string, small = false) => `/api/brands/${brandId}/assets/${assetId}/file${small ? '?size=small' : ''}`
 
-const libraryKey = (brandId: string, assetId: string) => `brands/${brandId}/library/${assetId}`
+export const libraryKey = (brandId: string, assetId: string) => `brands/${brandId}/library/${assetId}`
 
 /**
  * A carousel uses an upload when its document holds the id of a photo copied from it (./carousel/library-photos.ts).
@@ -129,10 +129,10 @@ export const uploadBrandAssetInput = z.object({
 /** A new library row, as every upload path writes it. `status` says whether its picture is in R2 yet. */
 export function brandAssetRow(
   actor: Actor,
-  input: { brandId: string; fileName: string; contentType: string; sizeBytes: number; name?: string | null; width?: number; height?: number },
+  input: { id?: string; brandId: string; fileName: string; contentType: string; sizeBytes: number; name?: string | null; width?: number; height?: number },
   status: 'uploading' | 'ready',
 ) {
-  const id = newId('as')
+  const id = input.id ?? newId('as')
   return {
     id,
     brandId: input.brandId,

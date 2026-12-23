@@ -33,3 +33,11 @@ export const SUBSCRIPTION_STATUSES = [
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number]
 export const ENTITLED_STATUSES = ['active', 'trialing'] as const satisfies readonly SubscriptionStatus[]
 export const TERMINAL_STATUSES = ['canceled', 'incomplete_expired'] as const satisfies readonly SubscriptionStatus[]
+
+// The prepaid wallet that pays for generated images. Ledger amounts are microdollars: $1 = 1,000,000.
+export const MICROS_PER_CENT = 10_000
+export const MIN_TOPUP_CENTS = 500
+// The most Stripe takes in one USD payment.
+export const MAX_TOPUP_CENTS = 99_999_999
+export const TOPUP_STATUSES = ['open', 'processing', 'paid', 'failed', 'expired'] as const
+export type TopupStatus = (typeof TOPUP_STATUSES)[number]

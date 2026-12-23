@@ -5,6 +5,7 @@ import { chat, maxIterations, type ModelMessage, type StreamChunk, type TokenUsa
 import { createAnthropicChat } from '@tanstack/ai-anthropic'
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
+import { NANO_BANANA, type ImageSettings } from '#/lib/image-models'
 import { ExpectedError } from '#/server/expected-error'
 import { captureServerException } from '#/server/posthog'
 import type { TranscriptSegment } from '#/server/db/schema'
@@ -25,12 +26,12 @@ export const REMOVE_CAPTIONS_PROMPT = 'Remove the burned-in captions and subtitl
 
 /**
  * A model answer a retry won't change: `script_failed` ends a draft, `edit_failed` a caption removal,
- * `describe_failed` a library picture's analysis and `takes_failed` a slide take or its plan. `detail` is the
- * provider's message, for support.
+ * `describe_failed` a library picture's analysis, `takes_failed` a slide take or its plan, and `generation_failed` or
+ * `refused` (by the model's safety system) an image. `detail` is the provider's message, for support.
  */
 export class AiFailure extends ExpectedError {
   constructor(
-    readonly code: 'script_failed' | 'edit_failed' | 'describe_failed' | 'takes_failed' | 'caption_failed',
+    readonly code: 'script_failed' | 'edit_failed' | 'describe_failed' | 'takes_failed' | 'caption_failed' | 'generation_failed' | 'refused',
     readonly detail: string | null,
   ) {
     super(code)
@@ -49,8 +50,9 @@ function final(failure: AiFailure['code'], error: unknown): never {
   const transient = Number.isInteger(http) ? http === 429 || http >= 500 : error instanceof TypeError || /connection|timed out/i.test(`${name} ${message}`)
   if (transient) throw error
   // A 4xx or no gateway token is our request or setup at fault, unless the model's safety system refused the picture.
-  if ((Number.isInteger(http) || message === NO_GATEWAY) && !/moderation|safety/i.test(String(message))) captureServerException(error, failure === 'caption_failed' ? 'server_function' : 'workflow', { ai_failure: failure })
-  throw new AiFailure(failure, String(message ?? error).slice(0, 500))
+  const refused = /moderation|safety|content.policy|prohibited/i.test(String(message))
+  if ((Number.isInteger(http) || message === NO_GATEWAY) && !refused) captureServerException(error, failure === 'caption_failed' ? 'server_function' : 'workflow', { ai_failure: failure })
+  throw new AiFailure(refused && failure === 'generation_failed' ? 'refused' : failure, String(message ?? error).slice(0, 500))
 }
 
 // The gateway is authenticated by its token, so a call without one, or a fake server, would only fail at the gateway.
@@ -161,14 +163,44 @@ export async function askDraftModel(request: DraftRequest, watch?: (chunk: Strea
 /** Removes the burned-in captions from a photo and returns the edited JPEG. */
 export async function removeCaptions(jpeg: Uint8Array): Promise<Uint8Array> {
   try {
-    const fake: string = env.AI_GATEWAY_BASE_URL
-    if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
-    const input = { prompt: REMOVE_CAPTIONS_PROMPT, images: [`data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`], output_format: 'jpeg' }
-    if (fake) return await imageBytes(await runFake(fake, IMAGE_MODEL, input))
-    return await imageBytes(await env.AI.run(IMAGE_MODEL as never, input as never, { gateway: { id: env.AI_GATEWAY_ID } }))
+    return await imageBytes(await runImageModel(IMAGE_MODEL, { prompt: REMOVE_CAPTIONS_PROMPT, images: [dataUri(jpeg)], output_format: 'jpeg' }))
   } catch (error) {
     final('edit_failed', error)
   }
+}
+
+/** Makes one image from a prompt and any reference JPEGs. `usage` is the provider's token count, when the catalog passes it on. */
+export async function generateImage(settings: ImageSettings, prompt: string, references: Uint8Array[]): Promise<{ bytes: Uint8Array; usage: unknown }> {
+  const images = references.map(dataUri)
+  const input =
+    settings.model === NANO_BANANA
+      ? {
+          prompt,
+          aspect_ratio: settings.aspectRatio,
+          resolution: settings.resolution,
+          output_format: settings.outputFormat === 'jpeg' ? 'jpg' : 'png',
+          ...(images.length > 0 && { image_input: images }),
+        }
+      : { prompt, size: settings.size, quality: settings.quality, output_format: settings.outputFormat, ...(images.length > 0 && { images }) }
+  try {
+    const answer = (await runImageModel(settings.model, input)) as CatalogImage | null
+    return { bytes: await imageBytes(answer), usage: answer?.usage ?? answer?.result?.usage ?? answer?.usageMetadata ?? answer?.result?.usageMetadata }
+  } catch (error) {
+    final('generation_failed', error)
+  }
+}
+
+const dataUri = (jpeg: Uint8Array) => `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`
+
+/** Runs a catalog image model through AI Gateway, or the fake AI server. */
+async function runImageModel(model: string, input: object): Promise<unknown> {
+  const fake: string = env.AI_GATEWAY_BASE_URL
+  if (!fake && !env.AI_GATEWAY_TOKEN) throw new Error(NO_GATEWAY)
+  if (fake) return runFake(fake, model, input)
+  // The raw response, because the error the binding throws has no HTTP status, and `final` retries by it.
+  const response = (await env.AI.run(model as never, input as never, { gateway: { id: env.AI_GATEWAY_ID }, returnRawResponse: true })) as unknown as Response
+  if (!response.ok) throw Object.assign(new Error((await response.text()) || `the image model answered ${response.status}`), { status: response.status })
+  return response.json()
 }
 
 /** The fake AI server's stand-in for env.AI.run, which a dev server can't point anywhere else. */
@@ -178,7 +210,8 @@ export async function runFake(base: string, model: string, input: object): Promi
   return response.json()
 }
 
-type CatalogImage = { image?: unknown; result?: { image?: unknown }; data?: { b64_json?: unknown; url?: unknown }[] }
+type Usage = { usage?: unknown; usageMetadata?: unknown }
+type CatalogImage = Usage & { image?: unknown; result?: Usage & { image?: unknown }; data?: { b64_json?: unknown; url?: unknown }[] }
 
 /** The catalog answers with the image as base64, a data URI, or a URL to fetch, at the top level or under `result`. */
 async function imageBytes(answer: unknown): Promise<Uint8Array> {
@@ -190,7 +223,7 @@ async function imageBytes(answer: unknown): Promise<Uint8Array> {
   }
   if (/^https:\/\//.test(image)) {
     const response = await fetch(image)
-    if (!response.ok) throw Object.assign(new Error(`fetching the edited image failed with ${response.status}`), { status: response.status })
+    if (!response.ok) throw Object.assign(new Error(`fetching the image failed with ${response.status}`), { status: response.status })
     return new Uint8Array(await response.arrayBuffer())
   }
   return new Uint8Array(Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64'))

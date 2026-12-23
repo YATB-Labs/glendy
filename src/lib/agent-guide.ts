@@ -64,6 +64,7 @@ const SECTIONS: Section[] = [
 - Local files: request_media_upload takes up to 20 a call, then PUT each file and call finalize_media_upload. A video sent this way is for posting and does not join the photo library, so upload the frames.
 - Google Drive: use your own Drive access to download the files, then upload them. Without it, ask for the files or a local folder. upload_media takes a direct image URL, not a Drive page.
 - If you can't reach their files, they can add photos themselves at ${url}/uploads.
+- Need a picture that doesn't exist? Use your own image generation. If you have none and you have generate_image, it makes one and charges the creator's prepaid wallet.
 - To choose a photo for a slide, offer about five from list_uploads, look at them with get_photo, and let the creator pick.`,
   },
   {

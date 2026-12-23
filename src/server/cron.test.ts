@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const jobs = vi.hoisted(() => ({
   dispatchDuePosts: vi.fn(async () => {}),
   recoverReplies: vi.fn(async () => {}),
+  refundAbandonedImages: vi.fn(async () => {}),
   pruneExpiredOAuthRows: vi.fn(async () => {}),
   pruneOldFreeCallUsage: vi.fn(async () => {}),
   pruneMediaUploads: vi.fn(async () => {}),
@@ -12,6 +13,7 @@ const jobs = vi.hoisted(() => ({
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
+vi.mock('#/server/library/generate-image', () => ({ refundAbandonedImages: jobs.refundAbandonedImages }))
 vi.mock('#/server/mcp/oauth', () => ({ pruneExpiredOAuthRows: jobs.pruneExpiredOAuthRows }))
 vi.mock('#/server/billing/agent-calls', () => ({ pruneOldFreeCallUsage: jobs.pruneOldFreeCallUsage }))
 vi.mock('#/server/library/media-upload', () => ({ pruneMediaUploads: jobs.pruneMediaUploads }))
@@ -28,7 +30,7 @@ beforeEach(() => vi.clearAllMocks())
 describe('runScheduled', () => {
   it('runs the sweep every five minutes and does not sync accounts', async () => {
     await runScheduled('*/5 * * * *')
-    for (const name of ['dispatchDuePosts', 'recoverReplies', 'pruneExpiredOAuthRows', 'pruneOldFreeCallUsage', 'pruneMediaUploads', 'pruneVideoUploads'] as const) {
+    for (const name of ['dispatchDuePosts', 'recoverReplies', 'refundAbandonedImages', 'pruneExpiredOAuthRows', 'pruneOldFreeCallUsage', 'pruneMediaUploads', 'pruneVideoUploads'] as const) {
       expect(jobs[name], name).toHaveBeenCalledTimes(1)
     }
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()

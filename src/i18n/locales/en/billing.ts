@@ -39,4 +39,18 @@ export default {
   freeUsageLabel: 'Free MCP calls used this week',
   freeResets: 'Resets {date} · 00:00 UTC',
   freeShared: 'Shared by your brands without a monthly plan.',
+
+  walletTitle: 'Wallet',
+  walletUse: 'Pays for images your AI agent generates.',
+  walletAmount: 'Amount (USD)',
+  walletAdd: 'Add money',
+  walletMinimum: 'The minimum is {amount}.',
+  walletActivity: 'Recent activity',
+  walletTopup: 'Top-up',
+  walletGenerating: 'Generating',
+  walletRefunded: 'Refunded',
+  walletAdded: 'The money is in your wallet.',
+  walletAdding: 'Adding money to your wallet',
+  walletProcessing: 'Your payment is processing. The money is added when it clears.',
+  walletFailed: 'The payment did not go through. No money was added.',
 } as const

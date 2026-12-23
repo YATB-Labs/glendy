@@ -218,9 +218,12 @@ By default your own agent (Claude, ChatGPT, Cursor and others) designs carousels
 Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` at its default of `false`, nothing is metered and `/billing` doesn't exist. To charge your own users, add `--var BILLING_ENABLED:true` to every deploy (`npm run deploy -- --var BILLING_ENABLED:true`) and:
 
 1. Create a price of $20 USD, monthly, per unit. Set the secret `STRIPE_CALL_PLAN_PRICE_ID` to its ID.
-2. Create a webhook to `<origin>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
+2. Create a webhook to `<origin>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
 3. Set the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. All three must be from the same mode, test or live.
 4. Save the Customer Portal's default configuration in Stripe. The README's environment table lists its settings.
+5. Set up the [AI Gateway](#turn-videos-into-carousels) with Unified Billing credits, and check that it can run `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare` and `google/nano-banana-3`.
+
+Billing also turns on each user's prepaid wallet on `/billing` and the MCP tool `generate_image`, which spends it. Users pay the image providers' list prices with no markup. Your gateway credits pay for the images, and three costs stay with you: Cloudflare's 5% fee on Unified Billing credits, Stripe's fee on each top-up, and the tokens of an image that can't be counted: its prompt, references and thinking when the gateway reports no token usage, and anything above the hold when it does. References are the largest of these, by our estimate up to about $0.90 for one GPT image with 16 of them, so set a budget on the gateway with a [policy](https://developers.cloudflare.com/ai-gateway/features/policies/). A Stripe refund or dispute of a top-up does not change the wallet.
 
 ### Analytics and alerts
 
@@ -305,7 +308,7 @@ Bindings are declared in `wrangler.jsonc`. "Deploy" means `npm run deploy` creat
 | Workers AI (`AI`) | Transcripts, and embeddings for upload search | Nothing for transcripts. Upload search needs the [AI Gateway](#turn-videos-into-carousels). |
 | AI Gateway | Text and image models | [Dashboard](#turn-videos-into-carousels) |
 | Images (`IMAGES`) | Small copies of uploads | Nothing |
-| Workflows (13) | Imports, publishing, conversion, exports and replies | Deploy |
+| Workflows (14) | Imports, publishing, conversion, exports, image generation and replies | Deploy |
 | Durable Objects (`MEDIA_PROCESSOR`, `CAROUSEL_LIVE`) | The container's host, and live editing | Deploy |
 | Containers | ffmpeg | Deploy, with Docker running |
 | Browser Rendering (`BROWSER`) | Draws exported slides | Nothing |

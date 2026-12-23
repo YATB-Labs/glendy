@@ -30,6 +30,7 @@ import {
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
 import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
+import { generateImage, generateImageInput, getImageGeneration, getImageGenerationInput } from '#/server/library/generate-image'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
 import { captureServerException } from '#/server/posthog'
 import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
@@ -57,6 +58,7 @@ import {
   byCarouselId,
   byConversionId,
   byExportId,
+  byImageGenerationId,
   byListCarousels,
   byOptionalBrand,
   byPhotoEditId,
@@ -268,6 +270,38 @@ const AUTO_REPLY_TOOL_NAMES = new Set(AUTO_REPLY_TOOLS.map((entry) => entry.tool
  * Tools only MCP clients get. The board chat works on its open carousel, so account-wide tools stay out of it, and it
  * has no local disk, so neither do the signed upload tools.
  */
+// MCP clients commonly give up on a call after 60 seconds.
+const IMAGE_WAIT_MS = 45_000
+
+/** Paid from the user's wallet, so they exist only while billing is on. */
+const WALLET_TOOLS: readonly McpTool[] = [
+  makeTool(
+    'generate_image',
+    "Makes an image with an AI model and saves it in the brand's Uploads. ONLY call this if you, the agent or its host, have no built-in image generation tool. If you have one (ChatGPT and Antigravity do), use yours and add the result with upload_media or request_media_upload. This tool spends the user's prepaid Glendy wallet at the provider's list price with no markup. With too little in the wallet it makes nothing and returns insufficient_balance with topUpUrl, where the user adds money. The highest cost is held first, then settled: costUsd is the final charge, and a failed image costs nothing. Returns uploadId, usable at once as a photoId in create_frame and update_frame; look at the image with get_photo. If it answers status generating, poll get_image_generation. Errors: insufficient_balance, reference_not_found, refused (the model's safety system: change the prompt), generation_failed.",
+    generateImageInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: byOptionalBrand },
+    async (actor, input) => {
+      const started = await generateImage(actor, input)
+      if (!started.ok) return started
+      const result = await getImageGeneration(actor, started.generation, { waitMs: IMAGE_WAIT_MS })
+      if (!result.ok) return result
+      const { generation } = result
+      return generation.status === 'failed' ? { ok: false, error: generation.errorCode, ...generation } : { ok: true, ...generation }
+    },
+  ),
+  makeTool(
+    'get_image_generation',
+    'Reads an image generate_image started, by generationId: generating, ready (with uploadId, url and costUsd) or failed (with errorCode; the wallet was refunded). Waits up to 45 seconds for it to finish.',
+    getImageGenerationInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byImageGenerationId },
+    async (actor, input) => {
+      const result = await getImageGeneration(actor, input, { waitMs: IMAGE_WAIT_MS })
+      return result.ok ? { ok: true, ...result.generation } : result
+    },
+  ),
+]
+const WALLET_TOOL_NAMES = new Set(WALLET_TOOLS.map((entry) => entry.tool.name))
+
 export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_brands',
@@ -438,6 +472,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byUploadTokens },
     (actor, input) => finalizeMediaUpload(actor, input),
   ),
+  ...WALLET_TOOLS,
   ...AUTO_REPLY_TOOLS,
 ]
 
@@ -466,8 +501,13 @@ const CREATE_CAROUSEL_HOSTED_AI_FIELDS = new Set(['styleId', 'topic'])
 let cachedAllDescriptors: McpToolDescriptor[] | undefined
 let cachedExternalOnlyDescriptors: McpToolDescriptor[] | undefined
 
-/** Tool definitions formatted for MCP `tools/list`, with hosted AI tools omitted while hosted AI is disabled. */
+/** Tool definitions formatted for MCP `tools/list`: hosted AI tools only while hosted AI is on, wallet tools only while billing is. */
 export function listMcpTools(): McpToolDescriptor[] {
+  const tools = describeTools()
+  return billingEnabled() ? tools : tools.filter((tool) => !WALLET_TOOL_NAMES.has(tool.name))
+}
+
+function describeTools(): McpToolDescriptor[] {
   if (hostedAiEnabled()) {
     if (!cachedAllDescriptors) {
       cachedAllDescriptors = MCP_TOOLS.map(({ tool, annotations }) => ({
@@ -534,6 +574,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   if (!entry) return { kind: 'unknown_tool' }
   // Without the flag an auto-reply tool doesn't exist: no metering, no parse, the same answer as a made-up name.
   if (AUTO_REPLY_TOOL_NAMES.has(name) && !(await commentAutoReplyEnabledForUser(actor.userId))) return { kind: 'unknown_tool' }
+  if (WALLET_TOOL_NAMES.has(name) && !billingEnabled()) return { kind: 'unknown_tool' }
   if (entry.cost === 'model' && !hostedAiEnabled()) {
     return hostedAiDisabledResult(name)
   }

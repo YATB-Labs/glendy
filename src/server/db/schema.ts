@@ -10,7 +10,8 @@ import type { Category } from '#/lib/changelog'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
-import { SUBSCRIPTION_STATUSES } from '#/lib/billing'
+import { SUBSCRIPTION_STATUSES, TOPUP_STATUSES } from '#/lib/billing'
+import type { ImageError, ImageSettings } from '#/lib/image-models'
 import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
@@ -226,6 +227,14 @@ export const byomSubscriptionStatus = lookupTable('byom_subscription_status', SU
 export const AGENT_CALL_ALERT_KINDS = ['milestone', 'exceeded_1m'] as const
 export const agentCallAlertKind = lookupTable('agent_call_alert_kind', AGENT_CALL_ALERT_KINDS)
 
+// The prepaid wallet (src/server/billing/wallet.ts). An image takes a hold for the most it can cost, then a release gives
+// back what it did not cost: all of it when the image fails.
+export const WALLET_ENTRY_TYPES = ['topup', 'image_hold', 'image_release'] as const
+export const walletEntryType = lookupTable('wallet_entry_type', WALLET_ENTRY_TYPES)
+export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUSES)
+export const IMAGE_GENERATION_STATUSES = ['generating', 'ready', 'failed'] as const
+export const imageGenerationStatus = lookupTable('image_generation_status', IMAGE_GENERATION_STATUSES)
+
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
 
@@ -267,6 +276,9 @@ export const LOOKUP_TABLES = [
   [questionStatus, QUESTION_STATUSES],
   [byomSubscriptionStatus, SUBSCRIPTION_STATUSES],
   [agentCallAlertKind, AGENT_CALL_ALERT_KINDS],
+  [walletEntryType, WALLET_ENTRY_TYPES],
+  [walletTopupStatus, TOPUP_STATUSES],
+  [imageGenerationStatus, IMAGE_GENERATION_STATUSES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1678,3 +1690,63 @@ export const changelogEntry = sqliteTable('changelog_entry', {
   body: text('body').notNull(),
   ...timestamps,
 })
+
+// Every movement of a user's prepaid wallet, in microdollars ($1 = 1,000,000). The balance is the sum. Triggers in the
+// migration make it append-only and fix each type's sign. The primary key lets each top-up credit, hold and release happen
+// once. `reference_id` is the wallet_topup or image_generation. No foreign key to user: a cascade could not delete the rows.
+export const walletLedger = sqliteTable(
+  'wallet_ledger',
+  {
+    referenceId: text('reference_id').notNull(),
+    entryType: text('entry_type', { enum: WALLET_ENTRY_TYPES })
+      .notNull()
+      .references(() => walletEntryType.code),
+    userId: text('user_id').notNull(),
+    amountMicros: integer('amount_micros').notNull(),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.referenceId, t.entryType] }), index('wallet_ledger_user_idx').on(t.userId, t.createdAt)],
+)
+
+// One Stripe Checkout that adds money to a wallet. The id is Stripe's Checkout Session id.
+export const walletTopup = sqliteTable(
+  'wallet_topup',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    amountCents: integer('amount_cents').notNull(),
+    status: text('status', { enum: TOPUP_STATUSES })
+      .notNull()
+      .references(() => walletTopupStatus.code),
+    ...timestamps,
+  },
+  (t) => [index('wallet_topup_user_idx').on(t.userId, t.createdAt)],
+)
+
+// One picture an agent asked for with generate_image, paid from the wallet (src/server/library/generate-image.ts).
+export const imageGeneration = sqliteTable(
+  'image_generation',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    brandId: text('brand_id').notNull(),
+    prompt: text('prompt').notNull(),
+    settings: text('settings', { mode: 'json' }).$type<ImageSettings>().notNull(),
+    referenceAssetIds: text('reference_asset_ids', { mode: 'json' }).$type<string[]>().notNull(),
+    // The library picture it becomes, named before it exists so a retried step writes the same one.
+    assetId: text('asset_id').notNull(),
+    status: text('status', { enum: IMAGE_GENERATION_STATUSES })
+      .notNull()
+      .references(() => imageGenerationStatus.code),
+    holdMicros: integer('hold_micros').notNull(),
+    costMicros: integer('cost_micros'),
+    errorCode: text('error_code').$type<ImageError>(),
+    createdAt: ms('created_at').notNull(),
+    finishedAt: ms('finished_at'),
+  },
+  (t) => [index('image_generation_open_idx').on(t.createdAt).where(sql`${t.status} = 'generating'`)],
+)
