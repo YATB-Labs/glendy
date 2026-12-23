@@ -15,8 +15,19 @@ vi.mock('#/server/db/client', () => ({
     return h.current.db
   },
 }))
-vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: () => undefined }))
-vi.mock('#/server/log', async (original) => ({ ...(await original<object>()), log: () => undefined }))
+/** What reached Error Tracking, by name; a platform's refusal never does. */
+const problems = vi.hoisted(() => [] as string[])
+vi.mock('#/server/posthog', async (original) => ({
+  ...(await original<object>()),
+  captureUserEvent: () => undefined,
+  captureProblem: (name: string) => void problems.push(name),
+  captureServerException: (error: Error) => void (error instanceof PlatformError || problems.push(error.name)),
+}))
+const logs = vi.hoisted(() => [] as Record<string, unknown>[])
+vi.mock('#/server/log', async (original) => ({
+  ...(await original<object>()),
+  log: (level: string, message: string, fields: object) => void logs.push({ level, message, ...fields }),
+}))
 vi.mock('./postback', () => ({ signReplyPostback: async () => 'payload' }))
 /** Makes the next read of the token fail, as D1 can. */
 let tokenFails = false
@@ -138,6 +149,7 @@ beforeEach(() => {
   // 40 minutes past the hour, so an hour from here spans two clock hours.
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 22, 1, 40) })
   calls = []
+  logs.length = problems.length = 0
   sleepers = []
   running = new Set()
   instances.clear()
@@ -467,4 +479,56 @@ it('revives a queue whose run never started, at the next sweep', async () => {
   await recoverReplies()
   await advance(MIN)
   expect(numbers(sent())).toEqual([1, 2])
+})
+
+const logged = (message: string) => logs.filter((l) => l.message === message)
+
+it('logs how long each line is, how each queue run ended and how long each person waited', async () => {
+  fill(0)
+  await comment(1, 3)
+  await idle()
+  await recoverReplies()
+  expect(logged('Auto-reply line')).toEqual([
+    { level: 'info', message: 'Auto-reply line', channel: 'private_message', account_id: '1', waiting: 3, oldest_waited_ms: expect.any(Number), refusals: 0, opens_at: expect.any(String), stuck: false },
+  ])
+  let refuse = true
+  answer = () => (refuse ? rateLimited() : undefined)
+  await advance(62 * MIN)
+  expect(logged('Auto-reply queue run ended')[0]).toMatchObject({ channel: 'private_message', account_id: '1', outcome: 'limited', waiting: 1, sent: 0 })
+  expect(logged('Auto-reply retrying')[0]).toMatchObject({ refusals: 1, steps_aside: false, queued: true })
+  refuse = false
+  await advance(20 * MIN)
+  expect(logged('Auto-reply queue run ended').at(-1)).toMatchObject({ outcome: 'drained', sent: 3, failed: 0 })
+  const waits = logged('Auto-reply sent').map((l) => l.waited_ms as number)
+  expect(waits).toHaveLength(3)
+  expect(Math.min(...waits)).toBeGreaterThan(HOUR)
+  // Waiting and being refused are the queue at work, not errors.
+  expect(problems).toEqual([])
+})
+
+it('alerts when a line stops moving, and when a message expires in it', async () => {
+  fill(0)
+  await comment(1)
+  await idle()
+  // Instagram keeps refusing for days.
+  answer = rateLimited
+  vi.setSystemTime(Date.now() + 13 * HOUR)
+  await recoverReplies()
+  expect(logged('Auto-reply line').at(-1)).toMatchObject({ level: 'error', stuck: true, waiting: 1 })
+  expect(problems).toEqual(['AutoReplyLineStuck'])
+  vi.setSystemTime(Date.now() + 7 * DAY)
+  await advance(MIN)
+  expect(rows(`SELECT dm_state AS dm, dm_failure_code AS code FROM reply_event`)).toEqual([{ dm: 'failed', code: 'window_closed' }])
+  expect(problems.at(-1)).toBe('AutoReplyExpiredInLine')
+})
+
+it('alerts when a send breaks on a fault of ours, not on what Instagram answers', async () => {
+  answer = () => new PlatformError('bad_response', { code: 100, httpStatus: 400 })
+  await comment(1)
+  await idle()
+  expect(problems).toEqual([])
+  answer = () => new TypeError('ours')
+  await comment(2)
+  await idle()
+  expect(problems).toEqual(['TypeError'])
 })

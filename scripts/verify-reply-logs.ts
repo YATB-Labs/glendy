@@ -1,6 +1,6 @@
 // Auto-reply failures on a fresh local Worker (port 3151, VERIFY_PORT to change): the real webhook and ReplyWorkflow, the
 // fake Meta server, and a local stand-in for PostHog Logs. Each failure must appear once in the Worker's console (what
-// Cloudflare keeps) and once in PostHog, found by its event id, with Meta's answer and no token, comment, message or
+// Cloudflare keeps) and once in PostHog, as must each send that worked, found by its event id, with Meta's answer and no token, comment, message or
 // username; nothing is sent twice; and a PostHog that hangs doesn't hold up a send.
 // `-- --wait` also waits out the real two-minute backoff of a rate limit and checks that the reply then goes out once.
 // Exits non-zero at the first failed check.
@@ -118,18 +118,20 @@ try {
   const took = Date.now() - started
   hang = false
   expect(took < 2000, `the private message still went out, ${took} ms after the comment, before the log's two-second limit`)
-  expect(inConsole(slow.eventId) === 1 && inPosthog(slow.eventId).length === 0, 'Cloudflare still has the failure')
+  await until('the send in the console', () => (inConsole(slow.eventId) >= 2 ? true : null))
+  expect(inConsole(slow.eventId) === 2 && inPosthog(slow.eventId).length === 0, 'Cloudflare still has the failure and the message that went out')
 
   console.log('\nA rate limit is transient')
   const limited = await comment({ public: 'rate_transient' })
-  const [retrying] = await logged(limited.eventId, 1)
+  const [retrying, out] = await logged(limited.eventId, 2)
   expect(has(retrying, { ...ids, channel: 'public_reply', outcome: 'retrying', attempt: 1, failure_class: 'transient', platform_http_status: 400, platform_error_code: 4, platform_is_transient: true }) && 'retry_at' in retrying, 'it is logged as retrying, with when', retrying)
+  expect(has(out, { ...ids, level: 'INFO', channel: 'private_message', outcome: 'sent', queued: false }) && Number(out.waited_ms) >= 0 && Number(out.duration_ms) >= 0, 'the message that went out is logged, with how long the person waited', out)
 
   if (process.argv.includes('--wait')) {
     console.log('\nThe rate limit, two minutes later')
     await settled(limited.eventId, 'sent', 'sent', 180_000)
     expect(JSON.stringify(await sends(limited.commentId)) === '["private","public"]', 'the message went out at once, then the reply once', await sends(limited.commentId))
-    expect(has((await logged(limited.eventId, 2))[1], { outcome: 'sent', attempt: 2, channel: 'public_reply' }), 'the retry that worked is logged as attempt 2')
+    expect(has((await logged(limited.eventId, 3))[1], { outcome: 'sent', attempt: 2, channel: 'public_reply' }), 'the retry that worked is logged as attempt 2')
   } else {
     // It closed the account's public replies for two minutes: open them for the check below.
     d1Rows(`UPDATE reply_event SET reply_state = 'skipped' WHERE id = '${limited.eventId}'`)

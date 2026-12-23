@@ -5,7 +5,7 @@ import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from '
 import { errorCode, log } from '#/server/log'
 import { standIn } from '#/server/posthog'
 import { RETRY, startOnce } from '#/server/workflows'
-import { holdLane, nextInLine, renewLane, type Channel } from './limits'
+import { channelName, holdLane, nextInLine, renewLane, type Channel } from './limits'
 import { accountOf, record, send, setAside } from './send'
 
 export type ReplyParams = { eventId: string; action?: 'link' } | { action: 'queue'; channel: Channel; igId: string; at: number }
@@ -51,21 +51,27 @@ async function sendNow(step: WorkflowStep, eventId: string, name: string, channe
  */
 async function sendQueue(step: WorkflowStep, { channel, igId, at }: Extract<ReplyParams, { action: 'queue' }>) {
   if (at > Date.now()) await step.sleepUntil('open', new Date(at))
+  const ended = { sent: 0, failed: 0, uncertain: 0, skipped: 0, waiting: 0, broken: 0 }
+  const report = (outcome: 'drained' | 'limited' | 'run_full') =>
+    log('info', 'Auto-reply queue run ended', { channel: channelName(channel), account_id: igId, opened_at: new Date(at).toISOString(), outcome, ...ended })
+  let limited = false
   for (let n = 0; n < QUEUE_RUN; n++) {
     const eventId = await step.do(`next-${n}`, RETRY, () => quiet(null, `next-${n}`, () => nextOrEnd(channel, igId)))
-    if (!eventId) return
-    let waiting: boolean
+    if (!eventId) return report('drained')
     try {
       const outcome = await step.do(`send-${n}`, ONCE, () => quiet(eventId, `send-${n}`, () => send(channel, eventId, Date.now(), true)))
       await step.do(`record-${n}`, RECORD, () => quiet(eventId, `record-${n}`, () => record(channel, eventId, outcome)))
-      waiting = outcome.state === 'waiting'
+      ended[outcome.state]++
+      limited = outcome.state === 'waiting'
     } catch {
+      ended.broken++
       // Logged by quiet(). One that breaks before the call can't hold up the rest; after it, the sweep settles it.
       await step.do(`aside-${n}`, RETRY, () => quiet(eventId, `aside-${n}`, async () => void (await setAside(channel, eventId, Date.now() + 10 * 60_000))))
       continue
     }
-    if (waiting) break
+    if (limited) break
   }
+  report(limited ? 'limited' : 'run_full')
   await step.do('queue', RETRY, () => quiet(null, 'queue', () => startQueue(channel, igId, at)))
 }
 
