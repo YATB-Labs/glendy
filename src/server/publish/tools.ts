@@ -4,12 +4,13 @@
 import { z } from 'zod'
 import { EXPORT_SIZE, finalSlots } from '#/lib/carousel-doc'
 import { POST_STATUSES } from '#/lib/publish'
-import { whatAccountGets, type MediaFacts } from '#/lib/publish-rules'
+import { formatOfJob, noticesFor, whatAccountGets, type MediaFacts, type PostFormat, type PostNotice } from '#/lib/publish-rules'
 import { uuidFrom } from '#/lib/takes'
 import { ownedDraft } from '#/server/carousel/carousels'
 import type { CarouselTool, ToolContext } from '#/server/carousel/tools'
 import { PageArgs, pageLimit } from '#/server/paging'
 import type { Actor } from '#/server/social/connect'
+import type { Platform } from '#/server/social/types'
 import { postCarousel } from './carousel-post'
 import { withUploadedCover } from './agent-upload'
 import { listPublishTargets } from './jobs'
@@ -27,6 +28,12 @@ const mediaIds = createPostInput.shape.mediaIds
 const postId = z.string().min(1).describe('The post, by id (from schedule_post or list_posts).')
 const when = z.iso.datetime({ offset: true })
 
+const NOTICE_TEXT: Record<PostNotice, string> = {
+  instagram_carousel_no_music:
+    "Posts without music, so it won't be eligible for Instagram's Reels tab. It can still show on the profile and in followers' feeds. Music can only be added in the Instagram app. Tell the creator before you post.",
+}
+const notices = (platform: Platform, format: PostFormat | null) => noticesFor(platform, format).map((code) => ({ code, message: NOTICE_TEXT[code] }))
+
 /** What a post is made of: the carousel's slides as the export will draw them, or the uploaded files. Exactly one of the two. */
 async function postSource(actor: Actor, input: { carouselId?: string; mediaIds?: string[] }) {
   if ((input.carouselId === undefined) === (input.mediaIds === undefined)) return { ok: false, error: 'invalid_input' } as const
@@ -41,7 +48,7 @@ async function postSource(actor: Actor, input: { carouselId?: string; mediaIds?:
 export const PUBLISH_TOOLS: CarouselTool[] = [
   tool(
     'list_post_targets',
-    "Lists the accounts the brand of a carousel, or of uploaded files, can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported, pending_review: TikTok is still reviewing glendy's posting access, so post to the other accounts for now), the post format and caption limit it gives these slides or files (or why it cannotTake them, such as video_too_long), and the JSON Schema of the settings schedule_post passes through for it: a Reel's cover (a frame of the video by ms, or a picture, whose mediaId can be an uploadId from list_uploads) and Instagram trial, or TikTok's privacy and interaction choices.",
+    "Lists the accounts the brand of a carousel, or of uploaded files, can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported, pending_review: TikTok is still reviewing glendy's posting access, so post to the other accounts for now), the post format and caption limit it gives these slides or files (or why it cannotTake them, such as video_too_long), notices the creator should hear before you post (such as instagram_carousel_no_music), and the JSON Schema of the settings schedule_post passes through for it: a Reel's cover (a frame of the video by ms, or a picture, whose mediaId can be an uploadId from list_uploads) and Instagram trial, or TikTok's privacy and interaction choices.",
     z.object({ carouselId, mediaIds }),
     async (actor, input) => {
       const source = await postSource(actor, input)
@@ -58,7 +65,7 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
             handle: t.handle,
             displayName: t.displayName,
             blocked: t.blocked,
-            ...(gets.ok ? { format: gets.format, captionMax: gets.captionMax } : { cannotTake: gets.reason }),
+            ...(gets.ok ? { format: gets.format, captionMax: gets.captionMax, notices: notices(t.platform, gets.format) } : { cannotTake: gets.reason }),
             settings: z.toJSONSchema(PUBLISHERS[t.platform].settings, { io: 'input', unrepresentable: 'any' }),
           }
         }),
@@ -67,7 +74,7 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
   ),
   tool(
     'schedule_post',
-    "Posts the carousel's current revision, or uploaded files such as a video (mediaIds), to one or more accounts now, or later at scheduledAt, with one shared caption and optional per-account captions and platform settings (as list_post_targets describes them; nothing is defaulted for you). Returns the postId and each account's outcome. Sending the same batchId again returns the same post and posts nothing twice. Check the result with list_posts.",
+    "Posts the carousel's current revision, or uploaded files such as a video (mediaIds), to one or more accounts now, or later at scheduledAt, with one shared caption and optional per-account captions and platform settings (as list_post_targets describes them; nothing is defaulted for you). Returns the postId and each account's outcome, with the notices list_post_targets gives. Sending the same batchId again returns the same post and posts nothing twice. Check the result with list_posts.",
     z.object({
       carouselId,
       mediaIds,
@@ -101,7 +108,7 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
         targets: await Promise.all(targets.map(async (t) => ({ ...t, jobId: await uuidFrom(`${seed}.${t.accountId}`), settings: t.settings ?? {} }))),
       }
       const answer = (results: readonly TargetResult[], made: { revision?: number }) => {
-        const posts = results.map((p) => (p.ok ? { accountId: p.accountId, ok: true, jobId: p.job.id, status: p.job.status } : { accountId: p.accountId, ok: false, error: p.error }))
+        const posts = results.map((p) => (p.ok ? { accountId: p.accountId, ok: true, jobId: p.job.id, status: p.job.status, notices: notices(p.job.platform, formatOfJob(p.job)) } : { accountId: p.accountId, ok: false, error: p.error }))
         return posts.some((p) => p.ok) ? { ok: true, postId: common.postId, scheduledAt: scheduledAt ?? null, ...made, posts } : { ok: false, error: 'no_target_accepted', posts }
       }
       if (files) {

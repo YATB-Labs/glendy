@@ -224,6 +224,10 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'foto post',
   formatMultiPhoto: 'bir nechta foto',
+
+  noticeNoMusicTitle: 'Instagramga musiqasiz joylash',
+  noticeNoMusicBody: 'Musiqasiz bu karusel Reels boʻlimida chiqa olmaydi. U baribir profilingizda va obunachilaringiz lentasida koʻrinishi mumkin. Musiqani faqat Instagram ilovasida qoʻshish mumkin.',
+  noticeNoMusicShort: 'musiqasiz',
   progressScheduling: 'Rejalashtirilmoqda…',
   progressGettingReady: 'Tayyorlanmoqda',
   progressTiktokDelay: '{status}. Profilingizda koʻrinishi uchun bir necha daqiqa ketishi mumkin.',

@@ -224,6 +224,10 @@ export default {
   formatVideo: 'വീഡിയോ',
   formatPhotoPost: 'ഫോട്ടോ പോസ്റ്റ്',
   formatMultiPhoto: 'ഒന്നിലധികം ഫോട്ടോകൾ',
+
+  noticeNoMusicTitle: 'സംഗീതമില്ലാതെ Instagram-ൽ പോസ്റ്റ് ചെയ്യുന്നു',
+  noticeNoMusicBody: 'സംഗീതമില്ലെങ്കിൽ ഈ കറൗസൽ Reels ടാബിൽ കാണിക്കാൻ യോഗ്യമാകില്ല. എങ്കിലും ഇത് നിങ്ങളുടെ പ്രൊഫൈലിലും ഫോളോവേഴ്സിന്റെ ഫീഡിലും കാണിച്ചേക്കാം. Instagram ആപ്പിൽ മാത്രമേ സംഗീതം ചേർക്കാനാകൂ.',
+  noticeNoMusicShort: 'സംഗീതമില്ല',
   progressScheduling: 'ഷെഡ്യൂൾ ചെയ്യുന്നു…',
   progressGettingReady: 'തയ്യാറാക്കുന്നു',
   progressTiktokDelay: '{status}. നിങ്ങളുടെ പ്രൊഫൈലിൽ കാണാൻ കുറച്ച് മിനിറ്റുകൾ എടുത്തേക്കാം.',

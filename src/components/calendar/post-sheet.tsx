@@ -6,11 +6,13 @@ import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { localTimeZoneShort, postTime, toLocalDateTimeInput } from '#/lib/calendar'
 import type { PublishError } from '#/lib/publish'
+import { noticesFor } from '#/lib/publish-rules'
 import type { PostDetail, PostView } from '#/server/publish/posts'
 import { cancelScheduledPostFn, getPublishPost, publishScheduledNow, rescheduleScheduledPost, retryPost } from '#/server/publish/functions'
 import { GlendyMark } from '../glendy-mark'
 import { PlatformBadge } from '../platform-badge'
 import { ERROR_MESSAGE, PLATFORM_LABEL, STATUS_LABEL, STATUS_TONE, UNCONFIRMED_NOTE, isLive } from '../publish'
+import { PostNotices } from '../publish-notice'
 import { Sheet, SheetHeader } from '../sheet'
 import { buttonClass, Field } from '../ui'
 import { SOURCE_LABEL, Thumb, accountName, titleOf } from './views'
@@ -191,6 +193,15 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
           </div>
         )}
 
+        {shown.status === 'scheduled' && (
+          <PostNotices notices={[...new Set(shown.accounts.flatMap((a) => noticesFor(a.platform, a.format)))]}>
+            {download && (
+              <a href={download} download className={buttonClass('secondary', 'sm')}>
+                {t('editorPanels.shareDownloadInstead')}
+              </a>
+            )}
+          </PostNotices>
+        )}
         {shown.status === 'scheduled' && (
           <div className="mt-5 rounded-3xl border border-zinc-100 bg-zinc-50 px-5 py-4">
             <Field

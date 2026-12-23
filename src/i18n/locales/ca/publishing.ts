@@ -224,6 +224,10 @@ export default {
   formatVideo: 'vídeo',
   formatPhotoPost: 'publicació de fotos',
   formatMultiPhoto: 'diverses fotos',
+
+  noticeNoMusicTitle: 'Publicació a Instagram sense música',
+  noticeNoMusicBody: 'Sense música, aquest carrusel no podrà aparèixer a la pestanya Reels. Encara es pot veure al teu perfil i al feed dels teus seguidors. La música només es pot afegir a l’aplicació d’Instagram.',
+  noticeNoMusicShort: 'sense música',
   progressScheduling: 'S’està programant…',
   progressGettingReady: 'S’està preparant',
   progressTiktokDelay: '{status}. Pot trigar uns minuts a sortir al teu perfil.',

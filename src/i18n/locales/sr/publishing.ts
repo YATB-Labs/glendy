@@ -224,6 +224,10 @@ export default {
   formatVideo: 'видео',
   formatPhotoPost: 'објава са фотографијом',
   formatMultiPhoto: 'више фотографија',
+
+  noticeNoMusicTitle: 'Објављивање на Instagram-у без музике',
+  noticeNoMusicBody: 'Без музике овај карусел неће моћи да се појави на картици Reels. И даље може да се прикаже на вашем профилу и у фиду ваших пратилаца. Музика може да се дода само у апликацији Instagram.',
+  noticeNoMusicShort: 'без музике',
   progressScheduling: 'Заказивање…',
   progressGettingReady: 'Припрема',
   progressTiktokDelay: '{status}. Може да прође неколико минута док се не појави на вашем профилу.',

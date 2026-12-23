@@ -224,6 +224,10 @@ export default {
   formatVideo: 'ভিডিও',
   formatPhotoPost: 'ছবির পোস্ট',
   formatMultiPhoto: 'একাধিক ছবি',
+
+  noticeNoMusicTitle: 'মিউজিক ছাড়া Instagram-এ পোস্ট করা হচ্ছে',
+  noticeNoMusicBody: 'মিউজিক ছাড়া এই ক্যারোসেল Reels ট্যাবে দেখানোর যোগ্য হবে না। তবু এটি আপনার প্রোফাইলে ও ফলোয়ারদের ফিডে দেখা যেতে পারে। মিউজিক শুধু Instagram অ্যাপেই যোগ করা যায়।',
+  noticeNoMusicShort: 'মিউজিক নেই',
   progressScheduling: 'শিডিউল হচ্ছে…',
   progressGettingReady: 'তৈরি হচ্ছে',
   progressTiktokDelay: '{status}। আপনার প্রোফাইলে দেখা যেতে কয়েক মিনিট লাগতে পারে।',

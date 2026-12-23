@@ -224,6 +224,10 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'příspěvek s fotkou',
   formatMultiPhoto: 'více fotek',
+
+  noticeNoMusicTitle: 'Zveřejnění na Instagramu bez hudby',
+  noticeNoMusicBody: 'Bez hudby se tento karusel nebude moct objevit na kartě Reels. Pořád se ale může zobrazit na vašem profilu a ve feedu vašich sledujících. Hudbu lze přidat jen v aplikaci Instagram.',
+  noticeNoMusicShort: 'bez hudby',
   progressScheduling: 'Plánuje se…',
   progressGettingReady: 'Připravuje se',
   progressTiktokDelay: '{status}. Může trvat několik minut, než se příspěvek objeví na vašem profilu.',

@@ -326,6 +326,7 @@ export function ShareSheet({
                   onReload={reloadTargets}
                   onDraftCaption={handleDraftCaption}
                   draftCaptionDisabled={picked.length === 0}
+                  onDownload={() => setTab('download')}
                   reasons={{ bad_aspect_ratio: t('editorPanels.shareBadAspect', { aspect: doc.aspect }) }}
                 >
                   {post.at === 'failed' && (

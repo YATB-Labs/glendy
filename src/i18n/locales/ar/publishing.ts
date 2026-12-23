@@ -224,6 +224,10 @@ export default {
   formatVideo: 'فيديو',
   formatPhotoPost: 'منشور صور',
   formatMultiPhoto: 'عدة صور',
+
+  noticeNoMusicTitle: 'النشر على Instagram بدون موسيقى',
+  noticeNoMusicBody: 'بدون موسيقى، لن يكون هذا الكاروسيل مؤهلًا للظهور في تبويب Reels. ما زال من الممكن أن يظهر في ملفك الشخصي وفي خلاصات متابعيك. لا يمكن إضافة الموسيقى إلا من تطبيق Instagram.',
+  noticeNoMusicShort: 'بدون موسيقى',
   progressScheduling: 'جارٍ الجدولة…',
   progressGettingReady: 'جارٍ التجهيز',
   progressTiktokDelay: '{status}. قد يستغرق ظهوره على ملفك الشخصي بضع دقائق.',

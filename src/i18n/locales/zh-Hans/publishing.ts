@@ -224,6 +224,10 @@ export default {
   formatVideo: '视频',
   formatPhotoPost: '照片帖子',
   formatMultiPhoto: '多图',
+
+  noticeNoMusicTitle: '将以无音乐形式发布到 Instagram',
+  noticeNoMusicBody: '没有音乐，此轮播图将无法出现在 Reels 标签页中，但仍可显示在你的主页和粉丝的动态中。音乐只能在 Instagram 应用中添加。',
+  noticeNoMusicShort: '无音乐',
   progressScheduling: '正在设置定时发布…',
   progressGettingReady: '正在准备',
   progressTiktokDelay: '{status}。可能需要几分钟才会显示在你的主页上。',

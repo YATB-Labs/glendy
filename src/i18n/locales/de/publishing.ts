@@ -224,6 +224,10 @@ export default {
   formatVideo: 'Video',
   formatPhotoPost: 'Fotobeitrag',
   formatMultiPhoto: 'mehrere Fotos',
+
+  noticeNoMusicTitle: 'Ohne Musik auf Instagram posten',
+  noticeNoMusicBody: 'Ohne Musik kann dieses Karussell nicht im Reels-Tab erscheinen. Es kann aber weiterhin in deinem Profil und in den Feeds deiner Follower zu sehen sein. Musik lässt sich nur in der Instagram-App hinzufügen.',
+  noticeNoMusicShort: 'ohne Musik',
   progressScheduling: 'Wird geplant…',
   progressGettingReady: 'Wird vorbereitet',
   progressTiktokDelay: '{status}. Es kann ein paar Minuten dauern, bis der Beitrag in deinem Profil erscheint.',

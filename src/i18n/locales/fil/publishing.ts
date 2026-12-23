@@ -224,6 +224,10 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'photo post',
   formatMultiPhoto: 'maraming larawan',
+
+  noticeNoMusicTitle: 'Pag-post sa Instagram nang walang musika',
+  noticeNoMusicBody: 'Kung walang musika, hindi magiging kwalipikado ang carousel na ito para sa Reels tab. Puwede pa rin itong lumabas sa profile mo at sa feed ng mga follower mo. Sa Instagram app lang puwedeng magdagdag ng musika.',
+  noticeNoMusicShort: 'walang musika',
   progressScheduling: 'Ini-schedule…',
   progressGettingReady: 'Inihahanda',
   progressTiktokDelay: '{status}. Puwedeng abutin ng ilang minuto bago ito lumabas sa profile mo.',

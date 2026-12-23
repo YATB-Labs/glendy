@@ -224,6 +224,10 @@ export default {
   formatVideo: 'வீடியோ',
   formatPhotoPost: 'படப் பதிவு',
   formatMultiPhoto: 'பல படங்கள்',
+
+  noticeNoMusicTitle: 'இசை இல்லாமல் Instagram-இல் பதிவிடுதல்',
+  noticeNoMusicBody: 'இசை இல்லாமல், இந்தக் கேரோசல் Reels தாவலில் காட்டப்படத் தகுதி பெறாது. இருப்பினும் இது உங்கள் சுயவிவரத்திலும் உங்களைப் பின்தொடர்பவர்களின் ஊட்டத்திலும் தோன்றலாம். Instagram செயலியில் மட்டுமே இசையைச் சேர்க்க முடியும்.',
+  noticeNoMusicShort: 'இசை இல்லை',
   progressScheduling: 'திட்டமிடுகிறது…',
   progressGettingReady: 'தயாராகிறது',
   progressTiktokDelay: '{status}. உங்கள் சுயவிவரத்தில் தோன்றச் சில நிமிடங்கள் ஆகலாம்.',

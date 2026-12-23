@@ -224,6 +224,10 @@ export default {
   formatVideo: 'ਵੀਡੀਓ',
   formatPhotoPost: 'ਫ਼ੋਟੋ ਪੋਸਟ',
   formatMultiPhoto: 'ਕਈ ਫ਼ੋਟੋਆਂ',
+
+  noticeNoMusicTitle: "ਸੰਗੀਤ ਤੋਂ ਬਿਨਾਂ Instagram 'ਤੇ ਪੋਸਟ",
+  noticeNoMusicBody: "ਸੰਗੀਤ ਤੋਂ ਬਿਨਾਂ ਇਹ ਕੈਰੋਸਲ Reels ਟੈਬ ਵਿੱਚ ਦਿਸਣ ਦੇ ਯੋਗ ਨਹੀਂ ਹੋਵੇਗਾ। ਇਹ ਫਿਰ ਵੀ ਤੁਹਾਡੀ ਪ੍ਰੋਫਾਈਲ 'ਤੇ ਅਤੇ ਤੁਹਾਡੇ ਫਾਲੋਅਰਾਂ ਦੀ ਫੀਡ ਵਿੱਚ ਦਿਸ ਸਕਦਾ ਹੈ। ਸੰਗੀਤ ਸਿਰਫ਼ Instagram ਐਪ ਵਿੱਚ ਹੀ ਜੋੜਿਆ ਜਾ ਸਕਦਾ ਹੈ।",
+  noticeNoMusicShort: 'ਸੰਗੀਤ ਤੋਂ ਬਿਨਾਂ',
   progressScheduling: 'ਸ਼ਡਿਊਲ ਹੋ ਰਹੀ ਹੈ…',
   progressGettingReady: 'ਤਿਆਰ ਹੋ ਰਹੀ ਹੈ',
   progressTiktokDelay: '{status}। ਤੁਹਾਡੇ ਪ੍ਰੋਫਾਈਲ ’ਤੇ ਦਿਸਣ ਵਿੱਚ ਕੁਝ ਮਿੰਟ ਲੱਗ ਸਕਦੇ ਹਨ।',

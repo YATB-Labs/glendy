@@ -224,6 +224,10 @@ export default {
   formatVideo: 'ویدیو',
   formatPhotoPost: 'پست عکس',
   formatMultiPhoto: 'چند عکس',
+
+  noticeNoMusicTitle: 'انتشار در Instagram بدون موسیقی',
+  noticeNoMusicBody: 'بدون موسیقی، این کاروسل واجد شرایط نمایش در زبانه Reels نیست. همچنان می‌تواند در نمایه شما و فید دنبال‌کننده‌هایتان دیده شود. موسیقی را فقط در برنامه Instagram می‌توان اضافه کرد.',
+  noticeNoMusicShort: 'بدون موسیقی',
   progressScheduling: 'در حال زمان‌بندی…',
   progressGettingReady: 'در حال آماده شدن',
   progressTiktokDelay: '{status}. ممکن است چند دقیقه طول بکشد تا در نمایه شما دیده شود.',

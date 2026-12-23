@@ -5,12 +5,13 @@ import { useState, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PlatformBadge } from '#/components/platform-badge'
 import { ERROR_MESSAGE, PLATFORM_LABEL, STATUS_LABEL, STATUS_TONE, UNCONFIRMED_NOTE, isLive, reconnectHref, targetName, useJobs } from '#/components/publish'
+import { NOTICE } from '#/components/publish-notice'
 import { buttonClass, CARD } from '#/components/ui'
 import { Confetti } from '#/components/carousel-editor/confetti'
 import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
 import type { PublishError } from '#/lib/publish'
-import { formatOf, type PostFormat } from '#/lib/publish-rules'
+import { formatOfJob, noticesFor, type PostFormat } from '#/lib/publish-rules'
 import { retryPost } from '#/server/publish/functions'
 import type { JobResult, JobView, PublishTarget } from '#/server/publish/jobs'
 import { FORMAT_LABEL } from './composer-state'
@@ -121,7 +122,7 @@ function statusOf(t: I18n['t'], { target, job, code, outcome, retrying, format }
     case 'scheduled':
       return { text: t(STATUS_LABEL.scheduled), tone: STATUS_TONE.scheduled }
     case 'published':
-      return { text: delayed(format ? `${t(STATUS_LABEL.published)} · ${t(FORMAT_LABEL[format])}` : t(STATUS_LABEL.published)), tone: STATUS_TONE.published }
+      return { text: delayed([STATUS_LABEL.published, ...(format ? [FORMAT_LABEL[format]] : []), ...noticesFor(target.platform, format).map((n) => NOTICE[n].short)].map((key) => t(key)).join(' · ')), tone: STATUS_TONE.published }
     case 'live': {
       const status = job?.status ?? 'queued'
       const platform = PLATFORM_LABEL[target.platform]
@@ -165,7 +166,7 @@ function Posting({ step, brandId, noun, retryMissing, onCompose, footer }: Omit<
           : job?.status === 'scheduled'
             ? 'scheduled'
             : 'published'
-    return { target, job, code: error ?? job?.errorCode ?? null, outcome, retrying: retry, format: job && formatOf(target.platform, Array.from({ length: job.mediaCount }, () => job.mediaKind)) }
+    return { target, job, code: error ?? job?.errorCode ?? null, outcome, retrying: retry, format: job && formatOfJob(job) }
   })
   const count = (outcome: Outcome) => rows.filter((r) => r.outcome === outcome).length
 

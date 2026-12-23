@@ -10,12 +10,13 @@ import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import { rowStep } from '#/lib/direction'
 import { tiktokSettings } from '#/lib/tiktok-publish'
+import { NOTICE, PostNotices } from '#/components/publish-notice'
 import { LockGlyph, TiktokConsent, TiktokReviewBubble, TiktokSettingsForm } from '#/components/publish-tiktok'
 import { buttonClass, Field, FormError, SWITCH, TEXTAREA } from '#/components/ui'
 import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
 import type { Cover } from '#/lib/meta-publish'
-import { PLATFORM_RULES, type MediaFacts } from '#/lib/publish-rules'
+import { noticesFor, PLATFORM_RULES, type MediaFacts } from '#/lib/publish-rules'
 import { getShareTargets } from '#/server/publish/functions'
 import type { PublishTarget } from '#/server/publish/jobs'
 import type { Platform } from '#/server/social/types'
@@ -119,10 +120,12 @@ type Props = {
   draftCaptionDisabled?: boolean
   /** Copy in place of a reason's own, where the owner knows better (the Share sheet's shape). */
   reasons?: Partial<Record<PostBlock, string>>
+  /** Offered beside a notice, where the files can be downloaded to post by hand. */
+  onDownload?: () => void
   children?: ReactNode
 }
 
-export function PostForm({ brandId, reel, targets, choices, media, state, dispatch, onReload, onDraftCaption, draftCaptionDisabled = false, reasons = {}, children }: Props) {
+export function PostForm({ brandId, reel, targets, choices, media, state, dispatch, onReload, onDraftCaption, draftCaptionDisabled = false, reasons = {}, onDownload, children }: Props) {
   const { t } = useI18n()
   const [draftingTab, setDraftingTab] = useState<string | null>(null)
   const [draftError, setDraftError] = useState<{ tab: string; message: string } | null>(null)
@@ -204,6 +207,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
   // An account blocked for good (reconnect) says why even when it isn't picked, as on a Post again.
   const stopped = choices.filter((c) => c.block && c.block !== 'pending_review' && (c.target.blocked || !state.off.includes(c.target.accountId)))
   const active = choices.filter((c) => c.active)
+  const notices = [...new Set(active.flatMap((c) => noticesFor(c.target.platform, c.format)))]
   const tab = shownTab(state, choices)
   // TikTok's forms stay mounted while their accounts are picked, so a tab switch or a greyed spell keeps their choices.
   const tiktoks = choices.filter((c) => c.target.platform === 'tiktok' && !c.target.blocked && !state.off.includes(c.target.accountId))
@@ -213,6 +217,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
         {choices.map(({ target, block, active: on, format, trial }) => {
           // A chip TikTok's review locks stays focusable and tappable, so glendy's bubble can say why.
           const locked = block === 'pending_review'
+          const short = noticesFor(target.platform, format).map((n) => ` · ${t(NOTICE[n].short)}`)
           return (
             <span key={target.accountId} className="group relative flex max-w-full">
               <button
@@ -232,9 +237,10 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
                     <bdi>{targetName(target, t('publishing.account'))}</bdi>
                   </span>
                   {(format || block) && (
-                    <span className={`block text-xs ${block ? 'text-zinc-400' : on ? 'font-semibold text-brand-700' : 'text-zinc-500'}`}>
+                    <span className={`block text-xs ${block ? 'text-zinc-400' : on ? `font-semibold ${short.length ? 'text-amber-800' : 'text-brand-700'}` : 'text-zinc-500'}`}>
                       {locked && <LockGlyph />}
                       {block ? shortReason(t, target.platform, block) : t(trial ? 'publishing.formTrialChip' : FORMAT_LABEL[format!])}
+                      {!block && short}
                     </span>
                   )}
                 </span>
@@ -264,6 +270,13 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
           ))}
         </ul>
       )}
+      <PostNotices notices={notices}>
+        {onDownload && (
+          <button type="button" onClick={onDownload} className={buttonClass('secondary', 'sm')}>
+            {t('editorPanels.shareDownloadInstead')}
+          </button>
+        )}
+      </PostNotices>
 
       {active.length > 0 && <Tabs active={active} tab={tab} onTab={(t) => dispatch({ type: 'tab', tab: t })} />}
       <div role="tabpanel" id="post-panel" aria-labelledby={`post-tab-${tab}`} className="mt-4">

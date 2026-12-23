@@ -224,6 +224,10 @@ export default {
   formatVideo: 'ቪዲዮ',
   formatPhotoPost: 'የፎቶ ልጥፍ',
   formatMultiPhoto: 'ባለ ብዙ ፎቶ',
+
+  noticeNoMusicTitle: 'ያለ ሙዚቃ ወደ Instagram መለጠፍ',
+  noticeNoMusicBody: 'ያለ ሙዚቃ ይህ ካሩሰል በReels ትር ላይ ለመታየት ብቁ አይሆንም። በመገለጫዎ እና በተከታዮችዎ ፊድ ላይ ግን አሁንም ሊታይ ይችላል። ሙዚቃ መጨመር የሚቻለው በInstagram መተግበሪያ ውስጥ ብቻ ነው።',
+  noticeNoMusicShort: 'ያለ ሙዚቃ',
   progressScheduling: 'መርሐግብር በማስያዝ ላይ…',
   progressGettingReady: 'በመዘጋጀት ላይ',
   progressTiktokDelay: '{status}። በመገለጫዎ ላይ እስኪታይ ጥቂት ደቂቃዎች ሊወስድ ይችላል።',

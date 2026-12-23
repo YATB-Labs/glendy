@@ -224,6 +224,10 @@ export default {
   formatVideo: '影片',
   formatPhotoPost: '相片貼文',
   formatMultiPhoto: '多張相片',
+
+  noticeNoMusicTitle: '將以無音樂形式發佈到 Instagram',
+  noticeNoMusicBody: '沒有音樂，此輪播將無法出現在 Reels 分頁中，但仍可顯示在你的個人檔案和粉絲的動態中。音樂只能在 Instagram 應用程式中加入。',
+  noticeNoMusicShort: '無音樂',
   progressScheduling: '排程中…',
   progressGettingReady: '準備中',
   progressTiktokDelay: '{status}。可能需要幾分鐘才會顯示在你的個人檔案上。',

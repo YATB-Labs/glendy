@@ -224,6 +224,10 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'bildeinnlegg',
   formatMultiPhoto: 'flere bilder',
+
+  noticeNoMusicTitle: 'Publisering på Instagram uten musikk',
+  noticeNoMusicBody: 'Uten musikk kan ikke denne karusellen vises i Reels-fanen. Den kan fortsatt vises på profilen din og i feeden til følgerne dine. Musikk kan bare legges til i Instagram-appen.',
+  noticeNoMusicShort: 'uten musikk',
   progressScheduling: 'Planlegger …',
   progressGettingReady: 'Gjør klart',
   progressTiktokDelay: '{status}. Det kan ta noen minutter før det vises på profilen din.',

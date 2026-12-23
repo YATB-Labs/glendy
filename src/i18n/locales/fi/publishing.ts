@@ -224,6 +224,10 @@ export default {
   formatVideo: 'video',
   formatPhotoPost: 'kuvajulkaisu',
   formatMultiPhoto: 'useita kuvia',
+
+  noticeNoMusicTitle: 'Julkaisu Instagramiin ilman musiikkia',
+  noticeNoMusicBody: 'Ilman musiikkia tämä karuselli ei voi päästä Reels-välilehdelle. Se voi silti näkyä profiilissasi ja seuraajiesi syötteissä. Musiikin voi lisätä vain Instagram-sovelluksessa.',
+  noticeNoMusicShort: 'ei musiikkia',
   progressScheduling: 'Ajastetaan…',
   progressGettingReady: 'Valmistellaan',
   progressTiktokDelay: '{status}. Näkyminen profiilissasi voi kestää muutaman minuutin.',
