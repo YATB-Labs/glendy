@@ -75,7 +75,7 @@ export function SourceVideo({ posts, carousel, className }: StoryData & { classN
 export function Cursor({ x, y, press = false, hidden = false }: { x: number; y: number; press?: boolean; hidden?: boolean }) {
   return (
     <div className={`absolute z-30 motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out ${hidden ? 'opacity-0' : ''}`} style={{ left: x, top: y }}>
-      <span className={`absolute -top-4 -left-4 size-8 rounded-full border-2 border-brand-500 motion-safe:transition-all motion-safe:duration-300 ${press ? '' : 'scale-50 opacity-0'}`} />
+      <span className={`absolute -top-4 -start-4 size-8 rounded-full border-2 border-brand-500 motion-safe:transition-all motion-safe:duration-300 ${press ? '' : 'scale-50 opacity-0'}`} />
       <svg width="18" height="22" viewBox="0 0 18 22" className={`fill-zinc-900 stroke-white drop-shadow motion-safe:transition-transform ${press ? 'scale-90' : ''}`}>
         <path d="M1 1v17l4.5-4.2 3 6.7 3-1.4-3-6.4H15z" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
@@ -98,17 +98,17 @@ function TwoPosts({ posts, carousel }: StoryData) {
       <div className="absolute top-8 motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 20 : 110 }}>
         <SourceVideo posts={posts} carousel={carousel} className="w-[140px] rounded-2xl shadow-soft" />
       </div>
-      <p className={`absolute top-[136px] left-[166px] text-2xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
+      <p className={`absolute top-[136px] start-[166px] text-2xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
       {fan.map((slide, i) => (
         <div key={slide.id} className={`absolute ${arrive(beat >= 1)}`} style={{ left: 198 + i * 10, top: 78 - i * 6, zIndex: fan.length - i, rotate: `${i * 5}deg`, ...stagger(i, 140) }}>
           <StorySlide slide={slide} aspect={doc.aspect} width={132} />
         </div>
       ))}
-      <div className={`absolute top-[296px] left-[20px] w-[140px] text-center ${arrive(beat >= 2)}`}>
+      <div className={`absolute top-[296px] start-[20px] w-[140px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-sm font-semibold">{t('welcome.video')}</p>
         <p className="text-xs text-zinc-500">{t('welcome.videoNote')}</p>
       </div>
-      <div className={`absolute top-[296px] left-[184px] w-[168px] text-center ${arrive(beat >= 2)}`}>
+      <div className={`absolute top-[296px] start-[184px] w-[168px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-sm font-semibold">{t('welcome.madeCarousel')}</p>
         <p className="text-xs text-zinc-500">{t('welcome.madeCarouselNote')}</p>
       </div>
@@ -132,7 +132,7 @@ function Posts({ posts, carousel }: StoryData) {
   const pick = Math.max(0, shown.findIndex((p) => p.id === carousel.postId))
   return (
     <>
-      <div className="absolute top-2 left-4 flex gap-1.5">
+      <div className="absolute top-2 start-4 flex gap-1.5">
         {(['tiktok', 'instagram', 'facebook'] as const).map((p) => (
           <span key={p} className={`flex h-8 items-center rounded-full px-3 text-xs font-medium ${p === shown[0]?.platform ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-700'}`}>
             {PLATFORM_LABEL[p]}
@@ -249,8 +249,8 @@ function Scratch({ carousel }: StoryData) {
           </li>
         ))}
       </ul>
-      <GlendyMark size={80} mood={drafted ? 'happy' : 'idle'} className="absolute top-[434px] left-[140px]" />
-      <ScratchDialog beat={beat} carousel={carousel} from={{ x: 241, y: -48 }} className="top-[70px] left-6" />
+      <GlendyMark size={80} mood={drafted ? 'happy' : 'idle'} className="absolute top-[434px] start-[140px]" />
+      <ScratchDialog beat={beat} carousel={carousel} from={{ x: 241, y: -48 }} className="top-[70px] start-6" />
     </>
   )
 }
@@ -290,7 +290,7 @@ export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & 
             style={{ backgroundColor: color }}
           />
         ))}
-        <span className="ml-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-xs text-zinc-800" style={{ fontFamily: DEMO_KIT.font }}>
+        <span className="ms-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-xs text-zinc-800" style={{ fontFamily: DEMO_KIT.font }}>
           {DEMO_KIT.font}
         </span>
       </Shelf>
@@ -384,7 +384,7 @@ export function Composer({ beat, posts, carousel, className, zoom }: StoryData &
           {(['instagram', 'tiktok', 'facebook'] as const).map((p, i) => (
             <span
               key={p}
-              className={`flex h-8 items-center gap-1.5 rounded-full border pr-2.5 pl-1 text-[11px] font-medium ${MOVE} ${beat >= 1 ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-zinc-200 text-zinc-600'}`}
+              className={`flex h-8 items-center gap-1.5 rounded-full border pe-2.5 ps-1 text-[11px] font-medium ${MOVE} ${beat >= 1 ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-zinc-200 text-zinc-600'}`}
               style={stagger(i, 150)}
             >
               <span className="relative size-6">
@@ -434,7 +434,7 @@ function Calendar(data: StoryData) {
         <GlendyMark size={88} mood="happy" />
         <span className={CHIP}>{t('welcome.scheduledFor', { when })}</span>
       </div>
-      <Composer beat={beat} {...data} className="top-[104px] left-6" />
+      <Composer beat={beat} {...data} className="top-[104px] start-6" />
     </>
   )
 }
@@ -464,7 +464,7 @@ function Setup() {
   const { t } = useI18n()
   return (
     <>
-      <GlendyMark size={128} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-2 left-[116px]" />
+      <GlendyMark size={128} mood={beat >= SETUP_MS.length ? 'happy' : 'idle'} className="absolute top-2 start-[116px]" />
       <ol>
         {SETUP_STEPS.map((step, i) => (
           <li key={step} className={`absolute inset-x-9 flex h-14 items-center gap-3 rounded-full border border-zinc-100 bg-white px-3 shadow-soft ${arrive(beat >= i + 1)}`} style={{ top: 196 + i * 74 }}>

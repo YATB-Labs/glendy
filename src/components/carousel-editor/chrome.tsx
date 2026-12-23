@@ -84,10 +84,10 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
   }
   return (
     <div className={`relative flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 ${phonePanel ? 'max-lg:flex-col-reverse' : ''}`}>
-      <nav ref={railRef} aria-label={t('editor.tools')} className={`${floatingTools ? 'flex w-14 sm:w-20' : 'hidden w-20 lg:flex'} shrink-0 flex-col items-center gap-1 border-r border-zinc-100 py-3`}>
+      <nav ref={railRef} aria-label={t('editor.tools')} className={`${floatingTools ? 'flex w-14 sm:w-20' : 'hidden w-20 lg:flex'} shrink-0 flex-col items-center gap-1 border-e border-zinc-100 py-3`}>
         {floatingTools && (
           <Link to="/carousels" aria-label={t('editor.backToCarousels')} className={`${RAIL_ITEM} mb-2 max-w-full md:hidden`}>
-            <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+            <svg aria-hidden viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
           </Link>
         )}
         {items.map((item) => (
@@ -107,7 +107,7 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
         ))}
       </nav>
       {current && floatingTools && (
-        <section ref={flyoutRef} onPointerDown={(event) => event.stopPropagation()} aria-label={current.label} className={`absolute top-3 left-[3.75rem] z-30 flex max-h-[calc(100%-1.5rem)] w-80 max-w-[calc(100%-4.25rem)] flex-col sm:left-[5.25rem] motion-safe:animate-flyout-in ${CARD}`}>
+        <section ref={flyoutRef} onPointerDown={(event) => event.stopPropagation()} aria-label={current.label} className={`absolute top-3 start-[3.75rem] z-30 flex max-h-[calc(100%-1.5rem)] w-80 max-w-[calc(100%-4.25rem)] flex-col sm:start-[5.25rem] motion-safe:animate-flyout-in ${CARD}`}>
           <h2 className="px-4 pt-4 pb-2 font-semibold">{current.label}</h2>
           <div className="min-h-0 overflow-y-auto px-4 pb-4">{current.panel}</div>
         </section>
@@ -115,7 +115,7 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
       {current && !floatingTools && (
         <aside
           aria-label={current.label}
-          className={`shrink-0 flex-col border-zinc-100 lg:flex lg:w-[320px] lg:border-r ${phonePanel ? 'flex max-lg:max-h-[45dvh] max-lg:border-t' : 'hidden'}`}
+          className={`shrink-0 flex-col border-zinc-100 lg:flex lg:w-[320px] lg:border-e ${phonePanel ? 'flex max-lg:max-h-[45dvh] max-lg:border-t' : 'hidden'}`}
         >
           <h2 className="px-4 pt-4 pb-2 font-semibold">{current.label}</h2>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{current.panel}</div>
@@ -159,7 +159,7 @@ export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitl
         title={t('editor.backToCarousels')}
         className={`flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9 ${hidePhoneBack ? 'max-md:hidden' : ''}`}
       >
-        <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+        <svg aria-hidden viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
       </Link>
       <div className="flex min-w-0 flex-1 items-center sm:max-w-80 sm:basis-56">
         {onTitle ? (
@@ -210,11 +210,11 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onS
       <span role="status" className="hidden min-w-14 text-xs whitespace-nowrap text-zinc-500 sm:block">
         {t(SAVE_COPY[save])}
       </span>
-      <button type="button" aria-label={t('editor.undo')} onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:ml-auto sm:size-9`} title={t('editor.undoHint')}>
-        <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+      <button type="button" aria-label={t('editor.undo')} onClick={onUndo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:ms-auto sm:size-9`} title={t('editor.undoHint')}>
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
       </button>
       <button type="button" aria-label={t('editor.redo')} onClick={onRedo} disabled={busy} className={`${buttonClass('secondary', 'sm')} size-11 px-0! sm:size-9`} title={t('editor.redoHint')}>
-        <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
       </button>
       <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
         <SourceVideo />
@@ -292,7 +292,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
     setPending(false)
   }
 
-  const item = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 lg:min-h-9'
+  const item = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-start text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 lg:min-h-9'
   return (
     <div
       className="relative"
@@ -317,7 +317,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
       {open && (
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label={t('editor.carousel')} className={`absolute top-full left-0 z-40 mt-2 w-72 p-2 ${CARD}`}>
+          <div role="menu" aria-label={t('editor.carousel')} className={`absolute top-full start-0 z-40 mt-2 w-72 p-2 ${CARD}`}>
             {confirming ? (
               <div role="group" aria-label={t('editor.deleteCarouselGroup')} className="px-3 py-1">
                 <p className="text-sm text-zinc-700">{t('editor.deleteCarouselConfirm')}</p>

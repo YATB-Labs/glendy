@@ -120,7 +120,7 @@ function BrandKitPage() {
         ) : (
           <ul className="flex flex-wrap gap-2" aria-label={t('brand.colorList')}>
             {colors.map((color) => (
-              <li key={color} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 py-1.5 pr-2 pl-2">
+              <li key={color} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 py-1.5 pe-2 ps-2">
                 <span aria-hidden className="size-6 rounded-full border border-zinc-200" style={{ background: color }} />
                 <span className="font-mono text-xs text-zinc-800">{color}</span>
                 <button
@@ -179,7 +179,7 @@ function BrandKitPage() {
         ) : (
           <ul className="flex flex-wrap gap-2" aria-label={t('brand.fontList')}>
             {fonts.map((font) => (
-              <li key={font} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 py-1.5 pr-2 pl-3">
+              <li key={font} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 py-1.5 pe-2 ps-3">
                 <span className="text-sm text-zinc-900" style={{ fontFamily: `'${font}', ui-sans-serif, system-ui` }}>
                   {font}
                 </span>

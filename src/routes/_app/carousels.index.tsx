@@ -102,7 +102,7 @@ function ConversionRow({ conversion: c, carousels }: { conversion: ConversionLis
       <Link
         to="/carousels/$conversionId"
         params={{ conversionId: c.id }}
-        className="flex items-center gap-4 p-3 pr-5 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
+        className="flex items-center gap-4 p-3 pe-5 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500"
       >
         {c.cover ? (
           <div className="w-12 shrink-0 overflow-hidden rounded-xl" aria-hidden>

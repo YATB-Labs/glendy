@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { createElement, Fragment } from 'react'
 import { CATALOGS, type Catalog, type Message, type Plural } from './catalogs'
 import type { Locale } from './config'
+import { htmlAttributes } from './resolve'
 
 type KeyOf<N extends keyof Catalog> = N extends string ? `${N}.${Extract<keyof Catalog[N], string>}` : never
 /** Every message, as "file.key". */
@@ -42,7 +43,10 @@ export function createI18n(locale: Locale, catalog: Record<string, Record<string
     const message: string | Plural = catalog[file][name]
     return typeof message === 'string' ? message : (message[plurals.select(Number(params?.count))] ?? message.other)
   }
-  const fill = (text: string, params?: Record<string, unknown>) => text.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name]))
+  // In a right-to-left sentence a value keeps its own direction, or "@ana" would show as "ana@".
+  const rtl = htmlAttributes(locale).dir === 'rtl'
+  const isolate = (value: string) => (rtl ? `\u2068${value}\u2069` : value)
+  const fill = (text: string, params?: Record<string, unknown>) => text.replace(/\{(\w+)\}/g, (_, name: string) => isolate(String(params?.[name])))
 
   return {
     locale,
@@ -55,7 +59,7 @@ export function createI18n(locale: Locale, catalog: Record<string, Record<string
       for (const match of text.matchAll(PARTS)) {
         const [whole, tag, words, name] = match
         nodes.push(text.slice(at, match.index))
-        nodes.push(tag ? (values[tag] as (words: string) => ReactNode)(fill(words, values)) : (values[name] as ReactNode))
+        nodes.push(tag ? (values[tag] as (words: string) => ReactNode)(fill(words, values)) : rtl ? createElement('bdi', null, values[name] as ReactNode) : (values[name] as ReactNode))
         at = match.index + whole.length
       }
       nodes.push(text.slice(at))

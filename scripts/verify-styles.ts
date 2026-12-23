@@ -405,7 +405,7 @@ async function desktop(browser: Browser, files: Awaited<ReturnType<typeof makeFi
     expectEqual('R2 deleted its object', r2Keys(`brands/${brandId}/styles/${styleId}/`).includes(doomed.r2Key), false)
 
     console.log('\nLibrary')
-    await page.getByRole('link', { name: '← Carousel Styles' }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Carousel Styles' }).click()
     await page.waitForURL(`${BASE}/styles`)
     const card = page.getByRole('link', { name: /Cozy explainer/ })
     await card.waitFor()
@@ -478,7 +478,7 @@ async function phone(browser: Browser, files: Awaited<ReturnType<typeof makeFixt
     expectEqual('D1 saved the phone edits', JSON.stringify(stylesIn(brandId).map(({ title, instructions }) => ({ title, instructions }))), JSON.stringify([{ title: 'Bold hot takes', instructions: 'Confident and a little spicy. Five words a slide.' }]))
     expectEqual('no sideways scroll on the editor', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await shot(page, 'phone-edit')
-    await page.getByRole('link', { name: '← Carousel Styles' }).tap()
+    await page.getByRole('main').getByRole('link', { name: 'Carousel Styles' }).tap()
     await page.getByRole('link', { name: /Bold hot takes/ }).waitFor()
     await shot(page, 'phone-list')
     await page.getByRole('link', { name: /Bold hot takes/ }).tap()

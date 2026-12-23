@@ -109,7 +109,7 @@ function Round({ round, byId, ...props }: TakesProps & { round: RoundView; byId:
                 <span className="block truncate font-semibold">{parent?.name ?? t('editorPanels.takesAVersion')}</span>
               </span>
             </div>
-            <span aria-hidden className="pt-11 text-zinc-400">
+            <span aria-hidden className="pt-11 text-zinc-400 rtl:-scale-x-100">
               →
             </span>
             <ul className="flex flex-wrap gap-3">
@@ -166,13 +166,13 @@ function TreeNode({ take, kidsOf, path, ...props }: TakesProps & { take: TakeVie
       {sub && <span className={`text-[11px] ${inUse ? 'font-semibold text-brand-700' : take.status === 'failed' ? 'text-red-700' : 'text-zinc-500'}`}>{sub}</span>}
       {kids.length > 0 && (
         <>
-          <span aria-hidden className={`mt-1.5 h-4 border-l-2 ${kids.some((k) => path.includes(k.id)) ? LINE.blue : LINE.gray}`} />
+          <span aria-hidden className={`mt-1.5 h-4 border-s-2 ${kids.some((k) => path.includes(k.id)) ? LINE.blue : LINE.gray}`} />
           <ul className="flex">
             {kids.map((kid, i) => (
               <li key={kid.id} className="flex flex-col items-center px-3">
                 <span aria-hidden className="flex h-5 w-[calc(100%+1.5rem)]">
                   <span className={`flex-1 border-t-2 ${i === 0 ? LINE.none : LINE.gray}`} />
-                  <span className={`flex-1 border-t-2 border-l-2 ${i === kids.length - 1 ? 'border-t-transparent' : 'border-t-zinc-300'} ${path.includes(kid.id) ? 'border-l-brand-500' : 'border-l-zinc-300'}`} />
+                  <span className={`flex-1 border-t-2 border-s-2 ${i === kids.length - 1 ? 'border-t-transparent' : 'border-t-zinc-300'} ${path.includes(kid.id) ? 'border-s-brand-500' : 'border-s-zinc-300'}`} />
                 </span>
                 <TreeNode {...props} take={kid} kidsOf={kidsOf} path={path} />
               </li>

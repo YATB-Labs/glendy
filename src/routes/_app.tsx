@@ -85,7 +85,7 @@ function AppShell() {
       {/* Above the page while in use, so the rail's tooltips clear the editor's panels. */}
       <aside
         data-rail={collapsed || undefined}
-        className="sticky top-0 z-10 flex flex-wrap items-center gap-y-2 border-b border-zinc-200 bg-white px-4 pt-3 pb-2 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0 md:px-3 md:py-4 rail:w-16 rail:items-center rail:px-0 rail:hover:z-40 rail:has-[:focus-visible]:z-40"
+        className="sticky top-0 z-10 flex flex-wrap items-center gap-y-2 border-b border-zinc-200 bg-white px-4 pt-3 pb-2 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-e md:border-b-0 md:px-3 md:py-4 rail:w-16 rail:items-center rail:px-0 rail:hover:z-40 rail:has-[:focus-visible]:z-40"
       >
         <div className="md:flex md:items-center md:justify-between md:ps-3 md:pb-4 rail:flex-col rail:gap-3 rail:ps-0">
           <GlendyLogo />
@@ -128,14 +128,14 @@ function AppShell() {
             ))}
           </ul>
         </nav>
-        <div className="mr-3 ml-auto md:mt-auto md:mr-0 md:ml-0 md:pb-3">
+        <div className="me-3 ms-auto md:mt-auto md:me-0 md:ms-0 md:pb-3">
           {releases.length > 0 && <WhatsNew releases={releases} />}
         </div>
         <div className="flex items-center gap-3 md:flex-col md:items-stretch md:border-t md:border-zinc-200 md:px-3 md:pt-4">
           {viewer.status === 'ready' && (
             <div className="hidden min-w-0 text-sm md:block rail:hidden">
               <p className="truncate font-medium">{viewer.displayName}</p>
-              <p className="truncate text-zinc-500">{viewer.email}</p>
+              <p className="truncate text-zinc-500 rtl:text-end" dir="ltr">{viewer.email}</p>
             </div>
           )}
           <div className="rail:hidden">

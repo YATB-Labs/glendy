@@ -88,7 +88,7 @@ export function UploadDetail({
             e.currentTarget.value = asset.name
             e.currentTarget.blur()
           }}
-          className="-ml-2 min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-lg font-semibold tracking-tight hover:bg-zinc-50 focus:bg-white focus:outline-2 focus:outline-brand-500"
+          className="-ms-2 min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-lg font-semibold tracking-tight hover:bg-zinc-50 focus:bg-white focus:outline-2 focus:outline-brand-500"
         />
         <button type="button" aria-label={t('common.close')} onClick={onClose} className="size-11 flex-none cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:size-9">
           ×

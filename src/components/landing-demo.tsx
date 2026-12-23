@@ -23,7 +23,7 @@ function Fit({ width, narrow = width, at = 0, children }: { width: number; narro
   const design = wide ? width : narrow
   const scale = room ? Math.min(1, room / design) : 0
   return (
-    <div ref={outer} className="w-full" style={{ height: height * scale }}>
+    <div ref={outer} dir="ltr" className="w-full" style={{ height: height * scale }}>
       <div ref={inner} className="origin-top-left" style={{ width: design, transform: `scale(${scale})` }}>
         {children(wide)}
       </div>
@@ -64,7 +64,7 @@ export function AgentBoard({ label, takes }: { label: string; takes: Take[] }) {
     <div ref={ref} role="img" aria-label={label} className="w-full">
       <Fit width={1360} narrow={640} at={600}>
         {(wide) => (
-          <div aria-hidden className="overflow-hidden rounded-3xl border border-zinc-200 bg-white text-left shadow-soft">
+          <div aria-hidden className="overflow-hidden rounded-3xl border border-zinc-200 bg-white text-start shadow-soft">
             <div className="space-y-7 bg-[radial-gradient(var(--color-zinc-300)_1px,transparent_1px)] bg-size-[18px_18px] p-8">
               {takes.map((take, row) => {
                 const slides = take.doc.slides.slice(0, wide ? BOARD_SLIDES : 3)
@@ -157,7 +157,7 @@ export function ConnectDemo({ label, endpoint }: { label: string; endpoint: stri
   const row = (shift: number, reverse: boolean) => {
     const order = [...agents.slice(shift), ...agents.slice(0, shift)]
     return (
-      <div className="overflow-hidden mask-x-from-85% mask-x-to-100%">
+      <div dir="ltr" className="overflow-hidden mask-x-from-85% mask-x-to-100%">
         {/* Twice over, so the marquee loops without a seam. */}
         <div className={`flex w-max gap-3 motion-safe:animate-marquee sm:gap-4 lg:gap-5 ${reverse ? '[animation-direction:reverse]' : ''}`}>
           {[...order, ...order, ...order, ...order].map((name, i) => {
@@ -184,7 +184,7 @@ export function ConnectDemo({ label, endpoint }: { label: string; endpoint: stri
       <div className="absolute inset-0 grid place-items-center px-2">
         <div className="flex max-w-full items-center gap-2 rounded-3xl bg-white p-1.5 shadow-[0_24px_60px_-16px_rgb(30_60_160/0.45)] sm:gap-3 sm:p-3 lg:gap-4 lg:p-4">
           <GlendyMark size={56} mood="happy" className="shrink-0 max-sm:hidden" />
-          <div className="flex min-w-0 items-center gap-2 rounded-full bg-zinc-100 py-1.5 pr-1.5 pl-3 max-sm:flex-col max-sm:rounded-2xl max-sm:p-2 sm:gap-3 sm:pl-4 lg:pl-5">
+          <div className="flex min-w-0 items-center gap-2 rounded-full bg-zinc-100 py-1.5 pe-1.5 ps-3 max-sm:flex-col max-sm:rounded-2xl max-sm:p-2 sm:gap-3 sm:ps-4 lg:ps-5">
             <span className="min-w-0 font-mono text-xs max-sm:px-2 max-sm:pt-1 sm:truncate sm:text-sm lg:text-base" data-testid="mcp-endpoint-url">
               {endpoint}
             </span>
@@ -228,7 +228,7 @@ export function BoardDemo() {
   const fade = (on: boolean) => `${GLIDE} ${on ? 'opacity-100' : 'opacity-0'}`
   return (
     <div ref={ref} role="img" aria-label={t('landing.sharedBoardDemo')} className="flex w-full items-start justify-center gap-2">
-      <div aria-hidden className="relative z-10 mt-2 aspect-[4/5] w-32 shrink-0 rounded-xl bg-white shadow-soft ring-1 ring-zinc-900/5">
+      <div aria-hidden dir="ltr" className="relative z-10 mt-2 aspect-[4/5] w-32 shrink-0 rounded-xl bg-white shadow-soft ring-1 ring-zinc-900/5">
         <div lang="en" className="absolute text-[11px] leading-tight font-extrabold tracking-tight" style={at(HEAD)}>
           <p className="text-[6px] font-bold tracking-[0.2em] text-brand-600">{demoHeadline.kicker}</p>
           {step >= 1 ? (
@@ -252,11 +252,11 @@ export function BoardDemo() {
           </span>
           {'Claude'}
         </p>
-        <p className="ml-auto w-fit max-w-[90%] rounded-xl bg-zinc-100 px-2 py-1">{t('landing.sharedBoardAsk')}</p>
+        <p className="ms-auto w-fit max-w-[90%] rounded-xl bg-zinc-100 px-2 py-1">{t('landing.sharedBoardAsk')}</p>
         <p className={`flex items-center gap-1 rounded-lg border border-zinc-200 px-1.5 py-1 ${fade(step >= 1)}`}>
           <GlendyMark size={12} animated={false} />
           <span className="truncate text-zinc-500">{'update_frame'}</span>
-          <span className="ml-auto font-semibold text-emerald-600">✓</span>
+          <span className="ms-auto font-semibold text-emerald-600">✓</span>
         </p>
         <p className={`w-fit max-w-[95%] rounded-xl px-2 py-1 ring-1 ring-zinc-200 ${fade(step === 3)}`}>{t('landing.sharedBoardSaw')}</p>
       </div>
@@ -276,7 +276,7 @@ export function UploadsDemo() {
           return (
             <li key={src} className={`relative overflow-hidden rounded-2xl ${n ? 'ring-3 ring-brand-500' : ''}`}>
               <img src={src} alt="" loading="lazy" width={360} height={640} className="aspect-[9/16] w-full object-cover" />
-              <span className={`absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full text-xs font-semibold shadow-sm ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300'}`}>{n || ''}</span>
+              <span className={`absolute top-1.5 start-1.5 flex size-6 items-center justify-center rounded-full text-xs font-semibold shadow-sm ${n ? 'bg-brand-600 text-white' : 'bg-white/90 ring-1 ring-zinc-300'}`}>{n || ''}</span>
             </li>
           )
         })}
@@ -344,7 +344,7 @@ export function RepliesDemo() {
             </p>
           )}
           {step >= 2 && (
-            <p className="ml-8 flex gap-2 motion-safe:animate-drop-in">
+            <p className="ms-8 flex gap-2 motion-safe:animate-drop-in">
               <Me size="size-5" />
               <span>
                 <b className="text-zinc-900">{YATB_HANDLE}</b> {t('landing.repliesReply')}
@@ -413,7 +413,7 @@ export function PickDemo({ label }: { label: string }) {
           {YATB_REELS.map((src, i) => (
             <div key={src} className={`relative rounded-2xl transition ${i === picked ? 'ring-4 ring-brand-500 ring-offset-2' : ''}`}>
               <img src={src} alt="" loading="lazy" width={360} height={640} className="aspect-[9/16] w-full rounded-2xl object-cover" />
-              {i === picked && <span className="absolute top-1.5 left-1.5"><Tick /></span>}
+              {i === picked && <span className="absolute top-1.5 start-1.5"><Tick /></span>}
             </div>
           ))}
         </div>
@@ -432,7 +432,7 @@ export function StyleDemo({ label }: { label: string }) {
     <div ref={ref} role="img" aria-label={label} className="w-full max-w-xl">
       <ul aria-hidden className="space-y-2 sm:space-y-2.5">
         {YATB_STYLES.map((style, i) => (
-          <li key={style.title} className={`flex items-center gap-3 rounded-2xl bg-white p-2 pr-3 transition sm:gap-4 sm:p-2.5 sm:pr-4 ${i === at ? 'shadow-[0_16px_40px_-16px_rgb(30_60_160/0.45)] ring-2 ring-brand-500' : 'ring-1 ring-zinc-200'}`}>
+          <li key={style.title} className={`flex items-center gap-3 rounded-2xl bg-white p-2 pe-3 transition sm:gap-4 sm:p-2.5 sm:pe-4 ${i === at ? 'shadow-[0_16px_40px_-16px_rgb(30_60_160/0.45)] ring-2 ring-brand-500' : 'ring-1 ring-zinc-200'}`}>
             <span className="flex shrink-0 gap-1 sm:gap-1.5">
               {style.slides.map((src) => (
                 <img key={src} src={src} alt="" loading="lazy" width={1080} height={1350} className="aspect-[4/5] w-9 rounded-md object-cover sm:w-12" />
@@ -440,7 +440,7 @@ export function StyleDemo({ label }: { label: string }) {
             </span>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">
               {style.title}
-              {style.mine && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">{t('landing.styleYours')}</span>}
+              {style.mine && <span className="ms-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">{t('landing.styleYours')}</span>}
             </span>
             {i === at ? <Tick /> : <span className="block size-7 shrink-0 rounded-full ring-1 ring-zinc-300" />}
           </li>
@@ -464,7 +464,7 @@ export function BuildDemo({ label }: { label: string }) {
     <div ref={ref} className="relative w-full min-w-0 pb-6">
       <AgentBoard label={label} takes={[{ ...YATB_TAKES[0], name: '' }]} />
       <div aria-hidden className="absolute inset-x-0 bottom-0 flex justify-center px-2">
-        <div className="flex w-full max-w-md items-center gap-3 rounded-full bg-white py-2 pr-2 pl-2.5 shadow-[0_24px_60px_-16px_rgb(0_0_0/0.35)] ring-1 ring-zinc-200">
+        <div className="flex w-full max-w-md items-center gap-3 rounded-full bg-white py-2 pe-2 ps-2.5 shadow-[0_24px_60px_-16px_rgb(0_0_0/0.35)] ring-1 ring-zinc-200">
           <span key={id} className={`grid size-8 shrink-0 place-items-center rounded-full motion-safe:animate-flyout-in ${AGENT_BG[id] ?? 'bg-zinc-950'}`}>
             <img src={`/agents/${id}.svg`} alt="" className="size-4" />
           </span>
@@ -498,7 +498,7 @@ export function ShareDemo({ label }: { label: string }) {
   return (
     <div ref={ref} role="img" aria-label={label} className="flex w-full justify-center">
       <div aria-hidden className="flex items-center">
-        <div className="w-60 shrink-0 -rotate-3 overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-[0_24px_60px_-20px_rgb(0_0_0/0.3)] max-md:hidden">
+        <div dir="ltr" className="w-60 shrink-0 -rotate-3 overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-[0_24px_60px_-20px_rgb(0_0_0/0.3)] max-md:hidden">
           <p className="flex items-center gap-2 px-3 py-2.5 text-xs font-semibold">
             <img src={YATB_AVATAR} alt="" className="size-6 rounded-full object-cover object-[50%_70%]" />
             {YATB_HANDLE}
@@ -514,11 +514,11 @@ export function ShareDemo({ label }: { label: string }) {
             {YATB_POSTED.map((src, i) => <span key={src} className={`size-1 rounded-full ${i === slide ? 'bg-brand-600' : 'bg-zinc-300'}`} />)}
           </p>
         </div>
-        <div className="relative z-10 w-80 max-w-full rounded-3xl border border-zinc-200 bg-white p-4 shadow-[0_24px_60px_-20px_rgb(30_60_160/0.4)] sm:p-5 md:-ml-10">
+        <div className="relative z-10 w-80 max-w-full rounded-3xl border border-zinc-200 bg-white p-4 shadow-[0_24px_60px_-20px_rgb(30_60_160/0.4)] sm:p-5 md:-ms-10">
           <p className="text-sm font-semibold text-zinc-500">{t('landing.sharePostTo')}</p>
           <ul className="mt-2.5 space-y-2">
             {SHARE_ACCOUNTS.map((a) => (
-              <li key={a.platform} className={`flex items-center gap-3 rounded-2xl bg-zinc-50 p-2 pr-3 ${a.soon ? 'opacity-60' : ''}`}>
+              <li key={a.platform} className={`flex items-center gap-3 rounded-2xl bg-zinc-50 p-2 pe-3 ${a.soon ? 'opacity-60' : ''}`}>
                 <span className="relative shrink-0">
                   <img src={YATB_AVATAR} alt="" className={`size-9 rounded-full object-cover object-[50%_70%] ${a.soon ? 'grayscale' : ''}`} />
                   <PlatformBadge platform={a.platform} />

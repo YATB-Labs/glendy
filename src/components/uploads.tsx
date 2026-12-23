@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { ago } from '#/components/carousel'
 import { buttonClass, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
+import { isRtl } from '#/lib/direction'
 import type { BrandAssetView } from '#/server/library/assets'
 import { deleteBrandAssetFn, listBrandAssetsFn, renameBrandAssetFn, searchBrandAssetsFn } from '#/server/library/functions'
 
@@ -226,7 +227,7 @@ export function useAssetActions(asset: BrandAssetView, { onRenamed, onDeleted }:
 }
 
 const MENU_WIDTH = 272
-const ITEM = 'flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500'
+const ITEM = 'flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-start text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500'
 
 /**
  * A tile's ⋯ menu, like Canva's: the name (edit it to rename), when it was uploaded, Download, and Delete, confirmed in
@@ -250,7 +251,7 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
   function toggle(e: MouseEvent<HTMLButtonElement>) {
     if (at) return close()
     const r = e.currentTarget.getBoundingClientRect()
-    const left = Math.max(8, Math.min(r.left, innerWidth - MENU_WIDTH - 8))
+    const left = Math.max(8, Math.min(isRtl(e.currentTarget) ? r.right - MENU_WIDTH : r.left, innerWidth - MENU_WIDTH - 8))
     setAt(r.bottom + 280 < innerHeight ? { left, top: r.bottom + 6 } : { left, bottom: innerHeight - r.top + 6 })
   }
 
@@ -281,7 +282,7 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
         aria-expanded={at !== null}
         aria-haspopup="true"
         onClick={toggle}
-        className={`absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm transition-opacity hover:bg-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${at || shown ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+        className={`absolute top-1.5 end-1.5 flex size-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm transition-opacity hover:bg-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${at || shown ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
       >
         <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden>
           <circle cx="4" cy="10" r="1.75" />

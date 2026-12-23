@@ -70,6 +70,11 @@ Every word the web app shows comes from `src/i18n/locales`. `en/` is the source 
 - Format dates and numbers with `locale`: `new Intl.DateTimeFormat(locale, …)`.
 - A name that is the same in every language stays in the code as `{'TikTok'}`. Import `siteConfig.name` for the product's own name, in the locale files too.
 - English on purpose: blog posts, changelog entries, the legal pages, prompts and tool text written for an AI model, and the text placed on slides.
+- The layout follows the language's direction. Use logical classes (`ms-`, `pe-`, `start-`, `text-end`, `rounded-ss-`), which ESLint requires.
+  - A picture must not mirror: a slide, the editor's canvas, a timeline, a mock-up. Put `dir="ltr"` on it.
+  - An arrow or chevron that means back or forward gets `rtl:-scale-x-100`. A `translate-x`, `rotate` or `origin` needs its own `rtl:` class.
+  - Arrow keys go through `rowStep(key, element)` and drags through `isRtl(element)`, both in `src/lib/direction.ts`.
+  - Wrap a handle or a name that stands alone in `<bdi>`. `t` and `rich` already isolate their values.
 - To add a language, add its entry (with its `dir`) to `src/i18n/config.ts`, its folder in `src/i18n/locales`, and its loader in `src/i18n/catalogs.ts`.
 
 ## Design

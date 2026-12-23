@@ -30,8 +30,8 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
         <dl className="mt-4 space-y-2 text-sm">
           {rows.map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4">
-              <dt className="font-medium text-zinc-900">{k}</dt>
-              <dd className="text-right text-zinc-600">{v}</dd>
+              <dt dir="auto" className="font-medium text-zinc-900">{k}</dt>
+              <dd className="text-end text-zinc-600">{v}</dd>
             </div>
           ))}
         </dl>

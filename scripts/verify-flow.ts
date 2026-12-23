@@ -1977,6 +1977,7 @@ async function main() {
       expectEqual('a comment with the excluded word falls to the next matching rule', answeredBy(refundAsk.commentId), JSON.stringify([{ trigger: 'any_comment', target: 'all_posts', media: null }]))
       await until('the reply to be recorded', () => (d1Rows(`select reply_state as state from reply_event where brand_id in (${thisBrand}) and comment_id = '${menuAsk.commentId}'`)[0]?.state === 'sent' ? true : null))
       await page.goto(`${BASE}/replies`)
+      await hydrated(page, 'main button')
       const menuRule = page.getByRole('listitem', { name: 'Rule: One post, “menu”, except “refund”' })
       await menuRule.getByRole('button', { name: 'Delete' }).click()
       await menuRule.getByRole('button', { name: 'Delete rule' }).click()

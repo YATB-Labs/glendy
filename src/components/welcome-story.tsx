@@ -9,6 +9,7 @@ import { pickerPosts } from '#/components/welcome-demo'
 import { SCENES, STAGE } from '#/components/welcome-scenes'
 import { DESKTOP_SCENES, DESKTOP_STAGE, DESKTOP_STAGE_OF } from '#/components/welcome-scenes-desktop'
 import { useI18n } from '#/i18n/react'
+import { rowStep } from '#/lib/direction'
 import { posthog } from '#/lib/posthog'
 import { WELCOME_SCREENS } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
@@ -32,7 +33,7 @@ function Stage({ label, canvas, children }: { label: string; canvas: { width: nu
     <div ref={ref} role="img" aria-label={label} className="relative my-4 min-h-0 flex-1 lg:col-start-2 lg:row-span-full lg:row-start-1 lg:my-0 lg:rounded-[2.5rem] lg:bg-brand-50 lg:p-6">
       {/* Nothing draws until the room is measured, so the server's still frame never flashes before the scene plays. */}
       {scale > 0 && (
-        <div inert className="absolute top-1/2 left-1/2 select-none" style={{ ...canvas, transform: `translate(-50%, -50%) scale(${scale})` }}>
+        <div inert dir="ltr" className="absolute top-1/2 left-1/2 select-none" style={{ ...canvas, transform: `translate(-50%, -50%) scale(${scale})` }}>
           {children}
         </div>
       )}
@@ -63,8 +64,8 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') setAt((i) => Math.min(last, i + 1))
-      if (e.key === 'ArrowLeft') setAt((i) => Math.max(0, i - 1))
+      const by = rowStep(e.key, document.documentElement)
+      if (by) setAt((i) => Math.max(0, Math.min(last, i + by)))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -82,9 +83,9 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
             type="button"
             aria-label={t('common.back')}
             onClick={() => setAt(at - 1)}
-            className={`-ml-3 grid size-11 cursor-pointer place-items-center rounded-full text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden ${at === 0 ? 'invisible' : ''}`}
+            className={`-ms-3 grid size-11 cursor-pointer place-items-center rounded-full text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden ${at === 0 ? 'invisible' : ''}`}
           >
-            <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+            <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] rtl:-scale-x-100">
               <path d="m10 3-5 5 5 5" />
             </svg>
           </button>
@@ -96,7 +97,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
           <button
             type="button"
             onClick={() => finish('skipped')}
-            className="-mr-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:col-start-1 lg:row-start-1 lg:mt-4 lg:mr-7 lg:justify-self-end"
+            className="-me-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:col-start-1 lg:row-start-1 lg:mt-4 lg:me-7 lg:justify-self-end"
           >
             {t('welcome.skip')}
           </button>

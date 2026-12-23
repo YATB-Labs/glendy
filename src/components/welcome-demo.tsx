@@ -23,7 +23,7 @@ function Fit({ width, narrow = width, at = 0, children }: { width: number; narro
   const design = wide ? width : narrow
   const scale = room ? Math.min(1, room / design) : 0
   return (
-    <div ref={outer} className="w-full" style={{ height: height * scale }}>
+    <div ref={outer} dir="ltr" className="w-full" style={{ height: height * scale }}>
       <div ref={inner} className="origin-top-left" style={{ width: design, transform: `scale(${scale})` }}>
         {children(wide)}
       </div>
@@ -103,7 +103,7 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
   return (
     <div ref={ref} role="img" aria-label={label} className="relative w-full">
       {compact && (
-        <div aria-hidden className="absolute -top-11 left-5 z-10 flex items-end gap-1">
+        <div aria-hidden className="absolute -top-11 start-5 z-10 flex items-end gap-1">
           <GlendyMark size={64} mood={frame.done ? 'happy' : 'thinking'} />
           <span className="mb-7 rounded-full border-[1.5px] border-brand-500 bg-white px-3 py-1 text-xs font-semibold text-brand-700 shadow-soft">{chip}</span>
         </div>
@@ -113,21 +113,21 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
           const wide = roomy && !compact
           return (
             <SourceContext value={DEMO_SOURCE}>
-              <div aria-hidden className={`flex overflow-hidden rounded-3xl border border-zinc-200 bg-white text-left shadow-soft ${compact ? 'h-[560px]' : 'h-[780px]'}`}>
-                <aside className={`shrink-0 overflow-y-auto border-r border-zinc-100 p-4 ${wide ? 'w-64' : 'w-52'}`}>
+              <div aria-hidden className={`flex overflow-hidden rounded-3xl border border-zinc-200 bg-white text-start shadow-soft ${compact ? 'h-[560px]' : 'h-[780px]'}`}>
+                <aside className={`shrink-0 overflow-y-auto border-e border-zinc-100 p-4 ${wide ? 'w-64' : 'w-52'}`}>
                   <Conversation messages={frame.messages} videoLine={videoLine} waiting={frame.done ? undefined : t('welcome.thinking')} />
                 </aside>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
                     <p className="min-w-0 truncate text-sm font-semibold">{carousel.title}</p>
-                    {!compact && <span className="ml-auto shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{chip}</span>}
+                    {!compact && <span className="ms-auto shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{chip}</span>}
                   </div>
                   <div className="min-h-0 flex-1 overflow-hidden bg-zinc-50 p-5">
                     {frame.progress.plan ? <Slots key={round} progress={frame.progress} photoSrc={demoPhotoSrc} /> : <p className="pt-24 text-center text-sm text-zinc-600">{t('welcome.watching')}</p>}
                   </div>
                 </div>
                 {wide && (
-                  <aside className="w-52 shrink-0 border-l border-zinc-100 p-4">
+                  <aside className="w-52 shrink-0 border-s border-zinc-100 p-4">
                     <LayerFeed progress={frame.progress} />
                   </aside>
                 )}

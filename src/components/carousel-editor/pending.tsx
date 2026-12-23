@@ -121,7 +121,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
       <TopBar carousel={carousel} title={carousel.title || progress?.plan?.title || t(failed ? 'editorPanels.untitledCarousel' : 'editorPanels.pendingTitle')}>
         {!failed && (
           <>
-            <span role="status" className="ml-auto min-w-0 truncate rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 max-sm:max-w-40">
+            <span role="status" className="ms-auto min-w-0 truncate rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 max-sm:max-w-40">
               <LiveChip progress={progress} prep={prep} />
             </span>
             <button type="button" disabled className={buttonClass('primary', 'sm')}>
@@ -150,7 +150,7 @@ export function Pending({ carousel, messages, post, videoLine, conversion: loade
           )}
         </section>
         {!failed && (
-          <aside aria-label={t('editorPanels.pendingLayers')} className={`hidden w-[340px] shrink-0 overflow-y-auto border-l border-zinc-100 p-4 ${glendyAgent ? 'xl:block' : 'lg:block'}`}>
+          <aside aria-label={t('editorPanels.pendingLayers')} className={`hidden w-[340px] shrink-0 overflow-y-auto border-s border-zinc-100 p-4 ${glendyAgent ? 'xl:block' : 'lg:block'}`}>
             <LayerFeed progress={progress} />
           </aside>
         )}

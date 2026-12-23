@@ -195,7 +195,7 @@ export function Dots() {
   )
 }
 
-export const MENU_ITEM = 'flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
+export const MENU_ITEM = 'flex min-h-11 w-full items-center rounded-xl px-3 text-start text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
 
 /** A card's "more" menu: what `children` adds (menu items styled with MENU_ITEM), then Remove from style. */
 export function CardMenu({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
@@ -224,7 +224,7 @@ export function CardMenu({ label, onRemove, children }: { label: string; onRemov
       {open && (
         <>
           <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label={label} className={`absolute top-full right-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
+          <div role="menu" aria-label={label} className={`absolute top-full end-0 z-40 mt-1 w-56 p-2 ${CARD}`}>
             <div role="none" onClick={() => setOpen(false)}>
               {children}
             </div>
