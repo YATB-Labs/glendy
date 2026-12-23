@@ -55,7 +55,7 @@ Videos from your connected accounts.                 │  phone     │
 - One page, not a modal: a grid of the brand's posts on the left and a phone-frame preview on the right. Selecting is one click, converting is a second. The selection lives in the URL (`?post=<id>`), so a reload or a shared link keeps it.
 - Account chips filter the grid. Posts come from `listConvertiblePosts`, 24 at a time, newest first, with a "Show older videos" button.
 - Each card shows the cover from the existing `/api/posts/$postId/cover` route, a kind pill (Video, Reel, Carousel, Photo), the caption, the date and the duration.
-- A post already converted shows a "Converted" pill, and the preview button reads **Open conversion** instead of **Convert to carousel**.
+- A post already converted shows a "Converted" pill. Its button still reads **Convert to carousel**, below the carousels already made from it. On `/posts` the same button opens those carousels in a dialog, with **Create a new carousel**.
 - **Disabled posts stay selectable**, so the creator learns why. Selecting a carousel or photo disables the button and shows a plain reason under the preview (on phones, in the bottom sheet), linked with `aria-describedby`:
 
   | Reason | Copy |

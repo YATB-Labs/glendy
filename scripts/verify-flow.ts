@@ -1411,6 +1411,24 @@ async function main() {
         await page.waitForURL(editorUrl)
         ok('a carousel in that list opens in the editor')
 
+        await page.goto(`${BASE}/posts`)
+        await hydrated(page, 'main li button')
+        const convertedPost = d1Rows(`select post_id as id from video_conversion where id = '${conversionId}'`)[0].id
+        const convertAgain = page.locator('main li').filter({ has: page.locator(`img[src="/api/posts/${convertedPost}/cover"]`) }).getByRole('button', { name: 'Convert to carousel' })
+        await convertAgain.click()
+        const dialog = page.getByRole('dialog', { name: 'Convert to carousel' })
+        const fromVideo = dialog.getByRole('region', { name: 'From this video' })
+        await fromVideo.getByRole('link').first().waitFor()
+        expectEqual("a converted post's Convert on /posts lists every carousel made from it", await fromVideo.getByRole('link').count(), Number(carouselCount().n))
+        await page.keyboard.press('Escape')
+        // By element: a role locator calls the dialog gone once it is hidden, before its close event resets the button.
+        await page.locator('dialog', { hasText: 'From this video' }).waitFor({ state: 'detached' })
+        expectEqual('Escape closes it and puts focus back on the button', await convertAgain.evaluate((b) => b === document.activeElement), true)
+        await convertAgain.click()
+        await dialog.getByRole('link', { name: 'Create a new carousel' }).click()
+        await page.getByRole('complementary', { name: 'Selected video' }).getByRole('combobox', { name: /^Style/ }).waitFor()
+        ok('Create a new carousel opens the picker on that video')
+
         const stranger = await browser.newContext()
         const strangerPage = await stranger.newPage()
         await strangerPage.goto(`${BASE}/signup`)

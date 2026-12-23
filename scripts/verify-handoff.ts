@@ -125,9 +125,27 @@ try {
   const tools = ((await w.rpc(1, 'tools/list')).result as { tools: { name: string }[] }).tools.map((t) => t.name)
   expectEqual("the tools it lists have convert_post, and none that runs Glendy's model", JSON.stringify(['convert_post', 'generate_carousel'].map((t) => tools.includes(t))), '[true,false]')
   const args = promptCall(prompt)
+  // The creator left the sheet open on /posts to go to their agent.
+  const left = await context.newPage()
+  await left.goto(`${BASE}/posts`)
+  await hydrated(left, 'main button')
+  const convertOn = (p: Page) => p.getByRole('button', { name: 'Convert to carousel' }).and(p.locator(':enabled')).click()
+  await convertOn(left)
+  await left.getByRole('button', { name: 'Copy prompt' }).waitFor()
   const { isError, images: _images, ...board } = await w.call('convert_post', args)
   writeFileSync(join(OUT, 'convert_post.json'), JSON.stringify({ arguments: args, result: board }, null, 2))
   expectEqual('convert_post answers with the board, its url and the video still to be prepared', JSON.stringify([isError, board.carouselId, board.url, board.videoStatus]), JSON.stringify([false, args.requestId, `${BASE}/carousels/${String(board.conversionId)}/${args.requestId}`, 'queued']))
+  await left.keyboard.press('Escape')
+  const made = (p: Page) => p.getByRole('dialog', { name: 'Convert to carousel' }).getByRole('region', { name: 'From this video' }).getByRole('link')
+  await until('Convert to list the new carousel', async () => {
+    await convertOn(left)
+    // The posts reload when the sheet closes; until then Convert opens the sheet again.
+    if (await made(left).first().waitFor({ timeout: 2000 }).then(() => true, () => false)) return true
+    await left.keyboard.press('Escape')
+    return null
+  }, 20_000)
+  ok("back on /posts, Convert lists the agent's carousel without a page reload")
+  await left.close()
   await page.goto(String(board.url))
   await page.getByRole('button', { name: 'Share' }).waitFor()
   await page.waitForTimeout(1500)
@@ -150,8 +168,8 @@ try {
   ok('the open board gets the video too, without a reload')
   const text = (words: string, y: number, size: number, color: string) => ({ type: 'text', text: words, x: 0.08, y, w: 0.84, rotation: 0, opacity: 1, background: null, font: 'Inter', size, weight: 800, color, align: 'left', outline: null })
   const slides = [['Why your carousel', 'needs one idea'], ['One idea a slide', 'Few words, big type'], ['Save this', 'for your next post']]
-  const made = await w.call('create_frame', { carouselId, batchId: crypto.randomUUID(), frames: slides.map(([a, b]) => ({ background: '#18181b', layers: [text(a, 0.3, 0.11, '#ffffff'), text(b, 0.6, 0.07, '#548cff')] })) })
-  const frameIds = made.frameIds as string[]
+  const frames = await w.call('create_frame', { carouselId, batchId: crypto.randomUUID(), frames: slides.map(([a, b]) => ({ background: '#18181b', layers: [text(a, 0.3, 0.11, '#ffffff'), text(b, 0.6, 0.07, '#548cff')] })) })
+  const frameIds = frames.frameIds as string[]
   await page.getByText('Few words, big type').first().waitFor()
   await page.waitForTimeout(1500)
   await page.screenshot({ path: join(OUT, '4-frames-land-live.png') })
@@ -166,9 +184,16 @@ try {
 
   section('Afterwards')
   await page.goto(`${BASE}/posts`)
-  await page.getByRole('link', { name: 'Open conversion' }).click()
+  await hydrated(page, 'main button')
+  await convertOn(page)
+  await page.getByRole('button', { name: 'Create a new carousel' }).click()
+  await page.getByRole('button', { name: 'Copy prompt' }).click()
+  expectEqual('Create a new carousel gives a prompt for another board', promptCall(await copied()).requestId !== args.requestId, true)
+  await page.keyboard.press('Escape')
+  await convertOn(page)
+  await made(page).first().click()
   await page.waitForURL(String(board.url))
-  ok('/posts links to the conversion, which opens the board')
+  ok('Convert on /posts lists the carousel, which opens the board')
   const second = await w.call('convert_post', { ...args, requestId: crypto.randomUUID() })
   expectEqual('a new hand-off of the same video gets its own board, with the video ready at once', JSON.stringify([second.conversionId === board.conversionId, second.carouselId !== board.carouselId, second.videoStatus]), '[true,true,"ready"]')
 
