@@ -33,6 +33,7 @@ paths:
   - 'scripts/verify-editor.ts'
   - 'scripts/verify-export.ts'
   - 'scripts/verify-share-post.ts'
+  - 'scripts/verify-handoff.ts'
   - 'scripts/fixtures/**'
   - 'src/components/carousel.tsx'
   - 'src/components/from-this-video.tsx'
@@ -45,12 +46,13 @@ paths:
   - 'src/server/brand-functions.ts'
 run:
   - npm run verify:flow -- --features carousels
+  - npm run verify:handoff
 ---
 
 # Video to carousel
 
 Video to carousel and the carousel editor: convert, draft, edit, photo layers, export, Remove captions, Share.
 
-Proof: A conversion runs to ready on the fake Apify and fake AI, each editor edit is a D1 revision with undo and redo, the export zip's JPEGs match the editor's drawing, and Share posts through the fake Meta.
+Proof: A conversion runs to ready on the fake Apify and fake AI, each editor edit is a D1 revision with undo and redo, the export zip's JPEGs match the editor's drawing, and Share posts through the fake Meta. With Glendy's agent off, `verify:handoff` finds that Convert shows no prompt until an agent is connected and that copying it starts nothing, then runs the copied prompt's `convert_post` over MCP and watches the board fill in.
 
 Details: [docs/verify/carousels.md](../../../../docs/verify/carousels.md)

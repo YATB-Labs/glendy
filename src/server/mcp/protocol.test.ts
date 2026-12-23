@@ -846,7 +846,7 @@ describe('Free weekly and plan external agent call metering', () => {
 })
 
 describe('Hosted AI MCP tool gating', () => {
-  const PURE_AI_TOOLS = ['convert_post', 'generate_carousel', 'retry_carousel', 'draft_caption', 'remove_captions'] as const
+  const PURE_AI_TOOLS = ['generate_carousel', 'retry_carousel', 'draft_caption', 'remove_captions'] as const
 
   it('omits pure hosted-AI tools and strips create_carousel styleId/topic from tools/list unless GLENDY_AGENT_ENABLED is true and billing is off', async () => {
     const testEnv = env as unknown as Record<string, unknown>
@@ -872,6 +872,7 @@ describe('Hosted AI MCP tool gating', () => {
       const { names, createProps } = await listNamesAndCreateProps()
       for (const tool of PURE_AI_TOOLS) expect(names, `${tool} with billing=${billing} agent=${agent}`).not.toContain(tool)
       expect(names).toContain('create_carousel')
+      expect(names).toContain('convert_post')
       expect(createProps).not.toContain('styleId')
       expect(createProps).not.toContain('topic')
     }
@@ -884,7 +885,7 @@ describe('Hosted AI MCP tool gating', () => {
     expect(enabled.createProps).toContain('topic')
   })
 
-  it('blocks all 6 hosted-AI MCP cases with hosted_ai_disabled and zero external agent call debit when disabled, while keeping blank create_carousel working', async () => {
+  it('blocks all 5 hosted-AI MCP cases with hosted_ai_disabled and zero external agent call debit when disabled, while keeping blank create_carousel working', async () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.BILLING_ENABLED = 'true'
 
@@ -913,7 +914,6 @@ describe('Hosted AI MCP tool gating', () => {
     expect(freeUsed()).toBe(1)
 
     const blockedCases: Array<[string, Record<string, unknown>]> = [
-      ['convert_post', { brandId: 'b1', postId: 'po_ai' }],
       ['generate_carousel', { conversionId: 'vc_ai' }],
       ['retry_carousel', { carouselId }],
       ['draft_caption', { carouselId }],
@@ -1157,6 +1157,46 @@ describe('sync_posts tool', () => {
     sqlite.exec(`UPDATE account_sync SET status = 'failed', error = 'auth_invalid', finished_at = 1 WHERE id = '${syncIds[0]}'`)
     expect((await poll(actor)).result).toMatchObject({ syncs: [{ status: 'failed', error: 'auth_invalid' }] })
     expect((await poll(other)).result).toEqual({ ok: true, syncs: [] })
+  })
+})
+
+describe('convert_post tool', () => {
+  it('works with hosted AI off: starts the video and answers with the board and its url, the same ones on a retry', async () => {
+    const started: string[] = []
+    Object.assign(env, {
+      BILLING_ENABLED: 'true',
+      CONVERT: {
+        create: async ({ id }: { id: string }) => {
+          if (started.includes(id)) throw new Error('instance.already_exists')
+          started.push(id)
+        },
+      },
+    })
+    sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('t1', 'tiktok', 'union-t1', 'ada');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('ct', 'b1', 't1', 'tiktok', 'active', 'video.list', 'u1', 0);
+      INSERT INTO post (id, platform, platform_post_id, social_account_id, permalink, media_type, duration_ms, caption)
+        VALUES ('p1', 'tiktok', 'tt1', 't1', 'https://tiktok.com/1', 'video', 17000, 'One idea');
+    `)
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    const run = async (who: typeof actor, name: string, args: Record<string, unknown>) => {
+      const r = await executeMcpTool(who, name, args)
+      if (r.kind !== 'result') throw new Error('unknown tool')
+      return r
+    }
+    const requestId = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+    const first = await run(actor, 'convert_post', { brandId: 'b1', postId: 'p1', requestId })
+    const { conversionId } = first.result as { conversionId: string }
+    expect(first).toMatchObject({ cost: 'free', isError: false })
+    expect(first.result).toEqual({ ok: true, conversionId, carouselId: requestId, url: `http://localhost:3000/carousels/${conversionId}/${requestId}`, videoStatus: 'queued' })
+    expect((await run(actor, 'convert_post', { brandId: 'b1', postId: 'p1', requestId })).result).toEqual(first.result)
+    expect(started).toEqual([`${conversionId}-1`])
+    // The board is the agent's to design on while the video is still being prepared.
+    expect((await run(actor, 'get_carousel', { carouselId: requestId })).result).toMatchObject({ status: 'draft', videoStatus: 'queued', url: (first.result as { url: string }).url })
+    expect(sqlite.prepare('SELECT actor_via FROM carousel_revision').all()).toEqual([{ actor_via: 'mcp' }])
+    expect((await run(other, 'convert_post', { brandId: 'b1', postId: 'p1' })).result).toEqual({ ok: false, error: 'not_found' })
   })
 })
 

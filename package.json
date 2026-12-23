@@ -52,6 +52,7 @@
     "verify:reply-logs": "node scripts/verify-reply-logs.ts",
     "verify:mcp-local-uploads": "node scripts/verify-mcp-local-uploads.ts",
     "verify:mcp-video": "node scripts/verify-mcp-video.ts",
+    "verify:handoff": "node scripts/verify-handoff.ts",
     "verify:billing": "node scripts/verify-billing.ts",
     "verify:billing-promo": "node scripts/verify-billing.ts promo",
     "record:carousel": "node scripts/record-carousel.ts",

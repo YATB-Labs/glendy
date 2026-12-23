@@ -340,12 +340,9 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
     )
   }
 
-  // Reloads the posts, so the next click lists the new carousel.
-  function onConverted(conversionId: string) {
-    if (conversionId !== post.conversionId) void router.invalidate()
-  }
-
   function close() {
+    // The creator's agent may have converted the video meanwhile: reload the posts, so the next click lists its carousel.
+    if (open === 'handoff') void router.invalidate()
     setOpen(null)
     // The hand-off sheet can open from the first dialog, whose button is gone by now.
     button.current?.focus()
@@ -369,7 +366,7 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
           )}
         </MadeDialog>
       )}
-      {open === 'handoff' && <HandoffSheet brandId={brandId} post={post} onClose={close} onConverted={onConverted} />}
+      {open === 'handoff' && <HandoffSheet brandId={brandId} post={post} onClose={close} />}
     </>
   )
 }

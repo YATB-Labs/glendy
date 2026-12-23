@@ -312,6 +312,7 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 | `listConversions` | `brandId?`, `status?`, `before?`, `limit` | `ConversionView[]` newest first, and `next` | `not_found` |
 | `getConversion` | `conversionId` | `ConversionView`, plus `assets`, `transcript`, `sheets` once ready | `not_found` |
 | `convertPost` | `brandId`, `postId`, `message?` | `ConversionView`, `created: boolean`, `carouselId: string \| null` (the first carousel) | `not_found`, `already_carousel`, `photo`, `no_video`, `too_long`, `no_access` |
+| `convertPostToBoard` (MCP `convert_post`) | `brandId?`, `postId`, `requestId?` (the board's id) | `ConversionView`, `carouselId`: a blank board for the creator's own agent, with no Glendy draft. Without `requestId`, the video's newest draft or its first board. The MCP tool adds the board's `url` | As `convertPost` |
 | `deleteConversion` | `conversionId` | `{ ok: true }` | none (idempotent) |
 | `getConversionAsset` | `conversionId`, `assetId` | The R2 object | `not_found` |
 
