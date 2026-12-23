@@ -24,7 +24,7 @@ export default {
   activityWaitingTap: 'Waiting for a tap',
   activityWaitingTapDetail: 'The link goes out when they tap the button.',
   // {time} is a time of day.
-  activitySendsAt: 'Sends at {time}.',
+  activitySendsAfter: 'Sends after {time}.',
   outcomeReplied: 'Replied',
   outcomeMessageSent: 'Message sent',
   outcomeLinkSent: 'Link sent',
@@ -50,7 +50,7 @@ export default {
   failureLinkWindowClosed: 'Instagram allows the link only within 24 hours of the tap.',
   failureAlreadyReplied: 'Another app already answered this comment in private.',
   failureMessagesClosed: 'The account doesn’t allow access to messages. Turn it on in the Instagram app.',
-  failureWaitingLimit: `${siteConfig.name}'s hourly cap for this account is full.`,
+  failureWaitingLimit: 'In line behind Instagram’s sending limit.',
   failureRecovery: `${siteConfig.name} couldn't get to it in time.`,
   failureSentAsText: 'Instagram didn’t allow the button, so the link went out as text in the first message.',
 

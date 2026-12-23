@@ -221,8 +221,8 @@ private reply before the person answers, so the link comes in a second message o
 - A tap that arrives while the button message is still being recorded (`dm_state` `calling`) answers 500, so Meta
   delivers it again. Ids and payloads are never logged.
 - The claim starts `REPLY` with instance id `{event}-link`, which sends the link message to `postback_sender_id` with a
-  `web_url` button, at most once like every send, within 24 hours of the tap (`window_closed` after). It counts against
-  the hourly private cap.
+  `web_url` button, at most once like every send, within 24 hours of the tap (`window_closed` after). It has a
+  limit of its own, so waiting first messages never delay it (Limits).
 - Not proven live: the button template on a private reply, the postback's `mid` and `recipient` on Unified Login, and
   the refusal's code and words. The flow was proven on Instagram Login only.
 
@@ -251,17 +251,48 @@ rule (`reply_rule.watermark`, on by default).
 
 ## Limits
 
-- glendy's own cap per Instagram account and hour: 300 public replies and 150 private messages
-  (`REPLY_HOURLY_LIMITS`), under Meta's 750 private replies an hour. `takeReplySlot` (`src/server/replies/limits.ts`)
-  counts in `reply_rate` with one conditional upsert, so concurrent sends can't pass the cap. A send that then fails
-  still counts.
-- Over the cap, the send stays `none` with `failure_code` `waiting_limit` and `wait_until` at the next hour. The
-  Workflow sleeps until then (`step.sleepUntil`) and tries again.
-- Instagram's own rate limit (4, 17, 32, 613) is a refusal, so nothing went out: the send waits 2, 4, 8, then at most
-  15 minutes (`waiting_provider_limit`) and tries again, 100 times at most (`MAX_PROVIDER_RETRIES`, about a day). Then
-  it ends `failed` with `rate_limited`.
-- A wait that would end past the send's window fails it instead: 30 days for a public reply (`rate_limited`), 7 days
-  for a private message (`window_closed`).
+Glendy sets no limit of its own. It follows
+[Meta's](https://developers.facebook.com/docs/graph-api/overview/rate-limiting/) (checked 2026-12-22), per Instagram
+account and per kind of send, each a **lane** of its own (`LANES` in `src/server/replies/limits.ts`):
+
+| Lane | Counted before each call | Where the number comes from |
+| --- | --- | --- |
+| Private message (`private`) | 750 in any rolling hour | "Private Replies API", comments on posts and reels: 750 calls per hour |
+| Ask first's link (`link`) | 100 in any rolling second | "Send API", text, links and stickers. Meta says 100 in one section and 300 in another; Glendy takes the lower one |
+| Public reply (`public`) | Nothing | Meta gives no number for them. The nearest is 4,800 calls times the account's impressions in 24 hours, for everything but messaging, and Glendy can't see that count. Its refusals say when |
+
+- Meta doesn't say whether its hour is rolling or a clock hour. `takeReplySlot` counts in one-minute windows in
+  `reply_rate`, and a window counts until an hour after it ends, so at most 750 are booked in any 60 minutes, which holds
+  either way. One statement decides and counts, so concurrent sends can't pass it. A send that then fails still counts.
+  The link sent as text after a refused button is a second call, and is counted too.
+- Instagram's own rate limit (4, 17, 32, 613 and the others in `ERROR_KINDS`, or HTTP 429) is a refusal, so nothing went
+  out. It closes the whole lane for 2, 4, 8, then 15 minutes at a time (`reply_lane.retry_at`), because Meta counts calls
+  made meanwhile. Then one send tries first, and the rest follow once it is through. There is no last try: a send waits
+  as long as its window lasts.
+
+### The queue
+
+A send without a slot, or refused for the rate limit, stays `none` with `waiting_limit` or `waiting_provider_limit`. Those
+rows are the queue; there is no other list.
+
+- **Order.** Oldest first per lane: by the comment's time, or the tap's for a link. While anything waits, a new comment
+  joins the back. Close to the limit a new comment also leaves room for older ones still on their way.
+- **Who sends it.** One `REPLY` instance per lane, `queue-{reply|dm|link}-{ig id}-{when the lane opens}`. It sleeps until
+  then and sends one at a time. When a limit closes the lane again it starts the next run and ends. The id is the time,
+  so a thousand waiting sends start one run. After 80 sends a run hands over to a new one, because D1 takes 1,000 queries
+  from one Worker invocation. With nothing waiting, each comment's own instance sends at once.
+- **Apart.** Lanes never wait for each other: not two accounts, nor a link behind first messages, nor a private message
+  behind a public reply.
+- **A bad one at the front.** A failed or `uncertain` send leaves the queue. Instagram's answer doesn't say whether it
+  refuses the account or only that send. So from the third refusal in a row, the send that was refused steps aside if
+  others wait behind it, until ten minutes after the lane opens (`reply_wait_until`, `dm_wait_until` and
+  `link_wait_until` on `reply_event`), and the next one tries. It rejoins the line
+  at the time it comes back, not in its old place, or a few that Instagram always refuses would hold up all the others.
+  So after a refusal of the whole account the order is oldest first, except for the few sends that were tried meanwhile
+  (about four an hour): they go after what was waiting. A send whose attempt breaks before the call steps aside for ten minutes too.
+- **The end.** Only a send's window ends its wait: 30 days for a public reply (`rate_limited`), 7 days after the comment
+  for a private message and 24 hours after the tap for a link (`window_closed`). The rule, the connection and the window
+  are checked again when its turn comes.
 
 ## Failures and logs
 
@@ -274,7 +305,7 @@ retried, because only there does Meta's answer show that nothing was posted.
 | `permission` | 190, 10, 200, the account not allowing access to messages, or `access_ended` (the rule or the connection stopped first) | `failed`; 190 and a plain 10 also mark the connection for reconnecting |
 | `permanent` | 100 (except 100/33), the messaging window, already replied | `failed` |
 | `unknown` | 100/33 (missing, not permitted and not supported look the same), and any code not listed here | `failed` |
-| `unknown` | A timeout, a 5xx, `is_transient` without a rate limit code, or an answer glendy can't read | `uncertain`: it may have posted |
+| `unknown` | A timeout, a 5xx, `is_transient` without a rate limit code or a 429, or an answer glendy can't read | `uncertain`: it may have posted |
 
 Each failed, uncertain, waiting or retried send writes one entry through `log` in `src/server/log.ts`. So do a refused
 button, a send that worked on a retry, a step that broke, and what the recovery sweep settles, restarts or gives up on.
@@ -285,7 +316,7 @@ its event id from the activity list and filter on `reply_event_id`:
 - PostHog: Logs, filter the attribute `reply_event_id` equals the id.
 
 The fields of a send are `rule_id`, `connection_id`, `channel` (`public_reply`, `private_message`, `link_message`),
-`attempt` (calls to Instagram, from 1; a restarted Workflow counts from 1 again), `outcome`, `failure_code`,
+`attempt` (1, or for a send in line after a rate limit, one more than the lane's refusals in a row), `outcome`, `failure_code`,
 `failure_class` and `retry_at`. Meta's answer is in `platform_http_status`, `platform_error_code`,
 `platform_error_subcode`, `platform_error_type`, `platform_error_message`, `platform_trace_id` and
 `platform_is_transient`. Without an answer, `platform_network_error` says why.
@@ -300,12 +331,13 @@ A Cron Trigger runs `recoverReplies` (`src/server/replies/recover.ts`) every fiv
 1. Retention first (below). With the flag off the sweep stops before it, and runs no query at all.
 2. A send still `calling` after five minutes lost its Workflow mid-call: it may have posted, so it becomes `uncertain`.
    A late answer from that same Workflow still settles it.
-3. A send still `none` two minutes after its last change, with no wait pending (or one that ended two minutes ago, so
-   a Workflow waking on time gets there first), lost its Workflow start: the sweep starts it again under the next
-   instance id (`{event}`, then `{event}-r1` to `-r3`), unless one is still running. After three restarts it ends
+3. A send still `none` two minutes after its last change, and not in line, lost its Workflow start: the sweep starts it
+   again under the next instance id (`{event}`, then `{event}-r1` to `-r3`), unless one is still running. After three restarts it ends
    `failed` with `recovery_exhausted`. 50 events per run, oldest first. An event whose other send is still `calling`
    is left alone until step 2 settles it. Ask first's link restarts the same way once tapped, under `{event}-link`;
    an untapped link is waiting for the person, not lost.
+4. A lane that has been open for two minutes with sends in line and no queue run gets one. A send in line is never given
+   up on, only its window ends it.
 
 A Workflow that waited out Instagram's rate limit after the sweep called its send `uncertain` still puts it back to
 waiting: Instagram refused, so nothing went out.
@@ -318,7 +350,8 @@ waiting: Instagram refused, so nothing went out.
   the next sweep.
 - Deleting a rule deletes its activity. `reply_answered` keeps only the ids of the comments it answered (comment, post,
   commenter), until 30 days after the comment or the account's disconnect.
-- `reply_rate` windows go two hours after they start.
+- `reply_rate` windows go two hours after they start. `reply_lane` keeps one row per account and kind of send that ever
+  hit a limit.
 
 ## Activity
 
@@ -329,7 +362,7 @@ waiting: Instagram refused, so nothing went out.
 | --- | --- |
 | `sent` | Replied, or Message sent |
 | `none`, `calling` | Reply sending…, or Message sending… |
-| `none` with a wait | Reply waiting, or Message waiting: the cap or Instagram's limit, and when it goes out |
+| `none` with a waiting code | Reply waiting, Message waiting or Link waiting, and the earliest time it goes out: when its lane opens. No time once the queue is sending |
 | `failed` | Not sent, and why: Instagram access ended, too many for now, the rule or account stopped first, the 7-day window passed, another app answered in private, the account doesn't allow access to messages, or Instagram refused it |
 | `uncertain` | Not confirmed: check on Instagram |
 | `skipped`, or no message | Nothing shown for that send |

@@ -7,14 +7,14 @@ import { db } from '#/server/db/client'
 import { replyAnswered, replyEvent, socialConnection } from '#/server/db/schema'
 import { errorCode, log } from '#/server/log'
 import { commentAutoReplyEnabled } from './flag'
-import { pruneReplyRates } from './limits'
+import { CHANNELS, lanesInLine, pruneReplyRates } from './limits'
 import { captureSends, sendOwners } from './send'
-import { linkInstanceId, type ReplyParams } from './workflow'
+import { instanceState, linkInstanceId, startQueue, type ReplyParams } from './workflow'
 
 const MINUTE = 60_000
 /** A send still `calling` after this long lost its Workflow mid-call: it may have gone out. */
 const STALE_CALL = 5 * MINUTE
-/** A send still `none` this long after its last change, with no wait pending, lost its Workflow start. */
+/** A send still `none` this long after its last change, and not in line, lost its Workflow start. */
 const LOST_START = 2 * MINUTE
 const MAX_RESTARTS = 3
 const BATCH = 50
@@ -40,25 +40,16 @@ const fields = (row: { id: string; ruleId: string; connectionId: string; replySt
 /** The instance ids a send may run under: its first id, then a few restarts. */
 const instanceIds = (first: string) => [first, ...Array.from({ length: MAX_RESTARTS }, (_, i) => `${first}-r${i + 1}`)]
 
-async function instanceStatus(id: string) {
-  try {
-    return (await (await env.REPLY.get(id)).status()).status
-  } catch (error) {
-    if (/not.?found/i.test(String(error))) return null
-    throw error
-  }
-}
-
 /** Starts a send again under the first instance id not yet used: `created`, or `active` when one is still running, or
  *  `exhausted` once every restart is used up. */
 async function restart(first: string, params: ReplyParams): Promise<'created' | 'active' | 'exhausted'> {
   for (const id of instanceIds(first)) {
-    const status = await instanceStatus(id)
-    if (status === null) {
+    const state = await instanceState(id)
+    if (state === null) {
       await env.REPLY.create({ id, params })
       return 'created'
     }
-    if (status !== 'errored' && status !== 'terminated' && status !== 'complete') return 'active'
+    if (state === 'active') return 'active'
   }
   return 'exhausted'
 }
@@ -77,6 +68,7 @@ export async function recoverReplies(now = Date.now()) {
   const stale = lt(replyEvent.updatedAt, new Date(now - STALE_CALL))
   // One statement for every send: updating the row moves updated_at, which would hide the others from a second one.
   type State = typeof replyEvent.replyState | typeof replyEvent.dmState | typeof replyEvent.linkState
+  type Code = typeof replyEvent.failureCode | typeof replyEvent.dmFailureCode | typeof replyEvent.linkFailureCode
   const settle = <T>(state: State, column: T) => sql`CASE WHEN ${state} = 'calling' THEN 'uncertain' ELSE ${column} END`
   const [replies, dms, links, settled] = await db.batch([
     sendOwners(and(eq(replyEvent.replyState, 'calling'), stale)),
@@ -99,39 +91,39 @@ export async function recoverReplies(now = Date.now()) {
   captureSends([...replies, ...dms, ...links], 'failed')
   for (const row of settled) log('error', 'Auto-reply lost mid-call: it may have been sent', { ...fields(row), outcome: 'uncertain', failure_code: 'uncertain', failure_class: 'unknown' })
 
-  // Idle: a wait that ended LOST_START ago, so a Workflow waking on time gets there first. Never while a send is
-  // `calling`: touching the row would keep pushing back the settle above, and a restart would race the call.
+  // Never while a send is `calling`: touching the row would keep pushing back the settle above, and a restart would race
+  // the call. A send in line has a code and is left to its queue, below.
   const idle = and(
-    or(isNull(replyEvent.waitUntil), lt(replyEvent.waitUntil, new Date(now - LOST_START))),
     lt(replyEvent.updatedAt, new Date(now - LOST_START)),
     ne(replyEvent.replyState, 'calling'),
     or(isNull(replyEvent.dmState), ne(replyEvent.dmState, 'calling')),
     or(isNull(replyEvent.linkState), ne(replyEvent.linkState, 'calling')),
   )
-  type GiveUp = { state: State; set: Partial<typeof replyEvent.$inferInsert> }
+  const lost = (state: State, code: Code) => and(eq(state, 'none'), isNull(code))
+  type GiveUp = { state: State; code: Code; set: Partial<typeof replyEvent.$inferInsert> }
   const work: { due: SQL | undefined; first: (id: string) => string; params: (id: string) => ReplyParams; giveUp: GiveUp[] }[] = [
     {
       // The comment's public reply or private message.
-      due: and(idle, or(eq(replyEvent.replyState, 'none'), eq(replyEvent.dmState, 'none'))),
+      due: and(idle, or(lost(replyEvent.replyState, replyEvent.failureCode), lost(replyEvent.dmState, replyEvent.dmFailureCode))),
       first: (id) => id,
       params: (eventId) => ({ eventId }),
       giveUp: [
-        { state: replyEvent.replyState, set: { replyState: 'failed', failureCode: 'recovery_exhausted' } },
-        { state: replyEvent.dmState, set: { dmState: 'failed', dmFailureCode: 'recovery_exhausted' } },
+        { state: replyEvent.replyState, code: replyEvent.failureCode, set: { replyState: 'failed', failureCode: 'recovery_exhausted' } },
+        { state: replyEvent.dmState, code: replyEvent.dmFailureCode, set: { dmState: 'failed', dmFailureCode: 'recovery_exhausted' } },
       ],
     },
     {
       // Ask first's link, once tapped.
-      due: and(idle, isNotNull(replyEvent.tappedAt), eq(replyEvent.linkState, 'none')),
+      due: and(idle, isNotNull(replyEvent.tappedAt), lost(replyEvent.linkState, replyEvent.linkFailureCode)),
       first: linkInstanceId,
       params: (eventId) => ({ eventId, action: 'link' }),
-      giveUp: [{ state: replyEvent.linkState, set: { linkState: 'failed', linkFailureCode: 'recovery_exhausted' } }],
+      giveUp: [{ state: replyEvent.linkState, code: replyEvent.linkFailureCode, set: { linkState: 'failed', linkFailureCode: 'recovery_exhausted' } }],
     },
   ]
   let restarted = 0
   for (const { due, first, params, giveUp } of work) {
-    const lost = await db.select({ id: replyEvent.id }).from(replyEvent).where(due).orderBy(asc(replyEvent.updatedAt)).limit(BATCH)
-    for (const { id } of lost) {
+    const found = await db.select({ id: replyEvent.id }).from(replyEvent).where(due).orderBy(asc(replyEvent.updatedAt)).limit(BATCH)
+    for (const { id } of found) {
       // Touch it first, so a slow instance or an overlapping sweep can't starve newer ones.
       const [claimed] = await db.update(replyEvent).set({ updatedAt: new Date(now) }).where(and(eq(replyEvent.id, id), due)).returning(LOGGED)
       if (!claimed) continue
@@ -143,15 +135,25 @@ export async function recoverReplies(now = Date.now()) {
         }
         // Every restart ended without sending: give up on what never started.
         if (outcome === 'exhausted') {
-          for (const { state, set } of giveUp) {
-            const unsent = and(eq(replyEvent.id, id), eq(state, 'none'))
-            const [owners] = await db.batch([sendOwners(unsent), db.update(replyEvent).set({ ...set, waitUntil: null, updatedAt: new Date(now) }).where(unsent)])
+          for (const { state, code, set } of giveUp) {
+            const unsent = and(eq(replyEvent.id, id), lost(state, code))
+            const [owners] = await db.batch([sendOwners(unsent), db.update(replyEvent).set({ ...set, updatedAt: new Date(now) }).where(unsent)])
             captureSends(owners, 'failed')
           }
           log('error', 'Auto-reply given up: every restart ended without sending', { ...fields(claimed), outcome: 'failed', failure_code: 'recovery_exhausted', failure_class: 'unknown' })
         }
       } catch (error) {
         log('error', 'Auto-reply could not restart', { ...fields(claimed), ...errorCode(error) })
+      }
+    }
+  }
+  // A queue whose run was lost, a send back from stepping aside, or sends left waiting by a deploy from before the queue.
+  for (const channel of CHANNELS) {
+    for (const { igId } of await lanesInLine(channel, now - LOST_START, now)) {
+      try {
+        await startQueue(channel, igId)
+      } catch (error) {
+        log('error', 'Auto-reply queue could not restart', { channel, ...errorCode(error) })
       }
     }
   }

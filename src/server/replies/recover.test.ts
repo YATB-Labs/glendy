@@ -43,6 +43,7 @@ beforeEach(() => {
         return { status: async () => ({ status }) }
       },
       create: async ({ id }: { id: string }) => {
+        if (harness.instances.has(id)) throw new Error('instance.already_exists')
         harness.created.push(id)
         harness.instances.set(id, 'running')
       },
@@ -102,13 +103,33 @@ describe('recoverReplies', () => {
     expect(harness.created).toEqual(['mid-r1'])
   })
 
-  it('leaves a wait that just ended to its waking Workflow, and counts only instances it started', async () => {
-    insert(event('woken', 'none', null, { wait: NOW - MIN, idle: HOUR }), event('slow', 'none', null))
+  it('counts only instances it started', async () => {
+    insert(event('slow', 'none', null))
     harness.instances.set('slow', 'running')
     expect(await recoverReplies(NOW)).toEqual({ restarted: 0 })
     expect(harness.created).toEqual([])
-    expect(await recoverReplies(NOW + 2 * MIN)).toEqual({ restarted: 1 })
-    expect(harness.created).toEqual(['woken'])
+  })
+
+  it('starts the queue of each lane that has sends in line and no run, and never restarts or gives up on one in line', async () => {
+    // As a deploy from before the queue leaves them: waiting, with a time of their own and no lane.
+    insert(event('capped', 'sent', 'none', { wait: NOW + 40 * MIN, idle: HOUR }), event('both', 'none', 'none', { idle: HOUR }))
+    harness.current.sqlite.exec(`UPDATE reply_event SET dm_failure_code = 'waiting_limit', updated_at = ${NOW - HOUR};
+      UPDATE reply_event SET failure_code = 'waiting_provider_limit' WHERE id = 'both'`)
+    for (const id of ['both', 'both-r1', 'both-r2', 'both-r3', 'capped']) harness.instances.set(id, 'complete')
+    expect(await recoverReplies(NOW)).toEqual({ restarted: 0 })
+    expect(harness.created.map((id) => id.replace(/\d+$/, 'at')).sort()).toEqual(['queue-dm-1-at', 'queue-reply-1-at'])
+    expect(rows(`SELECT DISTINCT reply_state AS reply, dm_state AS dm FROM reply_event WHERE id = 'both'`)).toEqual([{ reply: 'none', dm: 'none' }])
+    // Running: left alone. Lost: started again under a new id. Not open yet: left to the run that waits for it.
+    harness.created.length = 0
+    harness.current.sqlite.exec(`UPDATE reply_lane SET retry_at = ${NOW - 3 * MIN}`)
+    harness.instances.set(`queue-dm-1-${NOW - 3 * MIN}`, 'running')
+    harness.instances.set(`queue-reply-1-${NOW - 3 * MIN}`, 'errored')
+    await recoverReplies(NOW)
+    expect(harness.created).toEqual([expect.stringMatching(/^queue-reply-1-/)])
+    harness.created.length = 0
+    harness.current.sqlite.exec(`UPDATE reply_lane SET retry_at = ${NOW + HOUR}`)
+    await recoverReplies(NOW)
+    expect(harness.created).toEqual([])
   })
 
   it("settles a link stuck mid-call, restarts a tapped link whose start was lost, and leaves an untapped one alone", async () => {
@@ -148,11 +169,10 @@ describe('recoverReplies', () => {
     expect(rows(`SELECT count(*) AS n FROM reply_event`)).toEqual([{ n: 0 }])
   })
 
-  it('starts a send whose Workflow never ran, but not one waiting or just queued, and restarts a finished one under a new id', async () => {
+  it('starts a send whose Workflow never ran, but not one just queued, and restarts a finished one under a new id', async () => {
     insert(
       event('lost', 'none', null),
       event('dmlost', 'sent', 'none'),
-      event('waiting', 'none', null, { wait: NOW + 10 * MIN }),
       event('queued', 'none', null, { idle: 30_000 }),
       event('errored', 'none', null),
     )
@@ -162,11 +182,11 @@ describe('recoverReplies', () => {
   })
 
   it('gives up on a send whose every restart ended without sending', async () => {
-    insert(event('doomed', 'none', 'none', { wait: NOW - HOUR }))
+    insert(event('doomed', 'none', 'none'))
     for (const id of ['doomed', 'doomed-r1', 'doomed-r2', 'doomed-r3']) harness.instances.set(id, 'errored')
     await recoverReplies(NOW)
-    expect(rows(`SELECT reply_state AS reply, failure_code AS code, dm_state AS dm, wait_until AS until FROM reply_event`)).toEqual([
-      { reply: 'failed', code: 'recovery_exhausted', dm: 'failed', until: null },
+    expect(rows(`SELECT reply_state AS reply, failure_code AS code, dm_state AS dm FROM reply_event`)).toEqual([
+      { reply: 'failed', code: 'recovery_exhausted', dm: 'failed' },
     ])
     expect(captured.mock.calls).toEqual([replyFailed, replyFailed])
   })

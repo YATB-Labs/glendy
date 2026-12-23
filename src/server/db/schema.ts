@@ -1416,8 +1416,13 @@ export const replyEvent = sqliteTable(
     // The id Instagram gave the person in the message thread: not necessarily the comment's from.id.
     dmRecipientId: text('dm_recipient_id'),
     dmFailureCode: text('dm_failure_code').$type<ReplyFailure>(),
-    // While a send waits for an hourly cap or Instagram's rate limit: when it may go out.
+    // Unused since the queue; a Worker from before it still writes it during a deploy.
     waitUntil: ms('wait_until'),
+    // Until then a send that Instagram kept refusing, or whose attempt broke, is out of its queue, so the ones behind it go.
+    // While a send is `calling`: when it was claimed, which tells one attempt from the next.
+    replyWaitUntil: ms('reply_wait_until'),
+    dmWaitUntil: ms('dm_wait_until'),
+    linkWaitUntil: ms('link_wait_until'),
     // Ask first: when the person tapped the button, and the id that tap came from, which the link goes to. link_state is
     // `none` once the button message is sent, `skipped` when it went out as text instead (link_failure_code
     // 'sent_as_text'), and null for a rule without Ask first.
@@ -1436,6 +1441,9 @@ export const replyEvent = sqliteTable(
     index('reply_event_reply_comment_idx').on(t.connectionId, t.replyCommentId),
     index('reply_event_dm_state_idx').on(t.dmState, t.updatedAt),
     index('reply_event_link_state_idx').on(t.linkState, t.updatedAt),
+    // The message and link queues, oldest first (src/server/replies/limits.ts).
+    index('reply_event_dm_queue_idx').on(t.connectionId, t.dmState, t.receivedAt),
+    index('reply_event_link_queue_idx').on(t.connectionId, t.linkState, t.tappedAt),
     index('reply_event_received_idx').on(t.receivedAt),
   ],
 )
@@ -1460,17 +1468,27 @@ export const replyAnswered = sqliteTable(
   ],
 )
 
-// Sends per Instagram account per hour, counted before each send (src/server/replies/limits.ts). Old windows are pruned.
+// Sends per Instagram account in short windows, counted before each send (src/server/replies/limits.ts). Old ones are pruned.
 export const replyRate = sqliteTable(
   'reply_rate',
   {
-    // "public:{ig-id}" or "private:{ig-id}".
+    // The lane's key, as in reply_lane.
     key: text('key').notNull(),
     windowStart: ms('window_start').notNull(),
     count: integer('count').notNull(),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 )
+
+// One kind of send on one Instagram account, once it hit a limit (src/server/replies/limits.ts).
+export const replyLane = sqliteTable('reply_lane', {
+  // "public:{ig-id}", "private:{ig-id}" or "link:{ig-id}".
+  key: text('key').primaryKey(),
+  // Nothing goes out before this. It also names the queue run that sends what waits.
+  retryAt: ms('retry_at').notNull(),
+  // Refusals in a row by Instagram's rate limit, for the backoff.
+  refusals: integer('refusals').notNull().default(0),
+})
 
 // The Stripe customer behind a user's subscriptions. The card columns are unused since the wallet was retired.
 export const billingCustomer = sqliteTable('billing_customer', {

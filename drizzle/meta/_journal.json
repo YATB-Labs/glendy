@@ -575,6 +575,13 @@
       "when": 1797973926129,
       "tag": "0081_changelog_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1797992912167,
+      "tag": "0082_reply_queue",
+      "breakpoints": true
     }
   ]
 }
