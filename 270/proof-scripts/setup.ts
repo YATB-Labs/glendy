@@ -41,7 +41,7 @@ try {
     titles.forEach(([title, st], n) => { const at = Date.now() - n * 3_600_000
       d1Rows(`insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc, created_at, updated_at) select '${vc}-${n}','${vc}',brand_id,created_by_user_id,'${st}','${title}',1,${st === 'draft' ? `json_set(doc,'$.title','${title}')` : 'null'},${at},${at} from carousel where doc is not null limit 1`) })
   }
-  seed(1, 'ready', null, Array.from({ length: 25 }, (_, n): [string, string] => [`Idea ${25 - n}`, 'draft']))
+  seed(1, 'ready', null, Array.from({ length: 125 }, (_, n): [string, string] => [`Idea ${125 - n}`, 'draft']))
   seed(2, 'ready', null, [])
   seed(3, 'failed', 'post_unavailable', [['Earlier draft', 'draft']])
   seed(4, 'queued', null, [['', 'generating']])

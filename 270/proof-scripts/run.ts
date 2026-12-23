@@ -43,11 +43,13 @@ try {
     await btn(6).click(); await dialog().getByRole('button', { name: 'Close' }).click(); await gone(); expectEqual('× returns focus', await focused(6), true)
     // 25
     await btn(1).click(); await rows().first().waitFor()
-    expectEqual('20 of 25 with Show more and no count', `${await rows().count()} ${await dialog().getByText(/\d+ carousels/).count()}`, '20 0')
+    expectEqual('all 125 listed and counted, no Show more', `${await rows().count()} ${await dialog().getByText('125 carousels').count()} ${await dialog().getByRole('button', { name: 'Show more' }).count()}`, '125 1 0')
     await beat(); await shot('many')
-    await dialog().getByRole('button', { name: 'Show more' }).click(); await until('25 rows', async () => ((await rows().count()) === 25 ? true : null))
-    expectEqual('all 25, counted, no Show more', `${await dialog().getByText('25 carousels').count()} ${await dialog().getByRole('button', { name: 'Show more' }).count()}`, '1 0')
-    expectEqual('focus is on the first new row', await rows().nth(20).evaluate((a) => a === document.activeElement), true)
+    expectEqual('the list scrolls inside the dialog', await dialog().locator('ul').evaluate((u) => u.scrollHeight > u.clientHeight), true)
+    await dialog().locator('ul').hover(); await page.mouse.wheel(0, 20_000); await beat(); await shot('many-end')
+    expectEqual('the wheel reaches the oldest', await rows().last().evaluate((a) => { const r = a.getBoundingClientRect(), u = a.closest('ul')!.getBoundingClientRect(); return `${a.querySelector('p.font-medium')!.textContent} ${r.bottom <= u.bottom + 1}` }), 'Idea 1 true')
+    await rows().first().focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); for (let k = 0; k < 6; k++) await page.keyboard.press('Tab')
+    expectEqual('Tab scrolls the focused row into view', await page.evaluate(() => { const a = document.activeElement!, r = a.getBoundingClientRect(), u = a.closest('ul')!.getBoundingClientRect(); return `${a.querySelector('p.font-medium')?.textContent} ${r.top >= u.top - 1 && r.bottom <= u.bottom + 1}` }), 'Idea 119 true')
     await esc()
     // deleted
     await btn(2).click(); await dialog().getByText('Loading…').waitFor({ state: 'detached' }); await beat(); await shot('deleted')
@@ -65,10 +67,7 @@ try {
     await btn(6).click(); await dialog().getByRole('alert').getByText("Couldn't load this video's carousels.").waitFor(); await shot('load-failed')
     expectEqual('create stays available', await dialog().getByText('Create a new carousel').count(), 1)
     broken = false; await dialog().getByRole('button', { name: 'Try again' }).click(); await rows().first().waitFor(); ok('Try again loads the list')
-    // paging failure
-    await esc(); await btn(1).click(); await rows().first().waitFor(); broken = true
-    await dialog().getByRole('button', { name: 'Show more' }).click(); await dialog().getByRole('alert').waitFor(); expectEqual('a failed Show more says so and keeps the 20', await rows().count(), 20)
-    broken = false; await dialog().getByRole('button', { name: 'Show more' }).click(); await until('25 rows', async () => ((await rows().count()) === 25 ? true : null)); await page.unrouteAll(); await esc()
+    await page.unrouteAll(); await esc()
     // create
     const count = (i: number) => Number(d1Rows(`select count(*) n from carousel c join video_conversion v on v.id=c.conversion_id where v.post_id=(select id from post order by posted_at desc limit 1 offset ${i})`)[0].n)
     if (mode === 'on') {
@@ -105,7 +104,7 @@ try {
     }
     const es = watch(await open()); await es.context().addCookies([{ name: 'glendy_locale', value: 'es', url: BASE }]); await posts(es)
     await btn(1, es, 'Convertir en carrusel').click(); await rows(es).first().waitFor(); await es.waitForTimeout(400); await shot('es', es)
-    expectEqual('Spanish dialog', `${await dialog(es).getByText('Crear un carrusel nuevo').count()} ${await dialog(es).getByText('Ver más').count()}`, '1 1')
+    expectEqual('Spanish dialog', `${await dialog(es).getByText('Crear un carrusel nuevo').count()} ${await dialog(es).getByText('125 carruseles').count()}`, '1 1')
     expectEqual('no page errors', errors.join(), '')
   }
   console.log(`PASS ${mode}`)
