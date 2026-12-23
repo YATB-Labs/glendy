@@ -1,0 +1,28 @@
+03:28:43.395 old Worker:
+  {"r":"none","rc":"waiting_limit","d":"none","dc":null,"l":null,"lc":null,"n":2}
+  {"r":"sent","rc":null,"d":"none","dc":"waiting_limit","l":null,"lc":null,"n":8}
+  {"r":"sent","rc":null,"d":"sent","dc":null,"l":"none","lc":"waiting_limit","n":1}
+03:28:56.761 new Worker up, first sweep
+sweep 200
+03:29:02.792 after the sweep:
+  03:28:56.807 public #10
+  03:28:56.807 link #1
+  03:28:56.807 private #2
+  03:28:56.815 public #11
+  03:28:56.827 private #3
+  03:28:56.838 private #4
+  03:28:56.844 private #5
+  03:28:56.850 private #6
+  03:28:56.856 private #7
+  03:28:56.861 private #8
+  03:28:56.867 private #9
+  03:28:56.873 private #10
+  03:28:56.880 private #11
+  {"r":"sent","rc":null,"d":"sent","dc":null,"l":"none","lc":null,"n":10}
+  {"r":"sent","rc":null,"d":"sent","dc":null,"l":"sent","lc":null,"n":1}
+(the 11 old Workflow instances paused and resumed, so that each replays)
+03:29:32.776 after the old instances replay:
+  (no further sends)
+  {"r":"sent","rc":null,"d":"sent","dc":null,"l":"none","lc":null,"n":10}
+  {"r":"sent","rc":null,"d":"sent","dc":null,"l":"sent","lc":null,"n":1}
+23 sends, 23 distinct

@@ -1,0 +1,33 @@
+
+A burst of 240 comments
+posted in 5.2 s, from 02:14:16.326
+150 messages out by 02:14:19.649; 90 wait until 03:00:00.000
+✗ Instagram's limit is used in full: 750 messages right away
+✗ the ones that wait are the newest
+
+A tap, and another account, during the backlog
+✗ the link goes out only later
+✓ the other account's message goes out after 47 ms
+
+New comments from five seconds before 03:00:00.000
+
+The order they reached Instagram in
+  03:00:00.219  #154 (burst, commented 02:14:19.705)
+  03:00:00.219  #156 (burst, commented 02:14:19.748)
+  03:00:00.219  #157 (burst, commented 02:14:19.767)
+  03:00:00.219  #165 (burst, commented 02:14:19.930)
+  03:00:00.219  #175 (burst, commented 02:14:20.141)
+  03:00:00.219  #182 (burst, commented 02:14:20.283)
+  03:00:13.004  #275 (late, commented 03:00:12.975)
+  03:00:13.525  #276 (late, commented 03:00:13.496)
+  03:00:14.046  #277 (late, commented 03:00:14.017)
+  03:00:14.566  #278 (late, commented 03:00:14.538)
+  03:00:15.083  #279 (late, commented 03:00:15.060)
+  03:00:15.606  #280 (late, commented 03:00:15.575)
+130 went out after the wait, 0 did not; 88 were overtaken by a newer comment
+✗ no waiting message was overtaken by a newer comment
+✓ no one got a message twice
+✓ at most 280 messages in any rolling hour
+✓ Instagram refused 0 calls for its limit
+✓ the recovery sweep sends nothing again
+observed
