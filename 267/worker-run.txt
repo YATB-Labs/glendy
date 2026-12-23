@@ -1,0 +1,94 @@
+PASS all 13 webhooks answer 200
+PASS 11 messages: created and first invoice fold into the Checkout
+PASS all to the billing channel, none to the weekly one
+PASS delivering every webhook twice more, once all at the same time, posts nothing
+
+*:shopping_trolley: Checkout abandoned*
+Brand: Dana Studio (b1)
+Amount: $20.00
+The Checkout expired without a payment, and the brand has no plan
+
+*:warning: First payment failed*
+Brand: Dana Studio (b1)
+Amount due: $20.00 (attempt 1)
+The plan has not started. The owner can subscribe again from /billing.
+Stripe: <https://dashboard.stripe.com/test/invoices/in_0|in_0>
+
+*:tada: New subscription*
+Brand: Dana Studio (b1)
+Plan: 1 × 1M calls/mo ($20.00/mo before discounts)
+Paid: $15.00 (after a $5.00 discount)
+Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>
+
+*:arrow_up: Subscription upgraded*
+Brand: Dana Studio (b1)
+Units: 1 → 3
+Plan: 3 × 1M calls/mo ($60.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>
+
+*:arrow_down: Subscription downgraded*
+Brand: Dana Studio (b1)
+Units: 3 → 2
+Plan: 2 × 1M calls/mo ($40.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>
+
+*:hourglass: Cancellation scheduled*
+Brand: Dana Studio (b1)
+Ends: 2027-01-12
+Plan: 2 × 1M calls/mo ($40.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>
+
+*:leftwards_arrow_with_hook: Cancellation withdrawn*
+Brand: Dana Studio (b1)
+The plan renews as usual
+Plan: 2 × 1M calls/mo ($40.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>
+
+*:moneybag: Renewal paid*
+Brand: Dana Studio (b1)
+Paid: $40.00
+Plan: 2 × 1M calls/mo ($40.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/invoices/in_2|in_2>
+
+*:rotating_light: Payment failed: action needed*
+Brand: Dana Studio (b1)
+Amount due: $40.00 (attempt 1)
+Next: Stripe retries on 2026-12-26. Ask the owner to update their card from /billing.
+Plan: 2 × 1M calls/mo ($40.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/invoices/in_3|in_3>
+
+*:warning: Subscription is past due*
+Brand: Dana Studio (b1)
+Status: active → past_due
+Plan: 2 × 1M calls/mo ($40.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>
+
+*:x: Subscription ended*
+Brand: Dana Studio (b1)
+Reason: payment_failed
+Plan: 2 × 1M calls/mo ($40.00/mo before discounts)
+Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>
+
+PASS Slack refuses: webhook
+PASS Slack never answers: webhook
+PASS   and it answers at once (13 ms)
+PASS both failures are logged
+PASS the token is never logged
+PASS channel unset: webhook
+PASS channel unset: nothing posted
+PASS the unset channel claimed nothing
+claims in D1:
+  slack:checkout_expired:b1:2026-12-23
+  slack:first_payment_failed:sub_1
+  slack:subscribed:sub_1
+  slack:updated:e4
+  slack:updated:e5
+  slack:updated:e6
+  slack:updated:e7
+  slack:invoice_paid:in_2
+  slack:payment_failed:e9
+  slack:updated:e10
+  slack:ended:sub_1
+  slack:payment_failed:e20
+  slack:payment_failed:e21
+ALL PASS
