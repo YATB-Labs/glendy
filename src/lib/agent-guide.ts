@@ -76,8 +76,9 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Convert a video',
-    brief: `sync_posts, poll list_post_syncs, then list_convertible_posts. If you have convert_post, call it and poll get_conversion. If you don't, the creator picks the video at ${url}/carousels/new, clicks Convert to carousel, and pastes the prompt it gives them here. get_transcript has the words.`,
-    detail: `- Ask which style to use. The page asks for it too, and puts it in the prompt.
+    brief: `sync_posts, poll list_post_syncs, then list_convertible_posts. convert_post makes a blank board and starts on the video. Show the creator its url at once: open it in a browser if you can, else send the link. Then poll get_carousel until videoStatus is "ready", read get_transcript, and build the slides.`,
+    detail: `- Convert to carousel at ${url}/posts gives the creator a prompt with the post and the style they picked. It starts nothing: your convert_post call does.
+- Without that prompt, ask which style to use.
 - Views and likes are at ${url}/posts, not in the tools. Ask the creator which videos did well, and start there.
 - Convert one video at a time. Follow the order of its story, and go back to get_transcript to fill gaps.
 - For a series, put the series title and the episode's subtitle on the opener, and consider a slide that recaps earlier episodes.

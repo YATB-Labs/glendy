@@ -10,7 +10,7 @@ import type { Aspect, Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { blankCarouselWrites, coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
+import { blankCarouselWrites, type Actor as BoardActor, coverJson, CoverSlide, firstCarousel, newCarouselWrites, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
 import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 
@@ -295,11 +295,6 @@ export const convertPostInput = z.object({
    * style, Cozy.". Absent is the default request, or on a retry the message the conversion has.
    */
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
-  /**
-   * The creator's own agent writes the carousel: save a blank board with this id for the video instead of Glendy's
-   * first draft. No Glendy model runs, so it costs nothing.
-   */
-  blankBoardId: z.uuid().optional(),
 })
 
 type ConvertPostResult =
@@ -307,22 +302,18 @@ type ConvertPostResult =
   | { ok: true; conversion: ConversionView; created: boolean; carouselId: string | null }
   | { ok: false; error: 'not_found' | BlockReason }
 
-/**
- * Starts converting a post, or returns the brand's conversion of it: in progress, ready, or retried when it
- * failed. The call that creates the conversion also saves its first carousel, which the CONVERT Workflow starts
- * writing once the video is ready. Idempotent: a doubled submit inserts one of each and starts one Workflow instance.
- */
-export async function convertPost(actor: Actor, input: z.infer<typeof convertPostInput>): Promise<ConvertPostResult> {
+/** The brand's conversion of a post: a new one, the one it has, or a failed one queued again. Starts nothing. */
+async function openConversion(actor: Actor, input: z.infer<typeof convertPostInput>) {
   const owned = await ownedBrand(actor.userId, input.brandId)
-  if (!owned) return { ok: false, error: 'not_found' }
+  if (!owned) return { ok: false, error: 'not_found' } as const
   const target = await db
     .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs, title: post.title, caption: post.caption })
     .from(post)
     .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id))))
     .get()
-  if (!target) return { ok: false, error: 'not_found' }
+  if (!target) return { ok: false, error: 'not_found' } as const
   const blocked = blockReason(target.mediaType, target.durationMs)
-  if (blocked) return { ok: false, error: blocked }
+  if (blocked) return { ok: false, error: blocked } as const
 
   const id = crypto.randomUUID()
   await db
@@ -337,25 +328,68 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   const row = await conversionViews()
     .where(and(eq(videoConversion.brandId, owned.id), eq(videoConversion.postId, target.id)))
     .get()
-  if (!row) return { ok: false, error: 'not_found' }
-  const created = row.id === id
-  if (input.blankBoardId) {
-    // A board id that names another conversion's carousel is not the actor's to write.
-    const taken = await db.select({ conversionId: carousel.conversionId }).from(carousel).where(eq(carousel.id, input.blankBoardId)).get()
-    if (taken && taken.conversionId !== row.id) return { ok: false, error: 'not_found' }
-    const title = target.title?.trim() || target.caption?.trim().split('\n')[0]?.slice(0, 80) || 'Untitled carousel'
-    await db.batch(blankCarouselWrites({ id: input.blankBoardId, conversionId: row.id, brandId: owned.id, userId: actor.userId, via: 'web', title, aspect: '4:5' }))
-  } else if (created) {
-    // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
-    await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: id, brandId: owned.id, userId: actor.userId }, input.message ?? carouselRequest(null)))
-  }
-  // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
-  if (row.status !== 'ready') await startWorkflow(row.id, row.attempt)
-  const first = await firstCarousel(row.id)
-  return { ok: true, conversion: toView(row), created, carouselId: input.blankBoardId ?? first?.id ?? null }
+  if (!row) return { ok: false, error: 'not_found' } as const
+  return { ok: true, row, created: row.id === id, target } as const
 }
 
-const startWorkflow = (conversionId: string, attempt: number) => startOnce(env.CONVERT, instanceId(conversionId, attempt), { conversionId, attempt })
+/**
+ * Starts converting a post, or returns the brand's conversion of it: in progress, ready, or retried when it
+ * failed. The call that creates the conversion also saves its first carousel, which the CONVERT Workflow starts
+ * writing once the video is ready. Idempotent: a doubled submit inserts one of each and starts one Workflow instance.
+ */
+export async function convertPost(actor: Actor, input: z.infer<typeof convertPostInput>): Promise<ConvertPostResult> {
+  const opened = await openConversion(actor, input)
+  if (!opened.ok) return opened
+  const { row, created } = opened
+  if (created) {
+    // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
+    await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: row.id, brandId: row.brandId, userId: actor.userId }, input.message ?? carouselRequest(null)))
+  }
+  await startWorkflow(row)
+  const first = await firstCarousel(row.id)
+  return { ok: true, conversion: toView(row), created, carouselId: first?.id ?? null }
+}
+
+export const convertPostToBoardInput = convertPostInput.pick({ brandId: true, postId: true }).extend({
+  /** The new board's id. The same one again returns the same board. Absent, the video's newest board, or its first. */
+  requestId: z.uuid().optional(),
+})
+
+/**
+ * Starts converting a post for the creator's own agent, which designs the carousel: a blank board instead of Glendy's
+ * draft, so no Glendy model writes anything. Idempotent: a repeated call returns the same board.
+ */
+export async function convertPostToBoard(
+  actor: BoardActor,
+  input: z.infer<typeof convertPostToBoardInput>,
+): Promise<{ ok: true; conversion: ConversionView; carouselId: string } | Extract<ConvertPostResult, { ok: false }>> {
+  const opened = await openConversion(actor, input)
+  if (!opened.ok) return opened
+  const { row, target } = opened
+  // The conversion's own id names its first board, so two calls at once save one.
+  const carouselId = input.requestId ?? (await newestDraft(row.id))?.id ?? row.id
+  // A board id that names another conversion's carousel is not the actor's to write.
+  const taken = await db.select({ conversionId: carousel.conversionId }).from(carousel).where(eq(carousel.id, carouselId)).get()
+  if (taken && taken.conversionId !== row.id) return { ok: false, error: 'not_found' }
+  const title = target.title?.trim() || target.caption?.trim().split('\n')[0]?.slice(0, 80) || 'Untitled carousel'
+  // Saved before the Workflow starts, which would have Glendy draft a conversion that has no carousel.
+  await db.batch(blankCarouselWrites({ id: carouselId, conversionId: row.id, brandId: row.brandId, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect: '4:5' }))
+  await startWorkflow(row)
+  return { ok: true, conversion: toView(row), carouselId }
+}
+
+const newestDraft = (conversionId: string) =>
+  db
+    .select({ id: carousel.id })
+    .from(carousel)
+    .where(and(eq(carousel.conversionId, conversionId), eq(carousel.status, 'draft')))
+    .orderBy(desc(carousel.createdAt), desc(carousel.id))
+    .get()
+
+/** Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled. */
+async function startWorkflow({ id, attempt, status }: { id: string; attempt: number; status: StoredStatus }) {
+  if (status !== 'ready') await startOnce(env.CONVERT, instanceId(id, attempt), { conversionId: id, attempt })
+}
 
 export const deleteConversionInput = z.object({ conversionId: z.string().min(1) })
 

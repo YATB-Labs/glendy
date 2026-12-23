@@ -3,18 +3,26 @@ import { agentFor, carouselPrompt, HANDOFF_AGENTS, MCP_PAGE_AGENTS, previewOf } 
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
-  const base = { video: "3 things I'd tell new founders", carouselId: 'c1b2' }
+  const post = { id: 'p1', caption: "3 things I'd tell new founders", permalink: 'https://www.tiktok.com/@dana/video/1' }
+  const base = { brandId: 'b1', post, requestId: 'c1b2' }
 
-  it('names only the board it made, and the style it was given', () => {
+  it('has the agent start the conversion, then show the board before it waits or designs', () => {
+    const prompt = carouselPrompt({ ...base, style: null })
+    expect(prompt).toContain(post.permalink)
+    const order = ['convert_post {"brandId":"b1","postId":"p1","requestId":"c1b2"}', 'open the url', 'send me the url as a link now', 'videoStatus is "ready"', 'get_transcript', 'create_frame']
+    const at = order.map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+  })
+
+  it('names the video and the style it was given', () => {
     const prompt = carouselPrompt({ ...base, style: { id: 'st_1', title: 'Verify voice' } })
-    expect(prompt).toContain('get_carousel {"carouselId":"c1b2"}')
     expect(prompt).toContain('“3 things I\'d tell new founders”')
     expect(prompt).toContain('in my style “Verify voice”. get_style {"styleId":"st_1"}')
-    expect(prompt).not.toContain('create_carousel')
   })
 
   it('lets the agent pick a look without a style, and keeps a long caption to one short line', () => {
-    const prompt = carouselPrompt({ ...base, video: `${'word '.repeat(60)}\nsecond line`, style: null })
+    const prompt = carouselPrompt({ ...base, post: { ...post, caption: `${'word '.repeat(60)}\nsecond line` }, style: null })
     expect(prompt).toContain('in a look that fits the video. list_styles')
     expect(prompt.split('\n')[0].length).toBeLessThan(220)
   })

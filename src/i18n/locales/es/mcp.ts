@@ -22,19 +22,6 @@ export default {
   handoffPasteHint: 'Pégalo en un chat nuevo con tu agente.',
   handoffConnectFirst: `Primero conecta ${siteConfig.name} a {agent}`,
   handoffWaitingSignIn: 'Esperando a que {agent} inicie sesión…',
-  handoffWaiting: 'Esperando a {agent}…',
-  handoffWaitingYourAgent: 'Esperando a tu agente…',
-  handoffWaitingHint: 'Pulsa enviar allí. Empieza cuando tu video esté listo.',
-  // The name on the board when the creator’s agent is one we don’t know.
-  handoffYourAgent: 'tu agente',
-  handoffOnBoard: '{agent} está en el tablero',
-  handoffOnBoardYourAgent: 'Tu agente está en el tablero',
-  handoffOnBoardHint: 'Mira cómo lo construye o cierra esto. Seguirá trabajando.',
-  handoffOpenBoard: 'Abrir el tablero',
-  handoffJoins: '{agent} se une al tablero',
-  handoffJoinsYourAgent: 'Tu agente se une al tablero',
-  handoffChangeAgent: 'Cambiar de agente',
-  handoffCopyAgain: 'Copiar el prompt otra vez',
 
   // How to connect an agent. **x** is a label in the other app and `x` is a command; keep both marks.
   stepCopyUrl: 'Copia la URL',

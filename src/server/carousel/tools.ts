@@ -319,6 +319,9 @@ async function resolveBoardOps(actor: Actor, carouselId: string, ops: BoardOpInp
   return { ok: true, ops: out }
 }
 
+/** The board in the creator's browser. */
+export const carouselUrl = (conversionId: string, id: string) => `${mcpOrigin()}/carousels/${conversionId}/${id}`
+
 export const TOOLS: CarouselTool[] = [
   tool(
     'get_carousel',
@@ -338,7 +341,7 @@ export const TOOLS: CarouselTool[] = [
         videoId: video?.assetId ?? null,
         videoStatus: conversion?.status ?? null,
         videoErrorCode: conversion?.errorCode ?? null,
-        url: `${mcpOrigin()}/carousels/${row.conversionId}/${row.id}`,
+        url: carouselUrl(row.conversionId, row.id),
       }
       if (!row.doc) return { ...head, title: row.title }
       const kit = await getBrandKit(actor, { brandId: row.brandId })

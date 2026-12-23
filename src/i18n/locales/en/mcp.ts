@@ -20,19 +20,6 @@ export default {
   handoffPasteHint: 'Paste it into a new chat with your agent.',
   handoffConnectFirst: `Connect ${siteConfig.name} to {agent} first`,
   handoffWaitingSignIn: 'Waiting for {agent} to sign in…',
-  handoffWaiting: 'Waiting for {agent}…',
-  handoffWaitingYourAgent: 'Waiting for your agent…',
-  handoffWaitingHint: 'Hit send over there. It starts once your video is ready.',
-  // The name on the board when the creator’s agent is one we don’t know.
-  handoffYourAgent: 'your agent',
-  handoffOnBoard: '{agent} is on the board',
-  handoffOnBoardYourAgent: 'Your agent is on the board',
-  handoffOnBoardHint: 'Watch it build, or close this. It keeps going.',
-  handoffOpenBoard: 'Open the board',
-  handoffJoins: '{agent} joins the board',
-  handoffJoinsYourAgent: 'Your agent joins the board',
-  handoffChangeAgent: 'Change agent',
-  handoffCopyAgain: 'Copy prompt again',
 
   // How to connect an agent. **x** is a label in the other app and `x` is a command; keep both marks.
   stepCopyUrl: 'Copy the URL',

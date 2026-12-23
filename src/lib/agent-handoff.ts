@@ -129,20 +129,30 @@ const oneLine = (s: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat
 }
 
-export function carouselPrompt(p: { video: string; carouselId: string; style: { id: string; title: string } | null }): string {
+/** The whole job: the app starts nothing. A second paste finds the same board, since `requestId` names it. */
+export function carouselPrompt(p: {
+  brandId: string
+  post: { id: string; caption: string | null; permalink: string }
+  requestId: string
+  style: { id: string; title: string } | null
+}): string {
   const look = p.style
     ? `in my style “${p.style.title}”. get_style ${JSON.stringify({ styleId: p.style.id })} and copy its fonts, colors and layouts.`
     : 'in a look that fits the video. list_styles shows my styles if one fits.'
-  return `Make an Instagram carousel in ${name} from my video “${oneLine(p.video, 80)}”, ${look}
+  return `Make an Instagram carousel in ${name} from my video “${oneLine(p.post.caption || 'Untitled', 80)}”, ${look}
+
+The video: ${p.post.permalink}
 
 Use the ${name} tools:
-1. get_carousel ${JSON.stringify({ carouselId: p.carouselId })}: the blank board I made for it. If videoStatus isn't "ready", wait 10 seconds and read it again.
-2. get_transcript with its videoId. Find the hook and the ideas.
-3. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. cut_frame grabs moments worth showing.
-4. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
-5. get_frame each slide and fix any text that overflows.
+1. First, convert_post ${JSON.stringify({ brandId: p.brandId, postId: p.post.id, requestId: p.requestId })}. It makes a blank board and starts to download and transcribe the video.
+2. Show me the board before you do anything else, so I can watch you work. If you can open a browser, open the url from convert_post there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
+3. get_carousel with its carouselId every 10 seconds until videoStatus is "ready". If it is "failed", repeat step 1 once. If it fails again, stop and tell me why.
+4. get_transcript with the videoId from get_carousel. Find the hook and the ideas.
+5. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. cut_frame grabs moments worth showing.
+6. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
+7. get_frame each slide and fix any text that overflows.
 Write the slides yourself. Don't call generate_carousel.
-When you're done, send me the url from get_carousel.`
+When you're done, send me the url again.`
 }
 
 /** What a terminal agent runs to start with the prompt. */
