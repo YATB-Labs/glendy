@@ -135,7 +135,9 @@ function AppShell() {
           {viewer.status === 'ready' && (
             <div className="hidden min-w-0 text-sm md:block rail:hidden">
               <p className="truncate font-medium">{viewer.displayName}</p>
-              <p className="truncate text-zinc-500 rtl:text-end" dir="ltr">{viewer.email}</p>
+              <div className="rtl:text-end">
+                <p className="truncate text-zinc-500" dir="ltr">{viewer.email}</p>
+              </div>
             </div>
           )}
           <div className="rail:hidden">

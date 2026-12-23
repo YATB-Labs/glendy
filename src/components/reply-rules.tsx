@@ -6,6 +6,7 @@ import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import {
   buttonMessageText,
+  KEYWORD_COMMA,
   matchRule,
   MAX_BUTTON_LABEL_LENGTH,
   MAX_KEYWORD_LENGTH,
@@ -73,7 +74,7 @@ function problemText(t: I18n['t'], problem: ReplyProblem) {
 
 const keywordList = (text: string) =>
   text
-    .split(',')
+    .split(KEYWORD_COMMA)
     .map((k) => k.trim())
     .filter(Boolean)
 
@@ -220,7 +221,7 @@ function MessageBubble({ text, button }: { text: string; button?: string | null 
   const { t } = useI18n()
   return (
     <div className="overflow-hidden rounded-2xl bg-zinc-900 text-sm text-white">
-      <p className="p-3 wrap-anywhere whitespace-pre-line">{text}</p>
+      <p dir="auto" className="p-3 wrap-anywhere whitespace-pre-line">{text}</p>
       {button !== undefined && <p className="border-t border-white/15 px-3 py-2 text-center font-medium">{button || t('replies.button')}</p>}
     </div>
   )

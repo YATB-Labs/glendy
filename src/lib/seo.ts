@@ -26,11 +26,11 @@ export const FAQ = [
 ] as const satisfies readonly (readonly [PlainKey, PlainKey])[]
 
 /** Structured data for the homepage: who runs the site, the site, and the app. */
-export const homeJsonLd = ({ t, locale }: I18n) => ({
+export const homeJsonLd = ({ t, lang }: I18n) => ({
   '@context': 'https://schema.org',
   '@graph': [
     { '@type': 'Organization', ...organization, name: siteConfig.name, legalName: siteConfig.company, url: `${url}/`, logo: `${url}/android-chrome-512x512.png`, email: siteConfig.contactEmail },
-    { '@type': 'WebSite', '@id': `${url}/#website`, name: siteConfig.name, url: `${url}/`, description: t('landing.pageDescription'), inLanguage: locale, publisher: organization },
+    { '@type': 'WebSite', '@id': `${url}/#website`, name: siteConfig.name, url: `${url}/`, description: t('landing.pageDescription'), inLanguage: lang, publisher: organization },
     { '@type': 'SoftwareApplication', '@id': `${url}/#app`, name: siteConfig.name, url: `${url}/`, description: t('landing.pageDescription'), applicationCategory: 'DesignApplication', operatingSystem: 'Web', publisher: organization },
     { '@type': 'FAQPage', '@id': `${url}/#faq`, mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: t(q), acceptedAnswer: { '@type': 'Answer', text: t(a) } })) },
   ],

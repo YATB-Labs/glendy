@@ -140,7 +140,7 @@ function Turn({ turn, carousel, room, questions, again }: TurnProps) {
           ))}
         </span>
         <div className="flex items-center gap-1.5">
-          <p className="rounded-2xl rounded-se-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
+          <p dir="auto" className="rounded-2xl rounded-se-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
           {turn.sendError && (
             <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
               !

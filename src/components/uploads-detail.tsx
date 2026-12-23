@@ -7,11 +7,10 @@ import { ago } from '#/components/carousel'
 import { Button, buttonClass, FormError } from '#/components/ui'
 import { useAssetActions } from '#/components/uploads'
 import { useI18n } from '#/i18n/react'
-import type { Locale } from '#/i18n/config'
 import type { BrandAssetDetail, BrandAssetView } from '#/server/library/assets'
 import { getBrandAssetFn } from '#/server/library/functions'
 
-const size = (locale: Locale, bytes: number) =>
+const size = (locale: string, bytes: number) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} MB`
@@ -111,7 +110,7 @@ export function UploadDetail({
         <dt className="text-zinc-600">{t('uploads.detailUploaded')}</dt>
         <dd>{ago(i18n, new Date(asset.createdAt))}</dd>
       </dl>
-      {description && <p className="mt-4 text-sm text-zinc-700">{description}</p>}
+      {description && <p dir="auto" className="mt-4 text-sm text-zinc-700">{description}</p>}
       {tags && tags.length > 0 && (
         <ul aria-label={t('uploads.detailTags')} className="mt-3 flex flex-wrap gap-1.5">
           {tags.map((tag) => (

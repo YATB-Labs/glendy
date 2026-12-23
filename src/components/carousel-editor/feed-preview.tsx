@@ -356,7 +356,7 @@ function TikTokSafeZones({ account, caption }: { account: string | null; caption
           <span className="h-2 w-16 rounded-full bg-white/60" />
         )}
         {caption ? (
-          <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-white/90">{caption}</p>
+          <p dir="auto" className="mt-1 line-clamp-2 text-[10px] leading-snug text-white/90">{caption}</p>
         ) : (
           <div className="mt-1.5 space-y-1">
             <span className="block h-1.5 w-4/5 rounded-full bg-white/40" />

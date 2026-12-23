@@ -2,10 +2,9 @@
 // latest TikToks taped around it, his video counts as stickers that link to his profiles, and glendy peeking over.
 import { GlendyMark } from '#/components/glendy-mark'
 import { useI18n } from '#/i18n/react'
-import type { Locale } from '#/i18n/config'
 import { founder, founderPhoto } from '#/lib/site'
 
-const plus = (n: number, locale: Locale, notation?: 'compact') => `${new Intl.NumberFormat(locale, { notation }).format(n)}+`
+const plus = (n: number, locale: string, notation?: 'compact') => `${new Intl.NumberFormat(locale, { notation }).format(n)}+`
 const PARAGRAPHS = ['landing.founderP1', 'landing.founderP2', 'landing.founderP3', 'landing.founderP4', 'landing.founderP5'] as const
 
 // A sticker or taped cover: straightens and lifts on hover.

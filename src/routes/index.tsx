@@ -6,6 +6,7 @@ import { Pricing } from '#/components/landing-pricing'
 import { AGENT_BG, AgentBoard, BoardDemo, BuildDemo, ConnectDemo, PickDemo, RepliesDemo, ShareDemo, StyleDemo, StylesDemo, UploadsDemo } from '#/components/landing-demo'
 import { SiteFooter } from '#/components/site-footer'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
+import { LOCALES } from '#/i18n/config'
 import { useI18n } from '#/i18n/react'
 import { slideFontLinks } from '#/lib/fonts'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
@@ -254,7 +255,7 @@ function HeroProof() {
 
 /** "Make beautiful carousels with [agent]": the agent's logo and name cycle in a pill of its brand color. Holds on the first under reduced motion. */
 function AgentHeadline() {
-  const { t, rich } = useI18n()
+  const { t, rich, lang } = useI18n()
   const agents = heroAgents
   const reduced = useReducedMotion()
   const [at, setAt] = useState(0)
@@ -273,20 +274,22 @@ function AgentHeadline() {
   }, [at])
 
   return (
-    <h1 className="text-[2.5rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance text-zinc-950 sm:text-6xl">
+    <h1 className="text-[2.5rem] leading-[calc(var(--leading-tight)*0.88)] font-semibold tracking-[calc(var(--tracking-tight)*1.4)] text-balance text-zinc-950 sm:text-6xl">
       <span className="sr-only">{t('landing.heroHeadlineLabel')}</span>
       <span aria-hidden>
         {rich('landing.heroHeadline', {
           // The agent's line stands apart from sm up, so the line above never reflows as the name changes.
           br: <br className="max-sm:hidden" />,
           // Every name sits in one grid cell; before it is measured the slot has the widest one's width.
+          // The slot grows toward the line's end; a name keeps its logo on the left.
           agent: (
-            <span className="inline-grid grid-cols-[100%] motion-safe:transition-[width] motion-safe:duration-500" style={{ width }}>
+            <span dir={LOCALES[lang].dir} className="inline-grid grid-cols-[100%] motion-safe:transition-[width] motion-safe:duration-500" style={{ width }}>
               {agents.map((name, i) => {
                 const id = name.toLowerCase()
                 return (
                   <span
                     key={name}
+                    dir="ltr"
                     ref={(el) => {
                       names.current[i] = el
                     }}

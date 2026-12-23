@@ -128,7 +128,7 @@ function Slides({ carousel, onClose }: { carousel: ViewerCarousel; onClose: () =
       )}
 
       <div className="flex flex-col gap-4 px-6 pt-5 pb-8">
-        {carousel.caption && <p className="text-sm whitespace-pre-line text-zinc-700">{carousel.caption}</p>}
+        {carousel.caption && <p dir="auto" className="text-sm whitespace-pre-line text-zinc-700">{carousel.caption}</p>}
         {carousel.link && (
           <a href={carousel.link.href} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-700 hover:underline">
             {carousel.link.label} ↗

@@ -75,6 +75,21 @@ describe.each(LOCALE_CODES)('the %s catalog', (locale) => {
     expect(problems).toEqual([])
   })
 
+  it('has each plural form the language uses for a count, and says the count in a form that covers several', async () => {
+    const rules = new Intl.PluralRules(locale)
+    const counts = new Map<Intl.LDMLPluralRule, number>()
+    for (let n = 0; n <= 200; n++) counts.set(rules.select(n), (counts.get(rules.select(n)) ?? 0) + 1)
+    const english = await load('en')
+    const problems = Object.entries(await load(locale)).flatMap(([file, messages]) =>
+      Object.entries(messages).flatMap(([key, message]) => {
+        if (typeof message === 'string') return []
+        const says = textsOf(english[file][key]).at(-1)!.includes('{count}')
+        return [...counts].filter(([form, numbers]) => !message[form] || (says && numbers > 1 && !message[form].includes('{count}'))).map(([form]) => `${file}.${key}.${form}`)
+      }),
+    )
+    expect(problems).toEqual([])
+  })
+
   it('has no brace or angle bracket that isn’t a placeholder or a tag', async () => {
     const stray = Object.values(await load(locale)).flatMap((file) => Object.values(file).flatMap(textsOf)).filter((text) => /[{}<>]/.test(text.replace(/<(\w+)>[^<>]*<\/\1>/g, (whole) => whole.replace(/<\/?\w+>/g, '')).replace(/\{\w+\}/g, '')))
     expect(stray).toEqual([])

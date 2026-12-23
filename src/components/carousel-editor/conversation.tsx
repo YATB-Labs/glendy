@@ -52,7 +52,7 @@ function StepLine({ label, tone, detail }: { label: string; tone: Tone; detail?:
 }
 
 function Part({ part }: { part: ConversationPart }) {
-  if (part.type === 'text') return <p className="rounded-2xl rounded-ss-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{part.text}</p>
+  if (part.type === 'text') return <p dir="auto" className="rounded-2xl rounded-ss-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{part.text}</p>
   return <StepLine label={part.label} tone={TONE[part.status]} detail={part.detail} />
 }
 

@@ -107,7 +107,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
           <p className="sr-only">
             {t('welcome.screenOf', { screen: at + 1, total: WELCOME_SCREENS.length })}
           </p>
-          <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl lg:mt-7 lg:block lg:min-h-0 lg:text-5xl">{t(screen.headline)}</h1>
+          <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[calc(var(--leading-tight)*0.88)] font-semibold tracking-tight text-balance sm:text-4xl lg:mt-7 lg:block lg:min-h-0 lg:text-5xl">{t(screen.headline)}</h1>
           {'line' in screen && <p className="mt-2 text-lg text-zinc-600 lg:mt-5 lg:text-xl">{t(screen.line)}</p>}
         </div>
         <Stage key={`${screen.id}-${desktop}`} label={t(screen.shows)} canvas={desktop ? (DESKTOP_STAGE_OF[screen.id] ?? DESKTOP_STAGE) : STAGE}>

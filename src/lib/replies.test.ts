@@ -26,6 +26,18 @@ describe('matchComment', () => {
     ['a1️⃣b', '1️⃣', true],
     ['Is (a+b) okay?', '(a+b)', true],
     ['ＬＩＮＫ', 'link', true],
+    ['❤️link', 'link', true],
+    ['可以给我链接吗', '链接', true],
+    ['リンクください', 'リンク', true],
+    ['が', 'か', false],
+    ['링크를 주세요', '링크', true],
+    ['linkください', 'link', true],
+    ['ขอลิงก์หน่อย', 'ลิงก์', true],
+    ['दम', 'दाम', false],
+    ['दाम क्या है?', 'दाम', true],
+    ['दामाद', 'दाम', false],
+    ['رَابِط من فضلك', 'رابط', true],
+    ['Ёлка', 'елка', true],
   ])('matches %j against %j as %s', (text, keyword, expected) => {
     expect(matchComment(text, 'keywords', [keyword]).matched).toBe(expected)
   })
@@ -67,6 +79,7 @@ describe('replyRuleContent', () => {
     // The editor would split it in two.
     expect(replyRuleContent.safeParse({ ...rule, excludeKeywords: ['no, thanks'] }).success).toBe(false)
     expect(replyRuleContent.safeParse({ ...rule, keywords: ['one，two'] }).success).toBe(false)
+    expect(replyRuleContent.safeParse({ ...rule, keywords: ['واحد، اثنان'] }).success).toBe(false)
   })
 
   it('needs a keyword for a keyword rule, and any number of replies', () => {

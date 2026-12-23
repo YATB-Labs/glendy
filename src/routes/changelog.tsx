@@ -59,7 +59,7 @@ function Changelog() {
       </header>
 
       <main className="mx-auto max-w-[1040px] px-5 pt-12 pb-16 sm:px-10">
-        <h1 className="font-display text-4xl leading-tight font-bold tracking-[-1px] text-zinc-950 sm:text-[44px]">{t('changelogPage.heading')}</h1>
+        <h1 className="font-display text-4xl leading-tight font-bold tracking-tight text-zinc-950 sm:text-[44px]">{t('changelogPage.heading')}</h1>
         <p className="mt-3 max-w-[560px] text-[17px] leading-relaxed text-zinc-600">{t('changelogPage.description')}</p>
 
         {releases.length > 0 ? (

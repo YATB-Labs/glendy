@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
-/* An element's own direction. The built-in `rtl:` also matches inside a `dir="ltr"` picture on a right-to-left page. */
-@custom-variant rtl (&:where(:dir(rtl)));
+/* The built-in `rtl:` also matches inside a `dir="ltr"` picture on a right-to-left page. Not `:dir(rtl)`: the build
+   rewrites that to a list of languages, which matches in the picture too. */
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *):not(:where([dir="ltr"], [dir="ltr"] *)));
 
 /* The app sidebar collapsed to icons (src/routes/_app.tsx): on the <aside> and inside it, from md up. */
 @custom-variant rail {
@@ -9,6 +10,29 @@
     &:is([data-rail], [data-rail] *) {
       @slot;
     }
+  }
+}
+
+/* Letters that join or stack come apart with any letter spacing, and their marks run into the next line of a tight headline. */
+@layer base {
+  :root:is(:lang(ar), :lang(fa), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(pa), :lang(gu), :lang(ta), :lang(te), :lang(kn), :lang(ml), :lang(th), :lang(my)) {
+    --tracking-tight: 0em;
+    --tracking-wide: 0em;
+    --leading-tight: 1.5;
+    --leading-snug: 1.5;
+    --text-4xl--line-height: 1.35;
+    --text-5xl--line-height: 1.35;
+    --text-6xl--line-height: 1.35;
+    --text-7xl--line-height: 1.35;
+  }
+  /* What a person types reads in its own direction, whatever the app's language is. */
+  input,
+  textarea {
+    unicode-bidi: plaintext;
+  }
+  /* Korean puts spaces between words, but breaks a line inside them unless told not to. */
+  :lang(ko) {
+    word-break: keep-all;
   }
 }
 

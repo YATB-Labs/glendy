@@ -1,5 +1,5 @@
 // Turns the page right to left with the words it already shows, and compares where every box lands: each must be the
-// mirror image of its left-to-right place. A picture that must not mirror sits in dir="ltr": only its outside is compared.
+// mirror image of its left-to-right place. A picture that must not mirror sits in dir="ltr", and a name in <bdi>: only their outsides are compared.
 import type { Page } from 'playwright-core'
 
 /** The boxes that did not mirror, outermost first. */
@@ -13,7 +13,7 @@ export const unmirrored = (page: Page) =>
       const inline = getComputedStyle(el).display.startsWith('inline')
       let turned = false
       for (let up = el.parentElement; up; up = up.parentElement) turned ||= getComputedStyle(up).rotate !== 'none'
-      return el.checkVisibility({ visibilityProperty: true }) && !inline && !turned && !el.parentElement!.closest('[dir=ltr]:not(html), svg')
+      return el.checkVisibility({ visibilityProperty: true }) && !inline && !turned && !el.parentElement!.closest('[dir=ltr]:not(html), bdi, svg')
     })
     const measure = async (dir: string, shown: HTMLElement[]) => {
       html.dir = dir

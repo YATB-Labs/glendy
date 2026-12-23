@@ -176,10 +176,14 @@ try {
   check(stops.join() === ['Expand sidebar', ...names, "What's new", 'Log out'].map((n) => `${n}:1`).join(), `Tab reaches everything on the rail, each with its tooltip (${stops.map((x) => x.split(':')[0]).join(', ')})`)
   await shot(page, 'rail-keyboard')
   await toggle(page).focus()
+  const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/_serverFn/'))
   await page.keyboard.press('Enter')
   await until('the open sidebar', async () => ((await widthOf(aside)) === 240 ? true : null), 5_000)
   check((await toggle(page).evaluate((el) => el === document.activeElement)) && (await aside.getByRole('combobox', { name: /^Language/ }).isVisible()), 'Enter expands it, focus stays on the toggle, and the language picker is back')
   await linger(page)
+
+  // Leaving before the choice is saved would bring the rail back.
+  await saved
 
   // The board, with the Text tool open.
   await open('/carousels')

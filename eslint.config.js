@@ -58,6 +58,8 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
     rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] },
   },
+  // French sets a no-break space before : ; ! and ?, also in a text that has the product's name.
+  { files: ['src/i18n/locales/**/*.ts'], rules: { 'no-irregular-whitespace': ['error', { skipTemplates: true }] } },
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/server/social/tokens.ts', 'src/server/db/client.ts', 'src/**/*.test.ts'],

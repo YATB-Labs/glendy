@@ -3,7 +3,6 @@
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
-import type { Locale } from '#/i18n/config'
 import { useI18n } from '#/i18n/react'
 import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
@@ -21,7 +20,7 @@ const nameOf = (a: Account) => (a.handle ? `@${a.handle}` : (a.displayName ?? LA
 const startUrl = (platform: Platform, brandId: string, connectionId?: string) =>
   `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: 'app', ...(connectionId ? { connection: connectionId } : {}) })}`
 
-export function ago(date: Date, locale: Locale) {
+export function ago(date: Date, locale: string) {
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
   const minutes = Math.round((date.getTime() - Date.now()) / 60_000)
   if (minutes > -60) return relative.format(Math.min(minutes, 0), 'minute')

@@ -138,7 +138,7 @@ function QuickLook({
     <>
       <SheetHeader id="style-preview-title" title={styleName(style.title, t)} onClose={onClose} />
       <div className="flex flex-col gap-5 px-6 pt-1 pb-6">
-        {style.instructions && <p className="line-clamp-3 text-sm whitespace-pre-line text-zinc-700">{style.instructions}</p>}
+        {style.instructions && <p dir="auto" className="line-clamp-3 text-sm whitespace-pre-line text-zinc-700">{style.instructions}</p>}
         {shown.length > 0 && (
           <section aria-label={t('styles.previewInspiration')}>
             <ul className="-mx-6 flex gap-5 overflow-x-auto px-6 pt-3 pb-1 [scrollbar-width:thin]">
@@ -234,7 +234,7 @@ function Details({
             <h3 id="style-guide" className="text-sm font-semibold text-brand-700">
               {t('styles.previewGuide')}
             </h3>
-            <p className="mt-1.5 text-sm leading-6 whitespace-pre-line text-zinc-800">{style.instructions}</p>
+            <p dir="auto" className="mt-1.5 text-sm leading-6 whitespace-pre-line text-zinc-800">{style.instructions}</p>
           </section>
         )}
 
@@ -254,7 +254,7 @@ function Details({
                     {t('styles.openOn', { platform: PLATFORM[c.platform] })} ↗
                   </a>
                 </div>
-                {c.caption && <p className="line-clamp-2 text-sm text-zinc-600">{c.caption}</p>}
+                {c.caption && <p dir="auto" className="line-clamp-2 text-sm text-zinc-600">{c.caption}</p>}
                 {c.slides.length > 0 && (
                   <SlideRow label={t('styles.previewAuthorSlides', { handle: handleOf(c) })} srcs={c.slides.map((s) => slideUrl(style.id, s.assetId))} onOpen={(start) => onView({ ...toViewer(t, style.id, c), start })} />
                 )}

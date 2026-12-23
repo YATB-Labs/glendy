@@ -149,7 +149,7 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
                 <span suppressHydrationWarning className="mt-0.5 truncate text-sm text-zinc-500">
                   {fresh.includes(style.id) ? t('styles.libraryJustAdded') : summary(i18n, style)}
                 </span>
-                {style.instructions && <span className="mt-2 line-clamp-2 text-sm text-zinc-600">{style.instructions}</span>}
+                {style.instructions && <span dir="auto" className="mt-2 line-clamp-2 text-sm text-zinc-600">{style.instructions}</span>}
               </Link>
               <StyleCardMenu style={style} onDeleted={() => router.invalidate()} />
             </li>

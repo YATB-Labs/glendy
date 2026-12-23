@@ -49,7 +49,7 @@ function Intro({ text }: { text: string }) {
   return (
     <div className="flex items-start gap-2">
       <GlendyMark size={28} className="mt-0.5 shrink-0" />
-      <p className="rounded-2xl rounded-ss-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{text}</p>
+      <p dir="auto" className="rounded-2xl rounded-ss-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{text}</p>
     </div>
   )
 }
