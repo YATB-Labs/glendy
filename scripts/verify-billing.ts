@@ -119,7 +119,7 @@ const posthog = createServer((req, res) => {
 })
 await new Promise<void>((r) => posthog.listen(0, '127.0.0.1', r))
 const eventNames = () => billingEvents.map((e) => (e.event === 'checkout_canceled' ? `${e.event}:${e.properties.reason}` : e.event))
-const withoutSlack = origDevVars.replace(/^(SLACK_BOT_TOKEN|SLACK_ALERTS_CHANNEL_ID|SLACK_API_BASE_URL)=.*\n?/gm, '')
+const withoutSlack = origDevVars.replace(/^(SLACK_BOT_TOKEN|SLACK_ALERTS_CHANNEL_ID|SLACK_BILLING_ALERTS_CHANNEL_ID|SLACK_API_BASE_URL)=.*\n?/gm, '')
 // SLACK_ALERTS_CHANNEL_ID is an optional secret: vite.config.ts passes it from .dev.vars, and a missing one sends nothing.
 function writeDevVars(channel: boolean) {
   const base = needsLocalOverride ? withoutSlack.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`) : withoutSlack
