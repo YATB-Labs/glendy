@@ -1020,6 +1020,18 @@ async function main() {
       const laterStatus = () => d1Rows(`select status from publish_job where id = '${later.jobId}'`)[0]?.status
       const scheduled = await publishFn<Posted>('publishPost', { ...later.request, scheduledAt: new Date(Date.now() + 40 * 86_400_000) })
       expectEqual('a post scheduled 40 days out waits as scheduled through a cron sweep', JSON.stringify([scheduled.ok, await sweep(), laterStatus()]), JSON.stringify([true, 200, 'scheduled']))
+      await page.goto(`${BASE}/calendar?view=list&statuses=${encodeURIComponent('["scheduled"]')}`)
+      await page.getByRole('main').getByRole('listitem').filter({ hasText: 'Carousel from Glendy' }).getByRole('button').click()
+      const scheduledSheet = page.getByRole('dialog')
+      await scheduledSheet.getByRole('button', { name: 'Cancel post' }).waitFor()
+      expectEqual(
+        "a scheduled Instagram carousel's sheet says it goes out without music, while it can still be cancelled",
+        await scheduledSheet.getByRole('note').getByText('Posting to Instagram without music').count(),
+        1,
+      )
+      await page.waitForTimeout(400) // the sheet slides in
+      await shots(page, 'calendar-scheduled-notice')
+      await scheduledSheet.getByRole('button', { name: 'Close' }).click()
       const sweptBefore = carousels()
       d1Rows(`update publish_post set scheduled_at = ${Date.now() - 60_000} where id = '${later.request.postId}'`)
       await sweep()

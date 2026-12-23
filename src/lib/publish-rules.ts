@@ -113,6 +113,19 @@ const shapeOf = (kinds: readonly MediaKind[]): Shape => {
 export const formatOf = (platform: Platform, kinds: readonly MediaKind[]): PostFormat | null =>
   kinds.length === 0 ? null : PLATFORM_RULES[platform].formats[shapeOf(kinds)]
 
+/** The format of a post already made, from its first file's kind and its count: every platform's posts of several files
+ *  share one format, whatever the mix. */
+export const formatOfJob = (job: { platform: Platform; mediaKind: MediaKind; mediaCount: number }) =>
+  formatOf(job.platform, Array.from({ length: job.mediaCount }, () => job.mediaKind))
+
+/** What a creator should know before posting, though it stops nothing. */
+export type PostNotice = 'instagram_carousel_no_music'
+
+/** Instagram's API adds music to reels only, and says carousels "may also appear in the Reels tab" when they have audio:
+ *  https://creators.instagram.com/blog/the-latest-with-instagram */
+export const noticesFor = (platform: Platform, format: PostFormat | null): PostNotice[] =>
+  platform === 'instagram' && format === 'carousel' ? ['instagram_carousel_no_music'] : []
+
 /** What `platform` makes of `media`, in order, with `caption` if given; or the first reason it can't. */
 export function whatAccountGets(
   platform: Platform,

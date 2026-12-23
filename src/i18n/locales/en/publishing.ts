@@ -235,6 +235,10 @@ export default {
   formatPhotoPost: 'photo post',
   formatMultiPhoto: 'multi-photo',
 
+  noticeNoMusicTitle: 'Posting to Instagram without music',
+  noticeNoMusicBody: "Without music, this carousel won't be eligible for the Reels tab. It can still show on your profile and in your followers' feeds. Music can only be added in the Instagram app.",
+  noticeNoMusicShort: 'no music',
+
   progressScheduling: 'Scheduling…',
   progressGettingReady: 'Getting ready',
   progressTiktokDelay: '{status}. It can take a few minutes to show on your profile.',
