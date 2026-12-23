@@ -78,7 +78,7 @@ Every word the web app shows comes from `src/i18n/locales`. `en/` is the source 
 
 - Still put every string in `en/` and show it with `t` or `rich`, never hardcoded, so that the workflow can find it.
 - When you change what a message means, its placeholders, or whether it takes a count, give it a new key and delete the old one from `en/`. Under the old key, other languages would keep the outdated words. A typo fix keeps its key.
-- Only the localization workflow edits the other languages. It is done when `npm run check:translations` passes: the same keys and placeholders in every language.
+- Only the localization workflow edits the other languages. `npm run i18n:gaps` lists what is missing or blank in each one, down to the plural form. The workflow is done when `npm run check:translations` passes: the same keys and placeholders in every language.
 
 How to write the code:
 
