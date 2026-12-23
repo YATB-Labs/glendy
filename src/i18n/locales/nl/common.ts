@@ -40,6 +40,7 @@ export default {
   navPosts: 'Posts',
   navReplies: 'Automatische antwoorden',
   navStyles: 'Carrouselstijlen',
+  navSupport: 'Support',
   navUploads: 'Uploads',
   sidebarCollapse: 'Zijbalk inklappen',
   sidebarExpand: 'Zijbalk uitklappen',

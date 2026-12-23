@@ -40,6 +40,7 @@ export default {
   navPosts: '貼文',
   navReplies: '自動回覆',
   navStyles: '輪播風格',
+  navSupport: '支援',
   navUploads: '素材庫',
   sidebarCollapse: '收合側邊欄',
   sidebarExpand: '展開側邊欄',

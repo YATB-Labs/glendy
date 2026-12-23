@@ -40,6 +40,7 @@ export default {
   navPosts: 'பதிவுகள்',
   navReplies: 'தானியங்கு பதில்கள்',
   navStyles: 'கேரோசல் ஸ்டைல்கள்',
+  navSupport: 'ஆதரவு',
   navUploads: 'பதிவேற்றங்கள்',
   sidebarCollapse: 'பக்கப்பட்டியைச் சுருக்கு',
   sidebarExpand: 'பக்கப்பட்டியை விரி',

@@ -180,6 +180,7 @@ The server evaluates `comment-auto-reply` against `glendy_user_id`. See [the aut
 `captureServerException` in `src/server/posthog.ts` sends an unexpected Worker failure to PostHog once, after the response. The `source` property says where it was caught: `server_function`, `worker` (a page or API route), `cron`, `workflow`, `durable_object` or `mcp_tool`. A report has the error names and stack frames, never the message, because database and provider messages can contain tokens or personal data. Workers Logs keep the message.
 
 - A Workflow step is reported when it runs out of retries, not on each attempt. Export every Workflow through `trackWorkflow` in `src/server.ts`.
+- Report something that broke without an exception with `captureProblem`, under a name of its own.
 - Throw an `ExpectedError` (`src/server/expected-error.ts`), or a class that extends it, for a failure that is not ours to fix, such as a deleted post, a refusal by a platform or an expired login. It is not reported. A refused AI Gateway or Apify token, a request the AI provider rejects, or an AI or Apify outage that outlasts a step's retries is reported.
 
 ### Source maps

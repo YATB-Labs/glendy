@@ -40,6 +40,7 @@ export default {
   navPosts: 'പോസ്റ്റുകൾ',
   navReplies: 'ഓട്ടോ മറുപടികൾ',
   navStyles: 'കറൗസൽ സ്റ്റൈലുകൾ',
+  navSupport: 'പിന്തുണ',
   navUploads: 'അപ്‌ലോഡുകൾ',
   sidebarCollapse: 'സൈഡ്‌ബാർ ചുരുക്കുക',
   sidebarExpand: 'സൈഡ്‌ബാർ വികസിപ്പിക്കുക',

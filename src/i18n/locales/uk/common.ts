@@ -40,6 +40,7 @@ export default {
   navPosts: 'Дописи',
   navReplies: 'Автовідповіді',
   navStyles: 'Стилі каруселей',
+  navSupport: 'Підтримка',
   navUploads: 'Медіатека',
   sidebarCollapse: 'Згорнути бічну панель',
   sidebarExpand: 'Розгорнути бічну панель',

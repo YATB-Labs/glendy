@@ -14,6 +14,7 @@ import onboarding from './onboarding'
 import publishing from './publishing'
 import replies from './replies'
 import styles from './styles'
+import support from './support'
 import uploads from './uploads'
 import welcome from './welcome'
 
@@ -34,6 +35,7 @@ export default {
   publishing,
   replies,
   styles,
+  support,
   uploads,
   welcome,
 }

@@ -40,6 +40,7 @@ export default {
   navPosts: '投稿',
   navReplies: '自動返信',
   navStyles: 'カルーセルスタイル',
+  navSupport: 'サポート',
   navUploads: 'アップロード',
   sidebarCollapse: 'サイドバーを折りたたむ',
   sidebarExpand: 'サイドバーを広げる',

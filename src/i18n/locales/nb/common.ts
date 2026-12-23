@@ -40,6 +40,7 @@ export default {
   navPosts: 'Innlegg',
   navReplies: 'Autosvar',
   navStyles: 'Karusellstiler',
+  navSupport: 'Brukerstøtte',
   navUploads: 'Opplastinger',
   sidebarCollapse: 'Skjul sidefeltet',
   sidebarExpand: 'Vis sidefeltet',

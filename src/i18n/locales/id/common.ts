@@ -40,6 +40,7 @@ export default {
   navPosts: 'Postingan',
   navReplies: 'Balasan otomatis',
   navStyles: 'Gaya carousel',
+  navSupport: 'Dukungan',
   navUploads: 'Unggahan',
   sidebarCollapse: 'Ciutkan bilah sisi',
   sidebarExpand: 'Bentangkan bilah sisi',

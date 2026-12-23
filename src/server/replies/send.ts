@@ -15,7 +15,7 @@ import {
 import { db } from '#/server/db/client'
 import { replyEvent, replyLane, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import { log, platformError, type LogFields, type LogLevel } from '#/server/log'
-import { captureUserEvent } from '#/server/posthog'
+import { captureProblem, captureServerException, captureUserEvent } from '#/server/posthog'
 import { captureTokenRevoked } from '#/server/social/connections'
 import { metaLinkMessage, metaPrivateButtonReply, metaPrivateReply, metaReplyToComment } from '#/server/social/meta'
 import { connectionGrant, markTokenDead } from '#/server/social/tokens'
@@ -23,6 +23,7 @@ import { PlatformError, type ConnectionId, type Platform } from '#/server/social
 import { commentAutoReplyEnabled } from './flag'
 import { repliesGranted } from './eligible'
 import {
+  channelName,
   clearRefusals,
   countReplyCall,
   laneKey,
@@ -190,7 +191,6 @@ type Until = Date | SQL | null
  *  builds its text from the rule now, with the sign-off when `watermark`, so a message carries it once. */
 const SENDS = {
   reply: {
-    name: 'public_reply',
     state: replyEvent.replyState,
     claim: replyEvent.replyWaitUntil,
     current: (e: Row['event']) => ({ state: e.replyState, code: e.failureCode }),
@@ -211,7 +211,6 @@ const SENDS = {
     }),
   },
   dm: {
-    name: 'private_message',
     state: replyEvent.dmState,
     claim: replyEvent.dmWaitUntil,
     current: (e: Row['event']) => ({ state: e.dmState, code: e.dmFailureCode }),
@@ -250,7 +249,6 @@ const SENDS = {
     },
   },
   link: {
-    name: 'link_message',
     state: replyEvent.linkState,
     claim: replyEvent.linkWaitUntil,
     current: (e: Row['event']) => ({ state: e.linkState, code: e.linkFailureCode }),
@@ -285,6 +283,8 @@ type Sent = Extract<SendOutcome, { state: 'sent' }>
 export async function send(channel: Channel, eventId: string, now = Date.now(), queued = false): Promise<Claimed> {
   const c = SENDS[channel]
   let attempt = 1
+  /** How long the person has waited, once the event is read. */
+  let waited: number | null = null
   // A link is only ever claimed or failed once tapped: before that it is waiting for the person, not for us.
   const pending = and(eq(replyEvent.id, eventId), eq(c.state, 'none'), channel === 'link' ? isNotNull(replyEvent.tappedAt) : undefined)
   type Ids = { ruleId: string; connectionId: string }
@@ -293,9 +293,11 @@ export async function send(channel: Channel, eventId: string, now = Date.now(), 
       reply_event_id: eventId,
       rule_id: ruleId,
       connection_id: connectionId,
-      channel: c.name,
+      channel: channelName(channel),
       attempt,
       outcome,
+      queued,
+      waited_ms: waited,
       ...extra,
     })
   const fail = async (code: ReplyFailure) => {
@@ -319,14 +321,20 @@ export async function send(channel: Channel, eventId: string, now = Date.now(), 
   const current = c.current(row.event)
   if (current.state !== 'none') return { state: 'skipped' }
   const { event, igId } = row
+  const since = channel === 'link' ? event.tappedAt! : event.receivedAt
+  waited = now - since.getTime()
   const refusals = row.laneRefusals ?? 0
   if (current.code === 'waiting_provider_limit') attempt = refusals + 1
   const deadline = c.deadline(row)
-  if (now >= deadline) return fail(c.lateCode)
+  if (now >= deadline) {
+    // The person never got it, because the line was too slow.
+    captureProblem('AutoReplyExpiredInLine', 'workflow', { reply_event_id: eventId, channel: channelName(channel) })
+    return fail(c.lateCode)
+  }
   // Asked before the claim, so a failed read leaves the send `none` for the recovery sweep, never `uncertain`. A lapsed
   // plan signs again; it never stops the send.
   const watermark = row.watermark || !(await canRemoveReplyWatermark(row.brandId, now))
-  const slot = await takeReplySlot(channel, igId, now, { id: eventId, since: channel === 'link' ? event.tappedAt! : event.receivedAt, queued })
+  const slot = await takeReplySlot(channel, igId, now, { id: eventId, since, queued })
   if (!slot.ok) {
     if (current.code === null) {
       await db.update(replyEvent).set(c.write({ state: 'none', code: 'waiting_limit' })).where(pending)
@@ -348,23 +356,26 @@ export async function send(channel: Channel, eventId: string, now = Date.now(), 
     token: grant.accessToken,
     texts: [event.commentText, event.commenterUsername, row.dmText, row.dmButtonLabel, row.linkDmText, row.linkButtonLabel, ...row.publicReplies],
   }
+  const called = Date.now()
   try {
     const done = await c.call(row, grant.accessToken, watermark, async (error) => {
       trace('warn', 'button refused', event, platformError(error, sent))
       // The text that follows is a second call. Failing to count it must not stop it.
       await countReplyCall(channel, igId, now).catch(() => undefined)
     })
-    if (attempt > 1) trace('info', 'sent', event, {})
+    trace('info', 'sent', event, { duration_ms: Date.now() - called })
     return { ...done, claim: now }
   } catch (error) {
+    // Only a fault of ours: a platform's answer is an ExpectedError.
+    captureServerException(error, 'workflow', { reply_event_id: eventId, channel: channelName(channel) })
     const { failureClass, ...failure } = channel === 'reply' ? sendFailure(error) : messageFailure(error)
-    const why = { failure_class: failureClass, ...platformError(error, sent) }
+    const why = { failure_class: failureClass, duration_ms: Date.now() - called, ...platformError(error, sent) }
     if (failure.code === 'rate_limited') {
       // A refusal: nothing went out, so trying again can't send twice.
       const until = providerRetryAt(now, refusals)
       // Too late for that and for the sweep that then restarts the queue, it only goes after the others.
       const aside = refusals + 1 >= STEP_ASIDE_AFTER ? (until + 2 * STEP_ASIDE < deadline ? until + STEP_ASIDE : until) : undefined
-      trace('warn', 'retrying', event, { failure_code: 'waiting_provider_limit', retry_at: new Date(until).toISOString(), ...why })
+      trace('warn', 'retrying', event, { failure_code: 'waiting_provider_limit', retry_at: new Date(until).toISOString(), refusals: refusals + 1, steps_aside: aside !== undefined, ...why })
       return { state: 'waiting', until, code: 'waiting_provider_limit', refusals, aside, claim: now }
     }
     trace('error', failure.state, event, { failure_code: failure.code, ...why })

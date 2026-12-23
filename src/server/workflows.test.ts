@@ -113,8 +113,8 @@ describe('trackWorkflow', () => {
     expect(captured).toEqual([{ error, source: 'workflow', properties: { workflow: 'glendy-test' } }])
   })
 
-  it('reports nothing when the instance is stopped, in a step or while it sleeps', async () => {
-    const stop = new Error('Aborting engine: User called terminate')
+  it.each(['User called terminate', 'Grace period complete'])('reports nothing when the engine stops or hibernates an instance (%s), in a step or while it sleeps', async (reason) => {
+    const stop = new Error(`Aborting engine: ${reason}`)
     const rejects = async (_name: string, ...args: unknown[]) => {
       await (args.at(-1) as Callback)({ attempt: 1, config: { retries: { limit: 3 } } })
       throw stop
@@ -122,6 +122,11 @@ describe('trackWorkflow', () => {
     await expect(run((step) => step.do('load', async () => 1), engine({ do: rejects }))).rejects.toBe(stop)
     await expect(run(() => Promise.reject(stop))).rejects.toBe(stop)
     expect(captured).toEqual([])
+  })
+
+  it('still reports an engine abort that is a failure', async () => {
+    await expect(run(() => Promise.reject(new Error('Aborting engine: Storage limit exceeded')))).rejects.toThrow()
+    expect(captured).toHaveLength(1)
   })
 
   it("does not report a step's failure again from the Workflow's own catch", async () => {

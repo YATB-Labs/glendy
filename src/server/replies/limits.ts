@@ -17,13 +17,15 @@ const HOUR = 60 * MINUTE
  * Meta counts. Meta documents no number for public replies, so only its refusals hold those back.
  */
 const LANES = {
-  reply: { prefix: 'public', cap: null, columns: { state: 'replyState', code: 'failureCode', since: 'receivedAt', aside: 'replyWaitUntil' } },
-  dm: { prefix: 'private', cap: { calls: 750, per: HOUR, window: MINUTE }, columns: { state: 'dmState', code: 'dmFailureCode', since: 'receivedAt', aside: 'dmWaitUntil' } },
+  reply: { name: 'public_reply', prefix: 'public', cap: null, columns: { state: 'replyState', code: 'failureCode', since: 'receivedAt', aside: 'replyWaitUntil' } },
+  dm: { name: 'private_message', prefix: 'private', cap: { calls: 750, per: HOUR, window: MINUTE }, columns: { state: 'dmState', code: 'dmFailureCode', since: 'receivedAt', aside: 'dmWaitUntil' } },
   // Meta gives 100 a second in one section and 300 in another.
-  link: { prefix: 'link', cap: { calls: 100, per: SECOND, window: SECOND }, columns: { state: 'linkState', code: 'linkFailureCode', since: 'tappedAt', aside: 'linkWaitUntil' } },
+  link: { name: 'link_message', prefix: 'link', cap: { calls: 100, per: SECOND, window: SECOND }, columns: { state: 'linkState', code: 'linkFailureCode', since: 'tappedAt', aside: 'linkWaitUntil' } },
 } as const
 export type Channel = keyof typeof LANES
 export const CHANNELS = Object.keys(LANES) as Channel[]
+/** What the logs call a lane. */
+export const channelName = (channel: Channel) => LANES[channel].name
 export const laneKey = (channel: Channel, igId: string) => `${LANES[channel].prefix}:${igId}`
 
 const WAITING: ReplyFailure[] = ['waiting_limit', 'waiting_provider_limit']
@@ -33,11 +35,16 @@ const columns = (channel: Channel, e: Events) => {
   return { state: e[state], code: e[code], since: e[since], aside: e[aside] }
 }
 
+/** A send that waits, in line or stepped aside. */
+function waits(channel: Channel, e: Events = replyEvent) {
+  const { state, code, since } = columns(channel, e)
+  // `since` narrows the link's index to people who tapped.
+  return and(eq(state, 'none'), isNotNull(since), inArray(code, WAITING))
+}
 /** A send in line, and not stepped aside. */
 function inLine(channel: Channel, now: number, e: Events = replyEvent) {
-  const { state, code, since, aside } = columns(channel, e)
-  // `since` narrows the link's index to people who tapped.
-  return and(eq(state, 'none'), isNotNull(since), inArray(code, WAITING), or(isNull(aside), lte(aside, new Date(now))))
+  const { aside } = columns(channel, e)
+  return and(waits(channel, e), or(isNull(aside), lte(aside, new Date(now))))
 }
 /** The events on an Instagram account, through any brand's connection. */
 const onAccount = (igId: string, e: Events = replyEvent) =>
@@ -138,6 +145,25 @@ export const lanesInLine = (channel: Channel, openedBefore: number, now: number)
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .leftJoin(replyLane, eq(replyLane.key, sql`${laneKey(channel, '')} || ${socialAccount.platformAccountId}`))
     .where(and(inLine(channel, now), or(isNull(replyLane.retryAt), lt(replyLane.retryAt, new Date(openedBefore)))))
+
+/** How long each account's line is, for the sweep's log. */
+export const lineLengths = (channel: Channel) => {
+  const { since } = columns(channel, replyEvent)
+  return db
+    .select({
+      igId: socialAccount.platformAccountId,
+      waiting: sql<number>`count(*)`,
+      oldest: sql<number>`min(${since})`,
+      refusals: replyLane.refusals,
+      opensAt: replyLane.retryAt,
+    })
+    .from(replyEvent)
+    .innerJoin(socialConnection, eq(socialConnection.id, replyEvent.connectionId))
+    .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
+    .leftJoin(replyLane, eq(replyLane.key, sql`${laneKey(channel, '')} || ${socialAccount.platformAccountId}`))
+    .where(waits(channel))
+    .groupBy(socialAccount.platformAccountId)
+}
 
 const others = alias(replyEvent, 'others')
 /** SQL: `at`, when another send waits behind this one on its account; otherwise null, and it keeps its place. */

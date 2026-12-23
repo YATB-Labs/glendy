@@ -14,7 +14,14 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const captured = vi.hoisted(() => vi.fn())
-vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
+const problem = vi.hoisted(() => vi.fn())
+const exception = vi.hoisted(() => vi.fn())
+vi.mock('#/server/posthog', async (original) => ({
+  ...(await original<object>()),
+  captureUserEvent: captured,
+  captureProblem: problem,
+  captureServerException: exception,
+}))
 
 const { recoverReplies } = await import('./recover')
 
@@ -32,6 +39,8 @@ const replyFailed = ['u1', { event: 'auto_reply_sent', properties: { platform: '
 
 beforeEach(() => {
   captured.mockClear()
+  problem.mockClear()
+  exception.mockClear()
   harness.instances.clear()
   harness.created.length = 0
   Object.assign(env, {
@@ -189,6 +198,21 @@ describe('recoverReplies', () => {
       { reply: 'failed', code: 'recovery_exhausted', dm: 'failed' },
     ])
     expect(captured.mock.calls).toEqual([replyFailed, replyFailed])
+  })
+
+  it('alerts on a send lost mid-call, one given up on, and a restart that breaks', async () => {
+    insert(event('lost', 'calling', null), event('spent', 'none', null))
+    for (const id of ['spent', 'spent-r1', 'spent-r2', 'spent-r3']) harness.instances.set(id, 'complete')
+    await recoverReplies(NOW)
+    expect(problem.mock.calls).toEqual([
+      ['AutoReplyLostMidCall', 'cron', { reply_event_id: 'lost' }],
+      ['AutoReplyGivenUp', 'cron', { reply_event_id: 'spent' }],
+    ])
+    const down = new Error('Workflows is down')
+    ;(env.REPLY as unknown as { create: unknown }).create = () => Promise.reject(down)
+    insert(event('new', 'none', null))
+    await recoverReplies(NOW)
+    expect(exception.mock.calls).toEqual([[down, 'cron', { reply_event_id: 'new' }]])
   })
 
   it('does nothing at all while the flag is off', async () => {

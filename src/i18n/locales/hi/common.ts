@@ -40,6 +40,7 @@ export default {
   navPosts: 'पोस्ट',
   navReplies: 'ऑटो रिप्लाई',
   navStyles: 'कैरोसेल स्टाइल',
+  navSupport: 'सहायता',
   navUploads: 'अपलोड',
   sidebarCollapse: 'साइडबार छोटा करें',
   sidebarExpand: 'साइडबार बड़ा करें',

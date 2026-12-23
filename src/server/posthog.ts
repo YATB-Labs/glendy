@@ -68,6 +68,10 @@ export function captureServerException(error: unknown, source: ExceptionSource, 
   waitUntil(sendException(chain, { ...properties, source }).catch(() => undefined))
 }
 
+/** Reports something that broke without an exception to show for it. Issues group by `name`, so give each kind its own. */
+export const captureProblem = (name: string, source: ExceptionSource, properties?: Record<string, string>) =>
+  captureServerException(Object.assign(new Error(name), { name }), source, properties)
+
 /** The onboarding funnel's saved steps (docs/onboarding-funnel.md). Fixed values only: never a name, an email or free text. */
 type FunnelEvent =
   | { event: 'signed_up'; properties: { method: 'email' | 'google' } }

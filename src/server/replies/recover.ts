@@ -6,8 +6,9 @@ import { REPLY_RETENTION_MS } from '#/lib/replies'
 import { db } from '#/server/db/client'
 import { replyAnswered, replyEvent, socialConnection } from '#/server/db/schema'
 import { errorCode, log } from '#/server/log'
+import { captureProblem, captureServerException } from '#/server/posthog'
 import { commentAutoReplyEnabled } from './flag'
-import { CHANNELS, lanesInLine, pruneReplyRates } from './limits'
+import { channelName, CHANNELS, lanesInLine, lineLengths, pruneReplyRates } from './limits'
 import { captureSends, sendOwners } from './send'
 import { instanceState, linkInstanceId, startQueue, type ReplyParams } from './workflow'
 
@@ -16,6 +17,8 @@ const MINUTE = 60_000
 const STALE_CALL = 5 * MINUTE
 /** A send still `none` this long after its last change, and not in line, lost its Workflow start. */
 const LOST_START = 2 * MINUTE
+/** A wait this long means the line isn't moving: half of the shortest window, the link's 24 hours. It only alerts. */
+const STUCK_LINE = 12 * 60 * MINUTE
 const MAX_RESTARTS = 3
 const BATCH = 50
 
@@ -89,7 +92,10 @@ export async function recoverReplies(now = Date.now()) {
       .returning(LOGGED),
   ])
   captureSends([...replies, ...dms, ...links], 'failed')
-  for (const row of settled) log('error', 'Auto-reply lost mid-call: it may have been sent', { ...fields(row), outcome: 'uncertain', failure_code: 'uncertain', failure_class: 'unknown' })
+  for (const row of settled) {
+    log('error', 'Auto-reply lost mid-call: it may have been sent', { ...fields(row), outcome: 'uncertain', failure_code: 'uncertain', failure_class: 'unknown' })
+    captureProblem('AutoReplyLostMidCall', 'cron', { reply_event_id: row.id })
+  }
 
   // Never while a send is `calling`: touching the row would keep pushing back the settle above, and a restart would race
   // the call. A send in line has a code and is left to its queue, below.
@@ -141,9 +147,11 @@ export async function recoverReplies(now = Date.now()) {
             captureSends(owners, 'failed')
           }
           log('error', 'Auto-reply given up: every restart ended without sending', { ...fields(claimed), outcome: 'failed', failure_code: 'recovery_exhausted', failure_class: 'unknown' })
+          captureProblem('AutoReplyGivenUp', 'cron', { reply_event_id: id })
         }
       } catch (error) {
         log('error', 'Auto-reply could not restart', { ...fields(claimed), ...errorCode(error) })
+        captureServerException(error, 'cron', { reply_event_id: id })
       }
     }
   }
@@ -153,8 +161,25 @@ export async function recoverReplies(now = Date.now()) {
       try {
         await startQueue(channel, igId)
       } catch (error) {
-        log('error', 'Auto-reply queue could not restart', { channel, ...errorCode(error) })
+        log('error', 'Auto-reply queue could not restart', { channel: channelName(channel), account_id: igId, ...errorCode(error) })
+        captureServerException(error, 'cron', { channel: channelName(channel) })
       }
+    }
+  }
+  // Last, so a measure that fails never keeps a queue from starting.
+  for (const channel of CHANNELS) {
+    for (const { igId, waiting, oldest, refusals, opensAt } of await lineLengths(channel)) {
+      const stuck = now - oldest > STUCK_LINE
+      log(stuck ? 'error' : 'info', 'Auto-reply line', {
+        channel: channelName(channel),
+        account_id: igId,
+        waiting,
+        oldest_waited_ms: now - oldest,
+        refusals,
+        opens_at: opensAt?.toISOString(),
+        stuck,
+      })
+      if (stuck) captureProblem('AutoReplyLineStuck', 'cron', { channel: channelName(channel) })
     }
   }
   return { restarted }

@@ -40,6 +40,7 @@ export default {
   navPosts: 'Publications',
   navReplies: 'Réponses auto',
   navStyles: 'Styles de carrousel',
+  navSupport: 'Assistance',
   navUploads: 'Médias',
   sidebarCollapse: 'Réduire la barre latérale',
   sidebarExpand: 'Développer la barre latérale',

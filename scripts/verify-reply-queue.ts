@@ -84,6 +84,9 @@ try {
   console.log(`${first.length} messages out by ${clock(first.at(-1)!.at)}; ${(await unsent()).length} wait until ${clock(due)}`)
   expect(first.length === ROOM, `Instagram's limit is used in full: ${ROOM} messages right away`, first.length)
   expect((await unsent()).every((c) => c.n > ROOM), 'the ones that wait are the newest', (await unsent()).map((c) => c.n))
+  await cron()
+  await until('the line in the log', () => (w.log().includes("message: 'Auto-reply line'") ? true : null))
+  expect(new RegExp(`message: 'Auto-reply line'[^}]*waiting: ${burst - ROOM},`).test(w.log()), `the sweep logs the ${burst - ROOM} who wait`)
   if (quick) await control('limit', { send: 'private', account: studio.id, max: String(LIMIT) })
 
   console.log('\nA tap, and another account, during the backlog')
@@ -131,6 +134,8 @@ try {
   const refused = (await read<{ at: number; commentId: string }[]>('refused')).length
   expect(refused === (args.refuse ? 1 : 0), `Instagram refused ${refused} calls for its limit`)
   if (quick) expect(failed() === 1, 'the message Instagram refused for good failed alone, and the queue went on')
+  await until('the queue run to end', () => (/message: 'Auto-reply queue run ended'[^}]*outcome: 'drained'/.test(w.log()) ? true : null))
+  expect(true, 'the queue logs its run: drained')
   // The sweep finds nothing left to restart, and sends nothing again.
   await cron()
   await sleep(3000)

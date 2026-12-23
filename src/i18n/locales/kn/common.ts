@@ -40,6 +40,7 @@ export default {
   navPosts: 'ಪೋಸ್ಟ್‌ಗಳು',
   navReplies: 'ಸ್ವಯಂ ಪ್ರತ್ಯುತ್ತರಗಳು',
   navStyles: 'ಕ್ಯಾರೊಸೆಲ್ ಶೈಲಿಗಳು',
+  navSupport: 'ಬೆಂಬಲ',
   navUploads: 'ಅಪ್‌ಲೋಡ್‌ಗಳು',
   sidebarCollapse: 'ಸೈಡ್‌ಬಾರ್ ಕುಗ್ಗಿಸಿ',
   sidebarExpand: 'ಸೈಡ್‌ಬಾರ್ ವಿಸ್ತರಿಸಿ',

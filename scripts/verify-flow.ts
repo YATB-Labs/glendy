@@ -109,7 +109,7 @@ function startServer(env: Record<string, string> = {}) {
   server = spawn('npx', ['vite', 'dev', '--port', String(PORT), '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', ...env },
+    env: { ...process.env, VITE_PUBLIC_SUPPORT_EMAIL: '', VITE_PUBLIC_SUPPORT_BOOKING_URL: '', GLENDY_LOCAL_BINDINGS: '1', ...env },
   })
   server.stdout?.on('data', (d: Buffer) => (serverLog += d.toString()))
   server.stderr?.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -1676,6 +1676,7 @@ async function main() {
         ),
         '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /brand idle, /mcp idle, /replies idle',
       )
+      expectEqual('with no support address set, /support is not found', (await page.request.get(`${BASE}/support`)).status(), 404)
       await page.getByRole('complementary').getByText(user.email).waitFor()
       ok('the sidebar shows the signed-in account')
       // A click on server-rendered markup before hydration can be lost.
