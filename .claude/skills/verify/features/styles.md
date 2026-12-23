@@ -11,6 +11,7 @@ paths:
   - 'src/components/carousel-viewer.tsx'
   - 'src/lib/styles.ts'
   - 'src/lib/style-session.ts'
+  - 'scripts/run-glendy'
   - 'scripts/verify-styles.ts'
   - 'scripts/verify-share-style.ts'
 run:

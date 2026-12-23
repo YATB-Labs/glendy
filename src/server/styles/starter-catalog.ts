@@ -14,10 +14,10 @@ export type StarterStyle = {
   slides: readonly StarterSlide[]
 }
 
-const slidesFor = (slug: string, width: number, height: number, sizes: readonly number[]): readonly StarterSlide[] =>
+const slidesFor = (directory: string, width: number, height: number, sizes: readonly number[]): readonly StarterSlide[] =>
   sizes.map((sizeBytes, i) => {
     const fileName = `slide-${String(i + 1).padStart(2, '0')}.jpg`
-    return { fileName, path: `/starter-styles/${slug}/${fileName}`, width, height, sizeBytes }
+    return { fileName, path: `/starter-styles/${directory}/${fileName}`, width, height, sizeBytes }
   })
 
 export const STARTER_STYLES: readonly StarterStyle[] = [
@@ -29,11 +29,10 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
       'Use warm studio or candid video frames, alternating speakers or two moments of the same point.',
       'Center clean chartreuse/soft lime-yellow sans-serif subtitles near the bottom of each panel with a soft dark drop shadow.',
       'Keep each caption short and conversational (one punchy sentence per panel).',
-      'Optional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.',
       'Where a base image needs cleanup, use any type of image generation: remove burned-in captions, clean up source video frames, or fix anything else that needs it.',
-      'Do all decoration as editable layers in the frame where possible (divider, subtitles, watermark, CTA), not inside a generated image.',
+      'Do all decoration as editable layers in the frame where possible (divider, subtitles), not inside a generated image.',
     ].join('\n'),
-    slides: slidesFor('split-dialogue', 1080, 1440, [294754, 322432, 308230, 301821, 312804, 318877, 511385]),
+    slides: slidesFor('split-dialogue/v2', 1080, 1440, [457807, 452174, 454593, 445458, 451329, 448116]),
   },
   {
     slug: 'editorial-guide',
@@ -41,10 +40,10 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
     instructions: [
       'Full-bleed candid photography with a deep black bottom vignette gradient for crisp readability.',
       'Left-align all text in the lower third: bold all-caps white or sky-blue sans-serif section header, uppercase serif takeaway with one warm-yellow accent phrase, and 3–4 short italic serif bullet points.',
-      'Slide 1 is a bold 3-line all-caps hook with a light-blue serif subheadline; close on a centered CTA slide.',
+      'Slide 1 is a bold 3-line all-caps hook with a light-blue serif subheadline.',
       'Keep copy tight, scannable, and magazine-editorial.',
     ].join('\n'),
-    slides: slidesFor('editorial-guide', 1086, 1448, [343316, 525394, 512457, 548010, 355582, 480826, 551955, 488901, 547070]),
+    slides: slidesFor('editorial-guide/v2', 1086, 1448, [436795, 486582, 599733, 435086, 415868, 480393, 584461, 515572]),
   },
   {
     slug: 'editorial-spotlight',
@@ -55,7 +54,7 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
       'Pair with a clean serif subheadline or 2-line takeaway directly underneath.',
       'For spotlight/item slides, float a crisp centered portrait card over a softly darkened background with centered yellow serif title, bold white caps label, and sky-blue serif summary at the bottom.',
     ].join('\n'),
-    slides: slidesFor('editorial-spotlight', 1086, 1448, [429878, 358255, 295340, 295189, 325025, 239333, 288479, 216597, 346175, 325574]),
+    slides: slidesFor('editorial-spotlight/v2', 1086, 1448, [456581, 512413, 350443, 450503, 442553, 406159, 437881, 564403, 446106]),
   },
   {
     slug: 'scrapbook-editorial',

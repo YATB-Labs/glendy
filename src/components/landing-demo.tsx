@@ -360,7 +360,7 @@ export function RepliesDemo() {
 
 /** Three of the starter styles every brand gets, as their first slides, fanned out. */
 export function StylesDemo() {
-  const covers = ['editorial-spotlight', 'clean-breakdown', 'scrapbook-editorial'].map((slug) => `/starter-styles/${slug}/slide-01.jpg`)
+  const covers = YATB_STYLES.filter((style) => !style.mine).slice(0, 3).map((style) => style.slides[0])
   const fan = ['-rotate-6 translate-y-3', 'z-10', 'rotate-6 translate-y-3']
   return (
     <div aria-hidden className="flex w-full max-w-72 justify-center">

@@ -10,7 +10,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 const r2 = { deleted: [] as string[] }
-Object.assign(env, { MEDIA: { get: async (key: string) => (['starter-styles/split-dialogue/slide-01.jpg', 'brands/b1/library/up_1'].includes(key) ? { key } : null), delete: async (key: string) => void r2.deleted.push(key), list: async () => ({ objects: [], truncated: false }) } })
+Object.assign(env, { MEDIA: { get: async (key: string) => (['starter-styles/split-dialogue/v2/slide-01.jpg', 'brands/b1/library/up_1'].includes(key) ? { key } : null), delete: async (key: string) => void r2.deleted.push(key), list: async () => ({ objects: [], truncated: false }) } })
 
 const { addStarterStyles, isStarterAssetKey, starterAssetPath, starterSlide } = await import('./starters')
 const { deleteStyle, getStyle, listStyles, removeStyleImage, restoreStarters, styleSnapshot } = await import('./styles')
@@ -35,6 +35,42 @@ describe('starter styles', () => {
     `)
   })
 
+  it('refreshes untouched copies in place and leaves customized starters alone', () => {
+    const { sqlite } = harness.current
+    const insertStyle = sqlite.prepare(`INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, starter_slug, instructions, created_at, updated_at)
+      VALUES (?, 'b1', 'u1', ?, ?, ?, 1, ?)`)
+    const insertImage = sqlite.prepare(`INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height)
+      VALUES (?, ?, ?, ?, ?, 'image/jpeg', 123, 1086, 1448)`)
+    const originals = [
+      ['split-dialogue', 7, 'Podcast\nOptional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.'],
+      ['editorial-guide', 9, 'Guide; close on a centered CTA slide.'],
+      ['editorial-spotlight', 10, 'Spotlight'],
+    ] as const
+    for (const [slug, count, instructions] of originals) {
+      insertStyle.run(slug, slug, slug, instructions, 1)
+      for (let i = 0; i < count; i++) {
+        const name = `slide-${String(i + 1).padStart(2, '0')}.jpg`
+        const id = `${slug}-${i}`
+        insertImage.run(id, slug, i, `asset:/starter-styles/${slug}/${name}#${id}`, name)
+      }
+    }
+    const slides = (slug: string) => sqlite.prepare('SELECT r2_key, size_bytes FROM carousel_style_image WHERE style_id = ? ORDER BY ordinal').all(slug)
+    const migrate = () => applyMigrations(sqlite, ['0084_refresh_starter_slides.sql'])
+    sqlite.exec('SAVEPOINT original')
+    migrate()
+    for (const [slug] of originals) {
+      const starter = STARTER_STYLES.find((s) => s.slug === slug)!
+      expect(slides(slug)).toEqual(starter.slides.map((s, i) => ({ r2_key: `asset:${s.path}#${slug}-${i}`, size_bytes: s.sizeBytes })))
+    }
+    expect(sqlite.prepare('SELECT instructions FROM carousel_style ORDER BY starter_slug').all()).toEqual([{ instructions: 'Guide.' }, { instructions: 'Spotlight' }, { instructions: 'Podcast' }])
+
+    sqlite.exec('ROLLBACK TO original; UPDATE carousel_style SET updated_at = 2')
+    const before = originals.map(([slug]) => slides(slug))
+    migrate()
+    expect(originals.map(([slug]) => slides(slug))).toEqual(before)
+    expect(sqlite.prepare('SELECT instructions FROM carousel_style WHERE id = ?').get('split-dialogue')).toEqual({ instructions: originals[0][2] })
+  })
+
   it('gives a new brand every starter, in catalog order, with nothing left to offer', async () => {
     await addStarterStyles('b1', 'u1')
     const { styles, starters } = await library()
@@ -46,14 +82,14 @@ describe('starter styles', () => {
     const snap = await styleSnapshot('b1', styles[0].id)
     expect(snap?.references.map((r) => r.key)).toEqual(STARTER_STYLES[0].slides.map((slide) => slide.path.slice(1)))
     const [row] = harness.current.sqlite.prepare(`select r2_key as key from carousel_style_image where style_id = '${styles[0].id}' and ordinal = 0`).all() as { key: string }[]
-    expect(isStarterAssetKey(row.key) && starterAssetPath(row.key)).toBe('/starter-styles/split-dialogue/slide-01.jpg')
+    expect(isStarterAssetKey(row.key) && starterAssetPath(row.key)).toBe('/starter-styles/split-dialogue/v2/slide-01.jpg')
     const style = await getStyle(dana, { styleId: styles[0].id })
     expect(style.ok && style.style.starter).toBe(true)
   })
 
   it('serves a slide to anyone, and nothing outside starter-styles/', async () => {
     const slide = STARTER_STYLES[0].slides[0].path.replace('/starter-styles/', '')
-    expect(await starterSlide(slide)).toEqual({ ok: true, object: { key: 'starter-styles/split-dialogue/slide-01.jpg' } })
+    expect(await starterSlide(slide)).toEqual({ ok: true, object: { key: 'starter-styles/split-dialogue/v2/slide-01.jpg' } })
     for (const path of ['../brands/b1/library/up_1', 'brands/b1/library/up_1', '']) expect(await starterSlide(path)).toEqual({ ok: false, error: 'not_found' })
   })
 
@@ -80,8 +116,8 @@ describe('starter styles', () => {
     expect(offered[1]).toEqual({
       slug: 'editorial-spotlight',
       title: 'Editorial Spotlight',
-      slideCount: 10,
-      covers: ['/starter-styles/editorial-spotlight/slide-01.jpg', '/starter-styles/editorial-spotlight/slide-02.jpg', '/starter-styles/editorial-spotlight/slide-03.jpg'],
+      slideCount: 9,
+      covers: ['/starter-styles/editorial-spotlight/v2/slide-01.jpg', '/starter-styles/editorial-spotlight/v2/slide-02.jpg', '/starter-styles/editorial-spotlight/v2/slide-03.jpg'],
     })
 
     const restored = await restoreStarters(dana, { slugs: ['editorial-spotlight'] })
@@ -125,22 +161,22 @@ describe('starter styles', () => {
     expect(r2.deleted).toEqual([])
   })
 
-  it("migration 0083 updates an untouched Split-Screen Podcast copy, and leaves a creator's edit and their other styles alone", () => {
+  it("migrations 0083 and 0084 update an untouched Split-Screen Podcast copy and leave a creator's edit and their other styles alone", () => {
     const current = STARTER_STYLES[0].instructions
-    const original = current.split('\n').slice(0, 5).join('\n')
+    const original = [...current.split('\n').slice(0, 4), 'Optional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.'].join('\n')
     const { db, pending } = migratedDb({ before: '0083' })
     db.exec("INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1)")
     const brand = db.prepare("INSERT INTO brand (id, owner_user_id, name) VALUES (?, 'u1', ?)")
-    const style = db.prepare("INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions, starter_slug, updated_at) VALUES (?, ?, 'u1', ?, ?, ?, 1000)")
+    const style = db.prepare("INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions, starter_slug, created_at, updated_at) VALUES (?, ?, 'u1', ?, ?, ?, 1000, ?)")
     for (const id of ['b1', 'b2']) brand.run(id, id)
-    style.run('untouched', 'b1', 'Split-Screen Podcast', original, 'split-dialogue')
-    style.run('edited', 'b2', 'Split-Screen Podcast', `${original} Mine.`, 'split-dialogue')
-    style.run('own', 'b1', 'My podcast', original, null)
+    style.run('untouched', 'b1', 'Split-Screen Podcast', original, 'split-dialogue', 1000)
+    style.run('edited', 'b2', 'Split-Screen Podcast', `${original} Mine.`, 'split-dialogue', 1001)
+    style.run('own', 'b1', 'My podcast', original, null, 1000)
     applyMigrations(db, pending)
     applyMigrations(db, pending.slice(0, 1))
     const rows = db.prepare('SELECT id, instructions, updated_at AS at FROM carousel_style ORDER BY id').all().map((r) => ({ ...r }))
     expect(rows).toEqual([
-      { id: 'edited', instructions: `${original} Mine.`, at: 1000 },
+      { id: 'edited', instructions: `${original} Mine.`, at: 1001 },
       { id: 'own', instructions: original, at: 1000 },
       { id: 'untouched', instructions: current, at: 1000 },
     ])
