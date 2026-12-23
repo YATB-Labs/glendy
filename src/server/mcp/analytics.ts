@@ -1,27 +1,28 @@
 // PostHog MCP Analytics for /api/mcp through @posthog/mcp's custom-dispatcher API (we have no MCP SDK server to wrap).
-// Only `context` and `get_more_tools` handling runs inline. Capture, session hashing, and flushing run after the response, in waitUntil.
+// Only `context`, `llm_model` and `get_more_tools` handling runs inline. Capture, session hashing, and flushing run after the response, in waitUntil.
 import { Buffer } from 'node:buffer'
 import { getMoreToolsResult, PostHogMCP } from '@posthog/mcp'
 import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
 import { SERVER_VERSION } from './protocol'
-import type { McpToolDescriptor } from './tools'
+import { listMcpTools, type McpToolDescriptor } from './tools'
 
 type Json = Record<string, unknown>
 type Common = { distinctId: string; sessionId: string; protocolVersion?: string; clientUserAgent?: string }
 
 export type McpToolCall = {
-  /** The arguments to run the tool with, without `context`. */
+  /** The arguments to run the tool with, without `context` and `llm_model`. */
   args: Json | undefined
-  finish(response: { structuredContent: Json; isError: boolean }, model: string | undefined): void
+  finish(response: { structuredContent: Json; isError: boolean }): void
   unknown(): void
   /** Only on a call to `get_more_tools`, which PostHog adds to `tools/list`: records the agent's report and returns the answer. */
-  reportMissing?(model: string | undefined): ReturnType<typeof getMoreToolsResult>
+  reportMissing?(): ReturnType<typeof getMoreToolsResult>
 }
 
 export type McpAnalytics = {
   listTools(tools: McpToolDescriptor[]): McpToolDescriptor[]
-  startToolCall(name: string, args: Json | undefined, meta: Json | undefined): McpToolCall
+  /** `clientModel` is what Glendy read from the client itself. It is recorded only when PostHog finds no model in the call. */
+  startToolCall(name: string, args: Json | undefined, meta: Json | undefined, clientModel: string | undefined): McpToolCall
   initialize(client: McpClientInfo | undefined, protocolVersion: string): void
   /** Hashes the session, sends what this request captured, and flushes. Never rejects. */
   send(sessionKey: string): Promise<void>
@@ -34,10 +35,9 @@ function analyticsClient(): PostHogMCP | undefined {
   const host = import.meta.env.VITE_PUBLIC_POSTHOG_HOST
   if (!token || !host) return undefined
   // A dedicated client: PostHogMCP labels every event it sends `$lib: posthog-node-mcp`.
-  // captureModel off: glendy already knows the model from client metadata, so tools get no `llm_model` argument.
   // enableConversationId off: agents see the exact tool results they did before.
   // enableExceptionAutocapture off: a refused call is not a bug, and a tool that throws is reported by tools.ts.
-  return (client ??= new PostHogMCP(token, { host, requestTimeout: 2000, fetchRetryCount: 0, captureModel: false, enableConversationId: false, enableExceptionAutocapture: false }))
+  return (client ??= new PostHogMCP(token, { host, requestTimeout: 2000, fetchRetryCount: 0, enableConversationId: false, enableExceptionAutocapture: false }))
 }
 
 /** `ses_` + the first 32 hex characters of SHA-256, the docs' rule for an HTTP session id that every replica agrees on. */
@@ -80,13 +80,19 @@ export function createMcpAnalytics(request: {
       queue.push((common) => posthog.captureToolsList({ ...common, toolNames: listed.map((tool) => tool.name), properties: properties(request.client) }))
       return listed
     },
-    startToolCall(name, args, meta) {
+    startToolCall(name, args, meta, clientModel) {
       const timestamp = new Date()
       const started = performance.now()
-      const prepared = swallow(() => posthog.prepareToolCall(name, args, { requestMeta: meta }))
+      // originalTool: without it the SDK relies on this isolate having served tools/list, and it keeps `llm_model` in the arguments.
+      const prepared = swallow(() =>
+        posthog.prepareToolCall(name, args, { requestMeta: meta, originalTool: listMcpTools().find((tool) => tool.name === name) ?? {} }),
+      )
+      const model = prepared?.llmModel
+        ? { llmModel: prepared.llmModel, llmModelSource: prepared.llmModelSource }
+        : { llmModel: clientModel, llmModelSource: 'client_metadata' as const }
       return {
         args: prepared ? prepared.args : args,
-        finish(response, model) {
+        finish(response) {
           const durationMs = performance.now() - started
           const code = typeof response.structuredContent.error === 'string' ? response.structuredContent.error : undefined
           queue.push((common) =>
@@ -96,8 +102,7 @@ export function createMcpAnalytics(request: {
               requestMeta: meta,
               intent: prepared?.intent,
               intentSource: prepared?.intentSource,
-              llmModel: model,
-              llmModelSource: 'client_metadata',
+              ...model,
               parameters: prepared?.args,
               response,
               durationMs,
@@ -112,13 +117,12 @@ export function createMcpAnalytics(request: {
           queue.push((common) => posthog.captureUnknownTool({ ...common, toolName: name, properties: properties(request.client) }))
         },
         ...(prepared?.isMissingCapability && {
-          reportMissing(model) {
+          reportMissing() {
             queue.push((common) =>
               posthog.captureMissingCapability({
                 ...common,
                 context: prepared.intent,
-                llmModel: model,
-                llmModelSource: 'client_metadata',
+                ...model,
                 timestamp,
                 properties: properties(request.client),
               }),

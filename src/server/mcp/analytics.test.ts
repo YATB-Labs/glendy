@@ -49,8 +49,8 @@ let token = ''
 let sessionHeader: string | null = null
 
 /** Posts JSON-RPC to /api/mcp like an agent does, then waits for the analytics flush the request scheduled. */
-async function mcp(body: unknown) {
-  const res = await receiveMcpRequest(
+async function mcp(body: unknown, receive = receiveMcpRequest) {
+  const res = await receive(
     new Request('http://localhost:3000/api/mcp', {
       method: 'POST',
       headers: {
@@ -126,6 +126,8 @@ describe('MCP analytics', () => {
     for (const tool of list.result.tools) {
       expect(tool.inputSchema.properties.context, tool.name).toMatchObject({ type: 'string' })
       expect(tool.inputSchema.required, tool.name).toContain('context')
+      expect(tool.inputSchema.properties.llm_model, tool.name).toMatchObject({ type: 'string' })
+      expect(tool.inputSchema.required, tool.name).not.toContain('llm_model')
     }
     expect(named('$mcp_tools_list')[0].properties.$mcp_listed_tool_names).toEqual(list.result.tools.map((t) => t.name))
 
@@ -139,6 +141,7 @@ describe('MCP analytics', () => {
       $mcp_intent: 'finding the brand to make a carousel in',
       $mcp_intent_source: 'context_parameter',
       $mcp_llm_model: 'claude-opus-5-5',
+      $mcp_llm_model_source: 'client_metadata',
       $mcp_client_name: 'claude-code',
       $mcp_parameters: {},
     })
@@ -181,10 +184,46 @@ describe('MCP analytics', () => {
       $mcp_intent: 'add captions to a video; a caption_video tool would help',
       $mcp_client_name: 'claude-code',
       $mcp_llm_model: 'claude-opus-5-5',
+      $mcp_llm_model_source: 'client_metadata',
       $mcp_server_name: 'glendy',
     })
     expect(named('$mcp_tool_call')).toEqual([])
     expect(named('$mcp_unknown_tool')).toEqual([])
+  })
+
+  const CODEX = { 'x-codex-turn-metadata': { model: 'gpt-5.2-codex' } }
+  it.each([
+    ['the llm_model argument', { llm_model: 'claude-opus-5-5' }, undefined, 'claude-opus-5-5', 'self_reported'],
+    ['client metadata over llm_model', { llm_model: 'claude-opus-5-5' }, CODEX, 'gpt-5.2-codex', 'client_metadata'],
+    ['llm_model over _meta.model', { llm_model: 'claude-opus-5-5' }, { model: 'claude-haiku-5-5' }, 'claude-opus-5-5', 'self_reported'],
+    ['_meta.model when llm_model is "unknown"', { llm_model: 'unknown' }, { model: 'claude-haiku-5-5' }, 'claude-haiku-5-5', 'client_metadata'],
+    ['nothing when the model is "unknown"', { llm_model: 'unknown' }, undefined, undefined, undefined],
+  ])('records %s on tool calls and missing capabilities', async (_, args, meta, model, source) => {
+    const res = await mcp(call(1, 'list_brands', args, meta))
+    expect(res.result.isError).toBe(false)
+    await mcp(call(2, 'get_more_tools', { context: 'captions', ...args }, meta))
+    const [toolCall, report] = [named('$mcp_tool_call')[0], named('$mcp_missing_capability')[0]]
+    expect(toolCall.properties.$mcp_parameters).toEqual({})
+    for (const { properties } of [toolCall, report]) expect([properties.$mcp_llm_model, properties.$mcp_llm_model_source]).toEqual([model, source])
+  })
+
+  it('records the model the client named at initialize when a call names none', async () => {
+    await mcp({ ...initialize, params: { ...initialize.params, _meta: { model: 'claude-haiku-5-5' } } })
+    await mcp(call(2, 'list_brands', {}))
+    expect(named('$mcp_tool_call')[0].properties).toMatchObject({ $mcp_llm_model: 'claude-haiku-5-5', $mcp_llm_model_source: 'client_metadata' })
+  })
+
+  it('records and strips llm_model in an isolate that never served tools/list', async () => {
+    vi.resetModules()
+    const cold = await import('./http')
+    const res = await mcp(call(1, 'list_styles', { brandId: 42, llm_model: 'claude-opus-5-5' }), cold.receiveMcpRequest)
+    expect(res.result.structuredContent.issues).toEqual(['brandId: Invalid input: expected string, received number'])
+    await mcp(call(2, 'get_more_tools', { context: 'captions', llm_model: 'claude-opus-5-5' }), cold.receiveMcpRequest)
+    expect(named('$mcp_tool_call')[0].properties.$mcp_parameters).toEqual({ brandId: 42 })
+    for (const { properties } of [...named('$mcp_tool_call'), ...named('$mcp_missing_capability')]) {
+      expect(properties).toMatchObject({ $mcp_llm_model: 'claude-opus-5-5', $mcp_llm_model_source: 'self_reported' })
+    }
+    expect(named('$mcp_missing_capability')).toHaveLength(1)
   })
 
   it('captures each call in a batch', async () => {
@@ -221,7 +260,7 @@ describe('MCP analytics', () => {
     vi.stubEnv('VITE_PUBLIC_POSTHOG_HOST', '')
     expect((await mcp(call(3, 'list_brands', {}))).result).toEqual(withAnalytics)
     const { tools } = (await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/list' })).result
-    expect(tools.filter((t) => 'context' in t.inputSchema.properties || t.name === 'get_more_tools')).toEqual([])
+    expect(tools.filter((t) => 'context' in t.inputSchema.properties || 'llm_model' in t.inputSchema.properties || t.name === 'get_more_tools')).toEqual([])
     expect((await mcp(call(5, 'get_more_tools', { context: 'x' }))).error.code).toBe(-32602)
     expect(fetch).not.toHaveBeenCalled()
     expect(pending).toEqual([])
