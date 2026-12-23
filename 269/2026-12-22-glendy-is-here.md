@@ -11,7 +11,7 @@ inApp: true
 ---
 glendy is officially out in the wild. it's a carousel studio built for creators who want to turn ideas, videos, and raw photos into scroll-stopping posts without spending two hours nudging text boxes around. here's how it all works:
 
-![The carousel editor, with a five-slide Final Carousel strip above a canvas of frames](/changelog/v1-0/editor.webp =1634x1200)
+![The carousel editor, with all five slides in the Final Carousel strip above a canvas of frames](/changelog/v1-0/editor.webp =1600x1283)
 
 - **bring your own ai agent (mcp):** plug in claude, chatgpt, cursor, or whatever agent you already use. your agent can build carousels from scratch, tweak slides live on your board while you watch, manage your custom styles, and schedule posts — and when you convert a video, glendy hands it straight to your agent to turn into a carousel.
 
@@ -21,7 +21,7 @@ glendy is officially out in the wild. it's a carousel studio built for creators 
 - **brand kit, styles & uploads:** save your brand colors and fonts once so they're always first in the editor, turn any carousel you love into a reusable style, and keep all your photos searchable in uploads so you can start a new carousel in two clicks.
 - **feed preview with safe zones:** check how your final carousel actually sits in the feed — safe zones included — before you ever hit publish, so nothing important hides behind a caption or button.
 
-![The feed preview, showing a slide in a phone with the safe zones marked](/changelog/v1-0/feed-preview.webp =1576x1552)
+![The feed preview, showing a slide in a phone as an Instagram post with safe zones on](/changelog/v1-0/feed-preview.webp =1576x1532)
 
 - **publish & schedule on autopilot:** post to instagram and facebook right from glendy, schedule ahead from the composer or content calendar (or let your agent move and schedule posts for you), and keep your `/posts` feed fresh with 3x/day auto-sync plus an on-demand refresh button.
 

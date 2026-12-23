@@ -1,4 +1,4 @@
-// Seeds a fictional creator ("Mara", brand "Fern & Field", example.com email) into serve.ts's local state: a 9:16
+// Seeds a fictional creator ("Mara", brand "Fern & Field", example.com email) into serve.ts's local state: a 4:5
 // carousel through MCP, and a month of Instagram and Facebook posts whose covers are drawn here. Local D1 and R2 only.
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -15,15 +15,17 @@ const sql = (s: string) => wrangler('d1', 'execute', 'DB', '--command', s)
 const C = { cream: '#f6f1e4', forest: '#1f3d2b', clay: '#d9653b', sage: '#b9ccab', sun: '#f2c14e', blush: '#f4d6c6', sky: '#cfe0ea' }
 const leaf = (x: number, y: number, rot: number, s: number, fill: string) => `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})"><path d="M0 0 C-46 -60 -46 -150 0 -210 C46 -150 46 -60 0 0 Z" fill="${fill}"/><path d="M0 0 L0 -170" stroke="${C.cream}" stroke-width="5" stroke-opacity="0.45" stroke-linecap="round"/></g>`
 const plant = (pot: string, a: string, b: string) => `<svg viewBox="0 0 520 620" width="100%" height="100%">${leaf(260, 400, -62, 1.05, b)}${leaf(260, 400, 62, 1.05, b)}${leaf(260, 400, -34, 1.35, a)}${leaf(260, 400, 34, 1.35, a)}${leaf(260, 400, 0, 1.6, b)}<path d="M130 390 H390 L362 590 Q360 604 344 604 H176 Q160 604 158 590 Z" fill="${pot}"/><rect x="112" y="366" width="296" height="58" rx="16" fill="${pot}"/><rect x="112" y="406" width="296" height="18" fill="#000000" fill-opacity="0.1"/></svg>`
+const droop = (pot: string, a: string, b: string) => `<svg viewBox="0 0 520 620" width="100%" height="100%">${leaf(200, 380, -112, 0.95, b)}${leaf(320, 380, 112, 0.95, b)}${leaf(230, 390, -78, 1.05, a)}${leaf(290, 390, 78, 1.05, a)}${leaf(260, 400, -38, 1.1, b)}${leaf(260, 400, 24, 1.15, a)}<path d="M130 390 H390 L362 590 Q360 604 344 604 H176 Q160 604 158 590 Z" fill="${pot}"/><rect x="112" y="366" width="296" height="58" rx="16" fill="${pot}"/><rect x="112" y="406" width="296" height="18" fill="#000000" fill-opacity="0.1"/></svg>`
 const drop = (fill: string) => `<svg viewBox="0 0 520 620" width="100%" height="100%"><path d="M260 60 C360 210 430 300 430 400 A170 170 0 0 1 90 400 C90 300 160 210 260 60 Z" fill="${fill}"/><path d="M160 410 A104 104 0 0 0 250 506" stroke="#ffffff" stroke-width="24" stroke-opacity="0.7" stroke-linecap="round" fill="none"/></svg>`
 const sun = (fill: string) => `<svg viewBox="0 0 520 620" width="100%" height="100%">${Array.from({ length: 12 }, (_, i) => `<rect x="246" y="76" width="28" height="82" rx="14" fill="${fill}" transform="rotate(${i * 30} 260 320)"/>`).join('')}<circle cx="260" cy="320" r="126" fill="${fill}"/></svg>`
 
 type S = { bg: string; fg: string; accent: string; kicker: string; title: string; body: string; art: string }
 const S: Record<string, S> = {
-  hook: { bg: C.forest, fg: C.cream, accent: C.sun, kicker: 'PLANT CARE 101', title: '5 signs you’re overwatering', body: 'And how to save the plant this week.', art: plant(C.clay, C.sage, '#8fae83') },
+  hook: { bg: C.forest, fg: C.cream, accent: C.sun, kicker: 'PLANT CARE 101', title: '3 signs you’re overwatering', body: 'And how to save the plant this week.', art: plant(C.clay, C.sage, '#8fae83') },
   s1: { bg: C.cream, fg: C.forest, accent: C.clay, kicker: 'SIGN 1', title: 'Yellow leaves, starting low', body: 'Old leaves go first. Let the top inch of soil dry out.', art: plant(C.clay, C.sun, '#e0a92e') },
   s2: { bg: C.blush, fg: C.forest, accent: C.clay, kicker: 'SIGN 2', title: 'Soil that never dries', body: 'Check the drainage hole before you water again.', art: drop('#6fa3bd') },
-  s3: { bg: C.sage, fg: C.forest, accent: C.forest, kicker: 'THE FIX', title: 'Move it to brighter light', body: 'More light means the roots drink faster.', art: sun(C.sun) },
+  s3: { bg: C.sky, fg: C.forest, accent: C.clay, kicker: 'SIGN 3', title: 'Mushy stems at the base', body: 'Trim the soft parts and hold off on water for a week.', art: droop(C.clay, '#7f9a5b', '#66824a') },
+  s4: { bg: C.sage, fg: C.forest, accent: C.forest, kicker: 'THE FIX', title: 'Move it to brighter light', body: 'More light means the roots drink faster.', art: sun(C.sun) },
   low: { bg: C.sage, fg: C.forest, accent: C.clay, kicker: 'LOW LIGHT', title: '7 plants for dark rooms', body: '', art: plant(C.forest, '#5d8262', '#3f6549') },
   repot: { bg: C.clay, fg: C.cream, accent: C.sun, kicker: 'HOW TO', title: 'Repot without the mess', body: '', art: plant(C.cream, C.sage, '#8fae83') },
   water: { bg: C.sky, fg: C.forest, accent: C.clay, kicker: 'WATERING', title: 'The one-inch rule', body: '', art: drop('#5b93b1') },
@@ -31,10 +33,8 @@ const S: Record<string, S> = {
   winter: { bg: C.forest, fg: C.cream, accent: C.sage, kicker: 'WINTER', title: 'Stop feeding until March', body: '', art: plant(C.sky, C.sage, '#8fae83') },
   gift: { bg: C.blush, fg: C.forest, accent: C.clay, kicker: 'GIFT GUIDE', title: 'Plants that survive the post', body: '', art: plant(C.sun, '#5d8262', '#3f6549') },
 }
-const slide = (s: S, h: number) => {
-  const tall = h > 1500
-  return `<div style="width:100%;height:100%;position:relative;overflow:hidden;background:${s.bg};color:${s.fg};font-family:DM Sans;text-align:left"><div style="position:absolute;left:84px;top:${tall ? 250 : 96}px;width:${tall ? 860 : 912}px"><p style="margin:0;font-size:34px;font-weight:700;letter-spacing:6px;color:${s.accent}">${s.kicker}</p><p style="margin:24px 0 0;font-family:DM Serif Display;font-size:${tall ? 124 : 132}px;line-height:1.02">${s.title}</p>${s.body ? `<p style="margin:32px 0 0;width:760px;font-size:42px;line-height:1.35;opacity:0.85">${s.body}</p>` : ''}</div><div style="position:absolute;left:${tall ? 150 : 300}px;top:${tall ? 850 : 650}px;width:${tall ? 520 : 560}px;height:${tall ? 620 : 668}px">${s.art}</div></div>`
-}
+const slide = (s: S) =>
+  `<div style="width:100%;height:100%;position:relative;overflow:hidden;background:${s.bg};color:${s.fg};font-family:DM Sans;text-align:left"><div style="position:absolute;left:84px;top:96px;width:912px"><p style="margin:0;font-size:34px;font-weight:700;letter-spacing:6px;color:${s.accent}">${s.kicker}</p><p style="margin:24px 0 0;font-family:DM Serif Display;font-size:132px;line-height:1.02">${s.title}</p>${s.body ? `<p style="margin:32px 0 0;width:760px;font-size:42px;line-height:1.35;opacity:0.85">${s.body}</p>` : ''}</div><div style="position:absolute;left:300px;top:650px;width:560px;height:668px">${s.art}</div></div>`
 
 const token = `glendy_at_${randomBytes(24).toString('hex')}`
 const hash = createHash('sha256').update(token).digest('hex')
@@ -57,11 +57,20 @@ const call = async (name: string, args: object) => {
   if (!result || result.isError) throw new Error(`${name}: ${JSON.stringify(result)}`)
   return result.structuredContent
 }
-const html = (s: S, name: string) => ({ background: s.bg, layers: [{ type: 'html', name, html: slide(s, 1920), x: 0, y: 0, w: 1, h: 1920 / 1080, rotation: 0, opacity: 1 }] })
-const id = (await call('create_carousel', { brandId: 'b_fern', title: '5 signs you’re overwatering', aspect: '9:16' })).carousel.id
+const html = (s: S, name: string) => ({ background: s.bg, layers: [{ type: 'html', name, html: slide(s), x: 0, y: 0, w: 1, h: 1350 / 1080, rotation: 0, opacity: 1 }] })
+const id = (await call('create_carousel', { brandId: 'b_fern', title: '3 signs you’re overwatering', aspect: '4:5' })).carousel.id
 const first = (await call('get_carousel', { carouselId: id })).slides[0].id
 await call('update_frame', { carouselId: id, frameId: first, ...html(S.hook, 'Hook') })
-const { frameIds } = await call('create_frame', { carouselId: id, frames: ['s1', 's2', 's3'].map((k) => html(S[k], k)) })
+// The Final Carousel's frames in one row, and the versions that weren't picked under them.
+const { frameIds } = await call('create_frame', { carouselId: id, frames: ['s1', 's2', 's3', 's4'].map((k, i) => ({ ...html(S[k], k), x: (i + 1) * 1.16, y: 0 })) })
+const ALT: Record<string, Partial<S>> = {
+  hook: { bg: C.sun, fg: C.forest, accent: C.clay, art: plant(C.cream, '#5d8262', '#3f6549') },
+  s1: { bg: C.forest, fg: C.cream, accent: C.sun },
+  s2: { bg: C.sky, art: drop('#5b93b1') },
+  s3: { bg: C.cream },
+  s4: { bg: C.clay, fg: C.cream, accent: C.sun },
+}
+await call('create_frame', { carouselId: id, frames: Object.entries(ALT).map(([k, alt], i) => ({ ...html({ ...S[k], ...alt }, `${k} option`), x: i * 1.16, y: 1.2 })) })
 await call('update_carousel', { carouselId: id, ops: frameIds.map((slideId: string, i: number) => ({ op: 'slide.link', slideId, toIndex: i + 1, swap: false })) })
 
 // Covers and the avatar, drawn by Chrome.
@@ -73,7 +82,7 @@ const draw = async (body: string, path: string) => {
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path, type: 'jpeg', quality: 90 })
 }
-for (const k of COVERS) await draw(slide(S[k], 1350), `${DIR}/${k}.jpg`)
+for (const k of COVERS) await draw(slide(S[k]), `${DIR}/${k}.jpg`)
 await page.setViewportSize({ width: 200, height: 200 })
 await draw(`<div style="width:200px;height:200px;background:${C.sage};display:flex;justify-content:center"><div style="width:150px;margin-top:14px">${plant(C.clay, C.forest, '#3f6549')}</div></div>`, `${DIR}/avatar.jpg`)
 await browser.close()

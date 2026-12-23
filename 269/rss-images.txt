@@ -1,4 +1,4 @@
-<img src="https://glendy.ai/changelog/v1-0/editor.webp" alt="The carousel editor, with a five-slide Final Carousel strip above a canvas of frames" width="1634" height="1200">
+<img src="https://glendy.ai/changelog/v1-0/editor.webp" alt="The carousel editor, with all five slides in the Final Carousel strip above a canvas of frames" width="1600" height="1283">
 <img src="https://glendy.ai/changelog/v1-0/connect-agent.webp" alt="The MCP page, with setup steps for Claude, ChatGPT, Claude Code, Codex CLI and manual clients" width="1432" height="1094">
-<img src="https://glendy.ai/changelog/v1-0/feed-preview.webp" alt="The feed preview, showing a slide in a phone with the safe zones marked" width="1576" height="1552">
+<img src="https://glendy.ai/changelog/v1-0/feed-preview.webp" alt="The feed preview, showing a slide in a phone as an Instagram post with safe zones on" width="1576" height="1532">
 <img src="https://glendy.ai/changelog/v1-0/content-calendar.webp" alt="The content calendar for December, with posted and scheduled Instagram and Facebook posts" width="1600" height="1079">
