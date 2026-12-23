@@ -19,7 +19,10 @@ const frontmatter = z.object({
 
 /** A run of text in a bullet or paragraph: plain, `code` or **bold**. */
 export type Span = { text: string; style?: 'code' | 'bold' }
-export type Block = { kind: 'list'; items: Span[][] } | { kind: 'paragraph'; spans: Span[] }
+export type Block =
+  | { kind: 'list'; items: Span[][] }
+  | { kind: 'paragraph'; spans: Span[] }
+  | { kind: 'image'; src: string; alt: string; width?: number; height?: number }
 /** `body` is the entry's Markdown; parseBody splits it for display. */
 export type Release = z.infer<typeof frontmatter> & { slug: string; body: string }
 
@@ -48,13 +51,21 @@ function spans(text: string): Span[] {
     })
 }
 
-// Blank lines separate blocks; a block whose lines all start with "- " is a list.
+// `![alt](/path)` or `![alt](/path =WIDTHxHEIGHT)`. The path must be on this site, so `//host` and full URLs stay text.
+const IMAGE = /^!\[([^\]]*)\]\((\/\w[\w./-]*)(?: =(\d+)x(\d+))?\)$/
+
+// Blank lines separate blocks; a block whose lines all start with "- " is a list, and one that is only an image is an image.
 export function parseBody(body: string): Block[] {
   return body
     .split(/\n\s*\n/)
     .map((block) => block.trim())
     .filter(Boolean)
     .map((block): Block => {
+      const image = IMAGE.exec(block)
+      if (image) {
+        const [, alt, src, width, height] = image
+        return { kind: 'image', src, alt, ...(width && { width: Number(width), height: Number(height) }) }
+      }
       const lines = block.split('\n').map((line) => line.trim())
       return lines.every((line) => line.startsWith('- '))
         ? { kind: 'list', items: lines.map((line) => spans(line.slice(2))) }
