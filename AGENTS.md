@@ -72,7 +72,7 @@ Thomas decided this on 2026-12-22. Never commit an image or graphic: a photo, sc
 
 ## Languages
 
-Every word the web app shows comes from `src/i18n/locales`. `en/` is the source of truth: its files define the keys, and each other language must have the same keys and placeholders. The compiler, ESLint and `src/i18n/translate.test.ts` check that in `npm run check`.
+Every word the web app shows comes from `src/i18n/locales`. `en/` is the source of truth: its files define the keys. Translate every new message into each other language in the same PR. One that is missing or blank shows in English, and `npm run i18n:gaps` lists them all for the localization audit. `npm run check` doesn't fail on a gap, but it does on a key English lacks, on other placeholders or tags than English's, and on a stray brace.
 
 - In a component, `const { t, rich, locale } = useI18n()` from `#/i18n/react`. In a route's `head`, take it from the match: `head: ({ match: { context: { i18n: { t } } } }) => …`. In a helper, take `t` as an argument. Never keep a `t` or a locale in a module variable: one Worker serves many visitors at once.
 - `t('calendar.empty')`, `t('calendar.by', { name })`, and for a count `{ one: '{count} post', other: '{count} posts' }` with `t('calendar.posts', { count })`. For words with an element inside, write `'Read the <link>terms</link>'` and call `rich('x.terms', { link: (words) => <a href="/terms">{words}</a> })`. Never build a sentence from parts: word order differs between languages.
@@ -85,7 +85,7 @@ Every word the web app shows comes from `src/i18n/locales`. `en/` is the source 
   - An arrow or chevron that means back or forward gets `rtl:-scale-x-100`. A `translate-x`, `rotate` or `origin` needs its own `rtl:` class.
   - Arrow keys go through `rowStep(key, element)` and drags through `isRtl(element)`, both in `src/lib/direction.ts`.
   - Wrap a handle or a name that stands alone in `<bdi>`, and put `dir="auto"` on a paragraph that a person or an AI wrote, such as a caption. `t` and `rich` already isolate their values.
-- To add a language, add its entry (with its `dir`) to `src/i18n/config.ts`, its folder in `src/i18n/locales`, and its loader in `src/i18n/catalogs.ts`. A count needs every form of `Intl.PluralRules` that the language uses. If Chrome has no dates for it (`Intl.DateTimeFormat.supportedLocalesOf`), add `intl: 'en'`. A script that stacks its marks also goes in the `:lang()` list in `src/styles.css`.
+- To add a language, add its entry (with its `dir`) to `src/i18n/config.ts`, its folder in `src/i18n/locales`, and its loader in `src/i18n/catalogs.ts`. A count needs every form of `Intl.PluralRules` that the language uses; a missing one falls back to the language's `other`, then to English. If Chrome has no dates for it (`Intl.DateTimeFormat.supportedLocalesOf`), add `intl: 'en'`. A script that stacks its marks also goes in the `:lang()` list in `src/styles.css`.
 
 ## Design
 

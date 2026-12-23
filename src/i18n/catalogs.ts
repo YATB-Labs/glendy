@@ -2,16 +2,18 @@ import type { Locale } from './config'
 import type en from './locales/en'
 
 /** A message whose words depend on `count`: one entry per plural category the language has, `other` for the rest. */
-export type Plural = { other: string } & Partial<Record<Intl.LDMLPluralRule, string>>
+export type Plural = Partial<Record<Intl.LDMLPluralRule, string>>
 export type Message = string | Plural
+/** A language's messages by file and key. What isn't there is shown in English. */
+export type Messages = { readonly [file: string]: { readonly [key: string]: Message | undefined } | undefined }
 
 /** English, the source of truth for which messages exist. */
 export type Catalog = typeof en
-/** The shape a translation of one English file must have: the same keys, no more and no fewer. */
-export type Translation<File> = { [K in keyof File]: File[K] extends string ? string : Plural }
+/** The shape a translation of one English file must have: only English's keys. One that is missing shows in English (`npm run i18n:gaps` lists them). */
+export type Translation<File> = { [K in keyof File]?: File[K] extends string ? string : Plural }
 
 // One chunk per language, so a visitor downloads only their own.
-export const CATALOGS: Record<Locale, () => Promise<{ default: { [N in keyof Catalog]: Translation<Catalog[N]> } }>> = {
+export const CATALOGS: Record<Locale, () => Promise<{ default: { [N in keyof Catalog]?: Translation<Catalog[N]> } }>> = {
   ca: () => import('./locales/ca'),
   cs: () => import('./locales/cs'),
   da: () => import('./locales/da'),
