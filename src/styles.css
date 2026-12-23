@@ -30,6 +30,10 @@
   textarea {
     unicode-bidi: plaintext;
   }
+  /* So do the words in a picture that does not mirror. Without this, "slide 1" in Arabic has its 1 on the wrong side. A slide's own text sets this itself. */
+  :where([dir="ltr"]:not(html)) :where(p, button, span):where(:not(p *, [data-layer-box] *)) {
+    unicode-bidi: plaintext;
+  }
   /* Korean puts spaces between words, but breaks a line inside them unless told not to. */
   :lang(ko) {
     word-break: keep-all;
@@ -159,10 +163,6 @@
 @layer base {
   body {
     @apply bg-white text-zinc-900 antialiased;
-  }
-  /* What a creator writes takes the direction of its own words, in any language of the app. */
-  textarea {
-    unicode-bidi: plaintext;
   }
   /* Code and addresses read left to right in every language. */
   code, pre, span.font-mono, input:is([type="email"], [type="url"]) {

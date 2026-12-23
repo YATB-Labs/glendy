@@ -10,7 +10,7 @@ import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
 import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
-import { unmirrored } from './verify-mirror.ts'
+import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
@@ -163,6 +163,24 @@ try {
   await hydrated(page, 'main button')
   await page.waitForTimeout(700)
   await mirrors(page, '/onboarding/welcome')
+  await context.addCookies([{ name: 'glendy_locale', value: 'ar', url: BASE }])
+  await page.reload()
+  await hydrated(page, 'main button')
+  const jumbled = new Set<string>()
+  const screens = await page.locator('main [aria-hidden] > span.rounded-full').count()
+  for (let screen = 1; screen <= screens; screen++) {
+    // The scenes play on their own, so look at each a few times.
+    for (let look = 0; look < 5; look++) {
+      await page.waitForTimeout(400)
+      for (const text of await misread(page)) jumbled.add(text)
+    }
+    if (screen < screens) await page.locator('main > div:last-child button').first().click()
+  }
+  check(screens > 1 && jumbled.size === 0, `the welcome story’s ${screens} screens in Arabic: words and numbers in the scenes read in order${[...jumbled].map((text) => `\n    ${text}`).join('')}`)
+  await shot(page, 'ar-welcome')
+  await context.addCookies([{ name: 'glendy_locale', value: 'en', url: BASE }])
+  await page.reload()
+  await hydrated(page, 'main button')
   await skipWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await switchTo(page, 'Español', 'es')
@@ -271,6 +289,7 @@ try {
             if (root.over > 0) problems.push(`${at} scrolls ${root.over} px sideways`)
             problems.push(...(await words(on)).filter((text) => leftIn[code].test(text) && !('intl' in LOCALES[code] && /^[A-Z][a-z]{2}$/.test(text))).map((text) => `${at} has English: ${text}`))
             if (LOCALES[code].dir === 'rtl') problems.push(...(await unmirrored(on)).map((box) => `${at} does not mirror ${box}`))
+            problems.push(...(await misread(on)).map((text) => `${at} reads in the wrong order: ${text}`))
             if (width === 1280 && path === '/calendar') {
               const wrapped = await on.locator('aside nav a').evaluateAll((links) => links.filter((a) => a.clientHeight > 44 || a.scrollWidth > a.clientWidth).map((a) => a.textContent))
               if (wrapped.length) problems.push(`the sidebar breaks ${wrapped.join(', ')}`)

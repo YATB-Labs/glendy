@@ -45,3 +45,20 @@ export const unmirrored = (page: Page) =>
         return `<${el.tagName.toLowerCase()} class="${(el.getAttribute('class') ?? '').slice(0, 90)}"> "${(el.textContent ?? '').trim().slice(0, 30)}" is ${Math.round(b.left)}..${Math.round(b.right)}, not ${Math.round(html.clientWidth - a.right)}..${Math.round(html.clientWidth - a.left)}`
       })
   })
+
+/** Right-to-left words in a dir="ltr" picture, with a number or a mark that lands on the wrong side. They need their own dir="auto". */
+export const misread = (page: Page) =>
+  page.evaluate(() => {
+    const wrong = new Set<string>()
+    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (words.nextNode()) {
+      const text = words.currentNode.textContent!.trim()
+      const el = words.currentNode.parentElement!
+      if (!el.closest('[dir=ltr]:not(html)') || !el.checkVisibility({ visibilityProperty: true })) continue
+      if (!/^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text) || /^[\p{Script=Arabic}\p{Script=Hebrew}\p{M}\s]+$/u.test(text)) continue
+      let ownWay = getComputedStyle(el).direction === 'rtl'
+      for (let up: HTMLElement | null = el; up && !ownWay; up = up.parentElement) ownWay = getComputedStyle(up).unicodeBidi === 'plaintext'
+      if (!ownWay) wrong.add(text.slice(0, 60))
+    }
+    return [...wrong]
+  })
