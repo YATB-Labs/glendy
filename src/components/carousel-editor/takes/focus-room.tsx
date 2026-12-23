@@ -219,7 +219,7 @@ export function FocusRoom({ room, view, initialTake }: { room: SlideTakes; view:
           </section>
         </div>
         {toast && (
-          <p role="status" className="absolute inset-x-4 bottom-7 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pr-1.5 pl-4 text-sm text-white shadow-soft">
+          <p role="status" className="absolute inset-x-4 bottom-7 z-10 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pe-1.5 ps-4 text-sm text-white shadow-soft">
             {toast.text}
             <button type="button" onClick={() => void undo()} className="h-9 rounded-full px-3 font-semibold text-brand-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-500">
               {t('editorPanels.undo')}

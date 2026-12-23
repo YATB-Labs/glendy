@@ -271,7 +271,7 @@ export function ConnectCard({
                 <span className="size-8 rounded-full bg-zinc-100" />
               )}
               <span className="min-w-0 flex-1 truncate">
-                <span className="font-medium">{c.handle ? `@${c.handle}` : c.displayName}</span>
+                <span className="font-medium"><bdi>{c.handle ? `@${c.handle}` : c.displayName}</bdi></span>
                 {c.followerCount !== null && (
                   <span className="text-zinc-500"> · {t('accounts.followers', { count: c.followerCount, followers: followers.format(c.followerCount) })}</span>
                 )}

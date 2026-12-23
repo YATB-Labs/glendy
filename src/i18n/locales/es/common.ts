@@ -42,4 +42,6 @@ export default {
   navReplies: 'Respuestas automáticas',
   navStyles: 'Estilos de carrusel',
   navUploads: 'Archivos',
+  sidebarCollapse: 'Contraer la barra lateral',
+  sidebarExpand: 'Expandir la barra lateral',
 } as const satisfies Translation<typeof en>

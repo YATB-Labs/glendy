@@ -9,6 +9,7 @@ import type { Locator, Page } from 'playwright-core'
 import { FAKE_META_POSTS } from './fake-meta.ts'
 import { FAKE_TIKTOK_POSTS, fakeTiktokPostId } from './fake-tiktok.ts'
 import { d1Rows, expectEqual, hydrated, ok, pickOption, r2Object, until } from './verify-harness.ts'
+import { unmirrored } from './verify-mirror.ts'
 
 type File = { name: string; mimeType: string; buffer: Buffer }
 type Args = { page: Page; base: string; thisBrand: string; png: Buffer; video: Buffer; longVideo: () => Buffer }
@@ -101,6 +102,35 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
     await shots(page, shot)
     await dialog.getByRole('button', { name: 'Use this frame' }).click()
     await dialog.getByRole('heading', { name: 'New post' }).waitFor()
+  }
+  /** Turns the page right to left, mirrors the composer, reorders by key and by mouse, and puts everything back. */
+  async function verifyRtlOrder() {
+    const turn = (dir: string) => page.evaluate((to) => void (document.documentElement.dir = to), dir)
+    const order = () => tiles.locator('img').evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src))
+    const press = (at: number, key: string) => tiles.nth(at).getByRole('button').first().press(key)
+    const drag = async (at: number, over: number, side: 1 | -1) => {
+      const [tile, end] = [(await tiles.nth(at).boundingBox())!, (await tiles.nth(over).boundingBox())!]
+      await page.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(end.x + end.width / 2 + side * (end.width / 2 - 4), end.y + end.height / 2, { steps: 12 })
+      await page.mouse.up()
+    }
+    const [a, b, c] = await order()
+    expectEqual('right to left, every box of the composer is the mirror image of its place', (await unmirrored(page)).join('\n'), '')
+    await turn('rtl')
+    await shots(page, 'composer-rtl')
+    const seen: string[] = []
+    const note = async () => seen.push((await order()).map((src) => 'abc'[[a, b, c].indexOf(src)]).join(''))
+    await press(0, 'ArrowLeft')
+    await note()
+    await press(1, 'ArrowRight')
+    await note()
+    await drag(0, 2, -1)
+    await note()
+    await drag(2, 0, 1)
+    await note()
+    await turn('ltr')
+    expectEqual('right to left, the left arrow and a drag to the left move a photo later, and the right ones bring it back', seen.join(' '), 'bac abc bca abc')
   }
   const [{ id: brandId }] = d1Rows(thisBrand)
   const [{ id: bakeryId }] = d1Rows(`select a.id from social_account a where a.platform = 'facebook'`)
@@ -409,6 +439,7 @@ export async function verifyComposer({ page, base, thisBrand, png, video, longVi
   await page.mouse.move(from!.x + 30, from!.y + from!.height / 2, { steps: 4 })
   await page.mouse.move(to!.x + to!.width - 4, to!.y + to!.height / 2, { steps: 8 })
   await page.mouse.up()
+  await verifyRtlOrder()
   await dialog.getByRole('radiogroup', { name: 'Slide shape' }).getByRole('radio', { name: '1:1' }).click()
   expectEqual(
     'three photos make a carousel, a multi-photo post and a TikTok photo post, and the 1:1 switch squares the tiles',

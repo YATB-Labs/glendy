@@ -3,6 +3,13 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+// ml-2, left-0, text-right, rounded-tl-lg and the like. left-1/2 stays: with -translate-x-1/2 it centers in both directions.
+const SIDE = String.raw`/(^|[\s:!])-?((scroll-)?[mp][lr]-[\d[]|(left|right)-(?!1\u002f2)([\d[]|auto|full|px)|(text-(left|right)|border-[lr]|rounded-([lr]|[tb][lr]))(?![a-z]))/`
+const physicalSides = [`Literal[value=${SIDE}]`, `TemplateElement[value.raw=${SIDE}]`].map((selector) => ({
+  selector,
+  message: 'Use the logical class, which follows the language’s direction: ms-, pe-, start-, text-end, rounded-ss- … Put dir="ltr" on a picture that must not mirror (AGENTS.md, Languages).',
+}))
+
 const restrictedSyntax = [
   {
     selector: "JSXOpeningElement[name.name='select']",
@@ -12,6 +19,7 @@ const restrictedSyntax = [
     selector,
     message: 'The app reaches Cloudflare only through bindings, never the Cloudflare or R2 S3 API with a token (AGENTS.md, Cloudflare: one token).',
   })),
+  ...physicalSides,
 ]
 
 // Words a person reads or hears: two letters in a row, in JSX text or in one of these attributes, alone or picked by a condition. A key of a message ('common.save') isn't one.

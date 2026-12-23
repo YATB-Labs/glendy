@@ -85,7 +85,7 @@ const DOT_DELAYS = ['', '[animation-delay:150ms]', '[animation-delay:300ms]']
 function Typing() {
   const { t } = useI18n()
   return (
-    <p role="status" aria-label={t('editorPanels.chatTyping')} className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-md bg-brand-50 px-3.5 py-3">
+    <p role="status" aria-label={t('editorPanels.chatTyping')} className="flex w-fit items-center gap-1 rounded-2xl rounded-ss-md bg-brand-50 px-3.5 py-3">
       {DOT_DELAYS.map((delay) => (
         <span key={delay} aria-hidden className={`size-2 rounded-full bg-brand-500 motion-safe:animate-typing ${delay}`} />
       ))}
@@ -96,7 +96,7 @@ function Typing() {
 function VersionCard({ take, round, carousel, slideNumber }: { take: ChatTake; round: AskRound; carousel: ChatCarousel; slideNumber: number }) {
   const { t } = useI18n()
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-zinc-200 py-2 pr-3 pl-2">
+    <div className="flex items-center gap-3 rounded-2xl border border-zinc-200 py-2 pe-3 ps-2">
       {take.slide && (
         <span className="shrink-0 overflow-hidden rounded-lg shadow-soft">
           <CarouselSlide slide={take.slide} aspect={carousel.aspect} width={44} photoSrc={(id) => photoUrl(carousel.conversionId, id)} />
@@ -131,7 +131,7 @@ function Turn({ turn, carousel, room, questions, again }: TurnProps) {
   const several = turn.rounds.length > 1
   return (
     <>
-      <li className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1">
+      <li className="ms-auto flex w-fit max-w-[85%] flex-col items-end gap-1">
         <span className="flex flex-wrap justify-end gap-1">
           {chips.map((chip, i) => (
             <span key={i} className={CHIP}>
@@ -140,7 +140,7 @@ function Turn({ turn, carousel, room, questions, again }: TurnProps) {
           ))}
         </span>
         <div className="flex items-center gap-1.5">
-          <p className="rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
+          <p className="rounded-2xl rounded-se-md bg-zinc-100 px-3 py-2 text-sm">{turn.text}</p>
           {turn.sendError && (
             <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
               !
@@ -177,7 +177,7 @@ function Turn({ turn, carousel, room, questions, again }: TurnProps) {
               )}
             </p>
           )}
-          {turn.reply && <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-zinc-800">{turn.reply}</p>}
+          {turn.reply && <p className="rounded-2xl rounded-ss-md bg-brand-50 px-3 py-2 text-zinc-800">{turn.reply}</p>}
           {turn.rounds.map((round) => {
             const status = roundProgress(round, t)
             return (

@@ -11,6 +11,7 @@ import { Button, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import { defaultScheduleAt, type Day } from '#/lib/calendar'
+import { isRtl, rowStep } from '#/lib/direction'
 import { clock } from '#/lib/format'
 import { MEDIA_TYPES, type MediaContentType, type PublishError } from '#/lib/publish'
 import { publishPost } from '#/server/publish/functions'
@@ -150,8 +151,8 @@ function FileInput({ label, onFiles }: { label: string; onFiles: (files: File[])
 function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerState; dispatch: (a: ComposerAction) => void; onFiles: (files: File[]) => void; onRemove: (item: Item) => void }) {
   const { t, rich } = useI18n()
   const [over, setOver] = useState(false)
-  const drag = useRef<{ key: string; pointerId: number; startX: number; from: number; mids: number[]; active: boolean } | null>(null)
-  const [dragging, setDragging] = useState<{ key: string; dx: number; target: number } | null>(null)
+  const drag = useRef<{ key: string; pointerId: number; startX: number; from: number; mids: number[]; dir: 1 | -1; active: boolean } | null>(null)
+  const [dragging, setDragging] = useState<{ key: string; dx: number; dir: 1 | -1; target: number } | null>(null)
   const tiles = useRef(new Map<string, HTMLLIElement>())
   const drop = {
     onDragOver: (e: DragEvent) => {
@@ -185,25 +186,27 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
   }
 
   const [icon, label] = kindLabel(t, state.items)
-  const targetAt = (d: NonNullable<typeof drag.current>, x: number) => d.mids.filter((m, j) => j !== d.from && m < x).length
+  const targetAt = (d: NonNullable<typeof drag.current>, x: number) => d.mids.filter((m, j) => j !== d.from && m < d.dir * x).length
   const from = dragging ? state.items.findIndex((i) => i.key === dragging.key) : -1
   // While one tile is dragged, the tiles it passes make room.
   const shift = (i: number) => (!dragging ? 0 : from < dragging.target && i > from && i <= dragging.target ? -1 : from > dragging.target && i >= dragging.target && i < from ? 1 : 0)
 
   function down(e: PointerEvent<HTMLButtonElement>, key: string, at: number) {
     if (e.button !== 0) return
+    // Along the row, so a right-to-left one counts from its right.
+    const dir = isRtl(e.currentTarget) ? -1 : 1
     const mids = state.items.map((i) => {
       const r = tiles.current.get(i.key)!.getBoundingClientRect()
-      return r.left + r.width / 2
+      return dir * (r.left + r.width / 2)
     })
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { key, pointerId: e.pointerId, startX: e.clientX, from: at, mids, active: false }
+    drag.current = { key, pointerId: e.pointerId, startX: e.clientX, from: at, mids, dir, active: false }
   }
   function move(e: PointerEvent<HTMLButtonElement>) {
     const d = drag.current
     if (!d || e.pointerId !== d.pointerId || (!d.active && Math.abs(e.clientX - d.startX) < 4)) return
     d.active = true
-    setDragging({ key: d.key, dx: e.clientX - d.startX, target: targetAt(d, e.clientX) })
+    setDragging({ key: d.key, dx: e.clientX - d.startX, dir: d.dir, target: targetAt(d, e.clientX) })
   }
   function up(e: PointerEvent<HTMLButtonElement>) {
     const d = drag.current
@@ -211,16 +214,17 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
     setDragging(null)
     if (d?.active && e.type === 'pointerup') dispatch({ type: 'move', key: d.key, to: targetAt(d, e.clientX) })
   }
-  function keys(e: KeyboardEvent, key: string, at: number) {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  function keys(e: KeyboardEvent<Element>, key: string, at: number) {
+    const by = rowStep(e.key, e.currentTarget)
+    if (!by) return
     e.preventDefault()
-    dispatch({ type: 'move', key, to: at + (e.key === 'ArrowLeft' ? -1 : 1) })
+    dispatch({ type: 'move', key, to: at + by })
   }
 
   return (
     <div {...drop} className={`mt-4 rounded-3xl ${over ? 'ring-2 ring-brand-500' : ''}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-50 pr-3 pl-2.5 text-[13px] font-semibold whitespace-nowrap text-brand-700">
+        <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-50 pe-3 ps-2.5 text-[13px] font-semibold whitespace-nowrap text-brand-700">
           <span aria-hidden>{icon}</span>
           {label}
         </span>
@@ -250,7 +254,7 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
         {state.items.map((item, i) => {
           const crop = cropOf(state, item)
           const lifted = dragging?.key === item.key
-          const dx = lifted ? dragging.dx : shift(i) * 68
+          const dx = lifted ? dragging.dx : shift(i) * 68 * (dragging?.dir ?? 1)
           const uploading = item.mediaId === null && item.failed === null
           return (
             <li
@@ -279,7 +283,7 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
                   <span className={`block size-full ${item.kind === 'video' ? 'bg-zinc-700' : 'bg-brand-100'} ${uploading ? 'motion-safe:animate-pulse' : ''}`} />
                 )}
                 {item.kind === 'video' && item.facts?.durationMs && (
-                  <span className="absolute bottom-1 left-1 rounded-full bg-zinc-900/75 px-1.5 text-[11px] font-semibold text-white">{clock(item.facts.durationMs)}</span>
+                  <span className="absolute bottom-1 start-1 rounded-full bg-zinc-900/75 px-1.5 text-[11px] font-semibold text-white">{clock(item.facts.durationMs)}</span>
                 )}
                 {uploading && (
                   <span role="progressbar" aria-label={t('publishing.composerUploadingFile', { number: i + 1 })} aria-valuenow={Math.round(item.progress * 100)} className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-white/70">
@@ -292,7 +296,7 @@ function MediaStrip({ state, dispatch, onFiles, onRemove }: { state: ComposerSta
                 type="button"
                 aria-label={t('publishing.composerRemoveFile', { number: i + 1 })}
                 onClick={() => onRemove(item)}
-                className="absolute -top-1.5 -right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-white text-sm text-zinc-600 shadow ring-1 ring-zinc-200 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+                className="absolute -top-1.5 -end-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-white text-sm text-zinc-600 shadow ring-1 ring-zinc-200 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 ×
               </button>

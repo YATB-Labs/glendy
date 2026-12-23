@@ -82,6 +82,8 @@ export type CheckoutSession = {
   payment_status: 'paid' | 'unpaid' | 'no_payment_required'
   invoice: string | null
   subscription?: string | null
+  amount_total?: number | null
+  total_details?: { amount_discount?: number } | null
 }
 
 export type VerifiedStripeEvent = {
@@ -122,8 +124,14 @@ export type StripeSubscription = {
 }
 
 export type StripeInvoice = {
-  id?: string
+  id: string
   attempt_count?: number
+  next_payment_attempt?: number | null
+  billing_reason?: string | null
+  currency?: string
+  amount_paid?: number
+  amount_due?: number
+  total_discount_amounts?: { amount: number }[] | null
   livemode?: boolean
   subscription?: string | { id: string } | null
   parent?: {

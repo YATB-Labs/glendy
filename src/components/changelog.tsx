@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useI18n } from '#/i18n/react'
 import { formatReleaseDate, parseBody, videoEmbed, type Release, type Span } from '#/lib/changelog'
 import { GlendyMark } from './glendy-mark'
+import { RAIL_LABEL } from './ui'
 
 const PILL_SHAPE =
   'inline-flex cursor-pointer items-center justify-center rounded-full border px-3.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500'
@@ -35,7 +36,7 @@ export function ReleaseBody({ body, className }: { body: string; className: stri
     <div lang="en" className={`space-y-3 text-zinc-700 ${className}`}>
       {parseBody(body).map((block, i) =>
         block.kind === 'list' ? (
-          <ul key={i} className="list-disc space-y-1 pl-5 marker:text-zinc-300">
+          <ul key={i} className="list-disc space-y-1 ps-5 marker:text-zinc-300">
             {block.items.map((item, j) => (
               <li key={j}>
                 <Spans spans={item} />
@@ -153,11 +154,11 @@ export function WhatsNew({ releases }: { releases: Release[] }) {
           setCleared(true)
           setOpen((o) => !o)
         }}
-        className="group flex h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500"
+        className="group group/item relative flex h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 rail:w-10 rail:justify-center rail:px-0"
       >
         <GlendyMark size={20} animated={false} />
-        {t('changelogPage.whatsNew')}
-        {unread && <span role="img" aria-label={t('changelogPage.unread')} className="ml-auto size-2 flex-none rounded-full bg-brand-500" />}
+        <span className={RAIL_LABEL}>{t('changelogPage.whatsNew')}</span>
+        {unread && <span role="img" aria-label={t('changelogPage.unread')} className="ms-auto size-2 flex-none rounded-full bg-brand-500 rail:absolute rail:end-0.5 rail:top-0.5" />}
       </button>
       {open && <WhatsNewDrawer releases={releases} pill={pill} onClose={() => setOpen(false)} />}
     </>
@@ -198,7 +199,7 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill
       ref={panel}
       role="dialog"
       aria-label={t('changelogPage.whatsNew')}
-      className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-zinc-200 bg-white shadow-[-16px_0_40px_-24px_rgb(9_9_11/0.35)] sm:w-[380px] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:starting:translate-x-full"
+      className="fixed inset-y-0 end-0 z-50 flex w-full flex-col border-s border-zinc-200 bg-white shadow-[-16px_0_40px_-24px_rgb(9_9_11/0.35)] rtl:shadow-[16px_0_40px_-24px_rgb(9_9_11/0.35)] sm:w-[380px] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:starting:translate-x-full rtl:motion-safe:starting:-translate-x-full"
     >
       <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-2">
         <div>
@@ -225,7 +226,7 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setExpanded(isOpen ? undefined : release.slug)}
-                className="w-full cursor-pointer py-3.5 text-left focus-visible:outline-2 focus-visible:outline-brand-500"
+                className="w-full cursor-pointer py-3.5 text-start focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 <span className="block text-xs text-zinc-500">
                   {formatReleaseDate(release.date, locale)} · {release.version}

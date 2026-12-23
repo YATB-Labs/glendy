@@ -52,7 +52,7 @@ function StepLine({ label, tone, detail }: { label: string; tone: Tone; detail?:
 }
 
 function Part({ part }: { part: ConversationPart }) {
-  if (part.type === 'text') return <p className="rounded-2xl rounded-tl-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{part.text}</p>
+  if (part.type === 'text') return <p className="rounded-2xl rounded-ss-md bg-brand-50 px-3 py-2 text-sm text-zinc-800">{part.text}</p>
   return <StepLine label={part.label} tone={TONE[part.status]} detail={part.detail} />
 }
 
@@ -94,7 +94,7 @@ export function Conversation({ messages, videoLine, waiting, after, children }: 
       {messages.map((message, i) => (
         <Fragment key={message.seq}>
           {message.role === 'user' ? (
-            <li className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-zinc-100 px-3 py-2 text-sm">
+            <li className="ms-auto w-fit max-w-[85%] rounded-2xl rounded-se-md bg-zinc-100 px-3 py-2 text-sm">
               {message.parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ')}
               {i === 0 && videoLine && <span className="mt-0.5 block truncate text-xs text-zinc-500">{videoLine}</span>}
             </li>

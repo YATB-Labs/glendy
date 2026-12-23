@@ -205,7 +205,7 @@ type CarouselSlideProps = {
 export function CarouselSlide({ slide, aspect, width, photoSrc, under }: CarouselSlideProps) {
   const height = width / ASPECT_RATIO[aspect]
   return (
-    <div className="relative overflow-hidden bg-zinc-900" style={{ width, height, ...(slide.background && { backgroundColor: slide.background }) }}>
+    <div dir="ltr" className="relative overflow-hidden bg-zinc-900" style={{ width, height, ...(slide.background && { backgroundColor: slide.background }) }}>
       {under}
       {slide.layers.map((l) => (
         <div key={l.id} data-layer-box style={layerBox(l, width, height)}>

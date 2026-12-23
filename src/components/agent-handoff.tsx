@@ -75,7 +75,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
-      <div className="flex items-center gap-3 pr-10">
+      <div className="flex items-center gap-3 pe-10">
         <Cover post={post} className="w-9 rounded-lg" />
         <div className="min-w-0">
           <p className="text-xs text-zinc-500">{t('mcp.handoffEyebrow')}</p>
@@ -177,7 +177,7 @@ export function PromptToPaste({ prompt }: { prompt: string }) {
     <div className="space-y-2">
       <p className="text-sm font-medium">{t('mcp.pagePastePrompt')}</p>
       <div className="rounded-2xl bg-zinc-50 p-4 ring-1 ring-zinc-900/5">
-        <pre lang="en" className="max-h-64 overflow-y-auto font-mono text-xs/5 break-words whitespace-pre-wrap text-zinc-900">
+        <pre lang="en" dir="ltr" className="max-h-64 overflow-y-auto font-mono text-xs/5 break-words whitespace-pre-wrap text-zinc-900">
           {full ? prompt : previewOf(prompt)}
         </pre>
         <div className="mt-3 flex items-center justify-between gap-3">
@@ -223,7 +223,7 @@ function Markup({ text }: { text: string }) {
 /** A mono block with a copy button. */
 function CopyRow({ text, label }: { text: string; label: string }) {
   return (
-    <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pr-1 pl-4 font-mono text-xs text-zinc-900 ring-1 ring-zinc-900/5">
+    <div className="flex items-start gap-2 rounded-2xl bg-zinc-50 py-1 pe-1 ps-4 font-mono text-xs text-zinc-900 ring-1 ring-zinc-900/5">
       <pre className="min-w-0 flex-1 py-2.5 break-words whitespace-pre-wrap">{text}</pre>
       <CopyButton text={text} label={label} />
     </div>

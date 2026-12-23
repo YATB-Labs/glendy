@@ -122,7 +122,7 @@ const TICK = (
   </svg>
 )
 
-const ROW = 'flex w-full items-center gap-3 rounded-2xl p-2 pr-3 text-left'
+const ROW = 'flex w-full items-center gap-3 rounded-2xl p-2 pe-3 text-start'
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500'
 
 function Check({ checked, dashed = false }: { checked: boolean; dashed?: boolean }) {
@@ -256,7 +256,7 @@ function StyleRow({ row, total, cover, onToggle }: { row: Row; total: number; co
       <span className={`relative shrink-0 ${link && !checked ? 'opacity-60' : ''}`}>
         {style.fan[0] ? <StyleCover styleId={style.id} tile={style.fan[0]} className="w-8" /> : <span aria-hidden className="block h-10 w-8 rounded-lg bg-zinc-100" />}
         {link && (
-          <span aria-hidden className={`absolute -right-1.5 -bottom-1 overflow-hidden rounded-[4px] ring-2 ${checked ? 'ring-brand-50' : 'ring-white'}`}>{cover(18)}</span>
+          <span aria-hidden className={`absolute -end-1.5 -bottom-1 overflow-hidden rounded-[4px] ring-2 ${checked ? 'ring-brand-50' : 'ring-white'}`}>{cover(18)}</span>
         )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -264,7 +264,7 @@ function StyleRow({ row, total, cover, onToggle }: { row: Row; total: number; co
         <span className={`truncate text-xs ${link && !checked ? 'text-red-700' : 'text-zinc-600'}`}>{sub}</span>
       </span>
       {link && (
-        <span className={`flex h-6 shrink-0 items-center gap-1 rounded-full pr-2.5 pl-2 text-xs font-semibold ${checked ? 'bg-white text-brand-700 ring-1 ring-brand-100' : 'bg-zinc-100 text-zinc-600'}`}>
+        <span className={`flex h-6 shrink-0 items-center gap-1 rounded-full pe-2.5 ps-2 text-xs font-semibold ${checked ? 'bg-white text-brand-700 ring-1 ring-brand-100' : 'bg-zinc-100 text-zinc-600'}`}>
           <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-[2.5] [stroke-linecap:round] [stroke-linejoin:round]">
             <path d="m3.5 8.5 3 3 6-7" />
           </svg>
@@ -323,7 +323,7 @@ export function StyleResult({ step, styles, cover, onBack }: { step: Extract<Sty
         </p>
       )}
       {errors.length > 0 && (
-        <div role="alert" className="mt-4 w-full space-y-1 rounded-2xl bg-red-50 px-4 py-3 text-left text-sm text-red-800">
+        <div role="alert" className="mt-4 w-full space-y-1 rounded-2xl bg-red-50 px-4 py-3 text-start text-sm text-red-800">
           {errors.map((r) => (
             <p key={r.styleId}>
               {r.title ? `${styleName(r.title, t)}: ` : ''}
@@ -333,10 +333,10 @@ export function StyleResult({ step, styles, cover, onBack }: { step: Extract<Sty
         </div>
       )}
       {errors.length === 0 && saved.length > 1 && (
-        <ul className="mt-5 flex w-full flex-col gap-1 text-left">
+        <ul className="mt-5 flex w-full flex-col gap-1 text-start">
           {saved.map((r) => (
             <li key={r.styleId}>
-              <Link to="/styles/$styleId" params={{ styleId: r.styleId }} className={`flex items-center gap-3 rounded-2xl bg-zinc-50 p-1.5 pr-3 transition-colors hover:bg-zinc-100 ${FOCUS}`}>
+              <Link to="/styles/$styleId" params={{ styleId: r.styleId }} className={`flex items-center gap-3 rounded-2xl bg-zinc-50 p-1.5 pe-3 transition-colors hover:bg-zinc-100 ${FOCUS}`}>
                 <span className="shrink-0">{coverOf(r.styleId)}</span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{styleName(r.title, t)}</span>
                 <span className="text-sm text-brand-700">{t('editorPanels.styleOpenRow')}</span>

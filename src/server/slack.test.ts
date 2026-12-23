@@ -62,6 +62,13 @@ describe('postSlackMessage', () => {
     expect(JSON.stringify(errors.mock.calls)).not.toContain('Bearer')
   })
 
+  it('gives up on a Slack that never answers', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new DOMException('timed out', 'TimeoutError')))
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => new Promise((_, reject) => init?.signal?.aborted && reject(init.signal.reason as Error)))
+    expect(await postSlackMessage({ channel: 'C1', text: 'hi' })).toEqual({ ok: false, error: 'network_error' })
+  })
+
   it.each([
     ['the token is unset', undefined, 'C1'],
     ['the token is blank', '  ', 'C1'],

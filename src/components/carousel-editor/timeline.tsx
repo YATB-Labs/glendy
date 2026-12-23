@@ -47,7 +47,7 @@ export function PreviewBar({ ms, saving, onCancel, onSave, oneLine, saveLabel }:
   const { t, rich } = useI18n()
   return (
     <div role="status" className={`flex items-center justify-end gap-2 text-sm whitespace-nowrap ${oneLine ? '' : 'flex-wrap'}`}>
-      <span className="mr-auto text-zinc-700">
+      <span className="me-auto text-zinc-700">
         {rich('editor.previewing', { time: <span className="font-semibold tabular-nums">{duration(ms)}</span> })}
       </span>
       <button type="button" onClick={onCancel} disabled={saving} className={buttonClass('secondary', 'sm')}>
@@ -201,7 +201,7 @@ export function Scrubber({ durationMs, timeMs, label, valueText, badge, onPrevie
   const pct = (ms: number) => `${((ms - from) / (to - from)) * 100}%`
   const inside = (ms: number) => ms >= from && ms <= to
   return (
-    <div ref={scroller}>
+    <div ref={scroller} dir="ltr">
       {windowed && (
         <div
           role="presentation"

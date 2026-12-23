@@ -57,7 +57,7 @@ function Row({ target, text, tone, action }: { target: PublishTarget; text: stri
     <li className="flex items-center gap-3 px-4 py-3">
       <Avatar target={target} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-zinc-900">{targetName(target, t('publishing.account'))}</p>
+        <p className="truncate text-sm font-medium text-zinc-900"><bdi>{targetName(target, t('publishing.account'))}</bdi></p>
         <p role="status" className={`text-xs ${tone}`}>
           {text}
         </p>
@@ -75,7 +75,7 @@ function Progress({ mood, title, confetti = false, rows, children }: { mood: 'th
       <h2 id="share-heading" className="mt-4 text-xl font-semibold tracking-tight">
         {title}
       </h2>
-      <ul className={`mt-6 w-full divide-y divide-zinc-100 overflow-hidden text-left ${CARD}`}>{rows}</ul>
+      <ul className={`mt-6 w-full divide-y divide-zinc-100 overflow-hidden text-start ${CARD}`}>{rows}</ul>
       {children}
     </div>
   )

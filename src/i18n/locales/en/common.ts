@@ -41,4 +41,6 @@ export default {
   navReplies: 'Auto replies',
   navStyles: 'Carousel Styles',
   navUploads: 'Uploads',
+  sidebarCollapse: 'Collapse sidebar',
+  sidebarExpand: 'Expand sidebar',
 } as const

@@ -186,11 +186,11 @@ function Stack({ deck, onOpen }: { deck: Deck; onOpen: () => void }) {
           />
         ))}
         <img src={slides[at].src} alt="" className="absolute inset-0 size-full rounded-xl bg-zinc-100 object-cover shadow-md ring-1 ring-black/5" />
-        <span className="absolute top-1.5 right-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white">
+        <span className="absolute top-1.5 end-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white">
           {at + 1}/{n}
         </span>
       </button>
-      <button type="button" onClick={onOpen} className="cursor-pointer text-left text-xs leading-4 text-zinc-600 hover:text-brand-700">
+      <button type="button" onClick={onOpen} className="cursor-pointer text-start text-xs leading-4 text-zinc-600 hover:text-brand-700">
         {deck.label}
       </button>
     </div>
@@ -216,7 +216,7 @@ function Details({
   return (
     <>
       <div className="flex items-start gap-2 px-6 pt-4 sm:pt-6">
-        <button type="button" aria-label={t('styles.previewBack')} onClick={onBack} className={`-ml-2 ${ROUND}`}>
+        <button type="button" aria-label={t('styles.previewBack')} onClick={onBack} className={`-ms-2 ${ROUND}`}>
           ‹
         </button>
         <div className="min-w-0 flex-1 pt-1.5 sm:pt-0.5">
@@ -246,11 +246,11 @@ function Details({
             {style.inspirationCarousels.map((c) => (
               <div key={c.postId} className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="text-sm font-medium">{handleOf(c)}</span>
+                  <span className="text-sm font-medium"><bdi>{handleOf(c)}</bdi></span>
                   <span className="text-xs text-zinc-500">
                     {PLATFORM[c.platform]} · {status(t, c)}
                   </span>
-                  <a href={c.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-brand-700 hover:text-brand-600">
+                  <a href={c.permalink} target="_blank" rel="noreferrer" className="ms-auto text-xs font-medium text-brand-700 hover:text-brand-600">
                     {t('styles.openOn', { platform: PLATFORM[c.platform] })} ↗
                   </a>
                 </div>

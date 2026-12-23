@@ -70,7 +70,7 @@ export function CarouselsPanel({ carouselId, brandId, onImport }: CarouselsPanel
             <button
               type="button"
               onClick={() => setOpen(c)}
-              className="w-full cursor-pointer rounded-2xl border border-zinc-200 p-2 text-left transition-colors hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500"
+              className="w-full cursor-pointer rounded-2xl border border-zinc-200 p-2 text-start transition-colors hover:border-brand-500 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
               <span className="flex gap-1.5" aria-hidden>
                 {(c.previews ?? []).map((s) => (
@@ -155,7 +155,7 @@ function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem
               <CarouselSlide slide={s} aspect={doc!.aspect} width={thumb} photoSrc={(id) => photoUrl(source.conversionId, id)} />
             </button>
             {order >= 0 && (
-              <span aria-hidden className="pointer-events-none absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white shadow-soft">
+              <span aria-hidden className="pointer-events-none absolute top-1.5 end-1.5 flex size-6 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white shadow-soft">
                 {order + 1}
               </span>
             )}
@@ -167,8 +167,8 @@ function SourceCarousel({ source, onBack, onImport }: { source: CarouselListItem
 
   return (
     <div ref={box} className="flex min-h-full flex-col">
-      <button type="button" onClick={onBack} className="-ml-2 inline-flex h-9 w-fit items-center gap-1 rounded-full pr-3 pl-1 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500">
-        <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+      <button type="button" onClick={onBack} className="-ms-2 inline-flex h-9 w-fit items-center gap-1 rounded-full pe-3 ps-1 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500">
+        <svg aria-hidden viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
           <path d="m15 6-6 6 6 6" />
         </svg>
         {t('editorPanels.carouselsAll')}

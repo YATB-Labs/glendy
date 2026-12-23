@@ -158,7 +158,7 @@ function RuleRow({ rule }: { rule: Rule }) {
       </div>
       {confirming && (
         <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-zinc-200 p-3 text-sm">
-          <span className="mr-auto text-zinc-700">{t('replies.ruleConfirmDelete')}</span>
+          <span className="me-auto text-zinc-700">{t('replies.ruleConfirmDelete')}</span>
           <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setConfirming(false)} disabled={pending}>
             {t('replies.ruleKeep')}
           </Button>
@@ -295,7 +295,7 @@ function PostPicker({
               aria-pressed={picked === p.mediaId}
               aria-label={p.caption || t('replies.pickerUntitled')}
               onClick={() => onPick(p.mediaId)}
-              className={`block w-full overflow-hidden rounded-2xl border-2 text-left transition-colors ${picked === p.mediaId ? 'border-brand-600' : 'border-transparent hover:border-zinc-200'}`}
+              className={`block w-full overflow-hidden rounded-2xl border-2 text-start transition-colors ${picked === p.mediaId ? 'border-brand-600' : 'border-transparent hover:border-zinc-200'}`}
             >
               {p.hasCover ? (
                 <img src={`/api/posts/${p.postId}/cover`} alt="" loading="lazy" className="aspect-[4/5] w-full bg-zinc-100 object-cover" />
@@ -445,7 +445,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
         >
           <Section title={t('replies.sectionAccount')}>
             {editing || accounts.length < 2 ? (
-              <p className="text-sm text-zinc-700">{accountHandle ? `@${accountHandle}` : t('replies.instagramAccount')}</p>
+              <p className="text-sm text-zinc-700"><bdi>{accountHandle ? `@${accountHandle}` : t('replies.instagramAccount')}</bdi></p>
             ) : (
               <Picker
                 label={t('replies.sectionAccount')}
@@ -661,7 +661,7 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
           ) : (
             <>
               {rule.publicReplies.length > 0 && (
-                <div className="ml-6 rounded-2xl bg-brand-50 p-3 text-sm wrap-anywhere whitespace-pre-line">
+                <div className="ms-6 rounded-2xl bg-brand-50 p-3 text-sm wrap-anywhere whitespace-pre-line">
                   <span className="font-medium">{handle}</span> {publicReplyText(rule.publicReplies[0], watermark)}
                 </div>
               )}

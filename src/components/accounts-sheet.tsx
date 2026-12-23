@@ -106,7 +106,7 @@ export function AccountsSheet({
       aria-labelledby="accounts-title"
       onClose={closed}
       {...backdropClose}
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-white p-0 shadow-xl backdrop:bg-zinc-900/35 sm:inset-y-2 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-3xl"
+      className="fixed inset-y-0 end-0 start-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-white p-0 shadow-xl backdrop:bg-zinc-900/35 sm:inset-y-2 sm:end-2 sm:h-[calc(100dvh-1rem)] sm:rounded-3xl"
     >
       {open && <Sheet list={list} result={result} onClose={() => dialog.current?.close()} />}
     </dialog>
@@ -225,7 +225,7 @@ function AccountRow({
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">
-            {name}
+            <bdi>{name}</bdi>
             {account.followerCount !== null && <span className="font-normal text-zinc-500"> · {t('accounts.followers', { count: account.followerCount, followers: compact.format(account.followerCount) })}</span>}
           </p>
           <p className="text-[13px]">

@@ -52,7 +52,7 @@ export function AccountChips({ accounts, picked, onChange, onConnect }: { accoun
         {accounts.map((a) => (
           <button key={a.accountId} type="button" aria-pressed={!!picked?.includes(a.accountId)} onClick={() => onChange({ accounts: toggle(picked, a.accountId) })} className={`${CHIP} px-3 ${picked?.includes(a.accountId) ? ON : OFF}`}>
             <Avatar account={a} />
-            <span className="max-w-48 truncate">{nameOf(a)}</span>
+            <span className="max-w-48 truncate"><bdi>{nameOf(a)}</bdi></span>
           </button>
         ))}
       </div>

@@ -33,7 +33,7 @@ function ConversionPage() {
   return (
     <main className="mx-auto max-w-4xl px-4 pt-8 pb-20">
       <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
-        ← {t('carousels.videoToCarousel')}
+        <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t('carousels.videoToCarousel')}
       </Link>
       {conversion.status === 'failed' ? (
         <ConversionFailedCard brandId={conversion.brandId} post={conversion.post} errorCode={conversion.errorCode} className="mt-6" />

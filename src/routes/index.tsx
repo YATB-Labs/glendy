@@ -106,7 +106,7 @@ function Landing() {
               {t('landing.navFounder')}
             </a>
           </nav>
-          <nav aria-label={t('landing.navAccount')} className="ml-auto flex items-center gap-2 text-sm sm:gap-4">
+          <nav aria-label={t('landing.navAccount')} className="ms-auto flex items-center gap-2 text-sm sm:gap-4">
             <Link to="/login" className="font-medium text-zinc-600 hover:text-zinc-900">
               {t('landing.ctaLogin')}
             </Link>
@@ -127,7 +127,7 @@ function Landing() {
                 {t('landing.ctaStart')}
               </Link>
               <a href="#how" className="font-medium text-zinc-900 hover:text-brand-700">
-                {t('landing.heroSecondary')} <span aria-hidden>→</span>
+                {t('landing.heroSecondary')} <span aria-hidden className="inline-block rtl:-scale-x-100">→</span>
               </a>
             </div>
             <p className="mt-8 flex items-center justify-center gap-2.5 text-sm text-pretty text-zinc-600">
@@ -178,7 +178,7 @@ function Landing() {
 
         <section aria-labelledby="build-it-heading" className="px-4 pb-16 sm:pb-20">
           <div className="relative isolate mx-auto grid max-w-6xl items-center gap-8 overflow-hidden rounded-[2.75rem] bg-brand-600 px-6 py-10 text-white sm:px-14 sm:py-14 lg:grid-cols-2 lg:gap-14">
-            <div aria-hidden className="absolute -top-24 -right-20 -z-10 size-64 rounded-full bg-white/10" />
+            <div aria-hidden className="absolute -top-24 -end-20 -z-10 size-64 rounded-full bg-white/10" />
             <h2 id="build-it-heading" className="font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
               {t('landing.buildItTitle')}
             </h2>
@@ -194,7 +194,7 @@ function Landing() {
                 </a>
                 <Link to="/signup" className="group inline-flex items-center gap-1.5 text-sm font-medium text-white hover:text-brand-100">
                   {t('landing.buildItHosted')}
-                  <span aria-hidden className="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5">→</span>
+                  <span aria-hidden className="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:motion-safe:group-hover:-translate-x-0.5">→</span>
                 </Link>
               </div>
             </div>
@@ -226,8 +226,8 @@ function Landing() {
 
         <section className="px-4 py-20 sm:py-24">
           <div className="relative isolate mx-auto max-w-5xl overflow-hidden rounded-[2.5rem] bg-brand-600 px-6 py-14 text-center text-white sm:px-12 sm:py-20">
-            <div aria-hidden className="absolute -top-24 -right-24 -z-10 size-72 rounded-full bg-white/10" />
-            <div aria-hidden className="absolute -bottom-28 -left-20 -z-10 size-64 rounded-full bg-white/5" />
+            <div aria-hidden className="absolute -top-24 -end-24 -z-10 size-72 rounded-full bg-white/10" />
+            <div aria-hidden className="absolute -bottom-28 -start-20 -z-10 size-64 rounded-full bg-white/5" />
             <span className="mx-auto grid size-28 place-items-center rounded-full bg-white">
               <GlendyMark size={84} mood="happy" />
             </span>
@@ -292,7 +292,7 @@ function AgentHeadline() {
                     }}
                     data-agent={id}
                     data-shown={i === at || undefined}
-                    className={`inline-flex items-center gap-[0.14em] justify-self-start rounded-[0.32em] py-[0.02em] pr-[0.22em] pl-[0.14em] whitespace-nowrap text-white transition duration-500 [grid-area:1/1] ${AGENT_BG[id] ?? 'bg-zinc-950'} ${i === at ? '' : 'translate-y-[0.3em] opacity-0'}`}
+                    className={`inline-flex items-center gap-[0.14em] justify-self-start rounded-[0.32em] py-[0.02em] pe-[0.22em] ps-[0.14em] whitespace-nowrap text-white transition duration-500 [grid-area:1/1] ${AGENT_BG[id] ?? 'bg-zinc-950'} ${i === at ? '' : 'translate-y-[0.3em] opacity-0'}`}
                   >
                     <img src={`/agents/${id}.svg`} alt="" className="size-[0.72em] shrink-0" />
                     {name}

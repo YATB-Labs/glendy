@@ -134,7 +134,7 @@ function Connected({ agent, onSetupAgain }: { agent: HandoffAgentId; onSetupAgai
       <div className="flex flex-wrap items-center gap-3">
         <GlendyMark size={44} mood="happy" />
         <p className="text-lg font-semibold tracking-tight">{t('mcp.handoffConnected', { agent: HANDOFF_AGENTS[agent].label })}</p>
-        <button type="button" onClick={onSetupAgain} className="ml-auto cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
+        <button type="button" onClick={onSetupAgain} className="ms-auto cursor-pointer text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500">
           {t('mcp.pageSetUpAgain')}
         </button>
       </div>
