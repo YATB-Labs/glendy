@@ -663,17 +663,19 @@ export function RuleEditor({ brand, canRemoveWatermark, plan, accounts, initial 
 
         <aside aria-label={t('common.preview')} className={`h-fit space-y-3 p-4 md:sticky md:top-6 ${CARD}`}>
           <p className="text-xs font-medium tracking-wide text-zinc-500 uppercase">{t('common.preview')}</p>
-          <div className="rounded-2xl bg-zinc-50 p-3 text-sm">
-            <span className="font-medium">{SAMPLE_COMMENTER}</span>{' '}
+          <p dir="auto" className="rounded-2xl bg-zinc-50 p-3 text-sm">
+            <bdi className="font-medium">{SAMPLE_COMMENTER}</bdi>{' '}
             {sample.trim() || (trigger === 'keywords' ? t('replies.previewComment', { keyword: keywords[0] ?? t('replies.previewKeyword') }) : t('replies.previewAnyComment'))}
-          </div>
+          </p>
           {test && !test.matched ? (
             <p className="text-sm text-zinc-500">{test.excluded ? t('replies.testExcluded', { word: test.excluded }) : t('replies.previewNoKeyword')}</p>
           ) : (
             <>
               {rule.publicReplies.length > 0 && (
                 <div className="ms-6 rounded-2xl bg-brand-50 p-3 text-sm wrap-anywhere whitespace-pre-line">
-                  <span className="font-medium">{handle}</span> {publicReplyText(rule.publicReplies[0], watermark)}
+                  <p dir="auto">
+                    <bdi className="font-medium">{handle}</bdi> {publicReplyText(rule.publicReplies[0], watermark)}
+                  </p>
                 </div>
               )}
               {rule.dmText && (
