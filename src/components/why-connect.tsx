@@ -41,7 +41,7 @@ const Icon = ({ children, className }: { children: ReactNode; className: string 
  * tap or Enter, opens what connecting is for. `replies` adds comment auto-replies: pass it only for a creator who has them.
  */
 export function WhyConnect({ replies, connected }: { replies: boolean; connected: boolean }) {
-  const { t } = useI18n()
+  const { t, rich } = useI18n()
   const id = useId()
   const root = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState(false)
@@ -97,7 +97,7 @@ export function WhyConnect({ replies, connected }: { replies: boolean; connected
           <div className={`relative p-5 text-sm shadow-xl motion-safe:animate-flyout-in ${CARD}`}>
             {!below && <span className="absolute inset-x-0 -bottom-1.5 mx-auto size-3 rotate-45 bg-white" aria-hidden />}
             <div className="flex items-start justify-between gap-3">
-              <h2 id={`${id}-title`} className="text-base font-semibold text-balance">{t('onboarding.whyAnswer')}</h2>
+              <h2 id={`${id}-title`} className="text-base font-semibold text-balance">{rich('onboarding.whyAnswer', { em: (words) => <em>{words}</em> })}</h2>
               <button
                 type="button"
                 aria-label={t('common.close')}

@@ -411,7 +411,7 @@ async function main() {
     await shots(page, 'onboarding-connect')
     ok('renaming on the way back keeps one brand and shows the new name')
     const why = page.getByRole('button', { name: 'Do I have to connect my account?' })
-    const reasons = page.getByRole('region', { name: "Nope! But here's what you get if you do." })
+    const reasons = page.getByRole('region', { name: "You don't have to, but here's what you get if you do" })
     await hydrated(page, 'main button, button')
     await why.hover()
     expectEqual(

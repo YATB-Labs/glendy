@@ -38,7 +38,7 @@ export default {
 
   // The badge on the connect step, and what it opens: what connecting an account is for.
   whyQuestion: 'Do I have to connect my account?',
-  whyAnswer: "Nope! But here's what you get if you do.",
+  whyAnswer: "You don't <em>have</em> to, but here's what you get if you do",
   whyPosts: 'See all your posts and stats',
   whyPostsDetail: 'Views, likes and comments, for you and your AI agent.',
   whyConvert: 'Turn posted videos into carousels',
