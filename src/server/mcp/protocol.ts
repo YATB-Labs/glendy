@@ -56,7 +56,7 @@ export const SERVER_VERSION = '0.1.0'
 
 // `wallet` marks what explains generate_image, which exists only while billing is on.
 const PROMPTS = [
-  { name: GETTING_STARTED, title: `Get started with ${siteConfig.name}`, description: 'A guided first session: set up, find a style, collect photos and make a first carousel.', text: GETTING_STARTED_MESSAGE, wallet: false },
+  { name: GETTING_STARTED, title: `Get started with ${siteConfig.name}`, description: 'A guided first session: see designs in every style, then make a first carousel from a topic, photos or a video.', text: GETTING_STARTED_MESSAGE, wallet: false },
   { name: 'generate_image', title: `Generate an image with ${siteConfig.name}`, description: IMAGE_SKILL_FRONTMATTER.description, text: IMAGE_SKILL, wallet: true },
 ]
 const RESOURCES = [

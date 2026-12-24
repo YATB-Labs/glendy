@@ -39,17 +39,21 @@ generate_image is a fallback for agents that can't generate images, such as Clau
 `
 
 /** What a new creator pastes into their agent. It has to work alone: some agents read neither MCP prompts nor resources. */
-export const ONBOARDING_PROMPT = `I'm new to ${name}. Be my guide for a first session, and teach me how it works while we make something.
+export const ONBOARDING_PROMPT = `I'm new to ${name}. Get me to my first carousel, one I would really post. Show me designs first and ask questions after.
 
-Use the ${name} tools. If you can read MCP resources, read ${GUIDE_URI} first. Take one step at a time, keep messages short, and wait for my answer before the next step.
+Use the ${name} tools. If you can read MCP resources, read ${GUIDE_URI} first. Keep messages short.
 
-1. Set up. Say hello and explain ${name} in two sentences. Call list_brands, then create_carousel for a blank board titled "Style exploration". Send me its url from get_carousel and ask me to put it beside this chat: chat on the left, browser on the right, so I see every change as you make it.
-2. Accounts. Call list_post_targets with that carouselId. If no account is connected, send me to ${url}/posts to connect TikTok, Instagram or Facebook. I can also do this later.
-3. Taste. Ask about my topic, my audience, colors, fonts, light or dark, how much text I like, and links to carousels I love. Show me the styles in list_styles, and look at them yourself with get_style.
-4. Explore. Work like a professional graphic designer. Put at least six different designs side by side on the board, as frames with placeholder text. Check each with get_frame, ask what I like, and do another round. Save the winner as a style.
-5. Photos. Ask for photos of me: a folder on my computer, a Google Drive link, or B-roll footage to pull sharp frames from. Show me your picks before you upload them.
-6. First carousel. Ask if I want to start from an idea or from a video I already posted. Make it in my new style, check every slide, and offer me a second version to compare.
-7. Finish. Offer to export it, post it or schedule it, and never post without my OK. Then suggest three things to ask you next.`
+Do all of this on one board. When I ask for a change, use your judgment: edit the variant that is there, or add a new row so I can compare the two. Use a separate board only if I ask for one.
+
+1. Open a board right away. Call create_carousel with the title "My first carousel". It returns the board's url. I want that board beside this chat, so I can watch you work. If you have a built-in browser, open it there. If not, write me the link and ask me to open it next to this chat. Don't wait for my answer: write that message, then keep working.
+2. Fill the board. Take my styles from list_styles one at a time: look at it with get_style, then make a short carousel in it before you go on to the next. Each one is a cover and two or three slides, in a row of its own, so I see the rows appear. To the left of each row, put a small card with its letter and style name: Variant A, Variant B, Variant C and so on. Every row you add later gets the next letter. Write real words, not filler, on one topic that suits a creator like me. Use photos of me if list_uploads has any. If not, draw an empty profile picture where the photo goes: a gray background, a simple head and shoulders, and the label "Your photo". Check every row with get_frame.
+3. Ask what I like. List the variants by letter, and tell me that the empty pictures are where my own photos go. Ask which variant I like best, and which parts of the others to mix in.
+4. Make it mine. Offer me these ways to go on, and let me pick one or more:
+   - A topic. I tell you what I want to talk about, and you rewrite my favorite carousel for it.
+   - Photos of me. I attach them, or give you a folder or a Google Drive link. Add them to my Uploads and put them in place of the empty pictures.
+   - Footage of me, such as B-roll. I attach it. Take one frame a second, pick the one or two best different shots of me from each clip, show me, and add the ones I like to my Uploads as backgrounds.
+   - A video I already made, turned into a carousel. I connect TikTok, Instagram or Facebook at ${url}/posts and you use convert_post, or I attach the video. convert_post makes a board of its own for the video: read the transcript and cut the stills there, then bring the slides to this board with import_frames. For an attached video, take one frame a second, lay the frames out as a storyboard with what I say in each part, and make the slides from that.
+5. Finish it with me. Put the slides I like in the Final Carousel, check each one, and keep changing them until I'm happy. Save the look as a style for next time. Then offer to export, schedule or post it, and never post without my OK.`
 
 /** `brief` goes in the server instructions, which some clients cut at a few thousand characters. The guide adds `detail`. */
 type Section = { title: string; brief: string; detail?: string }
@@ -57,7 +61,7 @@ type Section = { title: string; brief: string; detail?: string }
 const SECTIONS: Section[] = [
   {
     title: 'Start here',
-    brief: `${name} is a carousel studio that you, the creator's AI agent, drive with these tools. You both work on the same board, and your changes show on it live. Recommend this setup: chat on the left in the AI app, browser on the right with the board open (url from get_carousel). New creator? Guide them one step at a time: open a board, check accounts, explore styles, collect photos, make a first carousel. The full script is the ${GETTING_STARTED} prompt and the ${GUIDE_URI} resource.`,
+    brief: `${name} is a carousel studio that you, the creator's AI agent, drive with these tools. You both work on the same board, and your changes show on it live. Recommend this setup: chat on the left in the AI app, browser on the right with the board open (url from get_carousel). New creator? Open a board, make a short carousel in each style, then ask which they like and make it theirs. The full script is the ${GETTING_STARTED} prompt and the ${GUIDE_URI} resource.`,
     detail: `- ${name} has no chat of its own that you can count on. The creator needs an AI app that supports MCP, such as Claude, ChatGPT, Gemini or Cursor, and talks to you there.
 - The browser can be a separate window beside the AI app, or the AI app's built-in browser.
 - The creator can drag, edit and restyle anything you make. Read the board again with get_carousel before you change it, so you build on their edits.
@@ -78,18 +82,18 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Explore designs',
-    brief: 'Explore on a new board: create_carousel, then create_frame with many variants side by side, using placeholder text. Design like a professional graphic designer. More variants make it easier for the creator to see what they like.',
-    detail: `- Ask for constraints first: brand colors (get_brand_kit, update_brand_kit), light or dark, fonts, how few words, how minimal.
+    brief: 'Explore on the board you share: create_frame with many variants, one row each, using placeholder text. Design like a professional graphic designer. More variants make it easier for the creator to see what they like.',
+    detail: `- In a first session, start from the built-in styles and ask afterwards. Later, ask for constraints first: brand colors (get_brand_kit, update_brand_kit), light or dark, fonts, how few words, how minimal.
 - Make the variants really different in layout, type scale, photo treatment and color, not one design in six tints. Use modern web and editorial design: a clear grid, strong hierarchy, generous space, one accent color, and text that reads on a phone.
 - Mix the built-in styles, the creator's own styles and new ideas of yours. Build them as frames in ${name}, not as images made elsewhere, so every layer stays editable.
-- Give each variant its own frame so all of them can be compared at once. Name them in chat ("top left: big serif title") and ask what works in each.
+- Give each variant its own row, with a small card to its left that holds its letter and name (Variant A, Variant B), so all of them can be compared at once. A new row takes the next letter. Use the letters in chat and ask what works in each. The card is an html layer on the board itself (frameId "bd_board000"), at a negative x.
 - When a single decision is open, such as the title treatment, a card's opacity or the closing slide, mock up a few options and let the creator choose.
 - To save the winner, put its frames in the Final Carousel with update_carousel (slide.link), then create_style and update_style with addCarousels.`,
   },
   {
     title: 'Photos',
     brief: `Uploads is the creator's photo library. Ask for a photo folder, a Google Drive link or B-roll footage: pull sharp frames from the footage, get their OK on a shortlist, then upload. list_uploads with a query finds photos by what they show.`,
-    detail: `- Photos of the creator, at work or facing the camera, make carousels recognizable. Ask for them early.
+    detail: `- Photos of the creator, at work or facing the camera, make carousels recognizable. Until there are some, draw an empty profile picture (gray background, simple head and shoulders, the label "Your photo") as an html layer, and replace it with a photo layer later.
 - B-roll: if you can run commands on their computer, sample each clip at about one frame a second (ffmpeg), keep the sharp and distinct shots, often one a clip, and drop near-duplicates and moments where they set up the camera. Show the shortlist, then upload only what they approve.
 - Local files: request_media_upload takes up to 20 a call, then PUT each file and call finalize_media_upload. A video sent this way is for posting and does not join the photo library, so upload the frames.
 - Google Drive: use your own Drive access to download the files, then upload them. Without it, ask for the files or a local folder. upload_media takes a direct image URL, not a Drive page.
@@ -106,7 +110,7 @@ const SECTIONS: Section[] = [
     detail: `- create_frame takes many frames, one update_frame with ops edits every frame, and cut_frame takes all its moments in timesMs. Every call counts against the free weekly calls, so check slides with one get_frame for several frames, and photos with one get_photo for several photoIds.
 - A strong opener has a short hook and a photo of the creator. Then give each idea its own slide, and close with a call to action. Few words a slide.
 - A new carousel has one empty slide. slide.link with toIndex 0 and swap true fills it, and swap false adds each later slide.
-- After the first draft, ask what to change. For a big change, make a new standalone version (duplicate_carousel, or new frames) so the creator can compare the two. For a small fix, edit the frame with update_frame.
+- After the first draft, ask what to change. Stay on the same board unless the creator asks for a separate one, and use your judgment: edit the variant with update_frame, or add a new row next to the old one so they can compare the two.
 - Reuse slides that repeat, such as a series opener, a swipe cue or a call to action, with import_frames.`,
   },
   {
@@ -114,6 +118,7 @@ const SECTIONS: Section[] = [
     brief: `sync_posts, poll list_post_syncs, then list_convertible_posts. convert_post makes a blank board and starts on the video. Show the creator its url at once: open it in a browser if you can, else send the link. Then poll get_carousel until videoStatus is "ready", read get_transcript, and build the slides.`,
     detail: `- Convert to carousel at ${url}/posts gives the creator a prompt with the post and the style they picked. It starts nothing: your convert_post call does.
 - Without that prompt, ask which style to use.
+- For a video file the creator attaches, convert_post does not apply. If you can run commands, sample it at about one frame a second (ffmpeg), get what is said with your own transcription or from the captions on screen, and lay out a storyboard: each part of the story with its words and its best frame. Show it, then upload the frames you use and build the slides.
 - Views and likes are at ${url}/posts, not in the tools. Ask the creator which videos did well, and start there.
 - Convert one video at a time. Follow the order of its story, and go back to get_transcript to fill gaps.
 - For a series, put the series title and the episode's subtitle on the opener, and consider a slide that recaps earlier episodes.

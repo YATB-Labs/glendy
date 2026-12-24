@@ -321,10 +321,13 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_carousel',
-    'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead. With styleId (and optionally topic), Glendy also starts designing it in that style and returns an askId.',
+    'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead. With styleId (and optionally topic), Glendy also starts designing it in that style and returns an askId. Returns the board\'s url: open it in a browser, or send it to the creator, before you design anything, so they can watch.',
     createCarouselMcpInput,
     { cost: (input: z.infer<typeof createCarouselMcpInput>) => (input.styleId ? 'model' : 'free'), annotations: { idempotentHint: true, openWorldHint: false }, brand: byOptionalBrand },
-    (actor, { styleId, ...input }) => (styleId ? createStyledScratchCarousel(actor, { ...input, styleId }) : createScratchCarousel(actor, input)),
+    async (actor, { styleId, ...input }) => {
+      const made = await (styleId ? createStyledScratchCarousel(actor, { ...input, styleId }) : createScratchCarousel(actor, input))
+      return made.ok ? { ...made, url: carouselUrl(made.conversionId, made.carousel.id) } : made
+    },
   ),
   makeTool(
     'delete_carousel',
