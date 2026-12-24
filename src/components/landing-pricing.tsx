@@ -14,15 +14,16 @@ const WORDS = {
 } as const
 
 /** The agents that make the calls, as a row of circles that overlap up to, but not over, each logo. */
-function Agents() {
+export function AgentLogos({ large = false }: { large?: boolean }) {
+  const agents = large ? heroAgents.slice(0, 5) : heroAgents
   const { t } = useI18n()
   return (
-    <p role="img" aria-label={t('landing.pricingAgents', { agents: heroAgents.join(', ') })} className="mt-2 flex -space-x-1">
-      {heroAgents.map((name) => {
+    <p role="img" aria-label={t('landing.pricingAgents', { agents: agents.join(', ') })} className={large ? 'flex -space-x-1.5' : 'mt-2 flex -space-x-1'}>
+      {agents.map((name) => {
         const id = name.toLowerCase()
         return (
-          <span key={id} title={name} className={`grid size-6 place-items-center rounded-full ring-2 ring-white ${AGENT_BG[id] ?? 'bg-zinc-950'}`}>
-            <img src={`/agents/${id}.svg`} alt="" className="size-3" />
+          <span key={id} title={name} className={`grid ${large ? 'size-9' : 'size-6'} place-items-center rounded-full ring-2 ring-white ${AGENT_BG[id] ?? 'bg-zinc-950'}`}>
+            <img src={`/agents/${id}.svg`} alt="" className="size-1/2" />
           </span>
         )
       })}
@@ -50,6 +51,7 @@ export function Pricing({ autoReplies }: { autoReplies: boolean }) {
       <h2 id="pricing-heading" className="mx-auto max-w-2xl text-center font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
         {t('landing.pricingTitle')}
       </h2>
+      <p className="mx-auto mt-4 max-w-xl text-center text-lg text-pretty text-zinc-600">{t('landing.pricingSubscription')}</p>
       <ul className="mx-auto mt-10 grid max-w-4xl gap-5 md:grid-cols-2">
         {pricingTiers.map((tier) => {
           const free = tier.id === 'free'
@@ -70,7 +72,7 @@ export function Pricing({ autoReplies }: { autoReplies: boolean }) {
                     <span className="font-bold text-zinc-950">{new Intl.NumberFormat(locale).format(tier.calls)}</span> {t(words.callsPer)}
                   </p>
                   {words.note && <p className="text-sm text-zinc-500">{t(words.note)}</p>}
-                  <Agents />
+                  <AgentLogos />
                 </Included>
                 {autoReplies && (
                   <Included>

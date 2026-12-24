@@ -7,6 +7,7 @@ import { Aspect, ASPECTS } from '#/lib/carousel-doc'
 import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { WATERMARK_HOST } from '#/lib/replies'
+import { siteConfig } from '#/lib/site'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
 import { billingEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
@@ -76,7 +77,7 @@ import {
   byVideoId,
   type ToolBrandResolver,
 } from './brand-of'
-import type { McpActor } from './oauth'
+import { verifyConnection, type McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 
 export type McpToolCost = 'free' | 'model'
@@ -304,6 +305,13 @@ const WALLET_TOOLS: readonly McpTool[] = [
 const WALLET_TOOL_NAMES = new Set(WALLET_TOOLS.map((entry) => entry.tool.name))
 
 export const MCP_ONLY_TOOLS: readonly McpTool[] = [
+  makeTool(
+    'verify_connection',
+    `Checks that you can reach ${siteConfig.name}, and tells the creator's ${siteConfig.name} page that you are connected. Call it when the creator asks you to connect or to check the connection. Changes no content and uses no MCP calls.`,
+    z.object({}),
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: 'none' },
+    (actor) => verifyConnection(actor),
+  ),
   makeTool(
     'list_brands',
     "Lists the user's brands (id and name). Use a brandId in list_carousels, create_carousel, or list_styles, or omit it to default to the first brand.",

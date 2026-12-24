@@ -1,6 +1,6 @@
 // The data the landing page's live demos and the welcome story run on without a showcase (src/server/showcase/): a
 // snapshot of Thomas's latest TikTok videos and of one carousel he made in production from one of them, with its
-// photo, the videos' covers and a clip of the video in public/landing. Only the script of glendy writing it is made up.
+// photo and the videos' covers in public/landing. Only the script of glendy writing it is made up.
 import { carouselRequest, turnTo, type CarouselProgress, type ConversationMessageView, type ConversationPart, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
 import { CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
@@ -29,9 +29,6 @@ export const DEMO_POSTS: ConvertiblePost[] = snapshot.posts.map((p) => ({
 const BUNDLED_COVERS = new Set(snapshot.posts.map((p) => p.id))
 /** A showcase post's cover: the bundled file for a snapshot post, else the showcase's route. */
 export const coverSrc = (postId: string) => (BUNDLED_COVERS.has(postId) ? `/landing/posts/${postId}.jpg` : `/api/showcase/${postId}/cover`)
-
-/** The first seconds of the video the carousel was made from, muted. */
-export const DEMO_VIDEO = { src: '/landing/agents-source.mp4', poster: '/landing/agents-source-poster.jpg' }
 
 const PHOTOS: Record<string, string> = { ph_abf4bb1f01c1: '/landing/agents-cover.jpg' }
 /** A demo slide's photo. Only the snapshot has any: the showcase refuses a carousel with photos. */

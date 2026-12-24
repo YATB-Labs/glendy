@@ -23,7 +23,7 @@ describe('deriveStep', () => {
   it.each([
     [{ hasProfile: false, hasBrand: false }, 'you'],
     [{ hasProfile: true, hasBrand: false }, 'brand'],
-    [{ hasProfile: true, hasBrand: true }, 'connect'],
+    [{ hasProfile: true, hasBrand: true }, 'agent'],
   ] as const)('%o -> %s', (saved, step) => {
     expect(deriveStep(saved)).toBe(step)
   })
@@ -33,7 +33,7 @@ describe('onboardingEntry', () => {
   it.each([
     ['you', 'welcome'],
     ['brand', 'brand'],
-    ['connect', 'connect'],
+    ['agent', 'connect'],
   ] as const)('a user on %s enters at %s', (step, entry) => {
     expect(onboardingEntry(step)).toBe(entry)
   })
@@ -47,9 +47,12 @@ describe('onboardingStepRedirect', () => {
     ['you', 'brand', null],
     ['brand', 'brand', null],
     ['connect', 'brand', 'brand'],
-    ['you', 'connect', null],
-    ['brand', 'connect', null],
-    ['connect', 'connect', null],
+    ['you', 'agent', null],
+    ['brand', 'agent', null],
+    ['connect', 'agent', null],
+    ['agent', 'you', 'you'],
+    ['agent', 'brand', 'brand'],
+    ['agent', 'agent', null],
   ] as const)('opening %s while on %s -> %s', (requested, current, expected) => {
     expect(onboardingStepRedirect(requested, current)).toBe(expected)
   })

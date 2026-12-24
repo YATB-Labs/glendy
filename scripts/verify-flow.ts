@@ -18,7 +18,7 @@ import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, hydrated, ok, r2Object, section, shot, shots, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
+import { type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, ok, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
@@ -144,6 +144,7 @@ function serverFnUrl(file: string, exportName: string) {
 }
 
 async function logOut(page: Page) {
+  await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Log out' }).click()
   await page.waitForURL(`${BASE}/`)
 }
@@ -354,10 +355,26 @@ async function main() {
     await page.waitForURL(`${BASE}/onboarding/welcome`)
     ok('new user lands on the welcome story after entering the code')
     await hydrated(page, 'main button')
-    await page.getByRole('heading', { name: siteConfig.tagline }).waitFor()
+    await page.getByRole('heading', { name: 'Give your AI agents the tools to make beautiful carousels' }).waitFor()
+    await page.getByText('One video, two posts').waitFor()
+    for (const next of [2, 3]) {
+      await page.getByRole('button', { name: 'Next slide' }).click()
+      await page.getByText(`${next}/9`, { exact: true }).waitFor()
+    }
+    await page.getByRole('group', { name: '9 slides' }).press('ArrowLeft')
+    await page.getByText('2/9', { exact: true }).waitFor()
+    const pager = page.getByRole('group', { name: '9 slides' })
+    const at = () => pager.evaluate((el) => el.scrollLeft / el.clientWidth)
+    await until('the pager resting on slide 2', async () => (Math.abs((await at()) - 1) < 0.01 ? true : null))
+    await pager.hover()
+    await page.mouse.wheel(260, 0)
+    await sleep(1000)
+    const rest = await at()
+    expectEqual('a trackpad swipe moves on and rests on a slide, not between two', rest > 1 && Math.abs(rest - Math.round(rest)) < 0.01, true)
+    ok("the first screen's carousel swipes with its buttons and arrow keys, and the story stays put")
     await shots(page, 'onboarding-welcome')
     await page.getByRole('button', { name: 'Continue' }).click()
-    await page.getByRole('heading', { name: 'Made to pair with your AI subscription' }).waitFor()
+    await page.getByRole('heading', { name: 'Made to pair with your existing AI subscription' }).waitFor()
     ok('the story opens on the promise, and Continue moves to the next screen')
     expectEqual('unfinished user is sent from /posts to the welcome story', await landedOn(page, '/posts'), '/onboarding/welcome')
     expectEqual('unfinished user is sent from /login to the welcome story', await landedOn(page, '/login'), '/onboarding/welcome')
@@ -696,28 +713,60 @@ async function main() {
       )
 
       await page.getByRole('button', { name: 'Continue' }).click()
+      await page.waitForURL(`${BASE}/onboarding/agent`)
+      const proceed = page.getByRole('button', { name: 'Continue' })
+      await page.getByText('Waiting for your agent to connect…').waitFor()
+      await shots(page, 'onboarding-agent')
+      expectEqual('the agent step holds Continue back until an agent connects', await proceed.isDisabled(), true)
+      expectEqual('no page of the app opens before that', await landedOn(page, '/posts'), '/onboarding/connect')
+      expectEqual('the agent step stays open to come back to', await landedOn(page, '/onboarding/agent'), '/onboarding/agent')
+      expectEqual('the first-session prompt waits for an agent', await landedOn(page, '/onboarding/start'), '/onboarding/agent')
+      await page.goto(`${BASE}/onboarding/agent`)
+      await hydrated(page, 'pre + div button')
+      await page.getByRole('button', { name: 'Show all' }).click()
+      await page.getByText('4. Call verify_connection.').waitFor()
+      expectEqual('one prompt for every agent, with the address of the server and no app to pick', [(await page.locator('pre').textContent())!.includes(`${BASE}/api/mcp`), await page.getByRole('tab').count()].join(), 'true,0')
+      await shots(page, 'onboarding-agent-prompt')
+      const callTool = await signInAgent(page, BASE, 'codex-mcp-client')
+      await page.getByText('Signed in. Waiting for your agent to run the connection check…').waitFor({ timeout: 10_000 })
+      expectEqual('a sign-in alone does not open the app', await proceed.isDisabled(), true)
+      await shots(page, 'onboarding-agent-signed-in')
+      await callTool('verify_connection')
+      await page.getByText('glendy is connected').waitFor({ timeout: 10_000 })
+      await shots(page, 'onboarding-agent-connected')
+      ok('the agent calls verify_connection, and the step shows it connected without a reload')
+      await proceed.click()
+      await page.waitForURL(`${BASE}/onboarding/start`)
+      await page.getByRole('heading', { name: 'New to glendy?' }).waitFor()
+      await page.getByText("I'm new to glendy.").waitFor()
+      await shots(page, 'onboarding-start')
+      expectEqual('the app stays closed until Continue on the first-session prompt', await landedOn(page, '/posts'), '/onboarding/connect')
+      expectEqual('the first-session prompt opens once an agent is connected', await landedOn(page, '/onboarding/start'), '/onboarding/start')
+      await hydrated(page, 'pre + div button')
+      await proceed.click()
       await page.waitForURL(`${BASE}/mcp`)
+      await page.getByRole('heading', { name: 'New to glendy?' }).waitFor()
+      d1Rows(`delete from mcp_oauth_grant where user_id = (select id from user where email = '${user.email}')`)
+      await page.reload()
+      await hydrated(page, 'main button')
       await page.getByRole('heading', { name: 'MCP' }).waitFor()
-      await page.getByRole('tab', { name: 'Claude', exact: true }).waitFor()
       await shots(page, 'mcp-after-onboarding')
-      // An agent's sign-in lands while the page waits: the tab flips to connected with the onboarding prompt.
-      await page.getByRole('tab', { name: 'Claude Code' }).click()
-      await page.getByText('Waiting for Claude Code to sign in…').waitFor()
+      // An agent connects while the page waits: the first-session prompt shows up.
+      await page.getByText('Waiting for your agent to connect…').waitFor()
       const grantExpiry = Date.now() + 3600_000
       d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('vf_client', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
       d1Rows(
-        `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at)
-         select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${grantExpiry}, 'vf_rt', ${grantExpiry} from user where email = '${user.email}'`,
+        `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, verified_at)
+         select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${grantExpiry}, 'vf_rt', ${grantExpiry}, 1 from user where email = '${user.email}'`,
       )
-      await page.getByText('Claude Code is connected').waitFor({ timeout: 10_000 })
+      await page.getByRole('heading', { name: 'New to glendy?' }).waitFor({ timeout: 10_000 })
       await page.getByText("I'm new to glendy.").waitFor()
       await page.locator('li').filter({ hasText: 'claude-code' }).waitFor()
       await shots(page, 'mcp-agent-connected')
-      ok('/mcp waits for the sign-in, then shows Claude Code connected with the onboarding prompt and in Connected agents')
-      // Leave no grant or remembered tab behind for the hand-off checks later on.
+      ok('/mcp waits for the connection, then shows the first-session prompt, and the agent in Connected agents')
+      // Leave no grant behind for the hand-off checks later on.
       d1Rows(`delete from mcp_oauth_grant where id = 'vf_grant'`)
       d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
-      await page.evaluate(() => localStorage.removeItem('glendy:handoff-agent'))
       await page.goto(`${BASE}/posts`)
       await page.getByRole('heading', { name: 'Posts' }).waitFor()
       await page.getByText(`${user.name} Studio`).waitFor()
@@ -919,7 +968,8 @@ async function main() {
     if (new URL(page.url()).pathname === '/onboarding/connect') {
       // The Meta block finishes onboarding; when --features skips it, finish here.
       await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-      await page.waitForURL(`${BASE}/mcp`)
+      await finishWithAgent(page, BASE)
+      d1Rows(`delete from mcp_oauth_grant where user_id = (select id from user where email = '${user.email}')`)
       await page.goto(`${BASE}/posts`)
     }
 
@@ -2404,11 +2454,11 @@ async function main() {
       await hydrated(page, 'button')
       await shots(page, 'onboarding-connect-skip')
       await page.getByRole('button', { name: 'Skip for now' }).click()
-      await page.waitForURL(`${BASE}/mcp`)
+      await finishWithAgent(page, BASE)
       await page.goto(`${BASE}/posts`)
       await page.getByText('No accounts connected yet.').waitFor()
       await shots(page, 'posts-no-accounts')
-      ok('Skip for now finishes onboarding on /mcp, and Posts shows its no-accounts empty state')
+      ok('Skip for now and an agent finish onboarding on /mcp, and Posts shows its no-accounts empty state')
       for (const [path, empty] of [
         ['/carousels/new', 'No connected accounts yet. Connect one, and its videos show up here.'],
         ['/replies', 'No Instagram account yet'],

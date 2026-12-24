@@ -14,7 +14,6 @@ paths:
   - 'src/server/showcase/**'
   - 'src/routes/api/showcase/**'
   - 'src/routes/site.$.ts'
-  - 'src/server/site/**'
   - 'public/agents/**'
   - 'scripts/verify-landing.ts'
   - 'scripts/verify-landing-fit.ts'

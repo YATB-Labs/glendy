@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf } from './agent-handoff'
+import { carouselPrompt, previewOf, setupPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -48,17 +48,12 @@ describe('shellQuote', () => {
   })
 })
 
-describe('connect steps', () => {
-  it('every agent has steps, and the terminal ones carry the endpoint', () => {
-    for (const id of HANDOFF_AGENT_IDS) expect(HANDOFF_AGENTS[id].connect.steps.length).toBeGreaterThan(0)
-    for (const id of ['claudeCode', 'codex'] as const) expect(HANDOFF_AGENTS[id].connect.steps[0].copy.text('https://x.test/api/mcp')).toContain('https://x.test/api/mcp')
-  })
-})
-
-describe('agentFor', () => {
-  it('maps live clients to tabs, Claude Code apart from Claude, in tab order', () => {
-    expect(agentFor(['codex-mcp-client', 'Claude Code', 'claude-ai', 'Cursor', 'ChatGPT', 'something else'])).toEqual(['claude', 'chatgpt', 'claudeCode', 'codex'])
-    expect(agentFor(['claude-code'])).toEqual(['claudeCode'])
-    expect(agentFor([])).toEqual([])
+describe('setupPrompt', () => {
+  it('has any agent add the server, sign in, then call verify_connection, and names no app', () => {
+    const prompt = setupPrompt('https://x.test/api/mcp')
+    const at = ['https://x.test/api/mcp', '2. Add the server', '3. Sign in', '4. Call verify_connection'].map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(prompt).not.toMatch(/claude|chatgpt|codex|cursor/i)
   })
 })

@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
-import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, finishWithAgent, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
@@ -43,8 +43,11 @@ async function englishLeftIn() {
     const translated = new Set([...textsOf(catalog), ...textsOf(Object.fromEntries(lacking))])
     // A text that is only placeholders and marks would match anything.
     const own = textsOf(en).filter((text) => !translated.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
-    const patterns = own.map((text) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{count\}/g, '[\\d.,]+').replace(/\{\w+\}/g, '\\S+'))
-    return new RegExp(`^(?:${patterns.join('|')})$`)
+    const escaped = (text: string) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&')
+    // "Custom styles", not translated yet, is not the "Custom {name}" that is. Right-to-left pages show it between isolate marks.
+    const untranslated = textsOf(Object.fromEntries(lacking)).filter((text) => !text.includes('{')).map(escaped)
+    const patterns = own.map((text) => escaped(text).replace(/\{count\}/g, '[\\d.,]+').replace(/\{\w+\}/g, '\\S+'))
+    return new RegExp(`^${untranslated.length ? `(?!\\u2066?(?:${untranslated.join('|')})\\u2069?$)` : ''}(?:${patterns.join('|')})$`)
   }
   return Object.fromEntries(catalogs.filter(([code]) => code !== 'en').map(([code, catalog]) => [code, only(catalog)]))
 }
@@ -171,7 +174,7 @@ try {
   await page.reload()
   await hydrated(page, 'main button')
   const jumbled = new Set<string>()
-  const screens = await page.locator('main [aria-hidden] > span.rounded-full').count()
+  const screens = await page.locator('main [aria-hidden].flex-1 > span.rounded-full').count()
   for (let screen = 1; screen <= screens; screen++) {
     // The scenes play on their own, so look at each a few times.
     for (let look = 0; look < 5; look++) {
@@ -204,7 +207,7 @@ try {
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/connect`)
   await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-  await page.waitForURL(`${BASE}/mcp`)
+  await finishWithAgent(page, BASE)
   await page.goto(`${BASE}/calendar`)
   await hydrated(page, 'aside [role=combobox]')
   errors.splice(0)

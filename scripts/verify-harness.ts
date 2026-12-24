@@ -1,4 +1,5 @@
 // What the verify scripts share: check reporting, polling, signing in, D1 and local R2 reads, screenshots.
+import { createHash, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -184,7 +185,7 @@ export async function skipWelcomeStory(page: Page, base: string) {
   await page.waitForURL(`${base}/onboarding/you`)
 }
 
-/** Signs up a new user called `name` and finishes onboarding with no account connected, ending on /mcp. */
+/** Signs up a new user called `name` and finishes onboarding with an agent and no social account connected, ending on /mcp. */
 export async function signUpAndOnboard(page: Page, base: string, log: () => string, name: string) {
   const email = `${name.toLowerCase().replaceAll(' ', '-')}+${Date.now()}@example.com`
   await page.goto(`${base}/signup`)
@@ -207,6 +208,49 @@ export async function signUpAndOnboard(page: Page, base: string, log: () => stri
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${base}/onboarding/connect`)
   await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
+  await finishWithAgent(page, base)
+}
+
+/** Connects an MCP agent the way a real one does: registers, has the user signed in on `page` click Allow, trades the code for a token, and initializes. Answers a function that calls a tool. */
+export async function signInAgent(page: Page, base: string, name = 'verify-agent') {
+  const post = async (path: string, body: object, token?: string) => {
+    const res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) })
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status} ${await res.text()}`)
+    return (await res.json()) as Record<string, unknown>
+  }
+  const redirectUri = 'http://127.0.0.1:9999/cb'
+  const { client_id } = (await post('/api/oauth/register', { client_name: name, redirect_uris: [redirectUri] })) as { client_id: string }
+  const verifier = randomBytes(32).toString('base64url')
+  const challenge = createHash('sha256').update(verifier).digest('base64url')
+  const tab = await page.context().newPage()
+  await tab.goto(`${base}/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: 'S256', scope: 'mcp', state: 'verify', resource: `${base}/api/mcp` })}`)
+  await hydrated(tab, 'button')
+  // Nothing listens on the agent's address: the request carries the code.
+  const [callback] = await Promise.all([tab.waitForRequest((r) => r.url().startsWith(redirectUri)), tab.getByRole('button', { name: 'Allow' }).click()])
+  await tab.close()
+  const code = new URL(callback.url()).searchParams.get('code')
+  const { access_token } = (await post('/api/oauth/token', { grant_type: 'authorization_code', code, client_id, redirect_uri: redirectUri, code_verifier: verifier, resource: `${base}/api/mcp` })) as { access_token: string }
+  const rpc = (method: string, params: object) => post('/api/mcp', { jsonrpc: '2.0', id: 1, method, params }, access_token)
+  await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name, version: '1' } })
+  return (tool: string) => rpc('tools/call', { name: tool, arguments: {} })
+}
+
+/** From the connect step's Continue: connects an agent on the last onboarding step, goes past the first-session prompt, and finishes on /mcp. */
+export async function finishWithAgent(page: Page, base: string, { copy = false } = {}) {
+  const copyPrompt = async () => {
+    if (!copy) return
+    await hydrated(page, 'pre + div button')
+    await page.getByRole('button', { name: 'Copy prompt' }).click()
+  }
+  await page.waitForURL(`${base}/onboarding/agent`)
+  await copyPrompt()
+  const call = await signInAgent(page, base)
+  await call('verify_connection')
+  await page.locator('main button:enabled, button:enabled').getByText('Continue', { exact: true }).click()
+  await page.waitForURL(`${base}/onboarding/start`)
+  await page.getByText("I'm new to glendy.").waitFor()
+  await copyPrompt()
+  await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${base}/mcp`)
 }
 

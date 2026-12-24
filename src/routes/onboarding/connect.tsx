@@ -1,11 +1,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
-import { useState } from 'react'
 import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
-import { Button, FormError } from '#/components/ui'
+import { Button } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { completeOnboarding, getConnectStep } from '#/server/onboarding'
+import { getConnectStep } from '#/server/onboarding'
 
 export const Route = createFileRoute('/onboarding/connect')({
   validateSearch: parseConnectReturn,
@@ -20,21 +18,6 @@ function ConnectAccounts() {
   const { brand, platforms, options, connections } = Route.useLoaderData()
   const result = Route.useSearch()
   const navigate = useNavigate()
-  const complete = useServerFn(completeOnboarding)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function finish() {
-    setPending(true)
-    setError(null)
-    try {
-      await complete()
-      await navigate({ to: '/mcp' })
-    } catch {
-      setError(t('onboarding.saveFailed'))
-      setPending(false)
-    }
-  }
 
   return (
     <OnboardingCard step="connect" title={t('onboarding.connectTitle', { brand: brand.name })}>
@@ -57,12 +40,11 @@ function ConnectAccounts() {
             />
           ))
         )}
-        <FormError message={error} />
         <div className="flex gap-3">
-          <Button type="button" variant="secondary" onClick={() => navigate({ to: STEP_PATH.brand })} disabled={pending}>
+          <Button type="button" variant="secondary" onClick={() => navigate({ to: STEP_PATH.brand })}>
             {t('common.back')}
           </Button>
-          <Button type="button" onClick={finish} disabled={pending}>
+          <Button type="button" onClick={() => navigate({ to: STEP_PATH.agent })}>
             {t(connections.length > 0 ? 'common.continue' : 'onboarding.connectSkip')}
           </Button>
         </div>

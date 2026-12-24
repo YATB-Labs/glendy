@@ -25,15 +25,15 @@ const subscribe = (onChange: () => void) => {
 /** Whether the desktop scenes show. False on the server: the stage draws nothing there, so no phone scene flashes first. */
 const useDesktop = () => useSyncExternalStore(subscribe, () => matchMedia(DESKTOP).matches, () => false)
 
-/** Lays a scene out on its fixed canvas and scales it to the room there is. */
-function Stage({ label, canvas, children }: { label: string; canvas: { width: number; height: number }; children: ReactNode }) {
+/** Lays a scene out on its fixed canvas and scales it to the room there is. A scene is a picture unless it is `live`. */
+function Stage({ label, canvas, live, children }: { label: string; canvas: { width: number; height: number }; live: boolean; children: ReactNode }) {
   const [ref, { width, height }] = useSize<HTMLDivElement>()
   const scale = Math.min(width / canvas.width, height / canvas.height)
   return (
-    <div ref={ref} role="img" aria-label={label} className="relative my-4 min-h-0 flex-1 lg:col-start-2 lg:row-span-full lg:row-start-1 lg:my-0 lg:rounded-[2.5rem] lg:bg-brand-50 lg:p-6">
+    <div ref={ref} role={live ? 'group' : 'img'} aria-label={label} className="relative my-4 min-h-0 flex-1 lg:col-start-2 lg:row-span-full lg:row-start-1 lg:my-0 lg:rounded-[2.5rem] lg:bg-brand-50 lg:p-6">
       {/* Nothing draws until the room is measured, so the server's still frame never flashes before the scene plays. */}
       {scale > 0 && (
-        <div inert dir="ltr" className="absolute top-1/2 left-1/2 select-none" style={{ ...canvas, transform: `translate(-50%, -50%) scale(${scale})` }}>
+        <div inert={!live} dir="ltr" className="absolute top-1/2 left-1/2 select-none" style={{ ...canvas, transform: `translate(-50%, -50%) scale(${scale})` }}>
           {children}
         </div>
       )}
@@ -64,6 +64,8 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A live scene's carousel takes the arrow keys while it has focus.
+      if (e.defaultPrevented) return
       const by = rowStep(e.key, document.documentElement)
       if (by) setAt((i) => Math.max(0, Math.min(last, i + by)))
     }
@@ -103,14 +105,14 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
           </button>
         </div>
         {/* A fixed height from lg, so Continue stays put as the headline's length changes. */}
-        <div aria-live="polite" className="lg:col-start-1 lg:row-start-4 lg:mx-10 lg:min-h-[19rem]">
+        <div aria-live="polite" className="lg:col-start-1 lg:row-start-4 lg:mx-10 lg:min-h-[23.5rem] xl:min-h-[19rem]">
           <p className="sr-only">
             {t('welcome.screenOf', { screen: at + 1, total: WELCOME_SCREENS.length })}
           </p>
           <h1 className="mt-3 flex min-h-[2.2em] items-end text-3xl leading-[calc(var(--leading-tight)*0.88)] font-semibold tracking-tight text-balance sm:text-4xl lg:mt-7 lg:block lg:min-h-0 lg:text-5xl">{t(screen.headline)}</h1>
           {'line' in screen && <p className="mt-2 text-lg text-zinc-600 lg:mt-5 lg:text-xl">{t(screen.line)}</p>}
         </div>
-        <Stage key={`${screen.id}-${desktop}`} label={t(screen.shows)} canvas={desktop ? (DESKTOP_STAGE_OF[screen.id] ?? DESKTOP_STAGE) : STAGE}>
+        <Stage key={`${screen.id}-${desktop}`} label={t(screen.shows)} canvas={desktop ? (DESKTOP_STAGE_OF[screen.id] ?? DESKTOP_STAGE) : STAGE} live={'live' in screen}>
           <Scene posts={posts} carousel={carousel} />
         </Stage>
         <div className="lg:col-start-1 lg:row-start-5 lg:mx-10 lg:flex lg:gap-2">

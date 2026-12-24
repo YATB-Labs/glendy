@@ -610,6 +610,13 @@
       "when": 1798062314956,
       "tag": "0086_auto_reply_addon",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1798122292552,
+      "tag": "0087_verified_agent",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { Founder } from '#/components/founder'
-import { Pricing } from '#/components/landing-pricing'
+import { Need } from '#/components/landing-need'
+import { AgentLogos, Pricing } from '#/components/landing-pricing'
 import { AGENT_BG, AgentBoard, BoardDemo, BuildDemo, ConnectDemo, PickDemo, RepliesDemo, ShareDemo, StyleDemo, StylesDemo, UploadsDemo } from '#/components/landing-demo'
 import { SiteFooter } from '#/components/site-footer'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
@@ -76,7 +77,7 @@ function Feature({ title, body, art }: { title: string; body: string; art: React
 
 // The "how it works" steps and their demos, in order.
 const STEPS = [
-  { title: 'landing.how1Title', body: 'landing.how1Body', demo: 'landing.how1Demo' },
+  { title: 'landing.how1ConnectTitle', body: 'landing.how1ConnectBody', demo: 'landing.how1Demo' },
   { title: 'landing.how2Title', body: 'landing.how2Body', demo: 'landing.how2Demo' },
   { title: 'landing.how3Title', body: 'landing.how3Body', demo: 'landing.how3Demo' },
   { title: 'landing.how4Title', body: 'landing.how4Body', demo: 'landing.how4Demo' },
@@ -123,7 +124,7 @@ function Landing() {
         <section className="px-4 pt-12 pb-16 sm:pt-20 sm:pb-24">
           <div className="mx-auto max-w-3xl text-center">
             <AgentHeadline />
-            <p className="mx-auto mt-5 max-w-xl text-lg text-pretty text-zinc-600 sm:text-xl">{t('landing.heroSubhead')}</p>
+            <SubscriptionPair />
             <div className="mt-8 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-7">
               <Link to="/signup" className={`${buttonClass('primary')} max-sm:w-full`}>
                 {t('landing.ctaStart')}
@@ -132,7 +133,7 @@ function Landing() {
                 {t('landing.heroSecondary')} <span aria-hidden className="inline-block rtl:-scale-x-100">→</span>
               </a>
             </div>
-            <p className="mt-8 flex items-center justify-center gap-2.5 text-sm text-pretty text-zinc-600">
+            <p className="mx-auto mt-8 flex max-w-md items-center justify-center gap-2.5 text-sm text-balance text-zinc-600">
               <img src={founderPhoto} alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
               <HeroProof />
             </p>
@@ -141,6 +142,8 @@ function Landing() {
             <AgentBoard label={t('landing.heroBoard')} takes={YATB_TAKES} />
           </div>
         </section>
+
+        <Need />
 
         <section id="how" className="scroll-mt-4 border-y border-zinc-100 bg-zinc-50">
           <div className="px-4 pt-20 pb-4 sm:pt-24">
@@ -242,6 +245,29 @@ function Landing() {
       </main>
 
       <SiteFooter />
+    </div>
+  )
+}
+
+function SubscriptionPair() {
+  const { t } = useI18n()
+  return (
+    <div className="mx-auto mt-9 flex max-w-2xl items-stretch justify-center gap-3 max-sm:flex-col sm:gap-4">
+      <div className={`flex flex-1 flex-col items-center gap-3 px-5 py-5 ${CARD}`}>
+        <AgentLogos large />
+        <div>
+          <p className="font-display text-lg font-extrabold tracking-tight">{t('landing.heroSubscription')}</p>
+          <p className="text-sm text-zinc-600">{t('landing.heroSubscriptionHint')}</p>
+        </div>
+      </div>
+      <span aria-hidden className="self-center font-display text-3xl font-extrabold text-zinc-400">+</span>
+      <div className={`flex flex-1 flex-col items-center gap-3 px-5 py-5 ring-2 ring-brand-500 ${CARD}`}>
+        <GlendyMark size={36} mood="happy" />
+        <div>
+          <p className="font-display text-lg font-extrabold tracking-tight">{siteConfig.name}</p>
+          <p className="text-sm text-zinc-600">{t('landing.heroPluginHint')}</p>
+        </div>
+      </div>
     </div>
   )
 }

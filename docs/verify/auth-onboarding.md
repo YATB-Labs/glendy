@@ -1,18 +1,19 @@
 # Sign-up, email code and onboarding
 
-A new visitor creates an account with email and password, proves the email with a 6-digit code, sees the welcome story, and completes three onboarding steps (About you, Brand, Connect) before reaching `/posts`.
+A new visitor creates an account with email and password, proves the email with a 6-digit code, sees the welcome story, and completes four onboarding steps (About you, Brand, Connect accounts, Connect your AI agent) before the app opens.
 
 ## Sub-features
 
 - Sign-up form at `/signup` with a Turnstile widget.
 - Email code step. The code arrives through the `EMAIL` binding, which is simulated locally and prints to the dev server log as `Subject: Verify your email: 123456`.
 - The welcome story at `/onboarding/welcome` ([onboarding-story.md](../onboarding-story.md)): eight animated screens with Continue, Back and Skip. `/onboarding` sends a user there until About you is saved. Skip and the last screen go to `/onboarding/you`. A finished user who opens it is sent to `/posts`.
-- Onboarding at `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. About you saves to `profile` (name, use case, where they heard about Glendy), Brand to `brand`, and Connect needs a live TikTok connection ([tiktok.md](tiktok.md)) whenever TikTok is configured. An Instagram or TikTok card with more than one selection to offer opens a permission picker first (view posts, publish posts, and for Instagram manage comments while `COMMENT_AUTO_REPLY_ENABLED` is on); with one it links straight to the platform. See [meta.md](meta.md). A reload resumes at the step computed from those rows, and a later step can't be opened early.
+- Onboarding at `/onboarding/you`, `/onboarding/brand`, `/onboarding/connect` and `/onboarding/agent`. About you saves to `profile` (name, use case, where they heard about Glendy), Brand to `brand`, and Connect needs a live TikTok connection ([tiktok.md](tiktok.md)) whenever TikTok is configured. An Instagram or TikTok card with more than one selection to offer opens a permission picker first (view posts, publish posts, and for Instagram manage comments while `COMMENT_AUTO_REPLY_ENABLED` is on); with one it links straight to the platform. See [meta.md](meta.md).  `/onboarding` resumes at the step computed from those rows, and a later step can't be opened early. With a brand saved it resumes at Connect, which can be skipped.
+- The last step, `/onboarding/agent`, holds the app back until an agent has called the `verify_connection` tool ([mcp.md](mcp.md)). `finishOnboarding` checks it on the server and answers `no_agent` without one. Its Continue opens `/onboarding/start`, a page outside the step count with the first-session prompt, whose own Continue finishes onboarding. Without a connected agent that page goes back to `/onboarding/agent`. A user on the agent step can open the OAuth consent page; an earlier step sends them back to onboarding. A user who finished onboarding is never held back, even with no agent connected.
 - Signing up again with an existing email signs the user in and keeps the original password.
 
 ## How to get to it (user POV)
 
-Open `/`, choose sign up, fill in name, email and password, enter the emailed code, go through or skip the welcome story, answer About you, name the brand, connect a TikTok account, and press Continue. You land on `/mcp`, the page for connecting an agent. Returning users still land on `/posts`.
+Open `/`, choose sign up, fill in name, email and password, enter the emailed code, go through or skip the welcome story, answer About you, name the brand, connect a TikTok account or skip, connect your AI agent, and press Continue there and on the first-session prompt. You land on `/mcp`, the page for connecting an agent. Returning users still land on `/posts`.
 
 ## Driving it with verify:flow
 
@@ -21,6 +22,7 @@ Open `/`, choose sign up, fill in name, email and password, enter the emailed co
 ## Gotchas
 
 - Every script that signs up a new user must leave the story before it fills in About you. Use `skipWelcomeStory` in `scripts/verify-harness.ts`.
+- After the Connect step, call `finishWithAgent` from the same file. It signs an agent in through the real OAuth pages and calls `verify_connection`.
 - The harness serves on the `BETTER_AUTH_URL` port with `--strictPort`. If another checkout holds that port, point `BETTER_AUTH_URL` at a free one.
 - The OTP limiter allows 5 code sends per minute per IP and path. Back-to-back runs within a minute can hit a 429 early.
 - `.dev.vars` values may be single-quoted (`env:pull` writes `KEY='value'`). Read them with `node:util` `parseEnv`, never with a regex.

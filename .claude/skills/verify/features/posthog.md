@@ -30,13 +30,13 @@ run:
 - no query or fragment in any event
 - a browser `$exception`
 - `$identify` with the new user's id on sign-up, and an anonymous id after Log out
-- the onboarding funnel (`docs/onboarding-funnel.md`): `signup_code_sent`, one `signed_up`, `welcome_screen_viewed`, `welcome_finished`, `onboarding_step_completed` and `onboarding_completed`, on the user's id and without an email, name, brand name or free text
+- the onboarding funnel (`docs/onboarding-funnel.md`): `signup_code_sent`, one `signed_up`, `welcome_screen_viewed`, `welcome_finished`, `onboarding_step_completed`, `onboarding_prompt_copied`, `mcp_client_verified` and `onboarding_completed`, on the user's id and without an email, name, brand name or free text
 - one `$exception`, with stack frames and no message, for each real Worker crash: a server function, an API route (`worker`), Better Auth, a cron job, an MCP tool, and a Workflow step that ran out of retries. The script makes each crash by renaming a table away in the local database, and the Workflow one by running no AI server
 - no `$exception` for bad input to a server function, a refused MCP call (`not_found`, `invalid_input`), or a Workflow stopped while its step waits to retry
 - no email, token, SQL or database message in any Worker `$exception`
 - nothing sent with both variables blank
 
-Pass ends `PASS: 30 checks`. The Workflow's retries take about 70 seconds. `social_account_connected` is covered by `src/server/social/connect.test.ts`.
+Pass ends `PASS: 31 checks`. The Workflow's retries take about 70 seconds. `social_account_connected` is covered by `src/server/social/connect.test.ts`.
 
 `npm run verify:posthog-events` (port 3154, about 30 seconds) signs one user up and follows them through the app with the fake Meta server. It checks:
 

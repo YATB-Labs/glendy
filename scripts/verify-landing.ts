@@ -19,7 +19,7 @@ import { freshState } from './verify-state.ts'
 
 const counted = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n)
 const proof = words.heroProof.replace(/\{(tiktok|instagram|youtube)\}/g, (_, p: keyof typeof founder.counts) => counted(founder.counts[p].followers))
-const steps = ([1, 2, 3, 4, 5] as const).map((i) => ({ title: words[`how${i}Title`], demo: words[`how${i}Demo`] }))
+const steps = [words.how1ConnectTitle, words.how2Title, words.how3Title, words.how4Title, words.how5Title].map((title, i) => ({ title, demo: words[`how${i + 1}Demo` as 'how1Demo'] }))
 const faqs = Array.from({ length: 17 }, (_, i) => ({ q: words[`faq${i + 1}Q` as 'faq1Q'], a: words[`faq${i + 1}A` as 'faq1A'] ?? words[`faq${i + 1}Answer` as 'faq7Answer'] }))
 const tiers = pricingTiers.map((t) => {
   const monthly = t.id === 'monthly'
@@ -78,6 +78,10 @@ try {
     const res = await page.goto(BASE, { waitUntil: 'load' })
     await page.waitForTimeout(1500)
     check(res?.status() === 200, `${name}: / renders`)
+    check(await page.getByText(words.heroPluginHint, { exact: true }).locator('..').getByText(siteConfig.name, { exact: true }).isVisible(), `${name}: subscription card shows the product name`)
+    for (const label of [words.heroSubscription, words.heroPluginHint, words.needFree, words.pricingSubscription]) {
+      check(await page.getByText(label, { exact: true }).isVisible(), `${name}: shows "${label}"`)
+    }
     check((await page.getByRole('heading', { level: 1, name: words.heroHeadlineLabel }).count()) === 1, `${name}: headline reads "${words.heroHeadlineLabel}" to screen readers`)
     const shown = () => page.locator('h1 [data-shown]').getAttribute('data-agent')
     const firstAgent = await shown()
@@ -85,7 +89,7 @@ try {
     check(firstAgent !== (await shown()), `${name}: the headline's agent changes (${firstAgent}, then ${await shown()})`)
     const headings = await page.locator('h2, h3').allInnerTexts()
     const cards = [words.featureBoardTitle, words.featureStylesTitle, words.featureUploadsTitle]
-    const expected = [words.howTitle, ...steps.map((s) => s.title), words.featuresTitle, ...cards, words.pricingTitle, words.buildItTitle, words.faqTitle, words.founderHeading, words.finalTitle]
+    const expected = [words.needTitle, words.howTitle, ...steps.map((s) => s.title), words.featuresTitle, ...cards, words.pricingTitle, words.buildItTitle, words.faqTitle, words.founderHeading, words.finalTitle]
     check(expected.every((h) => headings.includes(h)), `${name}: every section heading from the landing catalog is on the page`)
     check((await page.getByText('Placeholder', { exact: true }).count()) === 0, `${name}: no placeholder cards are left`)
     const broken = await page.evaluate(() => [...document.images].filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src))

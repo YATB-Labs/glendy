@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { chromium, type Page } from 'playwright-core'
 import { exceptions, startReceiver, type Event } from './posthog-receiver.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, d1Rows, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, d1Rows, finishWithAgent, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3150'}`
@@ -77,7 +77,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 let page: Page | undefined
 try {
   await startWorker(true)
-  page = await browser.newPage()
+  page = await (await browser.newContext()).newPage()
 
   const utm = { utm_source: 'verify-yt', utm_medium: 'video', utm_campaign: 'launch', utm_content: 'bio', utm_term: 'carousels' }
   await page.goto(`${BASE}/privacy?${new URLSearchParams({ ...utm, test: 'discard' })}#technical`, { referer: 'https://www.youtube.com/watch?v=discard' })
@@ -175,7 +175,7 @@ try {
   expect(terminated.ok, 'a Workflow is stopped while its step waits to retry', await terminated.text())
   await upload('failing')
 
-  const FUNNEL = ['signup_code_sent', 'signed_up', 'welcome_screen_viewed', 'welcome_finished', 'onboarding_step_completed', 'onboarding_completed']
+  const FUNNEL = ['signup_code_sent', 'signed_up', 'welcome_screen_viewed', 'welcome_finished', 'onboarding_step_completed', 'onboarding_prompt_copied', 'mcp_client_verified', 'onboarding_completed']
   const funnel = () => events.filter((e) => FUNNEL.includes(e.event))
   const has = (name: string, props: Record<string, unknown>) =>
     event(`${name} ${JSON.stringify(props)}`, (e) => e.event === name && distinct(e) === userId && Object.entries(props).every(([k, v]) => e.properties[k] === v))
@@ -204,7 +204,12 @@ try {
   await submitWhenTurnstileReady(page, 'Log in')
   await page.waitForURL(`${BASE}/onboarding/connect`)
   await page.getByRole('button', { name: 'Skip for now' }).click()
-  await page.waitForURL(`${BASE}/mcp`)
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE })
+  await finishWithAgent(page, BASE, { copy: true })
+  await has('onboarding_prompt_copied', { prompt: 'connect' })
+  await has('mcp_client_verified', { client_name: 'other', during_onboarding: true })
+  await has('onboarding_prompt_copied', { prompt: 'first_session' })
+  expect(funnel().filter((e) => e.event === 'mcp_client_verified').length === 1, 'both prompts copied are onboarding_prompt_copied, and the agent that proved its connection is one mcp_client_verified')
   await has('onboarding_completed', {})
   expect(funnel().filter((e) => e.event === 'signed_up').length === 1, 'finishing sends onboarding_completed, and logging back in is not a second signed_up')
   const sentFunnel = JSON.stringify(funnel())

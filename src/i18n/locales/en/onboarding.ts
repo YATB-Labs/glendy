@@ -31,4 +31,7 @@ export default {
   connectTitle: "Connect {brand}'s accounts",
   connectSoon: 'Account connections are coming soon.',
   connectSkip: 'Skip for now',
+
+  agentTitle: 'Connect your AI agent',
+  agentHelp: 'Trouble connecting? Email <link>{email}</link>',
 } as const
