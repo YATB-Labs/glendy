@@ -97,9 +97,9 @@ beforeEach(async () => {
 
 describe('scheduling tools', () => {
   it('reach the board chat and every MCP client, with the hints that mark what each does', () => {
-    const names = ['list_post_targets', 'schedule_post', 'list_posts', 'reschedule_post', 'cancel_scheduled_post']
-    expect(listMcpTools().map((t) => t.name)).toEqual(expect.arrayContaining(names))
-    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(names))
+    const names = ['list_post_targets', 'schedule_post', 'list_posts', 'reschedule_post', 'cancel_scheduled_post'] as const
+    expect(listMcpTools().map((t) => t.name)).toEqual(expect.arrayContaining([...names]))
+    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining([...names]))
     expect(names.map((n) => CAROUSEL_TOOL_META[n].cost)).toEqual(names.map(() => 'free'))
     expect(CAROUSEL_TOOL_META.schedule_post.annotations.openWorldHint).toBe(true)
     expect(CAROUSEL_TOOL_META.cancel_scheduled_post.annotations.destructiveHint).toBe(true)

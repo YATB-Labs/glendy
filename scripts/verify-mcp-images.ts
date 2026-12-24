@@ -101,7 +101,7 @@ let serverLog = ''
 const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], {
   stdio: ['ignore', 'pipe', 'pipe'],
   detached: true,
-  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir },
+  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir, BILLING_ENABLED: 'true' },
 })
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -210,7 +210,30 @@ try {
   if (photoRes.result.isError) throw new Error(`get_photo(carousel photo) failed: ${JSON.stringify(photoRes.result)}`)
   assertJpegBlock((photoRes.result.content as unknown[])[1], 'get_photo-carousel.jpg', 'get_photo(ph_mcp1)')
 
-  // 4. Cross-user authorization checks with mcp_u2 token
+  // 4. Batch get_photo with billing on: the brand resolver runs before the tool, and a missing id stays a per-id error.
+  const batchRes = await rpc(tok1, 'tools/call', { name: 'get_photo', arguments: { photoIds: ['as_mcp1', 'ph_nope', 'ph_mcp1'] } })
+  const batchStruct = batchRes.result.structuredContent as { ok?: boolean; photos?: { ok?: boolean; error?: string; photoId?: string; photo?: { photoId?: string } }[] }
+  const batchPhotos = batchStruct.photos ?? []
+  if (
+    batchRes.result.isError ||
+    batchStruct.ok !== true ||
+    batchPhotos.length !== 3 ||
+    batchPhotos[0]?.ok !== true ||
+    batchPhotos[0]?.photo?.photoId !== 'as_mcp1' ||
+    batchPhotos[1]?.ok !== false ||
+    batchPhotos[1]?.error !== 'not_found' ||
+    batchPhotos[1]?.photoId !== 'ph_nope' ||
+    batchPhotos[2]?.ok !== true ||
+    batchPhotos[2]?.photo?.photoId !== 'ph_mcp1'
+  ) {
+    throw new Error(`get_photo(photoIds) mismatch: ${JSON.stringify(batchRes.result)}`)
+  }
+  writeFileSync(join(OUT_DIR, 'get_photo-batch.json'), JSON.stringify(batchStruct, null, 2))
+  assertJpegBlock((batchRes.result.content as unknown[])[1], 'get_photo-batch-upload.jpg', 'get_photo(photoIds) upload')
+  assertJpegBlock((batchRes.result.content as unknown[])[2], 'get_photo-batch-carousel.jpg', 'get_photo(photoIds) carousel photo')
+  pass('get_photo photoIds with billing on returns one result per id, including not_found')
+
+  // 5. Cross-user authorization checks with mcp_u2 token
   for (const [toolName, args] of [
     ['get_photo', { photoId: 'as_mcp1' }],
     ['get_style', { styleId: 'mcp_st1' }],

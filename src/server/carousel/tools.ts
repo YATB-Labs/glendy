@@ -154,7 +154,7 @@ export function toolInputSchema(input: z.ZodObject, hidden: ReadonlySet<string> 
   return { ...schema, properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => shown(key))), required: (schema.required ?? []).filter(shown) }
 }
 
-const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
+const tool = <const Name extends string, I extends z.ZodObject>(name: Name, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run })
 
 const IMAGES = Symbol('glendy.tool.images')
 
@@ -165,6 +165,11 @@ export const isImageResult = (value: unknown): value is ImageResult => typeof va
 
 /** The most frames or photos one get_frame or get_photo call reads. */
 export const MAX_BATCH_READS = 10
+
+const getPhotoInput = z.object({
+  photoIds: z.array(z.string().min(1)).min(1).max(MAX_BATCH_READS).optional().describe('Photos, by id: "as_…" or "ph_…". Preferred: check several photos in one call.'),
+  photoId: z.string().min(1).optional().describe('One photo, by id: "as_…" or "ph_…".'),
+})
 
 const FrameRef = z
   .object({ frameId: previewFrameInput.shape.frameId, slide: previewFrameInput.shape.slide })
@@ -394,7 +399,7 @@ async function resolveBoardOps(actor: Actor, carouselId: string, ops: BoardOpInp
 /** The board in the creator's browser. */
 export const carouselUrl = (conversionId: string, id: string) => `${mcpOrigin()}/carousels/${conversionId}/${id}`
 
-export const TOOLS: CarouselTool[] = [
+export const TOOLS = [
   tool(
     'get_carousel',
     'Reads the carousel: its status ("generating", "draft" or "failed"; poll while generating), its source videoId (for get_transcript), its videoStatus ("ready" once the video is downloaded and transcribed; until then wait a few seconds and read again; "failed" comes with videoErrorCode), its editor url (give it to the creator early, so they can watch), and once it is a draft its slides, board frames and loose elements with their layers, back to front, each box in px. An html layer gives its full markup (photos in it are <img src="photo:ph_…">). A photo layer says its video moment and the words said then.',
@@ -493,10 +498,7 @@ export const TOOLS: CarouselTool[] = [
   tool(
     'get_photo',
     `Reads photos whole, by id, and returns each resized image with its details. Prefer photoIds with every photo you want to check (up to ${MAX_BATCH_READS}) in one call: it returns photos, one { photo } or { error } per id in the order given, and the images of the photos found, in that order. photoId reads one photo. Give one of the two. An upload ("as_…", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo ("ph_…", from get_carousel, list_carousel_photos, cut_frame or remove_captions) gives its video moment and size. It shows the photo uncropped, as no frame does. An error names the photoId asked for, with a message on how to recover: bad_format (not an "as_…" or "ph_…" id), not_found, not_ready (an upload to finalize first), unsupported_type, too_large or image_processing_failed.`,
-    z.object({
-      photoIds: z.array(z.string().min(1)).min(1).max(MAX_BATCH_READS).optional().describe('Photos, by id: "as_…" or "ph_…". Preferred: check several photos in one call.'),
-      photoId: z.string().min(1).optional().describe('One photo, by id: "as_…" or "ph_…".'),
-    }),
+    getPhotoInput,
     async (actor, { photoIds, photoId }) => {
       if (photoIds && photoId !== undefined) return invalidInput([notBoth({ photoIds, photoId }, 'photoIds', 'photoId')])
       if (!photoIds) {
@@ -782,7 +784,7 @@ export const TOOLS: CarouselTool[] = [
     },
   ),
   ...PUBLISH_TOOLS,
-]
+] as const satisfies readonly CarouselTool[]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */
 export async function runTool(actor: Actor, name: string, raw: unknown, ctx: ToolContext = {}, tools: readonly CarouselTool[] = TOOLS) {

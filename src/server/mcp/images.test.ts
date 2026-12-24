@@ -293,6 +293,22 @@ describe('MCP get_photo of a carousel photo', () => {
     }
   })
 
+  it('reads a photoIds batch with billing on, and still returns one result per id', async () => {
+    const testEnv = env as unknown as Record<string, unknown>
+    testEnv.BILLING_ENABLED = 'true'
+    const u1 = await issueGrant('u1')
+    const res = await callTool(u1, 'get_photo', { photoIds: ['ph_frame', 'ph_nope', 'ph_lib'] })
+    expect(res.isError).toBe(false)
+    expect(res.structuredContent).toEqual({
+      ok: true,
+      photos: [
+        { ok: true, photo: expect.objectContaining({ photoId: 'ph_frame', timeMs: 2400 }) },
+        { ok: false, error: 'not_found', photoId: 'ph_nope', message: expect.stringContaining('"ph_nope"') },
+        { ok: true, photo: expect.objectContaining({ photoId: 'ph_lib', name: 'Coffee Mug' }) },
+      ],
+    })
+  })
+
   it('rejects an unknown id and cross-user access with zero R2 reads', async () => {
     const u1 = await issueGrant('u1')
     const u2 = await issueGrant('u2')

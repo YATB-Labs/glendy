@@ -21,7 +21,7 @@ import { createPost, createPostInput, listPosts, listPostsInput, MAX_POST_PAGE, 
 import { PUBLISHERS } from './publishers'
 import { cancelScheduledPost, reschedulePost } from './schedule'
 
-const tool = <I extends z.ZodObject>(name: string, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run }) as CarouselTool
+const tool = <const Name extends string, I extends z.ZodObject>(name: Name, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run })
 
 const carouselId = z.string().min(1).optional().describe('The carousel to post, by id. Give this or mediaIds, not both.')
 const mediaIds = createPostInput.shape.mediaIds
@@ -48,7 +48,7 @@ async function postSource(actor: Actor, input: { carouselId?: string; mediaIds?:
   return { ok: true, brandId, files: doc.slides.map((): MediaFacts => ({ kind: 'image', sizeBytes: 0, durationMs: null, width, height })) } as const
 }
 
-export const PUBLISH_TOOLS: CarouselTool[] = [
+export const PUBLISH_TOOLS = [
   tool(
     'list_post_targets',
     "Lists the accounts the brand of a carousel, or of uploaded files, can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported, pending_review: TikTok is still reviewing glendy's posting access, so post to the other accounts for now), the post format and caption limit it gives these slides or files (or why it cannotTake them, such as video_too_long), notices the creator should hear before you post (such as instagram_carousel_no_music), and the JSON Schema of the settings schedule_post passes through for it: a Reel's cover (a frame of the video by ms, or a picture, whose mediaId can be an uploadId from list_uploads) and Instagram trial, or TikTok's privacy and interaction choices.",
@@ -170,4 +170,4 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
     },
   ),
   tool('cancel_scheduled_post', 'Cancels a scheduled post before it starts posting. The post is removed, so list_posts no longer shows it. Fails with already_started once an account has begun posting.', z.object({ postId }), (actor, input) => cancelScheduledPost(actor, input)),
-]
+] as const satisfies readonly CarouselTool[]

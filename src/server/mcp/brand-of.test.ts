@@ -23,6 +23,7 @@ const {
   byExportId,
   byListCarousels,
   byOptionalBrand,
+  byGetPhoto,
   byPhotoEditId,
   byPhotoId,
   byPublishPostId,
@@ -114,6 +115,19 @@ describe('MCP tool brand resolution coverage', () => {
     expect(await byVideoId(ada, { videoId: 'pa1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPhotoId(ada, { photoId: 'ph_1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPhotoId(ada, { photoId: 'as_b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byGetPhoto(ada, { photoIds: ['ph_1', 'as_b2'] })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byGetPhoto(ada, { photoIds: ['as_b1', 'as_b3'] })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byGetPhoto(ada, { photoIds: ['as_b3', 'missing'] })).toEqual({ kind: 'unowned' })
+    expect(await byGetPhoto(ada, { photoId: 'ph_1', photoIds: ['as_b2'] })).toEqual({ kind: 'unowned' })
+    expect(await byGetPhoto(ada, { photoIds: ['as_b1', 'as_b2'] })).toEqual({
+      kind: 'error',
+      result: {
+        ok: false,
+        error: 'invalid_input',
+        issues: [{ path: 'photoIds', message: 'All photoIds must belong to the same brand.', received: 'ids from 2 brands', expected: 'ids of one brand' }],
+        message: 'All photoIds must belong to the same brand.',
+      },
+    })
     expect(await byUploadId(ada, { uploadId: 'as_b2' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPublishPostId(ada, { postId: 'pp1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPublishPostId(ben, { postId: 'pp1' })).toEqual({ kind: 'unowned' })
@@ -153,6 +167,9 @@ describe('MCP tool brand resolution coverage', () => {
     // 75 IDs exceed a single 50-item chunk and still resolve cleanly within D1's parameter ceiling.
     const manyIds = ['as_b1', ...Array.from({ length: 74 }, (_, i) => `missing_${i}`)]
     expect(await byUploadIds(ada, { uploadIds: manyIds })).toEqual({ kind: 'brand', brandId: 'b1' })
+
+    const manyPhotos = ['ph_1', ...Array.from({ length: 74 }, (_, i) => `ph_missing_${i}`)]
+    expect(await byGetPhoto(ada, { photoIds: manyPhotos })).toEqual({ kind: 'brand', brandId: 'b2' })
   })
 })
 
@@ -168,5 +185,39 @@ describe('get_photo brand resolution with billing on', () => {
   it('runs a batch get_photo through executeMcpTool instead of throwing in the brand resolver', async () => {
     const result = await executeMcpTool(ada, 'get_photo', { photoIds: ['as_b1'] })
     expect(result.kind).toBe('result')
+  })
+
+  it('still resolves a single photoId get_photo when billing is on', async () => {
+    const result = await executeMcpTool(ada, 'get_photo', { photoId: 'as_b1' })
+    expect(result.kind).toBe('result')
+  })
+
+  it('rejects a mixed-brand photoIds batch before the tool runs', async () => {
+    expect(await executeMcpTool(ada, 'get_photo', { photoIds: ['as_b1', 'as_b2'] })).toMatchObject({
+      kind: 'result',
+      isError: true,
+      result: { ok: false, error: 'invalid_input', message: 'All photoIds must belong to the same brand.' },
+    })
+  })
+
+  it('counts one photoIds batch as one MCP call', async () => {
+    const freeUsed = () =>
+      (sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage WHERE user_id = 'u1'`).get() as { n: number }).n
+    expect(freeUsed()).toBe(0)
+    await executeMcpTool(ada, 'get_photo', { photoIds: ['as_b1', 'missing_photo'] })
+    expect(freeUsed()).toBe(1)
+  })
+
+  it('lets every batch tool from the quota work resolve a brand without throwing', async () => {
+    const calls: [string, Record<string, unknown>][] = [
+      ['get_photo', { photoIds: ['as_b2', 'ph_1'] }],
+      ['get_frame', { carouselId: 'car1', frames: [{ slide: 1 }] }],
+      ['cut_frame', { carouselId: 'car1', timesMs: [0] }],
+      ['create_frame', { carouselId: 'car1', frames: [{ layers: [] }] }],
+      ['update_frame', { carouselId: 'car1', frameId: 'sl_1', ops: [{ op: 'layer.remove', slideId: 'sl_1', layerId: 'ly_1' }] }],
+    ]
+    for (const [name, args] of calls) {
+      await expect(executeMcpTool(ada, name, args), name).resolves.toMatchObject({ kind: 'result' })
+    }
   })
 })
