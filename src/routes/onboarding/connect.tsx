@@ -2,8 +2,17 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button } from '#/components/ui'
+import { WhyConnect } from '#/components/why-connect'
 import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
 import { getConnectStep } from '#/server/onboarding'
+import type { Platform } from '#/server/social/types'
+
+const HINT = {
+  tiktok: 'onboarding.connectHintTiktok',
+  instagram: 'onboarding.connectHintInstagram',
+  facebook: 'onboarding.connectHintFacebook',
+} as const satisfies Record<Platform, PlainKey>
 
 export const Route = createFileRoute('/onboarding/connect')({
   validateSearch: parseConnectReturn,
@@ -15,36 +24,41 @@ export const Route = createFileRoute('/onboarding/connect')({
 
 function ConnectAccounts() {
   const { t } = useI18n()
-  const { brand, platforms, options, connections } = Route.useLoaderData()
+  const { brand, options, connections, tiktokPrivateOnly } = Route.useLoaderData()
   const result = Route.useSearch()
   const navigate = useNavigate()
 
   return (
-    <OnboardingCard step="connect" title={t('onboarding.connectTitle', { brand: brand.name })}>
+    <OnboardingCard step="connect" title={t('onboarding.connectTitle', { brand: brand.name })} subtitle={t('onboarding.connectOptional')}>
       <div className="space-y-5">
-        {platforms.length === 0 ? (
+        {options.length === 0 ? (
           <p className="rounded-2xl border-2 border-dashed border-zinc-200 p-4 text-sm text-zinc-600">
             {t('onboarding.connectSoon')}
           </p>
         ) : (
-          platforms.map((platform) => (
-            <ConnectCard
-              key={platform}
-              platform={platform}
-              brandId={brand.id}
-              returnTo="onboarding"
-              connections={connections.filter((c) => c.platform === platform)}
-              result={result}
-              combos={options.find((o) => o.platform === platform)?.combos ?? []}
-              initial={options.find((o) => o.platform === platform)?.initial ?? null}
-            />
-          ))
+          <>
+            {options.map(({ platform, combos, initial }) => (
+              <div key={platform}>
+                <ConnectCard
+                  platform={platform}
+                  brandId={brand.id}
+                  returnTo="onboarding"
+                  connections={connections.filter((c) => c.platform === platform)}
+                  result={result}
+                  combos={combos}
+                  initial={initial}
+                />
+                {(platform !== 'tiktok' || tiktokPrivateOnly) && <p className="mt-2 px-4 text-xs text-zinc-600">{t(HINT[platform])}</p>}
+              </div>
+            ))}
+            <WhyConnect replies={options.some((o) => o.combos.some((c) => c.includes('replies')))} connected={connections.length > 0} />
+          </>
         )}
         <div className="flex gap-3">
-          <Button type="button" variant="secondary" onClick={() => navigate({ to: STEP_PATH.brand })}>
+          <Button type="button" variant="secondary" className="flex-1" onClick={() => navigate({ to: STEP_PATH.brand })}>
             {t('common.back')}
           </Button>
-          <Button type="button" onClick={() => navigate({ to: STEP_PATH.agent })}>
+          <Button type="button" variant={connections.length > 0 ? 'primary' : 'secondary'} className="flex-1" onClick={() => navigate({ to: STEP_PATH.agent })}>
             {t(connections.length > 0 ? 'common.continue' : 'onboarding.connectSkip')}
           </Button>
         </div>

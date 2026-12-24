@@ -410,6 +410,25 @@ async function main() {
     await page.getByText(`Connect ${user.name} Studio's accounts`).waitFor()
     await shots(page, 'onboarding-connect')
     ok('renaming on the way back keeps one brand and shows the new name')
+    const why = page.getByRole('button', { name: 'Do I have to connect my account?' })
+    const reasons = page.getByRole('region', { name: "You don't have to, but here's what you get if you do" })
+    await hydrated(page, 'main button, button')
+    await why.hover()
+    expectEqual(
+      'hovering the badge says what connecting is for, comment auto-replies included while they are on',
+      (await reasons.getByRole('listitem').locator('p:first-child').allInnerTexts()).join(', '),
+      'See all your posts and stats, Turn posted videos into carousels, Publish and schedule posts, Auto-reply to comments Beta',
+    )
+    await shots(page, 'onboarding-connect-why')
+    await page.keyboard.press('Escape')
+    await reasons.waitFor({ state: 'detached' })
+    await page.mouse.move(0, 0)
+    await why.focus()
+    await page.keyboard.press('Enter')
+    await reasons.waitFor()
+    await page.getByRole('heading', { level: 1 }).click()
+    await reasons.waitFor({ state: 'detached' })
+    ok('Escape and a click elsewhere close it, and Enter opens it')
 
     // Helpers the gated blocks below share (see block()).
     const backOnConnect = (url: URL) => url.origin === BASE && url.pathname === '/onboarding/connect'

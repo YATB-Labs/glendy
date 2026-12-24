@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import { ANIMATIONS, BLEND_MS, BLINK_EVERY, EYE, EYES, MOUTH, ease, mixPose, poseAt, poseAttrs, type Mood, type Pose } from '#/lib/mascot'
+import { ANIMATIONS, BLEND_MS, BLINK_EVERY, BROWS, BROW_WIDTH, EYE, EYES, MOUTH, ease, mixPose, poseAt, poseAttrs, type Mood, type Pose } from '#/lib/mascot'
 
 const TONES = { brand: 'text-brand-500', muted: 'text-zinc-300' } as const
 
@@ -31,6 +31,7 @@ export function GlendyMark({ size = 32, mood = 'idle', animated = true, tone = '
   const face = useRef<SVGGElement>(null)
   const eyes = useRef<SVGGElement>(null)
   const mouth = useRef<SVGPathElement>(null)
+  const brows = useRef<SVGGElement>(null)
   const shown = useRef<Pose | null>(null)
 
   // A layout effect paints the first frame before the browser does, so a mood change never flashes the still pose.
@@ -52,6 +53,8 @@ export function GlendyMark({ size = 32, mood = 'idle', animated = true, tone = '
       eyes.current?.setAttribute('transform', a.eyes)
       eyes.current?.querySelectorAll('ellipse').forEach((e) => e.setAttribute('ry', String(a.ry)))
       mouth.current?.setAttribute('d', a.mouth)
+      brows.current?.setAttribute('opacity', String(a.brows))
+      brows.current?.querySelectorAll('path').forEach((brow, i) => brow.setAttribute('transform', a.brow[i]))
       shown.current = pose
       frame = requestAnimationFrame(tick)
     }
@@ -79,6 +82,11 @@ export function GlendyMark({ size = 32, mood = 'idle', animated = true, tone = '
           ))}
         </g>
         <path ref={mouth} d={a.mouth} fill="none" strokeWidth={MOUTH.width} strokeLinecap="round" className="stroke-zinc-950" />
+        <g ref={brows} opacity={a.brows} fill="none" strokeWidth={BROW_WIDTH} strokeLinecap="round" className="stroke-zinc-950">
+          {BROWS.map(({ d }, i) => (
+            <path key={d} d={d} transform={a.brow[i]} />
+          ))}
+        </g>
       </g>
     </svg>
   )

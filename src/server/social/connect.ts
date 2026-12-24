@@ -3,19 +3,19 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { CONNECT_FEATURES, type ConnectError, type ConnectFeature } from '#/lib/connect'
-import { requireBrand } from '#/server/brands'
+import { ownedBrand, requireBrand } from '#/server/brands'
 import type { ActorVia } from '#/server/carousel/carousels'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { accountSync, OAUTH_RETURN_TOS } from '#/server/db/schema'
 import { storeAvatar } from '#/server/sync/avatars'
-import { consumeOAuthState, createOAuthState, finishConnect, type ReturnTo } from './connections'
+import { consumeOAuthState, createOAuthState, finishConnect, listLiveConnections, type ReturnTo } from './connections'
 import { captureServerException, captureUserEvent } from '#/server/posthog'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
 import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaultCombo, hasFeature, neededScopes } from './features'
 import { metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
-import { tiktokAuthorizeUrl, tiktokConfigured, tiktokExchangeCode, tiktokProfile } from './tiktok'
+import { tiktokAuthorizeUrl, tiktokConfigured, tiktokDirectPostAudited, tiktokExchangeCode, tiktokProfile } from './tiktok'
 import { PlatformError, type Grant, type PlatformProfile, type SocialAccountId } from './types'
 
 /** What connecting needs from a platform that sends an authorization code back to a callback URL. */
@@ -69,6 +69,22 @@ export const connectOptions = (repliesEnabled = commentAutoReplyEnabled()) =>
     const initial = defaultCombo(platform)
     return { platform, combos: repliesEnabled ? availableCombos(platform, true) : initial ? [initial] : [], initial }
   })
+
+/** Onboarding's connect step: the actor's first brand, what it can connect and ask for, and what is connected so far.
+ *  `replies` is in Instagram's options only while the actor has comment auto-replies. */
+export async function connectStep(actor: Actor) {
+  const brand = await ownedBrand(actor.userId)
+  if (!brand) return { ok: false as const, error: 'no_brand' as const }
+  const [repliesEnabled, connections] = await Promise.all([commentAutoReplyEnabledForUser(actor.userId), listLiveConnections(brand.id)])
+  return {
+    ok: true as const,
+    brand: { id: brand.id, name: brand.name },
+    options: connectOptions(repliesEnabled),
+    connections,
+    /** TikTok hasn't audited this deployment's app, so it can post only to private accounts. */
+    tiktokPrivateOnly: !tiktokDirectPostAudited(),
+  }
+}
 
 /** The callback URL registered with each platform. Every client sends the user back to the same one. */
 export const redirectUri = (platform: CodeFlowPlatform) =>

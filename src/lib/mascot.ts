@@ -5,21 +5,28 @@
 
 export type Point = readonly [x: number, y: number]
 
-/** Everything that can change about the mascot in one frame. */
-export type Pose = {
-  /** Closed Catmull-Rom anchors of the outline, one per ray. Every pose has the same count, so any two poses morph. */
-  body: readonly Point[]
-  /** Offset of the whole face, so it rides along when the body squashes. */
-  face: Point
+type Face = {
   /** Extra offset of the eyes, for glances. */
   look: Point
   /** Eye openness. 1 is as drawn, 0 is shut. */
   open: number
   /** Mouth bend. 1 is the drawn smile, 0 is flat, negative frowns. */
   smile: number
+  /** Eyebrows. 0 is none, as in the brand art, 1 is drawn. */
+  brows: number
+  /** 1 is one brow down and one up, puzzled. 0 is both up, pleased. */
+  furrow: number
 }
 
-export const MOODS = ['idle', 'thinking', 'happy', 'error'] as const
+/** Everything that can change about the mascot in one frame. */
+export type Pose = Face & {
+  /** Closed Catmull-Rom anchors of the outline, one per ray. Every pose has the same count, so any two poses morph. */
+  body: readonly Point[]
+  /** Offset of the whole face, so it rides along when the body squashes. */
+  face: Point
+}
+
+export const MOODS = ['idle', 'thinking', 'curious', 'convinced', 'happy', 'error'] as const
 export type Mood = (typeof MOODS)[number]
 
 const BODY: readonly Point[] = [
@@ -29,6 +36,12 @@ const BODY: readonly Point[] = [
 export const EYES: readonly Point[] = [[52.93, 41.47], [68.17, 37.91]]
 export const EYE = { rx: 1.56, ry: 2.15 }
 export const MOUTH = { from: [60.85, 47.57] as Point, to: [67.02, 44.55] as Point, bend: 1.04, width: 1.53 }
+/** Each eyebrow furrowed, and how it moves about its middle when `furrow` is 0. */
+export const BROWS = [
+  { d: 'M47.6 36Q52 34.8 56.8 37.8', middle: [52.2, 36.6] as Point, up: 4, turn: -24 },
+  { d: 'M63 32Q66.6 26.8 72.2 29.4', middle: [67.6, 30.4] as Point, up: 1, turn: 14 },
+] as const
+export const BROW_WIDTH = 2.2
 
 // Squash and lean pivot on the bottom middle, so the bean stays planted.
 const GROUND: Point = [50, 84.3]
@@ -69,7 +82,7 @@ const SHAPES = {
 }
 
 /** The knobs a pose is built from. Keyframes set some of them and inherit the rest from REST. */
-type Knobs = {
+type Knobs = Face & {
   /** Squash and stretch, about the ground. */
   sx: number
   sy: number
@@ -81,15 +94,12 @@ type Knobs = {
   circle: number
   star: number
   rect: number
-  look: Point
-  open: number
-  smile: number
 }
 type KnobSpec = Partial<Knobs>
-const REST: Knobs = { sx: 1, sy: 1, lean: 0, lift: 0, circle: 0, star: 0, rect: 0, look: [0, 0], open: 1, smile: 1 }
+const REST: Knobs = { sx: 1, sy: 1, lean: 0, lift: 0, circle: 0, star: 0, rect: 0, look: [0, 0], open: 1, smile: 1, brows: 0, furrow: 1 }
 
 function pose(spec: KnobSpec = {}): Pose {
-  const { sx, sy, lean, lift, circle, star, rect, look, open, smile } = { ...REST, ...spec }
+  const { sx, sy, lean, lift, circle, star, rect, ...face } = { ...REST, ...spec }
   const move = ([x, y]: Point): Point => [
     GROUND[0] + (x - GROUND[0]) * sx + (lean * (GROUND[1] - y)) / HEIGHT,
     GROUND[1] + (y - GROUND[1]) * sy - lift,
@@ -99,14 +109,18 @@ function pose(spec: KnobSpec = {}): Pose {
     const r = bean * SHAPES.bean[i] + circle * SHAPES.circle[i] + star * SHAPES.star[i] + rect * SHAPES.rect[i]
     return move([CENTER[0] + r * Math.cos(ray), CENTER[1] + r * Math.sin(ray)])
   })
-  const face = move(FACE)
-  return { body, face: [face[0] - FACE[0], face[1] - FACE[1]], look, open, smile }
+  const at = move(FACE)
+  return { body, face: [at[0] - FACE[0], at[1] - FACE[1]], ...face }
 }
 
 type Animation = { still: Pose; ms: number; loop: boolean; frames: ReadonlyArray<readonly [at: number, spec: KnobSpec]> }
 
+const breath = { sx: 0.99, sy: 1.025 }
 const happy = { smile: 1.9 }
 const hmm = { smile: 0.4 }
+const puzzled = { lean: -5, smile: -0.5, brows: 1 }
+const tipped = { ...puzzled, lean: 4, look: [0.6, -0.4] as Point }
+const convinced = { lean: 3, smile: 1.9, brows: 1, furrow: 0 }
 const sad = { smile: -0.9, open: 0.85, look: [0, 0.5] as Point, sy: 0.97 }
 
 /** How each mood holds still (`still`) and moves: keyframes at 0..1 of `ms`, looping or played once. */
@@ -115,7 +129,7 @@ export const ANIMATIONS: Record<Mood, Animation> = {
     still: pose(),
     ms: 3600,
     loop: true,
-    frames: [[0, {}], [0.5, { sx: 0.99, sy: 1.025 }], [1, {}]],
+    frames: [[0, {}], [0.5, breath], [1, {}]],
   },
   // Turning an idea over: the bean shapeshifts into a circle, a star, and a rounded rectangle while its eyes look around.
   thinking: {
@@ -133,6 +147,27 @@ export const ANIMATIONS: Record<Mood, Animation> = {
       [0.84, { look: [0.3, -0.4] }],
       [1, {}],
     ],
+  },
+  // Not sure why it's being asked: one brow down, one up, and now and then the head tips the other way.
+  curious: {
+    still: pose(puzzled),
+    ms: 5000,
+    loop: true,
+    frames: [
+      [0, puzzled],
+      [0.28, { ...puzzled, ...breath }],
+      [0.55, puzzled],
+      [0.65, tipped],
+      [0.85, { ...tipped, ...breath }],
+      [1, puzzled],
+    ],
+  },
+  // The answer to curious: the brows lift and it smiles.
+  convinced: {
+    still: pose(convinced),
+    ms: 3600,
+    loop: true,
+    frames: [[0, convinced], [0.5, { ...convinced, ...breath }], [1, convinced]],
   },
   happy: {
     still: pose(happy),
@@ -172,6 +207,14 @@ const mixPoint = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), 
 /** Smoothstep, so motion eases in and out of every keyframe. */
 export const ease = (t: number) => t * t * (3 - 2 * t)
 
+const mixFace = (a: Face, b: Face, t: number): Face => ({
+  look: mixPoint(a.look, b.look, t),
+  open: mix(a.open, b.open, t),
+  smile: mix(a.smile, b.smile, t),
+  brows: mix(a.brows, b.brows, t),
+  furrow: mix(a.furrow, b.furrow, t),
+})
+
 function mixKnobs(a: Knobs, b: Knobs, t: number): Knobs {
   return {
     sx: mix(a.sx, b.sx, t),
@@ -181,9 +224,7 @@ function mixKnobs(a: Knobs, b: Knobs, t: number): Knobs {
     circle: mix(a.circle, b.circle, t),
     star: mix(a.star, b.star, t),
     rect: mix(a.rect, b.rect, t),
-    look: mixPoint(a.look, b.look, t),
-    open: mix(a.open, b.open, t),
-    smile: mix(a.smile, b.smile, t),
+    ...mixFace(a, b, t),
   }
 }
 
@@ -191,9 +232,7 @@ export function mixPose(a: Pose, b: Pose, t: number): Pose {
   return {
     body: a.body.map((p, i) => mixPoint(p, b.body[i], t)),
     face: mixPoint(a.face, b.face, t),
-    look: mixPoint(a.look, b.look, t),
-    open: mix(a.open, b.open, t),
-    smile: mix(a.smile, b.smile, t),
+    ...mixFace(a, b, t),
   }
 }
 
@@ -240,6 +279,8 @@ export function poseAttrs(p: Pose) {
     eyes: `translate(${n(p.look[0])} ${n(p.look[1])})`,
     ry: n(EYE.ry * Math.max(p.open, 0.06)),
     mouth: mouthPath(p.smile),
+    brows: n(p.brows),
+    brow: BROWS.map(({ middle: [x, y], up, turn }) => `translate(0 ${n(-up * (1 - p.furrow))}) rotate(${n(turn * (1 - p.furrow))} ${x} ${y})`),
   }
 }
 
