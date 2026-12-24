@@ -29,8 +29,28 @@ export default {
   brandTaken: 'You already have a brand called {name}.',
 
   connectTitle: "Connect {brand}'s accounts",
+  connectOptional: 'Optional. You can also do this later on the Posts page.',
+  connectHintTiktok: `Until TikTok approves ${siteConfig.name}, it can post only to private accounts.`,
+  connectHintInstagram: 'Needs a Creator or Business account.',
+  connectHintFacebook: 'For Pages, not personal profiles.',
   connectSoon: 'Account connections are coming soon.',
   connectSkip: 'Skip for now',
+
+  // The badge on the connect step, and what it opens: what connecting an account is for.
+  whyQuestion: 'Do I have to connect my account?',
+  whyAnswer: "You don't <em>have</em> to, but here's what you get if you do",
+  whyPosts: 'See all your posts and stats',
+  whyPostsDetail: 'Views, likes and comments, for you and your AI agent.',
+  whyConvert: 'Turn posted videos into carousels',
+  whyConvertDetail: 'Pick a video from your account. Nothing to upload.',
+  whyPublish: 'Publish and schedule posts',
+  whyPublishDetail: 'Carousels, photos and videos, from one calendar.',
+  whyReplies: 'Auto-reply to comments',
+  whyRepliesDetail: 'A reply and a private message, on Instagram.',
+  whyBeta: 'Beta',
+  whyControl: 'I post only when you press Post, schedule it, or have your AI agent do it. Disconnect anytime on the Posts page.',
+  whyControlReplies:
+    'I post only when you press Post, schedule it, or have your AI agent do it. Auto replies follow only the rules you turn on. Disconnect anytime on the Posts page.',
 
   agentTitle: 'Connect your AI agent',
   agentHelp: 'Trouble connecting? Email <link>{email}</link>',

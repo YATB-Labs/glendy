@@ -144,9 +144,9 @@ Add moments of whimsy and delight where they fit. Use judgment. A flow does not 
 
 ### Mascot
 
-- Use `GlendyMark` from `src/components/glendy-mark.tsx` for the mascot alone, or `GlendyLogo` from `src/components/ui.tsx` for the mascot and wordmark, linked home. Pick a `mood` for the moment: `idle`, `thinking` (also for loading), `happy`, or `error`.
-- The mascot is code. `src/lib/mascot.ts` holds its outline, eyes, and smile, traced from the source art in `public/brand/glendy-1024.png`, and the poses each mood moves through. Do not draw the character any other way, in SVG, CSS, or emoji.
-- A new mood or animation is a pose built from the existing parameters (squash, lean, hop, a morph into the circle, star, or rounded rectangle, glance, blink, smile). A new feature, such as a different eye shape, a new limb, a new shape to morph into, or a changed outline, is a new brand asset. Ask Thomas for it.
+- Use `GlendyMark` from `src/components/glendy-mark.tsx` for the mascot alone, or `GlendyLogo` from `src/components/ui.tsx` for the mascot and wordmark, linked home. Pick a `mood` for the moment: `idle`, `thinking` (also for loading), `curious` (a question the creator may have), `convinced` (its answer), `happy`, or `error`.
+- The mascot is code. `src/lib/mascot.ts` holds its outline, eyes, and smile, traced from the source art in `public/brand/glendy-1024.png`, its eyebrows, which only `curious` and `convinced` show, and the poses each mood moves through. Do not draw the character any other way, in SVG, CSS, or emoji.
+- A new mood or animation is a pose built from the existing parameters (squash, lean, hop, a morph into the circle, star, or rounded rectangle, glance, blink, smile, eyebrows). A new feature, such as a different eye shape, a new limb, a new shape to morph into, or a changed outline, is a new brand asset. Ask Thomas for it.
 - The favicons, touch and Android icons, and `og-image.png` are generated. After changing the geometry, the brand color, or the name or tagline, run `npm run brand:assets`. It stops if the geometry no longer traces the source art.
 
 ### Palette

@@ -11,7 +11,7 @@ describe('poseAt', () => {
         const a = poseAttrs(poseAt(mood, ms))
         expect(commands(a.body)).toBe(commands(rest.body))
         expect(commands(a.mouth)).toBe(commands(rest.mouth))
-        expect(`${a.body}${a.face}${a.eyes}${a.ry}${a.mouth}`).not.toMatch(/NaN/)
+        expect(`${a.body}${a.face}${a.eyes}${a.ry}${a.mouth}${a.brows}${a.brow.join('')}`).not.toMatch(/NaN/)
       }
     }
   })
@@ -20,6 +20,11 @@ describe('poseAt', () => {
     const settled = poseAt('error', 10_000, BLINK_EVERY / 2)
     expect(settled.smile).toBeLessThan(0)
     expect(settled).toEqual(ANIMATIONS.error.still)
+  })
+
+  it('shows eyebrows only while curious or convinced, the brand art has none', () => {
+    const withBrows = MOODS.filter((mood) => Array.from({ length: 100 }, (_, i) => poseAt(mood, i * 50).brows).some((b) => b > 0))
+    expect(withBrows).toEqual(['curious', 'convinced'])
   })
 
   it('blinks briefly once per blink period', () => {
