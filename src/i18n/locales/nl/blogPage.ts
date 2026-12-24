@@ -23,4 +23,9 @@ export default {
   tldr: 'In het kort',
   faq: 'Veelgestelde vragen',
   related: 'Gerelateerde artikelen',
+  ratio: 'Beeldverhouding',
+  ratioLandscape: 'Liggend',
+  ratioSquare: 'Vierkant',
+  ratioPortrait: 'Staand',
+  ratioTallest: 'Hoogste formaat',
 } as const satisfies Translation<typeof en>

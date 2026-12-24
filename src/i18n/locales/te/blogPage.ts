@@ -23,4 +23,9 @@ export default {
   tldr: 'క్లుప్తంగా',
   faq: 'తరచుగా అడిగే ప్రశ్నలు',
   related: 'సంబంధిత పోస్ట్‌లు',
+  ratio: 'ఆకార నిష్పత్తి',
+  ratioLandscape: 'ల్యాండ్‌స్కేప్',
+  ratioSquare: 'స్క్వేర్',
+  ratioPortrait: 'పోర్ట్రెయిట్',
+  ratioTallest: 'అత్యంత పొడవైనది',
 } as const satisfies Translation<typeof en>

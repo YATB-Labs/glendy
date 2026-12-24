@@ -11,6 +11,7 @@ export default {
   aspectPortrait: 'Retrato',
   aspectSquare: 'Cuadrado',
   aspectTall: 'Vertical',
+  aspectLandscape: 'Horizontal',
   aspectLabel: 'Formato de diapositiva',
   titleLabel: 'Título del carrusel',
   untitled: 'Carrusel sin título',
@@ -29,6 +30,8 @@ export default {
   deleteCarouselConfirm: '¿Eliminar este carrusel? Se eliminan también sus diapositivas y cambios.',
   deleting: 'Eliminando…',
   confirmDelete: 'Sí, eliminar',
+  planRemove: 'Quitar del calendario',
+  planRemoveFailed: `${siteConfig.name} no pudo quitarlo del calendario. Inténtalo de nuevo.`,
   errorCopy: `${siteConfig.name} no pudo copiarlo. Inténtalo de nuevo.`,
   errorDelete: `${siteConfig.name} no pudo eliminarlo. Inténtalo de nuevo.`,
 

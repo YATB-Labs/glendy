@@ -23,4 +23,9 @@ export default {
   tldr: 'Kısaca',
   faq: 'SSS',
   related: 'İlgili yazılar',
+  ratio: 'En boy oranı',
+  ratioLandscape: 'Yatay',
+  ratioSquare: 'Kare',
+  ratioPortrait: 'Dikey',
+  ratioTallest: 'En uzun',
 } as const satisfies Translation<typeof en>

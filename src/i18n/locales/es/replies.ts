@@ -129,7 +129,7 @@ export default {
   errorKeywordTakenNamed: 'Otra regla para las mismas publicaciones ya usa “{keyword}”. Quítala de una de ellas.',
   errorAccountTaken: `Otra marca de ${siteConfig.name} ya responde los comentarios de esta cuenta. Pausa primero sus reglas allí.`,
   // The quoted words are the watermark itself, which is sent in English.
-  errorPlanRequired: `Desactivar “sent with ${siteConfig.host}” requiere un plan de pago para esta marca. Vuelve a activarlo para guardar.`,
+  errorAddonRequired: `Desactivar “sent with ${siteConfig.host}” requiere el complemento sin marca de agua para esta marca. Vuelve a activar la marca de agua para guardar.`,
   errorChoosePost: 'Elige la publicación.',
   errorSaveFailed: 'No se guardó. Comprueba tu conexión e inténtalo de nuevo.',
   errorLoadPosts: 'No se pudieron cargar tus publicaciones. Inténtalo de nuevo.',
@@ -203,7 +203,6 @@ export default {
   watermark: 'Marca de agua',
   // The quoted words are the watermark itself, which is sent in English.
   watermarkAdd: `Añadir “sent with ${siteConfig.host}”`,
-  watermarkPaid: 'Para quitarla necesitas un plan de pago. <link>Ver planes</link>',
   saveRule: 'Guardar regla',
   // The preview: a sample comment and what it gets back.
   previewYou: 'tú',

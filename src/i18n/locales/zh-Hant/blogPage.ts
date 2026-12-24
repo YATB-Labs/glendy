@@ -23,4 +23,9 @@ export default {
   tldr: '重點摘要',
   faq: '常見問題',
   related: '相關文章',
+  ratio: '長寬比',
+  ratioLandscape: '橫式',
+  ratioSquare: '正方形',
+  ratioPortrait: '直式',
+  ratioTallest: '最長直式',
 } as const satisfies Translation<typeof en>

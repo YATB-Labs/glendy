@@ -23,4 +23,9 @@ export default {
   tldr: 'สรุปสั้นๆ',
   faq: 'คำถามที่พบบ่อย',
   related: 'บทความที่เกี่ยวข้อง',
+  ratio: 'อัตราส่วนภาพ',
+  ratioLandscape: 'แนวนอน',
+  ratioSquare: 'จัตุรัส',
+  ratioPortrait: 'แนวตั้ง',
+  ratioTallest: 'สูงที่สุด',
 } as const satisfies Translation<typeof en>

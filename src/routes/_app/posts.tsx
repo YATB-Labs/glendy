@@ -226,7 +226,7 @@ function AccountSection({ account, brandId, connection }: { account: Account; br
                 <bdi>{name}</bdi>
               </a>
             ) : (
-              name
+              <bdi>{name}</bdi>
             )}
           </h2>
           <p className="text-sm text-zinc-500">{[PLATFORM[account.platform], ...stats].join(' · ')}</p>

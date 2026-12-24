@@ -37,7 +37,8 @@ export function Need() {
             <div className={`${line} mt-4 border-t border-dashed border-zinc-300 pt-4 font-display font-extrabold tracking-tight`}>
               <dt className="text-xl">{t('landing.needTotal')}</dt>
               <dd className="text-3xl text-brand-600 tabular-nums">
-                {new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(0)}
+                {/* The mark (U+200E) keeps the $ of Arabic's "US$" after the US. */}
+                {new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(0).replace('US$', 'US$\u200e')}
               </dd>
             </div>
           </dl>

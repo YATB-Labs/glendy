@@ -23,4 +23,9 @@ export default {
   tldr: 'Укратко',
   faq: 'Честа питања',
   related: 'Слични чланци',
+  ratio: 'Однос страница',
+  ratioLandscape: 'Пејзаж',
+  ratioSquare: 'Квадрат',
+  ratioPortrait: 'Портрет',
+  ratioTallest: 'Највиши формат',
 } as const satisfies Translation<typeof en>

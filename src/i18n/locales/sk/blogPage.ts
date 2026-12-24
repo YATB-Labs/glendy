@@ -23,4 +23,9 @@ export default {
   tldr: 'V skratke',
   faq: 'Časté otázky',
   related: 'Súvisiace články',
+  ratio: 'Pomer strán',
+  ratioLandscape: 'Na šírku',
+  ratioSquare: 'Štvorcový',
+  ratioPortrait: 'Na výšku',
+  ratioTallest: 'Najvyšší',
 } as const satisfies Translation<typeof en>

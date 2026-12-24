@@ -105,7 +105,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
           </button>
         </div>
         {/* A fixed height from lg, so Continue stays put as the headline's length changes. */}
-        <div aria-live="polite" className="lg:col-start-1 lg:row-start-4 lg:mx-10 lg:min-h-[23.5rem] xl:min-h-[19rem]">
+        <div aria-live="polite" className="lg:col-start-1 lg:row-start-4 lg:mx-10 lg:min-h-[23.5rem] lg:pb-6 xl:min-h-[19rem]">
           <p className="sr-only">
             {t('welcome.screenOf', { screen: at + 1, total: WELCOME_SCREENS.length })}
           </p>

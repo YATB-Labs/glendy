@@ -23,4 +23,9 @@ export default {
   tldr: 'Qisqacha',
   faq: 'Savol-javob',
   related: 'Oʻxshash maqolalar',
+  ratio: 'Tomonlar nisbati',
+  ratioLandscape: 'Albom',
+  ratioSquare: 'Kvadrat',
+  ratioPortrait: 'Portret',
+  ratioTallest: 'Eng uzun',
 } as const satisfies Translation<typeof en>

@@ -23,4 +23,9 @@ export default {
   tldr: '太长不看',
   faq: '常见问题',
   related: '相关文章',
+  ratio: '宽高比',
+  ratioLandscape: '横版',
+  ratioSquare: '方形',
+  ratioPortrait: '竖版',
+  ratioTallest: '最长竖版',
 } as const satisfies Translation<typeof en>

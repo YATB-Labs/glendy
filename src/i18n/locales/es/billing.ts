@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -23,6 +24,29 @@ export default {
   planUpdatePayment: 'Actualizar pago',
   planAddCalls: 'Añadir llamadas',
   planManage: 'Gestionar suscripción',
+  planAddUnit: 'Añadir 1 M de llamadas · {price}/mes',
+  changePaymentFailed: 'El pago no se completó, así que no cambió nada. Actualiza tu tarjeta en la página Facturación e inténtalo de nuevo.',
+  changeScheduled: 'Ya hay programado un cambio en tu número de llamadas para el próximo periodo. Deshazlo en la página Facturación o inténtalo de nuevo cuando se haya aplicado.',
+  changeFailed: 'No se pudo hacer el cambio. Inténtalo de nuevo en un momento.',
+  repliesTitle: 'Quita la marca de agua',
+  repliesOnTitle: 'El complemento sin marca de agua está activo',
+  repliesPrice: '<big>{price}</big>/mes',
+  repliesUnlimited: 'Respuestas y mensajes directos ilimitados, solo con tus palabras.',
+  repliesEachRule: 'Desactivar la marca de agua en cada regla',
+  repliesNow: 'Ahora',
+  repliesWithAddon: 'Con el complemento',
+  repliesWatermarkOn: 'Con marca de agua',
+  repliesWatermarkOff: 'Sin marca de agua',
+  repliesRemove: 'Quitar marca de agua',
+  repliesKeep: 'Conservar marca de agua',
+  repliesGetPlan: 'Obtener el plan mensual',
+  repliesRemoveHint: 'Se cobra hoy en tu tarjeta guardada, por los días que quedan hasta el {date}. Después, el complemento se renueva con tu plan.',
+  repliesNeedsPlan: 'Requiere el plan mensual, {price}/mes. En total, {total}/mes.',
+  repliesPaymentFirst: 'Primero hay que completar el pago de tu plan mensual.',
+  repliesOnHold: 'Tu complemento sin marca de agua está en pausa hasta que se complete el pago. Las respuestas se siguen enviando.',
+  repliesUnavailable: 'Ahora no es posible quitar la marca de agua. Inténtalo más tarde.',
+  repliesCancel: 'Cancelar complemento',
+  repliesCancelHint: 'Si cancelas, la marca de agua vuelve de inmediato y los días sin usar se descuentan de tu próxima factura.',
 
   cardPrice: '{price}/mes por 1 M de llamadas MCP',
   cardSubscribe: 'Suscribirse · {price}/mes por 1 M de llamadas',
@@ -42,4 +66,20 @@ export default {
   freeUsageLabel: 'Llamadas MCP gratuitas usadas esta semana',
   freeResets: 'Se reinicia el {date} · 00:00 UTC',
   freeShared: 'Compartidas entre tus marcas sin plan mensual.',
+
+  walletTitle: 'Saldo para imágenes',
+  walletOptional: 'Opcional',
+  walletUse: 'Solo se usa cuando tu agente de IA, como Claude, quiere generar una imagen y no tiene un modelo de imagen propio.',
+  walletNotNeeded: `Si tu agente genera imágenes por sí mismo, como ChatGPT, no necesitas este saldo. Todo lo demás en ${siteConfig.name} funciona sin él.`,
+  walletAmount: 'Importe (USD)',
+  walletAdd: 'Añadir dinero',
+  walletMinimum: 'El mínimo es {amount}.',
+  walletActivity: 'Actividad reciente',
+  walletTopup: 'Recarga',
+  walletGenerating: 'Generando',
+  walletRefunded: 'Reembolsado',
+  walletAdded: 'El dinero ya está en tu saldo.',
+  walletAdding: 'Añadiendo dinero a tu saldo',
+  walletProcessing: 'Tu pago se está procesando. El dinero se añadirá cuando se confirme.',
+  walletFailed: 'El pago no se completó. No se añadió dinero.',
 } as const satisfies Translation<typeof en>

@@ -23,4 +23,9 @@ export default {
   tldr: 'Tóm tắt',
   faq: 'Hỏi đáp',
   related: 'Bài viết liên quan',
+  ratio: 'Tỷ lệ khung hình',
+  ratioLandscape: 'Ngang',
+  ratioSquare: 'Vuông',
+  ratioPortrait: 'Dọc',
+  ratioTallest: 'Cao nhất',
 } as const satisfies Translation<typeof en>

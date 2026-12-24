@@ -23,4 +23,9 @@ export default {
   tldr: 'အနှစ်ချုပ်',
   faq: 'အမေးအဖြေများ',
   related: 'ဆက်စပ်ဆောင်းပါးများ',
+  ratio: 'ပုံအချိုးအစား',
+  ratioLandscape: 'အလျားလိုက်',
+  ratioSquare: 'စတုရန်း',
+  ratioPortrait: 'ထောင်လိုက်',
+  ratioTallest: 'အမြင့်ဆုံး',
 } as const satisfies Translation<typeof en>

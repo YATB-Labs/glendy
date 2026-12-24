@@ -23,4 +23,9 @@ export default {
   tldr: 'Με λίγα λόγια',
   faq: 'Συχνές ερωτήσεις',
   related: 'Σχετικά άρθρα',
+  ratio: 'Αναλογία διαστάσεων',
+  ratioLandscape: 'Οριζόντιο',
+  ratioSquare: 'Τετράγωνο',
+  ratioPortrait: 'Κατακόρυφο',
+  ratioTallest: 'Το πιο ψηλό',
 } as const satisfies Translation<typeof en>

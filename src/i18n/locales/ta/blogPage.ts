@@ -23,4 +23,9 @@ export default {
   tldr: 'சுருக்கமாக',
   faq: 'பொதுவான கேள்விகள்',
   related: 'தொடர்புடைய கட்டுரைகள்',
+  ratio: 'தோற்ற விகிதம்',
+  ratioLandscape: 'லேண்ட்ஸ்கேப்',
+  ratioSquare: 'சதுரம்',
+  ratioPortrait: 'போர்ட்ரெய்ட்',
+  ratioTallest: 'மிக நெடியது',
 } as const satisfies Translation<typeof en>

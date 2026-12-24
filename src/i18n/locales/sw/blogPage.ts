@@ -23,4 +23,9 @@ export default {
   tldr: 'Kwa ufupi',
   faq: 'Maswali',
   related: 'Makala yanayohusiana',
+  ratio: 'Uwiano wa upana na urefu',
+  ratioLandscape: 'Mlalo',
+  ratioSquare: 'Mraba',
+  ratioPortrait: 'Wima',
+  ratioTallest: 'Ndefu zaidi',
 } as const satisfies Translation<typeof en>

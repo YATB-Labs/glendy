@@ -23,4 +23,9 @@ export default {
   tldr: 'Ringkasan',
   faq: 'Soalan lazim',
   related: 'Artikel berkaitan',
+  ratio: 'Nisbah aspek',
+  ratioLandscape: 'Landskap',
+  ratioSquare: 'Segi empat sama',
+  ratioPortrait: 'Potret',
+  ratioTallest: 'Paling tinggi',
 } as const satisfies Translation<typeof en>

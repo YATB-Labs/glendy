@@ -23,4 +23,9 @@ export default {
   tldr: 'ചുരുക്കത്തിൽ',
   faq: 'പതിവ് ചോദ്യങ്ങൾ',
   related: 'ബന്ധപ്പെട്ട പോസ്റ്റുകൾ',
+  ratio: 'വീക്ഷണാനുപാതം',
+  ratioLandscape: 'ലാൻഡ്‌സ്‌കേപ്പ്',
+  ratioSquare: 'ചതുരം',
+  ratioPortrait: 'പോർട്രെയ്റ്റ്',
+  ratioTallest: 'ഏറ്റവും ഉയരമുള്ളത്',
 } as const satisfies Translation<typeof en>

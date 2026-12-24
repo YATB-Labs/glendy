@@ -23,4 +23,9 @@ export default {
   tldr: 'Pe scurt',
   faq: 'Întrebări frecvente',
   related: 'Articole similare',
+  ratio: 'Raport de aspect',
+  ratioLandscape: 'Peisaj',
+  ratioSquare: 'Pătrat',
+  ratioPortrait: 'Portret',
+  ratioTallest: 'Cel mai înalt',
 } as const satisfies Translation<typeof en>

@@ -23,4 +23,9 @@ export default {
   tldr: 'Röviden',
   faq: 'GYIK',
   related: 'Kapcsolódó cikkek',
+  ratio: 'Képarány',
+  ratioLandscape: 'Fekvő',
+  ratioSquare: 'Négyzet',
+  ratioPortrait: 'Álló',
+  ratioTallest: 'Legmagasabb',
 } as const satisfies Translation<typeof en>
