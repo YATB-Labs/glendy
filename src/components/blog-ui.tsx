@@ -2,31 +2,42 @@ import { Link } from '@tanstack/react-router'
 import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
+import { wordsIn } from '#/i18n/resolve'
 import type { BlogPost } from '#/lib/blog'
 import { formatBlogDate } from '#/lib/blog-format'
 
 type BlogSummary = Omit<BlogPost, 'faq' | 'toc'>
 
 export function PostCard({ post, featured = false, level = 2 }: { post: BlogSummary; featured?: boolean; level?: 2 | 3 }) {
-  const { t, locale } = useI18n()
+  const { t, lang, locale } = useI18n()
   const Heading = `h${level}` as const
-  return (
-    <Link
-      to="/blog/$slug"
-      params={{ slug: post.slug }}
-      className={`group flex flex-col gap-3 rounded-3xl border border-zinc-200 transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${featured ? 'bg-brand-50 p-8 sm:p-12' : 'bg-white p-6 sm:p-8'}`}
-    >
+  const words = wordsIn(post.lang, lang)
+  const className = `group flex flex-col gap-3 rounded-3xl border border-zinc-200 transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${featured ? 'bg-brand-50 p-8 sm:p-12' : 'bg-white p-6 sm:p-8'}`
+  const content = (
+    <>
       <p className="text-sm text-zinc-500">
-        {post.category} · {formatBlogDate(post.publishedAt, locale)} · {t('blogPage.minRead', { minutes: post.readingMinutes })}
+        <bdi>{post.category}</bdi> · {formatBlogDate(post.publishedAt, locale)} · {t('blogPage.minRead', { minutes: post.readingMinutes })}
       </p>
       <Heading
-        lang="en"
         className={`font-display font-extrabold tracking-tight text-balance text-zinc-950 group-hover:text-brand-700 ${featured ? 'max-w-3xl text-3xl sm:text-5xl' : 'text-xl sm:text-2xl'}`}
       >
-        {post.title}
+        {/* On a span, so English lines up with the rest of a right-to-left card. */}
+        <span {...words}>{post.title}</span>
       </Heading>
-      <p lang="en" className={`text-zinc-600 ${featured ? 'max-w-2xl text-lg' : ''}`}>{post.description}</p>
+      <p className={`text-zinc-600 ${featured ? 'max-w-2xl text-lg' : ''}`}>
+        <span {...words}>{post.description}</span>
+      </p>
+    </>
+  )
+  // A post without a translation opens at its English URL. The router would put this page's language on it.
+  return post.lang === lang ? (
+    <Link to="/blog/$slug" params={{ slug: post.slug }} className={className}>
+      {content}
     </Link>
+  ) : (
+    <a href={`/blog/${post.slug}`} hrefLang={post.lang} className={className}>
+      {content}
+    </a>
   )
 }
 
@@ -40,7 +51,7 @@ export function BlogCta() {
           {t('blogPage.ctaHeadline')}
         </p>
       </div>
-      <Link to="/signup" className={buttonClass('primary')}>
+      <Link to="/signup" reloadDocument className={buttonClass('primary')}>
         {t('landing.ctaStart')}
       </Link>
     </section>

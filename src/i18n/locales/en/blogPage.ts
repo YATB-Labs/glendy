@@ -1,6 +1,6 @@
 import { siteConfig } from '#/lib/site'
 
-// The frame around the blog. Posts and category names are not translated.
+// The frame around the blog. Posts are translated in content/blog/<slug>/, and category names are not.
 export default {
   navBlog: 'Blog',
 
@@ -25,4 +25,11 @@ export default {
   tldr: 'TL;DR',
   faq: 'FAQ',
   related: 'Related posts',
+
+  // The graphic in the Instagram carousel size post.
+  ratio: 'Aspect ratio',
+  ratioLandscape: 'Landscape',
+  ratioSquare: 'Square',
+  ratioPortrait: 'Portrait',
+  ratioTallest: 'Tallest',
 } as const

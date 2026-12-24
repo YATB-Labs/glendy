@@ -109,8 +109,8 @@ export default tseslint.config(
   },
   {
     files: ['src/router.tsx', 'src/routes/**/*.tsx', 'src/components/**/*.tsx'],
-    // English on purpose: the legal texts, a developer's page, and the parts blog posts are written with.
-    ignores: ['src/routes/{privacy,terms,dev.mascot}.tsx', 'src/components/legal.tsx', 'src/components/blog/**'],
+    // English on purpose: the legal texts and a developer's page.
+    ignores: ['src/routes/{privacy,terms,dev.mascot}.tsx', 'src/components/legal.tsx'],
     rules: { 'no-restricted-syntax': ['error', ...restrictedSyntax, ...hardcodedCopy] },
   },
 )

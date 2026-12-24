@@ -12,9 +12,10 @@ import { GlendyMark } from './glendy-mark'
 export const RAIL_LABEL =
   'rail:pointer-events-none rail:absolute rail:start-full rail:top-1/2 rail:ms-4 rail:-translate-y-1/2 rail:rounded-lg rail:bg-zinc-900 rail:px-2.5 rail:py-1.5 rail:text-xs rail:font-medium rail:tracking-normal rail:whitespace-nowrap rail:text-white rail:opacity-0 rail:group-hover/item:opacity-100 rail:group-focus-visible/item:opacity-100'
 
-export function GlendyLogo() {
+/** `reloadDocument`: for a page whose URL names its language, since the home page is in the visitor's own (src/i18n/urls.ts). */
+export function GlendyLogo({ reloadDocument }: { reloadDocument?: boolean }) {
   return (
-    <Link to="/" className="group group/item relative inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
+    <Link to="/" reloadDocument={reloadDocument} className="group group/item relative inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
       <GlendyMark size={32} />
       <span className={RAIL_LABEL}>{siteConfig.name}</span>
     </Link>

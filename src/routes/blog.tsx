@@ -11,7 +11,7 @@ function BlogLayout() {
     <div className="flex min-h-dvh flex-col bg-white text-zinc-950">
       <header className="border-b border-zinc-100">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <GlendyLogo />
+          <GlendyLogo reloadDocument />
           <Link to="/blog" className="font-display text-sm font-semibold text-zinc-600 hover:text-zinc-950">
             {t('blogPage.navBlog')}
           </Link>

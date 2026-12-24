@@ -1,4 +1,6 @@
+import { DEFAULT_LOCALE, LOCALE_CODES, type Locale } from '#/i18n/config'
 import type { I18n, PlainKey } from '#/i18n/translate'
+import { localizePath } from '#/i18n/urls'
 import { siteConfig } from '#/lib/site'
 
 const { url } = siteConfig
@@ -35,3 +37,35 @@ export const homeJsonLd = ({ t, lang }: I18n) => ({
     { '@type': 'FAQPage', '@id': `${url}/#faq`, mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: t(q), acceptedAnswer: { '@type': 'Answer', text: t(a) } })) },
   ],
 })
+
+/** A blog or changelog page's address in a language. */
+export const localizedUrl = (path: string, lang: Locale) => url + localizePath(path, lang)
+
+/** The languages a list page exists in: English, and each one that has a translation of something on it. */
+export const listLanguages = (items: { langs: Locale[] }[]) => LOCALE_CODES.filter((lang) => lang === DEFAULT_LOCALE || items.some((item) => item.langs.includes(lang)))
+
+/** "es_ES", as Open Graph names a language. */
+export function ogLocale(lang: Locale) {
+  const { language, region } = new Intl.Locale(lang).maximize()
+  return `${language}_${region}`
+}
+
+/**
+ * What tells search engines a blog or changelog page's language. `langs` are the languages the page exists in. In any other
+ * it shows English, so it stays out of the index and names the English page instead.
+ */
+export function languageHead(path: string, lang: Locale, langs: Locale[]) {
+  const exists = langs.includes(lang)
+  const own = exists ? lang : DEFAULT_LOCALE
+  const href = localizedUrl(path, own)
+  return {
+    url: href,
+    meta: [...(exists ? [] : [{ name: 'robots', content: 'noindex, follow' }]), { property: 'og:url', content: href }, { property: 'og:locale', content: ogLocale(own) }],
+    links: [
+      { rel: 'canonical', href },
+      ...(exists && langs.length > 1
+        ? [...langs.map((l) => ({ rel: 'alternate', hrefLang: l as string, href: localizedUrl(path, l) })), { rel: 'alternate', hrefLang: 'x-default', href: localizedUrl(path, DEFAULT_LOCALE) }]
+        : []),
+    ],
+  }
+}

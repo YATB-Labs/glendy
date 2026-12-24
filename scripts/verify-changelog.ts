@@ -1,16 +1,19 @@
 // Drives the public changelog and the app's What's new drawer in installed Chrome: both empty at first, then entries
 // published to the run's own D1 with `npm run changelog:publish`: /changelog signed out, its category filters and video
 // tabs, the RSS feed and the sitemap, then a new user's sidebar pill with its unread dot, the drawer, and the dot staying
-// cleared. With an output dir it saves screenshots and a recording as mp4 and GIF (needs ffmpeg).
+// cleared, then /es/changelog, /ar/changelog and the Arabic app's drawer with the entry content/changelog translates. With an output dir it saves screenshots and a recording as mp4 and GIF (needs ffmpeg).
 // Usage: `npm run verify:changelog [-- <out-dir>]` starts its own `vite dev` on port 3153 (VERIFY_PORT) on a fresh state
 // and the fake .dev.vars.
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
+import { parseBody } from '../src/lib/changelog.ts'
+import { readEntry } from './content-translations.ts'
 import { hydrated, signUpAndOnboard, until } from './verify-harness.ts'
+import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3153'}`
@@ -210,7 +213,96 @@ try {
   await shot(m, 'drawer-mobile')
   await phone.close()
 
+  // The languages: the entry that content/changelog/ translates, on top of the others, which stay English.
+  const url = (path: string) => `https://glendy.ai${path}`
+  const read = async (path: string, headers = {}) => {
+    const res = await fetch(BASE + path, { headers, redirect: 'manual' })
+    return { status: res.status, location: res.headers.get('location'), html: await res.text() }
+  }
+  const canonical = (html: string) => /<link rel="canonical" href="([^"]*)"/.exec(html)?.[1]
+  const alternates = (html: string) => [...html.matchAll(/<link rel="alternate" hrefLang="([^"]*)" href="([^"]*)"/gi)].map((m) => `${m[1]} ${m[2]}`)
+  const before = await read('/es/changelog')
+  check(before.status === 200 && before.html.includes('content="noindex, follow"') && canonical(before.html) === url('/changelog') && !alternates(before.html).length, 'with no translated entry, /es/changelog is out of the index and names /changelog')
+
+  const SLUG = 'glendy-is-here'
+  const english = readEntry(`content/changelog/${SLUG}/en.md`)
+  for (const block of parseBody(english.body)) {
+    if (block.kind !== 'image') continue
+    const name = block.src.replace('/site/changelog/', '')
+    mkdirSync(join(drafts, name, '..'), { recursive: true })
+    // The entry's own pictures, when they are still beside its draft.
+    const own = join('content/changelog', name)
+    copyFileSync(existsSync(own) ? own : 'public/og-image.png', join(drafts, name))
+  }
+  const file = join(drafts, `2026-12-22-${SLUG}.md`)
+  writeFileSync(file, `---\ntitle: ${english.title}\ndate: 2026-12-22\nversion: v1.0\ncategory: [MCP & Agents, Editor, Publishing]\nsummary: ${english.summary}\nprNumbers: []\ninApp: true\n---\n${english.body}\n`)
+  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', file, '--persist-to', STATE], { stdio: 'inherit' })
+
+  const LANGS = { ar: 'rtl', es: 'ltr' } as const
+  const versions = ['ar', 'en', 'es'].map((l) => `${l} ${url(l === 'en' ? '/changelog' : `/${l}/changelog`)}`)
+  const same = (found: string[]) => found.length === 4 && [...versions, `x-default ${url('/changelog')}`].every((l) => found.includes(l))
+  const englishPage = await read('/changelog', { cookie: 'glendy_locale=es', 'accept-language': 'ar' })
+  check(englishPage.html.includes('<html lang="en"') && englishPage.html.includes(english.title) && canonical(englishPage.html) === url('/changelog') && same(alternates(englishPage.html)), '/changelog is English whatever the cookie and Accept-Language say, with hreflang links to its translations')
+  for (const [lang, dir] of Object.entries(LANGS)) {
+    const { title } = readEntry(`content/changelog/${SLUG}/${lang}.md`)
+    const { html } = await read(`/${lang}/changelog`, { cookie: 'glendy_locale=en' })
+    check(html.includes(`<html lang="${lang}" dir="${dir}"`) && html.includes(title) && !html.includes(english.title) && !html.includes('noindex'), `/${lang}/changelog shows the entry in its language and can be indexed`)
+    check(canonical(html) === url(`/${lang}/changelog`) && html.includes(`<meta property="og:locale" content="${lang}_`) && same(alternates(html)), `/${lang}/changelog: its own canonical and og:locale, and the same hreflang links`)
+    check(/<h2 lang="en" dir="ltr"[^>]*>verify-videos</.test(html), `/${lang}/changelog: an entry with no translation is there in English, marked as English`)
+  }
+  const redirect = await read('/en/changelog')
+  check(redirect.status === 301 && redirect.location === `${BASE}/changelog`, '/en/changelog is a 301 to /changelog')
+  check((await read('/xx/changelog')).status === 404 && (await read('/es/changelog/rss.xml')).status === 404, '/xx/changelog and /es/changelog/rss.xml are 404s')
+  const sitemap = (await read('/sitemap.xml')).html
+  check(['/changelog', '/es/changelog', '/ar/changelog'].every((p) => sitemap.includes(`<loc>${url(p)}</loc>`)) && !sitemap.includes(url('/ja/')), 'sitemap.xml lists /changelog in the languages it is translated into')
+  check((await read('/changelog/rss.xml')).html.includes(`<title>${english.title}</title>`), 'the feed stays English')
+
+  const wide = { width: 1280, height: 800 }
+  const languages = await browser.newContext({ viewport: wide, storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw-languages`, size: wide } } : {}) })
+  const l = await languages.newPage()
+  const errors: string[] = []
+  l.on('pageerror', (e) => errors.push(e.message))
+  await l.goto(`${BASE}/changelog`)
+  for (const [option, lang] of [['Español', 'es'], ['العربية', 'ar']] as const) {
+    await hydrated(l, 'footer [role=combobox]')
+    await l.locator('footer [role=combobox]').click()
+    await linger(l)
+    await l.getByRole('option', { name: option }).click()
+    await l.waitForURL(`${BASE}/${lang}/changelog`)
+    await hydrated(l, 'footer [role=combobox]')
+    await linger(l)
+    await shot(l, `${lang}-changelog-desktop`)
+    await shot(l.locator(`li#${SLUG}`), `${lang}-changelog-entry`)
+    const off = [...(await unmirrored(l)), ...(await misread(l))]
+    check(off.length === 0, `the footer’s language list opens /${lang}/changelog, where every box mirrors${off.map((b) => `\n    ${b}`).join('')}`)
+    await l.mouse.wheel(0, 900)
+    await linger(l)
+  }
+  // The list also set the cookie, so the app is in Arabic now.
+  await l.goto(`${BASE}/posts`)
+  await hydrated(l, 'aside button[aria-haspopup=dialog]')
+  await l.locator('aside button[aria-haspopup=dialog]').click()
+  const arabic = l.getByRole('dialog')
+  await arabic.waitFor()
+  await l.waitForTimeout(800)
+  check((await arabic.innerText()).includes(readEntry(`content/changelog/${SLUG}/ar.md`).title), 'the Arabic app’s drawer shows the entry in Arabic')
+  await shot(l, 'ar-drawer')
+  await arabic.locator('a[href="/ar/changelog"]').click()
+  await l.waitForURL(`${BASE}/ar/changelog`)
+  await l.locator(`li#${SLUG}`).waitFor()
+  check(true, 'its link to the full changelog opens /ar/changelog')
+  await l.setViewportSize({ width: 390, height: 844 })
+  await l.waitForTimeout(400)
+  check((await l.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, 'on a phone, /ar/changelog does not scroll sideways')
+  await shot(l, 'ar-changelog-mobile')
+  check(errors.length === 0, `no page errors in any language${errors.length ? `: ${errors.join('; ')}` : ''}`)
+  await languages.close()
+
   if (OUT) {
+    const localized = await l.video()!.path()
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', localized, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/languages.mp4`])
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/languages.mp4`, '-vf', 'fps=6,scale=800:-1:flags=lanczos', `${OUT}/languages.gif`])
+    rmSync(`${OUT}/raw-languages`, { recursive: true, force: true })
     const raw = await page.video()!.path()
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/walkthrough.mp4`])
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/walkthrough.mp4`, '-vf', 'fps=8,scale=960:-1:flags=lanczos', `${OUT}/walkthrough.gif`])
