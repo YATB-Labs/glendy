@@ -102,8 +102,9 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Create a carousel',
-    brief: 'From an idea: create_carousel -> create_frame / update_frame -> update_carousel (slide.link puts a frame in the Final Carousel) -> get_frame on every slide -> send the url. import_frames copies frames from another carousel of the brand.',
-    detail: `- A strong opener has a short hook and a photo of the creator. Then give each idea its own slide, and close with a call to action. Few words a slide.
+    brief: `From an idea: create_carousel -> create_frame / update_frame -> update_carousel (slide.link puts a frame in the Final Carousel) -> get_frame on every slide -> send the url. import_frames copies frames from another carousel of the brand.`,
+    detail: `- create_frame takes many frames, one update_frame with ops edits every frame, and cut_frame takes all its moments in timesMs. Every call counts against the free weekly calls, so check slides with one get_frame for several frames, and photos with one get_photo for several photoIds.
+- A strong opener has a short hook and a photo of the creator. Then give each idea its own slide, and close with a call to action. Few words a slide.
 - A new carousel has one empty slide. slide.link with toIndex 0 and swap true fills it, and swap false adds each later slide.
 - After the first draft, ask what to change. For a big change, make a new standalone version (duplicate_carousel, or new frames) so the creator can compare the two. For a small fix, edit the frame with update_frame.
 - Reuse slides that repeat, such as a series opener, a swipe cue or a call to action, with import_frames.`,
@@ -116,7 +117,7 @@ const SECTIONS: Section[] = [
 - Views and likes are at ${url}/posts, not in the tools. Ask the creator which videos did well, and start there.
 - Convert one video at a time. Follow the order of its story, and go back to get_transcript to fill gaps.
 - For a series, put the series title and the episode's subtitle on the opener, and consider a slide that recaps earlier episodes.
-- cut_frame takes a still from the video. Stills often look weak on a slide, so prefer the creator's uploaded photos and graphics you design.`,
+- cut_frame takes stills from the video: pass every moment you need in timesMs, in one call. Stills often look weak on a slide, so prefer the creator's uploaded photos and graphics you design.`,
   },
   {
     title: 'Export and post',

@@ -878,22 +878,34 @@ export async function startFirstCarousel(conversionId: string) {
 }
 
 type FrameFailure = { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
+type FrameCut = { ok: true; photoId: string; timeMs: number } | { ok: false; error: 'out_of_range' | 'frame_failed' }
 
 /** The frame at a moment of the carousel's video, cut or reused, as a photo id and the moment it snapped to. */
-export async function frameAt(row: Pick<Row, 'id' | 'conversionId' | 'brandId'>, at: number): Promise<{ ok: true; photoId: string; timeMs: number } | FrameFailure> {
-  const video = await sourceVideo(row.conversionId)
-  if (!video?.durationMs) return { ok: false, error: 'frame_failed' }
-  if (!(at >= 0 && at < video.durationMs)) return { ok: false, error: 'out_of_range' }
-  const timeMs = Math.floor(snapToFrame(at, video.fps))
-  let photoId: string | undefined
-  try {
-    const photos = await framePhotos({ conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key }, [timeMs])
-    photoId = photos.get(timeMs)
-  } catch (error) {
-    console.error('Frame cut failed', { carouselId: row.id, timeMs, error: String(error) })
-  }
-  return photoId ? { ok: true, photoId, timeMs } : { ok: false, error: 'frame_failed' }
+export async function frameAt(row: Pick<Row, 'id' | 'conversionId' | 'brandId'>, at: number): Promise<FrameCut> {
+  return (await framesAt(row, [at]))[0]
 }
+
+/** The frames at several moments of the carousel's video, in order, cut in one pass. Each moment fails on its own. */
+async function framesAt(row: Pick<Row, 'id' | 'conversionId' | 'brandId'>, ats: number[]): Promise<FrameCut[]> {
+  const video = await sourceVideo(row.conversionId)
+  const durationMs = video?.durationMs
+  if (!video || !durationMs) return ats.map(() => ({ ok: false, error: 'frame_failed' }))
+  const snapped = ats.map((at) => (at >= 0 && at < durationMs ? Math.floor(snapToFrame(at, video.fps)) : null))
+  const wanted = snapped.filter((t) => t !== null)
+  let photos = new Map<number, string>()
+  try {
+    if (wanted.length) photos = await framePhotos({ conversionId: row.conversionId, brandId: row.brandId, sourceKey: video.key }, wanted)
+  } catch (error) {
+    console.error('Frame cut failed', { carouselId: row.id, timesMs: wanted, error: String(error) })
+  }
+  return snapped.map((timeMs) => {
+    if (timeMs === null) return { ok: false, error: 'out_of_range' }
+    const photoId = photos.get(timeMs)
+    return photoId ? { ok: true, photoId, timeMs } : { ok: false, error: 'frame_failed' }
+  })
+}
+
+export const MAX_FRAME_CUTS = 20
 
 export const cutFrameInput = z.object({
   carouselId: z.string().min(1),
@@ -901,13 +913,34 @@ export const cutFrameInput = z.object({
   timeMs: z.number(),
 })
 
+export const cutFramesInput = z.object({
+  carouselId: z.string().min(1),
+  timesMs: z.array(z.number()).min(1).max(MAX_FRAME_CUTS),
+})
+
 /**
  * The frame at a moment of the video as one of the carousel's photos, cut or reused, without changing the document:
  * the client then puts it in a photo layer with a layer.add or layer.update. The photo's row keeps the moment.
  */
-export async function cutFrame(actor: Actor, input: z.infer<typeof cutFrameInput>): Promise<{ ok: true; photoId: string; timeMs: number } | FrameFailure> {
+export async function cutFrame(actor: Actor, input: z.infer<typeof cutFrameInput>): Promise<FrameCut | FrameFailure> {
   const draft = await ownedDraft(actor, input.carouselId)
   return draft.ok ? frameAt(draft.row, input.timeMs) : draft
+}
+
+/**
+ * cutFrame for several moments at once, with one result per moment in the order given. Fails as a whole only when the
+ * carousel is not the actor's draft, or when no moment could be cut (then `error` is the first moment's).
+ */
+export async function cutFrames(
+  actor: Actor,
+  input: z.infer<typeof cutFramesInput>,
+): Promise<{ ok: true; frames: FrameCut[] } | FrameFailure | (FrameFailure & { frames: FrameCut[] })> {
+  const draft = await ownedDraft(actor, input.carouselId)
+  if (!draft.ok) return draft
+  const frames = await framesAt(draft.row, input.timesMs)
+  const failed = frames.find((f) => !f.ok)
+  if (failed && !frames.some((f) => f.ok)) return { ok: false, error: failed.error, frames }
+  return { ok: true, frames }
 }
 
 /**
