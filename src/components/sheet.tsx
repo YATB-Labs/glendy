@@ -84,7 +84,7 @@ export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; 
 }
 
 /** The sheet's title row with its close button. */
-export function SheetHeader({ id, eyebrow, title, onClose }: { id: string; eyebrow?: string; title: string; onClose: () => void }) {
+export function SheetHeader({ id, eyebrow, title, onClose }: { id: string; eyebrow?: ReactNode; title: string; onClose: () => void }) {
   const { t } = useI18n()
   return (
     <div className="flex items-start justify-between gap-3 px-6 pt-4 sm:pt-6">

@@ -156,7 +156,7 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
 
   return (
     <>
-      <SheetHeader id="post-title" eyebrow={`${when.format(postTime(shown))} · ${t(SOURCE_LABEL[shown.source])}`} title={titleOf(t, shown)} onClose={onClose} />
+      <SheetHeader id="post-title" eyebrow={<><bdi>{when.format(postTime(shown))}</bdi> · {t(SOURCE_LABEL[shown.source])}</>} title={titleOf(t, shown)} onClose={onClose} />
       <div className="flex-1 px-6 pb-6">
         <ol aria-label={t('publishing.sheetFiles')} className="-mx-6 mt-4 flex gap-3 overflow-x-auto px-6 pb-2">
           {detail?.media.length ? (
