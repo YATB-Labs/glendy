@@ -174,7 +174,7 @@ describe('the import tools', () => {
     expect(listed.carousels.map((c) => c.id)).toEqual(['c1'])
     const all = (await runTool(dana, 'list_carousels', { carouselId: 'c2' })) as { ok: true; carousels: { id: string }[] }
     expect(all.carousels.map((c) => c.id).sort()).toEqual(['c1', 'c2', 'c3'])
-    expect(await runTool(dana, 'list_carousels', { carouselId: 'c4' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(dana, 'list_carousels', { carouselId: 'c4' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
 
     const result = (await runTool(dana, 'import_frames', { carouselId: 'c2', sourceCarouselId: 'c1', slides: [3], addToCarousel: true })) as Record<string, unknown>
     expect(result).toMatchObject({ ok: true, copiedPhotos: 1 })

@@ -172,6 +172,8 @@ describe('previewFrame', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       expect(await previewFrame(dana, { carouselId: 'ca1', frameId: 'sl_pooled01' })).toEqual({ ok: false, error: 'render_failed' })
+      // Workers Logs drops an Error nested in an object, so the reason has to be words.
+      expect(errSpy).toHaveBeenCalledWith('get_frame render failed', expect.objectContaining({ error: expect.stringContaining('the page never set data-ready') }))
     } finally {
       errSpy.mockRestore()
     }

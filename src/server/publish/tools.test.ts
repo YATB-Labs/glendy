@@ -117,7 +117,7 @@ describe('scheduling tools', () => {
       ['tt1', 'pending_review', 'photo_post', 4000],
     ])
     expect(result.result.targets.every((t) => typeof t.settings === 'object')).toBe(true)
-    expect(await runTool(eve, 'list_post_targets', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(eve, 'list_post_targets', { carouselId: 'c1' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
   })
 
   it('warns that an Instagram carousel posts without music, before and after posting, and only then', async () => {
@@ -157,11 +157,11 @@ describe('scheduling tools', () => {
     expect(await runTool(dana, 'reschedule_post', { postId: first.result.postId, scheduledAt: moved })).toMatchObject({ ok: true, postId: first.result.postId, scheduledAt: new Date(moved), status: 'scheduled' })
     expect(await runTool(dana, 'reschedule_post', { postId: first.result.postId, scheduledAt: days(-1) })).toEqual({ ok: false, error: 'invalid_schedule' })
 
-    expect(await runTool(eve, 'reschedule_post', { postId: first.result.postId, scheduledAt: days(41) })).toEqual({ ok: false, error: 'not_found' })
-    expect(await runTool(eve, 'cancel_scheduled_post', { postId: first.result.postId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(eve, 'reschedule_post', { postId: first.result.postId, scheduledAt: days(41) })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
+    expect(await runTool(eve, 'cancel_scheduled_post', { postId: first.result.postId })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(await runTool(dana, 'cancel_scheduled_post', { postId: first.result.postId })).toEqual({ ok: true })
     expect(await runTool(dana, 'list_posts', { carouselId: 'c1' })).toMatchObject({ ok: true, posts: [] })
-    expect(await runTool(dana, 'cancel_scheduled_post', { postId: first.result.postId })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(dana, 'cancel_scheduled_post', { postId: first.result.postId })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
   })
 
@@ -183,7 +183,7 @@ describe('scheduling tools', () => {
     expect(await schedule({ scheduledAt: days(-1) })).toEqual({ ok: false, error: 'invalid_schedule' })
     expect(await schedule({ scheduledAt: days(400) })).toEqual({ ok: false, error: 'invalid_schedule' })
     expect(await schedule({ slides: [4] })).toEqual({ ok: false, error: 'bad_slides' })
-    expect(await schedule({}, eve)).toEqual({ ok: false, error: 'not_found' })
+    expect(await schedule({}, eve)).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(rows(`SELECT count(*) AS n FROM publish_post`)).toEqual([{ n: 0 }])
   })
 
@@ -223,7 +223,7 @@ describe('scheduling tools', () => {
       expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 2 }])
       expect(started.PUBLISH).toEqual([])
       expect(await runTool(dana, 'list_posts', { brandId: 'b1' })).toMatchObject({ ok: true, posts: [{ id: (first as Scheduled).postId }] })
-      expect(await runTool(eve, 'list_posts', { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+      expect(await runTool(eve, 'list_posts', { brandId: 'b1' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
       // Neither carouselId nor brandId, as an agent sent { limit: 30 }: the first brand's posts.
       expect(await runTool(dana, 'list_posts', { limit: 30 })).toMatchObject({ ok: true, posts: [{ id: (first as Scheduled).postId }] })
       expect(await runTool(dana, 'list_posts', { carouselId: 'c1', brandId: 'b1' })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'brandId', received: '"b1"' }] })
@@ -241,7 +241,7 @@ describe('scheduling tools', () => {
       expect(await video({ targets: [{ accountId: 'ig1', settings: { cover: { kind: 'frame', ms: 17000 } } }] })).toMatchObject({ ok: false, posts: [{ error: 'invalid_settings' }] })
       expect(await video({ targets: [{ accountId: 'ig1', settings: { cover: { kind: 'image', mediaId: 'as_gone' } } }] })).toMatchObject({ ok: false, posts: [{ error: 'invalid_settings' }] })
       expect(await video({ mediaIds: ['m2'] })).toEqual({ ok: false, error: 'media_not_ready' })
-      expect(await video({}, eve)).toEqual({ ok: false, error: 'not_found' })
+      expect(await video({}, eve)).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
       expect(await video({ carouselId: 'c1' })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'mediaIds', message: 'Give carouselId or mediaIds, not both.' }] })
       expect(await video({ mediaIds: undefined })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'carouselId', received: 'missing', expected: 'carouselId or mediaIds' }] })
       expect(await video({ slides: [1] })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'slides', received: '[1]' }] })

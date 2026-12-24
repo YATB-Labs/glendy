@@ -304,7 +304,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     expect(await call('upload_media', { carouselId, dataBase64: png })).toMatchObject({ ok: true, brandId: 'b3' })
     expect(await call('upload_media', { dataBase64: png })).toMatchObject({ ok: true, brandId: 'b1' })
     expect(await call('upload_media', { carouselId, brandId: 'b3', dataBase64: png })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'brandId', received: '"b3"' }] })
-    expect(await call('upload_media', { carouselId, dataBase64: png }, otherActor)).toEqual({ ok: false, error: 'not_found' })
+    expect(await call('upload_media', { carouselId, dataBase64: png }, otherActor)).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
   })
 
   it('uploads an image via MCP, finds it with list_uploads, uses it in create_frame, and enforces brand isolation', async () => {
@@ -337,7 +337,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     // Another user cannot upload into b1.
     const forbiddenUpload = await call('upload_media', { brandId: 'b1', dataBase64: pngBase64 }, otherActor)
     expect(forbiddenUpload.isError).toBe(true)
-    expect(forbiddenUpload.structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect(forbiddenUpload.structuredContent).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
 
     // Create a scratch carousel, find the upload via list_uploads, and attach it with create_frame.
     const created = await call('create_carousel', { title: 'Upload Deck', aspect: '4:5' })
@@ -378,7 +378,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
         { path: 'limit', message: 'Invalid input: expected number, received string', received: '"10"', expected: 'number' },
       ],
     })
-    expect((await call('list_uploads', { brandId: 'b1', query: null }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await call('list_uploads', { brandId: 'b1', query: null }, otherActor)).structuredContent).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
 
     const frame = await call('create_frame', {
       carouselId,
@@ -392,7 +392,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     expect(frames[0]?.layers[0]?.type).toBe('photo')
     expect(frames[0]?.layers[0]?.photoId).toMatch(/^ph_/)
 
-    expect((await call('update_upload', { uploadId: second, name: 'Renamed' }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await call('update_upload', { uploadId: second, name: 'Renamed' }, otherActor)).structuredContent).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect((await call('update_upload', { uploadId: second, name: ' Renamed ' })).structuredContent).toEqual({ ok: true })
     expect((await call('list_uploads', { brandId: 'b1', query: null })).structuredContent.uploads).toContainEqual(expect.objectContaining({ uploadId: second, name: 'Renamed' }))
     expect((await call('delete_uploads', { uploadIds: [second, 'as_gone'] }, otherActor)).structuredContent).toEqual({ ok: true, deleted: [], missing: [second, 'as_gone'] })
@@ -682,7 +682,7 @@ describe('MCP protocol & board workflow', () => {
 
     const otherPreview = await call('get_frame', { carouselId, frameId }, otherActor)
     expect(otherPreview.isError).toBe(true)
-    expect(otherPreview.structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect(otherPreview.structuredContent).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
 
     // One get_frame reads several frames: one result per entry, in order, and the images of those that rendered.
     const framesRes = (await handleMcpMessage(actor, {
@@ -1073,8 +1073,8 @@ describe('brand kit and styled create_carousel tools', () => {
     expect((await run(actor, 'update_brand_kit', { brandId: 'b1', colors: ['red'] })).result).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'colors.0', received: '"red"' }] })
 
     for (const [name, args] of [['get_brand_kit', {}], ['update_brand_kit', { colors: ['#111111'] }]] as const) {
-      expect((await run(other, name, { ...args, brandId: 'b1' })).result).toEqual({ ok: false, error: 'not_found' })
-      expect((await run(other, name, { ...args, carouselId })).result).toEqual({ ok: false, error: 'not_found' })
+      expect((await run(other, name, { ...args, brandId: 'b1' })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
+      expect((await run(other, name, { ...args, carouselId })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     }
     expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ colors: ['#000000'] })
   })
@@ -1099,7 +1099,7 @@ describe('brand kit and styled create_carousel tools', () => {
     expect(styled.result).toMatchObject({ ok: true, askId: expect.any(String), carousel: { title: '5 habits', status: 'draft' } })
     expect(started).toEqual([styled.result.askId])
 
-    expect((await run(other, 'create_carousel', { styleId: style.style.id })).result).toEqual({ ok: false, error: 'not_found' })
+    expect((await run(other, 'create_carousel', { styleId: style.style.id })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(started).toHaveLength(1)
   })
 })
@@ -1152,9 +1152,9 @@ describe('style editing tools', () => {
     expect(links()).toEqual([{ id: carouselId, slides: null }])
 
     // Another account can neither read nor change nor delete it.
-    expect(await run(other, 'update_style', { styleId, title: 'Mine' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await run(other, 'update_style', { styleId, title: 'Mine' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(await run(other, 'delete_style', { styleId })).toEqual({ ok: true })
-    expect(await run(other, 'create_style', { batchId, brandId: 'b2' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await run(other, 'create_style', { batchId, brandId: 'b2' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
 
     // A second image, a reorder, and a bad reorder that is reported and changes nothing.
     sqlite.exec(`INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height, created_at) VALUES ('im2', '${styleId}', 1, 'k/im2', 'b.png', 'image/png', 1, 1, 1, 1)`)
@@ -1171,8 +1171,8 @@ describe('style editing tools', () => {
 
     expect(await run(actor, 'delete_style', { styleId })).toEqual({ ok: true })
     expect(await run(actor, 'delete_style', { styleId })).toEqual({ ok: true })
-    expect(await run(actor, 'get_style', { styleId })).toEqual({ ok: false, error: 'not_found' })
-    expect(await run(actor, 'update_style', { styleId, title: 'Back' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await run(actor, 'get_style', { styleId })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
+    expect(await run(actor, 'update_style', { styleId, title: 'Back' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
   })
 
   it("adds Glendy's starter styles once", async () => {
@@ -1213,7 +1213,7 @@ describe('sync_posts tool', () => {
     expect(started.cost).toBe('free')
     expect(started.result).toMatchObject({ ok: true, accounts: [{ accountId: 't1', outcome: 'started' }] })
     expect(batches).toHaveLength(1)
-    expect((await run(other, { brandId: 'b1' })).result).toEqual({ ok: false, error: 'not_found' })
+    expect((await run(other, { brandId: 'b1' })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(batches).toHaveLength(1)
 
     expect(MCP_ONLY_TOOLS.map((t) => t.tool.name)).toContain('list_post_syncs')
@@ -1272,7 +1272,7 @@ describe('convert_post tool', () => {
     // The board is the agent's to design on while the video is still being prepared.
     expect((await run(actor, 'get_carousel', { carouselId: requestId })).result).toMatchObject({ status: 'draft', videoStatus: 'queued', url: (first.result as { url: string }).url })
     expect(sqlite.prepare('SELECT actor_via FROM carousel_revision').all()).toEqual([{ actor_via: 'mcp' }])
-    expect((await run(other, 'convert_post', { brandId: 'b1', postId: 'p1' })).result).toEqual({ ok: false, error: 'not_found' })
+    expect((await run(other, 'convert_post', { brandId: 'b1', postId: 'p1' })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
   })
 })
 

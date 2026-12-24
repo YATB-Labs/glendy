@@ -38,7 +38,7 @@ export const Color = z
   .overwrite((s) => (s.length === 4 ? `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}` : s).toLowerCase())
 // More fonts later are new enum values, so documents never migrate.
 export const Font = z.enum(FONTS)
-export const Aspect = z.enum(ASPECTS)
+export const Aspect = z.enum(ASPECTS, `Use one of ${ASPECTS.join(', ')}. The closest to 3:4 is 4:5 (1080x1350)`)
 export const DEFAULT_TEXT_LINE_HEIGHT = 1.35
 export const DEFAULT_TEXT_LETTER_SPACING = 0
 
@@ -62,7 +62,7 @@ const textFields = {
   background: Color.nullable(),
   // Optional without defaults: old docs omit them, and LayerPatch stays partial.
   lineHeight: z.number().min(0.7).max(3).optional(),
-  letterSpacing: z.number().min(-0.1).max(0.5).optional(),
+  letterSpacing: z.number().min(-0.1).max(0.5).optional().describe('In em, so a share of the text size: 0.05 is wide.'),
 }
 const shapeFields = {
   h: z.number().positive(),

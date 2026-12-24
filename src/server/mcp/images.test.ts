@@ -430,7 +430,7 @@ describe('MCP get_style', () => {
 
   it('refuses another user with zero R2 reads', async () => {
     const u2 = await issueGrant('u2')
-    expect((await callTool(u2, 'get_style', { styleId: 'st_1' })).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await callTool(u2, 'get_style', { styleId: 'st_1' })).structuredContent).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(r2Reads).toEqual([])
   })
 })
