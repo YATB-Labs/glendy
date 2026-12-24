@@ -56,6 +56,20 @@ const WAIT_FOR_READY = `new Promise((resolve, reject) => {
   poll()
 })`
 
+const LAUNCH_TRIES = 5
+
+/** Starts a browser, retrying the 429 Browser Run answers past 3 new browsers a second (Workers Paid). */
+async function launch() {
+  for (let tries = 1; ; tries++) {
+    const response = await env.BROWSER.fetch(`${HOST}/v1/devtools/browser`, { method: 'POST' })
+    if (response.status !== 429 || tries === LAUNCH_TRIES) return response
+    await response.body?.cancel()
+    const seconds = Math.min(Number(response.headers.get('retry-after')) || tries, 5)
+    // Jitter, or the calls of one burst would all come back together.
+    await new Promise((resolve) => setTimeout(resolve, (seconds + Math.random()) * 1000))
+  }
+}
+
 export type ScreenshotOptions = {
   quality?: number
   scale?: number
@@ -72,7 +86,7 @@ export async function screenshotPages(
 ): Promise<Uint8Array[]> {
   // shortcut: the binding's HTTP routes, as @cloudflare/puppeteer uses them, because the local simulator in this
   // wrangler lacks the RPC launch(); switch to env.BROWSER.launch() once wrangler is upgraded.
-  const acquired = await env.BROWSER.fetch(`${HOST}/v1/devtools/browser`, { method: 'POST' })
+  const acquired = await launch()
   if (!acquired.ok) throw new Error(`Browser Run would not start a browser: ${acquired.status} ${await acquired.text()}`)
   const { sessionId: browserId } = await acquired.json<{ sessionId: string }>()
   const upgrade = await env.BROWSER.fetch(`${HOST}/v1/devtools/browser/${browserId}`, { headers: { Upgrade: 'websocket' } })

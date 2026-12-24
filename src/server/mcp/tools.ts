@@ -51,6 +51,7 @@ import {
   updateReplyRuleInput,
 } from '#/server/replies/rules'
 import { deletePublicReply, getPublicReply, publicReplyInput, writePublicReply, writePublicReplyInput } from '#/server/replies/public-reply'
+import { explained } from '#/server/refusals'
 import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
@@ -637,7 +638,7 @@ async function runTool(
     captureServerException(error, 'mcp_tool', { tool: name })
     return { kind: 'result', cost, isError: true, result: { ok: false, error: 'internal_error' } }
   }
-  const output = isImageResult(ran) ? withContent(ran.result, ran.images.map(imageContent)) : ran
+  const output = isImageResult(ran) ? withContent(ran.result, ran.images.map(imageContent)) : explained(data, ran)
   if (isRichResult(output)) {
     return { kind: 'result', cost, isError: output.result.ok === false, result: output.result, content: output.content }
   }

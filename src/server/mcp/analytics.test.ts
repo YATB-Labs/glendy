@@ -162,6 +162,17 @@ describe('MCP analytics', () => {
     expect(named('$mcp_tool_call')[1].properties).toMatchObject({ $mcp_is_error: true, $mcp_error_type: 'not_found' })
   })
 
+  it('records a call refused by the weekly limit as the limit working, not as an error', async () => {
+    Object.assign(env, { BILLING_ENABLED: 'true' })
+    vi.spyOn(await import('#/server/billing/agent-calls'), 'admitAgentCall').mockResolvedValue({ ok: false, error: 'weekly_free_limit_reached', used: 500, limit: 500, resetsAt: '2027-01-04T00:00:00.000Z' })
+    const res = await mcp(call(1, 'list_styles', { context: 'checking styles' }))
+    expect(res.result.isError).toBe(true)
+    expect(res.result.structuredContent.error).toBe('weekly_free_limit_reached')
+    const [{ properties }] = named('$mcp_tool_call')
+    expect(properties).toMatchObject({ $mcp_is_error: false, limit_reached: 'weekly_free_limit_reached' })
+    expect(properties).not.toHaveProperty('$mcp_error_type')
+  })
+
   it('records an unknown tool without counting it as a tool call', async () => {
     const res = await mcp(call(1, 'drop_tables', { context: 'x' }))
     expect(res.error.code).toBe(-32602)

@@ -50,7 +50,7 @@ const putR2 = (key: string, file: string, contentType: string) => {
   )
 }
 
-putR2('brands/mcp_b1/library/mcp_as1', 'public/brand/glendy-1024.png', 'image/png')
+putR2('brands/mcp_b1/library/as_mcp1', 'public/brand/glendy-1024.png', 'image/png')
 putR2('brands/mcp_b1/styles/mcp_st1/mcp_si1', 'public/brand/glendy-1024.png', 'image/png')
 putR2('posts/mcp_po_inspo/slide-0.jpg', 'public/brand/glendy-1024.png', 'image/png')
 putR2('brands/mcp_b1/exports/mcp_ex1/00.jpg', 'public/brand/glendy-1024.png', 'image/png')
@@ -64,7 +64,7 @@ INSERT INTO brand (id, owner_user_id, name) VALUES
   ('mcp_b1', 'mcp_u1', 'Ada Studio'),
   ('mcp_b2', 'mcp_u2', 'Ben Studio');
 INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, name, content_type, size_bytes, r2_key, width, height) VALUES
-  ('mcp_as1', 'mcp_b1', 'mcp_u1', 'photo', 'upload', 'ready', 'glendy-1024.png', 'Glendy Mascot', 'image/png', 12000, 'brands/mcp_b1/library/mcp_as1', 1024, 1024);
+  ('as_mcp1', 'mcp_b1', 'mcp_u1', 'photo', 'upload', 'ready', 'glendy-1024.png', 'Glendy Mascot', 'image/png', 12000, 'brands/mcp_b1/library/as_mcp1', 1024, 1024);
 INSERT INTO carousel_style (id, brand_id, created_by_user_id, title, instructions) VALUES
   ('mcp_st1', 'mcp_b1', 'mcp_u1', 'MCP Visual Style', 'Warm editorial layout');
 INSERT INTO carousel_style_image (id, style_id, ordinal, r2_key, file_name, content_type, size_bytes, width, height) VALUES
@@ -88,7 +88,7 @@ INSERT INTO carousel_export_image (export_id, ordinal, r2_key, width, height) VA
 INSERT INTO carousel_style_carousel (style_id, carousel_id, slide_ordinals, added_by_user_id) VALUES
   ('mcp_st1', 'mcp_cr1', '[0]', 'mcp_u1');
 INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, asset_id, r2_key, width, height) VALUES
-  ('ph_mcp1', 'mcp_cv1', 'mcp_b1', 'library', NULL, 'mcp_as1', 'brands/mcp_b1/conversions/mcp_cv1/photos/ph_mcp1.jpg', 1024, 1024);
+  ('ph_mcp1', 'mcp_cv1', 'mcp_b1', 'library', NULL, 'as_mcp1', 'brands/mcp_b1/conversions/mcp_cv1/photos/ph_mcp1.jpg', 1024, 1024);
 INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES
   ('mcp_verify_client', 'Verify MCP Client', '["http://127.0.0.1:9999/cb"]');
 INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES
@@ -177,10 +177,10 @@ try {
   pass(`tools/list exposes get_photo and get_style read-only, and not the tools they replaced (${tools.length} total)`)
 
   // 1. get_photo of an upload
-  const uploadRes = await rpc(tok1, 'tools/call', { name: 'get_photo', arguments: { photoId: 'mcp_as1' } })
+  const uploadRes = await rpc(tok1, 'tools/call', { name: 'get_photo', arguments: { photoId: 'as_mcp1' } })
   if (uploadRes.result.isError) throw new Error(`get_photo(upload) failed: ${JSON.stringify(uploadRes.result)}`)
   if ('data' in (uploadRes.result.structuredContent as Record<string, unknown>)) throw new Error('structuredContent leaked base64')
-  assertJpegBlock((uploadRes.result.content as unknown[])[1], 'get_photo-upload.jpg', 'get_photo(mcp_as1)')
+  assertJpegBlock((uploadRes.result.content as unknown[])[1], 'get_photo-upload.jpg', 'get_photo(as_mcp1)')
 
   // 2. get_style: every reference (uploaded + starter + made + inspiration = 4 images) with limit omitted
   const styleRes = await rpc(tok1, 'tools/call', { name: 'get_style', arguments: { styleId: 'mcp_st1' } })
@@ -212,7 +212,7 @@ try {
 
   // 4. Cross-user authorization checks with mcp_u2 token
   for (const [toolName, args] of [
-    ['get_photo', { photoId: 'mcp_as1' }],
+    ['get_photo', { photoId: 'as_mcp1' }],
     ['get_style', { styleId: 'mcp_st1' }],
     ['get_photo', { photoId: 'ph_mcp1' }],
   ] as const) {

@@ -48,6 +48,7 @@
     "verify:mcp-caption": "node scripts/verify-mcp-caption.ts",
     "verify:mcp-schedule": "node scripts/verify-mcp-schedule.ts",
     "verify:mcp-board-ops": "node scripts/verify-mcp-board-ops.ts",
+    "verify:mcp-refusals": "node scripts/verify-mcp-refusals.ts",
     "verify:mcp-uploads": "node scripts/verify-mcp-uploads.ts",
     "verify:mcp-replies": "node scripts/verify-mcp-replies.ts",
     "verify:reply-logs": "node scripts/verify-reply-logs.ts",

@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer'
 import { getMoreToolsResult, PostHogMCP } from '@posthog/mcp'
 import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
+import type { AgentCallAdmission } from '#/server/billing/agent-calls'
 import { SERVER_VERSION } from './protocol'
 import { listMcpTools, type McpToolDescriptor } from './tools'
 
@@ -48,6 +49,8 @@ async function sessionIdFor(key: string): Promise<string> {
 
 // glendy's own error codes are stable and low-cardinality; the docs' shared labels replace these two.
 const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', internal_error: 'internal' }
+// Billing working as intended, so PostHog's error rate leaves these out.
+const LIMITS = new Set<string | undefined>(['weekly_free_limit_reached', 'monthly_limit_reached'] satisfies Extract<AgentCallAdmission, { ok: false }>['error'][])
 
 function swallow<T>(fn: () => T): T | undefined {
   try {
@@ -95,6 +98,8 @@ export function createMcpAnalytics(request: {
         finish(response) {
           const durationMs = performance.now() - started
           const code = typeof response.structuredContent.error === 'string' ? response.structuredContent.error : undefined
+          const atLimit = LIMITS.has(code)
+          const isError = response.isError && !atLimit
           queue.push((common) =>
             posthog.captureToolCall({
               ...common,
@@ -107,9 +112,9 @@ export function createMcpAnalytics(request: {
               response,
               durationMs,
               timestamp,
-              isError: response.isError,
-              ...(response.isError && { error: code ?? 'error', errorType: (code && ERROR_TYPES[code]) ?? code }),
-              properties: properties(request.client),
+              isError,
+              ...(isError && { error: code ?? 'error', errorType: (code && ERROR_TYPES[code]) ?? code }),
+              properties: { ...properties(request.client), ...(atLimit && { limit_reached: code }) },
             }),
           )
         },
