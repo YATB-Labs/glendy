@@ -15,7 +15,7 @@ import { brand, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#
 import type { ImageReadError, ModelImage } from '#/server/images'
 import { deleteBrandAssets, deleteBrandAssetsInput, getUploadImage, listBrandAssets, listBrandAssetsInput, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, renameUpload, renameUploadInput, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
-import { invalidInput, notBoth, zodIssues } from '#/server/input-issues'
+import { invalidInput, notBoth, oneOf, zodIssues } from '#/server/input-issues'
 import { mcpOrigin } from '#/server/mcp/oauth'
 import { PageArgs, pageLimit } from '#/server/paging'
 import { PUBLISH_TOOLS } from '#/server/publish/tools'
@@ -25,7 +25,7 @@ import { cursor as keysetCursor } from './cursor'
 import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
 import type { PhotoLookup } from './draft-agent'
 import { draftCaption } from './caption'
-import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrameInput, duplicateCarousel, frameAt, landedFrames, listCarouselRevisions, listCarouselRevisionsInput, listCarousels, listCarouselsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrames, cutFramesInput, duplicateCarousel, MAX_FRAME_CUTS, frameAt, landedFrames, listCarouselRevisions, listCarouselRevisionsInput, listCarousels, listCarouselsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { conversionStatus } from './conversions'
 import { importFrames, importFramesInput } from './import-frames'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
@@ -162,6 +162,47 @@ export type ImageResult = { readonly [IMAGES]: true; readonly result: Record<str
 export const withImages = (result: Record<string, unknown>, images: readonly ModelImage[]): ImageResult => ({ [IMAGES]: true, result, images })
 export const isImageResult = (value: unknown): value is ImageResult => typeof value === 'object' && value !== null && IMAGES in value
 
+/** The most frames or photos one get_frame or get_photo call reads. */
+export const MAX_BATCH_READS = 10
+
+const FrameRef = z
+  .object({ frameId: previewFrameInput.shape.frameId, slide: previewFrameInput.shape.slide })
+  .refine((f) => (f.frameId !== undefined) !== (f.slide !== undefined), { message: 'Provide exactly one of frameId or slide.' })
+
+/** A batch read's answer: one result per item, and the found items' images in the same order. Fails only when every item failed. */
+function batchAnswer(key: 'frames' | 'photos', items: Record<string, unknown>[], images: ModelImage[]) {
+  const failed = items.find((item) => item.ok === false)
+  if (failed && images.length === 0) return { ok: false, error: failed.error, [key]: items }
+  return withImages({ ok: true, [key]: items }, images)
+}
+
+async function readPhoto(actor: Actor, photoId: string) {
+  if (photoId.startsWith('ph_')) {
+    const result = await getCarouselPhotoImage(actor, photoId)
+    return result.ok ? { ok: true as const, photo: result.photo, image: result.image } : photoError(photoId, result.error)
+  }
+  if (!photoId.startsWith('as_')) return photoError(photoId, 'bad_format')
+  const result = await getUploadImage(actor, { uploadId: photoId })
+  return result.ok ? { ok: true as const, photo: result.upload, image: result.image } : photoError(photoId, result.error)
+}
+
+/** Renders frames of one carousel, in order, each with the details get_carousel gives it. */
+async function readFrames(actor: Actor, carouselId: string, refs: { frameId?: string; slide?: number }[]) {
+  const [results, row] = await Promise.all([Promise.all(refs.map((ref) => previewFrame(actor, { carouselId, ...ref }))), owned(actor, carouselId)])
+  const view = row?.doc ? await agentView(row, row.doc) : null
+  return results.map((result) => {
+    if (!result.ok) return result
+    if (!view) return { ok: false as const, error: 'not_found' as const }
+    const frame = [...view.slides, ...view.frames].find((f) => f.id === result.frameId)
+    const { data, mimeType, ...meta } = result
+    return {
+      ok: true as const,
+      details: { ...meta, mimeType, background: frame?.background, pos: frame?.pos, layers: frame?.layers ?? [] },
+      image: { bytes: data, mimeType },
+    }
+  })
+}
+
 const carouselId = z.string().min(1).describe('The carousel, by id.')
 const photoUploads = (assets: BrandAssetView[]) =>
   assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name, width: a.width, height: a.height, carouselCount: a.carouselCount, createdAt: a.createdAt.toISOString() }))
@@ -196,7 +237,7 @@ const PHOTO_ERRORS = {
   too_large: 'is too large to show.',
   image_processing_failed: 'could not be resized to show. Try again, or use another photo.',
 } as const satisfies Record<ImageReadError | 'not_ready' | 'bad_format', string>
-const photoError = (photoId: string, error: keyof typeof PHOTO_ERRORS) => ({ ok: false, error, photoId, message: `${JSON.stringify(photoId)} ${PHOTO_ERRORS[error]}` })
+const photoError = (photoId: string, error: keyof typeof PHOTO_ERRORS) => ({ ok: false as const, error, photoId, message: `${JSON.stringify(photoId)} ${PHOTO_ERRORS[error]}` })
 
 const ONE_FRAME_HINT = 'Making more frames? Send them all in one create_frame call: frames takes many, as one revision.'
 const layoutId = z.enum(SLIDE_LAYOUTS.map((l) => l.id) as [(typeof SLIDE_LAYOUTS)[number]['id'], ...(typeof SLIDE_LAYOUTS)[number]['id'][]])
@@ -436,16 +477,24 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'get_photo',
-    'Reads one photo whole, by id, and returns the resized image with its details. An upload ("as_…", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo ("ph_…", from get_carousel, list_carousel_photos, cut_frame or remove_captions) gives its video moment and size. It shows the photo uncropped, as no frame does. An error names the photoId asked for, with a message on how to recover: bad_format (not an "as_…" or "ph_…" id), not_found, not_ready (an upload to finalize first), unsupported_type, too_large or image_processing_failed.',
-    z.object({ photoId: z.string().min(1).describe('The photo, by id: "as_…" or "ph_…".') }),
-    async (actor, { photoId }) => {
-      if (photoId.startsWith('ph_')) {
-        const result = await getCarouselPhotoImage(actor, photoId)
-        return result.ok ? withImages({ ok: true, photo: result.photo }, [result.image]) : photoError(photoId, result.error)
+    `Reads photos whole, by id, and returns each resized image with its details. Prefer photoIds with every photo you want to check (up to ${MAX_BATCH_READS}) in one call: it returns photos, one { photo } or { error } per id in the order given, and the images of the photos found, in that order. photoId reads one photo. Give one of the two. An upload ("as_…", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo ("ph_…", from get_carousel, list_carousel_photos, cut_frame or remove_captions) gives its video moment and size. It shows the photo uncropped, as no frame does. An error names the photoId asked for, with a message on how to recover: bad_format (not an "as_…" or "ph_…" id), not_found, not_ready (an upload to finalize first), unsupported_type, too_large or image_processing_failed.`,
+    z.object({
+      photoIds: z.array(z.string().min(1)).min(1).max(MAX_BATCH_READS).optional().describe('Photos, by id: "as_…" or "ph_…". Preferred: check several photos in one call.'),
+      photoId: z.string().min(1).optional().describe('One photo, by id: "as_…" or "ph_…".'),
+    }),
+    async (actor, { photoIds, photoId }) => {
+      if (photoIds && photoId !== undefined) return invalidInput([notBoth({ photoIds, photoId }, 'photoIds', 'photoId')])
+      if (!photoIds) {
+        if (photoId === undefined) return invalidInput([oneOf('photoIds', 'photoId')])
+        const read = await readPhoto(actor, photoId)
+        return read.ok ? withImages({ ok: true, photo: read.photo }, [read.image]) : read
       }
-      if (!photoId.startsWith('as_')) return photoError(photoId, 'bad_format')
-      const result = await getUploadImage(actor, { uploadId: photoId })
-      return result.ok ? withImages({ ok: true, photo: result.upload }, [result.image]) : photoError(photoId, result.error)
+      const reads = await Promise.all(photoIds.map((id) => readPhoto(actor, id)))
+      return batchAnswer(
+        'photos',
+        reads.map((read, i) => (read.ok ? { ok: true, photo: read.photo } : { ...read, photoId: photoIds[i] })),
+        reads.flatMap((read) => (read.ok ? [read.image] : [])),
+      )
     },
   ),
   tool('update_upload', 'Updates an upload: its name. Glendy keeps the name you give, and list_uploads searches by it.', renameUploadInput.omit({ brandId: true }), (actor, input) => renameUpload(actor, input)),
@@ -457,16 +506,29 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'get_frame',
-    'Reads one board frame or Final Carousel slide whole: its image, rendered through the export renderer at half size, and its details (background, board position, and every layer as get_carousel gives it, with full html). Provide either frameId or 1-based slide, not both.',
-    previewFrameInput,
-    async (actor, input) => {
-      const [result, row] = await Promise.all([previewFrame(actor, input), owned(actor, input.carouselId)])
-      if (!result.ok) return result
-      if (!row?.doc) return { ok: false, error: 'not_found' }
-      const view = await agentView(row, row.doc)
-      const frame = [...view.slides, ...view.frames].find((f) => f.id === result.frameId)
-      const { data, mimeType, ...meta } = result
-      return withImages({ ...meta, mimeType, background: frame?.background, pos: frame?.pos, layers: frame?.layers ?? [] }, [{ bytes: data, mimeType }])
+    `Reads board frames or Final Carousel slides whole: each image, rendered through the export renderer at half size, and its details (background, board position, and every layer as get_carousel gives it, with full html). Prefer frames with every frame or slide you want to check (up to ${MAX_BATCH_READS}) in one call: it returns frames, one result per entry in the order given, and the images of the frames that rendered, in that order. Or give frameId or slide for one. Each entry gives either frameId or 1-based slide, not both.`,
+    z.object({
+      carouselId: previewFrameInput.shape.carouselId,
+      frames: z.array(FrameRef).min(1).max(MAX_BATCH_READS).optional().describe('Frames or slides to read. Preferred: check every slide of a deck in one call.'),
+      frameId: previewFrameInput.shape.frameId,
+      slide: previewFrameInput.shape.slide,
+    }),
+    async (actor, { carouselId: id, frames, frameId, slide }) => {
+      const input = { frames, frameId, slide }
+      if (frames && frameId !== undefined) return invalidInput([notBoth(input, 'frames', 'frameId')])
+      if (frames && slide !== undefined) return invalidInput([notBoth(input, 'frames', 'slide')])
+      if (!frames) {
+        if (frameId !== undefined && slide !== undefined) return invalidInput([notBoth(input, 'frameId', 'slide')])
+        if (frameId === undefined && slide === undefined) return invalidInput([{ ...oneOf('frameId', 'slide'), path: 'frames', message: 'Give frames, frameId or slide.', expected: 'frames, frameId or slide' }])
+        const [read] = await readFrames(actor, id, [{ frameId, slide }])
+        return read.ok ? withImages(read.details, [read.image]) : read
+      }
+      const reads = await readFrames(actor, id, frames)
+      return batchAnswer(
+        'frames',
+        reads.map((read, i) => (read.ok ? read.details : { ...read, ...frames[i] })),
+        reads.flatMap((read) => (read.ok ? [read.image] : [])),
+      )
     },
   ),
   tool(
@@ -539,7 +601,7 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'update_frame',
-    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers`, and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from list_uploads, and crop/zoom/resize patches; layer.copy {toSlideId, cut}, layer.repeat, layers.align, layers.distribute, html.setText {index into get_carousel texts}, html.setColor {from, to hex of get_carousel colors}). A batch runs in order and returns layerIds for the layers it added.',
+    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers`, and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from list_uploads, and crop/zoom/resize patches; layer.copy {toSlideId, cut}, layer.repeat, layers.align, layers.distribute, html.setText {index into get_carousel texts}, html.setColor {from, to hex of get_carousel colors}). A batch runs in order and returns layerIds for the layers it added. Each op names its own slideId, so one call with ops edits every frame of a deck: prefer that to one call per frame.',
     z.object({
       carouselId,
       batchId,
@@ -641,7 +703,21 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool('get_photo_edit', 'Reads a photo edit started by remove_captions.', z.object({ editId: z.string().min(1) }), (actor, input) => getPhotoEdit(actor, input)),
   tool('list_carousel_photos', "Lists the carousel's photos: frames of its video, edits of them, and photos imported from Uploads. Each photoId goes in a photo layer.", listCarouselPhotosInput, (actor, input) => listCarouselPhotos(actor, input)),
-  tool('cut_frame', "Cuts (or reuses) a still frame at `timeMs` from the carousel's source video and returns its photoId.", cutFrameInput, (actor, input) => cutFrame(actor, input)),
+  tool(
+    'cut_frame',
+    `Cuts (or reuses) still frames from the carousel's source video. Prefer timesMs with every moment you need (up to ${MAX_FRAME_CUTS}) in one call: it returns frames, one { photoId, timeMs } or { error } per moment in the order given. timeMs cuts one frame and returns its photoId. Give one of the two. Each timeMs snaps to the start of the frame on screen then.`,
+    z.object({
+      carouselId,
+      timesMs: cutFramesInput.shape.timesMs.optional().describe('Moments of the video, in ms. Preferred: cut every frame a deck needs in one call.'),
+      timeMs: z.number().optional().describe('One moment of the video, in ms.'),
+    }),
+    async (actor, { carouselId: id, timesMs, timeMs }) => {
+      if (timesMs && timeMs !== undefined) return invalidInput([notBoth({ timesMs, timeMs }, 'timesMs', 'timeMs')])
+      if (timesMs) return cutFrames(actor, { carouselId: id, timesMs })
+      if (timeMs === undefined) return invalidInput([oneOf('timesMs', 'timeMs')])
+      return cutFrame(actor, { carouselId: id, timeMs })
+    },
+  ),
   tool(
     'list_carousel_revisions',
     'Lists recent revisions on a carousel newest first, including actorVia ("web", "system", "mcp") and revision numbers for undo_carousel.',

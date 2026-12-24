@@ -684,6 +684,26 @@ describe('MCP protocol & board workflow', () => {
     expect(otherPreview.isError).toBe(true)
     expect(otherPreview.structuredContent).toEqual({ ok: false, error: 'not_found' })
 
+    // One get_frame reads several frames: one result per entry, in order, and the images of those that rendered.
+    const framesRes = (await handleMcpMessage(actor, {
+      jsonrpc: '2.0',
+      id: 12,
+      method: 'tools/call',
+      params: { name: 'get_frame', arguments: { carouselId, frames: [{ frameId }, { slide: 1 }, { frameId: 'sl_nope0000' }] } },
+    })) as { result: { content: Array<{ type: string }>; structuredContent: Record<string, unknown>; isError: boolean } }
+    expect(framesRes.result.isError).toBe(false)
+    expect(framesRes.result.structuredContent).toMatchObject({
+      ok: true,
+      frames: [
+        { ok: true, frameId, slide: 1, layers: [{ text: 'Hello from OAuth MCP' }] },
+        { ok: true, frameId, slide: 1 },
+        { ok: false, error: 'not_found', frameId: 'sl_nope0000' },
+      ],
+    })
+    expect(framesRes.result.content.filter((c) => c.type === 'image')).toHaveLength(2)
+    expect((await call('get_frame', { carouselId, frameId, frames: [{ slide: 1 }] })).structuredContent.error).toBe('invalid_input')
+    expect((await call('get_frame', { carouselId, frames: [{ frameId: 'sl_nope0000' }] }, otherActor)).structuredContent).toMatchObject({ ok: false, error: 'not_found' })
+
     const revs = await call('list_carousel_revisions', { carouselId })
     const revisions = revs.structuredContent.revisions as { revision: number; actor: { via: string; runId: string | null } }[]
     expect(revisions.length).toBeGreaterThanOrEqual(3)
