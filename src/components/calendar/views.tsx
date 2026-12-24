@@ -1,10 +1,13 @@
 // The calendar's views of posts: a month grid, a week of stacks, a phone's week strip with the day's agenda, and a list.
 // Each shows one item per post (not per account) and opens the post's sheet when picked.
+import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
-import { addDays, dateOf, dayOf, postTime, type Day } from '#/lib/calendar'
+import { addDays, dateOf, dayOf, postTime, shortDay, type Day } from '#/lib/calendar'
 import type { PostStatus } from '#/lib/publish'
+import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { PostView } from '#/server/publish/posts'
 import type { Platform } from '#/server/social/types'
 import { PlatformBadge } from '../platform-badge'
@@ -12,6 +15,9 @@ import { PLATFORM_LABEL } from '../publish'
 import { CARD, buttonClass } from '../ui'
 
 export type OpenPost = (post: PostView) => void
+/** Carousels planned for a day and not posted or scheduled yet. */
+export type Planned = Map<Day, CarouselListItem[]>
+const NO_PLANS: Planned = new Map()
 
 const timeFormat = (locale: string) => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' })
 const weekdayFormat = (locale: string) => new Intl.DateTimeFormat(locale, { weekday: 'short' })
@@ -83,6 +89,26 @@ function StatusDot({ post }: { post: PostView }) {
 }
 
 const trouble = (post: PostView) => post.status === 'failed' || post.status === 'partial'
+
+/** A carousel planned for a day. Dashed, because it is not a scheduled post yet; it opens its board. */
+function PlannedItem({ carousel: c }: { carousel: CarouselListItem }) {
+  const { t } = useI18n()
+  return (
+    <Link
+      to="/carousels/$conversionId/$carouselId"
+      params={{ conversionId: c.conversionId, carouselId: c.id }}
+      className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-dashed border-brand-500/60 bg-white p-1 text-start text-xs transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500 max-md:min-h-11 max-md:p-2"
+    >
+      <span className="flex h-6.5 w-5.5 flex-none items-center justify-center overflow-hidden rounded-md bg-brand-50">
+        {c.cover && <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={22} photoSrc={(id) => photoUrl(c.conversionId, id)} />}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span dir="auto" className="truncate font-medium text-zinc-900">{c.title || t('editor.untitled')}</span>
+        <span className="truncate text-brand-700">{t('publishing.calendarPlanned')}</span>
+      </span>
+    </Link>
+  )
+}
 
 /** One post in a month cell: cover, time and title, platforms, status. */
 function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
@@ -158,14 +184,17 @@ export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpe
 
 /** The month grid. A day shows two posts and "+N more", which lists the rest; `empty` fills today's cell when there
  *  are no posts at all. */
-/** A day's + : a new post, on today or any future day. */
-function NewOnDay({ onNew }: { onNew: () => void }) {
+/** Opens the menu of what to start on a day, at the button that was pressed. */
+export type NewOnDay = (day: Day, at: DOMRect) => void
+
+/** A day's +, on today or any future day. */
+function AddButton({ day, onNew }: { day: Day; onNew: NewOnDay }) {
   const { t } = useI18n()
   return (
     <button
       type="button"
-      aria-label={t('publishing.viewsNewOnDay')}
-      onClick={onNew}
+      aria-label={t('publishing.viewsAddOnDay')}
+      onClick={(e) => onNew(day, e.currentTarget.getBoundingClientRect())}
       className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-dashed border-zinc-400 bg-white text-sm text-zinc-600 hover:border-brand-500 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
     >
       +
@@ -173,7 +202,7 @@ function NewOnDay({ onNew }: { onNew: () => void }) {
   )
 }
 
-export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null }) {
+export function MonthGrid({ days, month, posts, planned = NO_PLANS, today, empty, onOpen, onNew }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; planned?: Planned; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: NewOnDay | null }) {
   const { locale } = useI18n()
   const weekday = weekdayFormat(locale)
   const longDay = longDayFormat(locale)
@@ -189,6 +218,7 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
       <div className="grid flex-1 auto-rows-[minmax(7.5rem,1fr)] grid-cols-7 overflow-hidden rounded-2xl border-t border-s border-zinc-100">
         {days.map((day) => {
           const items = posts.get(day) ?? []
+        const plans = planned.get(day) ?? []
           const date = dateOf(day)
           const outside = date.getMonth() !== month
           const canAdd = today !== null && day >= today && !(day === today && empty) && onNew !== null
@@ -200,13 +230,16 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
                 >
                   {date.getDate()}
                 </span>
-                {canAdd && <NewOnDay onNew={() => onNew(day)} />}
+                {canAdd && <AddButton day={day} onNew={onNew} />}
               </span>
               {day === today && empty}
               {items.slice(0, 2).map((post) => (
                 <MonthItem key={post.id} post={post} onOpen={onOpen} />
               ))}
-              {items.length > 2 && <MoreOnDay day={day} posts={items} onOpen={onOpen} />}
+              {plans.slice(0, Math.max(0, 2 - items.length)).map((c) => (
+                <PlannedItem key={c.id} carousel={c} />
+              ))}
+              {items.length + plans.length > 2 && <MoreOnDay day={day} posts={items} plans={plans} onOpen={onOpen} />}
             </section>
           )
         })}
@@ -216,23 +249,29 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
 }
 
 /** "+N more" and the popover of the whole day. */
-function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen: OpenPost }) {
+function MoreOnDay({ day, posts, plans, onOpen }: { day: Day; posts: PostView[]; plans: CarouselListItem[]; onOpen: OpenPost }) {
   const { t, locale } = useI18n()
   const longDay = longDayFormat(locale)
   const id = `day-${day}`
   return (
     <>
       <button type="button" popoverTarget={id} className="cursor-pointer self-start rounded-full px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
-        {t('publishing.viewsMore', { count: posts.length - 2 })}
+        {t('publishing.viewsMore', { count: posts.length + plans.length - 2 })}
       </button>
       <div id={id} popover="auto" aria-label={longDay.format(dateOf(day))} className={`m-auto w-[min(22rem,calc(100vw-2rem))] p-4 backdrop:bg-zinc-900/10 ${CARD}`}>
         <p className="text-sm font-semibold">
-          {longDay.format(dateOf(day))} <span className="font-normal text-zinc-500">· {t('publishing.viewsPostCount', { count: posts.length })}</span>
+          {longDay.format(dateOf(day))}
+          {posts.length > 0 && <span className="font-normal text-zinc-500"> · {t('publishing.viewsPostCount', { count: posts.length })}</span>}
         </p>
         <ul className="mt-3 space-y-2">
           {posts.map((post) => (
             <li key={post.id}>
               <PostRow post={post} onOpen={onOpen} />
+            </li>
+          ))}
+          {plans.map((c) => (
+            <li key={c.id}>
+              <PlannedItem carousel={c} />
             </li>
           ))}
         </ul>
@@ -242,7 +281,7 @@ function MoreOnDay({ day, posts, onOpen }: { day: Day; posts: PostView[]; onOpen
 }
 
 /** A week: one column per day, every post stacked. */
-export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = defaultThumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null; thumb?: DrawThumb }) {
+export function WeekGrid({ days, posts, planned = NO_PLANS, today, empty, onOpen, onNew, thumb = defaultThumb }: { days: Day[]; posts: Map<Day, PostView[]>; planned?: Planned; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: NewOnDay | null; thumb?: DrawThumb }) {
   const { t, locale } = useI18n()
   const time = timeFormat(locale)
   const weekday = weekdayFormat(locale)
@@ -251,6 +290,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
     <div className="mt-6 grid flex-1 grid-cols-7 gap-2">
       {days.map((day) => {
         const items = posts.get(day) ?? []
+        const plans = planned.get(day) ?? []
         const date = dateOf(day)
         const canAdd = today !== null && day >= today && !(day === today && empty) && onNew !== null
         return (
@@ -258,8 +298,8 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
             <header className="flex items-baseline gap-1.5 px-1 pt-1">
               <span className="text-xs font-medium text-zinc-500">{weekday.format(date)}</span>
               <span className={`text-xl font-semibold ${day === today ? 'text-brand-700' : ''}`}>{date.getDate()}</span>
-              {items.length > 0 && <span className="ms-auto text-xs text-zinc-500">{items.length}</span>}
-              {canAdd && <NewOnDay onNew={() => onNew(day)} />}
+              {items.length + plans.length > 0 && <span className="ms-auto text-xs text-zinc-500">{items.length + plans.length}</span>}
+              {canAdd && <AddButton day={day} onNew={onNew} />}
             </header>
             {day === today && empty}
             {items.map((post) => (
@@ -280,6 +320,9 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
                 </span>
               </button>
             ))}
+            {plans.map((c) => (
+              <PlannedItem key={c.id} carousel={c} />
+            ))}
           </section>
         )
       })}
@@ -288,7 +331,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
 }
 
 /** Phones: the week as a strip of days with a dot per post, and the picked day's posts below. */
-export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; thumb?: DrawThumb }) {
+export function PhoneWeek({ days, posts, planned = NO_PLANS, today, empty, onOpen, onNew = null, thumb }: { days: Day[]; posts: Map<Day, PostView[]>; planned?: Planned; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew?: NewOnDay | null; thumb?: DrawThumb }) {
   const { t, lang, locale } = useI18n()
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'narrow' })
   // Intl's one-letter Urdu weekdays are the English letters.
@@ -318,6 +361,7 @@ export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: 
                 {(posts.get(d) ?? []).slice(0, 3).map((p) => (
                   <span key={p.id} className={`size-1.5 rounded-full ${POST_STATUS[p.status].dot}`} />
                 ))}
+                {!posts.get(d)?.length && planned.has(d) && <span className="size-1.5 rounded-full border border-dashed border-brand-500" />}
               </span>
             </button>
           )
@@ -334,7 +378,17 @@ export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: 
             <PostRow post={post} onOpen={onOpen} thumb={thumb} />
           </li>
         ))}
+        {planned.get(day)?.map((c) => (
+          <li key={c.id}>
+            <PlannedItem carousel={c} />
+          </li>
+        ))}
       </ul>
+      {onNew && today && day >= today && !(day === today && empty) && (
+        <button type="button" onClick={(e) => onNew(day, e.currentTarget.getBoundingClientRect())} className={`mt-3 w-full ${buttonClass('secondary')}`}>
+          {t('publishing.calendarNewOn', { date: shortDay(locale, day) })}
+        </button>
+      )}
     </div>
   )
 }

@@ -9,6 +9,7 @@ import { Dialog } from '#/components/sheet'
 import { Button, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
+import { dayOf, defaultScheduleAt, type Day } from '#/lib/calendar'
 import { EXPORT_SIZE, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
 import { rowStep } from '#/lib/direction'
@@ -90,6 +91,7 @@ function Tabs({ tab, disabled, onTab }: { tab: Tab; disabled: boolean; onTab: (t
 export function ShareSheet({
   carouselId,
   brandId,
+  plannedDay,
   doc,
   sync,
   initialPreview,
@@ -97,6 +99,8 @@ export function ShareSheet({
 }: {
   carouselId: string
   brandId: string
+  /** The calendar day the carousel is planned for. A day to come opens Share on Post, scheduled for that day. */
+  plannedDay: Day | null
   doc: CarouselDoc
   sync: CarouselSync
   initialPreview?: boolean
@@ -110,13 +114,15 @@ export function ShareSheet({
   const [picked, setPicked] = useState(all)
   const [width, height] = EXPORT_SIZE[doc.aspect]
   const rendering = step.at === 'rendering'
-  const [tab, setTab] = useState<Tab>('download')
+  // Not for today or a day gone by, which would put Post now one click away.
+  const [planned] = useState(() => (plannedDay && plannedDay > dayOf(new Date()) ? defaultScheduleAt(plannedDay) : null))
+  const [tab, setTab] = useState<Tab>(planned ? 'post' : 'download')
   const [previewing, setPreviewing] = useState(() => Boolean(initialPreview && all.length > 0))
   // Post: the creator's choices live here so they survive a switch to Download. `off` holds the accounts turned off, so
   // every postable account is picked until then. Until the creator acts, the sheet follows this carousel's posts that
   // are still going, from an earlier opening.
   const [chosenPost, setPost] = useState<ShareStep | null>(null)
-  const [draft, dispatch] = useReducer(composerReducer, undefined, emptyComposer)
+  const [draft, dispatch] = useReducer(composerReducer, planned, emptyComposer)
   // Save as style: the choice lives here too. `newStyleId` is made once, so a retried save is the same new style.
   const [styleStep, setStyleStep] = useState<StyleStep>({ at: 'form' })
   const [styleChoice, setStyleChoice] = useState<StyleChoice>({ newStyle: { on: false, name: doc.title.slice(0, MAX_TITLE) }, overrides: {} })
@@ -237,7 +243,7 @@ export function ShareSheet({
               </Button>
             ) : (
               post.scheduledAt && (
-                <Link to="/calendar" onClick={onClose} className={`mt-6 w-full ${buttonClass('secondary')}`}>
+                <Link to="/calendar" search={{ date: dayOf(new Date(post.scheduledAt)) }} onClick={onClose} className={`mt-6 w-full ${buttonClass('secondary')}`}>
                   {t('editorPanels.shareSeeCalendar')}
                 </Link>
               )

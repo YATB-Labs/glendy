@@ -1,6 +1,6 @@
-// Handing a video to the creator's own agent. While Glendy's own agent is off, Convert opens this sheet: a ready prompt
-// to paste into any connected agent, or, with none connected, how to connect one. The sheet starts nothing; the agent
-// does, with convert_post. ConnectAgent, how to connect one, is also on the MCP page and in onboarding.
+// Handing a carousel to the creator's own agent. While Glendy's own agent is off, Convert and Create from scratch open
+// this sheet: a ready prompt to paste into any connected agent, or, with none connected, how to connect one. The sheet
+// starts nothing; the agent does, with convert_post or create_carousel. ConnectAgent, how to connect one, is also on the MCP page and in onboarding.
 // "Connected" means the same everywhere: the agent has called verify_connection.
 import { useServerFn } from '@tanstack/react-start'
 import { useCallback, useEffect, useId, useState } from 'react'
@@ -11,14 +11,15 @@ import { Dialog } from '#/components/sheet'
 import { StylePicker } from '#/components/style-picker'
 import { Button } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { carouselPrompt, previewOf, setupPrompt } from '#/lib/agent-handoff'
+import { carouselPrompt, previewOf, scratchPrompt, setupPrompt } from '#/lib/agent-handoff'
+import type { Day } from '#/lib/calendar'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { fetchConnectedAgents } from '#/server/mcp/functions'
 import type { StyleListItem } from '#/server/styles/styles'
 
 const POLL_MS = 3000
 
-/** Whether Glendy's own agent is on. Off, Convert hands the video to the creator's agent. Read once, in the app shell. */
+/** Whether Glendy's own agent is on. Off, the creator's agent makes the carousels. Read once, in the app shell. */
 export { useGlendyAgentEnabled }
 
 export type Connections = Awaited<ReturnType<typeof fetchConnectedAgents>>
@@ -66,25 +67,32 @@ export const verified = ({ agents }: Pick<Connections, 'agents'>) => agents.filt
 
 type HandoffPost = Pick<PostSummary, 'id' | 'hasCover' | 'caption' | 'permalink'>
 
-export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post: HandoffPost; onClose: () => void }) {
+/** `post` is the video to convert, or null for a carousel from scratch. `day` is the calendar day it was started from. */
+export function HandoffSheet({ brandId, post, day, onClose }: { brandId: string; post: HandoffPost | null; day?: Day; onClose: () => void }) {
   const titleId = useId()
   const { found, failed } = useConnections((now) => verified(now).length === 0)
   const { t } = useI18n()
 
   return (
     <Dialog labelledBy={titleId} onClose={onClose}>
-      <div className="flex items-center gap-3 pe-10">
-        <Cover post={post} className="w-9 rounded-lg" />
-        <div className="min-w-0">
-          <p className="text-xs text-zinc-500">{t('mcp.handoffEyebrow')}</p>
-          <h2 id={titleId} className="truncate font-semibold">
-            {post.caption || t('mcp.handoffUntitled')}
-          </h2>
+      {post ? (
+        <div className="flex items-center gap-3 pe-10">
+          <Cover post={post} className="w-9 rounded-lg" />
+          <div className="min-w-0">
+            <p className="text-xs text-zinc-500">{t('mcp.handoffEyebrow')}</p>
+            <h2 id={titleId} className="truncate font-semibold">
+              {post.caption || t('mcp.handoffUntitled')}
+            </h2>
+          </div>
         </div>
-      </div>
+      ) : (
+        <h2 id={titleId} className="pe-10 text-lg font-semibold tracking-tight">
+          {t('carousels.scratchButton')}
+        </h2>
+      )}
       <div className="mt-5 space-y-5">
         {found && verified(found).length > 0 ? (
-          <StyledPrompt brandId={brandId} post={post} />
+          <StyledPrompt brandId={brandId} post={post} day={day} />
         ) : found ? (
           <ConnectFirst connections={found} failed={failed} />
         ) : (
@@ -99,7 +107,7 @@ export function HandoffSheet({ brandId, post, onClose }: { brandId: string; post
 }
 
 /** A style, and the prompt that names it. */
-function StyledPrompt({ brandId, post }: { brandId: string; post: HandoffPost }) {
+function StyledPrompt({ brandId, post, day }: { brandId: string; post: HandoffPost | null; day?: Day }) {
   // Names the board the agent makes. A new sheet is a new hand-off, so a new board.
   const [requestId] = useState(() => crypto.randomUUID())
   const [styles, setStyles] = useState<StyleListItem[]>([])
@@ -108,6 +116,7 @@ function StyledPrompt({ brandId, post }: { brandId: string; post: HandoffPost })
   const [styleError, setStyleError] = useState<string | null>(null)
   const { t } = useI18n()
   const picked = styles.find((s) => s.id === chosen)
+  const handoff = { brandId, requestId, day, style: picked ? { id: picked.id, title: picked.title } : null }
 
   return (
     <>
@@ -118,12 +127,12 @@ function StyledPrompt({ brandId, post }: { brandId: string; post: HandoffPost })
           onChange={setChosen}
           onStylesChange={setStyles}
           onError={setStyleError}
-          noneOption={{ label: t('mcp.handoffStyleNone'), detail: t('mcp.handoffStyleNoneDetail') }}
+          noneOption={{ label: t('mcp.handoffStyleNone'), detail: t(post ? 'mcp.handoffStyleNoneDetail' : 'mcp.handoffStyleNoneTopic') }}
           defaultToNone
         />
         {styleError && <p className="text-xs text-red-700">{styleError}</p>}
       </div>
-      <PromptToPaste prompt={carouselPrompt({ brandId, post, requestId, style: picked ? { id: picked.id, title: picked.title } : null })} />
+      <PromptToPaste prompt={post ? carouselPrompt({ ...handoff, post }) : scratchPrompt(handoff)} />
     </>
   )
 }

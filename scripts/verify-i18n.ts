@@ -238,7 +238,12 @@ try {
   await toggle(page).click()
   await mirrors(page, 'the open language list')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '+ Nueva publicación' }).first().click()
+  // "+ New", in whichever language it has so far.
+  await page.getByRole('button', { name: /^\+ / }).first().click()
+  const inMenu = page.getByRole('button', { name: 'Nueva publicación', exact: true })
+  await inMenu.waitFor()
+  await mirrors(page, 'the menu of what to create')
+  await inMenu.click()
   await page.getByRole('heading', { name: 'Cuentas conectadas' }).waitFor()
   await page.waitForTimeout(500)
   await mirrors(page, 'the accounts sheet')

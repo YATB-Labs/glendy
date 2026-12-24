@@ -3,6 +3,7 @@
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useId, useRef, useState } from 'react'
+import { HandoffSheet } from '#/components/agent-handoff'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
@@ -12,6 +13,7 @@ import type { I18n, PlainKey } from '#/i18n/translate'
 import { STYLE_NONE, StylePicker } from '#/components/style-picker'
 import { Button, CARD, Field, FormError, buttonClass } from '#/components/ui'
 import type { BlockReason, CarouselError, ConversionError, ConversionStatus } from '#/lib/carousel'
+import type { Day } from '#/lib/calendar'
 import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { startCarousel, startConversion, startScratchCarousel, startStyledScratchCarousel } from '#/server/carousel/functions'
@@ -98,59 +100,28 @@ export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>, t: I18n
         .filter(Boolean)
         .join(' · ')
 
-/** Opens the create-from-scratch dialog to start from a style or an empty freeform board. */
-export function StartScratchButton({
-  brandId,
-  variant = 'primary',
-  label,
-}: {
-  brandId?: string
-  variant?: 'primary' | 'secondary'
-  label?: string
-}) {
+/** Create from scratch: a prompt for the creator's own agent, or, with Glendy's agent on, a style and a topic for it. */
+export function StartScratch({ brandId, day, onClose }: { brandId: string; day?: Day; onClose: () => void }) {
+  return useGlendyAgentEnabled() ? <StartScratchDialog brandId={brandId} day={day} onClose={onClose} /> : <HandoffSheet brandId={brandId} post={null} day={day} onClose={onClose} />
+}
+
+export function StartScratchButton({ brandId, variant = 'primary', day }: { brandId: string; variant?: 'primary' | 'secondary'; day?: Day }) {
   const { t } = useI18n()
-  const glendyAgent = useGlendyAgentEnabled()
-  const createBlank = useServerFn(startScratchCarousel)
-  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const requestId = useRef(crypto.randomUUID())
-
-  async function startBlankDirectly() {
-    setPending(true)
-    setError(null)
-    const result = await createBlank({ data: { brandId, title: t('carousels.untitledCarousel'), requestId: requestId.current } }).catch(() => null)
-    if (result?.ok) {
-      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
-    }
-    setPending(false)
-    setError(t('carousels.scratchBlankFailed'))
-  }
-
   return (
-    <div className="inline-flex flex-col items-start gap-2">
-      <Button
-        type="button"
-        variant={variant}
-        disabled={pending}
-        onClick={() => {
-          if (glendyAgent) setOpen(true)
-          else void startBlankDirectly()
-        }}
-      >
+    <>
+      <Button type="button" variant={variant} onClick={() => setOpen(true)} className="w-auto!">
         <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
           <path d="M8 3v10M3 8h10" />
         </svg>
-        {pending ? t('carousels.scratchOpeningBoard') : (label ?? t('carousels.scratchButton'))}
+        {t('carousels.scratchButton')}
       </Button>
-      <FormError message={error} />
-      {glendyAgent && open && <StartScratchDialog brandId={brandId} onClose={() => setOpen(false)} />}
-    </div>
+      {open && <StartScratch brandId={brandId} day={day} onClose={() => setOpen(false)} />}
+    </>
   )
 }
 
-function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: () => void }) {
+function StartScratchDialog({ brandId, day, onClose }: { brandId: string; day?: Day; onClose: () => void }) {
   const { t } = useI18n()
   const titleId = useId()
   const createBlank = useServerFn(startScratchCarousel)
@@ -179,7 +150,7 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
   async function startBlank() {
     setPending('blank')
     setError(null)
-    const result = await createBlank({ data: { brandId, title: t('carousels.untitledCarousel'), requestId: blankRequestId.current } }).catch(() => null)
+    const result = await createBlank({ data: { brandId, title: t('carousels.untitledCarousel'), requestId: blankRequestId.current, plannedDay: day } }).catch(() => null)
     if (result?.ok) {
       return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
     }
@@ -192,7 +163,7 @@ function StartScratchDialog({ brandId, onClose }: { brandId?: string; onClose: (
     setPending('styled')
     setError(null)
     const result = await createStyled({
-      data: { brandId, styleId: chosen, topic: topic.trim() || undefined, requestId: styledRequestId.current },
+      data: { brandId, styleId: chosen, topic: topic.trim() || undefined, requestId: styledRequestId.current, plannedDay: day },
     }).catch(() => null)
     if (result?.ok) {
       return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
