@@ -10,7 +10,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 const r2 = { deleted: [] as string[] }
-Object.assign(env, { MEDIA: { get: async (key: string) => (['starter-styles/split-dialogue/v2/slide-01.jpg', 'brands/b1/library/up_1'].includes(key) ? { key } : null), delete: async (key: string) => void r2.deleted.push(key), list: async () => ({ objects: [], truncated: false }) } })
+Object.assign(env, { MEDIA: { get: async (key: string) => (['starter-styles/split-dialogue/v3/slide-01.jpg', 'brands/b1/library/up_1'].includes(key) ? { key } : null), delete: async (key: string) => void r2.deleted.push(key), list: async () => ({ objects: [], truncated: false }) } })
 
 const { addStarterStyles, isStarterAssetKey, starterAssetPath, starterSlide } = await import('./starters')
 const { deleteStyle, getStyle, listStyles, removeStyleImage, restoreStarters, styleSnapshot } = await import('./styles')
@@ -45,6 +45,7 @@ describe('starter styles', () => {
       ['split-dialogue', 7, 'Podcast\nOptional minimal uppercase brand watermark in the top-right corner, ending on a single-panel editorial CTA slide.'],
       ['editorial-guide', 9, 'Guide; close on a centered CTA slide.'],
       ['editorial-spotlight', 10, 'Spotlight'],
+      ['scrapbook-editorial', 9, 'Use expressive dark espresso-brown condensed serif headlines (italic on slide 1, upright on body slides).\nSlide 1 pairs the large italic headline at the top with a crisp white-outlined centered cutout and subtle accent hearts.'],
     ] as const
     for (const [slug, count, instructions] of originals) {
       insertStyle.run(slug, slug, slug, instructions, 1)
@@ -54,21 +55,27 @@ describe('starter styles', () => {
         insertImage.run(id, slug, i, `asset:/starter-styles/${slug}/${name}#${id}`, name)
       }
     }
-    const slides = (slug: string) => sqlite.prepare('SELECT r2_key, size_bytes FROM carousel_style_image WHERE style_id = ? ORDER BY ordinal').all(slug)
-    const migrate = () => applyMigrations(sqlite, ['0084_refresh_starter_slides.sql'])
+    const slides = (slug: string) => sqlite.prepare('SELECT ordinal, file_name, r2_key, size_bytes FROM carousel_style_image WHERE style_id = ? ORDER BY ordinal').all(slug)
+    const migrate = () => applyMigrations(sqlite, ['0084_refresh_starter_slides.sql', '0089_starter_work_photos.sql'])
     sqlite.exec('SAVEPOINT original')
     migrate()
+    applyMigrations(sqlite, ['0089_starter_work_photos.sql'])
     for (const [slug] of originals) {
       const starter = STARTER_STYLES.find((s) => s.slug === slug)!
-      expect(slides(slug)).toEqual(starter.slides.map((s, i) => ({ r2_key: `asset:${s.path}#${slug}-${i}`, size_bytes: s.sizeBytes })))
+      const offset = slug === 'scrapbook-editorial' ? 1 : 0
+      expect(slides(slug)).toEqual(starter.slides.map((s, i) => ({
+        ordinal: i, file_name: s.fileName, r2_key: `asset:${s.path}#${slug}-${i + offset}`, size_bytes: s.sizeBytes,
+      })))
     }
-    expect(sqlite.prepare('SELECT instructions FROM carousel_style ORDER BY starter_slug').all()).toEqual([{ instructions: 'Guide.' }, { instructions: 'Spotlight' }, { instructions: 'Podcast' }])
+    expect(sqlite.prepare('SELECT instructions FROM carousel_style ORDER BY starter_slug').all()).toEqual([{ instructions: 'Guide.' }, { instructions: 'Spotlight' }, { instructions: 'Use upright espresso-brown serif headlines with occasional italic emphasis. Start with the same photo layout as the body slides.' }, { instructions: 'Podcast' }])
 
     sqlite.exec('ROLLBACK TO original; UPDATE carousel_style SET updated_at = 2')
     const before = originals.map(([slug]) => slides(slug))
     migrate()
     expect(originals.map(([slug]) => slides(slug))).toEqual(before)
-    expect(sqlite.prepare('SELECT instructions FROM carousel_style WHERE id = ?').get('split-dialogue')).toEqual({ instructions: originals[0][2] })
+    for (const [slug, , instructions] of originals) {
+      expect(sqlite.prepare('SELECT instructions FROM carousel_style WHERE id = ?').get(slug)).toEqual({ instructions })
+    }
   })
 
   it('gives a new brand every starter, in catalog order, with nothing left to offer', async () => {
@@ -82,14 +89,14 @@ describe('starter styles', () => {
     const snap = await styleSnapshot('b1', styles[0].id)
     expect(snap?.references.map((r) => r.key)).toEqual(STARTER_STYLES[0].slides.map((slide) => slide.path.slice(1)))
     const [row] = harness.current.sqlite.prepare(`select r2_key as key from carousel_style_image where style_id = '${styles[0].id}' and ordinal = 0`).all() as { key: string }[]
-    expect(isStarterAssetKey(row.key) && starterAssetPath(row.key)).toBe('/starter-styles/split-dialogue/v2/slide-01.jpg')
+    expect(isStarterAssetKey(row.key) && starterAssetPath(row.key)).toBe('/starter-styles/split-dialogue/v3/slide-01.jpg')
     const style = await getStyle(dana, { styleId: styles[0].id })
     expect(style.ok && style.style.starter).toBe(true)
   })
 
   it('serves a slide to anyone, and nothing outside starter-styles/', async () => {
     const slide = STARTER_STYLES[0].slides[0].path.replace('/starter-styles/', '')
-    expect(await starterSlide(slide)).toEqual({ ok: true, object: { key: 'starter-styles/split-dialogue/v2/slide-01.jpg' } })
+    expect(await starterSlide(slide)).toEqual({ ok: true, object: { key: 'starter-styles/split-dialogue/v3/slide-01.jpg' } })
     for (const path of ['../brands/b1/library/up_1', 'brands/b1/library/up_1', '']) expect(await starterSlide(path)).toEqual({ ok: false, error: 'not_found' })
   })
 
@@ -117,7 +124,7 @@ describe('starter styles', () => {
       slug: 'editorial-spotlight',
       title: 'Editorial Spotlight',
       slideCount: 9,
-      covers: ['/starter-styles/editorial-spotlight/v2/slide-01.jpg', '/starter-styles/editorial-spotlight/v2/slide-02.jpg', '/starter-styles/editorial-spotlight/v2/slide-03.jpg'],
+      covers: ['/starter-styles/editorial-spotlight/v3/slide-01.jpg', '/starter-styles/editorial-spotlight/v3/slide-02.jpg', '/starter-styles/editorial-spotlight/v3/slide-03.jpg'],
     })
 
     const restored = await restoreStarters(dana, { slugs: ['editorial-spotlight'] })

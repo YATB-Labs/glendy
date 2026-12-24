@@ -624,6 +624,13 @@
       "when": 1798129622308,
       "tag": "0088_carousel_planned_day",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "6",
+      "when": 1798133050856,
+      "tag": "0089_starter_work_photos",
+      "breakpoints": true
     }
   ]
 }

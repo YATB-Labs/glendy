@@ -137,7 +137,7 @@ async function starters(page: Page, brandId: string) {
     { title: 'Split-Screen Podcast', slug: 'split-dialogue', slides: 6 },
     { title: 'Editorial Photo Guide', slug: 'editorial-guide', slides: 8 },
     { title: 'Editorial Spotlight', slug: 'editorial-spotlight', slides: 9 },
-    { title: 'Scrapbook Editorial', slug: 'scrapbook-editorial', slides: 9 },
+    { title: 'Scrapbook Editorial', slug: 'scrapbook-editorial', slides: 8 },
     { title: 'Clean White Breakdown', slug: 'clean-breakdown', slides: 8 },
   ]))
   expectEqual('the library shows them in catalog order', (await cardTitles(page)).join(' | '), STARTERS.join(' | '))
@@ -145,7 +145,7 @@ async function starters(page: Page, brandId: string) {
   ok('every card fans three starter slides')
   expectEqual('an untouched starter says it came from glendy', await page.getByText('6 slides · glendy starter').count(), 1)
   expectEqual('nothing is offered while the brand has every starter', await shelf(page).count(), 0)
-  expectEqual('R2 holds the shared copy of every starter slide the draft model reads (npm run starters:r2)', r2Keys('starter-styles/').length, 40)
+  expectEqual('R2 holds the shared copy of every starter slide the draft model reads (npm run starters:r2)', r2Keys('starter-styles/').length, 39)
   await shot(page, 'desktop-starters')
 
   await page.getByRole('link', { name: /Split-Screen Podcast/ }).click()
@@ -162,7 +162,7 @@ async function starters(page: Page, brandId: string) {
   await imagesLoaded(page.locator('ul:has(li[data-tile])'), 9)
   const [first] = imagesOf(styleId)
   const redirect = await page.request.get(`${BASE}/api/styles/${styleId}/images/${first.id}`, { maxRedirects: 0 })
-  expectEqual('a starter slide redirects to its shared copy', `${redirect.status()} ${redirect.headers().location}`, `302 ${BASE}/starter-styles/editorial-spotlight/v2/slide-01.jpg`)
+  expectEqual('a starter slide redirects to its shared copy', `${redirect.status()} ${redirect.headers().location}`, `302 ${BASE}/starter-styles/editorial-spotlight/v3/slide-01.jpg`)
   await shot(page, 'desktop-starter-editor')
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   const dialog = page.getByRole('alertdialog')
