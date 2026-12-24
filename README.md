@@ -210,7 +210,7 @@ The beacon loads only on `siteConfig.url` (`src/lib/site.ts`), never on localhos
 
 ## Changelog
 
-Entries live in D1 (`changelog_entry`), not in this repository. They feed `/changelog`, its RSS feed and the app's What's new drawer. To publish one, write a Markdown file named `<yyyy-mm-dd>-<slug>.md` and run the script. `content/changelog/` is ignored by git, so drafts can go there.
+Entries live in D1 (`changelog_entry`), not in this repository. They feed `/changelog`, its RSS feed and the app's What's new drawer. To publish one, write a Markdown file named `<yyyy-mm-dd>-<slug>.md` and run the script. Git ignores drafts and their images in `content/changelog/`, so they can go there.
 
 ```md
 ---
@@ -235,6 +235,8 @@ npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --re
 A line of its own, `![alt](/site/changelog/v1-1/editor.webp =1600x1000)`, shows an image. The `=WIDTHxHEIGHT` size is optional and keeps the page from jumping as it loads. Images live in R2, not in this repository: put this one at `v1-1/editor.webp` beside the Markdown file, and the script uploads it to `site/changelog/v1-1/editor.webp` in `glendy-media` before it writes the entry. Browsers keep an image for a year, so give a changed image a new file name.
 
 Publishing the same slug again updates the entry. The categories are `CATEGORIES` in `src/lib/changelog.ts`. `inApp: true` also shows the entry in What's new, with an unread dot. To remove an entry: `npx wrangler d1 execute DB --remote --config dist/server/wrangler.json --command "DELETE FROM changelog_entry WHERE slug = 'faster-exports'"`.
+
+Write entries in English. Their translations are in this repository, in `content/changelog/<slug>/<lang>.md`, and the localization workflow adds them after an entry is live (AGENTS.md, Languages). `/es/changelog` and the Spanish app's What's new show an entry in Spanish when it has one, and in English when it doesn't. The feed is English.
 
 ## Deployments
 

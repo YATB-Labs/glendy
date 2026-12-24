@@ -136,7 +136,7 @@ describe('the tool registry', () => {
     expect(await runTool(dana, 'update_frame', call)).toEqual(first)
     expect(revision()).toBe(2)
 
-    expect(await runTool(dana, 'update_frame', { carouselId: 'c1', frameId: 'sl_slide0001' })).toEqual({ ok: false, error: 'invalid_input' })
+    expect(await runTool(dana, 'update_frame', { carouselId: 'c1', frameId: 'sl_slide0001' })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ expected: 'layers, ops or background' }] })
     expect(await runTool(dana, 'create_frame', { carouselId: '' })).toMatchObject({ ok: false, error: 'invalid_input' })
     expect(await runTool(dana, 'paint', {})).toEqual({ ok: false, error: 'unknown_tool' })
     for (const retired of ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version']) {
@@ -262,6 +262,14 @@ describe('the tool registry', () => {
     })
     const retry = await runTool(dana, 'duplicate_carousel', { carouselId: 'c1', aspect: '1:1', batchId })
     expect(retry).toMatchObject({ ok: true, carousel: { id: batchId, title: 'Tall copy' } })
+  })
+
+  it('reads a 16:9 canvas as 1080 x 607.5 after duplicate_carousel and after doc.setAspect', async () => {
+    const canvasOf = async (id: string) => ((await runTool(dana, 'get_carousel', { carouselId: id })) as { canvas: unknown }).canvas
+    const copy = (await runTool(dana, 'duplicate_carousel', { carouselId: 'c1', aspect: '16:9' })) as { carousel: { id: string } }
+    expect(await canvasOf(copy.carousel.id)).toEqual({ width: 1080, height: 607.5 })
+    expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '16:9' }] })).toMatchObject({ ok: true })
+    expect(await canvasOf('c1')).toEqual({ width: 1080, height: 607.5 })
   })
 
   it('creates and reads styled shapes, lines, and arrows through board tools and agentView', async () => {

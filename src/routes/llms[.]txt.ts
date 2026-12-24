@@ -13,7 +13,7 @@ ${name} is for creators. you post a video like always, and ${name} designs a car
 
 - pick a video: connect TikTok or Instagram and your posts are already there. pick one, new or an old banger, and a style for the slides.
 - watch ${name} design it: ${name} listens to what you said, plans the story, then designs the slides one by one. it checks each slide and fixes what looks off.
-- tweak it, then post: change any word or layer in the editor, then export the slides at 1080×1350, sized for TikTok and Instagram.
+- tweak it, then post: change any word or layer in the editor, then export the slides at 1080×1350, or as square, tall or landscape slides.
 
 ## who's building it
 

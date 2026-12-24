@@ -1,19 +1,21 @@
 import { useState } from 'react'
+import { useI18n } from '#/i18n/react'
 
 // Sizes a 1080px-wide feed photo takes at each ratio Instagram keeps at full resolution (Help Center, Dec 2026).
 const RATIOS = [
-  { label: '1.91:1', name: 'Landscape', w: 1080, h: 566 },
-  { label: '1:1', name: 'Square', w: 1080, h: 1080 },
-  { label: '4:5', name: 'Portrait', w: 1080, h: 1350 },
-  { label: '3:4', name: 'Tallest', w: 1080, h: 1440 },
+  { label: '1.91:1', name: 'blogPage.ratioLandscape', w: 1080, h: 566 },
+  { label: '1:1', name: 'blogPage.ratioSquare', w: 1080, h: 1080 },
+  { label: '4:5', name: 'blogPage.ratioPortrait', w: 1080, h: 1350 },
+  { label: '3:4', name: 'blogPage.ratioTallest', w: 1080, h: 1440 },
 ] as const
 
 /** The carousel sizes side by side, drawn to scale. Pick one to see its pixels. */
 export function AspectRatios({ initial = '4:5' }: { initial?: (typeof RATIOS)[number]['label'] }) {
+  const { t } = useI18n()
   const [picked, setPicked] = useState<string>(initial)
   const current = RATIOS.find((r) => r.label === picked) ?? RATIOS[2]
   return (
-    <figure className="mt-8 rounded-3xl border border-zinc-200 p-6 sm:p-8">
+    <figure dir="ltr" className="mt-8 rounded-3xl border border-zinc-200 p-6 sm:p-8">
       {/* Every ratio is 1080 wide, so equal columns at each ratio draw the four to scale. */}
       <div className="mx-auto grid max-w-md grid-cols-4 items-end gap-3 sm:gap-5" aria-hidden>
         {RATIOS.map((r) => (
@@ -26,7 +28,7 @@ export function AspectRatios({ initial = '4:5' }: { initial?: (typeof RATIOS)[nu
           </div>
         ))}
       </div>
-      <div className="mt-6 flex flex-wrap justify-center gap-2" role="group" aria-label="Aspect ratio">
+      <div className="mt-6 flex flex-wrap justify-center gap-2" role="group" aria-label={t('blogPage.ratio')}>
         {RATIOS.map((r) => (
           <button
             key={r.label}
@@ -40,7 +42,7 @@ export function AspectRatios({ initial = '4:5' }: { initial?: (typeof RATIOS)[nu
         ))}
       </div>
       <figcaption className="mt-4 text-center text-base text-zinc-600" aria-live="polite">
-        <span className="font-semibold text-zinc-950">{current.name}</span> · {current.w}×{current.h} px
+        <bdi className="font-semibold text-zinc-950">{t(current.name)}</bdi> · {current.w}×{current.h} {'px'}
       </figcaption>
     </figure>
   )

@@ -2,8 +2,8 @@
 import { z } from 'zod'
 import { ASPECT_RATIO, DESIGN_WIDTH, type Aspect, type Layer } from '#/lib/carousel-doc'
 
-/** The canvas's height in px for an aspect, DESIGN_WIDTH wide. */
-export const canvasHeight = (aspect: Aspect) => Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
+/** The canvas's height in px for an aspect, DESIGN_WIDTH wide. Not rounded: 16:9 is 607.5 px tall. */
+export const canvasHeight = (aspect: Aspect) => DESIGN_WIDTH / ASPECT_RATIO[aspect]
 
 export const Box = z
   .object({ left: z.number(), top: z.number(), width: z.number(), height: z.number() })

@@ -507,6 +507,10 @@ describe('draftRequest', () => {
     expect(JSON.stringify(body.messages).match(/cache_control/g)).toHaveLength(2)
   })
 
+  it('gives the exact height of a 16:9 canvas', () => {
+    expect(contextParts(video, '16:9').at(-1)).toMatchObject({ content: 'The canvas is 1080 px wide and 607.5 px tall (16:9). Write at most 8 slides.' })
+  })
+
   it('sends a line of text in place of an image that is gone from R2', () => {
     const body = draftRequest('draft-c1', context, history.slice(0, 5), () => undefined)
     expect(body.messages.at(-1)?.content).toEqual([

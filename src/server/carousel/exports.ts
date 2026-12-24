@@ -1,4 +1,4 @@
-// Export (docs/design/carousel-editor.md, "Export and download"): every slide rendered to a 1080-wide JPEG by the
+// Export (docs/design/carousel-editor.md, "Export and download"): every slide rendered to a JPEG at EXPORT_SIZE by the
 // editor's own slide component in Browser Run, plus a zip of them, once per carousel revision.
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'

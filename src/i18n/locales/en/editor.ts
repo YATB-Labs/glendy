@@ -10,6 +10,7 @@ export default {
   aspectPortrait: 'Portrait',
   aspectSquare: 'Square',
   aspectTall: 'Tall',
+  aspectLandscape: 'Landscape',
   aspectLabel: 'Slide shape',
   titleLabel: 'Carousel title',
   untitled: 'Untitled carousel',

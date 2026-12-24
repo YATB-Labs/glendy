@@ -2,7 +2,7 @@
 // Runs before metering in executeMcpTool so unowned/missing targets never get charged,
 // and mixed-brand multi-item batches are rejected cleanly before mutating anything.
 import { and, eq, inArray } from 'drizzle-orm'
-import { ownedBrand, requireBrand } from '#/server/brands'
+import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import {
   brand,
@@ -20,6 +20,7 @@ import {
   replyRule,
   videoConversion,
 } from '#/server/db/schema'
+import { invalidInput } from '#/server/input-issues'
 import type { McpActor } from './oauth'
 
 export type ResolvedToolBrand =
@@ -77,16 +78,8 @@ export async function byListCarousels(actor: McpActor, input: { brandId?: string
   return conv
 }
 
-/** Exactly one of `carouselId` or `brandId` (BrandTarget tools: get_brand_kit, update_brand_kit, list_uploads). */
+/** `carouselId` xor optional `brandId`, defaulting to the oldest brand (list_uploads, get_brand_kit, list_posts, upload_media, ...). Both: the tool answers why. */
 export async function byBrandTarget(actor: McpActor, input: { carouselId?: string; brandId?: string }): Promise<ResolvedToolBrand> {
-  if ((input.carouselId === undefined) === (input.brandId === undefined)) return { kind: 'unowned' }
-  if (input.carouselId) return byCarouselId(actor, { carouselId: input.carouselId })
-  const row = await requireBrand(actor.userId, input.brandId as string)
-  return found(row?.id)
-}
-
-/** `upload_media` / `request_media_upload`: `carouselId` xor optional `brandId`, defaulting to oldest brand. */
-export async function byUploadTarget(actor: McpActor, input: { carouselId?: string; brandId?: string }): Promise<ResolvedToolBrand> {
   if (input.carouselId !== undefined && input.brandId !== undefined) return { kind: 'unowned' }
   if (input.carouselId !== undefined) return byCarouselId(actor, { carouselId: input.carouselId })
   return byOptionalBrand(actor, input)
@@ -202,7 +195,10 @@ function oneBrand(owned: readonly string[], fieldName: string): ResolvedToolBran
   if (brandIds.size > 1) {
     return {
       kind: 'error',
-      result: { ok: false, error: 'invalid_input', message: `All ${fieldName} must belong to the same brand.` },
+      result: {
+        ...invalidInput([{ path: fieldName, message: `All ${fieldName} must belong to the same brand.`, received: `ids from ${brandIds.size} brands`, expected: 'ids of one brand' }]),
+        message: `All ${fieldName} must belong to the same brand.`,
+      },
     }
   }
   return { kind: 'brand', brandId: [...brandIds][0] }
