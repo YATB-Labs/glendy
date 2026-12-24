@@ -1,10 +1,11 @@
 // Release notes: the pieces /changelog and the app's What's new drawer share, and the drawer.
-import { Link } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Link, useRouter } from '@tanstack/react-router'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '#/i18n/react'
 import { wordsIn } from '#/i18n/resolve'
 import { formatReleaseDate, LAUNCH_VERSION, parseBody, videoEmbed, type LocalizedRelease, type Release, type Span } from '#/lib/changelog'
+import { markWhatsNewRead } from '#/server/changelog-functions'
 import { GlendyMark } from './glendy-mark'
 import { RAIL_LABEL } from './ui'
 
@@ -114,39 +115,51 @@ export function ReleaseVideos({ release }: { release: Release }) {
   )
 }
 
-// The pill's dot shows until the newest release has been seen in this browser.
+// Where this browser kept what it had seen, before the server did.
 const SEEN_KEY = 'glendy:whats-new-seen'
 
-const subscribeStorage = (onChange: () => void) => {
-  addEventListener('storage', onChange)
-  return () => removeEventListener('storage', onChange)
-}
-// Blocked storage counts as seen, so the dot never sticks.
-function readSeen(latest: string) {
-  try {
-    return localStorage.getItem(SEEN_KEY)
-  } catch {
-    return latest
-  }
-}
-function markSeen(latest: string) {
-  try {
-    localStorage.setItem(SEEN_KEY, latest)
-  } catch {
-    // Storage is blocked; the dot clears for this page only.
-  }
-}
-
-/** The sidebar's What's new pill and the drawer it opens over the workspace. `releases` is newest first, with at least one. */
-export function WhatsNew({ releases }: { releases: LocalizedRelease[] }) {
+/**
+ * The sidebar's What's new pill and the drawer it opens over the workspace, by itself on load when the newest release is
+ * unread. `releases` is newest first, with at least one.
+ */
+export function WhatsNew({ releases, unread }: { releases: LocalizedRelease[]; unread: boolean }) {
   const { t } = useI18n()
+  const router = useRouter()
   const latest = releases[0].slug
   const pill = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const [cleared, setCleared] = useState(false)
-  // The server renders no dot; the browser reads what it has seen once hydrated.
-  const seen = useSyncExternalStore(subscribeStorage, () => readSeen(latest), () => latest)
-  const unread = !cleared && seen !== latest
+  const [seenSlug, setSeenSlug] = useState<string>()
+  const dot = unread && seenSlug !== latest
+
+  async function markSeen() {
+    setSeenSlug(latest)
+    try {
+      await markWhatsNewRead({ data: { slug: latest } })
+      // The cached loader data still says unread, for a return from a page outside the app shell.
+      await router.invalidate({ filter: (match) => match.routeId === '/_app' })
+      localStorage.removeItem(SEEN_KEY)
+    } catch {
+      // Nothing was saved, so the next load shows it again.
+    }
+  }
+
+  // Only on load: a release that turns up mid-session shows the dot and leaves the workspace alone.
+  const showUnread = useEffectEvent(() => {
+    if (!unread) return
+    let seenHere = false
+    try {
+      seenHere = localStorage.getItem(SEEN_KEY) === latest
+    } catch {
+      // Storage is blocked: not seen.
+    }
+    if (!seenHere) setOpen(true)
+    void markSeen()
+  })
+  useEffect(() => {
+    // On a timer the cleanup clears, so StrictMode's second run doesn't open and save twice.
+    const tick = setTimeout(() => showUnread())
+    return () => clearTimeout(tick)
+  }, [])
 
   return (
     <>
@@ -156,15 +169,14 @@ export function WhatsNew({ releases }: { releases: LocalizedRelease[] }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
-          markSeen(latest)
-          setCleared(true)
+          if (dot) void markSeen()
           setOpen((o) => !o)
         }}
         className="group group/item relative flex h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 rail:w-10 rail:justify-center rail:px-0"
       >
         <GlendyMark size={20} animated={false} />
         <span className={RAIL_LABEL}>{t('changelogPage.whatsNew')}</span>
-        {unread && <span role="img" aria-label={t('changelogPage.unread')} className="ms-auto size-2 flex-none rounded-full bg-brand-500 rail:absolute rail:end-0.5 rail:top-0.5" />}
+        {dot && <span role="img" aria-label={t('changelogPage.unread')} className="ms-auto size-2 flex-none rounded-full bg-brand-500 rail:absolute rail:end-0.5 rail:top-0.5" />}
       </button>
       {open && <WhatsNewDrawer releases={releases} pill={pill} onClose={() => setOpen(false)} />}
     </>
@@ -185,10 +197,13 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: LocalizedReleas
   // No backdrop: the workspace stays usable. Escape or a press outside the drawer and its pill closes it.
   useEffect(() => {
     closeButton.current?.focus()
+    // A modal can already be open on load (the Accounts sheet, after OAuth). It owns these events; the drawer waits behind.
+    const modalOpen = () => document.querySelector('dialog:modal')
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(true)
+      if (e.key === 'Escape' && !modalOpen()) close(true)
     }
     const onPointer = (e: PointerEvent) => {
+      if (modalOpen()) return
       const target = e.target as Node
       if (!panel.current?.contains(target) && !pill.current?.contains(target)) close(false)
     }

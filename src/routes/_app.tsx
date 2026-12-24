@@ -9,7 +9,7 @@ import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
 import { resetPostHogIdentity } from '#/lib/posthog'
 import { siteConfig } from '#/lib/site'
-import { fetchReleases } from '#/server/changelog-functions'
+import { fetchWhatsNew } from '#/server/changelog-functions'
 import { getAppNav } from '#/server/replies/functions'
 import { setSidebarCollapsed } from '#/server/sidebar'
 
@@ -34,8 +34,8 @@ const SUPPORT: NavItem = { label: 'common.navSupport', icon: <><circle cx="12" c
 export const Route = createFileRoute('/_app')({
   beforeLoad: guard('app'),
   loader: async ({ context: { i18n } }) => {
-    const [nav, releases] = await Promise.all([getAppNav(), fetchReleases({ data: { inApp: true, limit: 4, lang: i18n.lang } })])
-    return { ...nav, releases }
+    const [nav, whatsNew] = await Promise.all([getAppNav(), fetchWhatsNew({ data: { lang: i18n.lang } })])
+    return { ...nav, ...whatsNew }
   },
   component: AppShell,
 })
@@ -53,7 +53,7 @@ function Icon({ className = '', children }: { className?: string; children: Reac
 function AppShell() {
   const { t } = useI18n()
   const { viewer } = Route.useRouteContext()
-  const { autoReplies, billingNav, releases, sidebarCollapsed } = Route.useLoaderData()
+  const { autoReplies, billingNav, releases, sidebarCollapsed, unread } = Route.useLoaderData()
   const nav: NavItem[] = [
     ...NAV,
     ...(autoReplies ? [AUTO_REPLIES] : []),
@@ -133,7 +133,7 @@ function AppShell() {
           </ul>
         </nav>
         <div className="me-3 ms-auto md:mt-auto md:me-0 md:ms-0 md:pb-3">
-          {releases.length > 0 && <WhatsNew releases={releases} />}
+          {releases.length > 0 && <WhatsNew releases={releases} unread={unread} />}
         </div>
         <div className="flex items-center gap-3 md:flex-col md:items-stretch md:border-t md:border-zinc-200 md:px-3 md:pt-4">
           {viewer.status === 'ready' && (

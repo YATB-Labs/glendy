@@ -1,0 +1,1 @@
+ALTER TABLE `profile` ADD `whats_new_seen_at` integer;
