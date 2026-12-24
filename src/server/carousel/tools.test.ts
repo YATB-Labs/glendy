@@ -147,6 +147,21 @@ describe('the tool registry', () => {
     expect(revision()).toBe(2)
   })
 
+  it('takes hex colors in any case or as #rgb, stores them lowercase, and names the field it refuses', async () => {
+    const headline = { ...defaultTextLayer({ id: 'ly_hex00001', text: 'Hex' }), color: '#FAFAFA', background: '#0F0' }
+    const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ background: '#FFFFFF', layers: [headline] }] })) as { ok: true; frameIds: string[] }
+    expect(created).toMatchObject({ ok: true })
+    expect(await runTool(dana, 'update_frame', { carouselId: 'c1', frameId: created.frameIds[0], background: ' #ABC ' })).toMatchObject({ ok: true })
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
+      frames: [{ id: created.frameIds[0], background: '#aabbcc', layers: [{ id: 'ly_hex00001', color: '#fafafa', background: '#00ff00' }] }],
+    })
+    expect(await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ background: 'white' }] })).toEqual({
+      ok: false,
+      error: 'invalid_input',
+      issues: ['frames.0.background: Expected a hex color as #rrggbb or #rgb, such as #ffffff'],
+    })
+  })
+
   it('creates frames on the board, updates them directly, and assigns them to Final Carousel slides', async () => {
     const headline = defaultTextLayer({ id: 'ly_draft001', text: 'Board variant' })
     const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ background: '#f5efe6', layers: [headline], x: 1.5, y: 1.4 }] })) as { ok: true; frameIds: string[]; revision: number }

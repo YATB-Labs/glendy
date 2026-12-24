@@ -5,7 +5,8 @@ import { FONTS } from './fonts'
 describe('brand kit helpers', () => {
   it('normalizes valid hex colors and rejects invalid ones', () => {
     expect(BrandColor.parse(' #548CFF ')).toBe('#548cff')
-    expect(BrandColor.safeParse('#fff').success).toBe(false)
+    expect(BrandColor.parse('#FFF')).toBe('#ffffff')
+    expect(BrandColor.safeParse('#ffff').success).toBe(false)
     expect(BrandColor.safeParse('548cff').success).toBe(false)
     expect(BrandColor.safeParse('#gggggg').success).toBe(false)
   })

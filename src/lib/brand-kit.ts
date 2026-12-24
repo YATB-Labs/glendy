@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Color } from './carousel-doc'
 import { FONTS } from './fonts'
 
 export type FontName = (typeof FONTS)[number]
@@ -6,11 +7,7 @@ export type FontName = (typeof FONTS)[number]
 export const MAX_BRAND_COLORS = 12
 export const MAX_BRAND_FONTS = 6
 
-export const BrandColor = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .regex(/^#[0-9a-f]{6}$/, 'Use a 6-digit hex color like #548cff')
+export const BrandColor = Color
 
 export const BrandFont = z.enum(FONTS)
 

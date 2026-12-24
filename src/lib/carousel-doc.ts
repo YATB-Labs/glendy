@@ -30,7 +30,12 @@ export const round = (n: number) => Math.abs(n) > Number.MAX_SAFE_INTEGER / 1e4 
 
 // Made by the client, so retries and optimistic UI agree on them.
 export const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/)
-export const Color = z.string().regex(/^#[0-9a-f]{6}$/)
+/** Takes #rgb or #rrggbb in any case and stores lowercase #rrggbb, so agents that write #FFF or #FAFAFA are not refused. */
+export const Color = z
+  .string()
+  .trim()
+  .regex(/^#(?:[0-9a-fA-F]{3}){1,2}$/, 'Expected a hex color as #rrggbb or #rgb, such as #ffffff')
+  .overwrite((s) => (s.length === 4 ? `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}` : s).toLowerCase())
 // More fonts later are new enum values, so documents never migrate.
 export const Font = z.enum(FONTS)
 export const Aspect = z.enum(ASPECTS)
