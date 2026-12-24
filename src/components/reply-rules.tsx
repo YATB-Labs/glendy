@@ -637,11 +637,6 @@ export function RuleEditor({ brand, canRemoveWatermark, plan, accounts, initial 
               />
               {t('replies.watermarkAdd')}
             </label>
-            {offered && !watermark && (
-              <p role="status" className="text-sm text-emerald-700">
-                {t('replies.watermarkBought')}
-              </p>
-            )}
           </Section>
 
           <FormError message={error} />

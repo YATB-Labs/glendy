@@ -1174,7 +1174,7 @@ async function addonJourney(page: Page) {
 
   console.log('\n3. Adding it there: a second item on the same subscription, paid with the saved card')
   await offer().getByRole('button', { name: 'Remove watermark' }).click()
-  await page.getByText('The no-watermark add-on is on. Save the rule to send it without the watermark.').waitFor({ timeout: 30_000 })
+  await offer().waitFor({ state: 'detached', timeout: 30_000 })
   expectEqual('the offer closes and the box unticks itself', `${await box().isChecked()} ${await offer().count()}`, 'false 0')
   expectEqual('the unsaved words are still there', await page.getByRole('textbox', { name: 'Reply 1' }).inputValue(), 'Unsaved words')
   await shot(page, 'addon-editor-bought')
