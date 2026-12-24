@@ -1,0 +1,214 @@
+
+## GET /es/blog/instagram-carousel-size-specs-2026 -> 200
+<html lang="es" dir="ltr" data-partial="true">
+<title>Tamaño y especificaciones del carrusel de Instagram en 2026 (1080×1350 y más) | glendy</title>
+<meta name="description" content="Usa 1080×1350 (4:5). Instagram mantiene la resolución completa de las fotos de 1.91:1 a 3:4 con 1080 px de ancho, admite hasta 20 diapositivas y aplica una sola proporción a todas."/>
+<meta property="og:url" content="https://glendy.ai/es/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:locale" content="es_ES"/>
+<meta property="og:title" content="Tamaño y especificaciones del carrusel de Instagram en 2026 (1080×1350 y más)"/>
+<meta name="twitter:title" content="Tamaño y especificaciones del carrusel de Instagram en 2026 (1080×1350 y más)"/>
+<link rel="canonical" href="https://glendy.ai/es/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="en" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="es" href="https://glendy.ai/es/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="ar" href="https://glendy.ai/ar/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="x-default" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:locale:alternate" content="en_US"/>
+<meta property="og:locale:alternate" content="ar_EG"/>
+"inLanguage":"es"
+"inLanguage":"es"
+<h1 class="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">Tamaño y especificaciones del carrusel de Instagram en 2026 (1080×1350 y más)
+
+## GET /ar/blog/instagram-carousel-size-specs-2026 -> 200
+<html lang="ar" dir="rtl" data-partial="true">
+<title>مقاس كاروسيل Instagram ومواصفاته لعام 2026 (⁦1080×1350⁩ وأكثر) | glendy</title>
+<meta name="description" content="استخدم ⁦1080×1350⁩ (4:5). يحافظ Instagram على الدقة الكاملة لصور الكاروسيل من 1.91:1 إلى 3:4 بعرض 1080 بكسل، ويسمح بما يصل إلى 20 شريحة، ويطبق نسبة واحدة عليها كلها."/>
+<meta property="og:url" content="https://glendy.ai/ar/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:locale" content="ar_EG"/>
+<meta property="og:title" content="مقاس كاروسيل Instagram ومواصفاته لعام 2026 (⁦1080×1350⁩ وأكثر)"/>
+<meta name="twitter:title" content="مقاس كاروسيل Instagram ومواصفاته لعام 2026 (⁦1080×1350⁩ وأكثر)"/>
+<link rel="canonical" href="https://glendy.ai/ar/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="en" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="es" href="https://glendy.ai/es/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="ar" href="https://glendy.ai/ar/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="x-default" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:locale:alternate" content="en_US"/>
+<meta property="og:locale:alternate" content="es_ES"/>
+"inLanguage":"ar"
+"inLanguage":"ar"
+<h1 class="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">مقاس كاروسيل Instagram ومواصفاته لعام 2026 (⁦1080×1350⁩ وأكثر)
+
+## GET /ar/blog/instagram-video-vs-carousel-reach -> 200
+<html lang="ar" dir="rtl" data-partial="true">
+<title>video vs carousel on Instagram: which gets more reach | glendy</title>
+<meta name="description" content="Neither format wins for every account. Reels and Feed use separate rankings, carousels often get a second chance, and your Insights show which reaches more."/>
+<meta name="robots" content="noindex, follow"/>
+<meta property="og:url" content="https://glendy.ai/blog/instagram-video-vs-carousel-reach"/>
+<meta property="og:locale" content="en_US"/>
+<meta property="og:title" content="video vs carousel on Instagram: which gets more reach"/>
+<meta name="twitter:title" content="video vs carousel on Instagram: which gets more reach"/>
+<link rel="canonical" href="https://glendy.ai/blog/instagram-video-vs-carousel-reach"/>
+"inLanguage":"en"
+"inLanguage":"en"
+<h1 lang="en" dir="ltr" class="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">video vs carousel on Instagram: which gets more reach
+
+## GET /ja/blog/instagram-carousel-size-specs-2026 -> 200
+<html lang="ja" dir="ltr" data-partial="true">
+<title>Instagram carousel size and specs for 2026 (1080×1350 and more) | glendy</title>
+<meta name="description" content="Use 1080×1350 (4:5). Instagram keeps carousel photos at full resolution from 1.91:1 to 3:4 at 1080 px wide, allows up to 20 slides, and uses one ratio for all."/>
+<meta name="robots" content="noindex, follow"/>
+<meta property="og:url" content="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:locale" content="en_US"/>
+<meta property="og:title" content="Instagram carousel size and specs for 2026 (1080×1350 and more)"/>
+<meta name="twitter:title" content="Instagram carousel size and specs for 2026 (1080×1350 and more)"/>
+<link rel="canonical" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+"inLanguage":"en"
+"inLanguage":"en"
+<h1 lang="en" dir="ltr" class="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">Instagram carousel size and specs for 2026 (1080×1350 and more)
+
+## GET /blog/instagram-carousel-size-specs-2026 -> 200
+<html lang="en" dir="ltr">
+<title>Instagram carousel size and specs for 2026 (1080×1350 and more) | glendy</title>
+<meta name="description" content="Use 1080×1350 (4:5). Instagram keeps carousel photos at full resolution from 1.91:1 to 3:4 at 1080 px wide, allows up to 20 slides, and uses one ratio for all."/>
+<meta property="og:url" content="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:locale" content="en_US"/>
+<meta property="og:title" content="Instagram carousel size and specs for 2026 (1080×1350 and more)"/>
+<meta name="twitter:title" content="Instagram carousel size and specs for 2026 (1080×1350 and more)"/>
+<link rel="canonical" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="en" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="es" href="https://glendy.ai/es/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="ar" href="https://glendy.ai/ar/blog/instagram-carousel-size-specs-2026"/>
+<link rel="alternate" hrefLang="x-default" href="https://glendy.ai/blog/instagram-carousel-size-specs-2026"/>
+<meta property="og:locale:alternate" content="es_ES"/>
+<meta property="og:locale:alternate" content="ar_EG"/>
+"inLanguage":"en"
+"inLanguage":"en"
+<h1 class="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">Instagram carousel size and specs for 2026 (1080×1350 and more)
+
+## GET /es/changelog -> 200
+<html lang="es" dir="ltr" data-partial="true">
+<title>Novedades | glendy</title>
+<meta name="description" content="Cada versión, con un video corto y un recorrido completo de Thomas."/>
+<meta property="og:url" content="https://glendy.ai/es/changelog"/>
+<meta property="og:locale" content="es_ES"/>
+<meta property="og:title" content="novedades de glendy"/>
+<meta name="twitter:title" content="novedades de glendy"/>
+<link rel="canonical" href="https://glendy.ai/es/changelog"/>
+<link rel="alternate" hrefLang="en" href="https://glendy.ai/changelog"/>
+<link rel="alternate" hrefLang="es" href="https://glendy.ai/es/changelog"/>
+<link rel="alternate" hrefLang="ar" href="https://glendy.ai/ar/changelog"/>
+<link rel="alternate" hrefLang="x-default" href="https://glendy.ai/changelog"/>
+<link rel="alternate" type="application/rss+xml" title="Novedades de glendy" href="/changelog/rss.xml"/>
+<meta property="og:locale:alternate" content="en_US"/>
+<meta property="og:locale:alternate" content="ar_EG"/>
+<h1 class="font-display text-4xl leading-tight font-bold tracking-tight text-zinc-950 sm:text-[44px]">novedades de glendy
+
+## GET /ar/changelog -> 200
+<html lang="ar" dir="rtl" data-partial="true">
+<title>سجل التغييرات | glendy</title>
+<meta name="description" content="كل إصدار مع فيديو قصير وشرح كامل من Thomas."/>
+<meta property="og:url" content="https://glendy.ai/ar/changelog"/>
+<meta property="og:locale" content="ar_EG"/>
+<meta property="og:title" content="الجديد في glendy"/>
+<meta name="twitter:title" content="الجديد في glendy"/>
+<link rel="canonical" href="https://glendy.ai/ar/changelog"/>
+<link rel="alternate" hrefLang="en" href="https://glendy.ai/changelog"/>
+<link rel="alternate" hrefLang="es" href="https://glendy.ai/es/changelog"/>
+<link rel="alternate" hrefLang="ar" href="https://glendy.ai/ar/changelog"/>
+<link rel="alternate" hrefLang="x-default" href="https://glendy.ai/changelog"/>
+<link rel="alternate" type="application/rss+xml" title="سجل تغييرات glendy" href="/changelog/rss.xml"/>
+<meta property="og:locale:alternate" content="en_US"/>
+<meta property="og:locale:alternate" content="es_ES"/>
+<h1 class="font-display text-4xl leading-tight font-bold tracking-tight text-zinc-950 sm:text-[44px]">الجديد في glendy
+
+## GET /ja/changelog -> 200
+<html lang="ja" dir="ltr" data-partial="true">
+<title>更新履歴 | glendy</title>
+<meta name="description" content="すべてのリリースを、短い動画とThomasによる詳しい解説付きで紹介します。"/>
+<meta name="robots" content="noindex, follow"/>
+<meta property="og:url" content="https://glendy.ai/changelog"/>
+<meta property="og:locale" content="en_US"/>
+<meta property="og:title" content="glendyの最新情報"/>
+<meta name="twitter:title" content="glendyの最新情報"/>
+<link rel="canonical" href="https://glendy.ai/changelog"/>
+<link rel="alternate" type="application/rss+xml" title="glendyの更新履歴" href="/changelog/rss.xml"/>
+<h1 class="font-display text-4xl leading-tight font-bold tracking-tight text-zinc-950 sm:text-[44px]">glendyの最新情報
+
+## GET /changelog -> 200
+<html lang="en" dir="ltr">
+<title>Changelog | glendy</title>
+<meta name="description" content="Every release, with a short video and a full walkthrough from Thomas."/>
+<meta property="og:url" content="https://glendy.ai/changelog"/>
+<meta property="og:locale" content="en_US"/>
+<meta property="og:title" content="what&#x27;s new in glendy"/>
+<meta name="twitter:title" content="what&#x27;s new in glendy"/>
+<link rel="canonical" href="https://glendy.ai/changelog"/>
+<link rel="alternate" hrefLang="en" href="https://glendy.ai/changelog"/>
+<link rel="alternate" hrefLang="es" href="https://glendy.ai/es/changelog"/>
+<link rel="alternate" hrefLang="ar" href="https://glendy.ai/ar/changelog"/>
+<link rel="alternate" hrefLang="x-default" href="https://glendy.ai/changelog"/>
+<link rel="alternate" type="application/rss+xml" title="glendy changelog" href="/changelog/rss.xml"/>
+<meta property="og:locale:alternate" content="es_ES"/>
+<meta property="og:locale:alternate" content="ar_EG"/>
+<h1 class="font-display text-4xl leading-tight font-bold tracking-tight text-zinc-950 sm:text-[44px]">what&#x27;s new in glendy
+
+## GET /ar/blog -> 200
+<html lang="ar" dir="rtl" data-partial="true">
+<title>المدونة | glendy</title>
+<meta name="description" content="أدلة لصنّاع المحتوى حول تحويل الفيديوهات إلى كاروسيلات والنمو على Instagram وTikTok، من glendy."/>
+<meta property="og:url" content="https://glendy.ai/ar/blog"/>
+<meta property="og:locale" content="ar_EG"/>
+<meta property="og:title" content="المدونة | glendy"/>
+<meta name="twitter:title" content="المدونة | glendy"/>
+<link rel="canonical" href="https://glendy.ai/ar/blog"/>
+<link rel="alternate" hrefLang="en" href="https://glendy.ai/blog"/>
+<link rel="alternate" hrefLang="es" href="https://glendy.ai/es/blog"/>
+<link rel="alternate" hrefLang="ar" href="https://glendy.ai/ar/blog"/>
+<link rel="alternate" hrefLang="x-default" href="https://glendy.ai/blog"/>
+<meta property="og:locale:alternate" content="en_US"/>
+<meta property="og:locale:alternate" content="es_ES"/>
+"inLanguage":"ar"
+"inLanguage":"en"
+"inLanguage":"ar"
+"inLanguage":"en"
+"inLanguage":"en"
+<h1 class="font-display text-5xl font-extrabold tracking-tight text-balance sm:text-7xl">مدونة glendy
+
+## GET /ja/blog -> 200
+<html lang="ja" dir="ltr" data-partial="true">
+<title>ブログ | glendy</title>
+<meta name="description" content="動画をカルーセルに変えて、InstagramやTikTokで成長するためのクリエイター向けガイドを、glendyがお届けします。"/>
+<meta name="robots" content="noindex, follow"/>
+<meta property="og:url" content="https://glendy.ai/blog"/>
+<meta property="og:locale" content="en_US"/>
+<meta property="og:title" content="ブログ | glendy"/>
+<meta name="twitter:title" content="ブログ | glendy"/>
+<link rel="canonical" href="https://glendy.ai/blog"/>
+"inLanguage":"ja"
+"inLanguage":"en"
+"inLanguage":"en"
+"inLanguage":"en"
+"inLanguage":"en"
+<h1 class="font-display text-5xl font-extrabold tracking-tight text-balance sm:text-7xl">glendyブログ
+
+## GET /xx/blog -> 404
+<html lang="de" dir="ltr" data-partial="true">
+<title>glendy</title>
+<meta name="description" content="glendy macht aus dem KI-Abo, das du schon bezahlst, ein Karussell-Studio. Verbinde Claude, ChatGPT, Codex oder Cursor, sieh zu, wie jeder Slide entsteht, und poste oder plane das Ergebnis."/>
+<meta property="og:url" content="https://glendy.ai"/>
+<meta property="og:title" content="glendy"/>
+<meta name="twitter:title" content="glendy"/>
+<meta name="robots" content="noindex, nofollow"/>
+<h1 class="text-2xl font-semibold tracking-tight">Seite nicht gefunden
+
+## GET /en/blog/instagram-carousel-size-specs-2026 -> 301 http://localhost:3253/blog/instagram-carousel-size-specs-2026
+
+
+## GET /es/pricing -> 404
+<html lang="de" dir="ltr" data-partial="true">
+<title>glendy</title>
+<meta name="description" content="glendy macht aus dem KI-Abo, das du schon bezahlst, ein Karussell-Studio. Verbinde Claude, ChatGPT, Codex oder Cursor, sieh zu, wie jeder Slide entsteht, und poste oder plane das Ergebnis."/>
+<meta property="og:url" content="https://glendy.ai"/>
+<meta property="og:title" content="glendy"/>
+<meta name="twitter:title" content="glendy"/>
+<meta name="robots" content="noindex, nofollow"/>
+<h1 class="text-2xl font-semibold tracking-tight">Seite nicht gefunden
