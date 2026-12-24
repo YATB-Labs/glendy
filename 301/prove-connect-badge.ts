@@ -53,7 +53,7 @@ try {
     throw 'done'
   }
   const why = (p: Page) => p.getByRole('button', { name: 'Do I have to connect my account?' })
-  const panel = (p: Page) => p.getByRole('region', { name: /Nope!/ })
+  const panel = (p: Page) => p.getByRole('region', { name: /You don't have to, but/ })
   const go = async (p: Page) => { await p.goto(`${BASE}/onboarding/connect`); await why(p).waitFor(); await hydrated(p, 'button[aria-expanded]'); await p.mouse.move(2, 2) }
   const inView = (p: Page) => panel(p).evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, left: r.left, right: innerWidth - r.right, wide: document.documentElement.scrollWidth > innerWidth } })
   const rows = (p: Page) => panel(p).getByRole('listitem').count()
