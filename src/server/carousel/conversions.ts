@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { Day } from '#/lib/calendar'
 import { blockReason, carouselRequest, MAX_REQUEST_CHARS, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -295,6 +296,8 @@ export const convertPostInput = z.object({
    * style, Cozy.". Absent is the default request, or on a retry the message the conversion has.
    */
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
+  /** The calendar day the new carousel is planned for. */
+  plannedDay: Day.optional(),
 })
 
 type ConvertPostResult =
@@ -348,14 +351,14 @@ export async function convertPost(actor: Actor, input: z.infer<typeof convertPos
   const { row, created } = opened
   if (created) {
     // Only the creating call, so a doubled submit makes one carousel. If it crashes first, startFirstCarousel makes one.
-    await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: row.id, brandId: row.brandId, userId: actor.userId }, input.message ?? carouselRequest(null)))
+    await db.batch(newCarouselWrites({ id: crypto.randomUUID(), conversionId: row.id, brandId: row.brandId, userId: actor.userId, plannedDay: input.plannedDay }, input.message ?? carouselRequest(null)))
   }
   await startWorkflow(row)
   const first = await firstCarousel(row.id)
   return { ok: true, conversion: toView(row), created, carouselId: first?.id ?? null }
 }
 
-export const convertPostToBoardInput = convertPostInput.pick({ brandId: true, postId: true }).extend({
+export const convertPostToBoardInput = convertPostInput.pick({ brandId: true, postId: true, plannedDay: true }).extend({
   /** The new board's id. The same one again returns the same board. Absent, the video's newest board, or its first. */
   requestId: z.uuid().optional(),
 })
@@ -375,7 +378,7 @@ export async function convertPostToBoard(
   const carouselId = input.requestId ?? (await newestDraft(row.id))?.id ?? row.id
   const title = target.title?.trim() || target.caption?.trim().split('\n')[0]?.slice(0, 80) || 'Untitled carousel'
   // Saved before the Workflow starts, which would have Glendy draft a conversion that has no carousel.
-  await db.batch(blankCarouselWrites({ id: carouselId, conversionId: row.id, brandId: row.brandId, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect: '4:5' }))
+  await db.batch(blankCarouselWrites({ id: carouselId, conversionId: row.id, brandId: row.brandId, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect: '4:5', plannedDay: input.plannedDay }))
   await startWorkflow(row)
   return { ok: true, conversion: toView(row), carouselId }
 }

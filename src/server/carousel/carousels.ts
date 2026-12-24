@@ -1,15 +1,16 @@
 // Carousel documents (docs/design/carousel-editor.md, "Server operations"): reads, op batches, undo and redo. Every
 // write is a guarded update of `carousel.revision` plus a carousel_revision row, in one D1 batch.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, gt, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm'
+import { and, desc, eq, gt, gte, inArray, lt, lte, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-actor'
+import { Day } from '#/lib/calendar'
 import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
 import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
 import { hostedAiEnabled } from '#/server/billing/flags'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandAsset, carousel, carouselConversation, carouselRevision, photoEdit, post, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { brand, brandAsset, carousel, carouselConversation, carouselExport, carouselRevision, photoEdit, post, publishPost, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { uuidFrom } from '#/lib/takes'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { attemptRunning, draftConversationId, openDraftConversation } from './conversations'
@@ -79,9 +80,14 @@ export type CarouselView = {
   model: string | null
   /** How far the draft has come while it is generating, else null. */
   progress: CarouselProgress | null
+  /** The calendar day it is planned for, until it is posted or scheduled. */
+  plannedDay: Day | null
   createdAt: Date
   updatedAt: Date
 }
+
+/** The carousel has a post, scheduled ones included. `${carousel}.id`, as a bare column would mean the subquery's own. */
+const hasPost = sql`exists (select 1 from ${carouselExport} x join ${publishPost} p on p.carousel_export_id = x.id where x.carousel_id = ${carousel}.id)`
 
 const VIEW = {
   id: carousel.id,
@@ -94,6 +100,7 @@ const VIEW = {
   revision: carousel.revision,
   model: carousel.model,
   progress: carousel.progress,
+  plannedDay: sql<Day | null>`case when ${carousel}.planned_day is not null and not ${hasPost} then ${carousel}.planned_day end`,
   createdAt: carousel.createdAt,
   updatedAt: carousel.updatedAt,
 }
@@ -141,6 +148,8 @@ export const listCarouselsInput = z.object({
   query: z.string().trim().max(120).optional(),
   /** Also return each carousel's first `previews` slides, for a list that shows a few. */
   previews: z.number().int().min(0).max(4).default(0),
+  /** Only carousels planned for a day from `from` to `to`, both included, and not posted or scheduled yet. */
+  planned: z.object({ from: Day, to: Day }).optional(),
   before: cursor.optional(),
   limit: z.number().int().min(1).max(100).default(30),
 })
@@ -160,7 +169,7 @@ export async function listCarousels(
   actor: Actor,
   input: z.input<typeof listCarouselsInput>,
 ): Promise<{ ok: true; carousels: CarouselListItem[]; next: string | null } | { ok: false; error: 'not_found' }> {
-  const { conversionId, brandId, query, previews, before: after, limit } = listCarouselsInput.parse(input)
+  const { conversionId, brandId, query, previews, planned, before: after, limit } = listCarouselsInput.parse(input)
   const before = after ? decode(after) : undefined
   const scope = conversionId
     ? await db
@@ -186,6 +195,7 @@ export async function listCarousels(
         eq(carousel.brandId, scope.brandId),
         conversionId ? eq(carousel.conversionId, conversionId) : undefined,
         query ? sql`instr(lower(${carousel.title}), lower(${query})) > 0` : undefined,
+        planned ? and(gte(carousel.plannedDay, planned.from), lte(carousel.plannedDay, planned.to), sql`not ${hasPost}`) : undefined,
         before ? or(lt(carousel.createdAt, before.at), and(eq(carousel.createdAt, before.at), lt(carousel.id, before.id))) : undefined,
       ),
     )
@@ -608,6 +618,30 @@ export async function duplicateCarousel(
   return { ok: true, carousel: copy }
 }
 
+export const planCarouselInput = z.object({
+  carouselId: z.string().min(1),
+  /** The local calendar day, or null to take it off the calendar. */
+  day: Day.nullable(),
+})
+
+/** Plans a carousel for a calendar day, moves it to another, or takes it off the calendar. It posts nothing. */
+export async function planCarousel(
+  actor: Actor,
+  input: z.infer<typeof planCarouselInput>,
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'already_posted' }> {
+  const row = await owned(actor, input.carouselId)
+  if (!row) return { ok: false, error: 'not_found' }
+  // A posted carousel is on the calendar as its post, so it can't be planned as well.
+  const [saved] = await db
+    .update(carousel)
+    .set({ plannedDay: input.day })
+    .where(and(eq(carousel.id, row.id), input.day ? sql`not ${hasPost}` : undefined))
+    .returning({ updatedAt: carousel.updatedAt })
+  if (!saved) return { ok: false, error: 'already_posted' }
+  const { doc: _doc, ...view } = row
+  return { ok: true, carousel: { ...view, plannedDay: input.day, updatedAt: saved.updatedAt } }
+}
+
 export const deleteCarouselInput = z.object({ carouselId: z.string().min(1) })
 
 /** Deletes a carousel, its revisions, edits and exports, and its export files. Idempotent, like deleteConversion. */
@@ -647,6 +681,8 @@ export const createScratchCarouselInput = z.object({
   requestId: z.string().min(1).optional(),
   /** Uploads to start from, one slide each in this order, filled with the photo. */
   uploadIds: z.array(z.string().min(1)).min(1).optional(),
+  /** The calendar day it is planned for. */
+  plannedDay: Day.optional(),
 })
 
 /** A photo layer filling a whole slide. */
@@ -667,7 +703,7 @@ const fullBleed = (photoId: string, aspect: Aspect): PhotoLayer => ({
  * The writes that save a blank draft carousel for a conversion: revision 1 with one empty slide, its revision row and
  * its draft conversation, for one batch. Writing them again changes nothing.
  */
-export const blankCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; via: ActorVia; runId?: string; title: string; aspect: Aspect }) =>
+export const blankCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; via: ActorVia; runId?: string; title: string; aspect: Aspect; plannedDay?: Day }) =>
   [
     db
       .insert(carousel)
@@ -678,6 +714,7 @@ export const blankCarouselWrites = (c: { id: string; conversionId: string; brand
         createdByUserId: c.userId,
         status: 'draft',
         title: c.title,
+        plannedDay: c.plannedDay,
         revision: 1,
         doc: { v: 1, title: c.title, aspect: c.aspect, slides: [{ id: newId('sl'), layers: [] }] } satisfies CarouselDoc,
       })
@@ -701,7 +738,7 @@ export async function createScratchCarousel(
   actor: Actor,
   input: z.input<typeof createScratchCarouselInput>,
 ): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' | 'upload_not_found' }> {
-  const { brandId, title: rawTitle, aspect, requestId, uploadIds } = createScratchCarouselInput.parse(input)
+  const { brandId, title: rawTitle, aspect, requestId, uploadIds, plannedDay } = createScratchCarouselInput.parse(input)
   const mine = await ownedBrand(actor.userId, brandId)
   if (!mine) return { ok: false, error: 'not_found' }
   if (uploadIds) {
@@ -740,7 +777,7 @@ export async function createScratchCarousel(
         finishedAt: now,
       })
       .onConflictDoNothing(),
-    ...blankCarouselWrites({ id, conversionId, brandId: mine.id, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect }),
+    ...blankCarouselWrites({ id, conversionId, brandId: mine.id, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect, plannedDay }),
   ])
   if (uploadIds) {
     const placed = await placeUploads(actor, id, aspect, uploadIds)
@@ -791,6 +828,8 @@ export const generateCarouselInput = z.union([
      * conversion started with, or the default request.
      */
     message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
+    /** The calendar day it is planned for. */
+    plannedDay: Day.optional(),
   }),
   /** Retries a failed draft under a new attempt. */
   z.object({ carouselId: z.string().min(1) }),
@@ -827,7 +866,7 @@ export async function generateCarousel(
     if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
     id = input.requestId ?? crypto.randomUUID()
     aspect = input.aspect
-    await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId }, input.message ?? conversion.message ?? carouselRequest(null)))
+    await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId, plannedDay: input.plannedDay }, input.message ?? conversion.message ?? carouselRequest(null)))
   }
   // The conversion check also keeps a request id that names another conversion's carousel from reaching it.
   const view = await db
@@ -845,9 +884,9 @@ export async function generateCarousel(
  * The writes that save a new carousel waiting for its draft, with its draft conversation opened on the creator's
  * `request`, for one batch. Writing them again changes nothing.
  */
-export const newCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string }, request: string) =>
+export const newCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; plannedDay?: Day }, request: string) =>
   [
-    db.insert(carousel).values({ id: c.id, conversionId: c.conversionId, brandId: c.brandId, createdByUserId: c.userId, status: 'generating' }).onConflictDoNothing(),
+    db.insert(carousel).values({ id: c.id, conversionId: c.conversionId, brandId: c.brandId, createdByUserId: c.userId, status: 'generating', plannedDay: c.plannedDay }).onConflictDoNothing(),
     ...openDraftConversation(c.id, c.userId, request),
   ] as const
 

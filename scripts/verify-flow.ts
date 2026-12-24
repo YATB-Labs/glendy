@@ -2358,7 +2358,8 @@ async function main() {
       // A photo posted to @dana.studio alone, from the composer: its progress row offers Reply to comments.
       await page.goto(`${BASE}/calendar`)
       await hydrated(page, 'main button')
-      await page.getByRole('button', { name: '+ New post' }).first().click()
+      await page.getByRole('button', { name: '+ New', exact: true }).first().click()
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
       const composer = page.getByRole('dialog')
       await composer.getByLabel('Photos or videos').setInputFiles({ name: 'reply.png', mimeType: 'image/png', buffer: await samplePng(page) })
       // @dana.studio alone: the accounts block before this one disconnects some of the others, so turn off what is on.

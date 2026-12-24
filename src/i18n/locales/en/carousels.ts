@@ -68,10 +68,10 @@ export default {
 
   videoToCarousel: 'Video to carousel',
   listConvertVideo: 'Convert a video',
-  listSubtitle: 'Start on a blank board or turn a video you posted into slides.',
+  listIntro: 'Start from scratch or turn a video you posted into slides.',
   listEmptyTitle: 'Build from scratch or convert a video',
   listEmptyAgent: `Open an empty board and prompt ${siteConfig.name} yourself, or pick a video you already posted.`,
-  listEmpty: 'Open an empty board for your slides, or pick a video you already posted.',
+  listEmptyHandoff: 'Start with a prompt for your AI agent, or pick a video you already posted.',
   listVideoReady: 'Video ready for slides',
   listStarted: 'Started {when}',
   listPosted: 'posted {date}',
