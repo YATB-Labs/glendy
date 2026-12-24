@@ -2193,7 +2193,7 @@ async function main() {
       await shots(page, 'replies-activity-filtered')
       ok('Activity filters by outcome')
 
-      section('Auto replies: the glendy.ai sign-off, and removing it on a paid plan')
+      section('Auto replies: the glendy.ai sign-off, and removing it with the add-on')
       const signOff = () => page.getByRole('checkbox', { name: /sent with glendy\.ai/ })
       const ruleWatermark = () => Number(d1Rows(`select watermark from reply_rule where brand_id in (${thisBrand}) and target = 'all_posts'`)[0].watermark)
       async function editAllPosts() {
@@ -2220,29 +2220,32 @@ async function main() {
 
       await restartServer({ BILLING_ENABLED: 'true' })
       await editAllPosts()
-      const plans = page.getByRole('link', { name: 'See plans' })
+      const offer = page.getByRole('dialog', { name: 'Remove the watermark' })
       expectEqual(
-        'billing on, no plan: the sign-off is locked on, with a link to /billing for this brand',
-        `${await signOff().isChecked()} ${await signOff().isDisabled()} ${await plans.getAttribute('href')}`,
-        `true true /billing?brand=${String(d1Rows(thisBrand)[0].id)}`,
+        'billing on, no add-on: unticking the sign-off keeps it on and offers the add-on',
+        await signOff().click().then(async () => `${await signOff().isChecked()} ${await offer.count()}`),
+        'true 1',
       )
       await shots(page, 'replies-sign-off-free')
 
       const brandId = String(d1Rows(thisBrand)[0].id)
       const userId = String(d1Rows(`select id from user where email = '${user.email}'`)[0].id)
       d1Rows(
-        `insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at)
-         values ('sub_verify_${run}', '${brandId}', '${userId}', 'cus_verify_${run}', 'active', 1, ${Date.now()}, ${Date.now() + 7 * 86_400_000}, ${Date.now()})`,
+        `insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, auto_reply_addon, current_period_start, current_period_end, stripe_synced_at)
+         values ('sub_verify_${run}', '${brandId}', '${userId}', 'cus_verify_${run}', 'active', 1, 0, ${Date.now()}, ${Date.now() + 7 * 86_400_000}, ${Date.now()})`,
       )
       await editAllPosts()
-      expectEqual('an active plan unlocks the sign-off', `${await signOff().isChecked()} ${await signOff().isDisabled()} ${await plans.count()}`, 'true false 0')
+      expectEqual('the monthly plan alone keeps it locked on', await signOff().click().then(async () => `${await signOff().isChecked()} ${await offer.count()}`), 'true 1')
+      d1Rows(`update agent_call_subscription set auto_reply_addon = 1 where stripe_subscription_id = 'sub_verify_${run}'`)
+      await editAllPosts()
       await signOff().uncheck()
+      expectEqual('the add-on unlocks the sign-off', `${await signOff().isChecked()} ${await offer.count()}`, 'false 0')
       await preview.getByText('this message was sent with glendy.ai').first().waitFor({ state: 'detached' })
       await page.getByRole('radio', { name: 'Send the link right away' }).check()
       await page.getByLabel('Message').fill('Here’s the recipe, enjoy!')
       await shots(page, 'replies-sign-off-paid-off')
       await saveRule()
-      expectEqual('the paid brand turns it off: D1 stores the rule without the watermark', ruleWatermark(), 0)
+      expectEqual('the brand with the add-on turns it off: D1 stores the rule without the watermark', ruleWatermark(), 0)
       const plain = await sendsFor('17841499999990051', 'cam.d', ['public', 'private'])
       expectEqual(
         'without the watermark the public reply and the private message go out exactly as written',
@@ -2270,12 +2273,12 @@ async function main() {
       d1Rows(`update agent_call_subscription set status = 'canceled' where stripe_subscription_id = 'sub_verify_${run}'`)
       const lapsed = await sendsFor('17841499999990071', 'eli.m', ['public', 'private'])
       expectEqual(
-        'the plan lapses: the next comment still gets answered, and the send signs it again though the rule says off',
+        'the subscription ends: the next comment still gets answered, and the send signs it again though the rule says off',
         JSON.stringify([message(lapsed.got, 'public')?.endsWith(SIGNED), message(lapsed.got, 'private'), ruleWatermark()]),
         JSON.stringify([true, `Want the recipe? Tap below.${SIGNED}`, 0]),
       )
       await editAllPosts()
-      expectEqual('and the editor shows the sign-off locked on again', `${await signOff().isChecked()} ${await signOff().isDisabled()}`, 'true true')
+      expectEqual('and the editor shows the sign-off locked on again', await signOff().click().then(async () => `${await signOff().isChecked()} ${await offer.count()}`), 'true 1')
       await shots(page, 'replies-sign-off-lapsed')
       await restartServer()
     }

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { rowStep } from '#/lib/direction'
 import { siteConfig } from '#/lib/site'
@@ -45,7 +45,7 @@ export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize
   return `inline-flex items-center justify-center gap-2 rounded-full text-sm font-medium transition duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed motion-safe:not-disabled:active:scale-[0.96] ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]}`
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }
+type ButtonProps = ComponentProps<'button'> & { variant?: ButtonVariant; size?: ButtonSize }
 
 export function Button({ variant = 'primary', size = 'md', className = '', ...props }: ButtonProps) {
   return <button className={`w-full ${buttonClass(variant, size)} ${className}`} {...props} />

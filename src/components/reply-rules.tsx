@@ -20,8 +20,10 @@ import {
   type ReplyRuleError,
   type ReplyTrigger,
 } from '#/lib/replies'
+import type { CallPlanView } from '#/server/billing/call-plan'
 import type { RepliesOverview } from '#/server/replies/overview'
 import { createRule, deleteRule, getReplyPosts, setRuleStatus, updateRule } from '#/server/replies/functions'
+import { WatermarkDialog } from './billing/watermark-addon'
 import { GlendyMark } from './glendy-mark'
 import { Button, buttonClass, CARD, CHECKBOX, Field, FormError, INPUT, Picker, TEXTAREA } from './ui'
 
@@ -40,7 +42,7 @@ const RULE_ERROR = {
   view_off: 'replies.errorViewOff',
   keyword_taken: 'replies.errorKeywordTaken',
   account_taken: 'replies.errorAccountTaken',
-  plan_required: 'replies.errorPlanRequired',
+  plan_required: 'replies.errorAddonRequired',
 } as const satisfies Record<ReplyRuleError, PlainKey>
 
 const ruleError = (t: I18n['t'], { error, keyword }: { error: ReplyRuleError; keyword?: string }) =>
@@ -319,9 +321,11 @@ function PostPicker({
 }
 
 type RuleEditorProps = {
-  brandId: string
-  /** Whether the brand may send without the watermark: a paid plan, or billing off. */
+  brand: { id: string; name: string }
+  /** Whether the brand may send without the watermark: the auto-reply add-on, or billing off. */
   canRemoveWatermark: boolean
+  /** The brand's monthly plan, for the add-on's offer. */
+  plan: CallPlanView | null
   /** The accounts a new rule can be for: each one that can answer comments. */
   accounts: { connectionId: string; handle: string | null }[]
   initial: {
@@ -345,11 +349,12 @@ type RuleEditorProps = {
 }
 
 /** Create or edit a rule, with a live preview. The account and post are fixed once saved. */
-export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: RuleEditorProps) {
+export function RuleEditor({ brand, canRemoveWatermark, plan, accounts, initial }: RuleEditorProps) {
+  const brandId = brand.id
   const navigate = useNavigate()
   const create = useServerFn(createRule)
   const update = useServerFn(updateRule)
-  const { t, rich } = useI18n()
+  const { t } = useI18n()
   const editing = Boolean(initial.id)
   const [connectionId, setConnectionId] = useState(initial.connectionId)
   const [target, setTarget] = useState(initial.target)
@@ -367,7 +372,9 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
   const [linkButtonLabel, setLinkButtonLabel] = useState(initial.linkButtonLabel ?? t('replies.defaultLinkButton'))
   const askFirst = dmMode === 'button'
   const [watermarkChoice, setWatermarkChoice] = useState(initial.watermark ?? true)
-  // Without a paid plan every send is signed, so the form saves, checks and previews it that way.
+  // Unticking the locked box offers the add-on. The choice stands meanwhile, so the box unticks once the add-on is on.
+  const [offered, setOffered] = useState(false)
+  // Without the add-on every send is signed, so the form saves, checks and previews it that way.
   const watermark = watermarkChoice || !canRemoveWatermark
   const limits = replyLimits(watermark)
   const [sample, setSample] = useState('')
@@ -622,22 +629,14 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
                 type="checkbox"
                 className={CHECKBOX}
                 checked={watermark}
-                disabled={!canRemoveWatermark}
-                onChange={(e) => setWatermarkChoice(e.target.checked)}
+                aria-haspopup={canRemoveWatermark ? undefined : 'dialog'}
+                onChange={(e) => {
+                  setWatermarkChoice(e.target.checked)
+                  setOffered(!canRemoveWatermark)
+                }}
               />
               {t('replies.watermarkAdd')}
             </label>
-            {!canRemoveWatermark && (
-              <p className="text-sm text-zinc-500">
-                {rich('replies.watermarkPaid', {
-                  link: (words) => (
-                    <Link to="/billing" search={{ brand: brandId }} className="font-medium text-brand-700 underline-offset-2 hover:underline">
-                      {words}
-                    </Link>
-                  ),
-                })}
-              </p>
-            )}
           </Section>
 
           <FormError message={error} />
@@ -650,6 +649,17 @@ export function RuleEditor({ brandId, canRemoveWatermark, accounts, initial }: R
             </Button>
           </div>
         </form>
+        {offered && !canRemoveWatermark && (
+          <WatermarkDialog
+            brandId={brandId}
+            plan={plan}
+            sample={{ name: accountHandle ?? brand.name, text: rule.publicReplies[0] ?? rule.dmText ?? t('replies.defaultReplyThanks') }}
+            onClose={() => {
+              setOffered(false)
+              setWatermarkChoice(true)
+            }}
+          />
+        )}
 
         <aside aria-label={t('common.preview')} className={`h-fit space-y-3 p-4 md:sticky md:top-6 ${CARD}`}>
           <p className="text-xs font-medium tracking-wide text-zinc-500 uppercase">{t('common.preview')}</p>

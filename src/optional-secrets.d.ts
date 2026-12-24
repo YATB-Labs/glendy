@@ -14,6 +14,7 @@ declare namespace Cloudflare {
     STRIPE_SECRET_KEY?: string
     STRIPE_WEBHOOK_SECRET?: string
     STRIPE_CALL_PLAN_PRICE_ID?: string
+    STRIPE_AUTO_REPLY_ADDON_PRICE_ID?: string
     SLACK_BOT_TOKEN?: string
     SLACK_ALERTS_CHANNEL_ID?: string
     SLACK_BILLING_ALERTS_CHANNEL_ID?: string

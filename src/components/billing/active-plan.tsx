@@ -2,7 +2,7 @@ import { UsageBar } from '#/components/billing/usage-bar'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_CENTS, CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
 const UNIT_DOLLARS = CALL_PLAN_UNIT_CENTS / 100
@@ -17,11 +17,14 @@ export function ActivePlan({
   brandName,
   plan,
   portal,
+  addUnit,
 }: {
   brandName: string
   /** Entitled (active or trialing, maybe canceling at period end, maybe blocked at its limit) or needing payment (`entitled: false`). */
   plan: CallPlanView
   portal: { open: (flow?: PortalFlow) => void; pending: boolean; error: string | null }
+  /** Adds a unit on the saved card. Only for a plan with the auto-reply add-on, whose units the portal can't change. */
+  addUnit: (() => void) | null
 }) {
   const { t, locale } = useI18n()
   const formatCalls = (calls: number) => calls.toLocaleString(locale)
@@ -35,6 +38,9 @@ export function ActivePlan({
   const left = Math.max(0, plan.limit - plan.used)
   const mood = plan.blocked || !plan.entitled ? 'error' : plan.used / plan.limit > 0.8 ? 'thinking' : 'happy'
   const addPrimary = plan.blocked
+  const addCalls = addUnit ?? (() => portal.open('update'))
+  const addLabel = addUnit ? t('billing.planAddUnit', { price: `$${UNIT_DOLLARS}` }) : t('billing.planAddCalls')
+  const monthly = plan.quantity * UNIT_DOLLARS + (plan.autoReplyAddon ? AUTO_REPLY_ADDON_CENTS / 100 : 0)
   const quietAdd = plan.entitled && !plan.blocked && !canceling
 
   return (
@@ -78,7 +84,7 @@ export function ActivePlan({
 
         <div className="flex flex-wrap gap-2">
           <span className={CHIP}>{t('billing.planUnits', { quantity: plan.quantity })}</span>
-          <span className={CHIP}>{t('billing.planPerMonth', { amount: (plan.quantity * UNIT_DOLLARS).toLocaleString(locale) })}</span>
+          <span className={CHIP}>{t('billing.planPerMonth', { amount: monthly.toLocaleString(locale) })}</span>
           {plan.entitled && end && <span className={CHIP}>{t(canceling ? 'billing.planEnds' : 'billing.planRenews', { date: end })}</span>}
         </div>
 
@@ -90,8 +96,8 @@ export function ActivePlan({
           ) : (
             <>
               {addPrimary && (
-                <Button type="button" size="sm" className="w-auto!" onClick={() => portal.open('update')} disabled={portal.pending}>
-                  {t('billing.planAddCalls')}
+                <Button type="button" size="sm" className="w-auto!" onClick={addCalls} disabled={portal.pending}>
+                  {addLabel}
                 </Button>
               )}
               <Button
@@ -105,8 +111,8 @@ export function ActivePlan({
                 {t('billing.planManage')}
               </Button>
               {quietAdd && (
-                <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={() => portal.open('update')} disabled={portal.pending}>
-                  {t('billing.planAddCalls')}
+                <Button type="button" variant="secondary" size="sm" className="w-auto!" onClick={addCalls} disabled={portal.pending}>
+                  {addLabel}
                 </Button>
               )}
             </>

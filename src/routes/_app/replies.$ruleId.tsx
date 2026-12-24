@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { RuleEditor } from '#/components/reply-rules'
+import { fetchCallPlan } from '#/server/billing/functions'
 import { getRepliesPage, getRule } from '#/server/replies/functions'
 
 export const Route = createFileRoute('/_app/replies/$ruleId')({
@@ -9,7 +10,8 @@ export const Route = createFileRoute('/_app/replies/$ruleId')({
     const account = page.accounts.find((a) => a.connectionId === found.rule.connectionId)
     if (!account) throw notFound()
     const caption = account.rules.find((r) => r.id === found.rule.id)?.caption ?? null
-    return { brandId: page.brand.id, canRemoveWatermark: page.canRemoveWatermark, account, rule: found.rule, caption }
+    const plan = page.canRemoveWatermark ? null : await fetchCallPlan({ data: { brandId: page.brand.id } })
+    return { brand: page.brand, canRemoveWatermark: page.canRemoveWatermark, plan, account, rule: found.rule, caption }
   },
   gcTime: 0,
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('replies.editRule') }] }),
@@ -17,6 +19,6 @@ export const Route = createFileRoute('/_app/replies/$ruleId')({
 })
 
 function EditRulePage() {
-  const { brandId, canRemoveWatermark, account, rule, caption } = Route.useLoaderData()
-  return <RuleEditor key={rule.id} brandId={brandId} canRemoveWatermark={canRemoveWatermark} accounts={[account]} initial={{ ...rule, caption }} />
+  const { brand, canRemoveWatermark, plan, account, rule, caption } = Route.useLoaderData()
+  return <RuleEditor key={rule.id} brand={brand} canRemoveWatermark={canRemoveWatermark} plan={plan} accounts={[account]} initial={{ ...rule, caption }} />
 }

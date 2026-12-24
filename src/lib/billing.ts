@@ -12,6 +12,8 @@ export function mcpWeekWindow(now = new Date()): { startMs: number; resetsAt: st
 }
 
 export const CALL_PLAN_UNIT_CENTS = 2000
+export const AUTO_REPLY_ADDON_CENTS = 2000
+export const AUTO_REPLY_ADDON_PRICE = `$${AUTO_REPLY_ADDON_CENTS / 100}`
 export const CALLS_PER_PLAN_UNIT = 1_000_000
 export const MAX_SAFE_PLAN_QUANTITY = 1_000_000
 // Matches the maximum in the Stripe Customer Portal configuration.

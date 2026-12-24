@@ -52,9 +52,9 @@ export function Sheet({ open, onClose, labelledBy, wide = false, children }: { o
 
 /**
  * A modal dialog: a centered card on desktop, a bottom sheet on phones. The owner mounts it to open it. Its ×, Escape
- * or a click outside closes it and calls onClose, so the owner unmounts it.
+ * or a click outside closes it and calls onClose, so the owner unmounts it. `bare` leaves out the padding and the ×.
  */
-export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ labelledBy, onClose, bare = false, children }: { labelledBy: string; onClose: () => void; bare?: boolean; children: ReactNode }) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
@@ -68,17 +68,21 @@ export function Dialog({ labelledBy, onClose, children }: { labelledBy: string; 
       {...backdropClose}
       className="m-auto w-full max-w-lg rounded-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none"
     >
-      <div className="relative p-6 sm:p-8">
-        <button
-          type="button"
-          aria-label={t('common.close')}
-          onClick={() => dialog.current?.close()}
-          className="absolute top-3 end-3 size-11 cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:top-5 sm:end-5 sm:size-9"
-        >
-          ×
-        </button>
-        {children}
-      </div>
+      {bare ? (
+        children
+      ) : (
+        <div className="relative p-6 sm:p-8">
+          <button
+            type="button"
+            aria-label={t('common.close')}
+            onClick={() => dialog.current?.close()}
+            className="absolute top-3 end-3 size-11 cursor-pointer rounded-full text-xl text-zinc-500 transition-colors hover:bg-zinc-100 sm:top-5 sm:end-5 sm:size-9"
+          >
+            ×
+          </button>
+          {children}
+        </div>
+      )}
     </dialog>
   )
 }

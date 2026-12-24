@@ -59,6 +59,7 @@
     "verify:billing-wallet": "node scripts/verify-billing.ts wallet",
     "verify:billing-wallet-real": "node scripts/verify-billing.ts wallet-real",
     "verify:billing-promo": "node scripts/verify-billing.ts promo",
+    "verify:billing-addon": "node scripts/verify-billing.ts addon",
     "record:carousel": "node scripts/record-carousel.ts",
     "record:replies": "node scripts/record-replies.ts",
     "og:image": "node scripts/og-image.ts",

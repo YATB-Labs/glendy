@@ -66,6 +66,9 @@ STRIPE_WEBHOOK_SECRET=
 # Price ID of the $20 USD monthly recurring per-unit call plan price: the sandbox price in dev, the live price in prod. Optional
 # secret; without it the plan can't be bought. Not a secret value, but it is set like one.
 STRIPE_CALL_PLAN_PRICE_ID=
+# Price ID of the auto-reply add-on, $20 USD monthly recurring, quantity 1: it removes the watermark from auto replies. Optional
+# secret in the same Stripe mode; without it the add-on can't be bought, and while billing is on every reply is signed.
+STRIPE_AUTO_REPLY_ADDON_PRICE_ID=
 # The internal Slack bot's token (xoxb-...), the channel id for the weekly external agent call alerts, and the one for
 # billing events (Checkouts, plan changes, invoices, the monthly limit). Optional: without the token or its channel, an
 # alert is not sent. Leave all empty locally; verify:billing sets the first two and points SLACK_API_BASE_URL at a local

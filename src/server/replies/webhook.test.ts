@@ -841,16 +841,21 @@ describe('the watermark', () => {
   const askFirst = () =>
     harness.current.sqlite.exec(`UPDATE reply_rule SET dm_mode = 'button', dm_text = 'Want the recipe?', dm_button_label = 'Send it',
       link_url = 'https://glendy.ai/recipe', link_dm_text = 'Here you go!', link_button_label = 'Open recipe'`)
-  const plan = (periodEnd: number) =>
-    harness.current.sqlite.exec(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, current_period_end, stripe_synced_at)
-      VALUES ('sub_1', 'b1', 'u1', 'cus_1', 'active', ${periodEnd}, 0)`)
+  const plan = (periodEnd: number, { addon = 1, status = 'active' } = {}) => {
+    Object.assign(env, { BILLING_ENABLED: 'true', STRIPE_AUTO_REPLY_ADDON_PRICE_ID: 'price_addon' })
+    harness.current.sqlite.exec(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, auto_reply_addon, current_period_end, stripe_synced_at)
+      VALUES ('sub_1', 'b1', 'u1', 'cus_1', '${status}', ${addon}, ${periodEnd}, 0)`)
+  }
   const SIGNED = '\n\nthis message was sent with glendy.ai'
 
-  // On: the rule's choice. Paid: off, with an entitled plan. Lapsed: off, but the plan ended, so sends sign again.
+  // On: the rule's choice. Off: only the add-on on an entitled plan sends unsigned. Anything else signs, and still sends.
   describe.each([
     ['on', true, () => harness.current.sqlite.exec(`UPDATE reply_rule SET watermark = 1`)],
-    ['off on a paid plan', false, () => (Object.assign(env, { BILLING_ENABLED: 'true' }), plan(Date.now() + 86_400_000))],
-    ['off after the plan lapsed', true, () => (Object.assign(env, { BILLING_ENABLED: 'true' }), plan(Date.now() - 49 * 3_600_000))],
+    ['off with the add-on', false, () => plan(Date.now() + 86_400_000)],
+    ['off on the monthly plan alone', true, () => plan(Date.now() + 86_400_000, { addon: 0 })],
+    ['off after the add-on lapsed', true, () => plan(Date.now() - 49 * 3_600_000)],
+    ['off after the payment failed', true, () => plan(Date.now() + 86_400_000, { status: 'past_due' })],
+    ['off after the subscription was canceled', true, () => plan(Date.now() + 86_400_000, { status: 'canceled' })],
   ])('%s', (_, signed, setup) => {
     const sign = signed ? SIGNED : ''
     beforeEach(setup)

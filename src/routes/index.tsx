@@ -12,6 +12,7 @@ import { slideFontLinks } from '#/lib/fonts'
 import { DEMO_SHOWCASE } from '#/lib/landing-demo'
 import { YATB_TAKES } from '#/lib/landing-yatb'
 import { FAQ, homeJsonLd } from '#/lib/seo'
+import { getAppNav } from '#/server/replies/functions'
 import { getShowcase } from '#/server/showcase/functions'
 import { founder, founderPhoto, heroAgents, siteConfig } from '#/lib/site'
 
@@ -19,8 +20,8 @@ import { founder, founderPhoto, heroAgents, siteConfig } from '#/lib/site'
 export const Route = createFileRoute('/')({
   // The founder section shows the showcase’s real covers.
   loader: async () => {
-    const showcase = await getShowcase().catch(() => null)
-    return { showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }
+    const [showcase, nav] = await Promise.all([getShowcase().catch(() => null), getAppNav().catch(() => null)])
+    return { autoReplies: nav?.autoReplies ?? false, showcase: showcase?.posts ?? [], carousel: showcase?.carousel ?? DEMO_SHOWCASE }
   },
   head: ({ match: { context: { i18n } } }) => {
     const title = i18n.t('landing.pageTitle')
@@ -84,7 +85,7 @@ const STEPS = [
 
 function Landing() {
   const { t } = useI18n()
-  const { showcase, carousel } = Route.useLoaderData()
+  const { autoReplies, showcase, carousel } = Route.useLoaderData()
   const cover = (id: string) => `/api/showcase/${id}/cover`
   const covers = showcase.filter((p) => p.id !== carousel.postId).slice(0, 2).map((p) => cover(p.id))
   const [connect, pick, style, build, share] = STEPS.map((s) => ({ title: t(s.title), body: t(s.body), demo: t(s.demo) }))
@@ -175,7 +176,7 @@ function Landing() {
           </div>
         </section>
 
-        <Pricing />
+        <Pricing autoReplies={autoReplies} />
 
         <section aria-labelledby="build-it-heading" className="px-4 pb-16 sm:pb-20">
           <div className="relative isolate mx-auto grid max-w-6xl items-center gap-8 overflow-hidden rounded-[2.75rem] bg-brand-600 px-6 py-10 text-white sm:px-14 sm:py-14 lg:grid-cols-2 lg:gap-14">

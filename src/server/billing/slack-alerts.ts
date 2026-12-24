@@ -4,7 +4,7 @@
 // Ids, numbers and the brand's name only: never an email, card data or a customer's words.
 import { env, waitUntil } from 'cloudflare:workers'
 import { and, eq, notInArray } from 'drizzle-orm'
-import { CALL_PLAN_UNIT_CENTS, formatCalls, TERMINAL_STATUSES } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_CENTS, CALL_PLAN_UNIT_CENTS, formatCalls, TERMINAL_STATUSES } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallSubscription, billingAnalyticsEvent, brand } from '#/server/db/schema'
 import { postSlackMessage, slackReady } from '#/server/slack'
@@ -14,11 +14,12 @@ import type { CheckoutSession, StripeInvoice, StripeSubscription, VerifiedStripe
 
 /** `key` names the fact, not the delivery: an alert is posted at most once per key. */
 type Alert = { key: string; title: string; lines: string[] }
-type SavedPlan = Pick<typeof agentCallSubscription.$inferSelect, 'brandId' | 'stripeSubscriptionId' | 'quantity'>
+type SavedPlan = Pick<typeof agentCallSubscription.$inferSelect, 'brandId' | 'stripeSubscriptionId' | 'quantity' | 'autoReplyAddon'>
 
 const money = (cents: number, currency?: string | null) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'usd' })
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-const planLine = (quantity: number) => `Plan: ${formatCalls(quantity)} × 1M calls/mo (${money(quantity * CALL_PLAN_UNIT_CENTS)}/mo before discounts)`
+const planLine = ({ quantity, autoReplyAddon }: Pick<SavedPlan, 'quantity' | 'autoReplyAddon'>) =>
+  `Plan: ${formatCalls(quantity)} × 1M calls/mo${autoReplyAddon ? ' + no-watermark auto-replies' : ''} (${money(quantity * CALL_PLAN_UNIT_CENTS + (autoReplyAddon ? AUTO_REPLY_ADDON_CENTS : 0))}/mo before discounts)`
 const paidLine = (cents: number, currency: string | null | undefined, discount: number) =>
   `Paid: ${money(cents, currency)}${discount > 0 ? ` (after a ${money(discount, currency)} discount)` : ''}`
 const stripeLine = (event: VerifiedStripeEvent, page: 'subscriptions' | 'invoices', id: string) =>
@@ -53,7 +54,7 @@ function stripeAlert(event: VerifiedStripeEvent, saved: SavedPlan): Alert | null
   const newPlan = (paid: string): Alert => ({
     key: `subscribed:${saved.stripeSubscriptionId}`,
     title: ':tada: New subscription',
-    lines: [planLine(saved.quantity), paid, stripeLine(event, 'subscriptions', saved.stripeSubscriptionId)],
+    lines: [planLine(saved), paid, stripeLine(event, 'subscriptions', saved.stripeSubscriptionId)],
   })
   switch (event.type) {
     case 'checkout.session.completed':
@@ -73,7 +74,7 @@ function stripeAlert(event: VerifiedStripeEvent, saved: SavedPlan): Alert | null
       return {
         key: `invoice_paid:${invoice.id}`,
         title: renewal ? ':moneybag: Renewal paid' : ':moneybag: Invoice paid',
-        lines: [paid, planLine(saved.quantity), stripeLine(event, 'invoices', invoice.id)],
+        lines: [paid, planLine(saved), stripeLine(event, 'invoices', invoice.id)],
       }
     }
     case 'invoice.payment_failed': {
@@ -93,14 +94,14 @@ function stripeAlert(event: VerifiedStripeEvent, saved: SavedPlan): Alert | null
         lines: [
           amount,
           `Next: ${retry ? `Stripe retries on ${isoDay(retry * 1000)}` : 'Stripe gave no retry date'}. Ask the owner to update their card from /billing.`,
-          planLine(saved.quantity),
+          planLine(saved),
           stripeLine(event, 'invoices', invoice.id),
         ],
       }
     }
     case 'customer.subscription.updated': {
       const sub = event.data.object as unknown as StripeSubscription
-      const { quantity, previousQuantity, previousStatus, cancellation } = subscriptionChange(event, saved.quantity)
+      const { quantity, previousQuantity, addon, previousStatus, cancellation } = subscriptionChange(event, saved.quantity)
       const changes: { title: string; line: string }[] = []
       // `incomplete` is the first payment settling or lapsing, which the new subscription alert covers.
       if (previousStatus !== sub.status && previousStatus !== 'incomplete') {
@@ -114,6 +115,10 @@ function stripeAlert(event: VerifiedStripeEvent, saved: SavedPlan): Alert | null
           line: `Units: ${formatCalls(previousQuantity)} → ${formatCalls(quantity)}`,
         })
       }
+      if (addon) {
+        const added = addon === 'added'
+        changes.push({ title: `${added ? ':arrow_up:' : ':arrow_down:'} Auto-reply add-on ${addon}`, line: added ? 'Its replies can go out without the watermark' : 'Its replies carry the watermark again' })
+      }
       if (cancellation === 'scheduled') {
         changes.push({ title: ':hourglass: Cancellation scheduled', line: sub.cancel_at ? `Ends: ${isoDay(sub.cancel_at * 1000)}` : 'Ends: at the end of the billing period' })
       }
@@ -122,7 +127,7 @@ function stripeAlert(event: VerifiedStripeEvent, saved: SavedPlan): Alert | null
       return {
         key: `updated:${event.id}`,
         title: changes.map((c) => c.title).join(', '),
-        lines: [...changes.map((c) => c.line), planLine(quantity), stripeLine(event, 'subscriptions', sub.id)],
+        lines: [...changes.map((c) => c.line), planLine({ quantity, autoReplyAddon: saved.autoReplyAddon }), stripeLine(event, 'subscriptions', sub.id)],
       }
     }
     case 'customer.subscription.deleted': {
@@ -130,7 +135,7 @@ function stripeAlert(event: VerifiedStripeEvent, saved: SavedPlan): Alert | null
       return {
         key: `ended:${sub.id}`,
         title: ':x: Subscription ended',
-        lines: [`Reason: ${sub.cancellation_details?.reason ?? 'not given'}`, planLine(saved.quantity), stripeLine(event, 'subscriptions', sub.id)],
+        lines: [`Reason: ${sub.cancellation_details?.reason ?? 'not given'}`, planLine(saved), stripeLine(event, 'subscriptions', sub.id)],
       }
     }
     default:
