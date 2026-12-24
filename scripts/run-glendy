@@ -73,7 +73,7 @@ npm run -s db:migrate:local >/dev/null
 
 # Check the last refreshed slide and the landing page's last image as well as the end of the catalog.
 if ! npx wrangler r2 object get glendy-media/starter-styles/clean-breakdown/slide-08.jpg --local --pipe >/dev/null 2>&1 ||
-   ! npx wrangler r2 object get glendy-media/starter-styles/editorial-spotlight/v2/slide-09.jpg --local --pipe >/dev/null 2>&1 ||
+   ! npx wrangler r2 object get glendy-media/starter-styles/scrapbook-editorial/v3/slide-08.jpg --local --pipe >/dev/null 2>&1 ||
    ! npx wrangler r2 object get glendy-media/site/landing/ai-native-part-1/09.jpg --local --pipe >/dev/null 2>&1; then
   say "Downloading the starter styles' slides to local R2 (once per checkout)"
   npm run -s starters:r2 >/dev/null || say "The starter styles show no images until npm run starters:r2 succeeds"

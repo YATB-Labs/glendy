@@ -24,10 +24,10 @@ export const YATB_REELS = ['software-dying', 'ai-agents', 'tech-stack', 'system-
 export const YATB_STYLES = [
   { title: 'YATB', mine: true, slides: [1, 2, 3].map((n) => `${DIR}/ainative/0${n}.jpg`) },
   ...[
-    ['Editorial Spotlight', 'editorial-spotlight/v2'],
+    ['Editorial Spotlight', 'editorial-spotlight/v3'],
     ['Clean White Breakdown', 'clean-breakdown'],
-    ['Scrapbook Editorial', 'scrapbook-editorial'],
-    ['Split-Screen Podcast', 'split-dialogue/v2'],
+    ['Scrapbook Editorial', 'scrapbook-editorial/v3'],
+    ['Split-Screen Podcast', 'split-dialogue/v3'],
   ].map(([title, directory]) => ({ title, mine: false, slides: [1, 2, 3].map((n) => `/starter-styles/${directory}/slide-0${n}.jpg`) })),
 ]
 

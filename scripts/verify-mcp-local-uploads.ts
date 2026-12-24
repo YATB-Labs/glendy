@@ -33,7 +33,7 @@ chmodSync('.dev.vars.verify-backup', 0o600)
 writeFileSync('.dev.vars', readFileSync('.dev.vars', 'utf8').replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${BASE}`), { mode: 0o600 })
 const OUT_DIR = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-local-uploads-${Date.now()}`)
 mkdirSync(OUT_DIR, { recursive: true })
-const JPEG = resolve('.wrangler/starter-styles/scrapbook-editorial/slide-02.jpg')
+const JPEG = resolve('.wrangler/starter-styles/scrapbook-editorial/v3/slide-02.jpg')
 const PNG = resolve('public/brand/glendy-1024.png')
 
 const stateDir = (process.env.VERIFY_STATE ??= freshState(Date.now()))

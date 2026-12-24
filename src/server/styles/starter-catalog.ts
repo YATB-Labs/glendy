@@ -32,7 +32,7 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
       'Where a base image needs cleanup, use any type of image generation: remove burned-in captions, clean up source video frames, or fix anything else that needs it.',
       'Do all decoration as editable layers in the frame where possible (divider, subtitles), not inside a generated image.',
     ].join('\n'),
-    slides: slidesFor('split-dialogue/v2', 1080, 1440, [457807, 452174, 454593, 445458, 451329, 448116]),
+    slides: slidesFor('split-dialogue/v3', 1080, 1440, [350369, 366327, 359339, 342317, 365125, 373872]),
   },
   {
     slug: 'editorial-guide',
@@ -43,7 +43,7 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
       'Slide 1 is a bold 3-line all-caps hook with a light-blue serif subheadline.',
       'Keep copy tight, scannable, and magazine-editorial.',
     ].join('\n'),
-    slides: slidesFor('editorial-guide/v2', 1086, 1448, [436795, 486582, 599733, 435086, 415868, 480393, 584461, 515572]),
+    slides: slidesFor('editorial-guide/v3', 1086, 1448, [342812, 417741, 599733, 436295, 367612, 330568, 584461, 352146]),
   },
   {
     slug: 'editorial-spotlight',
@@ -54,18 +54,17 @@ export const STARTER_STYLES: readonly StarterStyle[] = [
       'Pair with a clean serif subheadline or 2-line takeaway directly underneath.',
       'For spotlight/item slides, float a crisp centered portrait card over a softly darkened background with centered yellow serif title, bold white caps label, and sky-blue serif summary at the bottom.',
     ].join('\n'),
-    slides: slidesFor('editorial-spotlight/v2', 1086, 1448, [456581, 512413, 350443, 450503, 442553, 406159, 437881, 564403, 446106]),
+    slides: slidesFor('editorial-spotlight/v3', 1086, 1448, [327398, 407538, 350443, 450503, 442553, 406159, 437881, 564403, 378848]),
   },
   {
     slug: 'scrapbook-editorial',
     title: 'Scrapbook Editorial',
     instructions: [
       'Soft textured warm off-white paper grain background with generous margins.',
-      'Use expressive dark espresso-brown condensed serif headlines (italic on slide 1, upright on body slides).',
-      'Slide 1 pairs the large italic headline at the top with a crisp white-outlined centered cutout and subtle accent hearts.',
+      'Use upright espresso-brown serif headlines with occasional italic emphasis. Start with the same photo layout as the body slides.',
       'Body slides center a crisp rectangular photo between the headline and a short 1–2 sentence dark-brown sans-serif explanation, with a tiny brand header at top, closing on an inverse dark-espresso CTA slide.',
     ].join('\n'),
-    slides: slidesFor('scrapbook-editorial', 1121, 1403, [407841, 428762, 412988, 491286, 484722, 463343, 491820, 477903, 464572]),
+    slides: slidesFor('scrapbook-editorial/v3', 1121, 1403, [255871, 258034, 259794, 261085, 276042, 290325, 203074, 464572]),
   },
   {
     slug: 'clean-breakdown',

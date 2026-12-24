@@ -44,7 +44,7 @@ writeFileSync(videoPath, video)
 const fakeVideoPath = join(OUT, 'not-a-video.mp4')
 writeFileSync(fakeVideoPath, '%PDF-1.7 renamed to .mp4')
 const PUBLIC_VIDEO = 'https://media.w3.org/2010/05/sintel/trailer_hd.mp4'
-const coverPath = '.wrangler/starter-styles/scrapbook-editorial/slide-02.jpg'
+const coverPath = '.wrangler/starter-styles/scrapbook-editorial/v3/slide-02.jpg'
 
 const BASE = `http://localhost:${PORT}`
 installFakeDevVarsForVerify(BASE)
