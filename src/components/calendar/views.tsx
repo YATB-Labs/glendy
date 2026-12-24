@@ -121,7 +121,7 @@ function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
     >
       <Thumb post={post} className="h-6.5 w-5.5 rounded-md" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate font-medium text-zinc-900">{titleOf(t, post)}</span>
+        <span dir="auto" className="truncate font-medium text-zinc-900">{titleOf(t, post)}</span>
         <span className="flex items-center gap-1.5 text-zinc-500">
           <PlatformDots post={post} />
           {timeFormat(locale).format(postTime(post))}
@@ -149,7 +149,7 @@ export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpe
       {(thumb ?? defaultThumb)(post, detail ? 'h-15 w-12 rounded-xl' : 'h-12.5 w-10 rounded-xl')}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium text-zinc-900">{titleOf(t, post)}</span>
+          <span dir="auto" className="truncate text-sm font-medium text-zinc-900">{titleOf(t, post)}</span>
           {detail && (
             <span className={`hidden flex-none rounded-full px-2 py-0.5 text-xs font-medium sm:inline ${post.source === 'carousel' ? 'bg-brand-50 text-brand-700' : 'bg-zinc-100 text-zinc-700'}`}>
               {t(SOURCE_LABEL[post.source])}
@@ -312,7 +312,7 @@ export function WeekGrid({ days, posts, planned = NO_PLANS, today, empty, onOpen
                 {thumb(post, 'h-16 w-full rounded-xl')}
                 <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-0.5 text-xs">
                   <span className="font-semibold">{time.format(postTime(post))}</span>
-                  <span className="truncate text-zinc-600">{titleOf(t, post)}</span>
+                  <span dir="auto" className="truncate text-zinc-600">{titleOf(t, post)}</span>
                   <span className="flex items-center gap-1">
                     <PlatformDots post={post} />
                     <span className={`ms-1 truncate font-medium ${POST_STATUS[post.status].text}`}>{statusLabel(t, post)}</span>
