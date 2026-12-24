@@ -1,0 +1,24 @@
+
+> verify:mcp-images
+> node scripts/verify-mcp-images.ts
+
+local state: .wrangler/verify/run-1798134694760
+proof dir:   /tmp/glendy-verify/mcp-images-1798134694760
+✓ initialize (2025-11-25)
+✓ serverInfo.icons: 4 PNGs, each served (-> initialize.json)
+✓ tools/list exposes get_photo and get_style read-only, and not the tools they replaced (61 total)
+✓ get_photo(as_mcp1): image/jpeg (18505 bytes, ff d8 ff -> get_photo-upload.jpg)
+✓ get_style[0] uploaded: image/jpeg (18505 bytes, ff d8 ff -> get_style-0-uploaded.jpg)
+✓ get_style[1] starter: image/jpeg (125387 bytes, ff d8 ff -> get_style-1-starter.jpg)
+✓ get_style[2] made: image/jpeg (18505 bytes, ff d8 ff -> get_style-2-made.jpg)
+✓ get_style[3] inspiration: image/jpeg (18505 bytes, ff d8 ff -> get_style-3-inspiration.jpg)
+✓ get_style limit 1 returns 1 image and nextCursor "1"
+✓ get_style cursor "1" returns the other 3 images and nextCursor null
+✓ get_photo(ph_mcp1): image/jpeg (18505 bytes, ff d8 ff -> get_photo-carousel.jpg)
+✓ get_photo(photoIds) upload: image/jpeg (18505 bytes, ff d8 ff -> get_photo-batch-upload.jpg)
+✓ get_photo(photoIds) carousel photo: image/jpeg (18505 bytes, ff d8 ff -> get_photo-batch-carousel.jpg)
+✓ get_photo photoIds with billing on returns one result per id, including not_found
+✓ cross-user get_photo denied with not_found (no image block)
+✓ cross-user get_style denied with not_found (no image block)
+✓ cross-user get_photo denied with not_found (no image block)
+PASS: 17 checks

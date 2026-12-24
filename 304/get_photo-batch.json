@@ -1,0 +1,42 @@
+{
+  "ok": true,
+  "photos": [
+    {
+      "ok": true,
+      "photo": {
+        "id": "as_mcp1",
+        "brandId": "mcp_b1",
+        "kind": "photo",
+        "name": "Glendy Mascot",
+        "fileName": "glendy-1024.png",
+        "contentType": "image/png",
+        "sizeBytes": 12000,
+        "createdAt": "2026-12-24T17:51:44.000Z",
+        "width": 1024,
+        "height": 1024,
+        "description": null,
+        "tags": null,
+        "colors": null,
+        "visibleText": null,
+        "carousels": []
+      }
+    },
+    {
+      "ok": false,
+      "error": "not_found",
+      "photoId": "ph_nope",
+      "message": "\"ph_nope\" is not a photo in your brands: it may be mistyped, deleted, or another account's. Find current ids with list_uploads or list_carousel_photos."
+    },
+    {
+      "ok": true,
+      "photo": {
+        "photoId": "ph_mcp1",
+        "conversionId": "mcp_cv1",
+        "timeMs": null,
+        "name": "Glendy Mascot",
+        "width": 1024,
+        "height": 1024
+      }
+    }
+  ]
+}

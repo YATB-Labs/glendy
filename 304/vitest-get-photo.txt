@@ -1,0 +1,13 @@
+
+ RUN  v5.1.0 /agent/repos/glendy
+
+(node:35102) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:35103) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  2 passed (2)
+      Tests  23 passed (23)
+   Start at  17:57:59
+   Duration  2.65s (tests 57%, import 34%, transform 9%)
+
