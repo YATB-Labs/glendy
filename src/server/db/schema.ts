@@ -299,6 +299,8 @@ export const profile = sqliteTable('profile', {
   onboardingCompletedAt: integer('onboarding_completed_at', {
     mode: 'timestamp_ms',
   }),
+  // When the newest release the user has seen in What's new was published; null until they first see one.
+  whatsNewSeenAt: integer('whats_new_seen_at', { mode: 'timestamp_ms' }),
   ...timestamps,
 })
 

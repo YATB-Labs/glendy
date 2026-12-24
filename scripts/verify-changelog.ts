@@ -1,26 +1,26 @@
 // Drives the public changelog and the app's What's new drawer in installed Chrome: both empty at first, then entries
 // published to the run's own D1 with `npm run changelog:publish`: /changelog signed out, its category filters and video
-// tabs, the RSS feed and the sitemap, then a new user's sidebar pill with its unread dot, the drawer, and the dot staying
-// cleared, then /es/changelog, /ar/changelog and the Arabic app's drawer with the entry content/changelog translates, and
-// that only that launch entry (v1.0) shows its version, on a desktop and a phone. With an output dir it saves screenshots and recordings as mp4 and GIF (needs ffmpeg).
+// tabs, the RSS feed and the sitemap, then the drawer opening by itself, once, for a user with an unread release, on a
+// desktop and a phone, and never for a new sign-up or on a public page. Then /es/changelog, /ar/changelog and the Arabic
+// app's drawer with the entry content/changelog translates, and that only that launch entry (v1.0) shows its version. With an output dir it saves screenshots and recordings as mp4 and GIF (needs ffmpeg).
 // Usage: `npm run verify:changelog [-- <out-dir>]` starts its own `vite dev` on port 3153 (VERIFY_PORT) on a fresh state
 // and the fake .dev.vars.
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, type Locator, type Page } from 'playwright-core'
+import { chromium, type BrowserContext, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { parseBody } from '../src/lib/changelog.ts'
 import { readEntry } from './content-translations.ts'
-import { hydrated, signUpAndOnboard, until } from './verify-harness.ts'
+import { d1Rows, hydrated, signUpAndOnboard, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3153'}`
 const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
-const STATE = process.env.VERIFY_STATE ?? freshState(Date.now())
+const STATE = (process.env.VERIFY_STATE ??= freshState(Date.now()))
 // Newest first. One has a YouTube long-form and an mp4 short-form; five are in the app, one more than the drawer shows.
 const FIXTURES = [
   { slug: 'verify-videos', category: 'Editor', inApp: true, short: 'https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4', long: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' },
@@ -63,6 +63,30 @@ const imageLoads = async (img: Locator) => {
   await img.scrollIntoViewIfNeeded()
   return img.evaluate((el: HTMLImageElement) => el.decode().then(() => el.naturalWidth > 0, () => false))
 }
+
+const PHONE = { width: 390, height: 844 }
+const SEEN_KEY = 'glendy:whats-new-seen'
+const drawerOf = (page: Page) => page.getByRole('dialog', { name: "What's new" })
+const pillOf = (page: Page) => page.getByRole('button', { name: /What's new/ })
+const dotOf = (page: Page) => page.getByRole('img', { name: 'Unread' })
+const focused = (target: Locator) => target.evaluate((el) => el === document.activeElement)
+/** Notes the path in sessionStorage if the drawer is ever in the page, even for a moment. */
+const watchDrawer = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[role=dialog][aria-label="What\'s new"]')) sessionStorage.setItem('drawer-seen', location.pathname)
+    }).observe(document, { childList: true, subtree: true })
+  })
+const drawerSeen = (page: Page) => page.evaluate(() => sessionStorage.getItem('drawer-seen'))
+/** The app has loaded and has had the time to open the drawer. */
+const settled = async (page: Page) => {
+  await hydrated(page, 'aside button[aria-haspopup=dialog]')
+  await page.waitForTimeout(1500)
+}
+const closedAndRead = async (page: Page) => (await drawerOf(page).count()) === 0 && (await dotOf(page).count()) === 0
+// The first user to sign up is the one every context below is signed in as.
+const seenAt = () => d1Rows('SELECT whats_new_seen_at AS at FROM profile ORDER BY created_at LIMIT 1')[0].at
+const unsee = () => d1Rows('UPDATE profile SET whats_new_seen_at = NULL')
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 let log = ''
@@ -150,20 +174,28 @@ try {
   check((await entries.count()) === ENTRIES, 'All shows every entry again')
   await linger(page)
 
+  // Public pages, with the release still unread.
+  for (const path of ['/', '/blog', '/terms', '/changelog']) {
+    await page.goto(BASE + path)
+    await page.waitForTimeout(1500)
+    check(new URL(page.url()).pathname === path && (await drawerOf(page).count()) === 0, `${path} does not open the drawer for a signed-in user with an unread release`)
+    if (path === '/') await shot(page, 'public-landing-desktop')
+  }
+  check(seenAt() === null, 'and leaves the release unread')
+
+  check((await (await page.request.get(`${BASE}/posts`)).text()).includes('aria-label="Unread"'), "the server's own HTML has the Unread dot")
+  const pill = pillOf(page)
+  const dot = dotOf(page)
+  const drawer = drawerOf(page)
   await page.goto(`${BASE}/posts`)
-  await hydrated(page, 'aside button[aria-haspopup=dialog]')
-  const pill = page.getByRole('button', { name: /What's new/ })
-  const dot = page.getByRole('img', { name: 'Unread' })
-  check(await dot.isVisible(), 'a new user sees the Unread dot on the What\'s new pill')
-  await page.waitForTimeout(800)
-  await shot(page.locator('aside'), 'sidebar-unread')
-  await pill.click()
-  const drawer = page.getByRole('dialog', { name: "What's new" })
   await drawer.waitFor()
   await page.waitForTimeout(1500)
+  check(await focused(drawer.getByRole('button', { name: 'Close' })), 'with an unread release, loading the app opens the drawer by itself and moves focus into it')
+  check(seenAt() !== null, 'and saves it as read on the server')
+  await shot(page, 'auto-open-desktop')
   check(new URL(page.url()).pathname === '/posts' && (await drawer.locator('ol > li').count()) === 4 && !(await drawer.innerText()).includes('verify-web-only'), 'the drawer opens over /posts with the 4 newest in-app releases')
   check((await drawer.locator('button[aria-expanded=true]').count()) === 1 && (await drawer.locator('iframe').count()) === 1, 'the newest is expanded, with its long-form video')
-  check((await dot.count()) === 0, 'opening the drawer clears the dot')
+  check((await dot.count()) === 0, 'the dot is cleared')
   await linger(page)
   await shot(page, 'drawer-open')
   check(await imageLoads(imageIn(drawer)), 'the drawer loads the image too')
@@ -176,12 +208,14 @@ try {
   await shot(page, 'drawer-expanded')
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
-  check(await pill.evaluate((el) => el === document.activeElement), 'Escape closes the drawer and focus returns to the pill')
+  check(await focused(pill), 'Escape closes the drawer and focus returns to the pill')
   await linger(page)
-  await shot(page.locator('aside'), 'sidebar-read')
+  await shot(page, 'escape-desktop')
   await page.reload()
-  await hydrated(page, 'aside button[aria-haspopup=dialog]')
-  check((await dot.count()) === 0, 'the dot stays cleared after a reload')
+  await settled(page)
+  check(await closedAndRead(page), 'after a reload the drawer stays closed and the dot cleared')
+  await linger(page)
+  await shot(page, 'reload-desktop')
   await pill.click()
   await drawer.waitFor()
   await page.mouse.click(500, 400)
@@ -205,14 +239,109 @@ try {
   check((await imageLoads(imageIn(phoneImage))) && (await imageIn(phoneImage).evaluate((el) => el.getBoundingClientRect().right <= innerWidth)), 'on a phone the image loads and fits the screen')
   await shot(m, 'image-mobile')
   await m.goto(`${BASE}/posts`)
-  await hydrated(m, 'aside button[aria-haspopup=dialog]')
-  await m.getByRole('button', { name: /What's new/ }).click()
-  const phoneDrawer = m.getByRole('dialog', { name: "What's new" })
-  await phoneDrawer.waitFor()
-  await m.waitForTimeout(1500)
-  check((await phoneDrawer.evaluate((el) => el.getBoundingClientRect().width)) === 390, 'on a phone the drawer is full width')
-  await shot(m, 'drawer-mobile')
+  await settled(m)
+  check(await closedAndRead(m), 'another device of the user, a phone, does not open it again')
+  await shot(m, 'read-mobile')
   await phone.close()
+
+  // The same on a phone, unread again. The drawer's own link leaves the app shell with the loader data of the first load.
+  unsee()
+  const unreadPhone = await browser.newContext({ viewport: PHONE, storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw-phone`, size: PHONE } } : {}) })
+  const p = await unreadPhone.newPage()
+  await p.goto(`${BASE}/posts`)
+  await drawerOf(p).waitFor()
+  await p.waitForTimeout(1500)
+  check((await drawerOf(p).evaluate((el) => el.getBoundingClientRect().width)) === 390 && (await focused(drawerOf(p).getByRole('button', { name: 'Close' }))), 'on a phone an unread release opens it too, full width, with focus inside')
+  await shot(p, 'auto-open-mobile')
+  await linger(p)
+  await drawerOf(p).getByRole('link', { name: 'See full changelog' }).click()
+  await p.waitForURL(`${BASE}/changelog`)
+  await p.locator('aside').waitFor({ state: 'detached' })
+  await p.goBack()
+  await settled(p)
+  check(await closedAndRead(p), 'leaving for /changelog and going back does not open it again')
+  await p.reload()
+  await settled(p)
+  check(await closedAndRead(p), 'nor does a reload on the phone')
+  await shot(p, 'reload-mobile')
+  await linger(p)
+  await pillOf(p).click()
+  await drawerOf(p).waitFor()
+  await linger(p)
+  await p.keyboard.press('Escape')
+  await drawerOf(p).waitFor({ state: 'detached' })
+  check(await focused(pillOf(p)), 'on a phone the pill opens it and Escape closes it')
+  await linger(p)
+  await unreadPhone.close()
+
+  // What the browser kept before the server did. Only the newest release counts: an older one leaves something unread.
+  for (const [kept, opens] of [['verify-no-videos', true], ['verify-videos', false]] as const) {
+    unsee()
+    const old = await browser.newContext({ viewport, storageState })
+    const o = await old.newPage()
+    await o.goto(`${BASE}/terms`)
+    await o.evaluate(([key, slug]) => localStorage.setItem(key, slug), [SEEN_KEY, kept] as const)
+    await o.goto(`${BASE}/posts`)
+    await settled(o)
+    check((await drawerOf(o).count()) === Number(opens), `a browser that had seen ${opens ? 'only an older release opens the drawer' : 'the newest release does not open the drawer'}`)
+    check(seenAt() !== null && (await dotOf(o).count()) === 0 && (await o.evaluate((key) => localStorage.getItem(key), SEEN_KEY)) === null, 'and moves to the server: saved there, gone from the browser')
+    await old.close()
+  }
+
+  // Back from connecting an account, /posts opens the Accounts sheet over the page. The drawer waits behind it.
+  unsee()
+  const connecting = await browser.newContext({ viewport, storageState })
+  const c = await connecting.newPage()
+  await c.goto(`${BASE}/posts?platform=tiktok&error=denied`)
+  await settled(c)
+  const sheet = c.locator('dialog:modal')
+  check((await sheet.count()) === 1 && (await drawerOf(c).count()) === 1, 'after an account connect, the Accounts sheet opens over the drawer')
+  await shot(c, 'accounts-sheet')
+  await sheet.getByRole('heading').first().click()
+  await c.keyboard.press('Escape')
+  await c.waitForTimeout(600)
+  check((await sheet.count()) === 0 && (await drawerOf(c).isVisible()), 'a click in the sheet and Escape close only the sheet, and the drawer is there to read')
+  await shot(c, 'accounts-sheet-closed')
+  await c.keyboard.press('Escape')
+  await drawerOf(c).waitFor({ state: 'detached' })
+  await connecting.close()
+
+  // Someone who signs up now has everything published so far behind them.
+  const signUp = async (device: string, size: typeof viewport) => {
+    const fresh = await browser.newContext({ viewport: size, ...(OUT ? { recordVideo: { dir: `${OUT}/raw-signup-${device}`, size } } : {}) })
+    await watchDrawer(fresh)
+    const n = await fresh.newPage()
+    await signUpAndOnboard(n, BASE, () => log, `New Creator ${device}`, async () => {
+      await n.waitForTimeout(1500)
+      await shot(n, `signup-welcome-${device}`)
+    })
+    await settled(n)
+    check((await closedAndRead(n)) && (await drawerSeen(n)) === null, `${device}: a new sign-up never sees the drawer, from the form through the welcome story and onboarding to the app`)
+    await shot(n, `signup-app-${device}`)
+    await n.goto(`${BASE}/posts`)
+    await settled(n)
+    check((await closedAndRead(n)) && (await drawerSeen(n)) === null, `${device}: nor on their next load of the app`)
+    await pillOf(n).click()
+    await drawerOf(n).waitFor()
+    await until('the drawer watcher', () => drawerSeen(n))
+    check(true, `${device}: the pill still opens it, and the watcher these checks rely on sees it`)
+    await fresh.close()
+  }
+
+  // Signed out, on the pages a visitor meets.
+  const visit = async () => {
+    const visitor = await browser.newContext({ viewport: PHONE })
+    await watchDrawer(visitor)
+    const out = await visitor.newPage()
+    for (const path of ['/', '/changelog', '/login', '/signup']) {
+      await out.goto(BASE + path)
+      await out.waitForTimeout(1500)
+      if (path !== '/signup') await shot(out, `public-${path.slice(1) || 'landing'}-mobile`)
+      check(new URL(out.url()).pathname === path && (await drawerSeen(out)) === null, `signed out, ${path} does not open the drawer`)
+    }
+    await visitor.close()
+  }
+  await Promise.all([signUp('desktop', viewport), signUp('mobile', PHONE), visit()])
 
   // The languages: the entry that content/changelog/ translates, on top of the others, which stay English.
   const url = (path: string) => `https://glendy.ai${path}`
@@ -277,12 +406,12 @@ try {
     check(others.length === ENTRIES + 1 && !others.some((text) => /v\d+\.\d+/.test(text)), `${device}: /changelog shows no version on the other ${others.length} entries`)
     await linger(v)
     await shot(v, `version-changelog-${device}`)
+    if (device === 'mobile') unsee()
     await v.goto(`${BASE}/posts`)
-    await hydrated(v, 'aside button[aria-haspopup=dialog]')
-    await v.getByRole('button', { name: /What's new/ }).click()
-    const notes = v.getByRole('dialog', { name: "What's new" })
+    const notes = drawerOf(v)
     await notes.waitFor()
     await v.waitForTimeout(1500)
+    if (device === 'desktop') check(true, 'a newer release opens the drawer again for a user who had read the last one')
     const dates = await notes.locator('ol > li > button > span:first-child').allTextContents()
     check(dates.join(' | ') === 'Dec 23, 2026 | Dec 22, 2026 · v1.0 | Jan 6, 2026 | Jan 5, 2026', `${device}: in the drawer only the launch entry has a version (${dates.join(' | ')})`)
     await linger(v)
@@ -345,7 +474,13 @@ try {
     encode(await l.video()!.path(), 'languages', 'fps=6,scale=800:-1')
     encode(await page.video()!.path(), 'walkthrough', 'fps=8,scale=960:-1')
     encode(versionsVideo!, 'versions', 'fps=8,scale=960:-1')
-    for (const dir of ['raw', 'raw-languages', 'raw-versions']) rmSync(`${OUT}/${dir}`, { recursive: true, force: true })
+    encode(await p.video()!.path(), 'phone', 'fps=8,scale=390:-1')
+    for (const device of ['desktop', 'mobile']) {
+      const dir = `${OUT}/raw-signup-${device}`
+      encode(join(dir, readdirSync(dir)[0]), `signup-${device}`, `fps=6,scale=${device === 'mobile' ? 390 : 800}:-1`)
+      rmSync(dir, { recursive: true, force: true })
+    }
+    for (const dir of ['raw', 'raw-languages', 'raw-versions', 'raw-phone']) rmSync(`${OUT}/${dir}`, { recursive: true, force: true })
   }
 } finally {
   await browser.close()

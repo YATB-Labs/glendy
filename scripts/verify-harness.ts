@@ -185,8 +185,8 @@ export async function skipWelcomeStory(page: Page, base: string) {
   await page.waitForURL(`${base}/onboarding/you`)
 }
 
-/** Signs up a new user called `name` and finishes onboarding with an agent and no social account connected, ending on /mcp. */
-export async function signUpAndOnboard(page: Page, base: string, log: () => string, name: string) {
+/** Signs up a new user called `name` and finishes onboarding with an agent and no social account connected, ending on /mcp. `atWelcome` runs on the welcome story, before it is skipped. */
+export async function signUpAndOnboard(page: Page, base: string, log: () => string, name: string, atWelcome?: () => Promise<void>) {
   const email = `${name.toLowerCase().replaceAll(' ', '-')}+${Date.now()}@example.com`
   await page.goto(`${base}/signup`)
   await hydrated(page, 'input[name=email]')
@@ -196,6 +196,8 @@ export async function signUpAndOnboard(page: Page, base: string, log: () => stri
   await submitWhenTurnstileReady(page, 'Create account')
   await page.getByLabel('Code').fill(await codeSentTo(log, email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
+  await page.waitForURL(`${base}/onboarding/welcome`)
+  await atWelcome?.()
   await skipWelcomeStory(page, base)
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill(name)

@@ -61,10 +61,13 @@ const drafts = mkdtempSync(join(tmpdir(), 'glendy-sidebar-'))
 let log = ''
 let server: ReturnType<typeof spawn> | undefined
 try {
-  // One release, so the sidebar has its What's new pill.
-  const release = join(drafts, '2026-01-01-verify-sidebar.md')
-  writeFileSync(release, '---\ntitle: Sidebar check\ndate: 2026-01-01\nversion: v0.1\ncategory: [Editor]\nsummary: A release.\nshortVideoUrl:\nlongVideoUrl:\nprNumbers: [1]\ninApp: true\n---\n- one\n')
-  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', release, '--persist-to', STATE], { stdio: 'inherit' })
+  const publish = (day: number) => {
+    const release = join(drafts, `2026-01-0${day}-verify-sidebar-${day}.md`)
+    writeFileSync(release, `---\ntitle: Sidebar check ${day}\ndate: 2026-01-0${day}\nversion: v0.${day}\ncategory: [Editor]\nsummary: A release.\nshortVideoUrl:\nlongVideoUrl:\nprNumbers: [1]\ninApp: true\n---\n- one\n`)
+    execFileSync('npm', ['run', '-s', 'changelog:publish', '--', release, '--persist-to', STATE], { stdio: 'inherit' })
+  }
+  // One release, so the sidebar has its What's new pill. It is read already: the user signs up after it.
+  publish(1)
   installFakeDevVarsForVerify(BASE)
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -196,6 +199,13 @@ try {
 
   const pill = aside.getByRole('button', { name: /What's new/ })
   const dot = aside.getByRole('img', { name: 'Unread' })
+  // A release published while the app is open: the shell's next reload, here from the toggle, brings only the dot.
+  publish(2)
+  await toggle(page).click()
+  await toggle(page).click()
+  await dot.waitFor()
+  await page.waitForTimeout(500)
+  check((await page.getByRole('dialog', { name: "What's new" }).count()) === 0, 'a release published while the app is open shows the dot and does not open the drawer')
   const [dotBox, pillBox] = [await dot.boundingBox(), await pill.boundingBox()]
   check(!!dotBox && dotBox.x >= pillBox!.x && dotBox.x + dotBox.width <= pillBox!.x + pillBox!.width, "What's new keeps its unread dot, on its icon")
   await pill.click()
