@@ -4,6 +4,8 @@ import type { Locale } from '#/i18n/config'
 
 export const CATEGORIES = ['MCP & Agents', 'Editor', 'Publishing', 'Performance'] as const
 export type Category = (typeof CATEGORIES)[number]
+/** Only this release shows its version; later ones keep theirs to order releases of the same day. */
+export const LAUNCH_VERSION = 'v1.0'
 
 const frontmatter = z.object({
   title: z.string().min(1),

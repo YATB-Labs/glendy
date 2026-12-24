@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type
 import { createPortal } from 'react-dom'
 import { useI18n } from '#/i18n/react'
 import { wordsIn } from '#/i18n/resolve'
-import { formatReleaseDate, parseBody, videoEmbed, type LocalizedRelease, type Release, type Span } from '#/lib/changelog'
+import { formatReleaseDate, LAUNCH_VERSION, parseBody, videoEmbed, type LocalizedRelease, type Release, type Span } from '#/lib/changelog'
 import { GlendyMark } from './glendy-mark'
 import { RAIL_LABEL } from './ui'
 
@@ -236,7 +236,8 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: LocalizedReleas
                 className="w-full cursor-pointer py-3.5 text-start focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 <span className="block text-xs text-zinc-500">
-                  {formatReleaseDate(release.date, locale)} · {release.version}
+                  {formatReleaseDate(release.date, locale)}
+                  {release.version === LAUNCH_VERSION && ` · ${release.version}`}
                 </span>
                 <span {...words} className="mt-0.5 block text-base font-semibold text-zinc-950">{release.title}</span>
               </button>

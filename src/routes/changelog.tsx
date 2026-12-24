@@ -6,7 +6,7 @@ import { SiteFooter } from '#/components/site-footer'
 import { GlendyLogo } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { wordsIn } from '#/i18n/resolve'
-import { CATEGORIES, formatReleaseDate, type Category } from '#/lib/changelog'
+import { CATEGORIES, formatReleaseDate, LAUNCH_VERSION, type Category } from '#/lib/changelog'
 import { languageHead, listLanguages } from '#/lib/seo'
 import { fetchReleases } from '#/server/changelog-functions'
 
@@ -85,7 +85,7 @@ function Changelog() {
                 <time dateTime={release.date} className="block text-sm font-semibold text-zinc-950">
                   {formatReleaseDate(release.date, locale)}
                 </time>
-                <p className="font-mono text-[13px] text-zinc-500">{release.version}</p>
+                {release.version === LAUNCH_VERSION && <p className="font-mono text-[13px] text-zinc-500">{release.version}</p>}
                 <ul aria-label={t('changelogPage.categories')} className="mt-3 flex flex-wrap gap-1.5 md:flex-col md:items-start">
                   {release.category.map((c) => (
                     <li key={c} className="rounded-full border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-600">
