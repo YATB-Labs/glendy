@@ -85,7 +85,7 @@ function StatusDot({ post }: { post: PostView }) {
 const trouble = (post: PostView) => post.status === 'failed' || post.status === 'partial'
 
 /** One post in a month cell: cover, time and title, platforms, status. */
-function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
+function MonthItem({ post, onOpen, thumb }: { post: PostView; onOpen: OpenPost; thumb: DrawThumb }) {
   const { t, locale } = useI18n()
   return (
     <button
@@ -93,7 +93,7 @@ function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
       onClick={() => onOpen(post)}
       className={`flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-xl p-1 text-start text-xs transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${trouble(post) ? 'bg-red-50' : ''}`}
     >
-      <Thumb post={post} className="h-6.5 w-5.5 rounded-md" />
+      {thumb(post, 'h-6.5 w-5.5 rounded-md')}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate font-medium text-zinc-900">{titleOf(t, post)}</span>
         <span className="flex items-center gap-1.5 text-zinc-500">
@@ -108,6 +108,9 @@ function MonthItem({ post, onOpen }: { post: PostView; onOpen: OpenPost }) {
 
 /** Draws a post's cover in place of `Thumb`, for a post with no stored media, such as the welcome story's. */
 export type DrawThumb = (post: PostView, className: string) => ReactNode
+
+/** Draws more on a day, after its posts. Only the mockups in src/routes/dev.calendar-concepts.tsx pass it. */
+type DrawDay = (day: Day) => ReactNode
 
 /** A row: the list's, the phone agenda's and the busy day's. */
 export function PostRow({ post, onOpen, detail, thumb }: { post: PostView; onOpen: OpenPost; detail?: boolean; thumb?: DrawThumb }) {
@@ -173,7 +176,7 @@ function NewOnDay({ onNew }: { onNew: () => void }) {
   )
 }
 
-export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null }) {
+export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew, thumb = defaultThumb, extra }: { days: Day[]; month: number; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; onNew: ((day: Day) => void) | null; thumb?: DrawThumb; extra?: DrawDay }) {
   const { locale } = useI18n()
   const weekday = weekdayFormat(locale)
   const longDay = longDayFormat(locale)
@@ -204,9 +207,10 @@ export function MonthGrid({ days, month, posts, today, empty, onOpen, onNew }: {
               </span>
               {day === today && empty}
               {items.slice(0, 2).map((post) => (
-                <MonthItem key={post.id} post={post} onOpen={onOpen} />
+                <MonthItem key={post.id} post={post} onOpen={onOpen} thumb={thumb} />
               ))}
               {items.length > 2 && <MoreOnDay day={day} posts={items} onOpen={onOpen} />}
+              {extra?.(day)}
             </section>
           )
         })}
@@ -288,7 +292,7 @@ export function WeekGrid({ days, posts, today, empty, onOpen, onNew, thumb = def
 }
 
 /** Phones: the week as a strip of days with a dot per post, and the picked day's posts below. */
-export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; thumb?: DrawThumb }) {
+export function PhoneWeek({ days, posts, today, empty, onOpen, thumb, extra }: { days: Day[]; posts: Map<Day, PostView[]>; today: Day | null; empty: ReactNode | null; onOpen: OpenPost; thumb?: DrawThumb; extra?: DrawDay }) {
   const { t, lang, locale } = useI18n()
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'narrow' })
   // Intl's one-letter Urdu weekdays are the English letters.
@@ -335,6 +339,7 @@ export function PhoneWeek({ days, posts, today, empty, onOpen, thumb }: { days: 
           </li>
         ))}
       </ul>
+      {extra?.(day)}
     </div>
   )
 }

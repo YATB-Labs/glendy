@@ -37,6 +37,7 @@ import { Route as BlogMediaSplatRouteImport } from './routes/blog-media.$'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as ChangelogRssDotxmlRouteImport } from './routes/changelog_.rss[.]xml'
+import { Route as DevCalendarConceptsRouteImport } from './routes/dev.calendar-concepts'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
@@ -231,6 +232,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
 const ChangelogRssDotxmlRoute = ChangelogRssDotxmlRouteImport.update({
   id: '/changelog_/rss.xml',
   path: '/changelog/rss.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevCalendarConceptsRoute = DevCalendarConceptsRouteImport.update({
+  id: '/dev/calendar-concepts',
+  path: '/dev/calendar-concepts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevMascotRoute = DevMascotRouteImport.update({
@@ -553,6 +559,7 @@ export interface FileRoutesByFullPath {
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
+  '/dev/calendar-concepts': typeof DevCalendarConceptsRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -634,6 +641,7 @@ export interface FileRoutesByTo {
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
+  '/dev/calendar-concepts': typeof DevCalendarConceptsRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -720,6 +728,7 @@ export interface FileRoutesById {
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog_/rss.xml': typeof ChangelogRssDotxmlRoute
+  '/dev/calendar-concepts': typeof DevCalendarConceptsRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
@@ -805,6 +814,7 @@ export interface FileRouteTypes {
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog/rss.xml'
+    | '/dev/calendar-concepts'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
@@ -886,6 +896,7 @@ export interface FileRouteTypes {
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog/rss.xml'
+    | '/dev/calendar-concepts'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
@@ -971,6 +982,7 @@ export interface FileRouteTypes {
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog_/rss.xml'
+    | '/dev/calendar-concepts'
     | '/dev/mascot'
     | '/oauth/authorize'
     | '/onboarding/brand'
@@ -1046,6 +1058,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   BlogMediaSplatRoute: typeof BlogMediaSplatRoute
   ChangelogRssDotxmlRoute: typeof ChangelogRssDotxmlRoute
+  DevCalendarConceptsRoute: typeof DevCalendarConceptsRoute
   DevMascotRoute: typeof DevMascotRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OnboardingWelcomeRoute: typeof OnboardingWelcomeRoute
@@ -1278,6 +1291,13 @@ declare module '@tanstack/react-router' {
       path: '/changelog/rss.xml'
       fullPath: '/changelog/rss.xml'
       preLoaderRoute: typeof ChangelogRssDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/calendar-concepts': {
+      id: '/dev/calendar-concepts'
+      path: '/dev/calendar-concepts'
+      fullPath: '/dev/calendar-concepts'
+      preLoaderRoute: typeof DevCalendarConceptsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/mascot': {
@@ -1844,6 +1864,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   BlogMediaSplatRoute: BlogMediaSplatRoute,
   ChangelogRssDotxmlRoute: ChangelogRssDotxmlRoute,
+  DevCalendarConceptsRoute: DevCalendarConceptsRoute,
   DevMascotRoute: DevMascotRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OnboardingWelcomeRoute: OnboardingWelcomeRoute,
