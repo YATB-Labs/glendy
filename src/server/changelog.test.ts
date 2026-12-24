@@ -9,7 +9,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { listReleases } = await import('./changelog')
+const { getWhatsNew, listReleases, markWhatsNewSeen } = await import('./changelog')
 const { Route } = await import('#/routes/changelog_.rss[.]xml')
 
 describe('listReleases', () => {
@@ -51,6 +51,62 @@ describe('listReleases in a language', () => {
     expect(translated.title).toContain('ya está aquí')
     expect(translated.langs).toContain('es')
     expect(english).toMatchObject({ slug: 'english-only', title: 'only', lang: 'en', langs: ['en'] })
+  })
+})
+
+describe('What’s new', () => {
+  const publish = (slug: string, at: number, inApp = 1) =>
+    harness.current.sqlite.exec(`
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, created_at) VALUES
+        ('${slug}', 't', '2026-12-01', 'v1.${at}', '["Editor"]', 's', '[]', ${inApp}, 'b', ${at});
+    `)
+  const onboard = (userId: string, at: number) =>
+    harness.current.sqlite.exec(`
+      INSERT INTO user (id, name, email) VALUES ('${userId}', 'n', '${userId}@example.com');
+      INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('${userId}', 'n', (SELECT code FROM use_case LIMIT 1), ${at});
+    `)
+  const unread = async (userId: string) => (await getWhatsNew({ userId }, {})).unread
+  const mark = (userId: string, slug: string) => markWhatsNewSeen({ userId }, { slug })
+
+  beforeEach(() => {
+    harness.current = migratedDrizzle()
+    onboard('ada', 1000)
+  })
+
+  it('is unread only for a release published after the user finished onboarding', async () => {
+    expect(await unread('ada')).toBe(false)
+    publish('one', 2000)
+    onboard('bob', 3000)
+    expect(await unread('ada')).toBe(true)
+    expect(await unread('bob')).toBe(false)
+    expect(await unread('nobody')).toBe(false)
+  })
+
+  it('stays read once marked, until a newer in-app release, and for that user only', async () => {
+    onboard('bob', 1000)
+    publish('one', 2000)
+    await mark('ada', 'one')
+    expect(await mark('ada', 'one')).toEqual({ ok: true })
+    expect(await unread('ada')).toBe(false)
+    expect(await unread('bob')).toBe(true)
+    publish('web-only', 3000, 0)
+    expect(await unread('ada')).toBe(false)
+    publish('two', 4000)
+    expect(await unread('ada')).toBe(true)
+  })
+
+  it('counts from the publish time of the release marked, and never moves back', async () => {
+    publish('one', 2000)
+    publish('two', 3000)
+    await mark('ada', 'one')
+    expect(await unread('ada')).toBe(true)
+    await mark('ada', 'two')
+    await mark('ada', 'one')
+    expect(await unread('ada')).toBe(false)
+  })
+
+  it('refuses a release that does not exist', async () => {
+    expect(await mark('ada', 'gone')).toEqual({ ok: false, error: 'not_found' })
   })
 })
 
