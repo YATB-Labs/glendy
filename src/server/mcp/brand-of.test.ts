@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { env } from 'cloudflare:workers'
 import { migratedDrizzle } from '#/server/db/test-db'
 import type { McpActor } from './oauth'
 
@@ -14,7 +15,7 @@ vi.mock('#/server/carousel/processor', () => ({
   processorFetch: () => Promise.reject(new Error('not used')),
 }))
 
-const { MCP_TOOLS } = await import('./tools')
+const { executeMcpTool, MCP_TOOLS } = await import('./tools')
 const {
   byBrandTarget,
   byCarouselId,
@@ -152,5 +153,20 @@ describe('MCP tool brand resolution coverage', () => {
     // 75 IDs exceed a single 50-item chunk and still resolve cleanly within D1's parameter ceiling.
     const manyIds = ['as_b1', ...Array.from({ length: 74 }, (_, i) => `missing_${i}`)]
     expect(await byUploadIds(ada, { uploadIds: manyIds })).toEqual({ kind: 'brand', brandId: 'b1' })
+  })
+})
+
+describe('get_photo brand resolution with billing on', () => {
+  const testEnv = env as unknown as Record<string, unknown>
+
+  beforeEach(() => {
+    testEnv.BILLING_ENABLED = 'true'
+    testEnv.GLENDY_AGENT_ENABLED = 'false'
+    testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
+  })
+
+  it('runs a batch get_photo through executeMcpTool instead of throwing in the brand resolver', async () => {
+    const result = await executeMcpTool(ada, 'get_photo', { photoIds: ['as_b1'] })
+    expect(result.kind).toBe('result')
   })
 })
