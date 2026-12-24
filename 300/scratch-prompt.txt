@@ -1,0 +1,11 @@
+Make an Instagram carousel in glendy from scratch, in my style “Bold notes”. get_style {"styleId":"e647b61a-a2d8-4899-8bed-ee28e48f4f7e"} and copy its fonts, colors and layouts.
+
+Use the glendy tools:
+1. Ask me what the carousel is about, unless I already told you, and wait for my answer.
+2. create_carousel {"brandId":"vh_b1","requestId":"4c77db59-fc0c-4103-92b7-8167a171c6ac"}. It makes a blank board. get_carousel gives its url.
+3. Show me the board before you design, so I can watch you work. If you can open a browser, open the url there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
+4. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. list_uploads finds my photos.
+5. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
+6. get_frame each slide and fix any text that overflows.
+Write the slides yourself. Don't call generate_carousel.
+When you're done, send me the url again.
