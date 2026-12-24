@@ -11,6 +11,7 @@ import { chromium, type Page } from 'playwright-core'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { heldInR2, verifyDraftAgent, verifyEditor, verifyR2Cleared } from './verify-editor.ts'
 import { verifyExportAndCaptions } from './verify-export.ts'
+import { verifyLandscape } from './verify-landscape.ts'
 import { verifySharePost } from './verify-share-post.ts'
 import { verifyComposer } from './verify-composer.ts'
 import { verifyUploadsPage } from './verify-uploads.ts'
@@ -1238,6 +1239,7 @@ async function main() {
       if (block('Photo layers (Uploads seeded in D1 and local R2)', ['carousels', 'media-library'])) await verifyPhotoLayers({ page, base: BASE, conversionId, carouselId })
       if (block('Export and Remove captions (a local Chrome as Browser Run, fake AI server)', ['carousels'])) await verifyExportAndCaptions({ page, base: BASE, conversionId, carouselId })
       if (block('Share: Post to connected accounts (a local Chrome as Browser Run, fake Meta server)', ['carousels'])) await verifySharePost({ page, base: BASE, conversionId, carouselId })
+      if (block('Landscape: the 16:9 shape, its copy, preview, export and posts (a local Chrome as Browser Run, fake Meta and TikTok servers)', ['carousels'])) await verifyLandscape({ page, base: BASE, conversionId, carouselId })
       if (block('Share: Save as style, and Add a carousel on the style page (a local Chrome as Browser Run)', ['carousels'])) await verifyShareStyle({ page, base: BASE, conversionId, carouselId })
       if (block('Carousel assets, transcript, list and delete', ['carousels'])) {
         const [converted] = d1Rows(

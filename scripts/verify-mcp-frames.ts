@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
+import { jpegSize } from '../src/lib/jpeg.ts'
 import { codeSentTo, hydrated, submitWhenTurnstileReady } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
@@ -123,6 +124,25 @@ try {
     writeFileSync(join(OUT_DIR, `preview-${label}.json`), JSON.stringify(details, null, 2))
   }
   console.log(`previews in ${OUT_DIR}`)
+
+  // 16:9 over MCP: created, reshaped and undone, and duplicated, on a 1080 × 607.5 canvas that renders at 1920 × 1080.
+  const canvasOf = async (id: string) => {
+    const { canvas } = (await call('get_carousel', { carouselId: id })) as { canvas: { width: number; height: number } }
+    return `${canvas.width}x${canvas.height}`
+  }
+  const wide = ((await call('create_carousel', { brandId: 'fr_b1', title: 'Landscape', aspect: '16:9' })) as { carousel: { id: string } }).carousel.id
+  expect((await canvasOf(wide)) === '1080x607.5', 'create_carousel at 16:9 has a 1080 × 607.5 canvas')
+  const shaped = (await call('update_carousel', { carouselId: wide, ops: [{ op: 'doc.setAspect', aspect: '9:16' }] })) as { ok?: boolean }
+  expect(shaped.ok === true && (await canvasOf(wide)) === '1080x1920', 'update_carousel doc.setAspect turns it 9:16')
+  const undone = (await call('undo_carousel', { carouselId: wide })) as { ok?: boolean }
+  expect(undone.ok === true && (await canvasOf(wide)) === '1080x607.5', 'undo_carousel turns it back to 16:9')
+  const wideCopy = ((await call('duplicate_carousel', { carouselId, aspect: '16:9' })) as { carousel: { id: string } }).carousel.id
+  expect((await canvasOf(wideCopy)) === '1080x607.5' && (await canvasOf(carouselId)) === '1080x1350', 'duplicate_carousel to 16:9 makes a landscape copy and leaves the original 4:5')
+  const wideFrame = (await rpc('tools/call', { name: 'get_frame', arguments: { carouselId: wideCopy, slide: 2 } })) as unknown as { content: Block[] }
+  const wideJpeg = Buffer.from(wideFrame.content[1]?.data ?? '', 'base64')
+  const wideSize = jpegSize(wideJpeg)
+  expect(wideSize?.width === 960 && wideSize.height === 540, `get_frame of a 16:9 slide is a 960 × 540 JPEG (${wideSize?.width} × ${wideSize?.height})`)
+  writeFileSync(join(OUT_DIR, 'preview-landscape.jpg'), wideJpeg)
 
   // No cap on frames: 7 linked slides and 40 board frames in rows, past the old 20 a side, then 30 Final Carousel slots.
   const big = ((await call('create_carousel', { brandId: 'fr_b1', title: 'Style comparison' })) as { carousel: { id: string } }).carousel.id

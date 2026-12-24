@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
-import type { CarouselDoc, PhotoLayer } from '../src/lib/carousel-doc.ts'
+import { EXPORT_SIZE, type CarouselDoc, type PhotoLayer } from '../src/lib/carousel-doc.ts'
 import { covers, placePhoto } from '../src/lib/carousel-geometry.ts'
 import { clock, state, d1Rows, expectEqual, ok, r2Object, shot, until } from './verify-harness.ts'
 
@@ -352,7 +352,7 @@ async function verifyResizeTurnCrop(
  * magenta. `jpegOf` reads slide i's exported JPEG.
  */
 export async function verifyExportedPhotos(page: Page, conversionId: string, doc: CarouselDoc, jpegOf: (index: number) => Buffer) {
-  const [width, height] = [1080, 1080 / { '4:5': 0.8, '1:1': 1, '9:16': 9 / 16 }[doc.aspect]]
+  const [width, height] = EXPORT_SIZE[doc.aspect]
   const copies = new Set(d1Rows(`select id from carousel_photo where conversion_id = '${conversionId}' and asset_id = 'as_verifymagenta'`).map((r) => String(r.id)))
   const shown = doc.slides.flatMap((s, index) => s.layers.flatMap((l) => (l.type === 'photo' && copies.has(l.photoId) ? [{ index, l }] : [])))
   expectEqual('the export has the magenta upload on slide 3', shown.map((s) => s.index + 1).join(','), '3')

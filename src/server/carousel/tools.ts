@@ -4,7 +4,7 @@
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { applyAll, Aspect, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { applyAll, Aspect, ASPECTS, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { BrandKitSchema } from '#/lib/brand-kit'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
@@ -595,11 +595,11 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'duplicate_carousel',
-    'Makes a copy of a draft carousel under the same source, optionally at a different aspect ratio ("4:5", "1:1", or "9:16") or with a new title. Returns the new carousel.',
+    `Makes a copy of a draft carousel under the same source, optionally at a different aspect ratio (${ASPECTS.join(', ')}) or with a new title. Returns the new carousel.`,
     z.object({
       carouselId,
       batchId,
-      aspect: Aspect.optional().describe('Optional aspect ratio for the copy: "4:5", "1:1", or "9:16".'),
+      aspect: Aspect.optional().describe(`Optional aspect ratio for the copy: ${ASPECTS.join(', ')}.`),
       title: z.string().trim().min(1).max(120).optional().describe('Optional title for the copy.'),
     }),
     (actor, { carouselId: id, batchId: batch, aspect, title }) => duplicateCarousel(actor, { carouselId: id, aspect, title, requestId: batch }),

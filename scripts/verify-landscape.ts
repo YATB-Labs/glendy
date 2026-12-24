@@ -1,0 +1,131 @@
+// The 16:9 shape for verify:flow (docs/design/carousel-editor.md, "Export and download"), on the carousel the editor
+// journey edited: a 16:9 copy from the title menu, the header's shape control and Undo on it, its layouts and feed
+// preview, and Share to Instagram, the Page and TikTok, whose export is 1920 × 1080. The copy is deleted at the end, so
+// the carousel and its conversion are as they were for the blocks after this one.
+import type { Page } from 'playwright-core'
+import { jpegSize } from '../src/lib/jpeg.ts'
+import { type Doc, d1Rows, expectEqual, ok, pickOption, r2Object, shots, until } from './verify-harness.ts'
+
+type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
+
+export async function verifyLandscape({ page, base, conversionId, carouselId }: Ids) {
+  const docText = (id: string) => String(d1Rows(`select doc from carousel where id = '${id}'`)[0].doc)
+  const docOf = (id: string) => JSON.parse(docText(id)) as Doc
+  const before = docText(carouselId)
+  const canvas = page.locator('[data-canvas]')
+  const canvasIs = async (ratio: number) => {
+    const box = await canvas.boundingBox()
+    return box !== null && Math.abs(box.height - box.width / ratio) <= 1 ? true : null
+  }
+
+  await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
+  await canvas.waitFor()
+  const shape = page.getByRole('combobox', { name: /^Slide shape/ })
+  await shape.click()
+  const options = await page.getByRole('option').allTextContents()
+  await page.keyboard.press('Escape')
+  expectEqual('the shape control lists the four shapes', options.map((o) => o.trim()).join(', '), '4:5 Portrait, 1:1 Square, 9:16 Tall, 16:9 Landscape')
+  await page.getByRole('button', { name: 'Carousel menu' }).click()
+  await page.getByRole('menuitem', { name: 'Copy as 16:9 Landscape' }).click()
+  await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(carouselId))
+  const copyId = new URL(page.url()).pathname.split('/').at(-1)!
+  await canvas.waitFor()
+  await until("the copy's canvas to be 16:9", () => canvasIs(16 / 9))
+  const copy = docOf(copyId)
+  expectEqual(
+    'Copy as 16:9 Landscape opens a 16:9 copy with every slide, and leaves the original alone',
+    `${copy.aspect} ${copy.title.endsWith(' (16:9)')} ${copy.slides.length} ${docText(carouselId) === before}`,
+    `16:9 true ${(JSON.parse(before) as Doc).slides.length} true`,
+  )
+  await shots(page, 'landscape-editor')
+
+  // Reshaped on the copy: a revision of the original would leave it without an export, which the next block reads.
+  const landscape = docText(copyId)
+  await pickOption(page, 'Slide shape', '4:5')
+  await until('the shape to save as 4:5', () => (docOf(copyId).aspect === '4:5' ? true : null))
+  await until('the canvas to turn 4:5', () => canvasIs(4 / 5))
+  await pickOption(page, 'Slide shape', '16:9')
+  await until('the shape to save as 16:9', () => (docOf(copyId).aspect === '16:9' ? true : null))
+  await until('the canvas to turn 16:9', () => canvasIs(16 / 9))
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await until('Undo to turn it 4:5', () => (docOf(copyId).aspect === '4:5' ? true : null))
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await until('Undo to put the 16:9 copy back', () => (docText(copyId) === landscape ? true : null))
+  await until('the canvas to be 16:9 again', () => canvasIs(16 / 9))
+  ok('the shape control turns the copy 4:5 and 16:9, the canvas follows, and Undo puts it back exactly')
+
+  const strip = page.getByRole('region', { name: 'Final Carousel' })
+  await strip.getByRole('button', { name: '+ Add slide' }).click()
+  const layouts = page.getByRole('dialog', { name: 'Add slide' })
+  await layouts.getByRole('button', { name: 'Hook' }).waitFor()
+  await shots(page, 'landscape-layouts')
+  await page.keyboard.press('Escape')
+  await layouts.waitFor({ state: 'detached' })
+
+  // Preview opens over the Share dialog, which stays when the preview closes.
+  await strip.getByRole('button', { name: 'Preview' }).click()
+  const preview = page.getByRole('dialog', { name: 'Preview' })
+  const platform = preview.getByRole('combobox', { name: /^Platform/ })
+  await platform.waitFor()
+  const warnings = preview.getByText("can't be 16:9")
+  const opensOn = `${(await platform.textContent())?.trim()} ${await warnings.count()}`
+  await shots(page, 'landscape-preview-instagram')
+  await pickOption(preview, 'Platform', 'TikTok')
+  expectEqual('Preview opens on Instagram with no warning about the shape, and TikTok has none either', `${opensOn} ${await warnings.count()}`, 'Instagram 0 0')
+  await shots(page, 'landscape-preview-tiktok')
+  await page.keyboard.press('Escape')
+  await preview.waitFor({ state: 'detached' })
+
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('tab', { name: 'Post' }).click()
+  const chips = sheet.getByRole('group', { name: 'Accounts' })
+  const chip = (name: RegExp) => chips.getByRole('button', { name })
+  await chip(/dana\.studio/).waitFor()
+  const state = async (name: RegExp) => `${await chip(name).getAttribute('aria-pressed')}/${(await chip(name).isDisabled()) ? 'off' : 'on'}`
+  expectEqual(
+    'at 16:9 Instagram, the Page and TikTok all take the carousel, and no reason names the shape',
+    `${await state(/dana\.studio/)} ${await state(/Dana's Bakery/)} ${await state(/dana\.kim/)} ${await sheet.locator('[id^="reason-"]').filter({ hasText: '16:9' }).count()}`,
+    'true/on true/on true/on 0',
+  )
+  const caption = 'Landscape from the Share sheet'
+  await sheet.getByLabel('Caption', { exact: true }).fill(caption)
+  const tab = (name: string) => sheet.getByRole('tablist', { name: 'Edit for' }).getByRole('tab', { name })
+  await tab('@dana.kim').click()
+  const tiktokForm = sheet.getByRole('region', { name: 'TikTok settings' })
+  await tiktokForm.getByText('Posting to TikTok as').waitFor()
+  await pickOption(tiktokForm, 'Who can view this photo', 'Everyone')
+  await tab('All').click()
+  await shots(page, 'landscape-share')
+  await sheet.getByRole('button', { name: 'Post to 3 accounts' }).click()
+  await sheet.getByRole('heading', { name: /^Your (first )?carousel is live$/ }).waitFor({ timeout: 120_000 })
+  expectEqual(
+    'the 16:9 carousel is published to Instagram, the Page and TikTok',
+    d1Rows(`select platform, status from publish_job where caption = '${caption}' order by platform`).map((j) => `${j.platform} ${j.status}`).join(', '),
+    'facebook published, instagram published, tiktok published',
+  )
+  const images = d1Rows(
+    `select i.r2_key as key, i.width, i.height from carousel_export_image i join carousel_export e on e.id = i.export_id where e.carousel_id = '${copyId}' and e.status = 'ready' order by i.ordinal`,
+  )
+  expectEqual(
+    'every exported slide is a 1920 × 1080 JPEG in R2, and D1 says so',
+    images
+      .map((i) => {
+        const jpeg = jpegSize(r2Object(String(i.key)))
+        return `${i.width}x${i.height} ${jpeg?.width}x${jpeg?.height}`
+      })
+      .join(' | '),
+    copy.slides.map(() => '1920x1080 1920x1080').join(' | '),
+  )
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await sheet.waitFor({ state: 'detached' })
+
+  // Save as style, next, finds the carousel by its title, which the copy's title holds too.
+  await page.getByRole('button', { name: 'Carousel menu' }).click()
+  await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+  await page.getByRole('button', { name: 'Yes, delete' }).click()
+  // The video's page sends on to its newest carousel.
+  await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(copyId))
+  expectEqual('the copy is deleted', d1Rows(`select id from carousel where id = '${copyId}'`).length, 0)
+  await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
+  await canvas.waitFor()
+}

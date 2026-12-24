@@ -368,7 +368,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   await sheet.getByRole('button', { name: 'Close' }).click()
 
   // 9:16 from the header's shape control: Instagram can't take it, and its reason says where the shape changes; the Page
-  // takes any shape. 4:5 opens Instagram again.
+  // takes any shape. 16:9 and 4:5 open Instagram again.
   await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
   await page.locator('[data-canvas]').waitFor()
   const aspectInD1 = () => docNow().aspect
@@ -384,17 +384,25 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   await shots(page, 'share-post-aspect')
   await page.keyboard.press('Escape')
   await until('the dialog to close', async () => ((await sheet.count()) === 0 ? true : null))
+  await pickOption(page, 'Slide shape', '16:9')
+  await until('the shape to save as 16:9', async () => (aspectInD1() === '16:9' ? true : null))
+  await openPost()
+  await sheet.getByRole('button', { name: 'Post to 3 accounts' }).waitFor()
+  expectEqual('at 16:9 Instagram is enabled and picked again', `${aspectInD1()} ${await state(/dana\.studio/)}`, '16:9 true/on')
+  await page.keyboard.press('Escape')
+  await until('the dialog to close', async () => ((await sheet.count()) === 0 ? true : null))
   await pickOption(page, 'Slide shape', '4:5')
   await until('the shape to save as 4:5', async () => (aspectInD1() === '4:5' ? true : null))
   await openPost()
   await sheet.getByRole('button', { name: 'Post to 3 accounts' }).waitFor()
   expectEqual('back at 4:5 Instagram is enabled and picked again', `${aspectInD1()} ${await state(/dana\.studio/)}`, '4:5 true/on')
   await sheet.getByRole('button', { name: 'Close' }).click()
-  // The shape change took two revisions; Undo twice puts the document back exactly, for the blocks after this one.
+  // The shape changes took three revisions; Undo three times puts the document back exactly, for the blocks after this one.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await until('Undo to put the document back', async () => (String(row().doc) === before ? true : null))
-  ok('Undo twice puts the carousel back as it was before Share')
+  ok('Undo three times puts the carousel back as it was before Share')
 
   // Download only: the new revision's export draws and ends ready, and no job waits on it or starts from it.
   const jobCount = () => Number(d1Rows(`select count(*) as n from publish_job`)[0].n)

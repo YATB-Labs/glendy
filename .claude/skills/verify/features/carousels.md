@@ -33,6 +33,7 @@ paths:
   - 'scripts/verify-editor.ts'
   - 'scripts/verify-export.ts'
   - 'scripts/verify-share-post.ts'
+  - 'scripts/verify-landscape.ts'
   - 'scripts/verify-handoff.ts'
   - 'scripts/fixtures/**'
   - 'src/components/carousel.tsx'
