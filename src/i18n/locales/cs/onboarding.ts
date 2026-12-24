@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Připojte účty značky {brand}',
   connectSoon: 'Připojení účtů bude brzy k dispozici.',
   connectSkip: 'Zatím přeskočit',
+  agentTitle: 'Připojte svého AI agenta',
+  agentHelp: 'Nedaří se připojení? Napište na <link>{email}</link>',
 } as const satisfies Translation<typeof en>

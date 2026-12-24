@@ -23,4 +23,9 @@ export default {
   tldr: 'خلاصہ',
   faq: 'عام سوالات',
   related: 'متعلقہ پوسٹس',
+  ratio: 'چوڑائی اور اونچائی کا تناسب',
+  ratioLandscape: 'لینڈ اسکیپ',
+  ratioSquare: 'مربع',
+  ratioPortrait: 'پورٹریٹ',
+  ratioTallest: 'سب سے لمبا',
 } as const satisfies Translation<typeof en>

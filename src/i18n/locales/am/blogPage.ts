@@ -23,4 +23,9 @@ export default {
   tldr: 'ባጭሩ',
   faq: 'ተደጋጋሚ ጥያቄዎች',
   related: 'ተዛማጅ ጽሑፎች',
+  ratio: 'የስፋት እና ቁመት ምጥጥን',
+  ratioLandscape: 'አግድም',
+  ratioSquare: 'ካሬ',
+  ratioPortrait: 'ቁመታዊ',
+  ratioTallest: 'ከሁሉም ረጅም',
 } as const satisfies Translation<typeof en>

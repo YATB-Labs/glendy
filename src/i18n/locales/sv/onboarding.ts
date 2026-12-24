@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Anslut konton för {brand}',
   connectSoon: 'Snart går det att ansluta konton.',
   connectSkip: 'Hoppa över så länge',
+  agentTitle: 'Anslut din AI-agent',
+  agentHelp: 'Problem med att ansluta? Mejla <link>{email}</link>',
 } as const satisfies Translation<typeof en>

@@ -30,4 +30,6 @@ export default {
   connectTitle: '{brand}નાં એકાઉન્ટ કનેક્ટ કરો',
   connectSoon: 'એકાઉન્ટ કનેક્ટ કરવાની સુવિધા ટૂંક સમયમાં આવી રહી છે.',
   connectSkip: 'હમણાં છોડી દો',
+  agentTitle: 'તમારો AI એજન્ટ કનેક્ટ કરો',
+  agentHelp: 'કનેક્ટ કરવામાં મુશ્કેલી છે? <link>{email}</link> પર ઇમેઇલ કરો',
 } as const satisfies Translation<typeof en>

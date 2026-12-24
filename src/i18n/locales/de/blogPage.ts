@@ -23,4 +23,9 @@ export default {
   tldr: 'Kurz gesagt',
   faq: 'Häufige Fragen',
   related: 'Ähnliche Artikel',
+  ratio: 'Seitenverhältnis',
+  ratioLandscape: 'Querformat',
+  ratioSquare: 'Quadrat',
+  ratioPortrait: 'Hochformat',
+  ratioTallest: 'Höchstes Format',
 } as const satisfies Translation<typeof en>

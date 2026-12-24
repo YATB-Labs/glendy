@@ -33,4 +33,6 @@ export default {
   connectTitle: 'Conecta las cuentas de {brand}',
   connectSoon: 'Las conexiones de cuentas llegarán próximamente.',
   connectSkip: 'Omitir por ahora',
+  agentTitle: 'Conecta tu agente de IA',
+  agentHelp: '¿Problemas con la conexión? Escribe a <link>{email}</link>',
 } as const satisfies Translation<typeof en>

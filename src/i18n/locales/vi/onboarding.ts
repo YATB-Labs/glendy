@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Kết nối các tài khoản của {brand}',
   connectSoon: 'Tính năng kết nối tài khoản sắp có.',
   connectSkip: 'Bỏ qua lúc này',
+  agentTitle: 'Kết nối trợ lý AI của bạn',
+  agentHelp: 'Gặp sự cố khi kết nối? Hãy gửi email đến <link>{email}</link>',
 } as const satisfies Translation<typeof en>

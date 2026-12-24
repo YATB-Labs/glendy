@@ -30,4 +30,6 @@ export default {
   connectTitle: 'เชื่อมต่อบัญชีของ {brand}',
   connectSoon: 'การเชื่อมต่อบัญชีจะมาเร็วๆ นี้',
   connectSkip: 'ข้ามไปก่อน',
+  agentTitle: 'เชื่อมต่อเอเจนต์ AI ของคุณ',
+  agentHelp: 'เชื่อมต่อไม่ได้ใช่ไหม ส่งอีเมลมาที่ <link>{email}</link>',
 } as const satisfies Translation<typeof en>

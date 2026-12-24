@@ -30,4 +30,6 @@ export default {
   connectTitle: '{brand}のアカウントを連携',
   connectSoon: 'アカウント連携は近日公開です。',
   connectSkip: '今はスキップ',
+  agentTitle: 'AIエージェントを接続',
+  agentHelp: '接続できない場合は、<link>{email}</link>までメールでご連絡ください',
 } as const satisfies Translation<typeof en>

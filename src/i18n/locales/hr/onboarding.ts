@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Poveži račune za {brand}',
   connectSoon: 'Povezivanje računa stiže uskoro.',
   connectSkip: 'Preskoči zasad',
+  agentTitle: 'Poveži svojeg AI agenta',
+  agentHelp: 'Imaš problema s povezivanjem? Piši na <link>{email}</link>',
 } as const satisfies Translation<typeof en>

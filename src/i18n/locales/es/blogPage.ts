@@ -26,4 +26,9 @@ export default {
   tldr: 'En resumen',
   faq: 'Preguntas frecuentes',
   related: 'Artículos relacionados',
+  ratio: 'Relación de aspecto',
+  ratioLandscape: 'Horizontal',
+  ratioSquare: 'Cuadrado',
+  ratioPortrait: 'Retrato',
+  ratioTallest: 'El más alto',
 } as const satisfies Translation<typeof en>

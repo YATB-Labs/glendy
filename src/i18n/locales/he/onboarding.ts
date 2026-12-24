@@ -30,4 +30,6 @@ export default {
   connectTitle: 'חיבור החשבונות של {brand}',
   connectSoon: 'חיבור חשבונות יהיה זמין בקרוב.',
   connectSkip: 'דילוג בינתיים',
+  agentTitle: 'חיבור סוכן ה-AI שלכם',
+  agentHelp: 'נתקלתם בבעיה בחיבור? כתבו אל <link>{email}</link>',
 } as const satisfies Translation<typeof en>

@@ -30,4 +30,6 @@ export default {
   connectTitle: '连接 {brand} 的账号',
   connectSoon: '账号连接功能即将推出。',
   connectSkip: '暂时跳过',
+  agentTitle: '连接你的 AI 智能体',
+  agentHelp: '连接遇到问题？请发邮件至 <link>{email}</link>',
 } as const satisfies Translation<typeof en>

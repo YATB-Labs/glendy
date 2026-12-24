@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Sambungkan akaun {brand}',
   connectSoon: 'Sambungan akaun akan datang tidak lama lagi.',
   connectSkip: 'Langkau buat masa ini',
+  agentTitle: 'Sambungkan ejen AI anda',
+  agentHelp: 'Ada masalah sambungan? Hantar e-mel ke <link>{email}</link>',
 } as const satisfies Translation<typeof en>

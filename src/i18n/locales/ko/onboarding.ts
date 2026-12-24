@@ -30,4 +30,6 @@ export default {
   connectTitle: '{brand} 계정 연결',
   connectSoon: '계정 연결 기능은 곧 출시될 예정이에요.',
   connectSkip: '나중에 하기',
+  agentTitle: 'AI 에이전트 연결',
+  agentHelp: '연결에 문제가 있나요? <link>{email}</link>로 이메일을 보내 주세요',
 } as const satisfies Translation<typeof en>

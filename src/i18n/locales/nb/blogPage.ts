@@ -23,4 +23,9 @@ export default {
   tldr: 'Kort fortalt',
   faq: 'Vanlige spørsmål',
   related: 'Relaterte innlegg',
+  ratio: 'Sideforhold',
+  ratioLandscape: 'Liggende',
+  ratioSquare: 'Kvadratisk',
+  ratioPortrait: 'Stående',
+  ratioTallest: 'Høyeste format',
 } as const satisfies Translation<typeof en>

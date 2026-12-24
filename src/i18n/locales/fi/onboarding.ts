@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Yhdistä tilit brändille {brand}',
   connectSoon: 'Tilien yhdistäminen on tulossa pian.',
   connectSkip: 'Ohita toistaiseksi',
+  agentTitle: 'Yhdistä tekoälyagenttisi',
+  agentHelp: 'Eikö yhdistäminen onnistu? Kirjoita osoitteeseen <link>{email}</link>',
 } as const satisfies Translation<typeof en>

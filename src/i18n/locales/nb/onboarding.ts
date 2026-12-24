@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Koble til kontoene til {brand}',
   connectSoon: 'Snart kan du koble til kontoer.',
   connectSkip: 'Hopp over nå',
+  agentTitle: 'Koble til KI-agenten din',
+  agentHelp: 'Problemer med å koble til? Send e-post til <link>{email}</link>',
 } as const satisfies Translation<typeof en>

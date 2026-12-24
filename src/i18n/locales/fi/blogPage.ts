@@ -23,4 +23,9 @@ export default {
   tldr: 'Lyhyesti',
   faq: 'Usein kysyttyä',
   related: 'Aiheeseen liittyvää',
+  ratio: 'Kuvasuhde',
+  ratioLandscape: 'Vaaka',
+  ratioSquare: 'Neliö',
+  ratioPortrait: 'Pysty',
+  ratioTallest: 'Korkein',
 } as const satisfies Translation<typeof en>

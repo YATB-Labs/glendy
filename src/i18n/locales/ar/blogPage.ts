@@ -23,4 +23,9 @@ export default {
   tldr: 'باختصار',
   faq: 'أسئلة شائعة',
   related: 'مقالات ذات صلة',
+  ratio: 'نسبة العرض إلى الارتفاع',
+  ratioLandscape: 'أفقي',
+  ratioSquare: 'مربع',
+  ratioPortrait: 'عمودي',
+  ratioTallest: 'الأطول',
 } as const satisfies Translation<typeof en>

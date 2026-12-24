@@ -23,4 +23,9 @@ export default {
   tldr: 'Resumo',
   faq: 'Perguntas frequentes',
   related: 'Artigos relacionados',
+  ratio: 'Proporção',
+  ratioLandscape: 'Paisagem',
+  ratioSquare: 'Quadrado',
+  ratioPortrait: 'Retrato',
+  ratioTallest: 'O mais alto',
 } as const satisfies Translation<typeof en>

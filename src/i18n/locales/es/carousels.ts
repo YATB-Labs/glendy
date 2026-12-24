@@ -71,10 +71,10 @@ export default {
 
   videoToCarousel: 'De video a carrusel',
   listConvertVideo: 'Convertir un video',
-  listSubtitle: 'Empieza con un tablero en blanco o convierte en diapositivas un video que publicaste.',
+  listIntro: 'Empieza desde cero o convierte en diapositivas un video que publicaste.',
   listEmptyTitle: 'Crea desde cero o convierte un video',
   listEmptyAgent: `Abre un tablero vacío y pídele lo que quieras a ${siteConfig.name}, o elige un video que ya publicaste.`,
-  listEmpty: 'Abre un tablero vacío para tus diapositivas o elige un video que ya publicaste.',
+  listEmptyHandoff: 'Empieza con un prompt para tu agente de IA o elige un video que ya publicaste.',
   listVideoReady: 'Video listo para las diapositivas',
   listStarted: 'Iniciado {when}',
   listPosted: 'publicado el {date}',

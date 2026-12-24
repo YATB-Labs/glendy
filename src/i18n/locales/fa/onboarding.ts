@@ -30,4 +30,6 @@ export default {
   connectTitle: 'حساب‌های {brand} را متصل کنید',
   connectSoon: 'اتصال حساب‌ها به‌زودی اضافه می‌شود.',
   connectSkip: 'فعلاً رد شوید',
+  agentTitle: 'ایجنت هوش مصنوعی خود را متصل کنید',
+  agentHelp: 'در اتصال مشکل دارید؟ به <link>{email}</link> ایمیل بزنید',
 } as const satisfies Translation<typeof en>

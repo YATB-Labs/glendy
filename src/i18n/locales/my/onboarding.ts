@@ -30,4 +30,6 @@ export default {
   connectTitle: '{brand} ရဲ့ အကောင့်တွေကို ချိတ်ဆက်ပါ',
   connectSoon: 'အကောင့်ချိတ်ဆက်မှုတွေ မကြာမီ လာပါမယ်။',
   connectSkip: 'အခု ကျော်ရန်',
+  agentTitle: 'သင့် AI အေးဂျင့်ကို ချိတ်ဆက်ပါ',
+  agentHelp: 'ချိတ်ဆက်ရတာ အခက်အခဲရှိပါသလား။ <link>{email}</link> သို့ အီးမေးလ် ပို့ပါ',
 } as const satisfies Translation<typeof en>

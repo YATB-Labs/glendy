@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Collega gli account di {brand}',
   connectSoon: 'Presto potrai collegare i tuoi account.',
   connectSkip: 'Salta per ora',
+  agentTitle: 'Collega il tuo agente IA',
+  agentHelp: 'Problemi con il collegamento? Scrivi a <link>{email}</link>',
 } as const satisfies Translation<typeof en>

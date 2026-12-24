@@ -23,4 +23,9 @@ export default {
   tldr: '요약',
   faq: '자주 묻는 질문',
   related: '관련 글',
+  ratio: '화면 비율',
+  ratioLandscape: '가로형',
+  ratioSquare: '정사각형',
+  ratioPortrait: '세로형',
+  ratioTallest: '가장 긴 세로형',
 } as const satisfies Translation<typeof en>

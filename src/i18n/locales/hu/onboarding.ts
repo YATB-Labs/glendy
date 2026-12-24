@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Csatlakoztasd a fiókokat ({brand})',
   connectSoon: 'A fiókok csatlakoztatása hamarosan elérhető.',
   connectSkip: 'Most kihagyom',
+  agentTitle: 'Csatlakoztasd az AI-ügynöködet',
+  agentHelp: 'Nem sikerül csatlakozni? Írj ide: <link>{email}</link>',
 } as const satisfies Translation<typeof en>

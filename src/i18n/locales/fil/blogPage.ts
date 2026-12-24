@@ -23,4 +23,9 @@ export default {
   tldr: 'Buod',
   faq: 'FAQ',
   related: 'Mga kaugnay na post',
+  ratio: 'Aspect ratio',
+  ratioLandscape: 'Landscape',
+  ratioSquare: 'Parisukat',
+  ratioPortrait: 'Portrait',
+  ratioTallest: 'Pinakamataas',
 } as const satisfies Translation<typeof en>

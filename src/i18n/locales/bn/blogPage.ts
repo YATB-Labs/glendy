@@ -23,4 +23,9 @@ export default {
   tldr: 'সংক্ষেপে',
   faq: 'প্রশ্নোত্তর',
   related: 'এ ধরনের আরও পোস্ট',
+  ratio: 'অ্যাসপেক্ট রেশিও',
+  ratioLandscape: 'ল্যান্ডস্কেপ',
+  ratioSquare: 'বর্গাকার',
+  ratioPortrait: 'পোর্ট্রেট',
+  ratioTallest: 'সবচেয়ে লম্বা',
 } as const satisfies Translation<typeof en>

@@ -30,4 +30,6 @@ export default {
   connectTitle: '{brand} hesaplarını bağla',
   connectSoon: 'Hesap bağlama yakında geliyor.',
   connectSkip: 'Şimdilik atla',
+  agentTitle: 'Yapay zeka ajanını bağla',
+  agentHelp: 'Bağlanırken sorun mu yaşıyorsun? <link>{email}</link> adresine e-posta gönder',
 } as const satisfies Translation<typeof en>

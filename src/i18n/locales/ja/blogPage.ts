@@ -23,4 +23,9 @@ export default {
   tldr: '要約',
   faq: 'よくある質問',
   related: '関連記事',
+  ratio: 'アスペクト比',
+  ratioLandscape: '横長',
+  ratioSquare: '正方形',
+  ratioPortrait: '縦長',
+  ratioTallest: '最も縦長',
 } as const satisfies Translation<typeof en>

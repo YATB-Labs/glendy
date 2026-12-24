@@ -23,4 +23,9 @@ export default {
   tldr: 'ಸಾರಾಂಶ',
   faq: 'ಪ್ರಶ್ನೋತ್ತರ',
   related: 'ಸಂಬಂಧಿತ ಪೋಸ್ಟ್‌ಗಳು',
+  ratio: 'ಆಕಾರ ಅನುಪಾತ',
+  ratioLandscape: 'ಲ್ಯಾಂಡ್‌ಸ್ಕೇಪ್',
+  ratioSquare: 'ಚೌಕ',
+  ratioPortrait: 'ಪೋರ್ಟ್ರೇಟ್',
+  ratioTallest: 'ಅತಿ ಎತ್ತರ',
 } as const satisfies Translation<typeof en>

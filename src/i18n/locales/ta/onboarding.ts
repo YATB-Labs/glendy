@@ -30,4 +30,6 @@ export default {
   connectTitle: '{brand} பிராண்டின் கணக்குகளை இணைக்கவும்',
   connectSoon: 'கணக்குகளை இணைக்கும் வசதி விரைவில் வருகிறது.',
   connectSkip: 'இப்போதைக்குத் தவிர்',
+  agentTitle: 'உங்கள் AI ஏஜென்ட்டை இணைக்கவும்',
+  agentHelp: 'இணைப்பதில் சிக்கலா? <link>{email}</link> என்ற முகவரிக்கு மின்னஞ்சல் அனுப்பவும்',
 } as const satisfies Translation<typeof en>

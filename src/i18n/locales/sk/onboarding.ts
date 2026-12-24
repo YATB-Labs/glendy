@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Pripojte účty značky {brand}',
   connectSoon: 'Pripájanie účtov bude dostupné už čoskoro.',
   connectSkip: 'Zatiaľ preskočiť',
+  agentTitle: 'Pripojte svojho AI agenta',
+  agentHelp: 'Nedarí sa vám pripojiť? Napíšte na <link>{email}</link>',
 } as const satisfies Translation<typeof en>

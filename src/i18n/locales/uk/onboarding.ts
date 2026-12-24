@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Підключіть акаунти бренду {brand}',
   connectSoon: 'Підключення акаунтів скоро з’явиться.',
   connectSkip: 'Поки пропустити',
+  agentTitle: 'Підключіть свого ШІ-агента',
+  agentHelp: 'Не вдається підключитися? Напишіть на <link>{email}</link>',
 } as const satisfies Translation<typeof en>

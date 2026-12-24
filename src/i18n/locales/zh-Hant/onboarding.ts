@@ -30,4 +30,6 @@ export default {
   connectTitle: '連結 {brand} 的帳號',
   connectSoon: '帳號連結功能即將推出。',
   connectSkip: '暫時略過',
+  agentTitle: '連結你的 AI 代理',
+  agentHelp: '連結時遇到問題？請寄電子郵件至 <link>{email}</link>',
 } as const satisfies Translation<typeof en>

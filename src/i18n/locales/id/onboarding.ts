@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Hubungkan akun {brand}',
   connectSoon: 'Fitur menghubungkan akun segera hadir.',
   connectSkip: 'Lewati dulu',
+  agentTitle: 'Hubungkan agen AI Anda',
+  agentHelp: 'Kesulitan menghubungkan? Kirim email ke <link>{email}</link>',
 } as const satisfies Translation<typeof en>

@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Unganisha akaunti za {brand}',
   connectSoon: 'Kuunganisha akaunti kunakuja hivi karibuni.',
   connectSkip: 'Ruka kwa sasa',
+  agentTitle: 'Unganisha wakala wako wa AI',
+  agentHelp: 'Una tatizo la kuunganisha? Tuma barua pepe kwa <link>{email}</link>',
 } as const satisfies Translation<typeof en>

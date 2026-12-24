@@ -30,4 +30,6 @@ export default {
   connectTitle: 'የ{brand}ን መለያዎች ያገናኙ',
   connectSoon: 'መለያዎችን ማገናኘት በቅርቡ ይመጣል።',
   connectSkip: 'ለአሁን ዝለል',
+  agentTitle: 'የAI ኤጀንትዎን ያገናኙ',
+  agentHelp: 'ለማገናኘት ተቸግረዋል? ወደ <link>{email}</link> ኢሜይል ይላኩ',
 } as const satisfies Translation<typeof en>

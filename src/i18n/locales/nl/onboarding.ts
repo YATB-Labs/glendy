@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Verbind de accounts van {brand}',
   connectSoon: 'Accounts verbinden kan binnenkort.',
   connectSkip: 'Nu overslaan',
+  agentTitle: 'Verbind je AI-agent',
+  agentHelp: 'Lukt het verbinden niet? Mail naar <link>{email}</link>',
 } as const satisfies Translation<typeof en>

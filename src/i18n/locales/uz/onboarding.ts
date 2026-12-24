@@ -30,4 +30,6 @@ export default {
   connectTitle: '{brand} hisoblarini ulang',
   connectSoon: 'Hisoblarni ulash imkoniyati tez orada.',
   connectSkip: 'Hozircha oʻtkazish',
+  agentTitle: 'AI agentingizni ulang',
+  agentHelp: 'Ulashda muammo bormi? <link>{email}</link> manziliga yozing',
 } as const satisfies Translation<typeof en>

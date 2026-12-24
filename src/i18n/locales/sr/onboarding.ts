@@ -30,4 +30,6 @@ export default {
   connectTitle: 'Повежите налоге бренда {brand}',
   connectSoon: 'Повезивање налога стиже ускоро.',
   connectSkip: 'Прескочи за сада',
+  agentTitle: 'Повежите свог AI агента',
+  agentHelp: 'Имате проблема са повезивањем? Пишите на <link>{email}</link>',
 } as const satisfies Translation<typeof en>
