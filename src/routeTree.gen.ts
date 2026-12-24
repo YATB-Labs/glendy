@@ -38,6 +38,7 @@ import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as ChangelogRssDotxmlRouteImport } from './routes/changelog_.rss[.]xml'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
+import { Route as DevOnboardingConnectRouteImport } from './routes/dev.onboarding-connect'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
@@ -236,6 +237,11 @@ const ChangelogRssDotxmlRoute = ChangelogRssDotxmlRouteImport.update({
 const DevMascotRoute = DevMascotRouteImport.update({
   id: '/dev/mascot',
   path: '/dev/mascot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevOnboardingConnectRoute = DevOnboardingConnectRouteImport.update({
+  id: '/dev/onboarding-connect',
+  path: '/dev/onboarding-connect',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
@@ -554,6 +560,7 @@ export interface FileRoutesByFullPath {
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/dev/onboarding-connect': typeof DevOnboardingConnectRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
@@ -635,6 +642,7 @@ export interface FileRoutesByTo {
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/dev/onboarding-connect': typeof DevOnboardingConnectRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
@@ -721,6 +729,7 @@ export interface FileRoutesById {
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog_/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
+  '/dev/onboarding-connect': typeof DevOnboardingConnectRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
@@ -806,6 +815,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/changelog/rss.xml'
     | '/dev/mascot'
+    | '/dev/onboarding-connect'
     | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
@@ -887,6 +897,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/changelog/rss.xml'
     | '/dev/mascot'
+    | '/dev/onboarding-connect'
     | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
@@ -972,6 +983,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/changelog_/rss.xml'
     | '/dev/mascot'
+    | '/dev/onboarding-connect'
     | '/oauth/authorize'
     | '/onboarding/brand'
     | '/onboarding/connect'
@@ -1047,6 +1059,7 @@ export interface RootRouteChildren {
   BlogMediaSplatRoute: typeof BlogMediaSplatRoute
   ChangelogRssDotxmlRoute: typeof ChangelogRssDotxmlRoute
   DevMascotRoute: typeof DevMascotRoute
+  DevOnboardingConnectRoute: typeof DevOnboardingConnectRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OnboardingWelcomeRoute: typeof OnboardingWelcomeRoute
   SiteSplatRoute: typeof SiteSplatRoute
@@ -1285,6 +1298,13 @@ declare module '@tanstack/react-router' {
       path: '/dev/mascot'
       fullPath: '/dev/mascot'
       preLoaderRoute: typeof DevMascotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/onboarding-connect': {
+      id: '/dev/onboarding-connect'
+      path: '/dev/onboarding-connect'
+      fullPath: '/dev/onboarding-connect'
+      preLoaderRoute: typeof DevOnboardingConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/authorize': {
@@ -1845,6 +1865,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlogMediaSplatRoute: BlogMediaSplatRoute,
   ChangelogRssDotxmlRoute: ChangelogRssDotxmlRoute,
   DevMascotRoute: DevMascotRoute,
+  DevOnboardingConnectRoute: DevOnboardingConnectRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OnboardingWelcomeRoute: OnboardingWelcomeRoute,
   SiteSplatRoute: SiteSplatRoute,

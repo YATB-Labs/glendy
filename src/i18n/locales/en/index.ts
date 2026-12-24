@@ -6,6 +6,7 @@ import brand from './brand'
 import carousels from './carousels'
 import changelogPage from './changelogPage'
 import common from './common'
+import connectMockups from './connectMockups'
 import editor from './editor'
 import editorPanels from './editorPanels'
 import landing from './landing'
@@ -27,6 +28,7 @@ export default {
   carousels,
   changelogPage,
   common,
+  connectMockups,
   editor,
   editorPanels,
   landing,
