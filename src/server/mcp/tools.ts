@@ -3,7 +3,7 @@
 // Every MCP tools/call flows through executeMcpTool so metering and gating stay in one place.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
-import { Aspect } from '#/lib/carousel-doc'
+import { Aspect, ASPECTS } from '#/lib/carousel-doc'
 import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { WATERMARK_HOST } from '#/lib/replies'
@@ -163,7 +163,7 @@ function withAbsoluteExportUrls(exp: ExportView): ExportView {
 const createCarouselMcpInput = z.object({
   brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
   title: z.string().trim().max(120).optional().describe('Carousel title. Defaults to "Untitled carousel".'),
-  aspect: Aspect.default('4:5').describe('Aspect ratio: "4:5", "1:1", or "9:16".'),
+  aspect: Aspect.default('4:5').describe(`Aspect ratio: ${ASPECTS.join(', ')}.`),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
   styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel."),
   topic: z.string().trim().max(500).optional().describe('What the carousel is about. Used with styleId.'),
@@ -172,7 +172,7 @@ const createCarouselMcpInput = z.object({
 
 const generateCarouselMcpInput = z.object({
   conversionId: z.string().min(1).describe('Prepared video conversion id.'),
-  aspect: Aspect.optional().describe('Aspect ratio: "4:5", "1:1", or "9:16".'),
+  aspect: Aspect.optional().describe(`Aspect ratio: ${ASPECTS.join(', ')}.`),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key.'),
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional().describe('Optional prompt/direction for the draft.'),
 })
@@ -440,7 +440,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'export_carousel',
-    'Starts rendering finalized carousel slides to 1080px JPEGs and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
+    'Starts rendering finalized carousel slides to JPEGs, 1080 px on the short side (16:9 is 1920 × 1080), and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
     exportCarouselInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     async (actor, input) => {

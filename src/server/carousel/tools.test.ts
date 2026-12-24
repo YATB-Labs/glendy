@@ -264,6 +264,14 @@ describe('the tool registry', () => {
     expect(retry).toMatchObject({ ok: true, carousel: { id: batchId, title: 'Tall copy' } })
   })
 
+  it('reads a 16:9 canvas as 1080 x 607.5 after duplicate_carousel and after doc.setAspect', async () => {
+    const canvasOf = async (id: string) => ((await runTool(dana, 'get_carousel', { carouselId: id })) as { canvas: unknown }).canvas
+    const copy = (await runTool(dana, 'duplicate_carousel', { carouselId: 'c1', aspect: '16:9' })) as { carousel: { id: string } }
+    expect(await canvasOf(copy.carousel.id)).toEqual({ width: 1080, height: 607.5 })
+    expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '16:9' }] })).toMatchObject({ ok: true })
+    expect(await canvasOf('c1')).toEqual({ width: 1080, height: 607.5 })
+  })
+
   it('creates and reads styled shapes, lines, and arrows through board tools and agentView', async () => {
     const created = (await runTool(dana, 'create_frame', {
       carouselId: 'c1',

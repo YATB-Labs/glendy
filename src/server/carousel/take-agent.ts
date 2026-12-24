@@ -1,9 +1,10 @@
 // Slide takes, the parts that need no I/O (docs/design/slide-takes.md): the plan, write and check tools, their
 // prompts, the request each call sends, and the model's layers turned into a slide. ./takes.ts runs the calls.
 import { z } from 'zod'
-import { ASPECT_RATIO, clamp, DESIGN_WIDTH, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
+import { clamp, DESIGN_WIDTH, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { shapeHtml } from '#/lib/carousel-shape'
 import type { RawPlan } from '#/lib/takes'
+import { canvasHeight } from './agent-edits'
 import type { ToolContent } from './ai'
 import { buildLayer, completeItems, jsonSchema, layerInput, SLIDE_RULES, type PhotoLookup } from './draft-agent'
 
@@ -97,12 +98,11 @@ export const slideWords = (slide: Slide) =>
     .join(' / ')
     .slice(0, 600) || '(no words)'
 
-const height = (aspect: Aspect) => DESIGN_WIDTH / ASPECT_RATIO[aspect]
 const px = (n: number) => Math.round(n)
 
 /** A slide's layers as the model writes them: boxes in px with their ids, back to front. */
 export function layersToPx(slide: Slide, aspect: Aspect): string {
-  const h = height(aspect)
+  const h = canvasHeight(aspect)
   const layers = slide.layers.map((l) => {
     const box = { id: l.id, left: px(l.x * DESIGN_WIDTH), top: px(l.y * h), width: px(l.w * DESIGN_WIDTH) }
     if (l.type === 'html') return { ...box, height: px(l.h * DESIGN_WIDTH), name: l.name, html: l.html }
@@ -157,7 +157,7 @@ export type WriteContext = { aspect: Aspect; parent: Slide; parentImage: Uint8Ar
 
 export function writeContent(c: WriteContext): ToolContent[] {
   return [
-    { type: 'text', text: `The canvas is ${DESIGN_WIDTH} px wide and ${height(c.aspect)} px tall (${c.aspect}).` },
+    { type: 'text', text: `The canvas is ${DESIGN_WIDTH} px wide and ${canvasHeight(c.aspect)} px tall (${c.aspect}).` },
     ...(c.parentImage ? [{ type: 'text', text: 'The slide you start from looks like this:' } as const, image(c.parentImage)] : []),
     { type: 'text', text: `Its layers, back to front:\n${layersToPx(c.parent, c.aspect)}` },
     {
@@ -173,7 +173,7 @@ export function writeContent(c: WriteContext): ToolContent[] {
 
 export function checkContent(aspect: Aspect, written: Slide, render: Uint8Array): ToolContent[] {
   return [
-    { type: 'text', text: `You wrote this version on a ${DESIGN_WIDTH} × ${height(aspect)} px canvas. This is how it renders:` },
+    { type: 'text', text: `You wrote this version on a ${DESIGN_WIDTH} × ${canvasHeight(aspect)} px canvas. This is how it renders:` },
     image(render),
     { type: 'text', text: `Its layers, back to front:\n${layersToPx(written, aspect)}` },
     {
@@ -189,7 +189,7 @@ export function checkContent(aspect: Aspect, written: Slide, render: Uint8Array)
  * layer: one the model left out goes back at its place in the stack, as it was.
  */
 export function buildTake(base: Slide, layers: TakeLayers, aspect: Aspect, seed: string, photos?: PhotoLookup): Slide {
-  const h = height(aspect)
+  const h = canvasHeight(aspect)
   const kept = new Map(base.layers.map((l) => [l.id, l]))
   const built = layers.slice(0, MAX_LAYERS).flatMap((l, i): Layer[] => {
     const from = l.keep ? kept.get(l.keep) : undefined

@@ -44,11 +44,14 @@ type PlatformRules = {
 
 const MB = 1024 ** 2
 
+/** Instagram takes an image from 4:5 to 1.91:1, width over height. */
+export const instagramTakesRatio = (ratio: number) => ratio >= 0.8 && ratio <= 1.91
+
 const instagramFile: FileRule = (file) => {
   if (file.kind === 'image') {
     if (file.sizeBytes > 8 * MB) return 'file_too_large'
     const ratio = file.width && file.height ? file.width / file.height : 1
-    return ratio < 0.8 || ratio > 1.91 ? 'bad_aspect_ratio' : null
+    return instagramTakesRatio(ratio) ? null : 'bad_aspect_ratio'
   }
   if (file.sizeBytes > 300 * MB) return 'file_too_large'
   if (file.durationMs !== null && file.durationMs < 3000) return 'video_too_short'

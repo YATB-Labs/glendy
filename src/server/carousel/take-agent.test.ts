@@ -16,6 +16,13 @@ describe('buildTake', () => {
     ])
   })
 
+  it('keeps a full-bleed layer full-bleed at 16:9, whose canvas is 607.5 px tall', () => {
+    const base: Slide = { ...parent, layers: [{ ...cutout, x: 0, y: 0, w: 1, h: 0.5625 }] }
+    const [shown] = JSON.parse(layersToPx(base, '16:9')) as { left: number; top: number; width: number; height: number }[]
+    const { left, top, width, height } = shown
+    expect(buildTake(base, [{ ...drawn('', 'ly_photo001'), left, top, width, height }], '16:9', 'seed0001').layers).toEqual(base.layers)
+  })
+
   it('drops a keep that names no layer, and a layer kept twice is kept once', () => {
     const take = buildTake(parent, [drawn('', 'ly_missing1'), drawn('', 'ly_photo001'), drawn('', 'ly_photo001')], '4:5', 'seed0001')
     expect(take.layers.map((l) => l.id)).toEqual(['ly_photo001'])

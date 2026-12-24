@@ -30,6 +30,7 @@ describe('safe-zones', () => {
     expect(defaultPreviewPlatform('4:5', ['tiktok', 'instagram'])).toBe('instagram')
     expect(defaultPreviewPlatform('4:5', [])).toBe('instagram')
     expect(defaultPreviewPlatform('1:1', [])).toBe('instagram')
+    expect(defaultPreviewPlatform('16:9', [])).toBe('instagram')
   })
 
   it('fits slides cleanly inside a 9:18 phone viewport without overflowing', () => {
@@ -38,6 +39,7 @@ describe('safe-zones', () => {
     expect(fitSlideSize(w, h, '9:16')).toEqual({ width: 240, height: 240 / (9 / 16) })
     expect(fitSlideSize(w, h, '4:5')).toEqual({ width: 240, height: 300 })
     expect(fitSlideSize(w, h, '1:1')).toEqual({ width: 240, height: 240 })
+    expect(fitSlideSize(w, h, '16:9')).toEqual({ width: 240, height: 135 })
     // Short viewport constrains by height
     const short = fitSlideSize(300, 320, '9:16')
     expect(short.height).toBeCloseTo(320)
@@ -74,8 +76,10 @@ describe('safe-zones', () => {
   it('flags 9:16 as unsupported on Instagram and computes its 4:5 crop bands', () => {
     expect(instagramSupportsAspect('4:5')).toBe(true)
     expect(instagramSupportsAspect('1:1')).toBe(true)
+    expect(instagramSupportsAspect('16:9')).toBe(true)
     expect(instagramSupportsAspect('9:16')).toBe(false)
     expect(instagramCropFraction('4:5')).toBe(0)
+    expect(instagramCropFraction('16:9')).toBe(0)
     expect(instagramCropFraction('9:16')).toBeCloseTo((1 - (9 / 16) / (4 / 5)) / 2)
   })
 })

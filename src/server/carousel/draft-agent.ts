@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { ASK_QUESTIONS, AskQuestionsInput, MAX_QUESTIONS } from '#/lib/questions'
 import { DRAFT_TOOLS, turnTo, type BuildingSlide, type DraftPlan, type DraftTool, type SlideStatus } from '#/lib/carousel'
 import { brandKitPromptLine, EMPTY_BRAND_KIT, type BrandKit } from '#/lib/brand-kit'
-import { ASPECT_RATIO, clamp, DEFAULT_CROP, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
+import { clamp, DEFAULT_CROP, DESIGN_WIDTH, MAX_DOC_BYTES, MAX_HTML, MAX_LAYERS, MAX_ZOOM, round, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { clock, plural } from '#/lib/format'
 import { FONTS } from '#/lib/fonts'
 import { BRAND_ASSET_KINDS } from '#/server/db/schema'
@@ -15,7 +15,7 @@ import type { StyleListItem, StyleSnapshot } from '#/server/styles/styles'
 import type { DraftInput, DraftRequest } from './ai'
 import { factsOf, toolCalls, type LiveReply, type StoredImage, type StoredMessage, type StoredModelMessage, type ToolCall } from './conversations'
 import { cursor as cursorSchema } from './cursor'
-import { CropInput, PhotoSource, sourceKey, type ResolvedPhoto } from './agent-edits'
+import { canvasHeight, CropInput, PhotoSource, sourceKey, type ResolvedPhoto } from './agent-edits'
 import { sanitizeHtml } from './html'
 import { throttledSaves } from './throttle'
 
@@ -189,7 +189,7 @@ export const TOOLS: Tool[] = [...DRAFT_TOOLS.map((name) => ({ name, description:
  */
 export function contextParts({ segments, sheets, durationMs }: DraftInput, aspect: Aspect, brandKit: BrandKit = EMPTY_BRAND_KIT): ContentPart[] {
   const transcript = segments.map(({ startMs, endMs, text }) => ({ startMs, endMs, text }))
-  const height = Math.round(DESIGN_WIDTH / ASPECT_RATIO[aspect])
+  const height = canvasHeight(aspect)
   const brandLine = brandKitPromptLine(brandKit)
   return [
     { type: 'text', content: `The video is ${durationMs} ms long.\n\nTranscript:\n${transcript.length ? JSON.stringify(transcript) : '(no speech)'}\n\n${VIDEO_RULE}` },
@@ -447,7 +447,7 @@ export function buildLayer(l: z.infer<typeof layerInput>, i: number, callId: str
 
 /** The model's layers as a slide. `dropped` names what the sanitizer took out, for the model. */
 function buildSlide(id: string, layers: z.infer<typeof layerInput>[], aspect: Aspect, callId: string, photos: PhotoLookup): { slide: Slide; dropped: string[] } {
-  const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
+  const height = canvasHeight(aspect)
   const dropped = new Set<string>()
   const built = layers.slice(0, MAX_LAYERS).flatMap((l, i) => buildLayer(l, i, callId, height, dropped, photos) ?? [])
   return { slide: { id, layers: built }, dropped: [...dropped] }
@@ -469,7 +469,7 @@ export function previewSlide(callId: string, input: unknown, ended: boolean, asp
   const { index, layers } = (input ?? {}) as { index?: unknown; layers?: unknown }
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_DRAFT_SLIDES) return null
   const complete = completeItems(layers, ended)
-  const height = DESIGN_WIDTH / ASPECT_RATIO[aspect]
+  const height = canvasHeight(aspect)
   for (; built.read < complete.length && built.valid < MAX_LAYERS; built.read++) {
     const parsed = layerInput.safeParse(complete[built.read])
     if (!parsed.success) continue
