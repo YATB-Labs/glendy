@@ -99,8 +99,8 @@ try {
   v = await view()
   expect(v.slots.filter((s) => s === cta.frameId).length === 1 && v.slots.length === 3, 'add_slide with layout adds one slide; retry lands once')
   expect((await update([{ op: 'frame.duplicate', frameId: 'sl_missing01' }])).error === 'slide_not_found', 'duplicate of an unknown frame is slide_not_found')
-  const rejected = (await call('update_carousel', { carouselId, ops: [{ op: 'pool.add', x: 2.4, y: 1.3, slide: { id: 'sl_pooladd01', background: '#ffffff', layers: [] } }] })) as { error?: string; issues?: string[] }
-  expect(rejected.error === 'invalid_input' && rejected.issues?.[0]?.includes('create_frame') === true, 'pool.add is invalid_input naming create_frame')
+  const rejected = (await call('update_carousel', { carouselId, ops: [{ op: 'pool.add', x: 2.4, y: 1.3, slide: { id: 'sl_pooladd01', background: '#ffffff', layers: [] } }] })) as { error?: string; issues?: { message: string }[] }
+  expect(rejected.error === 'invalid_input' && rejected.issues?.[0]?.message.includes('create_frame') === true, 'pool.add is invalid_input naming create_frame')
 
   // get_frame is a shared board tool: its image comes back inline as an MCP image block, next to JSON with no pixels.
   expect((await rpc('tools/list')).tools?.some((t) => t.name === 'get_frame') === true, 'tools/list: get_frame')
