@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Tashqi agent chaqiruvi deb nima hisoblanadi?',
   faq6A: `Agentingiz ${siteConfig.name} vositalariga qilgan har bir murojaat. Xato bilan tugagan chaqiruvlar hisoblanmaydi.`,
   faq7Q: 'Bepul nechta karusel yarata olaman?',
-  faq7A: 'Haftasiga 100 ta chaqiruv odatda 1–2 ta karuselga yetadi, bu agentingiz har biri uchun qancha ish bajarishiga bogʻliq. Barcha imkoniyatlar kiritilgan, suv belgilari yoʻq.',
+  faq7Answer: `Haftasiga ${FREE_WEEKLY_MCP_LIMIT} ta chaqiruv odatda 5–10 ta karuselga yetadi, bu agentingiz har biri uchun qancha ish bajarishiga bogʻliq. Barcha imkoniyatlar kiritilgan, suv belgilari yoʻq.`,
   faq8Q: 'Bepul chaqiruvlar qachon yangilanadi?',
-  faq8A: 'Har dushanba 00:00 UTC da. 100 ta bepul chaqiruv barcha brendlaringiz uchun umumiy.',
+  faq8Answer: `Har dushanba 00:00 UTC da. ${FREE_WEEKLY_MCP_LIMIT} ta bepul chaqiruv barcha brendlaringiz uchun umumiy.`,
   faq9Q: 'Chaqiruvlar tugab qolsa, nima boʻladi?',
   faq9A: 'Dushanba kungi yangilanishgacha agentingiz chaqiruvlari rad etiladi. Davom etish uchun Oylik tarifga oʻting.',
   faq10Q: 'Oylik tarif qanday ishlaydi?',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Brugte gratis MCP-kald i denne uge',
   freeResets: 'Nulstilles {date} · 00.00 UTC',
   freeShared: 'Deles af dine brands uden månedsabonnement.',
+  walletTitle: 'Billedsaldo',
+  walletOptional: 'Valgfrit',
+  walletUse: 'Bruges kun, når din AI-agent, f.eks. Claude, vil generere et billede, men ikke har sin egen billedmodel.',
+  walletNotNeeded: `Hvis din agent selv genererer billeder, som f.eks. ChatGPT, har du ikke brug for dette. Alt andet i ${siteConfig.name} virker uden.`,
+  walletAmount: 'Beløb (USD)',
+  walletAdd: 'Tilføj penge',
+  walletMinimum: 'Minimum er {amount}.',
+  walletActivity: 'Seneste aktivitet',
+  walletTopup: 'Optankning',
+  walletGenerating: 'Genererer',
+  walletRefunded: 'Refunderet',
+  walletAdded: 'Pengene står på din saldo.',
+  walletAdding: 'Tilføjer penge til din saldo',
+  walletProcessing: 'Din betaling behandles. Pengene bliver tilføjet, når den er gået igennem.',
+  walletFailed: 'Betalingen gik ikke igennem. Der blev ikke tilføjet penge.',
 } as const satisfies Translation<typeof en>

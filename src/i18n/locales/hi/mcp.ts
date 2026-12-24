@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `\`claude\` शुरू करें, \`/mcp\` चलाएँ, ${siteConfig.name} चुनें और साइन इन करें`,
   codexAdd: 'सर्वर जोड़ें',
   codexSignIn: 'साइन इन करें',
+  otherLabel: 'मैन्युअल',
   otherUrl: 'सर्वर URL (Streamable HTTP)',
   otherOauth: 'साइन-इन OAuth से होता है। आपका क्लाइंट इसे URL से खुद ढूँढ लेता है।',
   otherJson: 'JSON से कॉन्फ़िगर होने वाले क्लाइंट के लिए',

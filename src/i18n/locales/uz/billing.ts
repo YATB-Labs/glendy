@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Bu hafta ishlatilgan bepul MCP chaqiruvlari',
   freeResets: 'Yangilanadi: {date} · 00:00 UTC',
   freeShared: 'Oylik tarifi yoʻq brendlaringiz uchun umumiy.',
+  walletTitle: 'Rasmlar hamyoni',
+  walletOptional: 'Ixtiyoriy',
+  walletUse: 'Faqat AI agentingiz, masalan Claude, rasm yaratmoqchi boʻlib, oʻzining rasm modeli boʻlmaganda ishlatiladi.',
+  walletNotNeeded: `Agar agentingiz rasmlarni oʻzi yaratsa, masalan ChatGPT, bu sizga kerak emas. ${siteConfig.name}dagi qolgan hamma narsa usiz ham ishlaydi.`,
+  walletAmount: 'Summa (USD)',
+  walletAdd: 'Pul qoʻshish',
+  walletMinimum: 'Eng kam summa: {amount}.',
+  walletActivity: 'Soʻnggi faollik',
+  walletTopup: 'Toʻldirish',
+  walletGenerating: 'Yaratilmoqda',
+  walletRefunded: 'Qaytarildi',
+  walletAdded: 'Pul hamyoningizda.',
+  walletAdding: 'Hamyoningizga pul qoʻshilmoqda',
+  walletProcessing: 'Toʻlovingiz qayta ishlanmoqda. Pul toʻlov oʻtgandan keyin qoʻshiladi.',
+  walletFailed: 'Toʻlov oʻtmadi. Pul qoʻshilmadi.',
 } as const satisfies Translation<typeof en>

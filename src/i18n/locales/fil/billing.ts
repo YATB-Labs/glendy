@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Mga libreng MCP call na nagamit ngayong linggo',
   freeResets: 'Magre-reset sa {date} · 00:00 UTC',
   freeShared: 'Pinaghahatian ng mga brand mo na walang buwanang plan.',
+  walletTitle: 'Wallet para sa larawan',
+  walletOptional: 'Opsyonal',
+  walletUse: 'Ginagamit lang ito kapag gusto ng AI agent mo, gaya ng Claude, na gumawa ng larawan pero wala itong sariling image model.',
+  walletNotNeeded: `Kung ang agent mo mismo ang gumagawa ng larawan, gaya ng ChatGPT, hindi mo ito kailangan. Gumagana ang lahat ng iba pa sa ${siteConfig.name} kahit wala ito.`,
+  walletAmount: 'Halaga (USD)',
+  walletAdd: 'Magdagdag ng pera',
+  walletMinimum: '{amount} ang minimum.',
+  walletActivity: 'Kamakailang aktibidad',
+  walletTopup: 'Top-up',
+  walletGenerating: 'Ginagawa',
+  walletRefunded: 'Na-refund',
+  walletAdded: 'Nasa wallet mo na ang pera.',
+  walletAdding: 'Idinadagdag ang pera sa wallet mo',
+  walletProcessing: 'Pinoproseso ang bayad mo. Idaragdag ang pera kapag pumasok na ito.',
+  walletFailed: 'Hindi natuloy ang bayad. Walang naidagdag na pera.',
 } as const satisfies Translation<typeof en>

@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `Käynnistä \`claude\`, suorita \`/mcp\`, valitse ${siteConfig.name} ja kirjaudu sisään`,
   codexAdd: 'Lisää palvelin',
   codexSignIn: 'Kirjaudu sisään',
+  otherLabel: 'Manuaalinen',
   otherUrl: 'Palvelimen URL (Streamable HTTP)',
   otherOauth: 'Kirjautuminen tapahtuu OAuth-menetelmällä. Asiakasohjelmasi löytää sen URL-osoitteesta.',
   otherJson: 'JSON-tiedostolla määritettäville asiakasohjelmille',

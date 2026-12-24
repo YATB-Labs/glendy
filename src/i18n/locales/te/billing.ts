@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'ఈ వారం వాడిన ఉచిత MCP కాల్‌లు',
   freeResets: 'రీసెట్: {date} · 00:00 UTC',
   freeShared: 'నెలవారీ ప్లాన్ లేని మీ బ్రాండ్‌లన్నీ వీటిని పంచుకుంటాయి.',
+  walletTitle: 'ఇమేజ్ వాలెట్',
+  walletOptional: 'ఐచ్ఛికం',
+  walletUse: 'Claude వంటి మీ AI ఏజెంట్ ఇమేజ్‌ను రూపొందించాలనుకున్నా, దానికి సొంత ఇమేజ్ మోడల్ లేనప్పుడు మాత్రమే దీన్ని ఉపయోగిస్తారు.',
+  walletNotNeeded: `ChatGPT లాగా మీ ఏజెంట్ తనంతట తానే ఇమేజ్‌లను రూపొందిస్తే, మీకు ఇది అవసరం లేదు. ${siteConfig.name}లో మిగతావన్నీ ఇది లేకుండానే పని చేస్తాయి.`,
+  walletAmount: 'మొత్తం (USD)',
+  walletAdd: 'డబ్బు జోడించండి',
+  walletMinimum: 'కనీస మొత్తం {amount}.',
+  walletActivity: 'ఇటీవలి యాక్టివిటీ',
+  walletTopup: 'టాప్-అప్',
+  walletGenerating: 'రూపొందుతోంది',
+  walletRefunded: 'రీఫండ్ అయింది',
+  walletAdded: 'డబ్బు మీ వాలెట్‌లో ఉంది.',
+  walletAdding: 'మీ వాలెట్‌కు డబ్బు జోడిస్తోంది',
+  walletProcessing: 'మీ చెల్లింపు ప్రాసెస్ అవుతోంది. అది పూర్తయ్యాక డబ్బు జోడించబడుతుంది.',
+  walletFailed: 'చెల్లింపు జరగలేదు. డబ్బు ఏదీ జోడించబడలేదు.',
 } as const satisfies Translation<typeof en>

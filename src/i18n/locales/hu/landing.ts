@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Mi számít külső ügynökhívásnak?',
   faq6A: `Minden eszközhívás, amelyet az ügynököd a ${siteConfig.name} felé indít. A sikertelen hívások nem számítanak.`,
   faq7Q: 'Hány karusszelt készíthetek ingyen?',
-  faq7A: 'Heti 100 hívás általában 1-2 karusszelre elég, attól függően, mennyit dolgozik az ügynököd egy-egy darabon. Minden funkció benne van, vízjel nélkül.',
+  faq7Answer: `Heti ${FREE_WEEKLY_MCP_LIMIT} hívás általában 5-10 karusszelre elég, attól függően, mennyit dolgozik az ügynököd egy-egy darabon. Minden funkció benne van, vízjel nélkül.`,
   faq8Q: 'Mikor újulnak meg az ingyenes hívások?',
-  faq8A: 'Minden hétfőn 00:00-kor (UTC). A 100 ingyenes hívás az összes márkádra közösen érvényes.',
+  faq8Answer: `Minden hétfőn 00:00-kor (UTC). Az ${FREE_WEEKLY_MCP_LIMIT} ingyenes hívás az összes márkádra közösen érvényes.`,
   faq9Q: 'Mi történik, ha elfogynak?',
   faq9A: 'Az ügynököd hívásait a hétfői megújulásig elutasítjuk. Ha folytatnád, válts a Havi csomagra.',
   faq10Q: 'Hogyan működik a Havi csomag?',

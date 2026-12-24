@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Co liczy się jako wywołanie od zewnętrznego agenta?',
   faq6A: `Każde wywołanie narzędzia, które Twój agent kieruje do ${siteConfig.name}. Nieudane wywołania się nie liczą.`,
   faq7Q: 'Ile karuzel mogę zrobić za darmo?',
-  faq7A: '100 wywołań tygodniowo zwykle wystarcza na 1 lub 2 karuzele, zależnie od tego, ile agent robi przy każdej z nich. Masz wszystkie funkcje i żadnych znaków wodnych.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} wywołań tygodniowo zwykle wystarcza na 5–10 karuzel, zależnie od tego, ile agent robi przy każdej z nich. Masz wszystkie funkcje i żadnych znaków wodnych.`,
   faq8Q: 'Kiedy odnawiają się bezpłatne wywołania?',
-  faq8A: 'W każdy poniedziałek o 00:00 UTC. Twoje 100 bezpłatnych wywołań jest wspólne dla wszystkich Twoich marek.',
+  faq8Answer: `W każdy poniedziałek o 00:00 UTC. Twoje ${FREE_WEEKLY_MCP_LIMIT} bezpłatnych wywołań jest wspólne dla wszystkich Twoich marek.`,
   faq9Q: 'Co się stanie, gdy wywołania się skończą?',
   faq9A: 'Wywołania Twojego agenta będą odrzucane do poniedziałkowego odnowienia. Przejdź na plan miesięczny, aby działać dalej.',
   faq10Q: 'Jak działa plan miesięczny?',

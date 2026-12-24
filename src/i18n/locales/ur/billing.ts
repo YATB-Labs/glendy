@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'اس ہفتے استعمال شدہ مفت MCP کالز',
   freeResets: 'ری سیٹ: {date} · 00:00 UTC',
   freeShared: 'یہ کالز آپ کے ان تمام برانڈز میں مشترک ہیں جن کا ماہانہ پلان نہیں۔',
+  walletTitle: 'تصویروں کا والیٹ',
+  walletOptional: 'اختیاری',
+  walletUse: 'یہ صرف تب استعمال ہوتا ہے جب آپ کا AI ایجنٹ، جیسے Claude، تصویر بنانا چاہے لیکن اس کے پاس اپنا امیج ماڈل نہ ہو۔',
+  walletNotNeeded: `اگر آپ کا ایجنٹ خود تصویریں بناتا ہے، جیسے ChatGPT، تو آپ کو اس کی ضرورت نہیں۔ ${siteConfig.name} میں باقی سب کچھ اس کے بغیر بھی کام کرتا ہے۔`,
+  walletAmount: 'رقم (USD)',
+  walletAdd: 'رقم شامل کریں',
+  walletMinimum: 'کم از کم رقم {amount} ہے۔',
+  walletActivity: 'حالیہ سرگرمی',
+  walletTopup: 'ٹاپ اپ',
+  walletGenerating: 'بن رہی ہے',
+  walletRefunded: 'رقم واپس ہو گئی',
+  walletAdded: 'رقم آپ کے والیٹ میں ہے۔',
+  walletAdding: 'آپ کے والیٹ میں رقم شامل ہو رہی ہے',
+  walletProcessing: 'آپ کی ادائیگی پر کارروائی ہو رہی ہے۔ ادائیگی مکمل ہونے پر رقم شامل ہو جائے گی۔',
+  walletFailed: 'ادائیگی نہیں ہو سکی۔ کوئی رقم شامل نہیں ہوئی۔',
 } as const satisfies Translation<typeof en>

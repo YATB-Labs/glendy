@@ -34,6 +34,7 @@ export default {
   pillReady: 'Sedia',
   pillFailed: 'Tidak dapat ditukar',
   kindReel: 'Reel',
+  platformReel: 'Reel {platform}',
   kindVideo: 'Video',
   kindCarousel: 'Karusel',
   kindPhoto: 'Foto',

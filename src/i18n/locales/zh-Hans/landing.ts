@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: '怎样算一次外部智能体调用？',
   faq6A: `你的智能体对 ${siteConfig.name} 的每次工具调用都算一次。失败的调用不计入。`,
   faq7Q: '免费可以制作多少个轮播图？',
-  faq7A: '每周 100 次调用通常足够制作 1 到 2 个轮播图，具体取决于智能体为每个轮播图做了多少工作。所有功能都包含在内，且没有水印。',
+  faq7Answer: `每周 ${FREE_WEEKLY_MCP_LIMIT} 次调用通常足够制作 5 到 10 个轮播图，具体取决于智能体为每个轮播图做了多少工作。所有功能都包含在内，且没有水印。`,
   faq8Q: '免费调用次数何时重置？',
-  faq8A: '每周一 00:00 UTC。你的 100 次免费调用由你的所有品牌共用。',
+  faq8Answer: `每周一 00:00 UTC。你的 ${FREE_WEEKLY_MCP_LIMIT} 次免费调用由你的所有品牌共用。`,
   faq9Q: '调用次数用完后会怎样？',
   faq9A: '在周一重置之前，智能体的调用会被拒绝。升级到月度套餐即可继续使用。',
   faq10Q: '月度套餐如何运作？',

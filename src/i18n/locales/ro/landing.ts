@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Ce înseamnă un apel de la un agent extern?',
   faq6A: `Fiecare apel de instrument pe care agentul tău îl face către ${siteConfig.name}. Apelurile eșuate nu se numără.`,
   faq7Q: 'Câte carusele pot crea gratuit?',
-  faq7A: '100 de apeluri pe săptămână ajung de obicei pentru 1 sau 2 carusele, în funcție de cât lucrează agentul tău la fiecare. Toate funcțiile sunt incluse, fără filigrane.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} de apeluri pe săptămână ajung de obicei pentru 5-10 carusele, în funcție de cât lucrează agentul tău la fiecare. Toate funcțiile sunt incluse, fără filigrane.`,
   faq8Q: 'Când se resetează apelurile gratuite?',
-  faq8A: 'În fiecare luni, la 00:00 UTC. Cele 100 de apeluri gratuite se împart între toate brandurile tale.',
+  faq8Answer: `În fiecare luni, la 00:00 UTC. Cele ${FREE_WEEKLY_MCP_LIMIT} de apeluri gratuite se împart între toate brandurile tale.`,
   faq9Q: 'Ce se întâmplă când le termin?',
   faq9A: 'Apelurile agentului tău sunt refuzate până la resetarea de luni. Treci la abonamentul Lunar ca să continui.',
   faq10Q: 'Cum funcționează abonamentul Lunar?',

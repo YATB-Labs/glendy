@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `Simulan ang \`claude\`, patakbuhin ang \`/mcp\`, piliin ang ${siteConfig.name}, at mag-sign in`,
   codexAdd: 'Idagdag ang server',
   codexSignIn: 'Mag-sign in',
+  otherLabel: 'Manual',
   otherUrl: 'Server URL (Streamable HTTP)',
   otherOauth: 'OAuth ang sign-in. Hahanapin ito ng client mo mula sa URL.',
   otherJson: 'Para sa mga client na kino-configure gamit ang JSON',

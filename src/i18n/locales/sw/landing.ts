@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Ni nini kinachohesabiwa kama mwito wa wakala wa nje?',
   faq6A: `Kila mwito wa zana ambao wakala wako anaufanya kwa ${siteConfig.name}. Miito iliyoshindwa haihesabiwi.`,
   faq7Q: 'Ninaweza kutengeneza karuseli ngapi bila malipo?',
-  faq7A: 'Kwa kawaida miito 100 kwa wiki inatosha karuseli 1 au 2, kulingana na kiasi cha kazi ambacho wakala wako anafanya kwa kila moja. Kila kipengele kimejumuishwa, bila alama za maji.',
+  faq7Answer: `Kwa kawaida miito ${FREE_WEEKLY_MCP_LIMIT} kwa wiki inatosha karuseli 5 hadi 10, kulingana na kiasi cha kazi ambacho wakala wako anafanya kwa kila moja. Kila kipengele kimejumuishwa, bila alama za maji.`,
   faq8Q: 'Miito ya bila malipo huanza upya lini?',
-  faq8A: 'Kila Jumatatu saa 00:00 UTC. Miito yako 100 ya bila malipo hutumiwa kwa pamoja na chapa zako zote.',
+  faq8Answer: `Kila Jumatatu saa 00:00 UTC. Miito yako ${FREE_WEEKLY_MCP_LIMIT} ya bila malipo hutumiwa kwa pamoja na chapa zako zote.`,
   faq9Q: 'Nini hutokea miito yangu ikiisha?',
   faq9A: 'Miito ya wakala wako hukataliwa hadi ianze upya Jumatatu. Pata mpango wa Kila mwezi ili uendelee.',
   faq10Q: 'Mpango wa Kila mwezi unafanyaje kazi?',

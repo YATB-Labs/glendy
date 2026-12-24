@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Što se računa kao vanjski poziv agenta?',
   faq6A: `Svaki poziv alata koji tvoj agent uputi aplikaciji ${siteConfig.name}. Neuspjeli se pozivi ne računaju.`,
   faq7Q: 'Koliko karusela mogu izraditi besplatno?',
-  faq7A: '100 poziva tjedno obično je dovoljno za 1 ili 2 karusela, ovisno o tome koliko tvoj agent radi na svakom. Uključene su sve mogućnosti, bez vodenih žigova.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} poziva tjedno obično je dovoljno za 5 do 10 karusela, ovisno o tome koliko tvoj agent radi na svakom. Uključene su sve mogućnosti, bez vodenih žigova.`,
   faq8Q: 'Kada se obnavljaju besplatni pozivi?',
-  faq8A: 'Svakog ponedjeljka u 00:00 UTC. Tvojih 100 besplatnih poziva dijele svi tvoji brendovi.',
+  faq8Answer: `Svakog ponedjeljka u 00:00 UTC. Tvojih ${FREE_WEEKLY_MCP_LIMIT} besplatnih poziva dijele svi tvoji brendovi.`,
   faq9Q: 'Što se događa kad potrošim pozive?',
   faq9A: 'Pozivi tvojeg agenta odbijaju se do obnove u ponedjeljak. Prijeđi na mjesečnu pretplatu za nastavak rada.',
   faq10Q: 'Kako funkcionira mjesečna pretplata?',

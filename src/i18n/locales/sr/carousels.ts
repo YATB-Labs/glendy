@@ -34,6 +34,7 @@ export default {
   pillReady: 'Спремно',
   pillFailed: 'Није успело',
   kindReel: 'Reel',
+  platformReel: '{platform} Reel',
   kindVideo: 'Видео',
   kindCarousel: 'Карусел',
   kindPhoto: 'Фотографија',

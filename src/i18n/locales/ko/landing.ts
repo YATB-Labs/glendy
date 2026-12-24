@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: '외부 에이전트 호출은 어떻게 계산하나요?',
   faq6A: `에이전트가 ${siteConfig.name}의 도구를 한 번 호출할 때마다 1회로 계산해요. 실패한 호출은 포함되지 않아요.`,
   faq7Q: '무료로 캐러셀을 몇 개나 만들 수 있나요?',
-  faq7A: '주 100회 호출이면 보통 캐러셀 1~2개를 만들 수 있고, 에이전트가 캐러셀마다 얼마나 작업하는지에 따라 달라져요. 모든 기능이 포함되고 워터마크도 없어요.',
+  faq7Answer: `주 ${FREE_WEEKLY_MCP_LIMIT}회 호출이면 보통 캐러셀 5~10개를 만들 수 있고, 에이전트가 캐러셀마다 얼마나 작업하는지에 따라 달라져요. 모든 기능이 포함되고 워터마크도 없어요.`,
   faq8Q: '무료 호출은 언제 초기화되나요?',
-  faq8A: '매주 월요일 00:00 UTC에 초기화돼요. 무료 호출 100회는 내 모든 브랜드가 함께 사용해요.',
+  faq8Answer: `매주 월요일 00:00 UTC에 초기화돼요. 무료 호출 ${FREE_WEEKLY_MCP_LIMIT}회는 내 모든 브랜드가 함께 사용해요.`,
   faq9Q: '호출을 다 쓰면 어떻게 되나요?',
   faq9A: '월요일에 초기화될 때까지 에이전트의 호출이 거부돼요. 계속 쓰려면 월간 요금제로 업그레이드하세요.',
   faq10Q: '월간 요금제는 어떤 방식인가요?',

@@ -34,6 +34,7 @@ export default {
   pillReady: 'พร้อม',
   pillFailed: 'แปลงไม่สำเร็จ',
   kindReel: 'Reels',
+  platformReel: 'Reels ของ {platform}',
   kindVideo: 'วิดีโอ',
   kindCarousel: 'แครูเซล',
   kindPhoto: 'รูปภาพ',

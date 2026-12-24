@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Bu hafta kullanılan ücretsiz MCP çağrıları',
   freeResets: 'Sıfırlanma: {date} · 00:00 UTC',
   freeShared: 'Aylık planı olmayan markaların bunları ortak kullanır.',
+  walletTitle: 'Görsel cüzdanı',
+  walletOptional: 'İsteğe bağlı',
+  walletUse: 'Yalnızca Claude gibi bir yapay zeka ajanın görsel üretmek istediğinde ama kendi görsel modeli olmadığında kullanılır.',
+  walletNotNeeded: `Ajanın ChatGPT gibi görselleri kendisi üretiyorsa buna ihtiyacın yok. ${siteConfig.name} içindeki diğer her şey bu olmadan da çalışır.`,
+  walletAmount: 'Tutar (USD)',
+  walletAdd: 'Para ekle',
+  walletMinimum: 'En düşük tutar {amount}.',
+  walletActivity: 'Son etkinlik',
+  walletTopup: 'Yükleme',
+  walletGenerating: 'Üretiliyor',
+  walletRefunded: 'İade edildi',
+  walletAdded: 'Para cüzdanında.',
+  walletAdding: 'Cüzdanına para ekleniyor',
+  walletProcessing: 'Ödemen işleniyor. Ödeme tamamlanınca para eklenir.',
+  walletFailed: 'Ödeme tamamlanamadı. Para eklenmedi.',
 } as const satisfies Translation<typeof en>

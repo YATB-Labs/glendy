@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `Lancez \`claude\`, exécutez \`/mcp\`, choisissez ${siteConfig.name} et connectez-vous`,
   codexAdd: 'Ajoutez le serveur',
   codexSignIn: 'Connectez-vous',
+  otherLabel: 'Manuel',
   otherUrl: 'URL du serveur (Streamable HTTP)',
   otherOauth: 'La connexion se fait par OAuth. Votre client la trouve à partir de l’URL.',
   otherJson: 'Pour les clients configurés en JSON',

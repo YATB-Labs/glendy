@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Miito ya MCP ya bila malipo iliyotumika wiki hii',
   freeResets: 'Inaanza upya {date} · 00:00 UTC',
   freeShared: 'Hutumiwa kwa pamoja na chapa zako zisizo na mpango wa kila mwezi.',
+  walletTitle: 'Pochi ya picha',
+  walletOptional: 'Si lazima',
+  walletUse: 'Hutumika tu wakati wakala wako wa AI, kama vile Claude, anapotaka kutengeneza picha lakini hana modeli yake ya picha.',
+  walletNotNeeded: `Ikiwa wakala wako hutengeneza picha mwenyewe, kama vile ChatGPT, huhitaji hii. Kila kitu kingine kwenye ${siteConfig.name} hufanya kazi bila hiyo.`,
+  walletAmount: 'Kiasi (USD)',
+  walletAdd: 'Ongeza pesa',
+  walletMinimum: 'Kiwango cha chini ni {amount}.',
+  walletActivity: 'Shughuli za hivi karibuni',
+  walletTopup: 'Kuongeza pesa',
+  walletGenerating: 'Inatengenezwa',
+  walletRefunded: 'Pesa zimerejeshwa',
+  walletAdded: 'Pesa ziko kwenye pochi yako.',
+  walletAdding: 'Inaongeza pesa kwenye pochi yako',
+  walletProcessing: 'Malipo yako yanashughulikiwa. Pesa zitaongezwa yatakapokamilika.',
+  walletFailed: 'Malipo hayakufaulu. Hakuna pesa zilizoongezwa.',
 } as const satisfies Translation<typeof en>

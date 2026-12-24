@@ -34,6 +34,7 @@ export default {
   pillReady: 'Gotowe',
   pillFailed: 'Nie udało się zamienić',
   kindReel: 'Rolka',
+  platformReel: 'Rolka {platform}',
   kindVideo: 'Film',
   kindCarousel: 'Karuzela',
   kindPhoto: 'Zdjęcie',

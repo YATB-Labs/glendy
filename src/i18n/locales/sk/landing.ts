@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Čo sa počíta ako volanie externého agenta?',
   faq6A: `Každé volanie nástroja, ktoré váš agent pošle do ${siteConfig.name}. Neúspešné volania sa nepočítajú.`,
   faq7Q: 'Koľko karuselov môžem vytvoriť zadarmo?',
-  faq7A: '100 volaní týždenne zvyčajne stačí na 1 alebo 2 karusely podľa toho, koľko práce agent pri každom urobí. V cene sú všetky funkcie a žiadne vodoznaky.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} volaní týždenne zvyčajne stačí na 5 až 10 karuselov podľa toho, koľko práce agent pri každom urobí. V cene sú všetky funkcie a žiadne vodoznaky.`,
   faq8Q: 'Kedy sa bezplatné volania obnovia?',
-  faq8A: 'Každý pondelok o 00:00 UTC. Vašich 100 bezplatných volaní je spoločných pre všetky vaše značky.',
+  faq8Answer: `Každý pondelok o 00:00 UTC. Vašich ${FREE_WEEKLY_MCP_LIMIT} bezplatných volaní je spoločných pre všetky vaše značky.`,
   faq9Q: 'Čo sa stane, keď ich miniem?',
   faq9A: 'Volania vášho agenta sa budú do pondelkového obnovenia odmietať. Ak chcete pokračovať, prejdite na mesačný plán.',
   faq10Q: 'Ako funguje mesačný plán?',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'קריאות MCP חינמיות שנוצלו השבוע',
   freeResets: 'איפוס ב{date} · 00:00 UTC',
   freeShared: 'משותף לכל המותגים שלכם שאין להם תוכנית חודשית.',
+  walletTitle: 'ארנק לתמונות',
+  walletOptional: 'לא חובה',
+  walletUse: 'נעשה בו שימוש רק כשסוכן ה-AI שלכם, כמו Claude, רוצה ליצור תמונה אבל אין לו מודל תמונות משלו.',
+  walletNotNeeded: `אם הסוכן שלכם יוצר תמונות בעצמו, כמו ChatGPT, אין לכם צורך בזה. כל השאר ב-${siteConfig.name} עובד גם בלעדיו.`,
+  walletAmount: 'סכום (USD)',
+  walletAdd: 'הוספת כסף',
+  walletMinimum: 'הסכום המינימלי הוא {amount}.',
+  walletActivity: 'פעילות אחרונה',
+  walletTopup: 'טעינה',
+  walletGenerating: 'בתהליך יצירה',
+  walletRefunded: 'הוחזר',
+  walletAdded: 'הכסף בארנק שלכם.',
+  walletAdding: 'מוסיפים כסף לארנק שלכם',
+  walletProcessing: 'התשלום שלכם בעיבוד. הכסף יתווסף כשהתשלום יאושר.',
+  walletFailed: 'התשלום לא עבר. לא נוסף כסף.',
 } as const satisfies Translation<typeof en>

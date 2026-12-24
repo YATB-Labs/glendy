@@ -34,6 +34,7 @@ export default {
   pillReady: '準備完了',
   pillFailed: '変換失敗',
   kindReel: 'リール',
+  platformReel: '{platform}リール',
   kindVideo: '動画',
   kindCarousel: 'カルーセル',
   kindPhoto: '写真',

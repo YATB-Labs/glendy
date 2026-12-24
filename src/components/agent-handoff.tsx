@@ -160,7 +160,7 @@ export function AgentTabs({ agent, onPick }: { agent: HandoffAgentId; onPick: (i
           onClick={() => onPick(id)}
           className="h-9 cursor-pointer rounded-full px-4 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm"
         >
-          {HANDOFF_AGENTS[id].label}
+          {id === 'other' ? t('mcp.otherLabel') : HANDOFF_AGENTS[id].label}
         </button>
       ))}
     </div>

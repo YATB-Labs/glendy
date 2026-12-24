@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'এই সপ্তাহে ব্যবহার করা ফ্রি MCP কল',
   freeResets: 'রিসেট হবে: {date} · 00:00 UTC',
   freeShared: 'আপনার যেসব ব্র্যান্ডের মাসিক প্ল্যান নেই, সেগুলো এটি ভাগ করে ব্যবহার করে।',
+  walletTitle: 'ছবির ওয়ালেট',
+  walletOptional: 'ঐচ্ছিক',
+  walletUse: 'শুধু তখনই ব্যবহার হয়, যখন আপনার AI এজেন্ট, যেমন Claude, ছবি তৈরি করতে চায় কিন্তু তার নিজস্ব ইমেজ মডেল নেই।',
+  walletNotNeeded: `আপনার এজেন্ট নিজেই ছবি তৈরি করলে, যেমন ChatGPT, এটি আপনার দরকার নেই। ${siteConfig.name}-র বাকি সবকিছু এটি ছাড়াই কাজ করে।`,
+  walletAmount: 'পরিমাণ (USD)',
+  walletAdd: 'টাকা যোগ করুন',
+  walletMinimum: 'সর্বনিম্ন পরিমাণ {amount}।',
+  walletActivity: 'সাম্প্রতিক অ্যাক্টিভিটি',
+  walletTopup: 'টপ-আপ',
+  walletGenerating: 'তৈরি হচ্ছে',
+  walletRefunded: 'রিফান্ড হয়েছে',
+  walletAdded: 'টাকা আপনার ওয়ালেটে আছে।',
+  walletAdding: 'আপনার ওয়ালেটে টাকা যোগ হচ্ছে',
+  walletProcessing: 'আপনার পেমেন্ট প্রসেস হচ্ছে। পেমেন্ট সম্পূর্ণ হলে টাকা যোগ হবে।',
+  walletFailed: 'পেমেন্ট হয়নি। কোনো টাকা যোগ হয়নি।',
 } as const satisfies Translation<typeof en>

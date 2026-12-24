@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Qu’est-ce qui compte comme un appel d’agent externe ?',
   faq6A: `Chaque appel d’outil que votre agent fait à ${siteConfig.name}. Les appels en échec ne comptent pas.`,
   faq7Q: 'Combien de carrousels puis-je créer gratuitement ?',
-  faq7A: '100 appels par semaine suffisent généralement pour 1 ou 2 carrousels, selon ce que votre agent fait pour chacun. Toutes les fonctionnalités sont incluses, sans filigrane.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} appels par semaine suffisent généralement pour 5 à 10 carrousels, selon ce que votre agent fait pour chacun. Toutes les fonctionnalités sont incluses, sans filigrane.`,
   faq8Q: 'Quand les appels gratuits sont-ils réinitialisés ?',
-  faq8A: 'Chaque lundi à 00:00 UTC. Vos 100 appels gratuits sont partagés entre toutes vos marques.',
+  faq8Answer: `Chaque lundi à 00:00 UTC. Vos ${FREE_WEEKLY_MCP_LIMIT} appels gratuits sont partagés entre toutes vos marques.`,
   faq9Q: 'Que se passe-t-il quand je n’en ai plus ?',
   faq9A: 'Les appels de votre agent sont refusés jusqu’à la réinitialisation du lundi. Passez à l’offre Mensuel pour continuer.',
   faq10Q: 'Comment fonctionne l’offre Mensuel ?',

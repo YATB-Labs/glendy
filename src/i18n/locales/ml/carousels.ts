@@ -34,6 +34,7 @@ export default {
   pillReady: 'തയ്യാർ',
   pillFailed: 'കറൗസലാക്കാനായില്ല',
   kindReel: 'റീൽ',
+  platformReel: '{platform} റീൽ',
   kindVideo: 'വീഡിയോ',
   kindCarousel: 'കറൗസൽ',
   kindPhoto: 'ഫോട്ടോ',

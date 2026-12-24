@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `Buka \`claude\`, jalankan \`/mcp\`, pilih ${siteConfig.name}, lalu masuk`,
   codexAdd: 'Tambahkan server',
   codexSignIn: 'Masuk',
+  otherLabel: 'Manual',
   otherUrl: 'URL server (Streamable HTTP)',
   otherOauth: 'Proses masuk memakai OAuth. Klien Anda menemukannya dari URL.',
   otherJson: 'Untuk klien yang dikonfigurasi dengan JSON',

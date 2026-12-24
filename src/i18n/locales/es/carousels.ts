@@ -38,6 +38,7 @@ export default {
   pillFailed: 'No se pudo convertir',
 
   kindReel: 'Reel',
+  platformReel: 'Reel de {platform}',
   kindVideo: 'Video',
   kindCarousel: 'Carrusel',
   kindPhoto: 'Foto',

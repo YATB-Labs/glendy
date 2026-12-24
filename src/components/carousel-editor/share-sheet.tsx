@@ -284,7 +284,7 @@ export function ShareSheet({
                         </svg>
                       )}
                     </span>
-                    <span className="mt-1 block text-center text-xs text-zinc-500 tabular-nums">{String(i + 1).padStart(2, '0')}{'.jpg'}</span>
+                    <span dir="ltr" className="mt-1 block text-center text-xs text-zinc-500 tabular-nums">{String(i + 1).padStart(2, '0')}{'.jpg'}</span>
                   </button>
                 </li>
               )

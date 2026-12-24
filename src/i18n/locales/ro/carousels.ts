@@ -34,6 +34,7 @@ export default {
   pillReady: 'Gata',
   pillFailed: 'Conversie eșuată',
   kindReel: 'Reel',
+  platformReel: 'Reel {platform}',
   kindVideo: 'Video',
   kindCarousel: 'Carusel',
   kindPhoto: 'Foto',

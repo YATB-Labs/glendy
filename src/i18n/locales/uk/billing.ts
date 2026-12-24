@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Використані безкоштовні виклики MCP цього тижня',
   freeResets: 'Оновлення: {date} · 00:00 UTC',
   freeShared: 'Спільні для ваших брендів без місячного тарифу.',
+  walletTitle: 'Гаманець для зображень',
+  walletOptional: 'Необов’язково',
+  walletUse: 'Використовується, лише коли ваш ШІ-агент, наприклад Claude, хоче створити зображення, але не має власної моделі зображень.',
+  walletNotNeeded: `Якщо ваш агент сам створює зображення, як-от ChatGPT, гаманець вам не потрібен. Усе інше в ${siteConfig.name} працює і без нього.`,
+  walletAmount: 'Сума (USD)',
+  walletAdd: 'Додати кошти',
+  walletMinimum: 'Мінімальна сума — {amount}.',
+  walletActivity: 'Остання активність',
+  walletTopup: 'Поповнення',
+  walletGenerating: 'Створюється',
+  walletRefunded: 'Кошти повернено',
+  walletAdded: 'Кошти вже у вашому гаманці.',
+  walletAdding: 'Додаємо кошти до вашого гаманця',
+  walletProcessing: 'Ваш платіж обробляється. Кошти буде додано, коли його підтвердять.',
+  walletFailed: 'Платіж не пройшов. Кошти не додано.',
 } as const satisfies Translation<typeof en>

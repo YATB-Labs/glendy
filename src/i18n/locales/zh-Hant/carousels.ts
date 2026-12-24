@@ -34,6 +34,7 @@ export default {
   pillReady: '已就緒',
   pillFailed: '無法轉換',
   kindReel: 'Reels',
+  platformReel: '{platform} Reels',
   kindVideo: '影片',
   kindCarousel: '輪播',
   kindPhoto: '相片',

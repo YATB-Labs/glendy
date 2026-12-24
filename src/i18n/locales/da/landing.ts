@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Hvad tæller som et kald fra en ekstern agent?',
   faq6A: `Hvert værktøjskald, din agent sender til ${siteConfig.name}. Mislykkede kald tæller ikke med.`,
   faq7Q: 'Hvor mange karruseller kan jeg lave gratis?',
-  faq7A: '100 kald om ugen er normalt nok til 1 eller 2 karruseller, alt efter hvor meget din agent gør for hver enkelt. Alle funktioner er med, uden vandmærker.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} kald om ugen er normalt nok til 5 til 10 karruseller, alt efter hvor meget din agent gør for hver enkelt. Alle funktioner er med, uden vandmærker.`,
   faq8Q: 'Hvornår nulstilles de gratis kald?',
-  faq8A: 'Hver mandag kl. 00.00 UTC. Dine 100 gratis kald deles mellem alle dine brands.',
+  faq8Answer: `Hver mandag kl. 00.00 UTC. Dine ${FREE_WEEKLY_MCP_LIMIT} gratis kald deles mellem alle dine brands.`,
   faq9Q: 'Hvad sker der, når jeg løber tør?',
   faq9A: 'Din agents kald bliver afvist, indtil de nulstilles om mandagen. Opgrader til månedsabonnementet for at fortsætte.',
   faq10Q: 'Hvordan fungerer månedsabonnementet?',

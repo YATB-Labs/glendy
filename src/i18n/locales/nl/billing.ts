@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Gebruikte gratis MCP-aanroepen deze week',
   freeResets: 'Begint opnieuw op {date} · 00:00 UTC',
   freeShared: 'Gedeeld door je merken zonder maandabonnement.',
+  walletTitle: 'Tegoed voor afbeeldingen',
+  walletOptional: 'Optioneel',
+  walletUse: 'Wordt alleen gebruikt als je AI-agent, zoals Claude, een afbeelding wil genereren maar zelf geen beeldmodel heeft.',
+  walletNotNeeded: `Als je agent zelf afbeeldingen genereert, zoals ChatGPT, heb je dit niet nodig. Al het andere in ${siteConfig.name} werkt ook zonder.`,
+  walletAmount: 'Bedrag (USD)',
+  walletAdd: 'Geld toevoegen',
+  walletMinimum: 'Het minimum is {amount}.',
+  walletActivity: 'Recente activiteit',
+  walletTopup: 'Opwaardering',
+  walletGenerating: 'Wordt gegenereerd',
+  walletRefunded: 'Terugbetaald',
+  walletAdded: 'Het geld is toegevoegd aan je tegoed.',
+  walletAdding: 'Geld toevoegen aan je tegoed',
+  walletProcessing: 'Je betaling wordt verwerkt. Het geld wordt toegevoegd zodra die is afgerond.',
+  walletFailed: 'De betaling is niet gelukt. Er is geen geld toegevoegd.',
 } as const satisfies Translation<typeof en>

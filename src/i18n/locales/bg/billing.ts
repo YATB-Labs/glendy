@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Използвани безплатни MCP извиквания тази седмица',
   freeResets: 'Нулира се на {date} · 00:00 UTC',
   freeShared: 'Споделят се от брандовете ви без месечен план.',
+  walletTitle: 'Портфейл за изображения',
+  walletOptional: 'По избор',
+  walletUse: 'Използва се само когато вашият AI агент, например Claude, иска да генерира изображение, но няма собствен модел за изображения.',
+  walletNotNeeded: `Ако агентът ви сам генерира изображения, например ChatGPT, това не ви трябва. Всичко останало в ${siteConfig.name} работи и без него.`,
+  walletAmount: 'Сума (USD)',
+  walletAdd: 'Добавяне на пари',
+  walletMinimum: 'Минималната сума е {amount}.',
+  walletActivity: 'Последна активност',
+  walletTopup: 'Зареждане',
+  walletGenerating: 'Генерира се',
+  walletRefunded: 'Възстановено',
+  walletAdded: 'Парите са в портфейла ви.',
+  walletAdding: 'Добавяне на пари в портфейла ви',
+  walletProcessing: 'Плащането ви се обработва. Парите ще бъдат добавени, когато то бъде потвърдено.',
+  walletFailed: 'Плащането не беше успешно. Не са добавени пари.',
 } as const satisfies Translation<typeof en>

@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `Uruchom \`claude\`, wpisz \`/mcp\`, wybierz ${siteConfig.name} i zaloguj się`,
   codexAdd: 'Dodaj serwer',
   codexSignIn: 'Zaloguj się',
+  otherLabel: 'Ręcznie',
   otherUrl: 'Adres URL serwera (Streamable HTTP)',
   otherOauth: 'Logowanie odbywa się przez OAuth. Twój klient znajdzie je na podstawie adresu URL.',
   otherJson: 'Dla klientów konfigurowanych w formacie JSON',

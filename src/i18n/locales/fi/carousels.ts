@@ -34,6 +34,7 @@ export default {
   pillReady: 'Valmis',
   pillFailed: 'Muunto ei onnistunut',
   kindReel: 'Reels',
+  platformReel: '{platform} Reels',
   kindVideo: 'Video',
   kindCarousel: 'Karuselli',
   kindPhoto: 'Kuva',

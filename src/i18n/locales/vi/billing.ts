@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Lượt gọi MCP miễn phí đã dùng tuần này',
   freeResets: 'Làm mới vào {date} · 00:00 UTC',
   freeShared: 'Dùng chung cho các thương hiệu chưa có gói tháng của bạn.',
+  walletTitle: 'Ví hình ảnh',
+  walletOptional: 'Không bắt buộc',
+  walletUse: 'Chỉ dùng khi trợ lý AI của bạn, chẳng hạn Claude, muốn tạo hình ảnh nhưng không có mô hình hình ảnh riêng.',
+  walletNotNeeded: `Nếu trợ lý AI của bạn tự tạo được hình ảnh, chẳng hạn ChatGPT, bạn không cần ví này. Mọi thứ khác trong ${siteConfig.name} vẫn hoạt động mà không cần nó.`,
+  walletAmount: 'Số tiền (USD)',
+  walletAdd: 'Thêm tiền',
+  walletMinimum: 'Số tiền tối thiểu là {amount}.',
+  walletActivity: 'Hoạt động gần đây',
+  walletTopup: 'Nạp tiền',
+  walletGenerating: 'Đang tạo',
+  walletRefunded: 'Đã hoàn tiền',
+  walletAdded: 'Tiền đã vào ví của bạn.',
+  walletAdding: 'Đang thêm tiền vào ví của bạn',
+  walletProcessing: 'Khoản thanh toán của bạn đang được xử lý. Tiền sẽ được thêm khi thanh toán hoàn tất.',
+  walletFailed: 'Thanh toán không thành công. Chưa có tiền nào được thêm.',
 } as const satisfies Translation<typeof en>

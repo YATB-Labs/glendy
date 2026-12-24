@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: '本週已用的免費 MCP 呼叫次數',
   freeResets: '{date} · 00:00 UTC 重置',
   freeShared: '由你未訂閱月付方案的品牌共用。',
+  walletTitle: '圖片錢包',
+  walletOptional: '選用',
+  walletUse: '只有在你的 AI 代理（例如 Claude）想生成圖片，但本身沒有圖片模型時才會使用。',
+  walletNotNeeded: `如果你的 AI 代理能自行生成圖片（例如 ChatGPT），就不需要這個錢包。${siteConfig.name} 的其他所有功能沒有它也能正常使用。`,
+  walletAmount: '金額 (USD)',
+  walletAdd: '儲值',
+  walletMinimum: '最低金額為 {amount}。',
+  walletActivity: '近期紀錄',
+  walletTopup: '儲值',
+  walletGenerating: '正在生成',
+  walletRefunded: '已退款',
+  walletAdded: '款項已存入你的錢包。',
+  walletAdding: '正在為你的錢包儲值',
+  walletProcessing: '你的付款正在處理中。付款完成後，款項就會存入錢包。',
+  walletFailed: '付款未成功，沒有存入任何款項。',
 } as const satisfies Translation<typeof en>

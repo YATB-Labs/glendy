@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `啟動 \`claude\`，執行 \`/mcp\`，選擇 ${siteConfig.name}，然後登入`,
   codexAdd: '新增伺服器',
   codexSignIn: '登入',
+  otherLabel: '手動',
   otherUrl: '伺服器 URL（Streamable HTTP）',
   otherOauth: '登入方式為 OAuth，你的用戶端會從 URL 自動找到。',
   otherJson: '適用於以 JSON 設定的用戶端',

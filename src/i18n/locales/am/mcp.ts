@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `\`claude\`ን ያስጀምሩ፣ \`/mcp\`ን ያስኪዱ፣ ${siteConfig.name}ን ይምረጡና ይግቡ`,
   codexAdd: 'አገልጋዩን ያክሉ',
   codexSignIn: 'ይግቡ',
+  otherLabel: 'በእጅ',
   otherUrl: 'የአገልጋይ URL (Streamable HTTP)',
   otherOauth: 'መግቢያው በOAuth ነው። ደንበኛ መተግበሪያዎ ከURLው ያገኘዋል።',
   otherJson: 'በJSON ለሚዋቀሩ ደንበኛ መተግበሪያዎች',

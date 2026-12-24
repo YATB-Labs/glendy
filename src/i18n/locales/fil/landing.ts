@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Ano ang binibilang na external agent call?',
   faq6A: `Bawat tool call ng agent mo sa ${siteConfig.name}. Hindi binibilang ang mga call na hindi natuloy.`,
   faq7Q: 'Ilang carousel ang magagawa ko nang libre?',
-  faq7A: 'Karaniwang sapat ang 100 call bawat linggo para sa 1 o 2 carousel, depende sa dami ng ginagawa ng agent mo para sa bawat isa. Kasama ang bawat feature, at walang watermark.',
+  faq7Answer: `Karaniwang sapat ang ${FREE_WEEKLY_MCP_LIMIT} call bawat linggo para sa 5 hanggang 10 carousel, depende sa dami ng ginagawa ng agent mo para sa bawat isa. Kasama ang bawat feature, at walang watermark.`,
   faq8Q: 'Kailan nagre-reset ang mga libreng call?',
-  faq8A: 'Tuwing Lunes nang 00:00 UTC. Pinaghahatian ng lahat ng brand mo ang 100 libreng call.',
+  faq8Answer: `Tuwing Lunes nang 00:00 UTC. Pinaghahatian ng lahat ng brand mo ang ${FREE_WEEKLY_MCP_LIMIT} libreng call.`,
   faq9Q: 'Ano ang mangyayari kapag naubos ko ang mga ito?',
   faq9A: 'Tatanggihan ang mga call ng agent mo hanggang sa reset sa Lunes. Mag-upgrade sa Buwanan para magpatuloy.',
   faq10Q: 'Paano gumagana ang Buwanang plan?',

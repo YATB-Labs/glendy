@@ -34,6 +34,7 @@ export default {
   pillReady: 'အသင့်ဖြစ်ပြီ',
   pillFailed: 'ပြောင်းလို့မရပါ',
   kindReel: 'ရီးလ်',
+  platformReel: '{platform} ရီးလ်',
   kindVideo: 'ဗီဒီယို',
   kindCarousel: 'ကာရိုဆယ်',
   kindPhoto: 'ဓာတ်ပုံ',

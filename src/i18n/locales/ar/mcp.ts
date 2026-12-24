@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `شغّل \`claude\`، ثم \`/mcp\`، واختر ${siteConfig.name} وسجّل الدخول`,
   codexAdd: 'أضف الخادم',
   codexSignIn: 'سجّل الدخول',
+  otherLabel: 'يدوي',
   otherUrl: 'رابط الخادم (Streamable HTTP)',
   otherOauth: 'تسجيل الدخول عبر OAuth. يتعرّف عليه برنامجك من الرابط.',
   otherJson: 'للبرامج التي تُضبط باستخدام JSON',

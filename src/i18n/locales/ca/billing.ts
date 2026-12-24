@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Crides MCP gratuïtes fetes aquesta setmana',
   freeResets: 'Reinici: {date} · 00:00 UTC',
   freeShared: 'Compartides entre les teves marques sense pla mensual.',
+  walletTitle: 'Moneder d’imatges',
+  walletOptional: 'Opcional',
+  walletUse: 'Només es fa servir quan el teu agent d’IA, com ara Claude, vol generar una imatge i no té cap model d’imatge propi.',
+  walletNotNeeded: `Si el teu agent ja genera imatges ell mateix, com ara ChatGPT, no et cal aquest moneder. Tota la resta de ${siteConfig.name} funciona sense.`,
+  walletAmount: 'Import (USD)',
+  walletAdd: 'Afegeix diners',
+  walletMinimum: 'El mínim és {amount}.',
+  walletActivity: 'Activitat recent',
+  walletTopup: 'Recàrrega',
+  walletGenerating: 'S’està generant',
+  walletRefunded: 'Reemborsat',
+  walletAdded: 'Els diners ja són al teu moneder.',
+  walletAdding: 'S’estan afegint diners al teu moneder',
+  walletProcessing: 'El teu pagament s’està processant. Els diners s’afegiran quan es confirmi.',
+  walletFailed: 'El pagament no s’ha completat. No s’ha afegit cap import.',
 } as const satisfies Translation<typeof en>

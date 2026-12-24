@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Was zählt als externer Agentenaufruf?',
   faq6A: `Jeder Tool-Aufruf, den dein Agent an ${siteConfig.name} sendet. Fehlgeschlagene Aufrufe zählen nicht.`,
   faq7Q: 'Wie viele Karussells kann ich kostenlos erstellen?',
-  faq7A: '100 Aufrufe pro Woche reichen meist für 1 oder 2 Karussells, je nachdem, wie viel dein Agent für jedes davon tut. Alle Funktionen sind enthalten, ohne Wasserzeichen.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} Aufrufe pro Woche reichen meist für 5 bis 10 Karussells, je nachdem, wie viel dein Agent für jedes davon tut. Alle Funktionen sind enthalten, ohne Wasserzeichen.`,
   faq8Q: 'Wann gibt es neue kostenlose Aufrufe?',
-  faq8A: 'Jeden Montag um 00:00 UTC. Deine 100 kostenlosen Aufrufe gelten gemeinsam für alle deine Marken.',
+  faq8Answer: `Jeden Montag um 00:00 UTC. Deine ${FREE_WEEKLY_MCP_LIMIT} kostenlosen Aufrufe gelten gemeinsam für alle deine Marken.`,
   faq9Q: 'Was passiert, wenn meine Aufrufe aufgebraucht sind?',
   faq9A: 'Dann werden die Aufrufe deines Agenten abgelehnt, bis es am Montag neue gibt. Mit dem Monatsabo kannst du gleich weitermachen.',
   faq10Q: 'Wie funktioniert das Monatsabo?',

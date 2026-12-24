@@ -252,7 +252,7 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">
-                    {accountName(a)} <span className="font-normal text-zinc-500">· {PLATFORM_LABEL[a.platform]}</span>
+                    <bdi>{accountName(a)}</bdi> <span className="font-normal text-zinc-500">· {PLATFORM_LABEL[a.platform]}</span>
                   </p>
                   <p role="status" className={`mt-0.5 text-xs ${a.status === 'failed' || errors[a.accountId] ? 'text-red-700' : STATUS_TONE[a.status]}`}>
                     {t(error ? ERROR_MESSAGE[error] : STATUS_LABEL[a.status])}

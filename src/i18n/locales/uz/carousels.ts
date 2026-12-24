@@ -34,6 +34,7 @@ export default {
   pillReady: 'Tayyor',
   pillFailed: 'Aylantirib boʻlmadi',
   kindReel: 'Reels',
+  platformReel: '{platform} Reels',
   kindVideo: 'Video',
   kindCarousel: 'Karusel',
   kindPhoto: 'Foto',

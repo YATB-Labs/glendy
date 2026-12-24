@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Appels MCP gratuits utilisés cette semaine',
   freeResets: 'Réinitialisation : {date} · 00:00 UTC',
   freeShared: 'Partagés entre vos marques sans abonnement mensuel.',
+  walletTitle: 'Solde pour les images',
+  walletOptional: 'Facultatif',
+  walletUse: 'Utilisé seulement quand votre agent IA, comme Claude, veut générer une image mais n’a pas de modèle d’image.',
+  walletNotNeeded: `Si votre agent génère lui-même des images, comme ChatGPT, vous n’en avez pas besoin. Tout le reste de ${siteConfig.name} fonctionne sans.`,
+  walletAmount: 'Montant (USD)',
+  walletAdd: 'Ajouter de l’argent',
+  walletMinimum: 'Le minimum est de {amount}.',
+  walletActivity: 'Activité récente',
+  walletTopup: 'Recharge',
+  walletGenerating: 'Génération en cours',
+  walletRefunded: 'Remboursé',
+  walletAdded: 'L’argent est sur votre solde.',
+  walletAdding: 'Ajout de l’argent à votre solde',
+  walletProcessing: 'Votre paiement est en cours de traitement. L’argent sera ajouté dès qu’il sera validé.',
+  walletFailed: 'Le paiement n’a pas abouti. Aucun montant n’a été ajouté.',
 } as const satisfies Translation<typeof en>

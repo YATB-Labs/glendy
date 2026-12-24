@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: '이번 주에 사용한 무료 MCP 호출',
   freeResets: '{date} 초기화 · 00:00 UTC',
   freeShared: '월간 요금제가 없는 내 브랜드가 함께 사용해요.',
+  walletTitle: '이미지 지갑',
+  walletOptional: '선택 사항',
+  walletUse: 'Claude처럼 자체 이미지 모델이 없는 AI 에이전트가 이미지를 생성하려 할 때만 사용돼요.',
+  walletNotNeeded: `ChatGPT처럼 에이전트가 직접 이미지를 생성한다면 필요하지 않아요. ${siteConfig.name}의 다른 모든 기능은 지갑 없이도 작동해요.`,
+  walletAmount: '금액(USD)',
+  walletAdd: '금액 추가',
+  walletMinimum: '최소 금액은 {amount}예요.',
+  walletActivity: '최근 활동',
+  walletTopup: '충전',
+  walletGenerating: '생성 중',
+  walletRefunded: '환불됨',
+  walletAdded: '지갑에 금액이 추가됐어요.',
+  walletAdding: '지갑에 금액 추가 중',
+  walletProcessing: '결제를 처리하고 있어요. 결제가 완료되면 금액이 추가돼요.',
+  walletFailed: '결제가 완료되지 않았어요. 추가된 금액이 없어요.',
 } as const satisfies Translation<typeof en>

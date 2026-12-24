@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Mikä lasketaan ulkoisen agentin kutsuksi?',
   faq6A: `Jokainen työkalukutsu, jonka agenttisi tekee ${siteConfig.name}yn. Epäonnistuneita kutsuja ei lasketa.`,
   faq7Q: 'Montako karusellia voin tehdä ilmaiseksi?',
-  faq7A: '100 kutsua viikossa riittää yleensä 1 tai 2 karuselliin sen mukaan, kuinka paljon agenttisi tekee kunkin eteen. Kaikki ominaisuudet kuuluvat mukaan, eikä vesileimoja ole.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} kutsua viikossa riittää yleensä 5–10 karuselliin sen mukaan, kuinka paljon agenttisi tekee kunkin eteen. Kaikki ominaisuudet kuuluvat mukaan, eikä vesileimoja ole.`,
   faq8Q: 'Milloin ilmaiset kutsut nollautuvat?',
-  faq8A: 'Joka maanantai klo 00.00 UTC. 100 ilmaista kutsuasi ovat yhteiset kaikille brändeillesi.',
+  faq8Answer: `Joka maanantai klo 00.00 UTC. ${FREE_WEEKLY_MCP_LIMIT} ilmaista kutsuasi ovat yhteiset kaikille brändeillesi.`,
   faq9Q: 'Mitä tapahtuu, kun kutsut loppuvat?',
   faq9A: 'Agenttisi kutsut hylätään maanantain nollaukseen asti. Jos haluat jatkaa heti, vaihda kuukausitilaukseen.',
   faq10Q: 'Miten kuukausitilaus toimii?',

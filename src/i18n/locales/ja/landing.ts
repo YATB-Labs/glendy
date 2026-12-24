@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: '外部エージェント呼び出しとは何ですか？',
   faq6A: `エージェントが${siteConfig.name}のツールを1回呼び出すごとに、1回と数えます。失敗した呼び出しは数えません。`,
   faq7Q: '無料でカルーセルを何件作れますか？',
-  faq7A: '週100回の呼び出しで、通常はカルーセル1〜2件を作れます。エージェントが1件ごとに行う作業の量によって変わります。すべての機能が使え、透かしも入りません。',
+  faq7Answer: `週${FREE_WEEKLY_MCP_LIMIT}回の呼び出しで、通常はカルーセル5〜10件を作れます。エージェントが1件ごとに行う作業の量によって変わります。すべての機能が使え、透かしも入りません。`,
   faq8Q: '無料の呼び出しはいつリセットされますか？',
-  faq8A: '毎週月曜日の00:00 UTCです。無料の呼び出し100回は、すべてのブランドで共有されます。',
+  faq8Answer: `毎週月曜日の00:00 UTCです。無料の呼び出し${FREE_WEEKLY_MCP_LIMIT}回は、すべてのブランドで共有されます。`,
   faq9Q: '使い切るとどうなりますか？',
   faq9A: '月曜日のリセットまで、エージェントからの呼び出しは受け付けられません。続けて使うには、月額プランにアップグレードしてください。',
   faq10Q: '月額プランの仕組みは？',

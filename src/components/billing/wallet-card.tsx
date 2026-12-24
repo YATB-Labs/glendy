@@ -11,9 +11,9 @@ import type { WalletActivity, WalletView } from '#/server/billing/wallet'
 const MIN_DOLLARS = MIN_TOPUP_CENTS / 100
 const IMAGE_STATUS = { generating: 'billing.walletGenerating', failed: 'billing.walletRefunded', ready: null } as const
 
-/** Dollars, to the last microdollar, since one image costs cents. */
+/** Dollars, to the last microdollar, since one image costs cents. The mark (U+200E) keeps the $ of Arabic's "US$" after the US. */
 const usd = (locale: string, micros: number, options: Intl.NumberFormatOptions = {}) =>
-  new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 6, ...options }).format(micros / 1_000_000)
+  new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 6, ...options }).format(micros / 1_000_000).replace('US$', 'US$\u200e')
 
 /** The prepaid money that pays for generated images. Adding some goes to Stripe Checkout. */
 export function WalletCard({ wallet }: { wallet: WalletView }) {

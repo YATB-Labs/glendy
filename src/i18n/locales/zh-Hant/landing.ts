@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: '什麼算是一次外部 AI 代理呼叫？',
   faq6A: `你的 AI 代理每次呼叫 ${siteConfig.name} 的工具，都算一次。失敗的呼叫不計算在內。`,
   faq7Q: '免費可以製作多少則輪播？',
-  faq7A: '每週 100 次呼叫通常足夠製作 1 到 2 則輪播，實際數量取決於 AI 代理為每則輪播執行多少動作。所有功能都包含在內，而且沒有浮水印。',
+  faq7Answer: `每週 ${FREE_WEEKLY_MCP_LIMIT} 次呼叫通常足夠製作 5 到 10 則輪播，實際數量取決於 AI 代理為每則輪播執行多少動作。所有功能都包含在內，而且沒有浮水印。`,
   faq8Q: '免費呼叫次數何時重置？',
-  faq8A: '每週一 00:00 UTC。你的 100 次免費呼叫由所有品牌共用。',
+  faq8Answer: `每週一 00:00 UTC。你的 ${FREE_WEEKLY_MCP_LIMIT} 次免費呼叫由所有品牌共用。`,
   faq9Q: '用完之後會怎麼樣？',
   faq9A: '在週一重置之前，你的 AI 代理的呼叫會被拒絕。升級到月付方案即可繼續使用。',
   faq10Q: '月付方案如何運作？',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Thế nào là một lượt gọi từ trợ lý AI bên ngoài?',
   faq6A: `Mỗi lần trợ lý AI của bạn gọi một công cụ của ${siteConfig.name}. Lượt gọi không thành công không bị tính.`,
   faq7Q: 'Tôi có thể tạo bao nhiêu carousel miễn phí?',
-  faq7A: '100 lượt gọi mỗi tuần thường đủ cho 1 hoặc 2 carousel, tùy trợ lý AI của bạn làm nhiều hay ít cho mỗi carousel. Bạn có đủ mọi tính năng và không có hình mờ.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} lượt gọi mỗi tuần thường đủ cho 5 đến 10 carousel, tùy trợ lý AI của bạn làm nhiều hay ít cho mỗi carousel. Bạn có đủ mọi tính năng và không có hình mờ.`,
   faq8Q: 'Khi nào lượt gọi miễn phí được làm mới?',
-  faq8A: 'Vào 00:00 UTC thứ Hai hằng tuần. 100 lượt gọi miễn phí được dùng chung cho tất cả thương hiệu của bạn.',
+  faq8Answer: `Vào 00:00 UTC thứ Hai hằng tuần. ${FREE_WEEKLY_MCP_LIMIT} lượt gọi miễn phí được dùng chung cho tất cả thương hiệu của bạn.`,
   faq9Q: 'Khi dùng hết lượt gọi thì sao?',
   faq9A: 'Lượt gọi từ trợ lý AI của bạn sẽ bị từ chối cho đến khi được làm mới vào thứ Hai. Hãy nâng cấp lên Gói tháng để tiếp tục.',
   faq10Q: 'Gói tháng hoạt động như thế nào?',

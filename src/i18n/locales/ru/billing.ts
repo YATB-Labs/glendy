@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Бесплатные вызовы MCP, использованные на этой неделе',
   freeResets: 'Обновление: {date} · 00:00 UTC',
   freeShared: 'Общие для ваших брендов без месячного тарифа.',
+  walletTitle: 'Кошелек для изображений',
+  walletOptional: 'Необязательно',
+  walletUse: 'Используется, только когда ваш ИИ-агент, например Claude, хочет создать изображение, но своей модели для изображений у него нет.',
+  walletNotNeeded: `Если ваш агент сам создает изображения, как ChatGPT, кошелек вам не нужен. Все остальное в ${siteConfig.name} работает и без него.`,
+  walletAmount: 'Сумма (USD)',
+  walletAdd: 'Пополнить',
+  walletMinimum: 'Минимальная сумма — {amount}.',
+  walletActivity: 'Последние операции',
+  walletTopup: 'Пополнение',
+  walletGenerating: 'Создается',
+  walletRefunded: 'Деньги возвращены',
+  walletAdded: 'Деньги уже в вашем кошельке.',
+  walletAdding: 'Пополняем ваш кошелек',
+  walletProcessing: 'Ваш платеж обрабатывается. Деньги поступят, когда он будет подтвержден.',
+  walletFailed: 'Платеж не прошел. Деньги не добавлены.',
 } as const satisfies Translation<typeof en>

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Tällä viikolla käytetyt ilmaiset MCP-kutsut',
   freeResets: 'Nollautuu {date} · klo 00.00 UTC',
   freeShared: 'Yhteinen kaikille brändeillesi, joilla ei ole kuukausitilausta.',
+  walletTitle: 'Kuvasaldo',
+  walletOptional: 'Valinnainen',
+  walletUse: 'Käytetään vain, kun tekoälyagenttisi, kuten Claude, haluaa luoda kuvan mutta sillä ei ole omaa kuvamallia.',
+  walletNotNeeded: `Jos agenttisi luo kuvat itse, kuten ChatGPT, et tarvitse tätä. Kaikki muu toimii ${siteConfig.name}-palvelussa ilman sitäkin.`,
+  walletAmount: 'Summa (USD)',
+  walletAdd: 'Lisää rahaa',
+  walletMinimum: 'Vähimmäissumma on {amount}.',
+  walletActivity: 'Viimeisimmät tapahtumat',
+  walletTopup: 'Lataus',
+  walletGenerating: 'Luodaan',
+  walletRefunded: 'Hyvitetty',
+  walletAdded: 'Rahat ovat saldossasi.',
+  walletAdding: 'Lisätään rahaa saldoosi',
+  walletProcessing: 'Maksuasi käsitellään. Rahat lisätään, kun maksu on vahvistettu.',
+  walletFailed: 'Maksu ei onnistunut. Rahaa ei lisätty.',
 } as const satisfies Translation<typeof en>

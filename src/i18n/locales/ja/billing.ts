@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: '今週使用した無料MCP呼び出し',
   freeResets: '{date} 00:00 UTCにリセット',
   freeShared: '月額プランのないブランド全体で共有されます。',
+  walletTitle: '画像用ウォレット',
+  walletOptional: '任意',
+  walletUse: 'Claudeのように、AIエージェントが画像を生成しようとしても自前の画像モデルを持っていない場合にのみ使われます。',
+  walletNotNeeded: `ChatGPTのように、エージェントが自分で画像を生成する場合は必要ありません。${siteConfig.name}のほかの機能はすべて、これがなくても使えます。`,
+  walletAmount: '金額（USD）',
+  walletAdd: '入金する',
+  walletMinimum: '最低金額は{amount}です。',
+  walletActivity: '最近のアクティビティ',
+  walletTopup: '入金',
+  walletGenerating: '生成中',
+  walletRefunded: '返金済み',
+  walletAdded: 'ウォレットに入金されました。',
+  walletAdding: 'ウォレットに入金しています',
+  walletProcessing: 'お支払いを処理しています。完了すると入金されます。',
+  walletFailed: 'お支払いが完了しませんでした。入金は行われていません。',
 } as const satisfies Translation<typeof en>

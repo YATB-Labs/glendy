@@ -34,6 +34,7 @@ export default {
   pillReady: 'Tayari',
   pillFailed: 'Imeshindwa kugeuzwa',
   kindReel: 'Reel',
+  platformReel: 'Reel ya {platform}',
   kindVideo: 'Video',
   kindCarousel: 'Karuseli',
   kindPhoto: 'Picha',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'ဒီတစ်ပတ် သုံးထားတဲ့ အခမဲ့ MCP ခေါ်ယူမှုများ',
   freeResets: '{date} · 00:00 UTC မှာ ပြန်စပါမယ်',
   freeShared: 'လစဉ်အစီအစဉ် မရှိတဲ့ သင့်ဘရန်းတွေအားလုံး မျှသုံးပါတယ်။',
+  walletTitle: 'ပုံများအတွက် ပိုက်ဆံအိတ်',
+  walletOptional: 'မဖြစ်မနေ မလိုပါ',
+  walletUse: 'Claude လို သင့် AI အေးဂျင့်က ပုံဖန်တီးချင်ပေမဲ့ ကိုယ်ပိုင် ပုံမော်ဒယ် မရှိတဲ့အခါမှသာ သုံးပါတယ်။',
+  walletNotNeeded: `ChatGPT လို သင့်အေးဂျင့်က ပုံတွေကို ကိုယ်တိုင်ဖန်တီးရင် ဒါကို မလိုပါ။ ${siteConfig.name} ထဲက ကျန်တာအားလုံးက ဒါမပါဘဲ အလုပ်လုပ်ပါတယ်။`,
+  walletAmount: 'ပမာဏ (USD)',
+  walletAdd: 'ငွေထည့်ရန်',
+  walletMinimum: 'အနည်းဆုံး ပမာဏက {amount} ပါ။',
+  walletActivity: 'လတ်တလော လုပ်ဆောင်ချက်များ',
+  walletTopup: 'ငွေဖြည့်ခြင်း',
+  walletGenerating: 'ဖန်တီးနေပါတယ်',
+  walletRefunded: 'ငွေပြန်အမ်းပြီး',
+  walletAdded: 'ငွေက သင့်ပိုက်ဆံအိတ်ထဲ ရောက်ပါပြီ။',
+  walletAdding: 'သင့်ပိုက်ဆံအိတ်ထဲ ငွေထည့်နေပါတယ်',
+  walletProcessing: 'သင့်ငွေပေးချေမှုကို ဆောင်ရွက်နေပါတယ်။ ပြီးသွားတဲ့အခါ ငွေထည့်ပေးပါမယ်။',
+  walletFailed: 'ငွေပေးချေမှု မအောင်မြင်ပါ။ ငွေ မထည့်ရသေးပါ။',
 } as const satisfies Translation<typeof en>

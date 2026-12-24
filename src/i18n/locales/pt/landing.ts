@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'O que conta como uma chamada de agente externo?',
   faq6A: `Cada chamada de ferramenta que seu agente faz ao ${siteConfig.name}. Chamadas que falham não contam.`,
   faq7Q: 'Quantos carrosséis posso criar de graça?',
-  faq7A: '100 chamadas por semana costumam bastar para 1 ou 2 carrosséis, dependendo de quanto seu agente faz em cada um. Todos os recursos estão incluídos, sem marca-d’água.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} chamadas por semana costumam bastar para 5 a 10 carrosséis, dependendo de quanto seu agente faz em cada um. Todos os recursos estão incluídos, sem marca-d’água.`,
   faq8Q: 'Quando as chamadas grátis são renovadas?',
-  faq8A: 'Toda segunda-feira às 00:00 UTC. Suas 100 chamadas grátis são compartilhadas entre todas as suas marcas.',
+  faq8Answer: `Toda segunda-feira às 00:00 UTC. Suas ${FREE_WEEKLY_MCP_LIMIT} chamadas grátis são compartilhadas entre todas as suas marcas.`,
   faq9Q: 'O que acontece quando as chamadas acabam?',
   faq9A: 'As chamadas do seu agente são recusadas até a renovação de segunda-feira. Mude para o plano Mensal para continuar.',
   faq10Q: 'Como funciona o plano Mensal?',

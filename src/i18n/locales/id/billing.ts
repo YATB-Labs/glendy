@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Panggilan MCP gratis yang terpakai minggu ini',
   freeResets: 'Direset {date} · 00.00 UTC',
   freeShared: 'Dipakai bersama oleh merek Anda yang tidak memiliki paket bulanan.',
+  walletTitle: 'Saldo gambar',
+  walletOptional: 'Opsional',
+  walletUse: 'Hanya dipakai saat agen AI Anda, misalnya Claude, ingin membuat gambar tetapi tidak punya model gambar sendiri.',
+  walletNotNeeded: `Jika agen Anda membuat gambar sendiri, misalnya ChatGPT, Anda tidak memerlukan ini. Semua hal lain di ${siteConfig.name} tetap berfungsi tanpanya.`,
+  walletAmount: 'Jumlah (USD)',
+  walletAdd: 'Tambah saldo',
+  walletMinimum: 'Minimumnya {amount}.',
+  walletActivity: 'Aktivitas terbaru',
+  walletTopup: 'Isi saldo',
+  walletGenerating: 'Sedang dibuat',
+  walletRefunded: 'Dikembalikan',
+  walletAdded: 'Uangnya sudah masuk ke saldo Anda.',
+  walletAdding: 'Menambahkan uang ke saldo Anda',
+  walletProcessing: 'Pembayaran Anda sedang diproses. Uangnya ditambahkan setelah pembayaran selesai.',
+  walletFailed: 'Pembayaran tidak berhasil. Tidak ada uang yang ditambahkan.',
 } as const satisfies Translation<typeof en>

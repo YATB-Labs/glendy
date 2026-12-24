@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'استدعاءات MCP المجانية المستخدمة هذا الأسبوع',
   freeResets: 'تتجدد في {date} · 00:00 UTC',
   freeShared: 'مشتركة بين علاماتك التجارية التي ليس لها خطة شهرية.',
+  walletTitle: 'محفظة الصور',
+  walletOptional: 'اختياري',
+  walletUse: 'تُستخدم فقط عندما يريد وكيل الذكاء الاصطناعي لديك، مثل Claude، إنشاء صورة وليس لديه نموذج صور خاص به.',
+  walletNotNeeded: `إذا كان وكيلك ينشئ الصور بنفسه، مثل ChatGPT، فلن تحتاج إلى هذه المحفظة. كل شيء آخر في ${siteConfig.name} يعمل بدونها.`,
+  walletAmount: 'المبلغ (USD)',
+  walletAdd: 'إضافة أموال',
+  walletMinimum: 'الحد الأدنى هو {amount}.',
+  walletActivity: 'النشاط الأخير',
+  walletTopup: 'شحن الرصيد',
+  walletGenerating: 'قيد الإنشاء',
+  walletRefunded: 'تم رد المبلغ',
+  walletAdded: 'أصبحت الأموال في محفظتك.',
+  walletAdding: 'جارٍ إضافة الأموال إلى محفظتك',
+  walletProcessing: 'عملية الدفع قيد المعالجة. ستُضاف الأموال بعد اكتمالها.',
+  walletFailed: 'لم تتم عملية الدفع. لم تُضَف أي أموال.',
 } as const satisfies Translation<typeof en>

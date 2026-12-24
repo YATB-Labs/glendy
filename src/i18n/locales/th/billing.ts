@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'การเรียก MCP ฟรีที่ใช้ในสัปดาห์นี้',
   freeResets: 'รีเซ็ต {date} · 00:00 UTC',
   freeShared: 'ใช้ร่วมกันในทุกแบรนด์ของคุณที่ไม่มีแพ็กเกจรายเดือน',
+  walletTitle: 'กระเป๋าเงินสำหรับรูปภาพ',
+  walletOptional: 'ไม่บังคับ',
+  walletUse: 'ใช้เฉพาะเมื่อเอเจนต์ AI ของคุณ เช่น Claude ต้องการสร้างรูปภาพ แต่ไม่มีโมเดลรูปภาพของตัวเอง',
+  walletNotNeeded: `ถ้าเอเจนต์ของคุณสร้างรูปภาพได้เอง เช่น ChatGPT คุณไม่จำเป็นต้องใช้ส่วนนี้ ส่วนอื่นๆ ทั้งหมดใน ${siteConfig.name} ใช้งานได้โดยไม่ต้องมีกระเป๋าเงินนี้`,
+  walletAmount: 'จำนวนเงิน (USD)',
+  walletAdd: 'เติมเงิน',
+  walletMinimum: 'ขั้นต่ำคือ {amount}',
+  walletActivity: 'กิจกรรมล่าสุด',
+  walletTopup: 'เติมเงิน',
+  walletGenerating: 'กำลังสร้าง',
+  walletRefunded: 'คืนเงินแล้ว',
+  walletAdded: 'เงินอยู่ในกระเป๋าเงินของคุณแล้ว',
+  walletAdding: 'กำลังเติมเงินเข้ากระเป๋าเงินของคุณ',
+  walletProcessing: 'กำลังดำเนินการชำระเงินของคุณ เงินจะเข้าเมื่อการชำระเงินเสร็จสมบูรณ์',
+  walletFailed: 'การชำระเงินไม่สำเร็จ ไม่มีการเติมเงิน',
 } as const satisfies Translation<typeof en>

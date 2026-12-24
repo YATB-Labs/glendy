@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Bezpłatne wywołania MCP wykorzystane w tym tygodniu',
   freeResets: 'Odnowienie: {date} · 00:00 UTC',
   freeShared: 'Wspólne dla Twoich marek bez planu miesięcznego.',
+  walletTitle: 'Portfel na obrazy',
+  walletOptional: 'Opcjonalnie',
+  walletUse: 'Używany tylko wtedy, gdy Twój agent AI, na przykład Claude, chce wygenerować obraz, a nie ma własnego modelu obrazów.',
+  walletNotNeeded: `Jeśli Twój agent sam generuje obrazy, jak ChatGPT, nie potrzebujesz tego. Wszystko inne w ${siteConfig.name} działa bez portfela.`,
+  walletAmount: 'Kwota (USD)',
+  walletAdd: 'Dodaj środki',
+  walletMinimum: 'Minimalna kwota to {amount}.',
+  walletActivity: 'Ostatnia aktywność',
+  walletTopup: 'Doładowanie',
+  walletGenerating: 'Generowanie',
+  walletRefunded: 'Zwrócono',
+  walletAdded: 'Środki są w Twoim portfelu.',
+  walletAdding: 'Dodawanie środków do portfela',
+  walletProcessing: 'Twoja płatność jest przetwarzana. Środki zostaną dodane, gdy zostanie zaksięgowana.',
+  walletFailed: 'Płatność nie powiodła się. Nie dodano żadnych środków.',
 } as const satisfies Translation<typeof en>

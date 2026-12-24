@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Apeluri MCP gratuite folosite săptămâna aceasta',
   freeResets: 'Se resetează pe {date} · 00:00 UTC',
   freeShared: 'Se împart între brandurile tale fără abonament lunar.',
+  walletTitle: 'Portofel pentru imagini',
+  walletOptional: 'Opțional',
+  walletUse: 'Se folosește doar când agentul tău AI, de exemplu Claude, vrea să genereze o imagine, dar nu are un model de imagine propriu.',
+  walletNotNeeded: `Dacă agentul tău generează singur imagini, ca ChatGPT, nu ai nevoie de acest portofel. Tot restul din ${siteConfig.name} funcționează și fără el.`,
+  walletAmount: 'Sumă (USD)',
+  walletAdd: 'Adaugă bani',
+  walletMinimum: 'Suma minimă este {amount}.',
+  walletActivity: 'Activitate recentă',
+  walletTopup: 'Alimentare',
+  walletGenerating: 'Se generează',
+  walletRefunded: 'Rambursat',
+  walletAdded: 'Banii sunt în portofelul tău.',
+  walletAdding: 'Se adaugă bani în portofelul tău',
+  walletProcessing: 'Plata ta se procesează. Banii se adaugă când plata este confirmată.',
+  walletFailed: 'Plata nu a reușit. Nu s-au adăugat bani.',
 } as const satisfies Translation<typeof en>

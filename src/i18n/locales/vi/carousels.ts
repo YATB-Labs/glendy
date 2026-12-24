@@ -34,6 +34,7 @@ export default {
   pillReady: 'Sẵn sàng',
   pillFailed: 'Không chuyển được',
   kindReel: 'Reel',
+  platformReel: 'Reel {platform}',
   kindVideo: 'Video',
   kindCarousel: 'Carousel',
   kindPhoto: 'Ảnh',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'ഈ ആഴ്ച ഉപയോഗിച്ച സൗജന്യ MCP കോളുകൾ',
   freeResets: 'പുതുക്കുന്നത് {date} · 00:00 UTC',
   freeShared: 'പ്രതിമാസ പ്ലാൻ ഇല്ലാത്ത നിങ്ങളുടെ ബ്രാൻഡുകൾ ഇത് പങ്കിടുന്നു.',
+  walletTitle: 'ഇമേജ് വാലറ്റ്',
+  walletOptional: 'നിർബന്ധമല്ല',
+  walletUse: 'Claude പോലുള്ള നിങ്ങളുടെ AI ഏജന്റിന് ഒരു ചിത്രം സൃഷ്ടിക്കണമെന്നുണ്ടെങ്കിലും സ്വന്തമായി ഇമേജ് മോഡൽ ഇല്ലാത്തപ്പോൾ മാത്രമാണ് ഇത് ഉപയോഗിക്കുന്നത്.',
+  walletNotNeeded: `ChatGPT പോലെ നിങ്ങളുടെ ഏജന്റ് സ്വയം ചിത്രങ്ങൾ സൃഷ്ടിക്കുന്നുണ്ടെങ്കിൽ നിങ്ങൾക്ക് ഇത് ആവശ്യമില്ല. ${siteConfig.name}-ലെ മറ്റെല്ലാം ഇതില്ലാതെയും പ്രവർത്തിക്കും.`,
+  walletAmount: 'തുക (USD)',
+  walletAdd: 'പണം ചേർക്കുക',
+  walletMinimum: 'കുറഞ്ഞ തുക {amount} ആണ്.',
+  walletActivity: 'സമീപകാല പ്രവർത്തനം',
+  walletTopup: 'ടോപ്പ്-അപ്പ്',
+  walletGenerating: 'സൃഷ്ടിക്കുന്നു',
+  walletRefunded: 'റീഫണ്ട് ചെയ്തു',
+  walletAdded: 'പണം നിങ്ങളുടെ വാലറ്റിലുണ്ട്.',
+  walletAdding: 'നിങ്ങളുടെ വാലറ്റിലേക്ക് പണം ചേർക്കുന്നു',
+  walletProcessing: 'നിങ്ങളുടെ പേയ്‌മെന്റ് പ്രോസസ്സ് ചെയ്യുകയാണ്. അത് പൂർത്തിയാകുമ്പോൾ പണം ചേർക്കും.',
+  walletFailed: 'പേയ്‌മെന്റ് നടന്നില്ല. പണമൊന്നും ചേർത്തിട്ടില്ല.',
 } as const satisfies Translation<typeof en>

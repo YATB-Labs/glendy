@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Bezplatná volání MCP využitá tento týden',
   freeResets: 'Obnoví se {date} · 00:00 UTC',
   freeShared: 'Společná pro vaše značky bez měsíčního tarifu.',
+  walletTitle: 'Peněženka na obrázky',
+  walletOptional: 'Nepovinné',
+  walletUse: 'Používá se jen tehdy, když váš AI agent, například Claude, chce vygenerovat obrázek, ale nemá vlastní obrazový model.',
+  walletNotNeeded: `Pokud váš agent generuje obrázky sám, například ChatGPT, nepotřebujete ji. Všechno ostatní v ${siteConfig.name} funguje i bez ní.`,
+  walletAmount: 'Částka (USD)',
+  walletAdd: 'Přidat peníze',
+  walletMinimum: 'Minimum je {amount}.',
+  walletActivity: 'Nedávná aktivita',
+  walletTopup: 'Dobití',
+  walletGenerating: 'Generuje se',
+  walletRefunded: 'Vráceno',
+  walletAdded: 'Peníze jsou ve vaší peněžence.',
+  walletAdding: 'Peníze se přidávají do peněženky',
+  walletProcessing: 'Vaše platba se zpracovává. Peníze se přidají, jakmile bude dokončena.',
+  walletFailed: 'Platba neproběhla. Žádné peníze se nepřidaly.',
 } as const satisfies Translation<typeof en>

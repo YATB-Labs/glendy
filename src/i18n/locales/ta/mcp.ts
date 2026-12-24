@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `\`claude\` என்பதைத் தொடங்கி, \`/mcp\` என்பதை இயக்கி, ${siteConfig.name}-ஐத் தேர்வுசெய்து, உள்நுழையவும்`,
   codexAdd: 'சேவையகத்தைச் சேர்க்கவும்',
   codexSignIn: 'உள்நுழையவும்',
+  otherLabel: 'கைமுறை',
   otherUrl: 'சேவையக URL (Streamable HTTP)',
   otherOauth: 'உள்நுழைவு OAuth மூலம் நடக்கும். உங்கள் கிளையன்ட் அதை URL-இலிருந்து கண்டறியும்.',
   otherJson: 'JSON மூலம் அமைக்கப்படும் கிளையன்ட்களுக்கு',

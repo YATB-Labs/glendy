@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `Spustite \`claude\`, zadajte \`/mcp\`, vyberte ${siteConfig.name} a prihláste sa`,
   codexAdd: 'Pridajte server',
   codexSignIn: 'Prihláste sa',
+  otherLabel: 'Ručne',
   otherUrl: 'URL servera (Streamable HTTP)',
   otherOauth: 'Prihlásenie prebieha cez OAuth. Váš klient ho nájde podľa URL.',
   otherJson: 'Pre klientov, ktorí sa nastavujú cez JSON',

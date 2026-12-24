@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'فراخوانی‌های رایگان MCP مصرف‌شده در این هفته',
   freeResets: 'بازنشانی در {date} · 00:00 UTC',
   freeShared: 'مشترک میان برندهای شما که طرح ماهانه ندارند.',
+  walletTitle: 'کیف پول تصویر',
+  walletOptional: 'اختیاری',
+  walletUse: 'فقط وقتی استفاده می‌شود که ایجنت هوش مصنوعی شما، مثل Claude، بخواهد تصویری بسازد اما مدل تصویر خودش را نداشته باشد.',
+  walletNotNeeded: `اگر ایجنتتان خودش تصویر می‌سازد، مثل ChatGPT، به این نیازی ندارید. بقیه چیزها در ${siteConfig.name} بدون آن هم کار می‌کند.`,
+  walletAmount: 'مبلغ (USD)',
+  walletAdd: 'افزودن پول',
+  walletMinimum: 'حداقل مبلغ {amount} است.',
+  walletActivity: 'فعالیت‌های اخیر',
+  walletTopup: 'شارژ',
+  walletGenerating: 'در حال ساخت',
+  walletRefunded: 'بازپرداخت شد',
+  walletAdded: 'پول در کیف پول شماست.',
+  walletAdding: 'در حال افزودن پول به کیف پول شما',
+  walletProcessing: 'پرداخت شما در حال پردازش است. پول پس از تأیید پرداخت اضافه می‌شود.',
+  walletFailed: 'پرداخت انجام نشد. پولی اضافه نشد.',
 } as const satisfies Translation<typeof en>

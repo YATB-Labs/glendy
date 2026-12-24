@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Què compta com a crida d’un agent extern?',
   faq6A: `Cada crida a una eina de ${siteConfig.name} que fa el teu agent. Les crides que fallen no compten.`,
   faq7Q: 'Quants carrusels puc fer gratis?',
-  faq7A: '100 crides a la setmana solen ser suficients per a 1 o 2 carrusels, segons la feina que faci el teu agent en cadascun. S’hi inclouen totes les funcions, sense marques d’aigua.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} crides a la setmana solen ser suficients per a entre 5 i 10 carrusels, segons la feina que faci el teu agent en cadascun. S’hi inclouen totes les funcions, sense marques d’aigua.`,
   faq8Q: 'Quan es reinicien les crides gratuïtes?',
-  faq8A: 'Cada dilluns a les 00:00 UTC. Les 100 crides gratuïtes es comparteixen entre totes les teves marques.',
+  faq8Answer: `Cada dilluns a les 00:00 UTC. Les ${FREE_WEEKLY_MCP_LIMIT} crides gratuïtes es comparteixen entre totes les teves marques.`,
   faq9Q: 'Què passa quan se m’acaben?',
   faq9A: 'Les crides del teu agent es rebutgen fins al reinici de dilluns. Passa’t al pla mensual per continuar.',
   faq10Q: 'Com funciona el pla mensual?',

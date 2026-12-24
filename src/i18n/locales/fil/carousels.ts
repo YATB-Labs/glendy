@@ -34,6 +34,7 @@ export default {
   pillReady: 'Handa na',
   pillFailed: 'Hindi na-convert',
   kindReel: 'Reel',
+  platformReel: '{platform} Reel',
   kindVideo: 'Video',
   kindCarousel: 'Carousel',
   kindPhoto: 'Larawan',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Apakah yang dikira sebagai panggilan ejen luar?',
   faq6A: `Setiap panggilan alat yang dibuat oleh ejen anda kepada ${siteConfig.name}. Panggilan yang gagal tidak dikira.`,
   faq7Q: 'Berapa banyak karusel yang boleh saya hasilkan secara percuma?',
-  faq7A: '100 panggilan seminggu biasanya cukup untuk 1 atau 2 karusel, bergantung pada banyaknya kerja ejen anda untuk setiap satu. Semua ciri disertakan, tanpa tera air.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} panggilan seminggu biasanya cukup untuk 5 hingga 10 karusel, bergantung pada banyaknya kerja ejen anda untuk setiap satu. Semua ciri disertakan, tanpa tera air.`,
   faq8Q: 'Bilakah panggilan percuma ditetapkan semula?',
-  faq8A: 'Setiap hari Isnin pada 00:00 UTC. 100 panggilan percuma anda dikongsi oleh semua jenama anda.',
+  faq8Answer: `Setiap hari Isnin pada 00:00 UTC. ${FREE_WEEKLY_MCP_LIMIT} panggilan percuma anda dikongsi oleh semua jenama anda.`,
   faq9Q: 'Apakah yang berlaku apabila panggilan saya habis?',
   faq9A: 'Panggilan ejen anda ditolak sehingga tetapan semula pada hari Isnin. Naik taraf ke pelan Bulanan untuk meneruskan.',
   faq10Q: 'Bagaimanakah pelan Bulanan berfungsi?',

@@ -236,6 +236,10 @@ export default {
   formatPhotoPost: 'publicación de fotos',
   formatMultiPhoto: 'varias fotos',
 
+  noticeNoMusicTitle: 'Publicación en Instagram sin música',
+  noticeNoMusicBody: 'Sin música, este carrusel no podrá aparecer en la pestaña Reels. Sí puede verse en tu perfil y en el feed de tus seguidores. La música solo se puede añadir en la aplicación de Instagram.',
+  noticeNoMusicShort: 'sin música',
+
   progressScheduling: 'Programando…',
   progressGettingReady: 'Preparando',
   progressTiktokDelay: '{status}. Puede tardar unos minutos en aparecer en tu perfil.',

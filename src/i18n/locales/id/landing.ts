@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Apa yang dihitung sebagai panggilan agen eksternal?',
   faq6A: `Setiap panggilan alat yang dilakukan agen Anda ke ${siteConfig.name}. Panggilan yang gagal tidak dihitung.`,
   faq7Q: 'Berapa carousel yang bisa saya buat secara gratis?',
-  faq7A: '100 panggilan per minggu biasanya cukup untuk 1 atau 2 carousel, tergantung seberapa banyak yang dikerjakan agen Anda untuk masing-masing. Semua fitur sudah termasuk, tanpa watermark.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} panggilan per minggu biasanya cukup untuk 5 hingga 10 carousel, tergantung seberapa banyak yang dikerjakan agen Anda untuk masing-masing. Semua fitur sudah termasuk, tanpa watermark.`,
   faq8Q: 'Kapan panggilan gratis direset?',
-  faq8A: 'Setiap Senin pukul 00.00 UTC. Jatah 100 panggilan gratis Anda dipakai bersama oleh semua merek Anda.',
+  faq8Answer: `Setiap Senin pukul 00.00 UTC. Jatah ${FREE_WEEKLY_MCP_LIMIT} panggilan gratis Anda dipakai bersama oleh semua merek Anda.`,
   faq9Q: 'Apa yang terjadi kalau panggilan saya habis?',
   faq9A: 'Panggilan agen Anda ditolak sampai reset hari Senin. Tingkatkan ke paket Bulanan untuk terus melanjutkan.',
   faq10Q: 'Bagaimana cara kerja paket Bulanan?',

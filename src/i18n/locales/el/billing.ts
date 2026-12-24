@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Δωρεάν κλήσεις MCP που χρησιμοποιήθηκαν αυτή την εβδομάδα',
   freeResets: 'Ανανέωση: {date} · 00:00 UTC',
   freeShared: 'Μοιράζονται στα brand σας που δεν έχουν μηνιαίο πρόγραμμα.',
+  walletTitle: 'Πορτοφόλι εικόνων',
+  walletOptional: 'Προαιρετικό',
+  walletUse: 'Χρησιμοποιείται μόνο όταν ο βοηθός AI σας, όπως το Claude, θέλει να δημιουργήσει μια εικόνα αλλά δεν έχει δικό του μοντέλο εικόνας.',
+  walletNotNeeded: `Αν ο βοηθός σας δημιουργεί μόνος του εικόνες, όπως το ChatGPT, δεν χρειάζεστε αυτό το πορτοφόλι. Όλα τα υπόλοιπα στο ${siteConfig.name} λειτουργούν και χωρίς αυτό.`,
+  walletAmount: 'Ποσό (USD)',
+  walletAdd: 'Προσθήκη χρημάτων',
+  walletMinimum: 'Το ελάχιστο ποσό είναι {amount}.',
+  walletActivity: 'Πρόσφατη δραστηριότητα',
+  walletTopup: 'Ανανέωση υπολοίπου',
+  walletGenerating: 'Δημιουργείται',
+  walletRefunded: 'Επιστράφηκε',
+  walletAdded: 'Τα χρήματα είναι στο πορτοφόλι σας.',
+  walletAdding: 'Προσθήκη χρημάτων στο πορτοφόλι σας',
+  walletProcessing: 'Η πληρωμή σας βρίσκεται σε επεξεργασία. Τα χρήματα θα προστεθούν μόλις ολοκληρωθεί.',
+  walletFailed: 'Η πληρωμή δεν ολοκληρώθηκε. Δεν προστέθηκαν χρήματα.',
 } as const satisfies Translation<typeof en>

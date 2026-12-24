@@ -30,6 +30,7 @@ export default {
   claudeCodeSignIn: `Starta \`claude\`, kör \`/mcp\`, välj ${siteConfig.name} och logga in`,
   codexAdd: 'Lägg till servern',
   codexSignIn: 'Logga in',
+  otherLabel: 'Manuellt',
   otherUrl: 'Serverns URL (Streamable HTTP)',
   otherOauth: 'Inloggningen sker med OAuth. Din klient hittar den via URL:en.',
   otherJson: 'För klienter som konfigureras med JSON',

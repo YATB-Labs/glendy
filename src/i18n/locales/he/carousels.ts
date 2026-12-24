@@ -34,6 +34,7 @@ export default {
   pillReady: 'מוכן',
   pillFailed: 'ההמרה נכשלה',
   kindReel: 'ריל',
+  platformReel: 'ריל ב-{platform}',
   kindVideo: 'סרטון',
   kindCarousel: 'קרוסלה',
   kindPhoto: 'תמונה',

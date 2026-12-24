@@ -34,6 +34,7 @@ export default {
   pillReady: '준비됨',
   pillFailed: '변환 실패',
   kindReel: '릴스',
+  platformReel: '{platform} 릴스',
   kindVideo: '영상',
   kindCarousel: '캐러셀',
   kindPhoto: '사진',

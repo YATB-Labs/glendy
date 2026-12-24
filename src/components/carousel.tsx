@@ -94,7 +94,7 @@ export const duration = (ms: number | null) => (ms === null ? null : clock(ms))
 export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>, t: I18n['t']) =>
   isScratchPost(post)
     ? post.caption || t('carousels.untitledCarousel')
-    : [post.caption || t('carousels.untitledVideo'), `${PLATFORM_LABEL[post.platform]}${post.mediaType === 'video' && post.surface === 'reel' ? ' Reel' : ''}`, duration(post.durationMs)]
+    : [post.caption || t('carousels.untitledVideo'), post.mediaType === 'video' && post.surface === 'reel' ? t('carousels.platformReel', { platform: PLATFORM_LABEL[post.platform] }) : PLATFORM_LABEL[post.platform], duration(post.durationMs)]
         .filter(Boolean)
         .join(' · ')
 

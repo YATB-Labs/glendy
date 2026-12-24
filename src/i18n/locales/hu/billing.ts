@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'A héten felhasznált ingyenes MCP-hívások',
   freeResets: 'Megújul: {date} · 00:00 UTC',
   freeShared: 'A havi csomag nélküli márkáid közösen használják.',
+  walletTitle: 'Képegyenleg',
+  walletOptional: 'Nem kötelező',
+  walletUse: 'Csak akkor használja a rendszer, ha az AI-ügynököd, például a Claude, képet szeretne generálni, de nincs saját képmodellje.',
+  walletNotNeeded: `Ha az ügynököd maga generál képeket, például a ChatGPT, erre nincs szükséged. A ${siteConfig.name} minden más funkciója enélkül is működik.`,
+  walletAmount: 'Összeg (USD)',
+  walletAdd: 'Pénz hozzáadása',
+  walletMinimum: 'A minimum {amount}.',
+  walletActivity: 'Legutóbbi tevékenység',
+  walletTopup: 'Feltöltés',
+  walletGenerating: 'Generálás',
+  walletRefunded: 'Visszatérítve',
+  walletAdded: 'A pénz az egyenlegeden van.',
+  walletAdding: 'Pénz hozzáadása az egyenlegedhez',
+  walletProcessing: 'A fizetésed feldolgozás alatt áll. A pénz akkor kerül az egyenlegedre, amikor a fizetés teljesül.',
+  walletFailed: 'A fizetés nem sikerült. Nem került pénz az egyenlegedre.',
 } as const satisfies Translation<typeof en>

@@ -34,6 +34,7 @@ export default {
   pillReady: 'Klar',
   pillFailed: 'Kunne ikke konverteres',
   kindReel: 'Reel',
+  platformReel: '{platform} Reel',
   kindVideo: 'Video',
   kindCarousel: 'Karrusel',
   kindPhoto: 'Foto',

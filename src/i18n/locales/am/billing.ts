@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'በዚህ ሳምንት ጥቅም ላይ የዋሉ ነፃ የMCP ጥሪዎች',
   freeResets: 'ዳግም የሚጀምረው {date} · 00:00 UTC',
   freeShared: 'ወርሃዊ ዕቅድ የሌላቸው ብራንዶችዎ በጋራ ይጠቀሙባቸዋል።',
+  walletTitle: 'የምስል ዋሌት',
+  walletOptional: 'አማራጭ',
+  walletUse: 'ጥቅም ላይ የሚውለው የAI ኤጀንትዎ፣ ለምሳሌ Claude፣ ምስል መፍጠር ሲፈልግ ነገር ግን የራሱ የምስል ሞዴል ከሌለው ብቻ ነው።',
+  walletNotNeeded: `ኤጀንትዎ እንደ ChatGPT ምስሎችን ራሱ የሚፈጥር ከሆነ ይህ አያስፈልግዎትም። በ${siteConfig.name} ውስጥ ያለው ሌላው ሁሉ ያለ እሱ ይሠራል።`,
+  walletAmount: 'መጠን (USD)',
+  walletAdd: 'ገንዘብ ያክሉ',
+  walletMinimum: 'ዝቅተኛው መጠን {amount} ነው።',
+  walletActivity: 'የቅርብ ጊዜ እንቅስቃሴ',
+  walletTopup: 'ገንዘብ መሙላት',
+  walletGenerating: 'በመፍጠር ላይ',
+  walletRefunded: 'ተመላሽ ተደርጓል',
+  walletAdded: 'ገንዘቡ በዋሌትዎ ውስጥ ነው።',
+  walletAdding: 'ገንዘብ ወደ ዋሌትዎ በማከል ላይ',
+  walletProcessing: 'ክፍያዎ በሂደት ላይ ነው። ክፍያው ሲጠናቀቅ ገንዘቡ ይታከላል።',
+  walletFailed: 'ክፍያው አልተሳካም። ምንም ገንዘብ አልታከለም።',
 } as const satisfies Translation<typeof en>

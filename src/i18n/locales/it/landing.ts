@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Che cosa conta come chiamata di un agente esterno?',
   faq6A: `Ogni chiamata a uno strumento di ${siteConfig.name} fatta dal tuo agente. Le chiamate non riuscite non contano.`,
   faq7Q: 'Quanti caroselli posso creare gratis?',
-  faq7A: 'Di solito 100 chiamate a settimana bastano per 1 o 2 caroselli, a seconda di quanto lavora il tuo agente su ciascuno. Tutte le funzioni sono incluse, senza watermark.',
+  faq7Answer: `Di solito ${FREE_WEEKLY_MCP_LIMIT} chiamate a settimana bastano per 5-10 caroselli, a seconda di quanto lavora il tuo agente su ciascuno. Tutte le funzioni sono incluse, senza watermark.`,
   faq8Q: 'Quando si azzerano le chiamate gratuite?',
-  faq8A: 'Ogni lunedì alle 00:00 UTC. Le tue 100 chiamate gratuite sono condivise tra tutti i tuoi brand.',
+  faq8Answer: `Ogni lunedì alle 00:00 UTC. Le tue ${FREE_WEEKLY_MCP_LIMIT} chiamate gratuite sono condivise tra tutti i tuoi brand.`,
   faq9Q: 'Cosa succede quando le finisco?',
   faq9A: 'Le chiamate del tuo agente vengono rifiutate fino all’azzeramento di lunedì. Passa al piano Mensile per continuare.',
   faq10Q: 'Come funziona il piano Mensile?',

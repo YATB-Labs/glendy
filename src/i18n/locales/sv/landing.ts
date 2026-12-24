@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Vad räknas som ett externt agentanrop?',
   faq6A: `Varje verktygsanrop som din agent gör till ${siteConfig.name}. Misslyckade anrop räknas inte.`,
   faq7Q: 'Hur många karuseller kan jag göra gratis?',
-  faq7A: '100 anrop i veckan räcker oftast till 1 eller 2 karuseller, beroende på hur mycket din agent gör för varje. Alla funktioner ingår, utan vattenstämplar.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} anrop i veckan räcker oftast till 5–10 karuseller, beroende på hur mycket din agent gör för varje. Alla funktioner ingår, utan vattenstämplar.`,
   faq8Q: 'När nollställs de kostnadsfria anropen?',
-  faq8A: 'Varje måndag 00:00 UTC. Dina 100 kostnadsfria anrop delas mellan alla dina varumärken.',
+  faq8Answer: `Varje måndag 00:00 UTC. Dina ${FREE_WEEKLY_MCP_LIMIT} kostnadsfria anrop delas mellan alla dina varumärken.`,
   faq9Q: 'Vad händer när de tar slut?',
   faq9A: 'Din agents anrop nekas tills de nollställs på måndag. Uppgradera till månadsplanen för att fortsätta.',
   faq10Q: 'Hur fungerar månadsplanen?',

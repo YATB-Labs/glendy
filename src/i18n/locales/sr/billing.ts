@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Искоришћени бесплатни MCP позиви ове недеље',
   freeResets: 'Обнавља се {date} · 00:00 UTC',
   freeShared: 'Деле их ваши брендови без месечног пакета.',
+  walletTitle: 'Новчаник за слике',
+  walletOptional: 'Опционално',
+  walletUse: 'Користи се само када ваш AI агент, на пример Claude, жели да направи слику, а нема сопствени модел за слике.',
+  walletNotNeeded: `Ако ваш агент сам прави слике, на пример ChatGPT, ово вам није потребно. Све остало у апликацији ${siteConfig.name} ради и без тога.`,
+  walletAmount: 'Износ (USD)',
+  walletAdd: 'Додај новац',
+  walletMinimum: 'Најмањи износ је {amount}.',
+  walletActivity: 'Недавна активност',
+  walletTopup: 'Допуна',
+  walletGenerating: 'Прави се',
+  walletRefunded: 'Рефундирано',
+  walletAdded: 'Новац је у вашем новчанику.',
+  walletAdding: 'Додавање новца у новчаник',
+  walletProcessing: 'Ваше плаћање се обрађује. Новац ће бити додат када плаћање буде потврђено.',
+  walletFailed: 'Плаћање није успело. Новац није додат.',
 } as const satisfies Translation<typeof en>

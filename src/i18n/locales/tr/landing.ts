@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Harici ajan çağrısı ne demek?',
   faq6A: `Ajanının ${siteConfig.name}’ye yaptığı her araç çağrısı. Başarısız çağrılar sayılmaz.`,
   faq7Q: 'Ücretsiz olarak kaç carousel oluşturabilirim?',
-  faq7A: 'Haftada 100 çağrı, ajanının her biri için ne kadar iş yaptığına bağlı olarak genellikle 1 veya 2 carousele yeter. Tüm özellikler dahil, filigran yok.',
+  faq7Answer: `Haftada ${FREE_WEEKLY_MCP_LIMIT} çağrı, ajanının her biri için ne kadar iş yaptığına bağlı olarak genellikle 5 ila 10 carousele yeter. Tüm özellikler dahil, filigran yok.`,
   faq8Q: 'Ücretsiz çağrılar ne zaman sıfırlanır?',
-  faq8A: 'Her pazartesi 00:00 UTC’de. 100 ücretsiz çağrını tüm markaların ortak kullanır.',
+  faq8Answer: `Her pazartesi 00:00 UTC’de. ${FREE_WEEKLY_MCP_LIMIT} ücretsiz çağrını tüm markaların ortak kullanır.`,
   faq9Q: 'Çağrılarım bitince ne olur?',
   faq9A: 'Ajanının çağrıları pazartesi günkü sıfırlamaya kadar reddedilir. Devam etmek için Aylık plana geç.',
   faq10Q: 'Aylık plan nasıl çalışır?',

@@ -34,6 +34,7 @@ export default {
   pillReady: 'ዝግጁ',
   pillFailed: 'መቀየር አልተቻለም',
   kindReel: 'ሪል',
+  platformReel: 'የ{platform} ሪል',
   kindVideo: 'ቪዲዮ',
   kindCarousel: 'ካሩሰል',
   kindPhoto: 'ፎቶ',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -107,9 +108,9 @@ export default {
   faq6Q: 'Wat telt als een externe agentaanroep?',
   faq6A: `Elke toolaanroep die je agent naar ${siteConfig.name} doet. Mislukte aanroepen tellen niet mee.`,
   faq7Q: 'Hoeveel carrousels kan ik gratis maken?',
-  faq7A: '100 aanroepen per week is meestal genoeg voor 1 of 2 carrousels, afhankelijk van hoeveel je agent er per carrousel nodig heeft. Alle functies zijn inbegrepen, zonder watermerken.',
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} aanroepen per week is meestal genoeg voor 5 tot 10 carrousels, afhankelijk van hoeveel je agent er per carrousel nodig heeft. Alle functies zijn inbegrepen, zonder watermerken.`,
   faq8Q: 'Wanneer krijg ik nieuwe gratis aanroepen?',
-  faq8A: 'Elke maandag om 00:00 UTC. Je 100 gratis aanroepen gelden voor al je merken samen.',
+  faq8Answer: `Elke maandag om 00:00 UTC. Je ${FREE_WEEKLY_MCP_LIMIT} gratis aanroepen gelden voor al je merken samen.`,
   faq9Q: 'Wat gebeurt er als ze op zijn?',
   faq9A: 'De aanroepen van je agent worden geweigerd tot de teller maandag weer op nul staat. Stap over op het maandabonnement om door te gaan.',
   faq10Q: 'Hoe werkt het maandabonnement?',

@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: 'Diese Woche verbrauchte kostenlose MCP-Aufrufe',
   freeResets: 'Neue Aufrufe: {date} · 00:00 UTC',
   freeShared: 'Gilt gemeinsam für alle deine Marken ohne Monatsabo.',
+  walletTitle: 'Guthaben für Bilder',
+  walletOptional: 'Optional',
+  walletUse: 'Wird nur genutzt, wenn dein KI-Agent, zum Beispiel Claude, ein Bild generieren will, aber kein eigenes Bildmodell hat.',
+  walletNotNeeded: `Wenn dein Agent selbst Bilder generiert, wie zum Beispiel ChatGPT, brauchst du das nicht. Alles andere in ${siteConfig.name} funktioniert auch ohne.`,
+  walletAmount: 'Betrag (USD)',
+  walletAdd: 'Geld hinzufügen',
+  walletMinimum: 'Der Mindestbetrag ist {amount}.',
+  walletActivity: 'Letzte Aktivitäten',
+  walletTopup: 'Aufladung',
+  walletGenerating: 'Wird generiert',
+  walletRefunded: 'Erstattet',
+  walletAdded: 'Das Geld wurde deinem Guthaben gutgeschrieben.',
+  walletAdding: 'Guthaben wird aufgeladen',
+  walletProcessing: 'Deine Zahlung wird verarbeitet. Das Geld wird gutgeschrieben, sobald sie abgeschlossen ist.',
+  walletFailed: 'Die Zahlung ist fehlgeschlagen. Es wurde kein Geld gutgeschrieben.',
 } as const satisfies Translation<typeof en>

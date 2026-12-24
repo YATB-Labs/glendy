@@ -1,4 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
+import { siteConfig } from '#/lib/site'
 import type en from '../en/billing'
 
 export default {
@@ -38,4 +39,19 @@ export default {
   freeUsageLabel: '本周已用免费 MCP 调用次数',
   freeResets: '{date} 00:00 UTC 重置',
   freeShared: '由你所有未订阅月度套餐的品牌共用。',
+  walletTitle: '图片钱包',
+  walletOptional: '可选',
+  walletUse: '仅当你的 AI 智能体（例如 Claude）想生成图片但自身没有图片模型时才会使用。',
+  walletNotNeeded: `如果你的智能体能自己生成图片（例如 ChatGPT），就不需要这个钱包。${siteConfig.name} 的其他所有功能没有它也能正常使用。`,
+  walletAmount: '金额 (USD)',
+  walletAdd: '充值',
+  walletMinimum: '最低金额为 {amount}。',
+  walletActivity: '近期动态',
+  walletTopup: '充值',
+  walletGenerating: '正在生成',
+  walletRefunded: '已退款',
+  walletAdded: '钱已存入你的钱包。',
+  walletAdding: '正在为你的钱包充值',
+  walletProcessing: '你的付款正在处理中。到账后，金额会存入钱包。',
+  walletFailed: '付款未成功。没有存入任何金额。',
 } as const satisfies Translation<typeof en>

@@ -34,6 +34,7 @@ export default {
   pillReady: 'Έτοιμο',
   pillFailed: 'Δεν μετατράπηκε',
   kindReel: 'Reel',
+  platformReel: 'Reel στο {platform}',
   kindVideo: 'Βίντεο',
   kindCarousel: 'Καρουζέλ',
   kindPhoto: 'Φωτογραφία',
