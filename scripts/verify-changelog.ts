@@ -56,9 +56,9 @@ const shot = async (target: Page | Locator, name: string) => {
   if (OUT) await target.screenshot({ path: `${OUT}/${name}.png` })
 }
 
+const imageIn = (scope: Locator) => scope.getByRole('img', { name: IMAGE_ALT })
 // Lazy images load only once scrolled to.
-const imageLoads = async (scope: Locator) => {
-  const img = scope.getByRole('img', { name: IMAGE_ALT })
+const imageLoads = async (img: Locator) => {
   await img.scrollIntoViewIfNeeded()
   return img.evaluate((el: HTMLImageElement) => el.decode().then(() => el.naturalWidth > 0, () => false))
 }
@@ -130,7 +130,7 @@ try {
   await withVideos.scrollIntoViewIfNeeded()
   await linger(page)
   await shot(withVideos, 'video-long')
-  check(await imageLoads(withVideos), '/changelog loads an entry\'s image, with its alt text')
+  check(await imageLoads(imageIn(withVideos)), '/changelog loads an entry\'s image, with its alt text')
   await withVideos.getByRole('button', { name: 'Short-form · 9:16' }).click()
   await page.waitForTimeout(800)
   check((await withVideos.locator('video[controls]').count()) === 1, 'Short-form plays the mp4 in a 9:16 <video controls>')
@@ -165,7 +165,7 @@ try {
   check((await dot.count()) === 0, 'opening the drawer clears the dot')
   await linger(page)
   await shot(page, 'drawer-open')
-  check(await imageLoads(drawer), 'the drawer loads the image too')
+  check(await imageLoads(imageIn(drawer)), 'the drawer loads the image too')
   await shot(page, 'drawer-image')
   const second = drawer.locator('ol > li').nth(1).getByRole('button')
   await second.click()
@@ -201,7 +201,7 @@ try {
   check((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0, 'on a phone, /changelog does not scroll sideways')
   await shot(m, 'changelog-mobile')
   const phoneImage = m.locator('li#verify-videos')
-  check((await imageLoads(phoneImage)) && (await phoneImage.getByRole('img', { name: IMAGE_ALT }).evaluate((el) => el.getBoundingClientRect().right <= innerWidth)), 'on a phone the image loads and fits the screen')
+  check((await imageLoads(imageIn(phoneImage))) && (await imageIn(phoneImage).evaluate((el) => el.getBoundingClientRect().right <= innerWidth)), 'on a phone the image loads and fits the screen')
   await shot(m, 'image-mobile')
   await m.goto(`${BASE}/posts`)
   await hydrated(m, 'aside button[aria-haspopup=dialog]')
@@ -272,7 +272,12 @@ try {
     await hydrated(l, 'footer [role=combobox]')
     await linger(l)
     await shot(l, `${lang}-changelog-desktop`)
-    await shot(l.locator(`li#${SLUG}`), `${lang}-changelog-entry`)
+    const entry = l.locator(`li#${SLUG}`)
+    const pictures = await entry.locator('img').all()
+    let loaded = 0
+    for (const picture of pictures) loaded += +(await imageLoads(picture))
+    check(pictures.length > 0 && loaded === pictures.length, `/${lang}/changelog loads the entry’s ${pictures.length} pictures`)
+    await shot(entry, `${lang}-changelog-entry`)
     const off = [...(await unmirrored(l)), ...(await misread(l))]
     check(off.length === 0, `the footer’s language list opens /${lang}/changelog, where every box mirrors${off.map((b) => `\n    ${b}`).join('')}`)
     await l.mouse.wheel(0, 900)
