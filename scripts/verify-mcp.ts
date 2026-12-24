@@ -151,7 +151,7 @@ try {
     expect((await done.getByRole('link').count()) + (await section.getByRole('link').count()) === 0, 'there is no link into an AI app')
     await shot('mcp-connected')
     await done.getByRole('button', { name: 'Show all' }).click()
-    await done.getByText('Then suggest three things to ask you next.').waitFor()
+    await done.getByText('never post without my OK.').waitFor()
     await done.getByRole('button', { name: 'Show less' }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     await shot('mcp-phone')

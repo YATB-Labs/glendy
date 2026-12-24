@@ -343,6 +343,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     const created = await call('create_carousel', { title: 'Upload Deck', aspect: '4:5' })
     expect(created.isError).toBe(false)
     const carouselId = (created.structuredContent.carousel as { id: string }).id
+    expect(created.structuredContent.url).toBe(`http://localhost:3000/carousels/${created.structuredContent.conversionId}/${carouselId}`)
 
     const found = await call('list_uploads', { carouselId, query: null })
     expect(found.isError).toBe(false)
