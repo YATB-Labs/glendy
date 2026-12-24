@@ -86,10 +86,11 @@ try {
   const built = await promisify(execFile)('npx', ['vite', 'build'], { env, maxBuffer: 64 * 1024 * 1024 })
   log = built.stdout + built.stderr
   const chunkId = (file: string) => /\/\/# chunkId=(\S+)/.exec(readFileSync(file, 'utf8'))?.[1]
-  // Some chunks have no source to map: Rolldown's runtime helper, and generated or re-export-only Worker modules.
+  const hasSource = (file: string) => existsSync(`${file}.map`) && (JSON.parse(readFileSync(`${file}.map`, 'utf8')) as { sources: string[] }).sources.length > 0
+  // Some chunks have no source to map: Rolldown's runtime helper, generated or re-export-only Worker modules, and a translation's Markdown text.
   const mapped = {
     client: globSync('dist/client/assets/*.js').filter((file) => !file.includes('/rolldown-runtime-')),
-    Worker: globSync('dist/server/**/*.js').filter((file) => existsSync(`${file}.map`)),
+    Worker: globSync('dist/server/**/*.js').filter(hasSource),
   }
   for (const [name, files] of Object.entries(mapped)) {
     const missing = files.filter((file) => !uploaded.has(chunkId(file) ?? ''))

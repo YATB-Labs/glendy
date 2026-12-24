@@ -140,7 +140,9 @@ try {
   await allSpanish('/ after a reload')
   await mirrors(page, '/')
   noErrors('/')
-  for (const path of ['/blog', '/changelog', '/login', '/signup', '/oauth/authorize', '/nope']) {
+  // The blog's and the changelog's URL picks the language, not the cookie.
+  for (const path of ['/blog', '/changelog']) check(Boolean((await htmlTag(path, { cookie: 'glendy_locale=es', 'accept-language': 'es' }))?.startsWith('<html lang="en" dir="ltr"')), `${path} is English with the cookie es`)
+  for (const path of ['/es/blog', '/es/blog/instagram-carousel-size-specs-2026', '/es/changelog', '/login', '/signup', '/oauth/authorize', '/nope']) {
     await page.goto(BASE + path)
     await page.waitForTimeout(700)
     await allSpanish(path)
@@ -282,9 +284,9 @@ try {
         await each.addCookies([{ name: 'glendy_locale', value: code, url: BASE }])
         for (const width of [1280, 390]) {
           await on.setViewportSize({ width, height: 800 })
-          for (const path of LOCALES[code].dir === 'rtl' ? ['/', ...APP_PAGES, editor] : ['/', '/calendar']) {
+          for (const path of LOCALES[code].dir === 'rtl' ? ['/', `/${code}/blog`, `/${code}/blog/instagram-carousel-size-specs-2026`, `/${code}/changelog`, ...APP_PAGES, editor] : ['/', '/calendar']) {
             await on.goto(BASE + path)
-            await hydrated(on, path === '/' ? '[role=combobox]' : path === editor ? '[data-workspace]' : 'aside [role=combobox]')
+            await hydrated(on, path === '/' || path.startsWith(`/${code}/`) ? '[role=combobox]' : path === editor ? '[data-workspace]' : 'aside [role=combobox]')
             const at = `${path} at ${width} px`
             const root = await on.evaluate(() => ({ tag: `${document.documentElement.lang} ${document.documentElement.dir}`, over: document.documentElement.scrollWidth - innerWidth }))
             if (root.tag !== `${code} ${LOCALES[code].dir}`) problems.push(`${at} is ${root.tag}`)

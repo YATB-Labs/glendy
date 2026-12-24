@@ -2,6 +2,7 @@
 // (docs/design/creator-profile-onboarding.md 5.6) are added here as named exports.
 import handler from '@tanstack/react-start/server-entry'
 import { handleCarouselLiveRequest, matchCarouselLivePath } from '#/server/carousel/live'
+import { englishRedirect } from '#/i18n/urls'
 import { runScheduled } from '#/server/cron'
 import { captureServerException } from '#/server/posthog'
 import { httpsRedirect, isProductionHost } from '#/server/https'
@@ -45,6 +46,8 @@ export default {
       const url = new URL(request.url)
       const https = httpsRedirect(url)
       if (https) return Response.redirect(https, 301)
+      const english = englishRedirect(url)
+      if (english) return Response.redirect(english, 301)
       const liveCarouselId = matchCarouselLivePath(url.pathname)
       if (liveCarouselId) return await handleCarouselLiveRequest(request, liveCarouselId)
       const response = await handler.fetch(request)

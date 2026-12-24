@@ -33,8 +33,8 @@ const SUPPORT: NavItem = { label: 'common.navSupport', icon: <><circle cx="12" c
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: guard('app'),
-  loader: async () => {
-    const [nav, releases] = await Promise.all([getAppNav(), fetchReleases({ data: { inApp: true, limit: 4 } })])
+  loader: async ({ context: { i18n } }) => {
+    const [nav, releases] = await Promise.all([getAppNav(), fetchReleases({ data: { inApp: true, limit: 4, lang: i18n.lang } })])
     return { ...nav, releases }
   },
   component: AppShell,

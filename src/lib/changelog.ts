@@ -1,5 +1,6 @@
 // The changelog's entry format: a Markdown file with frontmatter, which `npm run changelog:publish` checks and stores in D1.
 import { z } from 'zod'
+import type { Locale } from '#/i18n/config'
 
 export const CATEGORIES = ['MCP & Agents', 'Editor', 'Publishing', 'Performance'] as const
 export type Category = (typeof CATEGORIES)[number]
@@ -24,6 +25,17 @@ export type Block =
   | { kind: 'image'; src: string; alt: string; width?: number; height?: number }
 /** `body` is the entry's Markdown; parseBody splits it for display. */
 export type Release = z.infer<typeof frontmatter> & { slug: string; body: string }
+/** A release as a page in one language shows it. `lang` is the language of its words: English when it has no translation. `langs` lists every language it can be read in, English included. */
+export type LocalizedRelease = Release & { lang: Locale; langs: Locale[] }
+
+/** content/changelog/<slug>/<lang>.md: the words of an entry in one language. The rest comes from the entry itself, in D1. */
+const translation = z.strictObject({
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  /** The English it was made from (`npm run content:source`). */
+  sourceHash: z.string().regex(/^[0-9a-f]{12}$/),
+})
+export type ReleaseTranslation = z.infer<typeof translation> & { body: string }
 
 // One `key: value` per line. Values are text, true or false, or a [comma, list]; an empty value is left out.
 function parseValue(value: string): unknown {
@@ -72,8 +84,7 @@ export function parseBody(body: string): Block[] {
     })
 }
 
-/** Parses one changelog file. Throws on a malformed file, so a bad entry is never published. */
-export function parseRelease(path: string, raw: string): Release {
+function readFile<T extends z.ZodType>(path: string, raw: string, schema: T) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw.replace(/\r\n/g, '\n'))
   if (!match) throw new Error(`${path}: no frontmatter`)
   const fields: Record<string, unknown> = {}
@@ -83,11 +94,22 @@ export function parseRelease(path: string, raw: string): Release {
     const value = line.slice(colon + 1).trim()
     if (value) fields[line.slice(0, colon).trim()] = parseValue(value)
   }
-  const parsed = frontmatter.safeParse(fields)
+  const parsed = schema.safeParse(fields)
   if (!parsed.success) throw new Error(`${path}: ${z.prettifyError(parsed.error)}`)
+  return { fields: parsed.data, body: match[2].trim() }
+}
+
+/** Parses one changelog file. Throws on a malformed file, so a bad entry is never published. */
+export function parseRelease(path: string, raw: string): Release {
+  const { fields, body } = readFile(path, raw, frontmatter)
   const slug = /\d{4}-\d{2}-\d{2}-([a-z0-9-]+)\.md$/.exec(path)?.[1]
   if (!slug) throw new Error(`${path}: name it <yyyy-mm-dd>-<slug>.md`)
-  return { ...parsed.data, slug, body: match[2].trim() }
+  return { ...fields, slug, body }
+}
+
+export function parseReleaseTranslation(path: string, raw: string): ReleaseTranslation {
+  const { fields, body } = readFile(path, raw, translation)
+  return { ...fields, body }
 }
 
 /** "Dec 19, 2026". In UTC, so the server and the browser print the same day. */

@@ -80,6 +80,15 @@ Every word the web app shows comes from `src/i18n/locales`. `en/` is the source 
 - When you change what a message means, its placeholders, or whether it takes a count, give it a new key and delete the old one from `en/`. Under the old key, other languages would keep the outdated words. A typo fix keeps its key.
 - Only the localization workflow edits the other languages. `npm run i18n:gaps` lists what is missing or blank in each one, down to the plural form. The workflow is done when `npm run check:translations` passes: the same keys and placeholders in every language.
 
+Blog posts and changelog entries are translated too, by the same workflow in its own PRs. Thomas decided this on 2026-12-24.
+
+- **A feature, fix or refactor PR writes the English only**: `content/blog/<slug>.mdx`, or an entry for `npm run changelog:publish`. Leave the translations alone, also when you edit the English.
+- A translation is `content/blog/<slug>/<lang>.mdx` or `content/changelog/<slug>/<lang>.md`. It changes the words and nothing else: `npm run check` fails when it drops or changes a block, heading level, link, image, component, code or a field such as `slug`.
+- Its `sourceHash` names the English it was made from. `npm run content:source -- <blog|changelog> <slug>` prints the line. For an entry it also saves the English from the live feed as `en.md` beside the translations. Never edit that file by hand.
+- `npm run -s content:gaps` lists what is missing or out of date, one `<lang> <blog|changelog> <slug> <missing|stale>` per line. A stale translation stays live and doesn't fail the check.
+- On the blog and the changelog the URL picks the language: `/blog/<slug>` is English and `/es/blog/<slug>` Spanish, whatever the cookie says. Link to `/blog` and `/changelog` with `Link` as usual, and the router adds the language (`src/i18n/urls.ts`). A link from there to any other page needs `reloadDocument`, because that page is in the visitor's own language.
+- A post without a translation shows in English at `/es/blog/<slug>`, with `noindex` and the English page as its canonical. Mark such words with `wordsIn` from `src/i18n/resolve.ts`.
+
 How to write the code:
 
 - In a component, `const { t, rich, locale } = useI18n()` from `#/i18n/react`. In a route's `head`, take it from the match: `head: ({ match: { context: { i18n: { t } } } }) => …`. In a helper, take `t` as an argument. Never keep a `t` or a locale in a module variable: one Worker serves many visitors at once.
@@ -87,7 +96,7 @@ How to write the code:
 - Map a code or a status to its words with a table of keys: `const COPY = { denied: 'accounts.denied' } as const satisfies Record<ConnectError, PlainKey>`, then `t(COPY[error])`.
 - Format dates and numbers with `locale`: `new Intl.DateTimeFormat(locale, …)`. It keeps the Gregorian calendar and the digits 0-9 in every language. `lang` is the plain code.
 - A name that is the same in every language stays in the code as `{'TikTok'}`. Import `siteConfig.name` for the product's own name, in the locale files too.
-- English on purpose: blog posts, changelog entries, the legal pages, prompts and tool text written for an AI model, and the text placed on slides.
+- English on purpose: the legal pages, prompts and tool text written for an AI model, and the text placed on slides.
 - The layout follows the language's direction. Use logical classes (`ms-`, `pe-`, `start-`, `text-end`, `rounded-ss-`), which ESLint requires.
   - A picture must not mirror: a slide, the editor's canvas, a timeline, a mock-up. Put `dir="ltr"` on it.
   - An arrow or chevron that means back or forward gets `rtl:-scale-x-100`. A `translate-x`, `rotate` or `origin` needs its own `rtl:` class.
