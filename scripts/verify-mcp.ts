@@ -1,6 +1,6 @@
 // The MCP server over real HTTP on a fresh local Worker (port 3149, VERIFY_PORT to change): the 401 challenge,
 // initialize, tools/list without retired tools, upload_media (inline and a blocked URL), the board tools on an upload,
-// the brand kit and its owner check, a retired tool rejected, the getting-started prompt and guide, and then the /mcp
+// list_uploads with no brand and with a bad field (its issues), the brand kit and its owner check, a retired tool rejected, the getting-started prompt and guide, and then the /mcp
 // page in Chrome. Exits non-zero at the first failed check. VERIFY_MEDIA=<dir> keeps the screenshots and the recording.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -44,6 +44,11 @@ try {
   const carouselId = ((await w.call('create_carousel', { brandId: 'vm_b1', title: 'Verify MCP' })).carousel as { id: string }).id
   const listed = await w.call('list_uploads', { brandId: 'vm_b1', query: null })
   expect((listed.uploads as { uploadId: string }[]).some((u) => u.uploadId === up.uploadId), 'list_uploads lists the upload', listed)
+  const firstBrand = await w.call('list_uploads', { limit: 10 })
+  expect(firstBrand.ok === true && (firstBrand.uploads as { uploadId: string }[]).some((u) => u.uploadId === up.uploadId), 'list_uploads with no carouselId or brandId lists the first brand', firstBrand)
+  const bad = await w.call('list_uploads', { brandId: 'vm_b1', limit: '10' })
+  const issue = (bad.issues as { path: string; received: string; expected: string }[] | undefined)?.[0]
+  expect(bad.isError && bad.error === 'invalid_input' && issue?.path === 'limit' && issue.received === '"10"' && issue.expected === 'number', 'list_uploads with limit "10": invalid_input names limit, what came and what fits', bad)
   const photo = { type: 'photo', x: 0, y: 0, w: 1, h: 0.5, opacity: 1, photoId: up.uploadId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }
   const [frameId] = (await w.call('create_frame', { carouselId, frames: [{ layers: [photo] }] })).frameIds as string[]
   const frame = await w.call('get_frame', { carouselId, frameId })
