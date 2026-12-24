@@ -11,6 +11,7 @@ paths:
   - 'src/server/carousel/ask-agent.ts'
   - 'src/server/publish/tools.ts'
   - 'src/server/paging.ts'
+  - 'src/server/input-issues.ts'
   - 'scripts/verify-mcp-schedule.ts'
   - 'scripts/verify-mcp-frames.ts'
   - 'scripts/verify-mcp-parallel-frames.ts'
@@ -23,7 +24,7 @@ paths:
   - 'scripts/verify-mcp-worker.ts'
   - 'src/server/styles/edit.ts'
 run:
-  - npx vitest run src/server/mcp src/server/paging.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
+  - npx vitest run src/server/mcp src/server/paging.test.ts src/server/input-issues.test.ts src/server/library/upload-media.test.ts src/server/carousel/tools.test.ts src/server/carousel/preview.test.ts
   - npm run verify:flow -- --features analytics
   - npm run verify:mcp
   - npm run verify:mcp-parallel-frames

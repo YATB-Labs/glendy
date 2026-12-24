@@ -136,7 +136,7 @@ describe('the tool registry', () => {
     expect(await runTool(dana, 'update_frame', call)).toEqual(first)
     expect(revision()).toBe(2)
 
-    expect(await runTool(dana, 'update_frame', { carouselId: 'c1', frameId: 'sl_slide0001' })).toEqual({ ok: false, error: 'invalid_input' })
+    expect(await runTool(dana, 'update_frame', { carouselId: 'c1', frameId: 'sl_slide0001' })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ expected: 'layers, ops or background' }] })
     expect(await runTool(dana, 'create_frame', { carouselId: '' })).toMatchObject({ ok: false, error: 'invalid_input' })
     expect(await runTool(dana, 'paint', {})).toEqual({ ok: false, error: 'unknown_tool' })
     for (const retired of ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version']) {

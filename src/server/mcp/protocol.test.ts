@@ -303,7 +303,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     expect(await call('upload_media', { carouselId, dataBase64: png })).toMatchObject({ ok: true, brandId: 'b3' })
     expect(await call('upload_media', { dataBase64: png })).toMatchObject({ ok: true, brandId: 'b1' })
-    expect(await call('upload_media', { carouselId, brandId: 'b3', dataBase64: png })).toEqual({ ok: false, error: 'invalid_input' })
+    expect(await call('upload_media', { carouselId, brandId: 'b3', dataBase64: png })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'brandId', received: '"b3"' }] })
     expect(await call('upload_media', { carouselId, dataBase64: png }, otherActor)).toEqual({ ok: false, error: 'not_found' })
   })
 
@@ -363,8 +363,21 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     expect(await listed({ brandId: 'b1', sort: 'oldest' })).toEqual((await listed({ brandId: 'b1' })).reverse())
     expect(await listed({ brandId: 'b1', used: 'used' })).toEqual([])
     expect(await listed({ brandId: 'b1', used: 'unused' })).toHaveLength(2)
-    expect((await call('list_uploads', { carouselId, brandId: 'b1', query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
-    expect((await call('list_uploads', { query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input' })
+    expect((await call('list_uploads', { carouselId, brandId: 'b1', query: null })).structuredContent).toEqual({ ok: false, error: 'invalid_input', issues: [{ path: 'brandId', message: 'Give carouselId or brandId, not both.', received: '"b1"', expected: 'omitted when carouselId is given' }] })
+    // What Claude Code sent on Dec 22-24, 2026: no carouselId, no brandId. The first brand's uploads, as for upload_media.
+    const firstBrand = await listed({ brandId: 'b1' })
+    expect((await call('list_uploads', {})).structuredContent).toMatchObject({ ok: true, nextCursor: null })
+    expect(await listed({})).toEqual(firstBrand)
+    expect((await call('list_uploads', { limit: 1 })).structuredContent).toMatchObject({ ok: true, uploads: [{ uploadId: firstBrand[0] }] })
+    // A bad field says which one, what came, and what fits.
+    expect((await call('list_uploads', { limit: '10', sort: 'popular' })).structuredContent).toEqual({
+      ok: false,
+      error: 'invalid_input',
+      issues: [
+        { path: 'sort', message: expect.any(String), received: '"popular"', expected: 'one of "newest", "oldest"' },
+        { path: 'limit', message: 'Invalid input: expected number, received string', received: '"10"', expected: 'number' },
+      ],
+    })
     expect((await call('list_uploads', { brandId: 'b1', query: null }, otherActor)).structuredContent).toEqual({ ok: false, error: 'not_found' })
 
     const frame = await call('create_frame', {
@@ -1035,9 +1048,9 @@ describe('brand kit and styled create_carousel tools', () => {
     expect((await run(actor, 'get_brand_kit', { carouselId })).result).toMatchObject({ colors: ['#000000'], fonts: ['TikTok Sans'] })
     expect((await run(actor, 'get_carousel', { carouselId })).result.brandKit).toEqual({ colors: ['#000000'], fonts: ['TikTok Sans'] })
 
-    expect((await run(actor, 'get_brand_kit', {})).result).toEqual({ ok: false, error: 'invalid_input' })
-    expect((await run(actor, 'get_brand_kit', { carouselId, brandId: 'b1' })).result).toEqual({ ok: false, error: 'invalid_input' })
-    expect((await run(actor, 'update_brand_kit', { brandId: 'b1', colors: ['red'] })).result).toMatchObject({ ok: false, error: 'invalid_input' })
+    expect((await run(actor, 'get_brand_kit', {})).result).toMatchObject({ ok: true, brandId: 'b1' })
+    expect((await run(actor, 'get_brand_kit', { carouselId, brandId: 'b1' })).result).toEqual({ ok: false, error: 'invalid_input', issues: [{ path: 'brandId', message: 'Give carouselId or brandId, not both.', received: '"b1"', expected: 'omitted when carouselId is given' }] })
+    expect((await run(actor, 'update_brand_kit', { brandId: 'b1', colors: ['red'] })).result).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'colors.0', received: '"red"' }] })
 
     for (const [name, args] of [['get_brand_kit', {}], ['update_brand_kit', { colors: ['#111111'] }]] as const) {
       expect((await run(other, name, { ...args, brandId: 'b1' })).result).toEqual({ ok: false, error: 'not_found' })
