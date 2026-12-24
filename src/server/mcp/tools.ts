@@ -440,7 +440,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'export_carousel',
-    'Starts rendering finalized carousel slides to 1080px JPEGs and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
+    'Starts rendering finalized carousel slides to JPEGs, 1080 px on the short side (16:9 is 1920 × 1080), and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
     exportCarouselInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     async (actor, input) => {
