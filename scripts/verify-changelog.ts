@@ -1,7 +1,8 @@
 // Drives the public changelog and the app's What's new drawer in installed Chrome: both empty at first, then entries
 // published to the run's own D1 with `npm run changelog:publish`: /changelog signed out, its category filters and video
 // tabs, the RSS feed and the sitemap, then a new user's sidebar pill with its unread dot, the drawer, and the dot staying
-// cleared, then /es/changelog, /ar/changelog and the Arabic app's drawer with the entry content/changelog translates. With an output dir it saves screenshots and a recording as mp4 and GIF (needs ffmpeg).
+// cleared, then /es/changelog, /ar/changelog and the Arabic app's drawer with the entry content/changelog translates, and
+// that only that launch entry (v1.0) shows its version, on a desktop and a phone. With an output dir it saves screenshots and recordings as mp4 and GIF (needs ffmpeg).
 // Usage: `npm run verify:changelog [-- <out-dir>]` starts its own `vite dev` on port 3153 (VERIFY_PORT) on a fresh state
 // and the fake .dev.vars.
 import { execFileSync, spawn } from 'node:child_process'
@@ -236,7 +237,9 @@ try {
   }
   const file = join(drafts, `2026-12-22-${SLUG}.md`)
   writeFileSync(file, `---\ntitle: ${english.title}\ndate: 2026-12-22\nversion: v1.0\ncategory: [MCP & Agents, Editor, Publishing]\nsummary: ${english.summary}\nprNumbers: []\ninApp: true\n---\n${english.body}\n`)
-  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', file, '--persist-to', STATE], { stdio: 'inherit' })
+  const newer = join(drafts, '2026-12-23-verify-newer.md')
+  writeFileSync(newer, `---\ntitle: verify-newer\ndate: 2026-12-23\nversion: v1.1\ncategory: [Editor]\nsummary: a later release.\nprNumbers: []\ninApp: true\n---\n- one small fix.\n`)
+  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', file, newer, '--persist-to', STATE], { stdio: 'inherit' })
 
   const LANGS = { ar: 'rtl', es: 'ltr' } as const
   const versions = ['ar', 'en', 'es'].map((l) => `${l} ${url(l === 'en' ? '/changelog' : `/${l}/changelog`)}`)
@@ -255,7 +258,38 @@ try {
   check((await read('/xx/changelog')).status === 404 && (await read('/es/changelog/rss.xml')).status === 404, '/xx/changelog and /es/changelog/rss.xml are 404s')
   const sitemap = (await read('/sitemap.xml')).html
   check(['/changelog', '/es/changelog', '/ar/changelog'].every((p) => sitemap.includes(`<loc>${url(p)}</loc>`)) && !sitemap.includes(url('/ja/')), 'sitemap.xml lists /changelog in the languages it is translated into')
-  check((await read('/changelog/rss.xml')).html.includes(`<title>${english.title}</title>`), 'the feed stays English')
+  const versionedFeed = (await read('/changelog/rss.xml')).html
+  check(versionedFeed.includes(`<title>${english.title}</title>`), 'the feed stays English')
+  check(!/v\d+\.\d+/.test(versionedFeed), 'the feed shows no version')
+
+  // Only the launch release shows its version; the later one published with it does not.
+  let versionsVideo: string | undefined
+  for (const [device, size] of [['desktop', { width: 1280, height: 800 }], ['mobile', { width: 390, height: 844 }]] as const) {
+    const record = OUT && device === 'desktop' ? { recordVideo: { dir: `${OUT}/raw-versions`, size } } : {}
+    const sized = await browser.newContext({ viewport: size, storageState, ...record })
+    const v = await sized.newPage()
+    await v.goto(`${BASE}/changelog`)
+    await hydrated(v, 'button[aria-pressed]')
+    // The later entry at the top, so the launch entry is in the same shot.
+    await v.locator('li#verify-newer').evaluate((el) => el.scrollIntoView())
+    check((await v.locator(`li#${SLUG} > div`).innerText()).includes('v1.0'), `${device}: /changelog shows v1.0 on the launch entry`)
+    const others = await v.locator(`main ol > li:not(#${SLUG})`).allTextContents()
+    check(others.length === ENTRIES + 1 && !others.some((text) => /v\d+\.\d+/.test(text)), `${device}: /changelog shows no version on the other ${others.length} entries`)
+    await linger(v)
+    await shot(v, `version-changelog-${device}`)
+    await v.goto(`${BASE}/posts`)
+    await hydrated(v, 'aside button[aria-haspopup=dialog]')
+    await v.getByRole('button', { name: /What's new/ }).click()
+    const notes = v.getByRole('dialog', { name: "What's new" })
+    await notes.waitFor()
+    await v.waitForTimeout(1500)
+    const dates = await notes.locator('ol > li > button > span:first-child').allTextContents()
+    check(dates.join(' | ') === 'Dec 23, 2026 | Dec 22, 2026 · v1.0 | Jan 6, 2026 | Jan 5, 2026', `${device}: in the drawer only the launch entry has a version (${dates.join(' | ')})`)
+    await linger(v)
+    await shot(v, `version-drawer-${device}`)
+    await sized.close()
+    if (record.recordVideo) versionsVideo = await v.video()!.path()
+  }
 
   const wide = { width: 1280, height: 800 }
   const languages = await browser.newContext({ viewport: wide, storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw-languages`, size: wide } } : {}) })
@@ -304,14 +338,14 @@ try {
   await languages.close()
 
   if (OUT) {
-    const localized = await l.video()!.path()
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', localized, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/languages.mp4`])
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/languages.mp4`, '-vf', 'fps=6,scale=800:-1:flags=lanczos', `${OUT}/languages.gif`])
-    rmSync(`${OUT}/raw-languages`, { recursive: true, force: true })
-    const raw = await page.video()!.path()
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/walkthrough.mp4`])
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/walkthrough.mp4`, '-vf', 'fps=8,scale=960:-1:flags=lanczos', `${OUT}/walkthrough.gif`])
-    rmSync(`${OUT}/raw`, { recursive: true, force: true })
+    const encode = (raw: string, name: string, filter: string) => {
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/${name}.mp4`])
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/${name}.mp4`, '-vf', `${filter}:flags=lanczos`, `${OUT}/${name}.gif`])
+    }
+    encode(await l.video()!.path(), 'languages', 'fps=6,scale=800:-1')
+    encode(await page.video()!.path(), 'walkthrough', 'fps=8,scale=960:-1')
+    encode(versionsVideo!, 'versions', 'fps=8,scale=960:-1')
+    for (const dir of ['raw', 'raw-languages', 'raw-versions']) rmSync(`${OUT}/${dir}`, { recursive: true, force: true })
   }
 } finally {
   await browser.close()
