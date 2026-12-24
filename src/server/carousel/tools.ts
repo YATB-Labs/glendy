@@ -12,7 +12,7 @@ import { getBrandKit, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { brand, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
-import type { ModelImage } from '#/server/images'
+import type { ImageReadError, ModelImage } from '#/server/images'
 import { deleteBrandAssets, deleteBrandAssetsInput, getUploadImage, listBrandAssets, listBrandAssetsInput, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, renameUpload, renameUploadInput, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
 import { mcpOrigin } from '#/server/mcp/oauth'
@@ -183,6 +183,18 @@ export async function inUploadBrand<I extends { brandId?: string; carouselId?: s
   return row ? run({ ...input, brandId: row.brandId }) : ({ ok: false, error: 'not_found' } as const)
 }
 const batchId = z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.')
+/** Why get_photo failed, naming the id asked for, so the agent can fix the id instead of guessing. */
+const PHOTO_ERRORS = {
+  bad_format: 'is not a photo id. Photo ids start with "as_" (an upload, from list_uploads) or "ph_" (a carousel photo, from get_carousel or list_carousel_photos); frame ids ("sl_…") and layer ids ("ly_…") are not photos.',
+  not_found: 'is not a photo in your brands: it may be mistyped, deleted, or another account\'s. Find current ids with list_uploads or list_carousel_photos.',
+  not_ready: 'is an upload that is not finished yet: call finalize_media_upload with it, then try again.',
+  unsupported_type: 'is an upload that is not a photo, so it has no image to show.',
+  too_large: 'is too large to show.',
+  image_processing_failed: 'could not be resized to show. Try again, or use another photo.',
+} as const satisfies Record<ImageReadError | 'not_ready' | 'bad_format', string>
+const photoError = (photoId: string, error: keyof typeof PHOTO_ERRORS) => ({ ok: false, error, photoId, message: `${JSON.stringify(photoId)} ${PHOTO_ERRORS[error]}` })
+
+const ONE_FRAME_HINT = 'Making more frames? Send them all in one create_frame call: frames takes many, as one revision.'
 const layoutId = z.enum(SLIDE_LAYOUTS.map((l) => l.id) as [(typeof SLIDE_LAYOUTS)[number]['id'], ...(typeof SLIDE_LAYOUTS)[number]['id'][]])
 /** The ops update_carousel runs, each with its hint in the tool description. The schema and the description both come from these keys. */
 const CAROUSEL_OPS: Partial<Record<Op['op'] | 'frame.duplicate' | 'slide.addLayout', string>> = {
@@ -420,15 +432,16 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'get_photo',
-    'Reads one photo whole, by id, and returns the resized image with its details. An upload ("as_…", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo ("ph_…", from get_carousel, list_carousel_photos, cut_frame or remove_captions) gives its video moment and size. It shows the photo uncropped, as no frame does.',
+    'Reads one photo whole, by id, and returns the resized image with its details. An upload ("as_…", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo ("ph_…", from get_carousel, list_carousel_photos, cut_frame or remove_captions) gives its video moment and size. It shows the photo uncropped, as no frame does. An error names the photoId asked for, with a message on how to recover: bad_format (not an "as_…" or "ph_…" id), not_found, not_ready (an upload to finalize first), unsupported_type, too_large or image_processing_failed.',
     z.object({ photoId: z.string().min(1).describe('The photo, by id: "as_…" or "ph_…".') }),
     async (actor, { photoId }) => {
       if (photoId.startsWith('ph_')) {
         const result = await getCarouselPhotoImage(actor, photoId)
-        return result.ok ? withImages({ ok: true, photo: result.photo }, [result.image]) : result
+        return result.ok ? withImages({ ok: true, photo: result.photo }, [result.image]) : photoError(photoId, result.error)
       }
+      if (!photoId.startsWith('as_')) return photoError(photoId, 'bad_format')
       const result = await getUploadImage(actor, { uploadId: photoId })
-      return result.ok ? withImages({ ok: true, photo: result.upload }, [result.image]) : result
+      return result.ok ? withImages({ ok: true, photo: result.upload }, [result.image]) : photoError(photoId, result.error)
     },
   ),
   tool('update_upload', 'Updates an upload: its name. Glendy keeps the name you give, and list_uploads searches by it.', renameUploadInput.omit({ brandId: true }), (actor, input) => renameUpload(actor, input)),
@@ -454,7 +467,7 @@ export const TOOLS: CarouselTool[] = [
   ),
   tool(
     'create_frame',
-    'Creates one or more new frames directly on the freeform board, in one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from list_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.',
+    'Creates new frames directly on the freeform board, all in one call and one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Batch: put every frame you are about to make (all the slides of a carousel, every design variant) in this one call\'s frames array. Never call create_frame once per frame: each call is a separate MCP call against the plan\'s limit, a separate revision to undo, and slower. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from list_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.',
     z.object({
       carouselId,
       batchId,
@@ -468,12 +481,15 @@ export const TOOLS: CarouselTool[] = [
             layout,
           }),
         )
-        .min(1),
+        .min(1)
+        .describe('Every frame to create, in order: send all of them in this one call, not one call per frame.'),
     }),
     async (actor, { carouselId: id, batchId: batch, frames }) => {
+      // Some clients make one call per frame; the description alone did not stop them, so the result says it too.
+      const made = (r: { frameIds?: string[]; revision: number }) => ({ ok: true, ...r, ...(r.frameIds?.length === 1 && { hint: ONE_FRAME_HINT }) })
       if (batch) {
         const existing = await landedFrames(id, batch)
-        if (existing?.frameIds) return (await owned(actor, id)) ? { ok: true, ...existing } : { ok: false, error: 'not_found' }
+        if (existing?.frameIds) return (await owned(actor, id)) ? made(existing) : { ok: false, error: 'not_found' }
       }
       const row = await owned(actor, id)
       if (!row?.doc) return { ok: false, error: row ? 'not_draft' : 'not_found' }
@@ -512,9 +528,9 @@ export const TOOLS: CarouselTool[] = [
         },
       )
       if (!result.ok) return result
-      if (result.meta) return { ok: true, frameIds: result.meta, revision: result.revision }
+      if (result.meta) return made({ frameIds: result.meta, revision: result.revision })
       const existing = await landedFrames(id, effectiveBatchId)
-      return { ok: true, frameIds: existing?.frameIds ?? [], revision: existing?.revision ?? result.revision }
+      return made({ frameIds: existing?.frameIds ?? [], revision: existing?.revision ?? result.revision })
     },
   ),
   tool(
