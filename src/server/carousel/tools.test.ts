@@ -150,7 +150,7 @@ describe('the tool registry', () => {
   it('creates frames on the board, updates them directly, and assigns them to Final Carousel slides', async () => {
     const headline = defaultTextLayer({ id: 'ly_draft001', text: 'Board variant' })
     const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ background: '#f5efe6', layers: [headline], x: 1.5, y: 1.4 }] })) as { ok: true; frameIds: string[]; revision: number }
-    expect(created).toMatchObject({ ok: true, revision: 2 })
+    expect(created).toMatchObject({ ok: true, revision: 2, hint: expect.stringContaining('one create_frame call') })
     expect(await runTool(dana, 'get_carousel', { carouselId: 'c1' })).toMatchObject({
       frames: [{ id: created.frameIds[0], background: '#f5efe6', pos: { x: 1.5, y: 1.4 }, layers: [{ id: 'ly_draft001', text: 'Board variant' }] }],
     })
@@ -406,6 +406,7 @@ describe('the tool registry', () => {
     const batchId = crypto.randomUUID()
     const made = (await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames: [{ layout: 'hook' }] })) as { ok: true; frameIds: string[]; revision: number }
     expect(await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames: [{ layout: 'hook' }] })).toEqual(made)
+    expect(made).toHaveProperty('hint')
     expect(revision()).toBe(2)
     const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { text: string; y: number }[] }[] }
     expect(view.frames[0]?.layers.map((l) => l.text)).toEqual(expected.layers.map((l) => (l as { text: string }).text))
@@ -433,6 +434,7 @@ describe('the tool registry', () => {
     const made = (await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames })) as { ok: true; frameIds: string[]; revision: number }
     expect(made).toMatchObject({ ok: true, revision: 2 })
     expect(made.frameIds).toHaveLength(3)
+    expect(made).not.toHaveProperty('hint')
     expect(await runTool(dana, 'create_frame', { carouselId: 'c1', batchId, frames })).toEqual(made)
     expect(revision()).toBe(2)
 
