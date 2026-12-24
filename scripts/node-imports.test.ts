@@ -13,6 +13,6 @@ it.each(modules)('%s loads in plain Node', (module) => {
   // Node 24 resolves the #/ alias and Node 22 (.nvmrc, and the build that deploys) doesn't, so refuse it on both.
   const code = `import { registerHooks } from 'node:module'
     registerHooks({ resolve: (name, context, next) => { if (name.startsWith('#/')) throw new Error('Node 22 cannot resolve ' + name); return next(name, context) } })
-    await import(${JSON.stringify(module)})`
+    await import(${JSON.stringify(module)}${module.endsWith('.json') ? ", { with: { type: 'json' } }" : ''})`
   execFileSync(process.execPath, ['--input-type=module', '-e', code], { stdio: 'pipe' })
 })

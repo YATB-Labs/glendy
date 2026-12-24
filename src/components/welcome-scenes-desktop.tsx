@@ -16,12 +16,13 @@ import {
   MOVE,
   POSTS_MS,
   PROMISE_MS,
+  PromisePhone,
+  PromiseVideo,
   SCRATCH_MS,
   SETUP_MS,
   ScratchButton,
   ScratchDialog,
   Shelves,
-  SourceVideo,
   StorySlide,
   arrive,
   scratchDrafted,
@@ -64,32 +65,28 @@ function AppWindow({ at, heading, children }: { at: (typeof DEMO_NAV)[number]; h
   )
 }
 
-/** The video on its own, then the carousel dealt out next to it: two posts from one. */
-function TwoPosts({ posts, carousel }: StoryData) {
+/** The video on its own, then the carousel next to it in a phone to swipe: two posts from one. */
+function TwoPosts() {
   const beat = useBeat(PROMISE_MS)
   const { t } = useI18n()
-  const { doc } = carousel
-  const fan = doc.slides.slice(0, 3)
   return (
     <>
-      <div className="absolute top-[90px] motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 80 : 290 }}>
-        <SourceVideo posts={posts} carousel={carousel} className="w-[220px] rounded-3xl shadow-soft" />
+      <div className="absolute top-[70px] motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 60 : 280 }}>
+        <PromiseVideo className="w-[240px] rounded-3xl shadow-soft" />
       </div>
-      <p className={`absolute top-[262px] start-[332px] text-4xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
-      {fan.map((slide, i) => (
-        <div key={slide.id} className={`absolute ${arrive(beat >= 1)}`} style={{ left: 400 + i * 32, top: 130 - i * 10, zIndex: fan.length - i, rotate: `${i * 5}deg`, ...stagger(i, 140) }}>
-          <StorySlide slide={slide} aspect={doc.aspect} width={270} />
-        </div>
-      ))}
-      <div className={`absolute top-[510px] start-[80px] w-[220px] text-center ${arrive(beat >= 2)}`}>
+      <p className={`absolute top-[256px] start-[324px] text-4xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
+      <div className="absolute top-[24px] start-[386px]">
+        <PromisePhone on={beat >= 1} className="w-[250px]" />
+      </div>
+      <div className={`absolute top-[566px] start-[60px] w-[240px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-base font-semibold">{t('welcome.video')}</p>
         <p className="text-sm text-zinc-500">{t('welcome.videoNote')}</p>
       </div>
-      <div className={`absolute top-[510px] start-[400px] w-[334px] text-center ${arrive(beat >= 2)}`}>
+      <div className={`absolute top-[566px] start-[386px] w-[354px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-base font-semibold">{t('welcome.madeCarousel')}</p>
         <p className="text-sm text-zinc-500">{t('welcome.madeCarouselNote')}</p>
       </div>
-      <div className="absolute inset-x-0 top-[606px] flex items-center justify-center gap-2">
+      <div className="absolute inset-x-0 top-[630px] flex items-center justify-center gap-2">
         <GlendyMark size={80} mood={beat >= 3 ? 'happy' : 'idle'} />
         <span className={`${CHIP} text-sm ${arrive(beat >= 3)}`}>{t('welcome.twoPosts')}</span>
       </div>

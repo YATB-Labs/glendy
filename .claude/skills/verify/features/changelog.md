@@ -14,7 +14,6 @@ paths:
   - 'src/routes/changelog_.rss*.ts'
   - 'src/routes/sitemap*.ts'
   - 'src/routes/site*.ts'
-  - 'src/server/site/**'
   - 'scripts/publish-changelog.ts'
   - 'scripts/verify-changelog.ts'
 run:

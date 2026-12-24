@@ -130,9 +130,9 @@ npm run starters:r2 -- --remote
 rm .prod.vars
 ```
 
-The first command builds, applies the database migrations and deploys the Worker with its secrets. The first deploy also uploads the container image, which takes a few minutes. The second downloads the starter styles' slides, which are not in git, and puts them in your bucket. Until it runs, those styles show no images.
+The first command builds, applies the database migrations and deploys the Worker with its secrets. The first deploy also uploads the container image, which takes a few minutes. The second downloads the starter styles' slides and the landing page's carousel images, which are not in git, and puts them in your bucket. Until it runs, they show no images.
 
-For later deploys, run `npm run deploy`. Secrets stay on the Worker. When an update changes the starter slides in `src/server/styles/starter-catalog.ts`, run `npm run starters:r2 -- --remote` **before** deploying so the new files are available when the database migration runs. Keep the old files for customized styles.
+For later deploys, run `npm run deploy`. Secrets stay on the Worker. When an update changes the starter slides in `src/server/styles/starter-catalog.ts` or the landing images in `src/lib/landing-yatb/r2-files.json`, run `npm run starters:r2 -- --remote` **before** deploying so the new files are available when the database migration runs. Keep the old files for customized styles.
 
 ### 2.7 Create your account, then close sign-up
 

@@ -9,10 +9,10 @@ import { siteConfig } from '#/lib/site'
 import type { PostView } from '#/server/publish/posts'
 import type { Platform, SocialAccountId } from '#/server/social/types'
 
-/** Each screen: its headline, a line under it on the screens that need one, and what its scene shows, for a reader who can't see it. */
+/** Each screen: its headline, a line under it on the screens that need one, and what its scene shows, for a reader who can't see it. `live` marks a scene the user can use, not only watch. */
 export const WELCOME_SCREENS = [
-  { id: 'promise', headline: 'welcome.promiseHeadline', line: 'welcome.promiseLine', shows: 'welcome.promiseShows' },
-  { id: 'agent', headline: 'welcome.agentHeadline', line: 'welcome.agentLine', shows: 'welcome.agentShows' },
+  { id: 'promise', headline: 'welcome.toolsHeadline', shows: 'welcome.toolsShows', live: true },
+  { id: 'agent', headline: 'welcome.pairHeadline', line: 'welcome.pairLine', shows: 'welcome.agentShows' },
   { id: 'posts', headline: 'welcome.postsHeadline', shows: 'welcome.postsShows' },
   { id: 'carousel', headline: 'welcome.carouselHeadline', shows: 'welcome.carouselShows' },
   { id: 'scratch', headline: 'welcome.scratchHeadline', shows: 'welcome.scratchShows' },
