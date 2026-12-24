@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `Pornește \`claude\`, rulează \`/mcp\`, alege ${siteConfig.name} și conectează-te`,
   codexAdd: 'Adaugă serverul',
   codexSignIn: 'Conectează-te',
-  otherLabel: 'Manual',
   otherUrl: 'URL-ul serverului (Streamable HTTP)',
   otherOauth: 'Autentificarea se face prin OAuth. Clientul tău o găsește din URL.',
   otherJson: 'Pentru clienții configurați cu JSON',

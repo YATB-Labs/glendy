@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `เปิด \`claude\` รัน \`/mcp\` เลือก ${siteConfig.name} แล้วเข้าสู่ระบบ`,
   codexAdd: 'เพิ่มเซิร์ฟเวอร์',
   codexSignIn: 'เข้าสู่ระบบ',
-  otherLabel: 'ตั้งค่าเอง',
   otherUrl: 'URL ของเซิร์ฟเวอร์ (Streamable HTTP)',
   otherOauth: 'เข้าสู่ระบบด้วย OAuth ไคลเอนต์ของคุณจะค้นหาจาก URL เอง',
   otherJson: 'สำหรับไคลเอนต์ที่ตั้งค่าด้วย JSON',

@@ -34,6 +34,8 @@ const MAX_FILES = 20
 const MAX_VIDEO_URLS = 5
 /** How long one finalize call waits for downloads, so a short video needs no second call. */
 const DOWNLOAD_WAIT_MS = 20_000
+/** Tokens finalized at once. Each holds its file (up to 10 MiB) in memory, and a Worker has 128 MB. */
+const FINALIZE_AT_ONCE = 4
 const VIDEO_TYPES = MEDIA_TYPES.video.contentTypes
 const isVideo = (contentType: string): contentType is VideoContentType => (VIDEO_TYPES as readonly string[]).includes(contentType)
 
@@ -143,11 +145,13 @@ export async function receiveMediaUpload(token: string, request: Request, now = 
 /** The image's size if Cloudflare Images can decode all of it, or null for a corrupt or non-raster file. */
 async function decodedSize(bytes: Uint8Array<ArrayBuffer>): Promise<{ width: number; height: number } | null> {
   try {
-    const info = await env.IMAGES.info(new Blob([bytes]).stream())
-    if (!('width' in info)) return null
     // Re-encoding a thumbnail decodes every pixel, so a truncated or corrupt file fails here rather than on a slide.
-    const thumb = await env.IMAGES.input(new Blob([bytes]).stream()).transform({ width: 64, height: 64, fit: 'scale-down' }).output({ format: 'image/jpeg', anim: false })
-    await thumb.response().arrayBuffer()
+    const decoded = async () => {
+      const thumb = await env.IMAGES.input(new Blob([bytes]).stream()).transform({ width: 64, height: 64, fit: 'scale-down' }).output({ format: 'image/jpeg', anim: false })
+      await thumb.response().arrayBuffer()
+    }
+    const [info] = await Promise.all([env.IMAGES.info(new Blob([bytes]).stream()), decoded()])
+    if (!('width' in info)) return null
     return { width: info.width, height: info.height }
   } catch {
     return null
@@ -202,8 +206,7 @@ async function finalizeOne(actor: Actor, token: string, now: Date, deadline: num
   await env.MEDIA.put(row.r2Key, bytes, { httpMetadata: { contentType: row.contentType } })
   // createdAt becomes the moment it joins the library, so Uploads lists it newest-first like any fresh upload.
   await settle({ status: 'ready', createdAt: now, ...size })
-  await startAnalysis(token)
-  await removeStaged()
+  await Promise.all([startAnalysis(token), removeStaged()])
   return { uploadToken: token, ok: true, uploadId: token, brandId: row.brandId }
 }
 
@@ -218,8 +221,17 @@ export async function finalizeMediaUpload(
 ): Promise<{ ok: true; results: FinalizeResult[] }> {
   const { uploadTokens } = finalizeMediaUploadInput.parse(raw)
   const deadline = Date.now() + DOWNLOAD_WAIT_MS
+  const tokens = [...new Set(uploadTokens)]
+  // One at a time, a batch of large photos took 17 to 42 seconds: each spends seconds in R2 and Cloudflare Images.
   const results: FinalizeResult[] = []
-  for (const token of new Set(uploadTokens)) results.push(await finalizeOne(actor, token, now, deadline))
+  let next = 0
+  const worker = async () => {
+    while (next < tokens.length) {
+      const i = next++
+      results[i] = await finalizeOne(actor, tokens[i], now, deadline)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(FINALIZE_AT_ONCE, tokens.length) }, worker))
   return { ok: true, results }
 }
 

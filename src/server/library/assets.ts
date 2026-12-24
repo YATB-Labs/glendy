@@ -346,7 +346,7 @@ export type UploadImageMeta = {
 export async function getUploadImage(
   actor: Actor,
   raw: z.input<typeof getUploadImageInput>,
-): Promise<{ ok: true; upload: UploadImageMeta; image: ModelImage } | { ok: false; error: ImageReadError }> {
+): Promise<{ ok: true; upload: UploadImageMeta; image: ModelImage } | { ok: false; error: ImageReadError | 'not_ready' }> {
   const input = getUploadImageInput.parse(raw)
   if (input.brandId && !(await requireBrand(actor.userId, input.brandId))) {
     return { ok: false, error: 'not_found' }
@@ -356,6 +356,7 @@ export async function getUploadImage(
       id: brandAsset.id,
       brandId: brandAsset.brandId,
       kind: brandAsset.kind,
+      status: brandAsset.status,
       name: brandAsset.name,
       fileName: brandAsset.fileName,
       contentType: brandAsset.contentType,
@@ -377,12 +378,12 @@ export async function getUploadImage(
       and(
         eq(brandAsset.id, input.uploadId),
         eq(brand.ownerUserId, actor.userId),
-        eq(brandAsset.status, 'ready'),
         input.brandId ? eq(brandAsset.brandId, input.brandId) : undefined,
       ),
     )
     .get()
-  if (!row) return { ok: false, error: 'not_found' }
+  if (!row || row.status === 'failed') return { ok: false, error: 'not_found' }
+  if (row.status !== 'ready') return { ok: false, error: 'not_ready' }
   if (row.kind !== 'photo') return { ok: false, error: 'unsupported_type' }
 
   const image = await readImageForModel({

@@ -1,6 +1,6 @@
 import { siteConfig } from '#/lib/site'
 
-// The frame around /changelog and the What's new drawer. Entries and category names are not translated.
+// The frame around /changelog and the What's new drawer. Entries are translated in content/changelog/<slug>/, and category names are not.
 export default {
   pageTitle: `Changelog | ${siteConfig.name}`,
   heading: `what's new in ${siteConfig.name}`,

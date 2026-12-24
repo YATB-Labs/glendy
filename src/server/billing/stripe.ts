@@ -6,6 +6,7 @@ export class StripeError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    readonly code?: string,
   ) {
     super(message)
   }
@@ -40,11 +41,15 @@ export function expectedLivemode(): boolean {
   return mode === 'live'
 }
 
-/** The configured call plan Price ID (optional Worker secret), or null when unset or not `price_…`. */
-export function callPlanPriceId(): string | null {
-  const id = env.STRIPE_CALL_PLAN_PRICE_ID?.trim()
+const priceId = (value: string | undefined): string | null => {
+  const id = value?.trim()
   return id?.startsWith('price_') ? id : null
 }
+
+/** The configured call plan Price ID (optional Worker secret), or null when unset or not `price_…`. */
+export const callPlanPriceId = () => priceId(env.STRIPE_CALL_PLAN_PRICE_ID)
+
+export const autoReplyAddonPriceId = () => priceId(env.STRIPE_AUTO_REPLY_ADDON_PRICE_ID)
 
 export async function stripeRequest<T>(
   method: 'GET' | 'POST',
@@ -65,8 +70,8 @@ export async function stripeRequest<T>(
     },
     body: method === 'POST' ? body : undefined,
   })
-  const json = (await response.json().catch(() => null)) as (T & { error?: { message?: string } }) | null
-  if (!response.ok || !json) throw new StripeError(`Stripe ${method} ${path} answered ${response.status}: ${json?.error?.message ?? 'no body'}`, response.status)
+  const json = (await response.json().catch(() => null)) as (T & { error?: { message?: string; code?: string } }) | null
+  if (!response.ok || !json) throw new StripeError(`Stripe ${method} ${path} answered ${response.status}: ${json?.error?.message ?? 'no body'}`, response.status, json?.error?.code)
   return json
 }
 
@@ -120,8 +125,15 @@ export type StripeSubscription = {
   ended_at?: number | null
   cancellation_details?: { reason?: string | null } | null
   metadata?: Record<string, string> | null
+  /** Set while a change is scheduled, such as fewer units from the next period. */
+  schedule?: string | { id: string } | null
   items?: { data?: StripeSubscriptionItem[] } | null
 }
+
+// Stripe doesn't promise an order for items, so each is found by its price.
+const itemOf = (sub: Pick<StripeSubscription, 'items'>, price: string | null) => sub.items?.data?.find((item) => price !== null && item.price?.id === price)
+export const callPlanItem = (sub: Pick<StripeSubscription, 'items'>) => itemOf(sub, callPlanPriceId())
+export const autoReplyAddonItem = (sub: Pick<StripeSubscription, 'items'>) => itemOf(sub, autoReplyAddonPriceId())
 
 export type StripeInvoice = {
   id: string
@@ -150,6 +162,9 @@ export const createCheckoutSession = (idempotencyKey: string, params: Record<str
 
 export const getSubscription = (subscriptionId: string) =>
   stripeRequest<StripeSubscription>('GET', `/v1/subscriptions/${subscriptionId}`)
+
+export const updateSubscription = (subscriptionId: string, params: Record<string, unknown>) =>
+  stripeRequest<StripeSubscription>('POST', `/v1/subscriptions/${subscriptionId}`, params)
 
 export const createBillingPortalSession = (customer: string, returnUrl: string, params: Record<string, unknown> = {}) =>
   stripeRequest<{ url: string }>('POST', '/v1/billing_portal/sessions', { customer, return_url: returnUrl, ...params })

@@ -3,10 +3,11 @@
 // Every MCP tools/call flows through executeMcpTool so metering and gating stay in one place.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
-import { Aspect } from '#/lib/carousel-doc'
-import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
+import { Aspect, ASPECTS } from '#/lib/carousel-doc'
+import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { WATERMARK_HOST } from '#/lib/replies'
+import { siteConfig } from '#/lib/site'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
 import { billingEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
@@ -17,6 +18,8 @@ import {
   deleteCarousel,
   deleteCarouselInput,
   generateCarousel,
+  planCarousel,
+  planCarouselInput,
 } from '#/server/carousel/carousels'
 import {
   convertPostToBoard,
@@ -32,6 +35,7 @@ import { exportCarousel, exportCarouselInput, getExport, getExportInput, type Ex
 import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { generateImage, generateImageInput, getImageGeneration, getImageGenerationInput } from '#/server/library/generate-image'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
+import { invalidInput, zodIssues } from '#/server/input-issues'
 import { captureServerException } from '#/server/posthog'
 import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
@@ -50,6 +54,7 @@ import {
   updateReplyRuleInput,
 } from '#/server/replies/rules'
 import { deletePublicReply, getPublicReply, publicReplyInput, writePublicReply, writePublicReplyInput } from '#/server/replies/public-reply'
+import { explained } from '#/server/refusals'
 import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
@@ -70,12 +75,11 @@ import {
   byStyleId,
   byUploadId,
   byUploadIds,
-  byUploadTarget,
   byUploadTokens,
   byVideoId,
   type ToolBrandResolver,
 } from './brand-of'
-import type { McpActor } from './oauth'
+import { verifyConnection, type McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 
 export type McpToolCost = 'free' | 'model'
@@ -127,7 +131,7 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   get_brand_kit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byBrandTarget as ToolBrandResolver },
   get_style: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }, brand: byStyleId as ToolBrandResolver },
   update_brand_kit: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byBrandTarget as ToolBrandResolver },
-  upload_media: { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: byUploadTarget as ToolBrandResolver },
+  upload_media: { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: byBrandTarget as ToolBrandResolver },
   draft_caption: { cost: 'model', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
   get_photo_edit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byPhotoEditId as ToolBrandResolver },
   list_carousel_photos: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
@@ -163,16 +167,17 @@ function withAbsoluteExportUrls(exp: ExportView): ExportView {
 const createCarouselMcpInput = z.object({
   brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
   title: z.string().trim().max(120).optional().describe('Carousel title. Defaults to "Untitled carousel".'),
-  aspect: Aspect.default('4:5').describe('Aspect ratio: "4:5", "1:1", or "9:16".'),
+  aspect: Aspect.default('4:5').describe(`Aspect ratio: ${ASPECTS.join(', ')}.`),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
   styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel."),
   topic: z.string().trim().max(500).optional().describe('What the carousel is about. Used with styleId.'),
   uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from list_uploads) to start from: one slide per upload in this order, each filled with its photo.'),
+  plannedDay: createScratchCarouselInput.shape.plannedDay.describe('The day the creator plans to post it, YYYY-MM-DD in their time zone. It shows on their calendar until it is posted or scheduled. It posts nothing.'),
 })
 
 const generateCarouselMcpInput = z.object({
   conversionId: z.string().min(1).describe('Prepared video conversion id.'),
-  aspect: Aspect.optional().describe('Aspect ratio: "4:5", "1:1", or "9:16".'),
+  aspect: Aspect.optional().describe(`Aspect ratio: ${ASPECTS.join(', ')}.`),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key.'),
   message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional().describe('Optional prompt/direction for the draft.'),
 })
@@ -181,7 +186,7 @@ const retryCarouselMcpInput = z.object({
   carouselId: z.string().min(1).describe('Failed carousel id to retry generating.'),
 })
 
-const WATERMARK_RULE = `watermark (default true) adds the ${WATERMARK_HOST} sign-off to its replies and messages; only a brand with a paid plan may set it false, otherwise the call returns plan_required.`
+const WATERMARK_RULE = `watermark (default true) adds the ${WATERMARK_HOST} sign-off to its replies and messages; only a brand with the no-watermark add-on (${AUTO_REPLY_ADDON_PRICE}/mo, which its owner adds on /billing) may set it false, otherwise the call returns plan_required.`
 
 /** Comment auto-reply tools: listed and callable only for a user with the comment-auto-reply flag (executeMcpTool). */
 const AUTO_REPLY_TOOLS: readonly McpTool[] = [
@@ -304,6 +309,13 @@ const WALLET_TOOL_NAMES = new Set(WALLET_TOOLS.map((entry) => entry.tool.name))
 
 export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   makeTool(
+    'verify_connection',
+    `Checks that you can reach ${siteConfig.name}, and tells the creator's ${siteConfig.name} page that you are connected. Call it when the creator asks you to connect or to check the connection. Changes no content and uses no MCP calls.`,
+    z.object({}),
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: 'none' },
+    (actor) => verifyConnection(actor),
+  ),
+  makeTool(
     'list_brands',
     "Lists the user's brands (id and name). Use a brandId in list_carousels, create_carousel, or list_styles, or omit it to default to the first brand.",
     z.object({}),
@@ -312,10 +324,20 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_carousel',
-    'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead. With styleId (and optionally topic), Glendy also starts designing it in that style and returns an askId.',
+    'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead. With styleId (and optionally topic), Glendy also starts designing it in that style and returns an askId. Returns the board\'s url: open it in a browser, or send it to the creator, before you design anything, so they can watch.',
     createCarouselMcpInput,
     { cost: (input: z.infer<typeof createCarouselMcpInput>) => (input.styleId ? 'model' : 'free'), annotations: { idempotentHint: true, openWorldHint: false }, brand: byOptionalBrand },
-    (actor, { styleId, ...input }) => (styleId ? createStyledScratchCarousel(actor, { ...input, styleId }) : createScratchCarousel(actor, input)),
+    async (actor, { styleId, ...input }) => {
+      const made = await (styleId ? createStyledScratchCarousel(actor, { ...input, styleId }) : createScratchCarousel(actor, input))
+      return made.ok ? { ...made, url: carouselUrl(made.conversionId, made.carousel.id) } : made
+    },
+  ),
+  makeTool(
+    'set_planned_day',
+    "Puts a carousel on a day of the creator's calendar, moves it to another day, or takes it off with day null. It posts nothing: schedule_post does, and then the post takes its place on the calendar. A carousel that is already posted or scheduled is refused.",
+    planCarouselInput.extend({ day: planCarouselInput.shape.day.describe("The day, YYYY-MM-DD in the creator's time zone, or null.") }),
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => planCarousel(actor, input),
   ),
   makeTool(
     'delete_carousel',
@@ -415,6 +437,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
       brandId: convertPostToBoardInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
       postId: convertPostToBoardInput.shape.postId.describe('The post, by id (from list_convertible_posts).'),
       requestId: convertPostToBoardInput.shape.requestId.describe('A UUID that names the board: the same one returns the same board, and a new one adds another board for the same video. Omit to get the newest board the video has, or its first.'),
+      plannedDay: convertPostToBoardInput.shape.plannedDay.describe('The day the creator plans to post a new board, YYYY-MM-DD in their time zone. For a board that exists, use set_planned_day.'),
     }),
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true }, brand: byOptionalBrand },
     async (actor, input) => {
@@ -440,7 +463,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'export_carousel',
-    'Starts rendering finalized carousel slides to 1080px JPEGs and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
+    'Starts rendering finalized carousel slides to JPEGs, 1080 px on the short side (16:9 is 1920 × 1080), and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
     exportCarouselInput,
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     async (actor, input) => {
@@ -462,7 +485,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     'request_media_upload',
     "Starts uploads of up to 20 files from your local disk (files), and of videos at public URLs (videoUrls). Files can be images (JPEG, PNG, WebP, GIF or AVIF, max 10 MiB each) into the brand's Uploads library, and videos (MP4 or MOV, max 1 GiB each) to publish with schedule_post. An image gets one signed PUT URL: PUT the file right away, since it expires in 15 minutes, and send the returned headers exactly as given, because the URL takes only the file's declared type and exact size. curlExample is the real command for the first image. A video goes up in parts: run its uploadCommand, or PUT each partBytes slice (the last is shorter) to partUrl with {partNumber} counted from 1; a part can be sent again, until expiresAt. The files go straight to storage and never pass through the MCP. A video in videoUrls needs nothing sent: Glendy downloads it. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
     requestMediaUploadInput.extend({ carouselId: uploadCarouselId }),
-    { cost: 'free', annotations: { openWorldHint: true }, brand: byUploadTarget },
+    { cost: 'free', annotations: { openWorldHint: true }, brand: byBrandTarget },
     (actor, input) => inUploadBrand(actor, input, (target) => requestMediaUpload(actor, target)),
   ),
   makeTool(
@@ -584,11 +607,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
       kind: 'result',
       cost: typeof entry.cost === 'string' ? entry.cost : 'free',
       isError: true,
-      result: {
-        ok: false,
-        error: 'invalid_input',
-        issues: parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
-      },
+      result: invalidInput(zodIssues(parsed.error, rawArgs ?? {})),
     }
   }
   const cost = typeof entry.cost === 'string' ? entry.cost : entry.cost(parsed.data as never)
@@ -641,7 +660,7 @@ async function runTool(
     captureServerException(error, 'mcp_tool', { tool: name })
     return { kind: 'result', cost, isError: true, result: { ok: false, error: 'internal_error' } }
   }
-  const output = isImageResult(ran) ? withContent(ran.result, ran.images.map(imageContent)) : ran
+  const output = isImageResult(ran) ? withContent(ran.result, ran.images.map(imageContent)) : explained(data, ran)
   if (isRichResult(output)) {
     return { kind: 'result', cost, isError: output.result.ok === false, result: output.result, content: output.content }
   }

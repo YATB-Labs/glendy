@@ -228,18 +228,19 @@ private reply before the person answers, so the link comes in a second message o
 
 ## Watermark
 
-Free brands get unlimited auto replies, signed with glendy.ai. A brand with a paid plan can turn the signature off per
-rule (`reply_rule.watermark`, on by default).
+Every brand gets unlimited auto replies, signed with glendy.ai. A brand with the $20/month auto-reply add-on, a second
+item on its monthly plan's subscription, can turn the signature off per rule (`reply_rule.watermark`, on by default).
 
 - Placement: the sign-off is always the last line of what glendy sends. A public reply ends with
   `\n\nthis message was sent with glendy.ai`, and so does every private message: the text DM after its link line, Ask first's first message, the link
   message after the tap, and the link sent as text when Instagram refuses the button. Button labels stay as written.
 - Who may turn it off: `canRemoveReplyWatermark(brandId)` in `src/server/replies/watermark.ts`. True while billing is
-  off (self-hosted, `billingEnabled()` false), otherwise only when one of the brand's `agent_call_subscription` rows
-  passes `isCallPlanEntitled` (active or trialing, within 48 hours of the period end). The editor, saving a rule
-  (`plan_required` otherwise) and every send ask it.
+  off (self-hosted, `billingEnabled()` false), otherwise only when `isAutoReplyAddonEntitled(brandId)` finds the add-on on
+  a subscription that passes `isCallPlanEntitled` (active or trialing, within 48 hours of the period end). A past due,
+  canceled or lapsed subscription doesn't pass, so its replies are signed. The editor, saving a rule (`plan_required`
+  otherwise) and every send ask it. The locked editor links to the add-on on `/billing#auto-replies`.
 - Send time decides: each send signs when the rule's watermark is on or the brand may not remove it, asked before the
-  send is claimed. A lapsed plan signs again at the next send and never stops auto replies. Text is built from the rule
+  send is claimed. A lapsed add-on signs again at the next send and never stops auto replies. Text is built from the rule
   at call time, never stored, and the `none` to `calling` claim keeps it to one sign-off per message.
 - Room: while the watermark is on, the editor and `replyContentProblems` keep room for it. Each public reply is at most
   262 characters, the text DM with its link fits in 862 characters (and 1,000 bytes with the sign-off), and each Ask

@@ -11,6 +11,8 @@ import { FAKE_TIKTOK_PORT } from './fake-tiktok.ts'
 const DEV_VARS = '.dev.vars'
 const BACKUP = '.dev.vars.verify-backup'
 const EXAMPLE = '.dev.vars.example'
+// Names a price so that a seeded add-on counts. Nothing reaches Stripe: the fake file has no key.
+const FAKE_ADDON_PRICE = 'price_verify_addon'
 
 function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string | undefined) {
   return (
@@ -18,7 +20,8 @@ function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string
     vars.TIKTOK_AUTH_ORIGIN === `http://localhost:${FAKE_TIKTOK_PORT}` &&
     vars.META_AUTH_ORIGIN === `http://localhost:${FAKE_META_PORT}` &&
     vars.APIFY_API_ORIGIN === `http://localhost:${FAKE_APIFY_PORT}` &&
-    vars.AI_GATEWAY_BASE_URL === `http://localhost:${FAKE_AI_PORT}`
+    vars.AI_GATEWAY_BASE_URL === `http://localhost:${FAKE_AI_PORT}` &&
+    vars.STRIPE_AUTO_REPLY_ADDON_PRICE_ID === FAKE_ADDON_PRICE
   )
 }
 
@@ -59,6 +62,7 @@ export function installFakeDevVarsForVerify(authUrl?: string) {
     .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`)
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
     .replace(/^AI_GATEWAY_BASE_URL=.*$/m, `AI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}`)
+    .replace(/^STRIPE_AUTO_REPLY_ADDON_PRICE_ID=.*$/m, `STRIPE_AUTO_REPLY_ADDON_PRICE_ID=${FAKE_ADDON_PRICE}`)
   if (authUrl) s = s.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${authUrl}`)
   writeMode600(DEV_VARS, s)
   console.log(

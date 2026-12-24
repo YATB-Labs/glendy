@@ -5,14 +5,15 @@ import { POST_SOURCES, POST_STATUSES } from './publish'
 
 /** A local calendar day, "2026-12-10". */
 export type Day = string
-const DAY = /^\d{4}-\d{2}-\d{2}$/
+export const Day = z.iso.date()
+export const daySearch = Day.optional().catch(undefined)
 
 /** /calendar's search: everything on screen lives in the URL. Nothing set is month, calendar, today, every post. */
 export const calendarSearch = z.object({
   view: z.enum(['calendar', 'list']).optional().catch(undefined),
   range: z.enum(['month', 'week']).optional().catch(undefined),
   /** The day the month or week shows; today when unset. */
-  date: z.string().regex(DAY).optional().catch(undefined),
+  date: daySearch,
   accounts: z.array(z.string().min(1)).max(50).optional().catch(undefined),
   statuses: z.array(z.enum(POST_STATUSES)).optional().catch(undefined),
   sources: z.array(z.enum(POST_SOURCES)).optional().catch(undefined),
@@ -53,6 +54,9 @@ export function step(range: Range, anchor: Day, by: 1 | -1): Day {
   return dayOf(new Date(date.getFullYear(), date.getMonth() + by, 1))
 }
 
+/** "Tue, Jan 19". */
+export const shortDay = (locale: string, day: Day) => new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(dateOf(day))
+
 /** The time a post sits on the calendar: its scheduled time when planned, else when it was created. */
 export const postTime = (post: { scheduledAt?: Date | null; createdAt: Date }) => post.scheduledAt ?? post.createdAt
 
@@ -74,6 +78,13 @@ export function defaultScheduleAt(day?: Day, now = new Date()): string {
 export function localTimeZoneShort(date: Date, locale: string): string {
   const parts = new Intl.DateTimeFormat(locale, { timeZoneName: 'short' }).formatToParts(date)
   return parts.find((p) => p.type === 'timeZoneName')?.value ?? ''
+}
+
+/** Planned carousels by the day they are planned for. */
+export function byPlannedDay<T extends { plannedDay: Day | null }>(carousels: T[]) {
+  const days = new Map<Day, T[]>()
+  for (const c of carousels) if (c.plannedDay) days.set(c.plannedDay, [...(days.get(c.plannedDay) ?? []), c])
+  return days
 }
 
 /** Posts by the local day they belong to, oldest first within a day. */

@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `Indítsd el a \`claude\` parancsot, futtasd ezt: \`/mcp\`, válaszd ki a ${siteConfig.name}t, és jelentkezz be`,
   codexAdd: 'Add hozzá a szervert',
   codexSignIn: 'Jelentkezz be',
-  otherLabel: 'Kézi',
   otherUrl: 'Szerver URL-je (Streamable HTTP)',
   otherOauth: 'A bejelentkezés OAuth-alapú. A kliensed az URL-ből megtalálja.',
   otherJson: 'JSON-nal beállított kliensekhez',

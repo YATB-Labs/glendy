@@ -208,6 +208,29 @@ describe('finalizeMediaUpload', () => {
     expect(results.map((r) => (r.ok ? 'ok' : r.error))).toEqual(['ok', 'invalid_image', 'not_uploaded', 'not_found'])
   })
 
+  it('finalizes several files at once, at most four, and keeps the results in token order', async () => {
+    const { uploads } = await requested(dana, Array.from({ length: 7 }, (_, i) => png({ fileName: `${i}.png` })))
+    for (const u of uploads) await put(u, PNG)
+    const get = env.MEDIA.get
+    let open = 0
+    let most = 0
+    Object.assign(env.MEDIA, {
+      get: async (key: string) => {
+        most = Math.max(most, ++open)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        open--
+        return get(key)
+      },
+    })
+    try {
+      const { results } = await finalizeMediaUpload(dana, { uploadTokens: uploads.map((u) => u.uploadToken) })
+      expect(results.map((r) => r.ok && 'uploadId' in r && r.uploadId)).toEqual(uploads.map((u) => u.uploadToken))
+    } finally {
+      Object.assign(env.MEDIA, { get })
+    }
+    expect(most).toBe(4)
+  })
+
   it('rejects a non-image renamed to .jpg, a corrupt image and a type other than the one declared, for good', async () => {
     const files = [
       png({ fileName: 'renamed.jpg', contentType: 'image/jpeg', size: NOT_AN_IMAGE.byteLength }),

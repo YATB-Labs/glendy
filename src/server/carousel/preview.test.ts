@@ -135,6 +135,12 @@ describe('previewFrame', () => {
     expect(exportCount).toBe(0)
   })
 
+  it('renders a 16:9 frame at half of 1920 x 1080', async () => {
+    harness.current.sqlite.exec(`UPDATE carousel SET doc = json_set(doc, '$.aspect', '16:9') WHERE id = 'ca1'`)
+    expect(await previewFrame(dana, { carouselId: 'ca1', slide: 1 })).toMatchObject({ ok: true, aspect: '16:9', width: 960, height: 540 })
+    expect(fake.calls[0]?.size).toEqual({ width: 1920, height: 1080 })
+  })
+
   it('renders a linked Final Carousel slide by 1-based slide number and reports the same frameId', async () => {
     const bySlide = await previewFrame(dana, { carouselId: 'ca1', slide: 1 })
     const byFrame = await previewFrame(dana, { carouselId: 'ca1', frameId: 'sl_linked01' })
@@ -166,6 +172,8 @@ describe('previewFrame', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       expect(await previewFrame(dana, { carouselId: 'ca1', frameId: 'sl_pooled01' })).toEqual({ ok: false, error: 'render_failed' })
+      // Workers Logs drops an Error nested in an object, so the reason has to be words.
+      expect(errSpy).toHaveBeenCalledWith('get_frame render failed', expect.objectContaining({ error: expect.stringContaining('the page never set data-ready') }))
     } finally {
       errSpy.mockRestore()
     }

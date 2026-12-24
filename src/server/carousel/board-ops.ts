@@ -3,7 +3,7 @@
 // resolved in order against the document as the earlier ops leave it, then lands as one revision.
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { applyAll, DESIGN_WIDTH, findContainer, Id, round, type CarouselDoc, type Layer, type Op } from '#/lib/carousel-doc'
+import { applyAll, Color, DESIGN_WIDTH, findContainer, Id, round, type CarouselDoc, type Layer, type Op } from '#/lib/carousel-doc'
 import { alignShifts, distributeShifts, type Frame } from '#/lib/carousel-geometry'
 import { extractHtmlColors, extractHtmlTextSlots, replaceHtmlColor, setHtmlTextSlot } from '#/lib/html-layer'
 import { pasteLayerFromClipboard, toClipboard } from '#/lib/layer-clipboard'
@@ -26,7 +26,7 @@ export const HIGH_OPS = [
   z.strictObject({ op: z.literal('layers.align'), slideId: Id, layerIds: layerIds(2), align: z.enum(['left', 'center', 'right', 'top', 'middle', 'bottom']) }),
   z.strictObject({ op: z.literal('layers.distribute'), slideId: Id, layerIds: layerIds(3), axis: z.enum(['x', 'y']) }),
   z.strictObject({ op: z.literal('html.setText'), slideId: Id, layerId: Id, index: z.number().int().min(0), text: z.string().max(2000) }),
-  z.strictObject({ op: z.literal('html.setColor'), slideId: Id, layerId: Id, from: z.string(), to: z.string() }),
+  z.strictObject({ op: z.literal('html.setColor'), slideId: Id, layerId: Id, from: Color, to: Color }),
 ] as const
 
 export type HighOp = z.infer<(typeof HIGH_OPS)[number]>

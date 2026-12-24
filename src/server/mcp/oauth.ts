@@ -2,13 +2,13 @@
 // RFC 8707 resource indicators, RFC 7009 revocation, RFC 9207 issuer identification).
 // Built on D1 + Better Auth verified browser sessions with zero extra dependencies.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, gt, isNull, lt, notInArray, or } from 'drizzle-orm'
+import { and, desc, eq, gt, isNotNull, isNull, lt, notInArray, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { knownClient, type McpClientInfo } from '#/lib/agent-actor'
 import { isAllowedRedirectUri, redirectHostLabel, redirectMatches } from '#/lib/oauth-redirect'
 import { siteConfig } from '#/lib/site'
 import { db } from '#/server/db/client'
-import { mcpOauthClient, mcpOauthCode, mcpOauthGrant, user } from '#/server/db/schema'
+import { mcpOauthClient, mcpOauthCode, mcpOauthGrant, profile, user } from '#/server/db/schema'
 import { captureUserEvent } from '#/server/posthog'
 
 type Actor = { userId: string }
@@ -580,9 +580,39 @@ export async function recordMcpClientInfo(grantId: string, clientInfo: McpClient
     .catch(() => undefined)
 }
 
+/** Records that the agent behind this grant can call our tools. The first call sets the time; later ones change nothing. */
+export async function verifyConnection(actor: McpActor, now = new Date()) {
+  const first = await db
+    .update(mcpOauthGrant)
+    .set({ verifiedAt: now })
+    .where(and(eq(mcpOauthGrant.id, actor.grantId), eq(mcpOauthGrant.userId, actor.userId), isNull(mcpOauthGrant.verifiedAt)))
+    .returning({ id: mcpOauthGrant.id })
+  if (first.length > 0) {
+    const saved = await db.select({ completedAt: profile.onboardingCompletedAt }).from(profile).where(eq(profile.userId, actor.userId)).get()
+    captureUserEvent(actor.userId, {
+      event: 'mcp_client_verified',
+      properties: { client_name: knownClient(actor.client?.name ?? '')?.id ?? 'other', during_onboarding: !saved?.completedAt },
+    })
+  }
+  return { ok: true as const, connected: true, message: `Connected to ${siteConfig.name}. Tell the creator it works and to go back to ${siteConfig.name} in their browser.` }
+}
+
+/** Whether the user has an agent that is signed in and has called `verify_connection`. */
+export async function hasVerifiedAgent(actor: Actor): Promise<boolean> {
+  const row = await db
+    .select({ id: mcpOauthGrant.id })
+    .from(mcpOauthGrant)
+    .where(and(eq(mcpOauthGrant.userId, actor.userId), isNull(mcpOauthGrant.revokedAt), isNotNull(mcpOauthGrant.verifiedAt)))
+    .limit(1)
+    .get()
+  return Boolean(row)
+}
+
 export type ConnectedAgentView = {
   grantId: string
   clientName: string
+  /** Null until the agent has called `verify_connection`. */
+  verifiedAt: Date | null
   redirectHost: string
   createdAt: Date
   lastUsedAt: Date | null
@@ -594,6 +624,7 @@ export async function listConnectedAgents(actor: Actor): Promise<{ ok: true; age
     .select({
       grantId: mcpOauthGrant.id,
       clientName: mcpOauthClient.name,
+      verifiedAt: mcpOauthGrant.verifiedAt,
       redirectHost: mcpOauthGrant.redirectHost,
       createdAt: mcpOauthGrant.createdAt,
       lastUsedAt: mcpOauthGrant.lastUsedAt,

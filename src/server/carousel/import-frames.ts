@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { applyAll, availableFramePos, BOARD_ID, cloneSlide, docBytes, finalSlots, findContainer, frameSequenceOps, Id, MAX_DOC_BYTES, newId, PHOTO_REF, round, slidePhotos, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto } from '#/server/db/schema'
+import { invalidInput, notBoth, oneOf, received, zodIssues, type InputIssue } from '#/server/input-issues'
 import { applyPlannedCarouselOps, landedFrames, owned, ownedDraft, type Actor } from './carousels'
 import { photoKey } from './keys'
 import { usePhotoForCarousel } from './library-photos'
@@ -39,7 +40,9 @@ export type ImportFramesError =
   | 'doc_too_large'
   | 'invalid_op'
 
-export type ImportFramesResult = { ok: true; revision: number; frameIds: string[]; copiedPhotos: number; doc: CarouselDoc } | { ok: false; error: ImportFramesError }
+export type ImportFramesResult =
+  | { ok: true; revision: number; frameIds: string[]; copiedPhotos: number; doc: CarouselDoc }
+  | { ok: false; error: ImportFramesError; issues?: readonly InputIssue[] }
 
 /** `ids` in queries of at most `size`: D1 binds at most 100 parameters per statement (PR #211). */
 async function inChunks<T>(ids: string[], size: number, query: (chunk: string[]) => Promise<T[]>) {
@@ -149,9 +152,13 @@ function placeOps(doc: CarouselDoc, slides: Slide[], place: { addToCarousel: boo
 /** Copies frames from another of the brand's carousels into this one, as one revision. A retried batchId imports once. */
 export async function importFrames(actor: Actor, input: z.input<typeof importFramesInput>): Promise<ImportFramesResult> {
   const parsed = importFramesInput.safeParse(input)
-  if (!parsed.success) return { ok: false, error: 'invalid_input' }
+  if (!parsed.success) return invalidInput(zodIssues(parsed.error, input))
   const { carouselId, batchId, sourceCarouselId, frameIds, slides, ...place } = parsed.data
-  if ((frameIds === undefined) === (slides === undefined) || (place.afterSlideId !== undefined && !place.addToCarousel)) return { ok: false, error: 'invalid_input' }
+  if (frameIds === undefined && slides === undefined) return invalidInput([oneOf('frameIds', 'slides')])
+  if (frameIds !== undefined && slides !== undefined) return invalidInput([notBoth(parsed.data, 'frameIds', 'slides')])
+  if (place.afterSlideId !== undefined && !place.addToCarousel) {
+    return invalidInput([{ path: 'addToCarousel', message: 'afterSlideId needs addToCarousel: true.', received: received(input.addToCarousel), expected: 'true when afterSlideId is given' }])
+  }
   const landed = await landedFrames(carouselId, batchId)
   if (landed) {
     const row = await owned(actor, carouselId)

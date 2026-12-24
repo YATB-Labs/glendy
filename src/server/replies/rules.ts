@@ -123,7 +123,7 @@ const content = (input: ReplyRuleContent) => {
   }
 }
 
-/** Whether the brand may save this rule's watermark choice: turning it off needs a paid plan. */
+/** Whether the brand may save this rule's watermark choice: turning it off needs the auto-reply add-on. */
 const watermarkAllowed = async (brandId: string, rule: ReplyRuleContent) => rule.watermark || (await canRemoveReplyWatermark(brandId))
 
 const target = z.discriminatedUnion('target', [
@@ -139,8 +139,8 @@ export const createReplyRuleInput = z.object({
 })
 
 /**
- * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise), and only a brand with a paid
- * plan can turn the watermark off (`plan_required`). All posts, each single post, and the next post take any number of
+ * A new rule, on. Its connection must be able to answer comments (`replies_off` otherwise), and only a brand with the
+ * auto-reply add-on can turn the watermark off (`plan_required`). All posts, each single post, and the next post take any number of
  * rules, with no keyword in two of them (`keyword_taken`) and one for any comment (`all_posts_taken`, `post_taken`,
  * `next_post_taken`), so a double submit makes one rule. The next post needs "View posts" (`view_off`).
  */
@@ -213,7 +213,7 @@ export async function createReplyRule(actor: Actor, input: z.input<typeof create
 
 export const updateReplyRuleInput = z.object({ ruleId: z.string().min(1), rule: replyRuleContent })
 
-/** Changes what a rule says and when. Its account and post stay. Turning the watermark off needs a paid plan. */
+/** Changes what a rule says and when. Its account and post stay. Turning the watermark off needs the auto-reply add-on. */
 export async function updateReplyRule(actor: Actor, input: z.input<typeof updateReplyRuleInput>): Promise<Result<object>> {
   const { ruleId, rule } = updateReplyRuleInput.parse(input)
   const own = await ownRule(actor, ruleId)

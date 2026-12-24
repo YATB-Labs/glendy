@@ -29,7 +29,6 @@ const {
   byStyleId,
   byUploadId,
   byUploadIds,
-  byUploadTarget,
   byPostSource,
   byUploadTokens,
   byVideoId,
@@ -79,10 +78,10 @@ beforeEach(() => {
 })
 
 describe('MCP tool brand resolution coverage', () => {
-  it('declares an explicit brand resolver on every registered MCP tool with only list_brands unmetered', () => {
+  it('declares an explicit brand resolver on every registered MCP tool with only list_brands and verify_connection unmetered', () => {
     expect(MCP_TOOLS.length).toBeGreaterThanOrEqual(45)
     for (const entry of MCP_TOOLS) {
-      if (entry.tool.name === 'list_brands') {
+      if (['list_brands', 'verify_connection'].includes(entry.tool.name)) {
         expect(entry.brand).toBe('none')
       } else {
         expect(typeof entry.brand, `${entry.tool.name} must declare a brand resolver`).toBe('function')
@@ -104,12 +103,9 @@ describe('MCP tool brand resolution coverage', () => {
 
     expect(await byBrandTarget(ada, { carouselId: 'car1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byBrandTarget(ada, { brandId: 'b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
-    expect(await byBrandTarget(ada, {})).toEqual({ kind: 'unowned' })
+    // Neither: the first brand, as the server instructions promise. Both: the tool answers with the issue.
+    expect(await byBrandTarget(ada, {})).toEqual({ kind: 'brand', brandId: 'b1' })
     expect(await byBrandTarget(ada, { brandId: 'b1', carouselId: 'car1' })).toEqual({ kind: 'unowned' })
-
-    expect(await byUploadTarget(ada, {})).toEqual({ kind: 'brand', brandId: 'b1' })
-    expect(await byUploadTarget(ada, { carouselId: 'car1' })).toEqual({ kind: 'brand', brandId: 'b2' })
-    expect(await byUploadTarget(ada, { brandId: 'b1', carouselId: 'car1' })).toEqual({ kind: 'unowned' })
 
     expect(await byStyleId(ada, { styleId: 'st1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byExportId(ada, { exportId: 'ex1' })).toEqual({ kind: 'brand', brandId: 'b2' })
@@ -130,11 +126,16 @@ describe('MCP tool brand resolution coverage', () => {
     expect(await byUploadIds(ada, { uploadIds: ['as_b3', 'missing'] })).toEqual({ kind: 'unowned' })
     expect(await byUploadIds(ada, { uploadIds: ['as_b1', 'as_b2'] })).toEqual({
       kind: 'error',
-      result: { ok: false, error: 'invalid_input', message: 'All uploadIds must belong to the same brand.' },
+      result: {
+        ok: false,
+        error: 'invalid_input',
+        issues: [{ path: 'uploadIds', message: 'All uploadIds must belong to the same brand.', received: 'ids from 2 brands', expected: 'ids of one brand' }],
+        message: 'All uploadIds must belong to the same brand.',
+      },
     })
     expect(await byUploadTokens(ada, { uploadTokens: ['as_b1', 'as_b2'] })).toEqual({
       kind: 'error',
-      result: { ok: false, error: 'invalid_input', message: 'All uploadTokens must belong to the same brand.' },
+      result: expect.objectContaining({ error: 'invalid_input', issues: [expect.objectContaining({ path: 'uploadTokens' })] }),
     })
 
     // A video's token is its media id. Its brand counts beside the images' brands.

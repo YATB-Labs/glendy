@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `Obre \`claude\`, executa \`/mcp\`, tria ${siteConfig.name} i inicia la sessió`,
   codexAdd: 'Afegeix el servidor',
   codexSignIn: 'Inicia la sessió',
-  otherLabel: 'Manual',
   otherUrl: 'URL del servidor (Streamable HTTP)',
   otherOauth: 'L’inici de sessió és amb OAuth. El teu client el troba a partir de l’URL.',
   otherJson: 'Per a clients que es configuren amb JSON',

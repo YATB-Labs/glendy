@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { rowStep } from '#/lib/direction'
 import { siteConfig } from '#/lib/site'
@@ -12,9 +12,10 @@ import { GlendyMark } from './glendy-mark'
 export const RAIL_LABEL =
   'rail:pointer-events-none rail:absolute rail:start-full rail:top-1/2 rail:ms-4 rail:-translate-y-1/2 rail:rounded-lg rail:bg-zinc-900 rail:px-2.5 rail:py-1.5 rail:text-xs rail:font-medium rail:tracking-normal rail:whitespace-nowrap rail:text-white rail:opacity-0 rail:group-hover/item:opacity-100 rail:group-focus-visible/item:opacity-100'
 
-export function GlendyLogo() {
+/** `reloadDocument`: for a page whose URL names its language, since the home page is in the visitor's own (src/i18n/urls.ts). */
+export function GlendyLogo({ reloadDocument }: { reloadDocument?: boolean }) {
   return (
-    <Link to="/" className="group group/item relative inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
+    <Link to="/" reloadDocument={reloadDocument} className="group group/item relative inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-zinc-900">
       <GlendyMark size={32} />
       <span className={RAIL_LABEL}>{siteConfig.name}</span>
     </Link>
@@ -45,7 +46,7 @@ export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize
   return `inline-flex items-center justify-center gap-2 rounded-full text-sm font-medium transition duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed motion-safe:not-disabled:active:scale-[0.96] ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]}`
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }
+type ButtonProps = ComponentProps<'button'> & { variant?: ButtonVariant; size?: ButtonSize }
 
 export function Button({ variant = 'primary', size = 'md', className = '', ...props }: ButtonProps) {
   return <button className={`w-full ${buttonClass(variant, size)} ${className}`} {...props} />

@@ -664,6 +664,7 @@ export const publishPost = sqliteTable(
   (t) => [
     index('publish_post_brand_time_idx').on(t.brandId, t.createdAt, t.id),
     index('publish_post_scheduled_idx').on(t.scheduledAt),
+    index('publish_post_carousel_export_idx').on(t.carouselExportId),
   ],
 )
 
@@ -876,9 +877,15 @@ export const carousel = sqliteTable(
     model: text('model'),
     // While generating: what the draft has come to so far, for a client to show. Cleared when the draft is saved.
     progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
+    // The local calendar day ("2027-01-19") the creator means to post it. Reads hide it once the carousel has a post.
+    plannedDay: text('planned_day'),
     ...timestamps,
   },
-  (t) => [index('carousel_conversion_idx').on(t.conversionId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],
+  (t) => [
+    index('carousel_conversion_idx').on(t.conversionId, t.createdAt),
+    index('carousel_brand_idx').on(t.brandId, t.updatedAt),
+    index('carousel_planned_idx').on(t.brandId, t.plannedDay),
+  ],
 )
 
 // The edit log: one row per applied batch. It explains how the document changed; it does not rebuild old documents.
@@ -1371,7 +1378,7 @@ export const replyRule = sqliteTable(
     linkDmText: text('link_dm_text'),
     linkButtonLabel: text('link_button_label'),
     // The creator's choice to sign what glendy sends with "sent with glendy.ai". Sends add it anyway while the brand
-    // has no paid plan (canRemoveReplyWatermark).
+    // has no auto-reply add-on (canRemoveReplyWatermark).
     watermark: integer('watermark', { mode: 'boolean' }).notNull().default(true),
     status: text('status', { enum: REPLY_RULE_STATUSES })
       .notNull()
@@ -1565,6 +1572,8 @@ export const mcpOauthGrant = sqliteTable(
     lastUsedAt: ms('last_used_at'),
     revokedAt: ms('revoked_at'),
     clientInfo: text('client_info', { mode: 'json' }).$type<McpClientInfo>(),
+    /** When the agent first proved it can call our tools, with `verify_connection`. Null after only a sign-in. */
+    verifiedAt: ms('verified_at'),
     ...timestamps,
   },
   (t) => [
@@ -1589,6 +1598,7 @@ export const agentCallSubscription = sqliteTable(
       .notNull()
       .references(() => byomSubscriptionStatus.code),
     quantity: integer('quantity').notNull().default(1),
+    autoReplyAddon: integer('auto_reply_addon', { mode: 'boolean' }).notNull().default(false),
     cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
     currentPeriodStart: ms('current_period_start'),
     currentPeriodEnd: ms('current_period_end'),

@@ -2,21 +2,23 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { BlogCta, PostCard } from '#/components/blog-ui'
 import { GlendyMark } from '#/components/glendy-mark'
+import { OgLocales } from '#/components/og-locales'
 import { INPUT } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { blogUrl } from '#/lib/blog-format'
+import { languageHead, listLanguages, localizedUrl } from '#/lib/seo'
 import { listBlogPostsFn } from '#/server/blog'
 
 export const Route = createFileRoute('/blog/')({
-  loader: () => listBlogPostsFn(),
-  head: ({ loaderData, match: { context: { i18n: { t } } } }) => {
+  loader: ({ context: { i18n } }) => listBlogPostsFn({ data: { lang: i18n.lang } }),
+  head: ({ loaderData = [], match: { context: { i18n: { t, lang } } } }) => {
+    const page = languageHead('/blog', lang, listLanguages(loaderData))
     const title = t('blogPage.pageTitle')
     const description = t('blogPage.description')
     return {
       meta: [
         { title },
         { name: 'description', content: description },
-        { property: 'og:url', content: blogUrl() },
+        ...page.meta,
         { property: 'og:title', content: title },
         { property: 'og:description', content: description },
         { name: 'twitter:title', content: title },
@@ -27,15 +29,17 @@ export const Route = createFileRoute('/blog/')({
             '@type': 'CollectionPage',
             name: title,
             description,
-            url: blogUrl(),
+            inLanguage: lang,
+            url: page.url,
             mainEntity: {
               '@type': 'Blog',
               name: t('blogPage.siteName'),
-              url: blogUrl(),
-              blogPost: (loaderData ?? []).map((p) => ({
+              url: page.url,
+              blogPost: loaderData.map((p) => ({
                 '@type': 'BlogPosting',
                 headline: p.title,
-                url: blogUrl(`/${p.slug}`),
+                url: localizedUrl(`/blog/${p.slug}`, p.lang),
+                inLanguage: p.lang,
                 datePublished: p.publishedAt,
                 dateModified: p.updatedAt,
                 description: p.description,
@@ -44,7 +48,7 @@ export const Route = createFileRoute('/blog/')({
           },
         },
       ],
-      links: [{ rel: 'canonical', href: blogUrl() }],
+      links: page.links,
     }
   },
   component: BlogIndex,
@@ -70,6 +74,7 @@ function BlogIndex() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-14 pb-20 sm:pt-20">
+      <OgLocales langs={listLanguages(posts)} />
       <h1 className="font-display text-5xl font-extrabold tracking-tight text-balance sm:text-7xl">
         {t('blogPage.siteName')}
       </h1>

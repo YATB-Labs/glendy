@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `\`claude\` را اجرا کنید، دستور \`/mcp\` را بزنید، ${siteConfig.name} را انتخاب کنید و وارد شوید`,
   codexAdd: 'سرور را اضافه کنید',
   codexSignIn: 'وارد شوید',
-  otherLabel: 'دستی',
   otherUrl: 'نشانی سرور (Streamable HTTP)',
   otherOauth: 'ورود با OAuth انجام می‌شود. کلاینت شما آن را از روی URL پیدا می‌کند.',
   otherJson: 'برای کلاینت‌هایی که با JSON تنظیم می‌شوند',

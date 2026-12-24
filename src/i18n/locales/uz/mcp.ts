@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `\`claude\` dasturini ishga tushiring, \`/mcp\` buyrugʻini bering, ${siteConfig.name} bandini tanlab, hisobingizga kiring`,
   codexAdd: 'Serverni qoʻshing',
   codexSignIn: 'Hisobga kiring',
-  otherLabel: 'Qoʻlda',
   otherUrl: 'Server URL manzili (Streamable HTTP)',
   otherOauth: 'Kirish OAuth orqali. Mijoz dasturingiz uni URL manzildan oʻzi topadi.',
   otherJson: 'JSON orqali sozlanadigan mijoz dasturlari uchun',

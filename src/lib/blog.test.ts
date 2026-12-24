@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getAllBlogPosts, getBlogPostBySlug, parseBlogPost, relatedBlogPosts } from './blog'
+import { getAllBlogPosts, getBlogPostBySlug, parseBlogPost, relatedBlogPosts, translateBlogPost } from './blog'
 
 const fm = (extra = '', slug = 'hello-world') =>
   `---\ntitle: Hello\ndescription: A post\nslug: ${slug}\npublishedAt: 2026-12-20\nupdatedAt: 2026-12-21\nauthor: Thomas Kim\ncategory: guides\nogImage: /og-image.png\n${extra}---\n`
@@ -52,6 +52,19 @@ describe('drafts', () => {
     expect(getAllBlogPosts().map((p) => p.slug)).toContain('sample-draft-post')
     expect(getBlogPostBySlug('sample-draft-post')?.faq).toHaveLength(2)
   })
+})
+
+describe('translateBlogPost', () => {
+  const post = getBlogPostBySlug('instagram-carousel-size-specs-2026')!
+
+  it('takes the words from the translation and everything else from the English post', async () => {
+    const spanish = await translateBlogPost(post, 'es')
+    expect(spanish).toMatchObject({ lang: 'es', slug: post.slug, category: post.category, updatedAt: post.updatedAt, readingMinutes: post.readingMinutes })
+    expect(spanish.title).toContain('Instagram en 2026')
+    expect(spanish).not.toHaveProperty('sourceHash')
+  })
+
+  it('stays English in a language without one', async () => expect(await translateBlogPost({ ...post, slug: 'no-translation' }, 'es')).toMatchObject({ lang: 'en', title: post.title }))
 })
 
 describe('relatedBlogPosts', () => {

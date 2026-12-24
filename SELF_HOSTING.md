@@ -130,9 +130,9 @@ npm run starters:r2 -- --remote
 rm .prod.vars
 ```
 
-The first command builds, applies the database migrations and deploys the Worker with its secrets. The first deploy also uploads the container image, which takes a few minutes. The second downloads the starter styles' slides, which are not in git, and puts them in your bucket. Until it runs, those styles show no images.
+The first command builds, applies the database migrations and deploys the Worker with its secrets. The first deploy also uploads the container image, which takes a few minutes. The second downloads the starter styles' slides and the landing page's carousel images, which are not in git, and puts them in your bucket. Until it runs, they show no images.
 
-For later deploys, run `npm run deploy`. Secrets stay on the Worker. When an update changes the starter slides in `src/server/styles/starter-catalog.ts`, run `npm run starters:r2 -- --remote` **before** deploying so the new files are available when the database migration runs. Keep the old files for customized styles.
+For later deploys, run `npm run deploy`. Secrets stay on the Worker. When an update changes the starter slides in `src/server/styles/starter-catalog.ts` or the landing images in `src/lib/landing-yatb/r2-files.json`, run `npm run starters:r2 -- --remote` **before** deploying so the new files are available when the database migration runs. Keep the old files for customized styles.
 
 ### 2.7 Create your account, then close sign-up
 
@@ -217,9 +217,9 @@ By default your own agent (Claude, ChatGPT, Cursor and others) designs carousels
 
 Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` at its default of `false`, nothing is metered and `/billing` doesn't exist. To charge your own users, add `--var BILLING_ENABLED:true` to every deploy (`npm run deploy -- --var BILLING_ENABLED:true`) and:
 
-1. Create a price of $20 USD, monthly, per unit. Set the secret `STRIPE_CALL_PLAN_PRICE_ID` to its ID.
+1. Create a price of $20 USD, monthly, per unit. Set the secret `STRIPE_CALL_PLAN_PRICE_ID` to its ID. If you use comment auto-replies, you can also sell removing their watermark: create a second product with a price of $20 USD, monthly, and set the optional secret `STRIPE_AUTO_REPLY_ADDON_PRICE_ID`.
 2. Create a webhook to `<origin>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
-3. Set the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. All three must be from the same mode, test or live.
+3. Set the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. All of them must be from the same mode, test or live.
 4. Save the Customer Portal's default configuration in Stripe. The README's environment table lists its settings.
 5. Set up the [AI Gateway](#turn-videos-into-carousels) with Unified Billing credits, and check that it can run `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare` and `google/nano-banana-3`.
 

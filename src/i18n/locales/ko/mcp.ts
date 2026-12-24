@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `\`claude\`를 시작하고 \`/mcp\`를 실행한 다음, ${siteConfig.name}를 선택해 로그인하세요`,
   codexAdd: '서버 추가',
   codexSignIn: '로그인',
-  otherLabel: '수동',
   otherUrl: '서버 URL (Streamable HTTP)',
   otherOauth: '로그인 방식은 OAuth예요. 클라이언트가 URL에서 자동으로 찾아요.',
   otherJson: 'JSON으로 설정하는 클라이언트용',

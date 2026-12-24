@@ -1,32 +1,35 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { PILL, PILL_PRIMARY, ReleaseBody, ReleaseVideos } from '#/components/changelog'
+import { OgLocales } from '#/components/og-locales'
+import { SiteFooter } from '#/components/site-footer'
 import { GlendyLogo } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { CATEGORIES, formatReleaseDate, type Category } from '#/lib/changelog'
-import { siteConfig } from '#/lib/site'
+import { wordsIn } from '#/i18n/resolve'
+import { CATEGORIES, formatReleaseDate, LAUNCH_VERSION, type Category } from '#/lib/changelog'
+import { languageHead, listLanguages } from '#/lib/seo'
 import { fetchReleases } from '#/server/changelog-functions'
 
-const url = `${siteConfig.url}/changelog`
 const FEED = '/changelog/rss.xml'
 
 export const Route = createFileRoute('/changelog')({
-  loader: () => fetchReleases({ data: {} }),
-  head: ({ match: { context: { i18n: { t } } } }) => {
+  loader: ({ context: { i18n } }) => fetchReleases({ data: { lang: i18n.lang } }),
+  head: ({ loaderData = [], match: { context: { i18n: { t, lang } } } }) => {
+    const page = languageHead('/changelog', lang, listLanguages(loaderData))
     const title = t('changelogPage.heading')
     const description = t('changelogPage.description')
     return {
       meta: [
         { title: t('changelogPage.pageTitle') },
         { name: 'description', content: description },
-        { property: 'og:url', content: url },
+        ...page.meta,
         { property: 'og:title', content: title },
         { property: 'og:description', content: description },
         { name: 'twitter:title', content: title },
         { name: 'twitter:description', content: description },
       ],
       links: [
-        { rel: 'canonical', href: url },
+        ...page.links,
         { rel: 'alternate', type: 'application/rss+xml', title: t('changelogPage.feedTitle'), href: FEED },
       ],
     }
@@ -35,7 +38,7 @@ export const Route = createFileRoute('/changelog')({
 })
 
 function Changelog() {
-  const { t, locale } = useI18n()
+  const { t, lang, locale } = useI18n()
   const releases = Route.useLoaderData()
   const usedCategories = CATEGORIES.filter((c) => releases.some((r) => r.category.includes(c)))
   const [category, setCategory] = useState<Category | null>(null)
@@ -43,9 +46,10 @@ function Changelog() {
 
   return (
     <div className="min-h-dvh bg-white text-zinc-900">
+      <OgLocales langs={listLanguages(releases)} />
       <header className="border-b border-zinc-100">
         <div className="mx-auto flex h-16 max-w-[1040px] items-center gap-2 px-5 sm:px-10">
-          <GlendyLogo />
+          <GlendyLogo reloadDocument />
           <span className="text-lg text-zinc-400">{t('changelogPage.crumb')}</span>
           <nav aria-label={t('changelogPage.subscribe')} className="ms-auto flex gap-2">
             <a href={FEED} className={`${PILL} max-sm:hidden`}>
@@ -81,7 +85,7 @@ function Changelog() {
                 <time dateTime={release.date} className="block text-sm font-semibold text-zinc-950">
                   {formatReleaseDate(release.date, locale)}
                 </time>
-                <p className="font-mono text-[13px] text-zinc-500">{release.version}</p>
+                {release.version === LAUNCH_VERSION && <p className="font-mono text-[13px] text-zinc-500">{release.version}</p>}
                 <ul aria-label={t('changelogPage.categories')} className="mt-3 flex flex-wrap gap-1.5 md:flex-col md:items-start">
                   {release.category.map((c) => (
                     <li key={c} className="rounded-full border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-600">
@@ -91,9 +95,9 @@ function Changelog() {
                 </ul>
               </div>
               <article className="min-w-0">
-                <h2 lang="en" className="font-display text-[28px] leading-tight font-bold tracking-[-0.4px] text-zinc-950">{release.title}</h2>
-                <p lang="en" className="mt-2 text-base leading-[1.6] text-zinc-600">{release.summary}</p>
-                <ReleaseBody body={release.body} className="mt-4 text-[15px] leading-[1.7]" />
+                <h2 {...wordsIn(release.lang, lang)} className="font-display text-[28px] leading-tight font-bold tracking-[-0.4px] text-zinc-950">{release.title}</h2>
+                <p {...wordsIn(release.lang, lang)} className="mt-2 text-base leading-[1.6] text-zinc-600">{release.summary}</p>
+                <ReleaseBody release={release} className="mt-4 text-[15px] leading-[1.7]" />
                 <div className="mt-6 empty:hidden">
                   <ReleaseVideos release={release} />
                 </div>
@@ -103,6 +107,7 @@ function Changelog() {
           ))}
         </ol>
       </main>
+      <SiteFooter />
     </div>
   )
 }

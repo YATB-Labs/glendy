@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `Anzisha \`claude\`, tekeleza \`/mcp\`, chagua ${siteConfig.name}, kisha uingie`,
   codexAdd: 'Ongeza seva',
   codexSignIn: 'Ingia',
-  otherLabel: 'Kwa mikono',
   otherUrl: 'URL ya seva (Streamable HTTP)',
   otherOauth: 'Kuingia ni kwa OAuth. Programu yako huipata kutoka kwenye URL.',
   otherJson: 'Kwa programu zinazowekewa mipangilio kwa JSON',

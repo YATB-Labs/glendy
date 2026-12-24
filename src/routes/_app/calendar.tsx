@@ -1,9 +1,10 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AccountsSheet } from '#/components/accounts-sheet'
-import { useRefreshWhile } from '#/components/carousel'
+import { StartScratch, useRefreshWhile } from '#/components/carousel'
 import { AccountChips, ListFilters } from '#/components/calendar/filters'
+import { NewMenu } from '#/components/calendar/new-menu'
 import { PostSheet } from '#/components/calendar/post-sheet'
 import { ComposerDialog } from '#/components/composer/composer-dialog'
 import { ListView, MonthGrid, PhoneWeek, WeekGrid } from '#/components/calendar/views'
@@ -11,8 +12,9 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
-import { byDay, calendarSearch, dateOf, dayOf, step, visibleDays, windowOf, type CalendarSearch, type Day, type Range } from '#/lib/calendar'
+import { byDay, byPlannedDay, calendarSearch, dateOf, dayOf, step, visibleDays, windowOf, type CalendarSearch, type Day, type Range } from '#/lib/calendar'
 import type { PostDetail, PostView } from '#/server/publish/posts'
+import { fetchCarousels } from '#/server/carousel/functions'
 import { getPosts } from '#/server/publish/functions'
 import { getAccounts } from '#/server/social/functions'
 
@@ -26,9 +28,16 @@ export const Route = createFileRoute('/_app/calendar')({
     const filters = { brandId: accounts.brand.id, accounts: deps.accounts, statuses: deps.statuses, sources: deps.sources }
     // shortcut: a month shows its newest 200 posts; page through the range when a brand posts more than that.
     const range = deps.view === 'list' ? { limit: 50 } : { ...windowOf(visibleDays(deps.range ?? 'month', anchor)), limit: 200 }
-    const posts = await getPosts({ data: { ...filters, ...range } })
+    // The calendar only, and unfiltered: a planned carousel has no account, status or post yet.
+    const plans = deps.view !== 'list' && !deps.accounts && !deps.statuses && !deps.sources
+    const days = visibleDays(deps.range ?? 'month', anchor)
+    // shortcut: shows 100 planned carousels a month; page through them when a brand plans more than that.
+    const [posts, planned] = await Promise.all([
+      getPosts({ data: { ...filters, ...range } }),
+      plans ? fetchCarousels({ data: { brandId: accounts.brand.id, planned: { from: days[0], to: days[days.length - 1] }, limit: 100 } }) : null,
+    ])
     if (!posts.ok) throw new Error('No brand')
-    return { accounts, posts: posts.posts, nextCursor: posts.nextCursor, anchor, now: Date.now() }
+    return { accounts, posts: posts.posts, planned: planned?.ok ? planned.carousels : [], nextCursor: posts.nextCursor, anchor, now: Date.now() }
   },
   gcTime: 0,
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navCalendar') }] }),
@@ -57,6 +66,9 @@ function CalendarPage() {
   const [accountsOpen, setAccountsOpen] = useState(false)
   // The composer while open: empty (optionally pre-filled for a future day), or a Post again's post.
   const [composer, setComposer] = useState<{ prefill: PostDetail | null; initialDay?: Day } | null>(null)
+  // What to start, and on which day: the menu, then Create from scratch's dialog.
+  const [menu, setMenu] = useState<{ day?: Day; at: DOMRect } | null>(null)
+  const [scratch, setScratch] = useState<{ day?: Day } | null>(null)
   // Pages after the first in the list, for the loader data they follow: a reload or a filter change drops them.
   const [more, setMore] = useState<{ after: typeof data; posts: PostView[]; cursor: string | null } | null>(null)
   const loading = useRef(false)
@@ -70,9 +82,21 @@ function CalendarPage() {
   const posts = today ? [...data.posts, ...(extra?.posts ?? [])] : []
   const cursor = extra ? extra.cursor : data.nextCursor
   const perDay = byDay(posts)
+  const planned = byPlannedDay(today ? data.planned : [])
   const hasAccounts = data.accounts.accounts.length > 0
   const dueSoon = data.posts.some((p) => p.status === 'scheduled' && p.scheduledAt && p.scheduledAt.getTime() <= data.now)
   useRefreshWhile(data.posts.some((p) => p.status === 'posting') || dueSoon, 3000)
+
+  // The creator's agent makes and plans carousels in another window: coming back shows them.
+  const router = useRouter()
+  const composing = composer !== null
+  useEffect(() => {
+    // Not under an open composer: a reload that fails would take the post being written with it.
+    if (view === 'list' || composing) return
+    const refresh = () => navigator.onLine && void router.invalidate()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [view, composing, router])
 
   const set = (patch: Partial<CalendarSearch>) => void navigate({ search: (s) => ({ ...s, ...patch }) })
   async function loadMore() {
@@ -99,15 +123,19 @@ function CalendarPage() {
     setOpen(null)
     setComposer({ prefill: post })
   }
-  const newPost = hasAccounts ? (day: Day) => setComposer({ prefill: null, initialDay: today && day > today ? day : undefined }) : null
+  function newPost(day?: Day) {
+    if (!hasAccounts) return setAccountsOpen(true)
+    setComposer({ prefill: null, initialDay: today && day && day > today ? day : undefined })
+  }
+  const onNew = hasAccounts ? (day: Day, at: DOMRect) => setMenu({ day, at }) : null
 
   const empty =
-    data.posts.length === 0 ? (
+    data.posts.length === 0 && data.planned.length === 0 ? (
       <div className="flex min-h-24 flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand-500/60 bg-brand-50/60 p-2 text-center">
         <GlendyMark size={32} />
         {hasAccounts ? (
-          <button type="button" onClick={() => setComposer({ prefill: null })} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline">
-            {t('publishing.calendarNewPost')}
+          <button type="button" onClick={(e) => setMenu({ day: today ?? undefined, at: e.currentTarget.getBoundingClientRect() })} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline">
+            {t('publishing.calendarNew')}
           </button>
         ) : (
           <button type="button" onClick={() => setAccountsOpen(true)} className="cursor-pointer text-xs font-medium text-brand-700 hover:underline">
@@ -132,8 +160,8 @@ function CalendarPage() {
             </Link>
           </>
         )}
-        <button type="button" onClick={() => (hasAccounts ? setComposer({ prefill: null }) : setAccountsOpen(true))} className={buttonClass('primary', 'sm')}>
-          {t('publishing.calendarNewPost')}
+        <button type="button" onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect() })} className={buttonClass('primary', 'sm')}>
+          {t('publishing.calendarNew')}
         </button>
       </div>
 
@@ -156,19 +184,31 @@ function CalendarPage() {
           <AccountChips accounts={data.accounts.accounts} picked={search.accounts} onChange={set} onConnect={() => setAccountsOpen(true)} />
           <div className="hidden flex-1 flex-col md:flex">
             {range === 'month' ? (
-              <MonthGrid days={days} month={dateOf(anchor).getMonth()} posts={perDay} today={today} empty={empty} onOpen={setOpen} onNew={newPost} />
+              <MonthGrid days={days} month={dateOf(anchor).getMonth()} posts={perDay} planned={planned} today={today} empty={empty} onOpen={setOpen} onNew={onNew} />
             ) : (
-              <WeekGrid days={days} posts={perDay} today={today} empty={empty} onOpen={setOpen} onNew={newPost} />
+              <WeekGrid days={days} posts={perDay} planned={planned} today={today} empty={empty} onOpen={setOpen} onNew={onNew} />
             )}
           </div>
           <div className="md:hidden">
             <Stepper className="mt-4 flex justify-between" unit="week" title={weekTitle(week)} to={(by) => ({ range: 'week', date: step('week', anchor, by) })} />
-            <PhoneWeek days={week} posts={perDay} today={today} empty={empty} onOpen={setOpen} />
+            <PhoneWeek days={week} posts={perDay} planned={planned} today={today} empty={empty} onOpen={setOpen} onNew={onNew} />
           </div>
         </>
       )}
 
       <PostSheet post={open} onClose={() => setOpen(null)} onReconnect={reconnect} onPostAgain={postAgain} />
+      {menu && (
+        <NewMenu
+          key={menu.day}
+          day={menu.day}
+          at={menu.at}
+          // A press on another day's + opens the next menu before this one reports that it closed.
+          onClose={() => setMenu((now) => (now === menu ? null : now))}
+          onPost={() => newPost(menu.day)}
+          onScratch={() => setScratch({ day: menu.day })}
+        />
+      )}
+      {scratch && <StartScratch brandId={data.accounts.brand.id} day={scratch.day} onClose={() => setScratch(null)} />}
       {composer && <ComposerDialog brandId={data.accounts.brand.id} prefill={composer.prefill} initialDay={composer.initialDay} onClose={() => setComposer(null)} />}
       <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} list={data.accounts} result={{}} />
     </main>

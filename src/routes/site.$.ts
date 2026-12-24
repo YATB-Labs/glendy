@@ -1,16 +1,14 @@
+import { env } from 'cloudflare:workers'
 import { createFileRoute } from '@tanstack/react-router'
-import { siteAsset } from '#/server/site/assets'
+import { r2FileResponse } from '#/server/r2-file'
 
-// Public files of the marketing site from R2, at /site/<key under site/>. A key's bytes never change: a new photo gets a new key.
+// Public files of the marketing site from R2, at /site/<key under site/>, so nothing else in the bucket is reachable. A key's bytes never change: a new photo gets a new key.
 export const Route = createFileRoute('/site/$')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
-        const result = await siteAsset(params._splat ?? '')
-        if (!result.ok) return new Response('Not found', { status: 404 })
-        return new Response(result.object.body, {
-          headers: { 'content-type': result.object.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' },
-        })
+      GET: async ({ params, request }) => {
+        const headers = new Headers({ 'cache-control': 'public, max-age=31536000, immutable' })
+        return (await r2FileResponse(env.MEDIA, `site/${params._splat ?? ''}`, request.headers.get('range'), headers)) ?? new Response('Not found', { status: 404 })
       },
     },
   },

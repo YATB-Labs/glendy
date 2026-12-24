@@ -77,6 +77,8 @@ type FunnelEvent =
   | { event: 'signed_up'; properties: { method: 'email' | 'google' } }
   | { event: 'onboarding_step_completed'; properties: { step: 'you'; use_case: UseCase; referral_source: ReferralSource } | { step: 'brand' } }
   | { event: 'social_account_connected'; properties: { platform: Platform; during_onboarding: boolean } }
+  // An agent called `verify_connection` for the first time, so its tools work. `mcp_client_authorized` below is only the sign-in.
+  | { event: 'mcp_client_verified'; properties: { client_name: KnownClientId | 'other'; during_onboarding: boolean } }
   | { event: 'onboarding_completed' }
 
 /** How work the user started turned out, sent by the write that ended it, so a repeated step adds none. Fixed values only, as above. */

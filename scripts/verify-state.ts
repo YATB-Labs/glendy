@@ -13,7 +13,7 @@ function templateKey() {
   for (const file of readdirSync('drizzle', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.sql')).sort()) {
     hash.update(file).update(readFileSync(join('drizzle', file)))
   }
-  for (const file of ['src/server/styles/starter-catalog.ts', 'scripts/starter-styles-r2.ts']) hash.update(readFileSync(file))
+  for (const file of ['src/server/styles/starter-catalog.ts', 'src/lib/landing-yatb/r2-files.json', 'scripts/starter-styles-r2.ts']) hash.update(readFileSync(file))
   return hash.digest('hex').slice(0, 12)
 }
 

@@ -241,8 +241,8 @@ describe('the draft_caption tool', () => {
 
   it('names typed errors: another creator and a slide that is not there', async () => {
     seedCarousel()
-    expect(await runTool(other, 'draft_caption', { carouselId: 'c1' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await runTool(other, 'draft_caption', { carouselId: 'c1', slides: [1] })).toEqual({ ok: false, error: 'not_found' })
+    expect(await runTool(other, 'draft_caption', { carouselId: 'c1' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
+    expect(await runTool(other, 'draft_caption', { carouselId: 'c1', slides: [1] })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [0] })).toMatchObject({ ok: false, error: 'invalid_input' })
     expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [9] })).toEqual({ ok: false, error: 'bad_slides' })
   })

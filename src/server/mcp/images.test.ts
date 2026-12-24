@@ -208,13 +208,13 @@ describe('MCP get_photo of an upload', () => {
     // Other user cannot read u1's upload.
     const crossUser = await callTool(u2, 'get_photo', { photoId: 'as_thumb' })
     expect(crossUser.isError).toBe(true)
-    expect(crossUser.structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect(crossUser.structuredContent).toMatchObject({ ok: false, error: 'not_found', photoId: 'as_thumb', message: expect.stringContaining('"as_thumb"') })
     expect(crossUser.content).toHaveLength(1)
 
-    // Non-ready upload is rejected.
+    // An upload not finalized yet says so, and how to finish it.
     const pending = await callTool(u1, 'get_photo', { photoId: 'as_pending' })
     expect(pending.isError).toBe(true)
-    expect(pending.structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect(pending.structuredContent).toMatchObject({ ok: false, error: 'not_ready', photoId: 'as_pending', message: expect.stringContaining('finalize_media_upload') })
 
     expect(r2Reads).toEqual([])
   })
@@ -270,15 +270,46 @@ describe('MCP get_photo of a carousel photo', () => {
     })
   })
 
+  it('reads several photos in one call, one result per id in order, with the images of those found', async () => {
+    const u1 = await issueGrant('u1')
+    const res = await callTool(u1, 'get_photo', { photoIds: ['ph_frame', 'ph_nope', 'ph_lib'] })
+    expect(res.isError).toBe(false)
+    expect(res.structuredContent).toEqual({
+      ok: true,
+      photos: [
+        { ok: true, photo: expect.objectContaining({ photoId: 'ph_frame', timeMs: 2400 }) },
+        { ok: false, error: 'not_found', photoId: 'ph_nope', message: expect.stringContaining('"ph_nope"') },
+        { ok: true, photo: expect.objectContaining({ photoId: 'ph_lib', name: 'Coffee Mug' }) },
+      ],
+    })
+    expect(res.content.slice(1).map((c) => (c as { data: string }).data)).toEqual(
+      ['frame-2400', 'imported-png-bytes'].map((name) => Buffer.from(transformedOf(name)).toString('base64')),
+    )
+    const none = await callTool(u1, 'get_photo', { photoIds: ['ph_nope'] })
+    expect(none.isError).toBe(true)
+    expect(none.structuredContent).toMatchObject({ ok: false, error: 'not_found' })
+    for (const args of [{}, { photoId: 'ph_frame', photoIds: ['ph_lib'] }]) {
+      expect((await callTool(u1, 'get_photo', args)).structuredContent).toMatchObject({ ok: false, error: 'invalid_input' })
+    }
+  })
+
   it('rejects an unknown id and cross-user access with zero R2 reads', async () => {
     const u1 = await issueGrant('u1')
     const u2 = await issueGrant('u2')
 
-    expect((await callTool(u1, 'get_photo', { photoId: 'ph_nope' })).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await callTool(u1, 'get_photo', { photoId: 'ph_nope' })).structuredContent).toMatchObject({ ok: false, error: 'not_found', photoId: 'ph_nope', message: expect.stringContaining('"ph_nope"') })
     const crossUser = await callTool(u2, 'get_photo', { photoId: 'ph_frame' })
     expect(crossUser.isError).toBe(true)
-    expect(crossUser.structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect(crossUser.structuredContent).toMatchObject({ ok: false, error: 'not_found', photoId: 'ph_frame' })
 
+    expect(r2Reads).toEqual([])
+  })
+
+  it('names an id that is not a photo id, such as a frame id, as bad_format', async () => {
+    const u1 = await issueGrant('u1')
+    const res = await callTool(u1, 'get_photo', { photoId: 'sl_slide0001' })
+    expect(res.isError).toBe(true)
+    expect(res.structuredContent).toMatchObject({ ok: false, error: 'bad_format', photoId: 'sl_slide0001', message: expect.stringContaining('"as_"') })
     expect(r2Reads).toEqual([])
   })
 })
@@ -399,7 +430,7 @@ describe('MCP get_style', () => {
 
   it('refuses another user with zero R2 reads', async () => {
     const u2 = await issueGrant('u2')
-    expect((await callTool(u2, 'get_style', { styleId: 'st_1' })).structuredContent).toEqual({ ok: false, error: 'not_found' })
+    expect((await callTool(u2, 'get_style', { styleId: 'st_1' })).structuredContent).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(r2Reads).toEqual([])
   })
 })

@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `Стартирайте \`claude\`, изпълнете \`/mcp\`, изберете ${siteConfig.name} и влезте`,
   codexAdd: 'Добавете сървъра',
   codexSignIn: 'Влезте',
-  otherLabel: 'Ръчно',
   otherUrl: 'URL адрес на сървъра (Streamable HTTP)',
   otherOauth: 'Входът е с OAuth. Клиентът ви го открива от URL адреса.',
   otherJson: 'За клиенти, които се настройват с JSON',

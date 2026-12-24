@@ -1,87 +1,18 @@
-// Handing a video to the creator's own agent: how each agent connects, and the prompt to paste into it.
-// Which clients have a live grant comes from the server.
-import type { PlainKey } from '#/i18n/translate'
+// Handing work to the creator's own agent: the prompt that connects any agent, and the prompts that have it make a carousel.
+import { dateOf, type Day } from './calendar'
 import { siteConfig } from './site'
-
-type ConnectStep = {
-  /** Instruction text. `**x**` renders bold (a UI label in the other app), `` `x` `` renders as inline code. */
-  text: PlainKey
-  copy?: { text: (endpoint: string) => string; label: PlainKey }
-}
-export type Connect = { steps: ConnectStep[]; note?: PlainKey }
 
 const name = siteConfig.name
 
-export const HANDOFF_AGENTS = {
-  claude: {
-    label: 'Claude',
-    match: /claude|anthropic/i,
-    connect: {
-      steps: [
-        { text: 'mcp.stepCopyUrl', copy: { text: (e) => e, label: 'mcp.copyUrl' } },
-        { text: 'mcp.claudeOpen' },
-        { text: 'mcp.claudePaste' },
-        { text: 'mcp.claudeSignIn' },
-      ],
-      note: 'mcp.claudeNote',
-    },
-  },
-  chatgpt: {
-    label: 'ChatGPT',
-    match: /chatgpt|openai/i,
-    connect: {
-      steps: [
-        { text: 'mcp.stepCopyUrl', copy: { text: (e) => e, label: 'mcp.copyUrl' } },
-        { text: 'mcp.chatgptOpen' },
-        { text: 'mcp.chatgptName' },
-        { text: 'mcp.chatgptCreate' },
-      ],
-      note: 'mcp.chatgptNote',
-    },
-  },
-  claudeCode: {
-    label: 'Claude Code',
-    match: /claude[\s_-]?code/i,
-    connect: {
-      steps: [
-        { text: 'mcp.terminalRun', copy: { text: (e) => `claude mcp add --transport http ${name} ${e}`, label: 'mcp.handoffCopyCommand' } },
-        { text: 'mcp.claudeCodeSignIn' },
-      ],
-    },
-  },
-  codex: {
-    label: 'Codex CLI',
-    match: /\bcodex\b/i,
-    connect: {
-      steps: [
-        { text: 'mcp.codexAdd', copy: { text: (e) => `codex mcp add ${name} --url ${e}`, label: 'mcp.handoffCopyCommand' } },
-        { text: 'mcp.codexSignIn', copy: { text: () => `codex mcp login ${name}`, label: 'mcp.handoffCopyCommand' } },
-      ],
-    },
-  },
-  other: {
-    label: 'Manual',
-    match: null,
-    connect: {
-      steps: [
-        { text: 'mcp.otherUrl', copy: { text: (e) => e, label: 'mcp.copyUrl' } },
-        { text: 'mcp.otherOauth' },
-        { text: 'mcp.otherJson', copy: { text: (e) => `{\n  "mcpServers": {\n    "${name}": { "url": "${e}" }\n  }\n}`, label: 'mcp.copyJson' } },
-      ],
-    },
-  },
-} as const satisfies Record<string, { label: string; match: RegExp | null; connect: Connect }>
+/** Connects any agent and proves it: the page moves on once the agent has called `verify_connection`. It names no app, since each agent knows its own commands and settings best. */
+export function setupPrompt(endpoint: string): string {
+  return `Connect yourself to ${name}, my carousel studio, and prove that it works. It is a remote MCP server (Streamable HTTP, sign-in with OAuth) at ${endpoint}
 
-export type HandoffAgentId = keyof typeof HANDOFF_AGENTS
-export const HANDOFF_AGENT_IDS = Object.keys(HANDOFF_AGENTS) as HandoffAgentId[]
-
-// Claude Code first: its client name also matches Claude's pattern.
-const MATCH_ORDER = ['claudeCode', 'claude', 'chatgpt', 'codex'] as const
-
-/** The agents among `clientNames` (the clients of live grants), in tab order. */
-export function agentFor(clientNames: string[]): HandoffAgentId[] {
-  const found = new Set<HandoffAgentId>(clientNames.flatMap((n) => MATCH_ORDER.find((id) => HANDOFF_AGENTS[id].match.test(n)) ?? []))
-  return HANDOFF_AGENT_IDS.filter((id) => found.has(id))
+1. If you already have ${name}'s verify_connection tool, go to step 4.
+2. Add the server for all my projects, with the name ${name}. If you can run commands, do it yourself with your own app's MCP commands (check their --help). If you can't, tell me exactly where to add a custom MCP server or connector in this app, and wait for me.
+3. Sign in, unless adding it already did. It opens my browser, where I click Allow. Wait for me, up to five minutes, and don't start it twice.
+4. Call verify_connection. A chat that was open before step 2 may not have the tool yet. Then call it from a new non-interactive session of your own app if you can run commands, and allow it to use that one tool. If you can't, ask me to paste this prompt into a new chat.
+5. Tell me what verify_connection answered. If anything failed, show me the error. Don't say it works unless the tool answered.`
 }
 
 /** The first paragraph when it is short enough, else the text cut at a word. */
@@ -98,28 +29,55 @@ const oneLine = (s: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat
 }
 
-/** The whole job: the app starts nothing. A second paste finds the same board, since `requestId` names it. */
-export function carouselPrompt(p: {
+type Handoff = {
   brandId: string
-  post: { id: string; caption: string | null; permalink: string }
   requestId: string
   style: { id: string; title: string } | null
-}): string {
-  const look = p.style
-    ? `in my style “${p.style.title}”. get_style ${JSON.stringify({ styleId: p.style.id })} and copy its fonts, colors and layouts.`
-    : 'in a look that fits the video. list_styles shows my styles if one fits.'
-  return `Make an Instagram carousel in ${name} from my video “${oneLine(p.post.caption || 'Untitled', 80)}”, ${look}
+  /** The calendar day the creator started from. */
+  day?: Day
+}
+
+const look = (style: Handoff['style'], subject: string) =>
+  style
+    ? `in my style “${style.title}”. get_style ${JSON.stringify({ styleId: style.id })} and copy its fonts, colors and layouts.`
+    : `in a look that fits the ${subject}. list_styles shows my styles if one fits.`
+
+const longDay = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' })
+const plan = (day?: Day) =>
+  day
+    ? `
+I planned this carousel for ${longDay.format(dateOf(day))}, and plannedDay shows it there on my calendar. Once I approve the slides, ask me for the caption, the accounts and the time, then schedule_post with scheduledAt on that day in my time zone.`
+    : ''
+
+/** From scratch. The app starts nothing, and the agent makes the board only once it knows the topic. A second paste finds the same board, since `requestId` names it. */
+export function scratchPrompt(p: Handoff): string {
+  return `Make an Instagram carousel in ${name} from scratch, ${look(p.style, 'topic')}
+
+Use the ${name} tools:
+1. Ask me what the carousel is about, unless I already told you, and wait for my answer.
+2. create_carousel ${JSON.stringify({ brandId: p.brandId, requestId: p.requestId, plannedDay: p.day })}. It makes a blank board. get_carousel gives its url.
+3. Show me the board before you design, so I can watch you work. If you can open a browser, open the url there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
+4. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. list_uploads finds my photos.
+5. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
+6. get_frame each slide and fix any text that overflows.
+Write the slides yourself. Don't call generate_carousel.${plan(p.day)}
+When you're done, send me the url again.`
+}
+
+/** The whole job: the app starts nothing. A second paste finds the same board, since `requestId` names it. */
+export function carouselPrompt(p: Handoff & { post: { id: string; caption: string | null; permalink: string } }): string {
+  return `Make an Instagram carousel in ${name} from my video “${oneLine(p.post.caption || 'Untitled', 80)}”, ${look(p.style, 'video')}
 
 The video: ${p.post.permalink}
 
 Use the ${name} tools:
-1. First, convert_post ${JSON.stringify({ brandId: p.brandId, postId: p.post.id, requestId: p.requestId })}. It makes a blank board and starts to download and transcribe the video.
+1. First, convert_post ${JSON.stringify({ brandId: p.brandId, postId: p.post.id, requestId: p.requestId, plannedDay: p.day })}. It makes a blank board and starts to download and transcribe the video.
 2. Show me the board before you do anything else, so I can watch you work. If you can open a browser, open the url from convert_post there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
 3. get_carousel with its carouselId every 10 seconds until videoStatus is "ready". If it is "failed", repeat step 1 once. If it fails again, stop and tell me why.
 4. get_transcript with the videoId from get_carousel. Find the hook and the ideas.
 5. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. cut_frame grabs moments worth showing.
 6. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
 7. get_frame each slide and fix any text that overflows.
-Write the slides yourself. Don't call generate_carousel.
+Write the slides yourself. Don't call generate_carousel.${plan(p.day)}
 When you're done, send me the url again.`
 }

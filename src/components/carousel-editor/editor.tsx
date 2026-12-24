@@ -1,5 +1,6 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
+import { useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
@@ -31,6 +32,7 @@ import {
   type Slide,
   type TextLayer,
 } from '#/lib/carousel-doc'
+import type { Day } from '#/lib/calendar'
 import { alignShifts, distributeShifts, type AlignKind, type DistributeAxis, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import { repeatLayerOps, repeatTargetSlides } from '#/lib/carousel-repeat'
@@ -41,7 +43,7 @@ import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
 import type { ChatView, SentAsk } from '#/lib/takes'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, cutMoment, editCarousel, fetchCarouselPhotos, importCarouselFrames, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselPhotos, importCarouselFrames, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import type { ImportFramesError } from '#/server/carousel/import-frames'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
@@ -172,6 +174,7 @@ const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }
 
 function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
   const { t } = useI18n()
+  const router = useRouter()
   // Glendy's own agent is off at launch, and its chat with it.
   const glendyAgent = useGlendyAgentEnabled()
   const { conversionId, videoUrl, durationMs } = useSource()
@@ -201,6 +204,20 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [dismissed, setDismissed] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const [shareMode, setShareMode] = useState<ShareMode | null>(null)
+  const [sharePlan, setSharePlan] = useState<Day | null>(null)
+  /** The planned day as the server has it now: the creator's agent may have scheduled or moved the carousel while this board was open. */
+  async function currentPlan() {
+    if (!carousel.plannedDay) return null
+    const fresh = await fetchCarousel({ data: { carouselId: carousel.id } }).catch(() => null)
+    if (!fresh?.ok) return null
+    if (fresh.carousel.plannedDay !== carousel.plannedDay) void router.invalidate()
+    return fresh.carousel.plannedDay
+  }
+  async function openShare(mode: ShareMode) {
+    // Before the sheet opens, or it would offer to schedule a post the agent already scheduled.
+    setSharePlan(await currentPlan())
+    setShareMode(mode)
+  }
   const [layoutTarget, setLayoutTarget] = useState<SlideLayoutTarget | null>(null)
   // The rail's open panel, starting with Glendy's chat on the left when Glendy's built-in agent is enabled.
   const [rail, setRail] = useState<string | null>(glendyAgent ? siteConfig.name : null)
@@ -797,7 +814,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
           onUndo={undo}
           onRedo={redo}
-          onShare={() => setShareMode('share')}
+          onShare={() => void openShare('share')}
         />
       </TopBar>
       <div className="flex min-h-0 flex-1">
@@ -811,7 +828,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             onPickEmptySlot={pickEmptySlot}
             onRemoveSlot={removeSlot}
             onAddSlot={() => setLayoutTarget('final')}
-            onPreview={() => setShareMode('preview')}
+            onPreview={() => void openShare('preview')}
           />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Workspace
@@ -1000,10 +1017,15 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         <ShareSheet
           carouselId={carousel.id}
           brandId={carousel.brandId}
+          plannedDay={sharePlan}
           doc={doc}
           sync={sync}
           initialPreview={shareMode === 'preview'}
-          onClose={() => setShareMode(null)}
+          onClose={() => {
+            setShareMode(null)
+            // A post takes the plan's place.
+            void currentPlan()
+          }}
         />
       )}
       {layoutTarget && (

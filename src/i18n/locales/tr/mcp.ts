@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `\`claude\` komutunu başlat, \`/mcp\` komutunu çalıştır, ${siteConfig.name}’yi seç ve giriş yap`,
   codexAdd: 'Sunucuyu ekle',
   codexSignIn: 'Giriş yap',
-  otherLabel: 'Manuel',
   otherUrl: 'Sunucu URL’si (Streamable HTTP)',
   otherOauth: 'Giriş OAuth ile yapılır. İstemcin bunu URL’den bulur.',
   otherJson: 'JSON ile yapılandırılan istemciler için',

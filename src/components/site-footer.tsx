@@ -3,7 +3,7 @@ import { useI18n } from '#/i18n/react'
 import { siteConfig } from '#/lib/site'
 import { LanguagePicker } from './language-picker'
 
-/** The public pages' footer. */
+/** The public pages' footer. Its links load a new document, because the blog's URL names a language and theirs don't. */
 export function SiteFooter() {
   const { t } = useI18n()
   return (
@@ -14,10 +14,10 @@ export function SiteFooter() {
         </span>
         <div className="flex flex-wrap items-center gap-4">
           <nav className="flex gap-4">
-            <Link to="/privacy" className="hover:text-zinc-900">
+            <Link to="/privacy" reloadDocument className="hover:text-zinc-900">
               {t('common.privacy')}
             </Link>
-            <Link to="/terms" className="hover:text-zinc-900">
+            <Link to="/terms" reloadDocument className="hover:text-zinc-900">
               {t('common.terms')}
             </Link>
           </nav>

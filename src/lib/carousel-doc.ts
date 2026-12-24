@@ -3,12 +3,12 @@
 import { z } from 'zod'
 import { FONTS } from './fonts.ts'
 
-export const ASPECTS = ['4:5', '1:1', '9:16'] as const
+export const ASPECTS = ['4:5', '1:1', '9:16', '16:9'] as const
 export type Aspect = (typeof ASPECTS)[number]
 /** Width over height. */
-export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16 }
+export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16, '16:9': 16 / 9 }
 /** The exported JPEG's width and height in pixels. */
-export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] }
+export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920], '16:9': [1920, 1080] }
 
 export const BOARD_ID = 'bd_board000'
 export const MAX_LAYERS = 100
@@ -30,10 +30,15 @@ export const round = (n: number) => Math.abs(n) > Number.MAX_SAFE_INTEGER / 1e4 
 
 // Made by the client, so retries and optimistic UI agree on them.
 export const Id = z.string().regex(/^[a-z]{2}_[A-Za-z0-9]{8,}$/)
-export const Color = z.string().regex(/^#[0-9a-f]{6}$/)
+/** Takes #rgb or #rrggbb in any case and stores lowercase #rrggbb, so agents that write #FFF or #FAFAFA are not refused. */
+export const Color = z
+  .string()
+  .trim()
+  .regex(/^#(?:[0-9a-fA-F]{3}){1,2}$/, 'Expected a hex color as #rrggbb or #rgb, such as #ffffff')
+  .overwrite((s) => (s.length === 4 ? `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}` : s).toLowerCase())
 // More fonts later are new enum values, so documents never migrate.
 export const Font = z.enum(FONTS)
-export const Aspect = z.enum(ASPECTS)
+export const Aspect = z.enum(ASPECTS, `Use one of ${ASPECTS.join(', ')}. The closest to 3:4 is 4:5 (1080x1350)`)
 export const DEFAULT_TEXT_LINE_HEIGHT = 1.35
 export const DEFAULT_TEXT_LETTER_SPACING = 0
 
@@ -57,7 +62,7 @@ const textFields = {
   background: Color.nullable(),
   // Optional without defaults: old docs omit them, and LayerPatch stays partial.
   lineHeight: z.number().min(0.7).max(3).optional(),
-  letterSpacing: z.number().min(-0.1).max(0.5).optional(),
+  letterSpacing: z.number().min(-0.1).max(0.5).optional().describe('In em, so a share of the text size: 0.05 is wide.'),
 }
 const shapeFields = {
   h: z.number().positive(),

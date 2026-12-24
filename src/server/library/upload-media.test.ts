@@ -177,6 +177,9 @@ describe('uploadMedia (remote HTTPS sourceUrl)', () => {
       error: 'fetch_failed',
     })
 
+    const refused = (async () => new Response('Forbidden', { status: 403 })) as unknown as typeof fetch
+    expect(await uploadMedia(dana, { sourceUrl: 'https://photos.example.com/a/download' }, { fetchImpl: refused })).toEqual({ ok: false, error: 'fetch_failed', status: 403 })
+
     // Stream without Content-Length that exceeds MAX_BRAND_ASSET_BYTES
     const oversizedStream = (async () => {
       const chunk = new Uint8Array(2 * 1024 * 1024)

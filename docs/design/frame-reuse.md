@@ -155,7 +155,7 @@ CREATE TABLE carousel_style_template (
   name               TEXT NOT NULL,                 -- 1..80 chars, e.g. 'Glendy CTA'
   placement          TEXT NOT NULL REFERENCES style_template_placement(code),
   ordinal            INTEGER NOT NULL,              -- 0-based order within style
-  aspect             TEXT NOT NULL,                 -- '4:5' | '1:1' | '9:16'
+  aspect             TEXT NOT NULL,                 -- '4:5' | '1:1' | '9:16' | '16:9'
   slide              TEXT NOT NULL,                 -- JSON Slide (layers + background)
   source_carousel_id TEXT REFERENCES carousel(id) ON DELETE SET NULL,
   source_slide_id    TEXT,                          -- provenance only

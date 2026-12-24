@@ -5,7 +5,7 @@ import { CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { billingAnalyticsEvent } from '#/server/db/schema'
 import { getServerPostHog } from '#/server/posthog'
-import type { CheckoutSession, StripeInvoice, StripeSubscription, VerifiedStripeEvent } from './stripe'
+import { autoReplyAddonItem, callPlanItem, type CheckoutSession, type StripeInvoice, type StripeSubscription, type VerifiedStripeEvent } from './stripe'
 
 type Plan = { brand_id: string; plan: 'agent_call_plan'; quantity: number; list_price_cents: number }
 
@@ -16,6 +16,7 @@ type BillingEvent =
   | { event: 'checkout_canceled'; properties: { brand_id: string; checkout_id: string; reason: 'returned' | 'expired' } }
   | { event: 'subscription_upgraded' | 'subscription_downgraded'; properties: Plan & { previous_quantity: number } }
   | { event: 'subscription_cancel_scheduled' | 'subscription_resumed'; properties: Plan }
+  | { event: 'auto_reply_addon_added' | 'auto_reply_addon_removed'; properties: Plan }
   | { event: 'subscription_ended'; properties: Plan & { reason: string | null } }
   | { event: 'subscription_payment_failed'; properties: Plan & { attempt: number | null } }
   | { event: 'billing_portal_opened'; properties: { brand_id: string; flow: 'update' | 'home' } }
@@ -63,11 +64,13 @@ const cancelScheduled = (sub: StripeSubscription) => Boolean(sub.cancel_at_perio
 export function subscriptionChange(event: VerifiedStripeEvent, savedQuantity: number) {
   const sub = event.data.object as unknown as StripeSubscription
   const changed = (event.data.previous_attributes ?? {}) as Partial<StripeSubscription>
-  const quantity = sub.items?.data?.[0]?.quantity ?? savedQuantity
+  const quantity = callPlanItem(sub)?.quantity ?? savedQuantity
   const scheduled = cancelScheduled(sub)
+  const addon = Boolean(autoReplyAddonItem(sub))
   return {
     quantity,
-    previousQuantity: changed.items?.data?.[0]?.quantity ?? quantity,
+    previousQuantity: callPlanItem(changed)?.quantity ?? quantity,
+    addon: !changed.items || Boolean(autoReplyAddonItem(changed)) === addon ? null : addon ? ('added' as const) : ('removed' as const),
     previousStatus: changed.status ?? sub.status,
     cancellation: cancelScheduled({ ...sub, ...changed }) === scheduled ? null : scheduled ? ('scheduled' as const) : ('resumed' as const),
   }
@@ -92,7 +95,7 @@ export function captureStripeEvent(event: VerifiedStripeEvent, saved: { userId: 
       })
     }
     case 'customer.subscription.updated': {
-      const { quantity, previousQuantity, cancellation } = subscriptionChange(event, saved.quantity)
+      const { quantity, previousQuantity, addon, cancellation } = subscriptionChange(event, saved.quantity)
       const now = planProperties(saved.brandId, quantity)
       if (previousQuantity !== quantity) {
         send(`quantity:${event.id}`, {
@@ -100,6 +103,7 @@ export function captureStripeEvent(event: VerifiedStripeEvent, saved: { userId: 
           properties: { ...now, previous_quantity: previousQuantity },
         })
       }
+      if (addon) send(`addon:${event.id}`, { event: addon === 'added' ? 'auto_reply_addon_added' : 'auto_reply_addon_removed', properties: now })
       if (cancellation) {
         send(`cancel:${event.id}`, { event: cancellation === 'scheduled' ? 'subscription_cancel_scheduled' : 'subscription_resumed', properties: now })
       }

@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `\`claude\` ကို ဖွင့်ပါ၊ \`/mcp\` ကို run ပါ၊ ${siteConfig.name} ကို ရွေးပြီး အကောင့်ဝင်ပါ`,
   codexAdd: 'ဆာဗာကို ထည့်ပါ',
   codexSignIn: 'အကောင့်ဝင်ပါ',
-  otherLabel: 'ကိုယ်တိုင်',
   otherUrl: 'ဆာဗာ URL (Streamable HTTP)',
   otherOauth: 'အကောင့်ဝင်တာက OAuth နဲ့ပါ။ သင့် client က URL ကနေ ရှာတွေ့ပါလိမ့်မယ်။',
   otherJson: 'JSON နဲ့ သတ်မှတ်တဲ့ client များအတွက်',

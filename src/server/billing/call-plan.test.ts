@@ -20,6 +20,7 @@ const {
   admitPlanCall,
   CALL_PLAN_KIND,
   getCallPlan,
+  isAutoReplyAddonEntitled,
   isCallPlanEntitled,
   openCallPlanPortal,
   recordCheckoutCanceled,
@@ -43,6 +44,7 @@ const PERIOD_START_S = Math.floor((Date.now() - 10 * DAY_MS) / 1000)
 const PERIOD_START_MS = PERIOD_START_S * 1000
 const UNIT = 1_000_000
 const PRICE_ID = 'price_test_call_plan'
+const ADDON_PRICE_ID = 'price_test_addon'
 const testEnv = env as unknown as Record<string, unknown>
 
 function webhook(event: Record<string, unknown>) {
@@ -74,6 +76,10 @@ function makeSub(overrides: Record<string, unknown> = {}) {
 
 function makeItem(overrides: Record<string, unknown> = {}) {
   return { id: 'si_1', quantity: 1, current_period_end: FUTURE_S, price: { id: PRICE_ID, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' } }, ...overrides }
+}
+
+function makeAddon(overrides: Record<string, unknown> = {}) {
+  return makeItem({ id: 'si_addon', price: { id: ADDON_PRICE_ID, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' } }, ...overrides })
 }
 
 function stubStripe(subs: Record<string, Record<string, unknown>>, { sessionLivemode = false } = {}) {
@@ -128,6 +134,7 @@ beforeEach(() => {
   testEnv.STRIPE_SECRET_KEY = 'sk_test_callplan123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   testEnv.STRIPE_CALL_PLAN_PRICE_ID = PRICE_ID
+  testEnv.STRIPE_AUTO_REPLY_ADDON_PRICE_ID = ADDON_PRICE_ID
   testEnv.SLACK_BOT_TOKEN = undefined
   testEnv.EMAIL = undefined
   testEnv.EMAIL_FROM = undefined
@@ -276,6 +283,10 @@ describe('Call plan Checkout and portal', () => {
     sqlite.exec(`UPDATE agent_call_subscription SET status = 'past_due'`)
     await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
 
+    // Stripe refuses the units change of a subscription with two products.
+    sqlite.exec(`UPDATE agent_call_subscription SET status = 'active', auto_reply_addon = 1`)
+    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
+
     const home = { customer: 'cus_dana', return_url: returnUrl }
     expect(portalBodies(calls)).toEqual([
       home,
@@ -286,6 +297,7 @@ describe('Call plan Checkout and portal', () => {
         'flow_data[after_completion][type]': 'redirect',
         'flow_data[after_completion][redirect][return_url]': returnUrl,
       },
+      home,
       home,
     ])
   })
@@ -436,6 +448,55 @@ describe('Call plan webhooks and sync', () => {
     await sync({})
     expect(await sync({ metadata: { kind: CALL_PLAN_KIND, brand_id: 'b2', user_id: 'u1' } }, Date.now() + 1)).toBeNull()
     expect(subRow()?.brand_id).toBe('b1')
+  })
+
+  it.each([
+    ['first', () => [makeAddon(), makeItem({ quantity: 3 })]],
+    ['last', () => [makeItem({ quantity: 3 }), makeAddon()]],
+  ])('keeps the plan right with the auto-reply add-on listed %s, and follows it away again', async (_, items) => {
+    const planOf = async () => {
+      const result = await getCallPlan(dana, { brandId: 'b1' })
+      return result.ok ? result.plan : null
+    }
+    const data = items().map((item) => ({ ...item, current_period_start: item.id === 'si_1' ? PERIOD_START_S : 1, current_period_end: item.id === 'si_1' ? FUTURE_S : 1 }))
+    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub({ current_period_start: undefined, items: { data } }) }
+    stubStripe(subs)
+    const updated = (id: string) => webhook({ id, type: 'customer.subscription.updated', data: { object: subs.sub_unl_1 } })
+    expect((await updated('evt_on')).status).toBe(200)
+    expect(await planOf()).toMatchObject({ status: 'active', entitled: true, quantity: 3, autoReplyAddon: true, currentPeriodStart: new Date(PERIOD_START_MS), currentPeriodEnd: new Date(FUTURE_S * 1000) })
+    expect(await isAutoReplyAddonEntitled('b1')).toBe(true)
+    expect(await isAutoReplyAddonEntitled('b2')).toBe(false)
+
+    subs.sub_unl_1 = makeSub({ status: 'past_due', items: { data } })
+    await updated('evt_due')
+    expect(await planOf()).toMatchObject({ status: 'past_due', autoReplyAddon: true })
+    expect(await isAutoReplyAddonEntitled('b1')).toBe(false)
+
+    subs.sub_unl_1 = makeSub({ items: { data: [makeItem({ quantity: 3 })] } })
+    await updated('evt_off')
+    expect(await planOf()).toMatchObject({ entitled: true, quantity: 3, autoReplyAddon: false })
+    expect(await isAutoReplyAddonEntitled('b1')).toBe(false)
+
+    subs.sub_unl_1 = makeSub({ status: 'canceled', items: { data } })
+    await webhook({ id: 'evt_end', type: 'customer.subscription.deleted', data: { object: subs.sub_unl_1 } })
+    expect(await planOf()).toBeNull()
+    expect(await isAutoReplyAddonEntitled('b1')).toBe(false)
+  })
+
+  it('refuses an unknown second item, and an add-on that is repeated, mispriced, or not configured', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const sync = (...data: object[]) => syncCallPlanSubscription(makeSub({ items: { data } }) as never, { syncedAtMs: Date.now() })
+    const priced = (price: object) => makeAddon({ price: { id: ADDON_PRICE_ID, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month' }, ...price } })
+    expect(await sync(makeItem(), makeAddon({ price: { id: 'price_other' } }))).toBeNull()
+    expect(await sync(makeItem(), makeAddon(), makeAddon({ id: 'si_addon_2' }))).toBeNull()
+    expect(await sync(makeItem(), makeAddon({ quantity: 2 }))).toBeNull()
+    expect(await sync(makeItem(), priced({ unit_amount: 100 }))).toBeNull()
+    expect(await sync(makeItem(), priced({ recurring: { interval: 'year' } }))).toBeNull()
+    expect(await sync(makeAddon())).toBeNull()
+    testEnv.STRIPE_AUTO_REPLY_ADDON_PRICE_ID = undefined
+    expect(await sync(makeItem(), makeAddon())).toBeNull()
+    expect(count('agent_call_subscription')).toBe(0)
+    expect(await sync(makeItem())).toMatchObject({ autoReplyAddon: false })
   })
 
   it('ignores events of the retired BYOM subscription', async () => {

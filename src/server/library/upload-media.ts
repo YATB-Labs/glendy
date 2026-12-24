@@ -35,7 +35,7 @@ export const uploadMediaInput = z.object({
     .min(1)
     .max(2048)
     .optional()
-    .describe('Public HTTPS URL of a JPEG, PNG, WebP, GIF, or AVIF image to fetch (max 10 MiB). Provide either sourceUrl or dataBase64, not both.'),
+    .describe('Public HTTPS URL of a JPEG, PNG, WebP, GIF, or AVIF file to fetch (max 10 MiB): the image itself, not a web page that shows it. Provide either sourceUrl or dataBase64, not both.'),
   fileName: z.string().trim().min(1).max(255).optional().describe('Original filename (e.g. "hero.jpg"). Derived from the URL or image type when omitted.'),
   contentType: z.string().trim().min(1).max(100).optional().describe('Optional MIME type hint (e.g. "image/png"). Verified against actual image bytes.'),
   name: z.string().trim().min(1).max(120).optional().describe('Optional display name for the upload. Omit to let Glendy name it automatically.'),
@@ -65,7 +65,8 @@ export type UploadMediaResult =
       height: number | null
       analysis: BrandAssetView['analysis']
     }
-  | { ok: false; error: UploadMediaError }
+  /** `status` is what the host of sourceUrl answered. */
+  | { ok: false; error: UploadMediaError; status?: number }
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
@@ -176,10 +177,10 @@ async function fetchRemoteImage(
   fetchImpl: typeof fetch,
 ): Promise<
   | { ok: true; bytes: Uint8Array<ArrayBuffer>; responseMime: string | null; finalUrl: URL }
-  | { ok: false; error: 'blocked_url' | 'fetch_failed' | 'too_large' | 'empty_file' }
+  | { ok: false; error: 'blocked_url' | 'fetch_failed' | 'too_large' | 'empty_file'; status?: number }
 > {
   const fetched = await fetchRemote(rawUrl, { accept: MCP_IMAGE_TYPES.join(', '), timeoutMs: FETCH_TIMEOUT_MS, fetchImpl })
-  if (!fetched.ok) return { ok: false, error: fetched.error }
+  if (!fetched.ok) return fetched
   const read = await readStreamBounded(fetched.response, MAX_BRAND_ASSET_BYTES)
   if (!read.ok) return read
   return { ok: true, bytes: read.bytes, responseMime: normalizeMime(fetched.response.headers.get('content-type')), finalUrl: fetched.finalUrl }

@@ -3,7 +3,8 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '#/i18n/react'
-import { formatReleaseDate, parseBody, videoEmbed, type Release, type Span } from '#/lib/changelog'
+import { wordsIn } from '#/i18n/resolve'
+import { formatReleaseDate, LAUNCH_VERSION, parseBody, videoEmbed, type LocalizedRelease, type Release, type Span } from '#/lib/changelog'
 import { GlendyMark } from './glendy-mark'
 import { RAIL_LABEL } from './ui'
 
@@ -31,10 +32,11 @@ function Spans({ spans }: { spans: Span[] }) {
   )
 }
 
-export function ReleaseBody({ body, className }: { body: string; className: string }) {
+export function ReleaseBody({ release, className }: { release: LocalizedRelease; className: string }) {
+  const { lang } = useI18n()
   return (
-    <div lang="en" className={`space-y-3 text-zinc-700 ${className}`}>
-      {parseBody(body).map((block, i) => {
+    <div {...wordsIn(release.lang, lang)} className={`space-y-3 text-zinc-700 ${className}`}>
+      {parseBody(release.body).map((block, i) => {
         if (block.kind === 'image')
           return <img key={i} src={block.src} alt={block.alt} width={block.width} height={block.height} loading="lazy" decoding="async" className="my-5 h-auto w-full rounded-xl border border-zinc-200" />
         if (block.kind === 'list')
@@ -136,7 +138,7 @@ function markSeen(latest: string) {
 }
 
 /** The sidebar's What's new pill and the drawer it opens over the workspace. `releases` is newest first, with at least one. */
-export function WhatsNew({ releases }: { releases: Release[] }) {
+export function WhatsNew({ releases }: { releases: LocalizedRelease[] }) {
   const { t } = useI18n()
   const latest = releases[0].slug
   const pill = useRef<HTMLButtonElement>(null)
@@ -169,8 +171,8 @@ export function WhatsNew({ releases }: { releases: Release[] }) {
   )
 }
 
-function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
-  const { t, locale } = useI18n()
+function WhatsNewDrawer({ releases, pill, onClose }: { releases: LocalizedRelease[]; pill: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const { t, lang, locale } = useI18n()
   const panel = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState<string | undefined>(releases[0].slug)
@@ -224,6 +226,7 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill
         {releases.map((release) => {
           const isOpen = expanded === release.slug
           const video = videosOf(release)[0]
+          const words = wordsIn(release.lang, lang)
           return (
             <li key={release.slug} className="border-b border-zinc-200 last:border-b-0">
               <button
@@ -233,15 +236,16 @@ function WhatsNewDrawer({ releases, pill, onClose }: { releases: Release[]; pill
                 className="w-full cursor-pointer py-3.5 text-start focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 <span className="block text-xs text-zinc-500">
-                  {formatReleaseDate(release.date, locale)} · {release.version}
+                  {formatReleaseDate(release.date, locale)}
+                  {release.version === LAUNCH_VERSION && ` · ${release.version}`}
                 </span>
-                <span lang="en" className="mt-0.5 block text-base font-semibold text-zinc-950">{release.title}</span>
+                <span {...words} className="mt-0.5 block text-base font-semibold text-zinc-950">{release.title}</span>
               </button>
               {isOpen && (
                 <div className="space-y-3 pb-4">
-                  <p lang="en" className="text-sm leading-[1.55] text-zinc-600">{release.summary}</p>
+                  <p {...words} className="text-sm leading-[1.55] text-zinc-600">{release.summary}</p>
                   {video && <VideoPlayer url={video.url} format={video.format} title={release.title} />}
-                  <ReleaseBody body={release.body} className="text-[13.5px] leading-[1.6]" />
+                  <ReleaseBody release={release} className="text-[13.5px] leading-[1.6]" />
                 </div>
               )}
             </li>

@@ -1,0 +1,1 @@
+ALTER TABLE `agent_call_subscription` ADD `auto_reply_addon` integer DEFAULT false NOT NULL;

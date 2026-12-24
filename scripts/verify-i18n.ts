@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
-import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, finishWithAgent, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
@@ -43,8 +43,11 @@ async function englishLeftIn() {
     const translated = new Set([...textsOf(catalog), ...textsOf(Object.fromEntries(lacking))])
     // A text that is only placeholders and marks would match anything.
     const own = textsOf(en).filter((text) => !translated.has(text) && /[a-z]{2}/i.test(text.replace(/\{\w+\}/g, '')))
-    const patterns = own.map((text) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{count\}/g, '[\\d.,]+').replace(/\{\w+\}/g, '\\S+'))
-    return new RegExp(`^(?:${patterns.join('|')})$`)
+    const escaped = (text: string) => text.replace(/[.*+?^$()|[\]\\]/g, '\\$&')
+    // "Custom styles", not translated yet, is not the "Custom {name}" that is. Right-to-left pages show it between isolate marks.
+    const untranslated = textsOf(Object.fromEntries(lacking)).filter((text) => !text.includes('{')).map(escaped)
+    const patterns = own.map((text) => escaped(text).replace(/\{count\}/g, '[\\d.,]+').replace(/\{\w+\}/g, '\\S+'))
+    return new RegExp(`^${untranslated.length ? `(?!\\u2066?(?:${untranslated.join('|')})\\u2069?$)` : ''}(?:${patterns.join('|')})$`)
   }
   return Object.fromEntries(catalogs.filter(([code]) => code !== 'en').map(([code, catalog]) => [code, only(catalog)]))
 }
@@ -140,7 +143,9 @@ try {
   await allSpanish('/ after a reload')
   await mirrors(page, '/')
   noErrors('/')
-  for (const path of ['/blog', '/changelog', '/login', '/signup', '/oauth/authorize', '/nope']) {
+  // The blog's and the changelog's URL picks the language, not the cookie.
+  for (const path of ['/blog', '/changelog']) check(Boolean((await htmlTag(path, { cookie: 'glendy_locale=es', 'accept-language': 'es' }))?.startsWith('<html lang="en" dir="ltr"')), `${path} is English with the cookie es`)
+  for (const path of ['/es/blog', '/es/blog/instagram-carousel-size-specs-2026', '/es/changelog', '/login', '/signup', '/oauth/authorize', '/nope']) {
     await page.goto(BASE + path)
     await page.waitForTimeout(700)
     await allSpanish(path)
@@ -169,7 +174,7 @@ try {
   await page.reload()
   await hydrated(page, 'main button')
   const jumbled = new Set<string>()
-  const screens = await page.locator('main [aria-hidden] > span.rounded-full').count()
+  const screens = await page.locator('main [aria-hidden].flex-1 > span.rounded-full').count()
   for (let screen = 1; screen <= screens; screen++) {
     // The scenes play on their own, so look at each a few times.
     for (let look = 0; look < 5; look++) {
@@ -202,7 +207,7 @@ try {
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/connect`)
   await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-  await page.waitForURL(`${BASE}/mcp`)
+  await finishWithAgent(page, BASE)
   await page.goto(`${BASE}/calendar`)
   await hydrated(page, 'aside [role=combobox]')
   errors.splice(0)
@@ -233,7 +238,12 @@ try {
   await toggle(page).click()
   await mirrors(page, 'the open language list')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '+ Nueva publicación' }).first().click()
+  // "+ New", in whichever language it has so far.
+  await page.getByRole('button', { name: /^\+ / }).first().click()
+  const inMenu = page.getByRole('button', { name: 'Nueva publicación', exact: true })
+  await inMenu.waitFor()
+  await mirrors(page, 'the menu of what to create')
+  await inMenu.click()
   await page.getByRole('heading', { name: 'Cuentas conectadas' }).waitFor()
   await page.waitForTimeout(500)
   await mirrors(page, 'the accounts sheet')
@@ -282,9 +292,9 @@ try {
         await each.addCookies([{ name: 'glendy_locale', value: code, url: BASE }])
         for (const width of [1280, 390]) {
           await on.setViewportSize({ width, height: 800 })
-          for (const path of LOCALES[code].dir === 'rtl' ? ['/', ...APP_PAGES, editor] : ['/', '/calendar']) {
+          for (const path of LOCALES[code].dir === 'rtl' ? ['/', `/${code}/blog`, `/${code}/blog/instagram-carousel-size-specs-2026`, `/${code}/changelog`, ...APP_PAGES, editor] : ['/', '/calendar']) {
             await on.goto(BASE + path)
-            await hydrated(on, path === '/' ? '[role=combobox]' : path === editor ? '[data-workspace]' : 'aside [role=combobox]')
+            await hydrated(on, path === '/' || path.startsWith(`/${code}/`) ? '[role=combobox]' : path === editor ? '[data-workspace]' : 'aside [role=combobox]')
             const at = `${path} at ${width} px`
             const root = await on.evaluate(() => ({ tag: `${document.documentElement.lang} ${document.documentElement.dir}`, over: document.documentElement.scrollWidth - innerWidth }))
             if (root.tag !== `${code} ${LOCALES[code].dir}`) problems.push(`${at} is ${root.tag}`)

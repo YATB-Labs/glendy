@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `\`claude\` شروع کریں، \`/mcp\` چلائیں، ${siteConfig.name} منتخب کریں اور سائن ان کریں`,
   codexAdd: 'سرور شامل کریں',
   codexSignIn: 'سائن ان کریں',
-  otherLabel: 'دستی',
   otherUrl: 'سرور URL (Streamable HTTP)',
   otherOauth: 'سائن ان OAuth سے ہوتا ہے۔ آپ کا کلائنٹ اسے URL سے خود ڈھونڈ لیتا ہے۔',
   otherJson: 'ان کلائنٹس کے لیے جو JSON سے ترتیب دیے جاتے ہیں',

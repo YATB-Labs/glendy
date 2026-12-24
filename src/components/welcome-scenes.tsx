@@ -5,6 +5,7 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PhoneWeek, kindText, type DrawThumb } from '#/components/calendar/views'
 import { Cover } from '#/components/carousel'
+import { PhoneCarousel } from '#/components/carousel-editor/feed-preview'
 import { CarouselSlide } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { BuildDemo, DemoSlide, LoopVideo, PickerCover, type PickerPost } from '#/components/welcome-demo'
@@ -16,7 +17,8 @@ import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
 import { addDays, byDay, dayOf } from '#/lib/calendar'
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
-import { DEMO_SHOWCASE, DEMO_VIDEO, coverSrc, demoPhotoSrc } from '#/lib/landing-demo'
+import { coverSrc, demoPhotoSrc } from '#/lib/landing-demo'
+import { YATB_HANDLE, YATB_TAKES, YATB_VIDEO } from '#/lib/landing-yatb'
 import { AgentBrowser, AgentChat, AgentSwitcher, skinVars, useAgentJob } from '#/components/welcome-agent'
 import { DEMO_KIT, DEMO_STYLES, SETUP_STEPS, demoWeek, lookSlideOf, lookSlides, type WelcomeScreenId } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
@@ -61,12 +63,21 @@ export function SourceCover({ posts, carousel, className }: StoryData & { classN
   return <PickerCover post={post ?? posts[0]} className={className} />
 }
 
-/** The video itself, playing muted with no controls, for the snapshot carousel, whose clip is bundled. Else its cover. */
-export function SourceVideo({ posts, carousel, className }: StoryData & { className: string }) {
-  if (carousel.postId !== DEMO_SHOWCASE.postId) return <SourceCover posts={posts} carousel={carousel} className={className} />
+/** The TikTok that the first screen's carousel was made from, playing muted with no controls. */
+export function PromiseVideo({ className }: { className: string }) {
   return (
     <div className={`aspect-[9/16] overflow-hidden bg-zinc-900 ${className}`}>
-      <LoopVideo {...DEMO_VIDEO} bare className="size-full object-cover" />
+      <LoopVideo {...YATB_VIDEO} bare className="size-full object-cover" />
+    </div>
+  )
+}
+
+/** The carousel made from it, as exported, in the phone that Share previews a post in. The user can swipe it once it has arrived. */
+export function PromisePhone({ on, arrows, className }: { on: boolean; arrows?: boolean; className: string }) {
+  const { doc, photoSrc } = YATB_TAKES[0]
+  return (
+    <div inert={!on} className={arrive(on)}>
+      <PhoneCarousel slides={doc.slides} aspect={doc.aspect} platform="instagram" account={YATB_HANDLE} photoSrc={photoSrc} arrows={arrows} className={className} />
     </div>
   )
 }
@@ -87,33 +98,29 @@ export const CHIP = 'rounded-full border-[1.5px] border-brand-500 bg-white px-3 
 
 export const PROMISE_MS = [900, 1100, 900]
 
-/** The video on its own, then the carousel dealt out next to it: two posts from one. */
-function TwoPosts({ posts, carousel }: StoryData) {
+/** The video on its own, then the carousel next to it in a phone to swipe: two posts from one. */
+function TwoPosts() {
   const beat = useBeat(PROMISE_MS)
   const { t } = useI18n()
-  const { doc } = carousel
-  const fan = doc.slides.slice(0, 3)
   return (
     <>
-      <div className="absolute top-8 motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 20 : 110 }}>
-        <SourceVideo posts={posts} carousel={carousel} className="w-[140px] rounded-2xl shadow-soft" />
+      <div className="absolute top-[60px] motion-safe:transition-all motion-safe:duration-700 motion-safe:ease-in-out" style={{ left: beat >= 1 ? 12 : 116 }}>
+        <PromiseVideo className="w-[128px] rounded-2xl shadow-soft" />
       </div>
-      <p className={`absolute top-[136px] start-[166px] text-2xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
-      {fan.map((slide, i) => (
-        <div key={slide.id} className={`absolute ${arrive(beat >= 1)}`} style={{ left: 198 + i * 10, top: 78 - i * 6, zIndex: fan.length - i, rotate: `${i * 5}deg`, ...stagger(i, 140) }}>
-          <StorySlide slide={slide} aspect={doc.aspect} width={132} />
-        </div>
-      ))}
-      <div className={`absolute top-[296px] start-[20px] w-[140px] text-center ${arrive(beat >= 2)}`}>
+      <p className={`absolute top-[156px] start-[146px] text-2xl font-semibold text-brand-600 ${arrive(beat >= 1)}`}>→</p>
+      <div className="absolute top-0 start-[176px]">
+        <PromisePhone on={beat >= 1} arrows={false} className="w-[176px]" />
+      </div>
+      <div className={`absolute top-[380px] start-[2px] w-[148px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-sm font-semibold">{t('welcome.video')}</p>
         <p className="text-xs text-zinc-500">{t('welcome.videoNote')}</p>
       </div>
-      <div className={`absolute top-[296px] start-[184px] w-[168px] text-center ${arrive(beat >= 2)}`}>
+      <div className={`absolute top-[380px] start-[166px] w-[194px] text-center ${arrive(beat >= 2)}`}>
         <p className="text-sm font-semibold">{t('welcome.madeCarousel')}</p>
         <p className="text-xs text-zinc-500">{t('welcome.madeCarouselNote')}</p>
       </div>
-      <div className="absolute inset-x-0 top-[400px] flex items-center justify-center gap-2">
-        <GlendyMark size={72} mood={beat >= 3 ? 'happy' : 'idle'} />
+      <div className="absolute inset-x-0 top-[438px] flex items-center justify-center gap-2">
+        <GlendyMark size={64} mood={beat >= 3 ? 'happy' : 'idle'} />
         <span className={`${CHIP} ${arrive(beat >= 3)}`}>{t('welcome.twoPosts')}</span>
       </div>
     </>

@@ -10,6 +10,7 @@ export default {
   aspectPortrait: 'Portrait',
   aspectSquare: 'Square',
   aspectTall: 'Tall',
+  aspectLandscape: 'Landscape',
   aspectLabel: 'Slide shape',
   titleLabel: 'Carousel title',
   untitled: 'Untitled carousel',
@@ -28,6 +29,8 @@ export default {
   deleteCarouselConfirm: 'Delete this carousel? Its slides and edits go with it.',
   deleting: 'Deleting…',
   confirmDelete: 'Yes, delete',
+  planRemove: 'Remove from calendar',
+  planRemoveFailed: `${siteConfig.name} couldn't remove it from the calendar. Try again.`,
   errorCopy: `${siteConfig.name} couldn't copy it. Try again.`,
   errorDelete: `${siteConfig.name} couldn't delete it. Try again.`,
 

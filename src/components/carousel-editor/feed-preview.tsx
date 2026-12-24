@@ -1,6 +1,6 @@
 // Feed preview inside Share: a neutral phone frame showing the picked slides as a swipeable post with per-platform
 // safe-zone bands, so the creator can spot text covered by captions or action rails before exporting or posting.
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { useReducedMotion } from '#/components/glendy-mark'
 import { PhoneFrame } from '#/components/post-card'
@@ -54,34 +54,11 @@ export function FeedPreview({
 }) {
   const { t } = useI18n()
   const { conversionId } = useSource()
-  const still = useReducedMotion()
   const [platform, setPlatform] = useState<PreviewPlatform>(() =>
     defaultPreviewPlatform(aspect, accounts.map((a) => a.platform)),
   )
   const [safeZones, setSafeZones] = useState(true)
-  const [index, setIndex] = useState(0)
-  const pager = useRef<HTMLDivElement>(null)
-  const count = slides.length
-  const current = clampSlideIndex(index, count)
-
-  const resolvedCaption = resolvePreviewCaption(platform, caption, accounts).trim()
-  const resolvedAccount = resolvePreviewAccount(platform, accounts)
   const igSupported = instagramSupportsAspect(aspect)
-  const cropBand = platform === 'instagram' ? instagramCropFraction(aspect) : 0
-
-  function go(to: number) {
-    const next = clampSlideIndex(to, count)
-    setIndex(next)
-    const el = pager.current
-    if (!el || el.clientWidth <= 0) return
-    el.scrollTo({ left: next * el.clientWidth, behavior: still ? 'auto' : 'smooth' })
-  }
-
-  function onScroll() {
-    const el = pager.current
-    if (!el || el.clientWidth <= 0) return
-    setIndex(clampSlideIndex(el.scrollLeft / el.clientWidth, count))
-  }
 
   return (
     <Dialog labelledBy="feed-preview-heading" onClose={onClose}>
@@ -110,8 +87,87 @@ export function FeedPreview({
         </label>
       </div>
 
-      <div dir="ltr" className="mt-5 flex items-center justify-center gap-3">
-        {count > 1 && (
+      <div className="mt-5">
+        <PhoneCarousel
+          slides={slides}
+          aspect={aspect}
+          platform={platform}
+          account={resolvePreviewAccount(platform, accounts)}
+          caption={resolvePreviewCaption(platform, caption, accounts).trim()}
+          safeZones={safeZones}
+          photoSrc={(id) => photoUrl(conversionId, id)}
+          className="w-[min(256px,calc(56dvh*0.5))]"
+        />
+      </div>
+
+      {platform === 'instagram' && !igSupported && (
+        <p role="status" className="mt-3 text-center text-xs text-amber-800">
+          {t('editorPanels.previewBadAspect', { aspect })}
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
+/** The slides as a swipeable post in a phone, `className` wide, with buttons beside it (unless `arrows` is false) and dots under it. */
+export function PhoneCarousel({
+  slides,
+  aspect,
+  platform,
+  account,
+  caption = '',
+  safeZones = false,
+  photoSrc,
+  arrows = true,
+  className,
+}: {
+  slides: Slide[]
+  aspect: Aspect
+  platform: PreviewPlatform
+  account: string | null
+  caption?: string
+  safeZones?: boolean
+  photoSrc: (photoId: string) => string
+  arrows?: boolean
+  className: string
+}) {
+  const { t } = useI18n()
+  const still = useReducedMotion()
+  const [index, setIndex] = useState(0)
+  const pager = useRef<HTMLDivElement>(null)
+  // The slide a button or key is scrolling to, so the slides passed on the way don't count as current.
+  const target = useRef<number | null>(null)
+  const count = slides.length
+  const current = clampSlideIndex(index, count)
+  const cropBand = platform === 'instagram' ? instagramCropFraction(aspect) : 0
+
+  function go(to: number) {
+    const next = clampSlideIndex(to, count)
+    setIndex(next)
+    const el = pager.current
+    if (!el || el.clientWidth <= 0) return
+    target.current = next
+    el.scrollTo({ left: next * el.clientWidth, behavior: still ? 'auto' : 'smooth' })
+  }
+
+  function onScroll() {
+    const el = pager.current
+    if (!el || el.clientWidth <= 0) return
+    const at = el.scrollLeft / el.clientWidth
+    if (target.current !== null && Math.abs(at - target.current) > 0.02) return
+    target.current = null
+    setIndex(clampSlideIndex(at, count))
+  }
+
+  /** The user takes over the scroll. */
+  const release = () => {
+    target.current = null
+  }
+
+  return (
+    <>
+      <div dir="ltr" className="flex items-center justify-center gap-3">
+        {arrows && count > 1 && (
           <button
             type="button"
             aria-label={t('editorPanels.previewPrevious')}
@@ -123,7 +179,7 @@ export function FeedPreview({
           </button>
         )}
 
-        <div className="w-[min(256px,calc(56dvh*0.5))] shrink-0">
+        <div className={`shrink-0 ${className}`}>
           <PhoneFrame>
             {platform === 'tiktok' ? (
               <div className="relative size-full bg-zinc-950">
@@ -132,19 +188,20 @@ export function FeedPreview({
                   pagerRef={pager}
                   slides={slides}
                   aspect={aspect}
-                  conversionId={conversionId}
+                  photoSrc={photoSrc}
                   current={current}
                   onScroll={onScroll}
+                  onTouch={release}
                   onGo={go}
                 />
-                {safeZones && <TikTokSafeZones account={resolvedAccount} caption={resolvedCaption} />}
+                {safeZones && <TikTokSafeZones account={account} caption={caption} />}
               </div>
             ) : (
               <div className="flex size-full flex-col justify-center bg-white text-zinc-900">
                 <div aria-hidden className="flex flex-none items-center gap-2 px-3 py-2.5">
                   <span className="size-5 rounded-full bg-zinc-200" />
-                  {resolvedAccount ? (
-                    <span className="truncate text-[11px] font-semibold text-zinc-800">{resolvedAccount}</span>
+                  {account ? (
+                    <span className="truncate text-[11px] font-semibold text-zinc-800">{account}</span>
                   ) : (
                     <span className="h-2.5 w-20 rounded-full bg-zinc-200" />
                   )}
@@ -156,9 +213,10 @@ export function FeedPreview({
                     pagerRef={pager}
                     slides={slides}
                     aspect={aspect}
-                    conversionId={conversionId}
+                    photoSrc={photoSrc}
                     current={current}
                     onScroll={onScroll}
+                    onTouch={release}
                     onGo={go}
                   />
                   {count > 1 && (
@@ -189,8 +247,8 @@ export function FeedPreview({
                     <span className="size-3.5 rounded-full bg-zinc-200" />
                     <span className="size-3.5 rounded-full bg-zinc-200" />
                   </div>
-                  {resolvedCaption ? (
-                    <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-zinc-700">{resolvedCaption}</p>
+                  {caption ? (
+                    <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-zinc-700">{caption}</p>
                   ) : (
                     <div className="mt-2 space-y-1.5">
                       <span className="block h-2 w-4/5 rounded-full bg-zinc-200" />
@@ -203,7 +261,7 @@ export function FeedPreview({
           </PhoneFrame>
         </div>
 
-        {count > 1 && (
+        {arrows && count > 1 && (
           <button
             type="button"
             aria-label={t('editorPanels.previewNext')}
@@ -239,13 +297,7 @@ export function FeedPreview({
           </span>
         </div>
       )}
-
-      {platform === 'instagram' && !igSupported && (
-        <p role="status" className="mt-3 text-center text-xs text-amber-800">
-          {t('editorPanels.previewBadAspect', { aspect })}
-        </p>
-      )}
-    </Dialog>
+    </>
   )
 }
 
@@ -253,17 +305,19 @@ function SlidePager({
   pagerRef,
   slides,
   aspect,
-  conversionId,
+  photoSrc,
   current,
   onScroll,
+  onTouch,
   onGo,
 }: {
   pagerRef: RefObject<HTMLDivElement | null>
   slides: Slide[]
   aspect: Aspect
-  conversionId: string
+  photoSrc: (photoId: string) => string
   current: number
   onScroll: () => void
+  onTouch: () => void
   onGo: (to: number) => void
 }) {
   const { t } = useI18n()
@@ -271,13 +325,13 @@ function SlidePager({
   const count = slides.length
   const slideSize = fitSlideSize(viewport.width, viewport.height, aspect)
 
-  // Keep the pager aligned to the current slide after a platform switch or resize.
-  useEffect(() => {
+  // Keep the pager on the current slide after a platform switch or resize. Not when `current` changes: that comes from
+  // a scroll under way, and moving the pager then stops it between two slides.
+  const align = useEffectEvent(() => {
     const el = pagerRef.current
-    if (!el || el.clientWidth <= 0) return
-    const targetLeft = current * el.clientWidth
-    if (Math.abs(el.scrollLeft - targetLeft) > 2) el.scrollLeft = targetLeft
-  }, [pagerRef, viewport.width, current])
+    if (el) el.scrollLeft = current * el.clientWidth
+  })
+  useEffect(() => align(), [viewport.width])
 
   return (
     <div ref={viewportRef} className="size-full">
@@ -288,6 +342,8 @@ function SlidePager({
         aria-roledescription={t('editorPanels.previewRoleCarousel')}
         aria-label={t('editorPanels.slideCount', { count })}
         onScroll={onScroll}
+        onPointerDown={onTouch}
+        onWheel={onTouch}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') {
             e.preventDefault()
@@ -308,7 +364,7 @@ function SlidePager({
             className="flex size-full flex-none snap-center items-center justify-center"
           >
             {slideSize.width > 0 && (
-              <CarouselSlide slide={s} aspect={aspect} width={slideSize.width} photoSrc={(id) => photoUrl(conversionId, id)} />
+              <CarouselSlide slide={s} aspect={aspect} width={slideSize.width} photoSrc={photoSrc} />
             )}
           </div>
         ))}

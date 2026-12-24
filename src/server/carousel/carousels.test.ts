@@ -25,6 +25,7 @@ const {
   listCarouselRevisions,
   listCarousels,
   patchProgress,
+  planCarousel,
   redoCarousel,
   saveProgress,
   sanitizeOp,
@@ -441,6 +442,12 @@ describe('undo and redo', () => {
     ])
   })
 
+  it('undoes and redoes a change to 16:9', async () => {
+    expect(await edit(dana, { op: 'doc.setAspect', aspect: '16:9' })).toMatchObject({ ok: true })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
+    expect(await redoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { ...draft, aspect: '16:9' } })
+  })
+
   it('clears redo when the actor makes a new change', async () => {
     await edit(dana, { op: 'doc.setTitle', title: 'Bay week' })
     await undoCarousel(dana, { carouselId: 'c1' })
@@ -524,6 +531,12 @@ describe('reads, copies and deletes', () => {
     expect(await duplicateCarousel(eve, { carouselId: eveScratch.carousel.id, requestId })).toEqual({ ok: false, error: 'not_found' })
   })
 
+  it('duplicates into 16:9 with the same slides', async () => {
+    const copy = await duplicateCarousel(dana, { carouselId: 'c1', aspect: '16:9' })
+    if (!copy.ok) throw new Error(copy.error)
+    expect(await getCarousel(dana, { carouselId: copy.carousel.id })).toMatchObject({ ok: true, doc: { aspect: '16:9', slides: draft.slides } })
+  })
+
   it('deletes a carousel with its revisions and its export files, and nothing else', async () => {
     bucket.add('brands/b1/carousels/c1/exports/e1/01.jpg').add('brands/b1/carousels/c1/exports/e1.zip').add('brands/b1/conversions/vc1/photos/ph_frame0001.jpg')
     await edit(dana, { op: 'doc.setTitle', title: 'a' })
@@ -548,6 +561,48 @@ describe('reads, copies and deletes', () => {
     expect(await deleteCarousel(eve, { carouselId })).toEqual({ ok: true })
     expect(await docOf()).toEqual({ revision: 1, doc: draft })
     expect(bucket.size).toBe(1)
+  })
+})
+
+describe('planCarousel', () => {
+  const day = '2027-01-19'
+  const january = { from: '2026-12-27', to: '2027-02-06' }
+  const plannedIds = async (planned = january) => {
+    const result = await listCarousels(dana, { planned })
+    return result.ok && result.carousels.map((c) => [c.id, c.plannedDay])
+  }
+  const post = (id: string) =>
+    harness.current.sqlite.exec(`
+      INSERT INTO carousel_export (id, carousel_id, revision, aspect, status, finished_at) VALUES ('e-${id}', '${id}', 1, '4:5', 'ready', 1);
+      INSERT INTO publish_post (id, brand_id, source, carousel_export_id, caption, created_by_user_id) VALUES ('pp-${id}', 'b1', 'carousel', 'e-${id}', '', 'u1');`)
+
+  it('plans, moves and unplans a carousel, and lists only the days asked for', async () => {
+    expect(await planCarousel(dana, { carouselId: 'c1', day })).toMatchObject({ ok: true, carousel: { id: 'c1', plannedDay: day } })
+    expect(await plannedIds()).toEqual([['c1', day]])
+    expect(await plannedIds({ from: day, to: day })).toEqual([['c1', day]])
+    expect(await plannedIds({ from: '2027-01-20', to: '2027-02-06' })).toEqual([])
+    await planCarousel(dana, { carouselId: 'c1', day: '2027-01-20' })
+    expect(await plannedIds()).toEqual([['c1', '2027-01-20']])
+    expect(await planCarousel(dana, { carouselId: 'c1', day: null })).toMatchObject({ ok: true, carousel: { plannedDay: null } })
+    expect(await plannedIds()).toEqual([])
+  })
+
+  it('gives way to the post, comes back when a scheduled post is cancelled, and refuses a posted carousel', async () => {
+    const other = await createScratchCarousel(dana, { requestId: 'other', plannedDay: day })
+    expect(other).toMatchObject({ ok: true, carousel: { plannedDay: day } })
+    await planCarousel(dana, { carouselId: 'c1', day })
+    post('c1')
+    expect(await plannedIds()).toEqual([['other', day]])
+    expect(await getCarousel(dana, { carouselId: 'c1' })).toMatchObject({ carousel: { plannedDay: null } })
+    expect(await planCarousel(dana, { carouselId: 'c1', day: '2027-01-21' })).toEqual({ ok: false, error: 'already_posted' })
+    harness.current.sqlite.exec(`DELETE FROM publish_post WHERE id = 'pp-c1'`)
+    expect(await getCarousel(dana, { carouselId: 'c1' })).toMatchObject({ carousel: { plannedDay: day } })
+  })
+
+  it("refuses another brand's carousel, and does not copy the day to a duplicate", async () => {
+    expect(await planCarousel(eve, { carouselId: 'c1', day })).toEqual({ ok: false, error: 'not_found' })
+    await planCarousel(dana, { carouselId: 'c1', day })
+    expect(await duplicateCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, carousel: { plannedDay: null } })
   })
 })
 

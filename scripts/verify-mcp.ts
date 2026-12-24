@@ -1,6 +1,6 @@
 // The MCP server over real HTTP on a fresh local Worker (port 3149, VERIFY_PORT to change): the 401 challenge,
 // initialize, tools/list without retired tools, upload_media (inline and a blocked URL), the board tools on an upload,
-// the brand kit and its owner check, a retired tool rejected, the getting-started prompt and guide, and then the /mcp
+// list_uploads with no brand and with a bad field (its issues), the brand kit and its owner check, a retired tool rejected, the getting-started prompt and guide, and then the /mcp
 // page in Chrome. Exits non-zero at the first failed check. VERIFY_MEDIA=<dir> keeps the screenshots and the recording.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -44,6 +44,11 @@ try {
   const carouselId = ((await w.call('create_carousel', { brandId: 'vm_b1', title: 'Verify MCP' })).carousel as { id: string }).id
   const listed = await w.call('list_uploads', { brandId: 'vm_b1', query: null })
   expect((listed.uploads as { uploadId: string }[]).some((u) => u.uploadId === up.uploadId), 'list_uploads lists the upload', listed)
+  const firstBrand = await w.call('list_uploads', { limit: 10 })
+  expect(firstBrand.ok === true && (firstBrand.uploads as { uploadId: string }[]).some((u) => u.uploadId === up.uploadId), 'list_uploads with no carouselId or brandId lists the first brand', firstBrand)
+  const bad = await w.call('list_uploads', { brandId: 'vm_b1', limit: '10' })
+  const issue = (bad.issues as { path: string; received: string; expected: string }[] | undefined)?.[0]
+  expect(bad.isError && bad.error === 'invalid_input' && issue?.path === 'limit' && issue.received === '"10"' && issue.expected === 'number', 'list_uploads with limit "10": invalid_input names limit, what came and what fits', bad)
   const photo = { type: 'photo', x: 0, y: 0, w: 1, h: 0.5, opacity: 1, photoId: up.uploadId, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }
   const [frameId] = (await w.call('create_frame', { carouselId, frames: [{ layers: [photo] }] })).frameIds as string[]
   const frame = await w.call('get_frame', { carouselId, frameId })
@@ -109,35 +114,45 @@ try {
     const page = await context.newPage()
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
     const shot = (name: string) => page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true })
+    const consent = '/oauth/authorize?client_id=nope&state=kept'
+    await page.goto(`${w.base}/login?${new URLSearchParams({ next: consent })}`)
+    await page.waitForURL((url) => url.pathname !== '/login')
+    expect(new URL(page.url()).pathname === '/oauth/authorize' && page.url().includes('state=kept'), 'a login link opened while signed in goes on to the consent page', page.url())
+    await page.goto(`${w.base}/login?${new URLSearchParams({ next: 'https://evil.example/oauth/authorize?x=1' })}`)
+    await page.waitForURL((url) => url.pathname !== '/login')
+    expect(page.url().startsWith(`${w.base}/posts`), 'a login link to another site goes to Posts instead', page.url())
     await page.goto(`${w.base}/mcp`)
     await hydrated(page, 'button')
     const section = page.getByRole('region', { name: 'Connect an agent' })
-    expect(await section.getByRole('listitem').last().getByRole('button', { name: 'Copy prompt' }).isVisible(), 'the prompt is the last connect step')
+    expect((await section.getByRole('tab').count()) === 0 && (await section.getByRole('button', { name: 'Copy prompt' }).count()) === 1, 'one prompt for every agent, and no app to pick')
     await shot('mcp-not-connected')
     await section.getByRole('button', { name: 'Copy prompt' }).click()
-    const copied = await clipboard()
-    expect(copied.startsWith("I'm new to glendy.") && script.startsWith(copied) && contents[0].text.includes(copied), '/mcp copies the prompt that getting_started and the guide carry, with no agent connected', copied)
-    await section.getByRole('button', { name: 'Show all' }).click()
-    await section.getByText('Then suggest three things to ask you next.').waitFor()
-    await shot('mcp-prompt-open')
-    await section.getByRole('button', { name: 'Show less' }).click()
+    expect((await clipboard()).includes('verify_connection'), 'the prompt has the agent call verify_connection', await clipboard())
+    await section.getByText('Signed in. Waiting for your agent to run the connection check…').waitFor()
+    const [first, again] = [await w.call('verify_connection', {}), await w.call('verify_connection', {})]
+    expect(first.ok === true && first.connected === true && again.ok === true, 'verify_connection answers, and again the same', { first, again })
+    await page.getByRole('heading', { name: 'New to glendy?' }).waitFor({ timeout: 15_000 })
+    expect(true, 'once an agent is connected, the page shows the first-session prompt')
+    const done = page.getByRole('region', { name: 'New to glendy?' })
+    expect((await section.locator('pre').textContent())!.startsWith('Connect yourself to') && (await section.getByRole('status').count()) === 0, 'once connected, the same section stays to connect another agent, and waits for none')
     const tutorial = page.getByRole('region', { name: 'Video tutorial' })
     const [players, soon] = [await tutorial.locator('iframe, video').count(), await tutorial.getByText('Coming soon').count()]
     expect(siteConfig.tutorialVideoUrl ? players === 1 && soon === 0 : players === 0 && soon === 1, `the video tutorial shows ${siteConfig.tutorialVideoUrl ? 'its player' : 'Coming soon and no player'}`, { players, soon })
 
-    d1(`INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('vm_claude', 'Claude', '["http://127.0.0.1:9999/cb"]'), ('vm_code', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
+    d1(`INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('vm_claude', 'Claude', '["http://127.0.0.1:9999/cb"]')`)
     d1(
-      `INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) VALUES ${['vm_claude', 'vm_code']
-        .map((id) => `('${id}', 'vm_u1', '${id}', '127.0.0.1:9999', 'mcp', '${w.mcpUrl}', '${id}', ${Date.now() + 3600_000}, '${id}r', ${Date.now() + 3600_000})`)
-        .join(', ')}`,
+      `INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, verified_at) VALUES ('vm_claude', 'vm_u1', 'vm_claude', '127.0.0.1:9999', 'mcp', '${w.mcpUrl}', 'vm_claude', ${Date.now() + 3600_000}, 'vm_clauder', ${Date.now() + 3600_000}, 1)`,
     )
-    await page.getByText('Claude is connected').waitFor({ timeout: 15_000 })
-    await page.evaluate(() => navigator.clipboard.writeText(''))
-    await section.getByRole('button', { name: 'Copy prompt' }).click()
-    expect((await clipboard()) === copied && (await section.getByRole('link').count()) === 0, 'connected: it copies the same prompt, with no link into an AI app')
+    await page.getByRole('button', { name: 'Disconnect' }).nth(1).waitFor({ timeout: 15_000 })
+    expect(true, 'a second agent shows up in Connected agents without a reload')
+    await done.getByRole('button', { name: 'Copy prompt' }).click()
+    const copied = await clipboard()
+    expect(copied.startsWith("I'm new to glendy.") && script.startsWith(copied) && contents[0].text.includes(copied), 'connected: it copies the prompt that getting_started and the guide carry', copied)
+    expect((await done.getByRole('link').count()) + (await section.getByRole('link').count()) === 0, 'there is no link into an AI app')
     await shot('mcp-connected')
-    await page.getByRole('tab', { name: 'Claude Code' }).click()
-    await page.getByText('Claude Code is connected').waitFor()
+    await done.getByRole('button', { name: 'Show all' }).click()
+    await done.getByText('never post without my OK.').waitFor()
+    await done.getByRole('button', { name: 'Show less' }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     await shot('mcp-phone')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page has no sideways scroll at 390px')

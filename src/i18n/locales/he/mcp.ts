@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `הפעילו את \`claude\`, הריצו \`/mcp\`, בחרו את ${siteConfig.name} והתחברו`,
   codexAdd: 'הוסיפו את השרת',
   codexSignIn: 'התחברו',
-  otherLabel: 'ידני',
   otherUrl: 'כתובת השרת (Streamable HTTP)',
   otherOauth: 'ההתחברות היא ב-OAuth. הלקוח שלכם מזהה אותה לפי הכתובת.',
   otherJson: 'ללקוחות שמוגדרים באמצעות JSON',

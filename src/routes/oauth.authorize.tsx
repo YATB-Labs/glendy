@@ -37,7 +37,7 @@ const ERROR_KEY = {
 
 type LoaderState =
   | { kind: 'invalid'; error: AuthorizeError }
-  | { kind: 'consent'; viewer: Extract<Viewer, { status: 'ready' }>; request: CheckedAuthorizeRequest; permissions: PlainKey[] }
+  | { kind: 'consent'; viewer: Exclude<Viewer, { status: 'anonymous' }>; request: CheckedAuthorizeRequest; permissions: PlainKey[] }
 
 export const Route = createFileRoute('/oauth/authorize')({
   validateSearch: searchSchema,
@@ -49,7 +49,8 @@ export const Route = createFileRoute('/oauth/authorize')({
     if (viewer.status === 'anonymous') {
       throw redirect({ to: '/login', search: { next: `${location.pathname}${location.searchStr}` } })
     }
-    if (viewer.status === 'needs-onboarding') {
+    // Connecting an agent is the last step of onboarding.
+    if (viewer.status === 'needs-onboarding' && viewer.step !== 'agent') {
       throw redirect({ to: '/onboarding' })
     }
     const { autoReplies } = await getAppNav()

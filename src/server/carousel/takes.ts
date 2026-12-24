@@ -12,6 +12,7 @@ import { ASK_QUESTIONS } from '#/lib/questions'
 import { MAX_TAKE_PARENTS, type TakeError, type TakeRequestStatus } from '#/lib/carousel'
 import { EXPORT_SIZE, Id, newId, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
 import { clampPlan, roundNumbers, roundsOf, sha256, slideHash, takeWork, uuidFrom, type AskPlan, type ChatView, type RoundPlan, type SlideTakes, type SlideWork, type TakeView, type TurnView } from '#/lib/takes'
+import { invalidInput, zodIssues } from '#/server/input-issues'
 import { captureServerException } from '#/server/posthog'
 import { hostedAiEnabled } from '#/server/billing/flags'
 import { GLENDY_ACTOR } from '#/lib/agent-actor'
@@ -310,7 +311,6 @@ export async function openAsk(run: AskRun) {
   ])
 }
 
-const invalidInput = (error: z.ZodError) => ({ ok: false, error: 'invalid_input', issues: error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) })
 const slidesNow = async (carouselId: string) => (await db.select({ doc: carousel.doc }).from(carousel).where(eq(carousel.id, carouselId)).get())?.doc?.slides ?? []
 
 /**
@@ -347,7 +347,7 @@ async function startRounds(run: AskRun, callId: string, rounds: { slide: Slide; 
 /** make_versions: a round of the versions the call names on each slide it names. */
 async function makeVersions(run: AskRun, callId: string, raw: unknown) {
   const parsed = MakeVersionsInput.safeParse(raw)
-  if (!parsed.success) return invalidInput(parsed.error)
+  if (!parsed.success) return invalidInput(zodIssues(parsed.error, raw))
   const slides = await slidesNow(run.carouselId)
   const plan = clampPlan({ reply: '', groups: parsed.data.slides.map((s) => ({ parent: s.slide, takes: s.takes })) }, slides.map((s) => s.id))
   if (!plan?.groups.length) return { ok: false, error: 'slide_not_found' }

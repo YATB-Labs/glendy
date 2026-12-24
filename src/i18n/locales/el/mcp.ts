@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `Ξεκινήστε το \`claude\`, εκτελέστε \`/mcp\`, επιλέξτε ${siteConfig.name} και συνδεθείτε`,
   codexAdd: 'Προσθέστε τον διακομιστή',
   codexSignIn: 'Συνδεθείτε',
-  otherLabel: 'Χειροκίνητα',
   otherUrl: 'URL διακομιστή (Streamable HTTP)',
   otherOauth: 'Η σύνδεση γίνεται με OAuth. Η εφαρμογή σας το εντοπίζει από το URL.',
   otherJson: 'Για εφαρμογές που ρυθμίζονται με JSON',

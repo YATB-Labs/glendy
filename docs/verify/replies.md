@@ -30,8 +30,10 @@ optional link, or "Ask first": a message with a button, then the link after the 
 - Watermark (`src/server/replies/watermark.ts`, the builders in `src/lib/replies.ts`): each public reply and
   each private message ends with `this message was sent with glendy.ai` as its
   last line, while the rule's `watermark` is on (the default). `canRemoveReplyWatermark(brandId)` lets a brand turn it
-  off when billing is off (self-hosted) or the brand has an entitled call plan; the editor locks it on otherwise, the
-  save refuses `plan_required`, and every send re-checks, so a lapsed plan signs the next sends again.
+  off when billing is off (self-hosted) or the brand has the auto-reply add-on on an entitled subscription
+  ([billing.md](billing.md)); otherwise unticking it in the editor keeps it on and
+  offers the add-on (`WatermarkDialog`, `src/components/billing/watermark-addon.tsx`), the save refuses `plan_required`, and every send
+  re-checks, so a lost add-on signs the next sends again.
 - MCP tools (`src/server/mcp/tools.ts`): `get_auto_replies`, `list_auto_reply_activity`, `list_auto_reply_posts`,
   `get_auto_reply_rule`, `create_auto_reply_rule`, `update_auto_reply_rule`, `set_auto_reply_rule_status`,
   `delete_auto_reply_rule`, `get_public_reply`, `update_public_reply`, `delete_public_reply` over the same operations; listed and callable only for a user with the flag.
@@ -71,9 +73,10 @@ private message with a link, Instagram's hourly limit, Ask first, and Reply to c
 D1 lookup there is scoped to the run's user, and the run empties `reply_rate` for the fake account first: the fake's
 comment ids and its Instagram account repeat across runs.
 
-The last group, "Auto replies: the glendy.ai sign-off, and removing it on a paid plan", checks the sends above carry
-the sign-off, then restarts the Worker with `BILLING_ENABLED=true` on the same state: the editor locks the sign-off on
-with a See plans link to `/billing?brand=<id>`, an `agent_call_subscription` row it inserts (`active`) unlocks it, the
+The last group, "Auto replies: the glendy.ai sign-off, and removing it with the add-on", checks the sends above carry
+the sign-off, then restarts the Worker with `BILLING_ENABLED=true` on the same state: unticking the sign-off
+keeps it on and opens the "Remove the watermark" offer, an `active` `agent_call_subscription`
+row it inserts keeps it locked until the row has the add-on (`auto_reply_addon = 1`), the
 public reply, the text message, Ask first's first message and the link after the tap then reach the fake exactly as
 written, and once the row is `canceled` the next comment is answered and signed again though D1 still says off. It
 restarts without billing before the publish group. Screenshots: `replies-sign-off-free`, `replies-sign-off-paid-off`,
@@ -82,8 +85,8 @@ restarts without billing before the publish group. Screenshots: `replies-sign-of
 `npm run verify:mcp-replies` (port 3147) drives the MCP tools on a fresh local Worker with billing on and the flag
 decided per user by a local PostHog `/flags` stand-in (`COMMENT_AUTO_REPLY_ENABLED=false` in its `.dev.vars`): the user
 without the flag lists none of the tools and gets `Unknown tool` for one, unmetered; the user with it lists and calls
-them, gets `plan_required` turning the watermark off on a free brand, succeeds with an active plan, and gets
-`plan_required` again once the plan lapses. Pass ends `PASS: verify-mcp-replies`.
+them, gets `plan_required` turning the watermark off on a free brand and on the monthly plan alone, succeeds with the
+add-on, and gets `plan_required` again once the subscription ends. Pass ends `PASS: verify-mcp-replies`.
 
 `npm run verify:reply-logs` (port 3151, about a minute) runs the real webhook and `ReplyWorkflow` against the fake Meta
 and a local stand-in for PostHog Logs. Each failure must appear once in the Worker's console and once in PostHog, by

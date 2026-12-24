@@ -1,8 +1,8 @@
 // The auto-reply MCP tools over real JSON-RPC on a fresh local Worker (port 3147, VERIFY_PORT to change), with billing on
 // and the comment-auto-reply flag decided per user by a local PostHog /flags stand-in (COMMENT_AUTO_REPLY_ENABLED=false):
 // user 1 has the flag, user 2 doesn't. User 2's tools/list has no auto-reply tool and calling one is `Unknown tool`;
-// user 1 lists and calls them. Then the watermark rule through MCP: a free brand can't turn it off (plan_required), an
-// entitled plan can, and a lapsed plan can't again. Exits non-zero at the first failed check.
+// user 1 lists and calls them. Then the watermark rule through MCP: a free brand and one with only the monthly plan
+// can't turn it off (plan_required), one with the add-on can, and an ended subscription can't again. Exits non-zero at the first failed check.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { gunzipSync } from 'node:zlib'
@@ -99,10 +99,12 @@ try {
   const off = { ruleId, rule: { ...rule, watermark: false } }
   expect((await w.call('update_auto_reply_rule', off)).error === 'plan_required', 'update_auto_reply_rule watermark false, free brand: plan_required')
   const week = Date.now() + 7 * 86_400_000
-  d1Rows(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at)
-    VALUES ('sub_vr', 'vr_b1', 'vr_u1', 'cus_vr', 'active', 1, ${Date.now()}, ${week}, ${Date.now()})`)
-  expect((await w.call('get_auto_replies', { brandId: 'vr_b1' })).canRemoveWatermark === true, 'with an active plan, get_auto_replies says the brand can remove the watermark')
-  expect((await w.call('update_auto_reply_rule', off)).ok === true, 'update_auto_reply_rule watermark false with an active plan: ok')
+  d1Rows(`INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, auto_reply_addon, current_period_start, current_period_end, stripe_synced_at)
+    VALUES ('sub_vr', 'vr_b1', 'vr_u1', 'cus_vr', 'active', 1, 0, ${Date.now()}, ${week}, ${Date.now()})`)
+  expect((await w.call('update_auto_reply_rule', off)).error === 'plan_required', 'the monthly plan alone: still plan_required')
+  d1Rows(`UPDATE agent_call_subscription SET auto_reply_addon = 1 WHERE stripe_subscription_id = 'sub_vr'`)
+  expect((await w.call('get_auto_replies', { brandId: 'vr_b1' })).canRemoveWatermark === true, 'with the add-on, get_auto_replies says the brand can remove the watermark')
+  expect((await w.call('update_auto_reply_rule', off)).ok === true, 'update_auto_reply_rule watermark false with the add-on: ok')
   expect(d1Rows(`select watermark from reply_rule where id = '${ruleId}'`)[0].watermark === 0, 'D1 stores the rule with the watermark off')
   d1Rows(`UPDATE agent_call_subscription SET status = 'canceled' WHERE stripe_subscription_id = 'sub_vr'`)
   expect((await w.call('update_auto_reply_rule', off)).error === 'plan_required', 'the plan lapses: turning it off is plan_required again')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentFor, carouselPrompt, HANDOFF_AGENT_IDS, HANDOFF_AGENTS, previewOf } from './agent-handoff'
+import { carouselPrompt, previewOf, scratchPrompt, setupPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -28,6 +28,41 @@ describe('carouselPrompt', () => {
   })
 })
 
+describe('scratchPrompt', () => {
+  const base = { brandId: 'b1', requestId: 'c1b2', style: null }
+
+  it('has the agent ask for the topic before it makes a board, then show the board before it designs', () => {
+    const prompt = scratchPrompt(base)
+    const order = ['Ask me what the carousel is about', 'create_carousel {"brandId":"b1","requestId":"c1b2"}', 'get_carousel gives its url', 'open the url', 'create_frame', 'slide.remove', 'get_frame']
+    const at = order.map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(prompt).not.toContain('convert_post')
+  })
+
+  it('names the style, or leaves the look to the agent', () => {
+    expect(scratchPrompt({ ...base, style: { id: 'st_1', title: 'Verify voice' } })).toContain('in my style “Verify voice”. get_style {"styleId":"st_1"}')
+    expect(scratchPrompt(base)).toContain('in a look that fits the topic. list_styles')
+  })
+})
+
+describe('a carousel planned for a day', () => {
+  const base = { brandId: 'b1', requestId: 'c1b2', style: null }
+  const post = { id: 'p1', caption: null, permalink: 'https://www.tiktok.com/@dana/video/1' }
+
+  it('has the agent schedule it on that day, after the creator approves', () => {
+    for (const prompt of [scratchPrompt({ ...base, day: '2027-01-19' }), carouselPrompt({ ...base, post, day: '2027-01-19' })]) {
+      expect(prompt).toContain('"plannedDay":"2027-01-19"}')
+      expect(prompt).toContain('for Tuesday, January 19, 2027, and plannedDay shows it there on my calendar. Once I approve the slides')
+      expect(prompt).toContain('schedule_post')
+    }
+  })
+
+  it('says nothing about scheduling without a day', () => {
+    for (const prompt of [scratchPrompt(base), carouselPrompt({ ...base, post })]) expect(prompt).not.toMatch(/schedule_post|plannedDay/)
+  })
+})
+
 describe('previewOf', () => {
   it('keeps a short prompt whole and the first paragraph when it fits', () => {
     expect(previewOf('short')).toBe('short')
@@ -48,17 +83,12 @@ describe('shellQuote', () => {
   })
 })
 
-describe('connect steps', () => {
-  it('every agent has steps, and the terminal ones carry the endpoint', () => {
-    for (const id of HANDOFF_AGENT_IDS) expect(HANDOFF_AGENTS[id].connect.steps.length).toBeGreaterThan(0)
-    for (const id of ['claudeCode', 'codex'] as const) expect(HANDOFF_AGENTS[id].connect.steps[0].copy.text('https://x.test/api/mcp')).toContain('https://x.test/api/mcp')
-  })
-})
-
-describe('agentFor', () => {
-  it('maps live clients to tabs, Claude Code apart from Claude, in tab order', () => {
-    expect(agentFor(['codex-mcp-client', 'Claude Code', 'claude-ai', 'Cursor', 'ChatGPT', 'something else'])).toEqual(['claude', 'chatgpt', 'claudeCode', 'codex'])
-    expect(agentFor(['claude-code'])).toEqual(['claudeCode'])
-    expect(agentFor([])).toEqual([])
+describe('setupPrompt', () => {
+  it('has any agent add the server, sign in, then call verify_connection, and names no app', () => {
+    const prompt = setupPrompt('https://x.test/api/mcp')
+    const at = ['https://x.test/api/mcp', '2. Add the server', '3. Sign in', '4. Call verify_connection'].map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(prompt).not.toMatch(/claude|chatgpt|codex|cursor/i)
   })
 })

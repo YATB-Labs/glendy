@@ -1,24 +1,27 @@
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { BlogCta, PostCard } from '#/components/blog-ui'
 import { PostBody, loadPostBody } from '#/components/blog/post-body'
+import { OgLocales } from '#/components/og-locales'
 import { useI18n } from '#/i18n/react'
-import { blogUrl, formatBlogDate } from '#/lib/blog-format'
+import { wordsIn } from '#/i18n/resolve'
+import { formatBlogDate } from '#/lib/blog-format'
+import { languageHead, localizedUrl } from '#/lib/seo'
 import { siteConfig } from '#/lib/site'
 import { getBlogPostFn } from '#/server/blog'
 
 const logo = `${siteConfig.url}/android-chrome-512x512.png`
 
 export const Route = createFileRoute('/blog/$slug')({
-  loader: async ({ params }) => {
-    const found = await getBlogPostFn({ data: { slug: params.slug } })
+  loader: async ({ params, context: { i18n } }) => {
+    const found = await getBlogPostFn({ data: { slug: params.slug, lang: i18n.lang } })
     if (!found) throw notFound()
-    await loadPostBody(params.slug)
+    await loadPostBody(found.post)
     return found
   },
-  head: ({ loaderData, match: { context: { i18n: { t } } } }) => {
+  head: ({ loaderData, match: { context: { i18n: { t, lang } } } }) => {
     if (!loaderData) return {}
     const { post } = loaderData
-    const url = blogUrl(`/${post.slug}`)
+    const { url, meta, links } = languageHead(`/blog/${post.slug}`, lang, post.langs)
     const title = `${post.title} | ${siteConfig.name}`
     const image = `${siteConfig.url}${post.ogImage}`
     return {
@@ -26,7 +29,7 @@ export const Route = createFileRoute('/blog/$slug')({
         { title },
         { name: 'description', content: post.description },
         { property: 'og:type', content: 'article' },
-        { property: 'og:url', content: url },
+        ...meta,
         { property: 'og:title', content: post.title },
         { property: 'og:description', content: post.description },
         { property: 'og:image', content: image },
@@ -42,6 +45,7 @@ export const Route = createFileRoute('/blog/$slug')({
             '@type': 'Article',
             headline: post.title,
             description: post.description,
+            inLanguage: post.lang,
             ...(post.tldr && { abstract: post.tldr }),
             image,
             datePublished: post.publishedAt,
@@ -59,7 +63,7 @@ export const Route = createFileRoute('/blog/$slug')({
             '@type': 'BreadcrumbList',
             itemListElement: [
               { '@type': 'ListItem', position: 1, name: siteConfig.name, item: siteConfig.url },
-              { '@type': 'ListItem', position: 2, name: t('blogPage.navBlog'), item: blogUrl() },
+              { '@type': 'ListItem', position: 2, name: t('blogPage.navBlog'), item: localizedUrl('/blog', post.lang) },
               { '@type': 'ListItem', position: 3, name: post.title, item: url },
             ],
           },
@@ -70,6 +74,7 @@ export const Route = createFileRoute('/blog/$slug')({
                 'script:ld+json': {
                   '@context': 'https://schema.org',
                   '@type': 'FAQPage',
+                  inLanguage: post.lang,
                   mainEntity: post.faq.map((f) => ({
                     '@type': 'Question',
                     name: f.question,
@@ -80,7 +85,7 @@ export const Route = createFileRoute('/blog/$slug')({
             ]
           : []),
       ],
-      links: [{ rel: 'canonical', href: url }],
+      links,
     }
   },
   component: BlogPostPage,
@@ -105,14 +110,16 @@ const PROSE = [
 
 function BlogPostPage() {
   const { post, related } = Route.useLoaderData()
-  const { t, locale } = useI18n()
+  const { t, lang, locale } = useI18n()
+  const words = wordsIn(post.lang, lang)
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 pb-20">
+      <OgLocales langs={post.langs} />
       <nav aria-label={t('blogPage.breadcrumb')} className="text-sm text-zinc-500">
         <ol className="flex flex-wrap items-center gap-x-2">
           <li>
-            <Link to="/" className="hover:text-zinc-950">
+            <Link to="/" reloadDocument className="hover:text-zinc-950">
               {siteConfig.name}
             </Link>
           </li>
@@ -123,7 +130,7 @@ function BlogPostPage() {
             </Link>
           </li>
           <li aria-hidden>/</li>
-          <li aria-current="page" lang="en" className="max-w-full truncate text-zinc-950">
+          <li aria-current="page" {...words} className="max-w-full truncate text-zinc-950">
             {post.title}
           </li>
         </ol>
@@ -134,7 +141,7 @@ function BlogPostPage() {
           <aside className="hidden lg:block">
             <nav aria-label={t('blogPage.contents')} className="sticky top-8 text-sm">
               <p className="font-display font-bold text-zinc-950">{t('blogPage.onThisPage')}</p>
-              <ul lang="en" className="mt-3 space-y-2 border-s border-zinc-200">
+              <ul {...words} className="mt-3 space-y-2 border-s border-zinc-200">
                 {post.toc.map((e) => (
                   <li key={e.id}>
                     <a
@@ -153,11 +160,11 @@ function BlogPostPage() {
         <article className={post.toc.length > 0 ? '' : 'lg:col-start-2'}>
           <header>
             <p className="text-sm font-medium text-brand-700">{post.category}</p>
-            <h1 lang="en" className="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            <h1 {...words} className="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
               {post.title}
             </h1>
             <p className="mt-5 text-sm text-zinc-500">
-              <span lang="en">{post.author}</span> · {siteConfig.name}
+              <bdi>{post.author}</bdi> · {siteConfig.name}
               <br />
               {t('blogPage.published', { date: formatBlogDate(post.publishedAt, locale) })}
               {post.updatedAt !== post.publishedAt && <> · {t('blogPage.updated', { date: formatBlogDate(post.updatedAt, locale) })}</>} ·{' '}
@@ -168,16 +175,16 @@ function BlogPostPage() {
           {post.tldr && (
             <aside className="mt-8 rounded-2xl border border-zinc-200 p-6">
               <h2 className="font-display text-sm font-bold tracking-wide text-brand-700 uppercase">{t('blogPage.tldr')}</h2>
-              <p lang="en" className="mt-2 text-lg text-zinc-950">{post.tldr}</p>
+              <p {...words} className="mt-2 text-lg text-zinc-950">{post.tldr}</p>
             </aside>
           )}
 
-          <div lang="en" className={`mt-8 ${PROSE}`}>
-            <PostBody slug={post.slug} />
+          <div {...words} className={`mt-8 ${PROSE}`}>
+            <PostBody post={post} />
           </div>
 
           {post.tags.length > 0 && (
-            <ul lang="en" className="mt-12 flex flex-wrap gap-2">
+            <ul {...words} className="mt-12 flex flex-wrap gap-2">
               {post.tags.map((t) => (
                 <li key={t} className="rounded-full border border-zinc-200 px-3 py-1 text-sm text-zinc-600">
                   {t}
@@ -189,7 +196,7 @@ function BlogPostPage() {
           {post.faq.length > 0 && (
             <section className="mt-14">
               <h2 className="font-display text-3xl font-extrabold tracking-tight">{t('blogPage.faq')}</h2>
-              <div lang="en" className="mt-6 divide-y divide-zinc-200 border-y border-zinc-200">
+              <div {...words} className="mt-6 divide-y divide-zinc-200 border-y border-zinc-200">
                 {post.faq.map((f) => (
                   <details key={f.question} className="group py-4">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-lg font-bold text-zinc-950 [&::-webkit-details-marker]:hidden">

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { useI18n } from '#/i18n/react'
 import { platformId } from '#/lib/replies'
 import { RuleEditor } from '#/components/reply-rules'
+import { fetchCallPlan } from '#/server/billing/functions'
 import { getRepliesPage } from '#/server/replies/functions'
 
 export const Route = createFileRoute('/_app/replies/new')({
@@ -17,8 +18,9 @@ export const Route = createFileRoute('/_app/replies/new')({
     const named = accounts.find((a) => a.connectionId === deps.connection)
     // An account named that can't answer comments yet: /replies says why, with Allow replies.
     if (deps.connection && !named) throw redirect({ to: '/replies' })
+    const plan = page.canRemoveWatermark ? null : await fetchCallPlan({ data: { brandId: page.brand.id } })
     // A post belongs to the account it came with; without that account, start from all posts.
-    return { brandId: page.brand.id, canRemoveWatermark: page.canRemoveWatermark, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
+    return { brand: page.brand, canRemoveWatermark: page.canRemoveWatermark, plan, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
   },
   gcTime: 0,
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('replies.newRule') }] }),
@@ -26,12 +28,13 @@ export const Route = createFileRoute('/_app/replies/new')({
 })
 
 function NewRulePage() {
-  const { brandId, canRemoveWatermark, accounts, connectionId, mediaId } = Route.useLoaderData()
+  const { brand, canRemoveWatermark, plan, accounts, connectionId, mediaId } = Route.useLoaderData()
   const { t } = useI18n()
   return (
     <RuleEditor
-      brandId={brandId}
+      brand={brand}
       canRemoveWatermark={canRemoveWatermark}
+      plan={plan}
       accounts={accounts}
       initial={{
         connectionId,

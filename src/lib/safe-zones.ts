@@ -1,6 +1,7 @@
 // Neutral feed-preview safe-zone geometry and helpers. Band fractions are approximate neutral guides (not exact
 // platform specs, which shift across devices and app versions) kept here so they are easy to tune or reuse.
 import { ASPECT_RATIO, type Aspect } from '#/lib/carousel-doc'
+import { instagramTakesRatio } from '#/lib/publish-rules'
 
 export const PREVIEW_PLATFORMS = ['tiktok', 'instagram'] as const
 export type PreviewPlatform = (typeof PREVIEW_PLATFORMS)[number]
@@ -21,12 +22,12 @@ export const TIKTOK_SAFE_ZONES: readonly SafeZoneBand[] = [
   { id: 'bottom', top: 0.78, left: 0, width: 1, height: 0.22 },
 ]
 
-/** Instagram carousels require an aspect ratio >= 4:5 (0.8), so 9:16 is rejected at publish time. */
-export const instagramSupportsAspect = (aspect: Aspect) => aspect !== '9:16'
+/** Whether Instagram takes a carousel of this shape, by the rule publishing checks. */
+export const instagramSupportsAspect = (aspect: Aspect) => instagramTakesRatio(ASPECT_RATIO[aspect])
 
 /** Picks the most relevant initial platform for the current carousel shape and active accounts. */
 export function defaultPreviewPlatform(aspect: Aspect, activePlatforms: readonly string[]): PreviewPlatform {
-  if (aspect === '9:16') return 'tiktok'
+  if (!instagramSupportsAspect(aspect)) return 'tiktok'
   if (activePlatforms.length > 0 && activePlatforms.every((p) => p === 'tiktok')) return 'tiktok'
   return 'instagram'
 }
@@ -69,12 +70,12 @@ export function resolvePreviewAccount(
 }
 
 /**
- * Fraction of a 9:16 slide cropped off top and bottom when framed in Instagram's tallest carousel ratio (4:5).
+ * For a slide too tall for Instagram, the fraction cropped off top and off bottom in its tallest carousel ratio (4:5).
  * Returns 0 for aspects Instagram accepts.
  */
 export function instagramCropFraction(aspect: Aspect): number {
   if (instagramSupportsAspect(aspect)) return 0
-  // At fixed width, height is 1/ratio. A 4:5 window keeps (ASPECT_RATIO['9:16'] / ASPECT_RATIO['4:5']) of the height.
+  // At fixed width, height is 1/ratio. A 4:5 window keeps (ratio / ASPECT_RATIO['4:5']) of the height.
   const kept = ASPECT_RATIO[aspect] / ASPECT_RATIO['4:5']
   return (1 - kept) / 2
 }

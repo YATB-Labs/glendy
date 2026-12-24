@@ -19,15 +19,29 @@ export default {
   // {br} is a line break on wide screens. {agent} is an AI app's name and logo, which change every few seconds.
   heroHeadline: 'Make beautiful carousels {br}with {agent}',
   heroHeadlineLabel: 'Make beautiful carousels with your AI agent',
-  heroSubhead: `${siteConfig.name} connects to the AI subscription you already pay for and supercharges it with the ability to make stunning carousels to post on social media.`,
+  heroSubscription: 'Your AI subscription',
+  heroSubscriptionHint: 'Use the one you already pay for',
+  heroPluginHint: 'No extra AI credits required',
   heroSecondary: 'See how it works',
   // {tiktok}, {instagram} and {youtube} are rounded follower counts, such as 200K.
   heroProof: 'Built by YourAverageTechBro, a creator with {tiktok} followers on TikTok, {instagram} on Instagram, and {youtube} subscribers on YouTube',
   heroBoard: `A ${siteConfig.name} board with two carousels from YourAverageTechBro’s How to Become an AI-Native Dev series, a row each, where Claude, ChatGPT and Cursor design both at once, each with its own colored pointer.`,
 
+  needTitle: 'You bring your AI subscription. We give you the tools to make beautiful carousels.',
+  // An example bill: what the creator brings, what the product gives them, and the free plan’s price.
+  needYouBring: 'You bring',
+  needPaid: 'Already paid',
+  needWeGive: `${siteConfig.name} gives you`,
+  needToolBoard: 'Carousel editor',
+  needToolStyles: 'Custom styles',
+  needToolPosting: 'Posting and scheduling',
+  needIncluded: 'Included',
+  needTotal: 'Forever free',
+  needFree: `${FREE_WEEKLY_MCP_LIMIT} MCP calls a week, usually enough for 5 to 10 carousels`,
+
   howTitle: 'How it works',
-  how1Title: 'Connect your agent',
-  how1Body: `${siteConfig.name} plugs into your existing AI app.`,
+  how1ConnectTitle: `Connect ${siteConfig.name} to your existing AI subscription`,
+  how1ConnectBody: `Add the ${siteConfig.name} MCP server to your existing AI subscription.`,
   how1Demo: `The AI apps ${siteConfig.name} works with drifting past, and ${siteConfig.name}’s server URL to copy`,
   how2Title: 'Convert an existing video to a carousel or create one from scratch',
   how2Body: 'Pick one of your videos, or start with just an idea.',
@@ -97,6 +111,7 @@ export default {
   repliesDm: 'Here’s the verification skill I promised 👇',
 
   pricingTitle: 'Our Pricing',
+  pricingSubscription: `You need your own AI subscription, such as Claude or ChatGPT. Both ${siteConfig.name} plans work without buying extra AI credits.`,
   pricingAgents: 'Works with {agents}',
   pricingFreeName: 'Free',
   pricingFreePrice: 'Free',
@@ -106,6 +121,9 @@ export default {
   pricingMonthlyPer: '/ mo',
   pricingMonthlyCalls: 'external agent calls a month',
   pricingMonthlyNote: 'Enough to create 10,000 to 20,000 carousels',
+  // The quoted words are the watermark itself, which is sent in English.
+  pricingFreeReplies: `Unlimited auto-replies, with “sent with ${siteConfig.host}”`,
+  pricingMonthlyReplies: 'Unlimited auto-replies, with no watermark for {price} / mo more',
 
   // The question people ask after the demos, in Thomas's words.
   buildItTitle: `Want to use ${siteConfig.name} for free?`,

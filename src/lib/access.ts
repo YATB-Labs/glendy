@@ -1,4 +1,4 @@
-export const ONBOARDING_STEPS = ['you', 'brand', 'connect'] as const
+export const ONBOARDING_STEPS = ['you', 'brand', 'connect', 'agent'] as const
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
 export type Viewer =
@@ -29,15 +29,16 @@ export function redirectFor(status: ViewerStatus, area: Area): Destination | nul
   return status === 'anonymous' ? '/login' : HOME[status]
 }
 
-/** The first onboarding step the user hasn't done, derived from what is saved. */
+/** The furthest onboarding step the user may open, derived from what is saved. Connecting an account can be skipped, so a brand opens both steps after it. */
 export function deriveStep(saved: { hasProfile: boolean; hasBrand: boolean }): OnboardingStep {
   if (!saved.hasProfile) return 'you'
-  return saved.hasBrand ? 'connect' : 'brand'
+  return saved.hasBrand ? 'agent' : 'brand'
 }
 
-/** Where `/onboarding` sends a user: the welcome story until About you is saved, then the step they are on. */
+/** Where `/onboarding` sends a user: the welcome story until About you is saved, then the step they are on. With a brand saved, that is the connect step, so nobody misses it. */
 export function onboardingEntry(step: OnboardingStep): 'welcome' | OnboardingStep {
-  return step === 'you' ? 'welcome' : step
+  if (step === 'you') return 'welcome'
+  return step === 'agent' ? 'connect' : step
 }
 
 /** A user may go back to any earlier step, but not ahead of the step they are on. */

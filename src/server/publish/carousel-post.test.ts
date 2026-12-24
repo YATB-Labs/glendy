@@ -218,6 +218,16 @@ describe('postCarousel', () => {
     ])
   })
 
+  it('takes a 16:9 carousel on Instagram and the Page', async () => {
+    harness.current.sqlite.exec(`UPDATE carousel SET doc = '${JSON.stringify(doc('16:9'))}'`)
+    expect((await posted()).posts).toMatchObject([
+      { accountId: 'ig1', ok: true, job: { status: 'preparing' } },
+      { accountId: 'fb1', ok: true, job: { status: 'preparing' } },
+    ])
+    await runExport(exportIdOf())
+    expect(rows(`SELECT DISTINCT width, height FROM carousel_export_image`)).toEqual([{ width: 1920, height: 1080 }])
+  })
+
   it('starts no export when no account can take the post', async () => {
     const result = await posted({ targets: [{ accountId: 'ig2', jobId: igJob, settings: {} }] })
     expect(result).toEqual({ ok: true, first: false, posts: [{ accountId: 'ig2', ok: false, error: 'needs_reauth' }] })

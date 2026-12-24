@@ -30,7 +30,6 @@ export default {
   claudeCodeSignIn: `Khởi động \`claude\`, chạy \`/mcp\`, chọn ${siteConfig.name} và đăng nhập`,
   codexAdd: 'Thêm máy chủ',
   codexSignIn: 'Đăng nhập',
-  otherLabel: 'Thủ công',
   otherUrl: 'URL máy chủ (Streamable HTTP)',
   otherOauth: 'Đăng nhập bằng OAuth. Ứng dụng của bạn sẽ tự tìm thấy từ URL.',
   otherJson: 'Dành cho ứng dụng cấu hình bằng JSON',
