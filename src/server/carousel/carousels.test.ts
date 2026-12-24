@@ -441,6 +441,12 @@ describe('undo and redo', () => {
     ])
   })
 
+  it('undoes and redoes a change to 16:9', async () => {
+    expect(await edit(dana, { op: 'doc.setAspect', aspect: '16:9' })).toMatchObject({ ok: true })
+    expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })
+    expect(await redoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: { ...draft, aspect: '16:9' } })
+  })
+
   it('clears redo when the actor makes a new change', async () => {
     await edit(dana, { op: 'doc.setTitle', title: 'Bay week' })
     await undoCarousel(dana, { carouselId: 'c1' })
@@ -522,6 +528,12 @@ describe('reads, copies and deletes', () => {
     const eveScratch = await createScratchCarousel(eve, { title: 'Eve board' })
     if (!eveScratch.ok) throw new Error(eveScratch.error)
     expect(await duplicateCarousel(eve, { carouselId: eveScratch.carousel.id, requestId })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('duplicates into 16:9 with the same slides', async () => {
+    const copy = await duplicateCarousel(dana, { carouselId: 'c1', aspect: '16:9' })
+    if (!copy.ok) throw new Error(copy.error)
+    expect(await getCarousel(dana, { carouselId: copy.carousel.id })).toMatchObject({ ok: true, doc: { aspect: '16:9', slides: draft.slides } })
   })
 
   it('deletes a carousel with its revisions and its export files, and nothing else', async () => {

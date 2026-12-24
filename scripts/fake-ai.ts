@@ -232,7 +232,7 @@ function fakeAskTurn(messages: Message[], isBoard = false): { say: string | null
   const at = ask.match(/frame at (\d+(?:\.\d+)?)\s*s\b/i)
   if (turn > 1) return { say: at ? `Made a version of slide${plural} ${list} with the frame at ${at[1]}s.` : `One version of slide${plural} ${list}.`, calls: [] }
   if (!at) return { say: null, calls: [{ name: 'make_versions', input: { slides: numbers.map((slide) => ({ slide, takes: [{ name: 'Light mode', direction: 'A fake take.' }] })) } }] }
-  const height = Number(context.match(/on a 1080 × (\d+) canvas/)?.[1] ?? 1350)
+  const height = Number(context.match(/on a 1080 × ([\d.]+) canvas/)?.[1] ?? 1350)
   const source = `frame:${Math.round(Number(at[1]) * 1000)}`
   const box = { left: 0, top: 0, width: 1080, height }
   return {
@@ -261,7 +261,7 @@ function fakePlan(text: string) {
 
 function fakeTakeSlide(text: string) {
   const name = text.match(/Write the version "([^"]+)"/)?.[1] ?? 'Take'
-  const height = Number(text.match(/(\d+) px tall/)?.[1] ?? 1350)
+  const height = Number(text.match(/([\d.]+) px tall/)?.[1] ?? 1350)
   const keep = text.match(/"id":"(ly_[A-Za-z0-9]+)"/)?.[1] ?? null
   const fill = `#${createHash('sha256').update(name).digest('hex').slice(0, 6)}`
   return {
@@ -526,7 +526,7 @@ export function startFakeAi(port = FAKE_AI_PORT): Promise<Server> {
         const info = context.find((b) => b.type === 'text' && b.text?.startsWith('The video is '))?.text ?? ''
         const transcript = info.split('\n\nTranscript:\n')[1]?.split('\n\n')[0] ?? ''
         const lines: Line[] = transcript.startsWith('[') ? JSON.parse(transcript) : []
-        const height = Number(context.find((b) => b.text?.startsWith('The canvas is '))?.text?.match(/(\d+) px tall/)?.[1] ?? 1350)
+        const height = Number(context.find((b) => b.text?.startsWith('The canvas is '))?.text?.match(/([\d.]+) px tall/)?.[1] ?? 1350)
         const styleTitle = context.filter((b) => b.type === 'text').at(-1)?.text?.match(/in my style, (.+)\.$/)?.[1] ?? null
         const results = body.messages.flatMap((m) => (typeof m.content === 'string' ? [] : m.content.filter((b) => b.type === 'tool_result')))
         const resultImages = results.reduce((n, r) => n + (Array.isArray(r.content) ? r.content : []).filter((c) => c.type === 'image').length, 0)

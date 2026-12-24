@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ASPECT_RATIO, type Aspect } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import { SLIDE_W, fitBoardBox, isSlideOnScreen, workspaceBottomClearance } from './workspace-fit'
 
 const BADGE_OVERHANG = 18
@@ -16,7 +16,7 @@ function slideBottom(aspect: Aspect, size: { width: number; height: number }, sh
 }
 
 describe('workspace fit clearance', () => {
-  it.each(['4:5', '1:1', '9:16'] as const)('clears the floating controls on desktop (1280x800 narrow board) for %s', (aspect) => {
+  it.each(ASPECTS)('clears the floating controls on desktop (1280x800 narrow board) for %s', (aspect) => {
     const size = { width: 540, height: 491 }
     const { view, clearance, badgeBottom } = slideBottom(aspect, size, true, false)
     const controlsTop = size.height - DESKTOP_CONTROLS_TOP_FROM_BOTTOM
@@ -24,7 +24,7 @@ describe('workspace fit clearance', () => {
     expect(isSlideOnScreen(view, { x: 0, y: 0 }, SLIDE_W / ASPECT_RATIO[aspect], size, clearance)).toBe(true)
   })
 
-  it.each(['4:5', '1:1', '9:16'] as const)('clears the floating controls on 390px phone for %s', (aspect) => {
+  it.each(ASPECTS)('clears the floating controls on 390px phone for %s', (aspect) => {
     const size = { width: 390, height: 440 }
     const { view, clearance, badgeBottom } = slideBottom(aspect, size, true, true)
     const controlsTop = size.height - PHONE_CONTROLS_TOP_FROM_BOTTOM

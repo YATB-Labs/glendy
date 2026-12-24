@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   apply,
   applyAll,
+  ASPECT_RATIO,
+  ASPECTS,
   BOARD_ID,
   defaultBoard,
   findContainer,
@@ -60,6 +62,7 @@ describe('apply', () => {
     ['layer.remove', { op: 'layer.remove', slideId: 'sl_slide0001', layerId: 'ly_text0001' }, (d) => d.slides[0].layers, [box]],
     ['layer.move', { op: 'layer.move', slideId: 'sl_slide0001', layerId: 'ly_text0001', toIndex: 1 }, (d) => d.slides[0].layers, [box, text]],
     ['doc.setAspect', { op: 'doc.setAspect', aspect: '9:16' }, (d) => d.aspect, '9:16'],
+    ['doc.setAspect to landscape', { op: 'doc.setAspect', aspect: '16:9' }, (d) => d.aspect, '16:9'],
     ['doc.setTitle', { op: 'doc.setTitle', title: 'Bay week' }, (d) => d.title, 'Bay week'],
   ]
 
@@ -423,8 +426,9 @@ describe('schemas', () => {
     expect(slidePhotos(slide(1, [card, framed]))).toEqual(['ph_photo0001', 'ph_inhtml01', 'ph_layer001'])
   })
 
-  it('exports 1080 pixels wide at every aspect', () => {
-    expect(EXPORT_SIZE).toEqual({ '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] })
+  it('exports 1080 pixels on the short side at every aspect, in its exact shape', () => {
+    expect(EXPORT_SIZE).toEqual({ '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920], '16:9': [1920, 1080] })
+    for (const aspect of ASPECTS) expect(EXPORT_SIZE[aspect][0] / EXPORT_SIZE[aspect][1]).toBe(ASPECT_RATIO[aspect])
   })
 
   it('accepts every slide font and spacing field, keeps patches partial, and undoes spacing edits on legacy text layers after JSON round-trip', () => {
@@ -476,7 +480,7 @@ describe('schemas', () => {
     expect(LayerPatch.safeParse({ strokeWidth: 0.2 }).success).toBe(false)
     expect(LayerPatch.safeParse({ radius: 0.8 }).success).toBe(false)
 
-    for (const aspect of ['4:5', '1:1', '9:16'] as const) {
+    for (const aspect of ASPECTS) {
       for (const shape of ['rect', 'ellipse', 'line', 'arrow'] as const) {
         const layer = defaultShapeLayer(shape, aspect)
         expect(Layer.parse(layer)).toEqual(layer)

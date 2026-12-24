@@ -11,6 +11,7 @@ const PREVIEW_WIDTH: Record<Aspect, number> = {
   '1:1': 112,
   '4:5': 104,
   '9:16': 84,
+  '16:9': 112,
 }
 
 const LAYOUT_LABEL = {

@@ -128,7 +128,7 @@ export function EditorPage({ panel, mood, tools = [], phonePanel = false, floati
 
 const SAVE_COPY = { saved: 'editor.saveSaved', saving: 'common.saving', retrying: 'editor.saveRetrying' } as const satisfies Record<SyncState['save'], PlainKey>
 
-const ASPECT_NAMES = { '4:5': 'editor.aspectPortrait', '1:1': 'editor.aspectSquare', '9:16': 'editor.aspectTall' } as const satisfies Record<Aspect, PlainKey>
+const ASPECT_NAMES = { '4:5': 'editor.aspectPortrait', '1:1': 'editor.aspectSquare', '9:16': 'editor.aspectTall', '16:9': 'editor.aspectLandscape' } as const satisfies Record<Aspect, PlainKey>
 
 const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 text-base font-semibold sm:h-9 sm:px-3'
 

@@ -29,6 +29,7 @@ describe('what each platform gets', () => {
 describe('file limits', () => {
   it.each([
     ['Instagram: a 1.91:1 photo', 'instagram', [photo(1910, 1000)], 'photo'],
+    ['Instagram: a 1920x1080 photo', 'instagram', [photo(1920, 1080)], 'photo'],
     ['Instagram: a photo taller than 4:5', 'instagram', [photo(1080, 1920)], '✕ bad_aspect_ratio'],
     ['Instagram: a photo wider than 1.91:1, anywhere in a carousel', 'instagram', [photo(), photo(2000, 1000)], '✕ bad_aspect_ratio'],
     ['Instagram: a photo over 8 MB', 'instagram', [photo(1080, 1350, 8 * 1024 ** 2 + 1)], '✕ file_too_large'],
@@ -36,11 +37,13 @@ describe('file limits', () => {
     ['Instagram: a Reel over 15 minutes', 'instagram', [video(15 * 60_000 + 1)], '✕ video_too_long'],
     ['Instagram: a Reel over 300 MB', 'instagram', [video(10_000, 300 * 1024 ** 2 + 1)], '✕ file_too_large'],
     ['Facebook: a 9:16 photo', 'facebook', [photo(1080, 1920)], 'photo'],
+    ['Facebook: a 1920x1080 photo', 'facebook', [photo(1920, 1080)], 'photo'],
     ['Facebook: a 3-second Reel', 'facebook', [video(3000)], 'reel'],
     ['Facebook: a 90-second Reel', 'facebook', [video(90_000)], 'reel'],
     ['Facebook: a Reel under 3 seconds', 'facebook', [video(2999)], '✕ video_too_short'],
     ['Facebook: a video of unknown length', 'facebook', [video(null)], 'reel'],
     ['TikTok: a 1080x1920 photo', 'tiktok', [photo(1080, 1920)], 'photo_post'],
+    ['TikTok: a 1920x1080 photo', 'tiktok', [photo(1920, 1080)], 'photo_post'],
     ['TikTok: a photo over 1080p', 'tiktok', [photo(1440, 1800)], '✕ photo_too_large'],
   ] as const)('%s', (_, platform, media, expected) => {
     expect(gets(platform, media)).toBe(expected)

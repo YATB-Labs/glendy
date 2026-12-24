@@ -3,12 +3,12 @@
 import { z } from 'zod'
 import { FONTS } from './fonts.ts'
 
-export const ASPECTS = ['4:5', '1:1', '9:16'] as const
+export const ASPECTS = ['4:5', '1:1', '9:16', '16:9'] as const
 export type Aspect = (typeof ASPECTS)[number]
 /** Width over height. */
-export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16 }
+export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16, '16:9': 16 / 9 }
 /** The exported JPEG's width and height in pixels. */
-export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920] }
+export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920], '16:9': [1920, 1080] }
 
 export const BOARD_ID = 'bd_board000'
 export const MAX_LAYERS = 100

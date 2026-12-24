@@ -47,6 +47,7 @@ const SAFE_BANDS: Record<Aspect, { top: number; bottom: number }> = {
   '1:1': { top: 0.1, bottom: 0.9 },
   '4:5': { top: 0.1, bottom: 0.9 },
   '9:16': { top: 0.14, bottom: 0.74 },
+  '16:9': { top: 0.1, bottom: 0.9 },
 }
 
 type LayoutBlock = {
