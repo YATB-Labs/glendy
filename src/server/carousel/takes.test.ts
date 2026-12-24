@@ -400,7 +400,7 @@ describe('askGlendy', () => {
     expect(after.carousel.revision).toBe(before.carousel.revision + 1)
     expect(after.doc.slides[0].layers[0]).toMatchObject({ id: 'ly_text0001', opacity: 0.4 })
     expect((await chat()).turns).toMatchObject([{ id: asked.askId, status: 'planned', reply: 'Faded the headline on slide 1.' }])
-    expect(sent(1)).toContain('{\\"ok\\":false,\\"error\\":\\"invalid_input\\"}')
+    expect(sent(1)).toContain(String.raw`{\"ok\":false,\"error\":\"invalid_input\",\"issues\":[{\"path\":\"(root)\"`)
     // The conversation only grows: the edit shows in its result, never by rewriting what the model read first (#189).
     expect(fake.chatRequests[1].messages.slice(0, fake.chatRequests[0].messages.length)).toEqual(fake.chatRequests[0].messages)
     expect(await undoCarousel(dana, { carouselId: 'c1' })).toMatchObject({ ok: true, doc: draft })

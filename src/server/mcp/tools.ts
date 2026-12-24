@@ -32,6 +32,7 @@ import { exportCarousel, exportCarouselInput, getExport, getExportInput, type Ex
 import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { generateImage, generateImageInput, getImageGeneration, getImageGenerationInput } from '#/server/library/generate-image'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
+import { invalidInput, zodIssues } from '#/server/input-issues'
 import { captureServerException } from '#/server/posthog'
 import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
@@ -70,7 +71,6 @@ import {
   byStyleId,
   byUploadId,
   byUploadIds,
-  byUploadTarget,
   byUploadTokens,
   byVideoId,
   type ToolBrandResolver,
@@ -127,7 +127,7 @@ export const CAROUSEL_TOOL_META: Record<string, { cost: McpToolCost; annotations
   get_brand_kit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byBrandTarget as ToolBrandResolver },
   get_style: { cost: 'free', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false }, brand: byStyleId as ToolBrandResolver },
   update_brand_kit: { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byBrandTarget as ToolBrandResolver },
-  upload_media: { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: byUploadTarget as ToolBrandResolver },
+  upload_media: { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: byBrandTarget as ToolBrandResolver },
   draft_caption: { cost: 'model', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
   get_photo_edit: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byPhotoEditId as ToolBrandResolver },
   list_carousel_photos: { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId as ToolBrandResolver },
@@ -462,7 +462,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     'request_media_upload',
     "Starts uploads of up to 20 files from your local disk (files), and of videos at public URLs (videoUrls). Files can be images (JPEG, PNG, WebP, GIF or AVIF, max 10 MiB each) into the brand's Uploads library, and videos (MP4 or MOV, max 1 GiB each) to publish with schedule_post. An image gets one signed PUT URL: PUT the file right away, since it expires in 15 minutes, and send the returned headers exactly as given, because the URL takes only the file's declared type and exact size. curlExample is the real command for the first image. A video goes up in parts: run its uploadCommand, or PUT each partBytes slice (the last is shorter) to partUrl with {partNumber} counted from 1; a part can be sent again, until expiresAt. The files go straight to storage and never pass through the MCP. A video in videoUrls needs nothing sent: Glendy downloads it. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
     requestMediaUploadInput.extend({ carouselId: uploadCarouselId }),
-    { cost: 'free', annotations: { openWorldHint: true }, brand: byUploadTarget },
+    { cost: 'free', annotations: { openWorldHint: true }, brand: byBrandTarget },
     (actor, input) => inUploadBrand(actor, input, (target) => requestMediaUpload(actor, target)),
   ),
   makeTool(
@@ -584,11 +584,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
       kind: 'result',
       cost: typeof entry.cost === 'string' ? entry.cost : 'free',
       isError: true,
-      result: {
-        ok: false,
-        error: 'invalid_input',
-        issues: parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
-      },
+      result: invalidInput(zodIssues(parsed.error, rawArgs ?? {})),
     }
   }
   const cost = typeof entry.cost === 'string' ? entry.cost : entry.cost(parsed.data as never)
