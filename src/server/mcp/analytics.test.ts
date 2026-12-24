@@ -41,7 +41,7 @@ async function issueToken(userId: string) {
 
 type Tool = { name: string; inputSchema: { properties: Record<string, unknown>; required?: string[] } }
 type Rpc = {
-  result: { tools: Tool[]; content: { type: string; text: string }[]; isError: boolean; structuredContent: { error?: string; issues?: string[]; uploads: { uploadUrl: string }[]; curlExample: string } }
+  result: { tools: Tool[]; content: { type: string; text: string }[]; isError: boolean; structuredContent: { error?: string; issues?: unknown[]; uploads: { uploadUrl: string }[]; curlExample: string } }
   error: { code: number }
 }
 
@@ -154,7 +154,7 @@ describe('MCP analytics', () => {
     const res = await mcp(call(1, 'list_styles', { brandId: 42, context: 'checking styles' }))
     expect(res.result.isError).toBe(true)
     expect(res.result.structuredContent.error).toBe('invalid_input')
-    expect(res.result.structuredContent.issues).toEqual(['brandId: Invalid input: expected string, received number'])
+    expect(res.result.structuredContent.issues).toEqual([{ path: 'brandId', message: 'Invalid input: expected string, received number', received: '42', expected: 'string' }])
     const [failed] = named('$mcp_tool_call')
     expect(failed.properties).toMatchObject({ $mcp_is_error: true, $mcp_error_type: 'validation', $mcp_intent: 'checking styles', $mcp_parameters: { brandId: 42 } })
 
@@ -217,7 +217,7 @@ describe('MCP analytics', () => {
     vi.resetModules()
     const cold = await import('./http')
     const res = await mcp(call(1, 'list_styles', { brandId: 42, llm_model: 'claude-opus-5-5' }), cold.receiveMcpRequest)
-    expect(res.result.structuredContent.issues).toEqual(['brandId: Invalid input: expected string, received number'])
+    expect(res.result.structuredContent.issues).toEqual([{ path: 'brandId', message: 'Invalid input: expected string, received number', received: '42', expected: 'string' }])
     await mcp(call(2, 'get_more_tools', { context: 'captions', llm_model: 'claude-opus-5-5' }), cold.receiveMcpRequest)
     expect(named('$mcp_tool_call')[0].properties.$mcp_parameters).toEqual({ brandId: 42 })
     for (const { properties } of [...named('$mcp_tool_call'), ...named('$mcp_missing_capability')]) {

@@ -8,13 +8,14 @@ import { applyAll, Aspect, ASPECTS, availableFramePos, BOARD_ID, type CarouselDo
 import { BrandKitSchema } from '#/lib/brand-kit'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
-import { getBrandKit, updateBrandKit } from '#/server/brands'
+import { getBrandKit, ownedBrand, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { brand, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
 import type { ModelImage } from '#/server/images'
 import { deleteBrandAssets, deleteBrandAssetsInput, getUploadImage, listBrandAssets, listBrandAssetsInput, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, renameUpload, renameUploadInput, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
+import { invalidInput, notBoth, zodIssues } from '#/server/input-issues'
 import { mcpOrigin } from '#/server/mcp/oauth'
 import { PageArgs, pageLimit } from '#/server/paging'
 import { PUBLISH_TOOLS } from '#/server/publish/tools'
@@ -164,21 +165,24 @@ export const isImageResult = (value: unknown): value is ImageResult => typeof va
 const carouselId = z.string().min(1).describe('The carousel, by id.')
 const photoUploads = (assets: BrandAssetView[]) =>
   assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name, width: a.width, height: a.height, carouselCount: a.carouselCount, createdAt: a.createdAt.toISOString() }))
-const BrandTarget = z.object({ carouselId: carouselId.optional().describe('A carousel; its brand. Give this or brandId, not both.'), brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both.') })
+const BrandTarget = z.object({
+  carouselId: carouselId.optional().describe('A carousel; its brand. Give this or brandId, not both; omit both for the first brand.'),
+  brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both; omit both for the first brand.'),
+})
 
-/** The brand a tool targets: the carousel's, or the one named. Exactly one of the two. */
-async function targetBrandId(actor: Actor, { carouselId: id, brandId }: z.infer<typeof BrandTarget>) {
-  if ((id === undefined) === (brandId === undefined)) return { ok: false, error: 'invalid_input' } as const
-  if (brandId) return brandId
-  const row = await owned(actor, id as string)
-  return row ? row.brandId : ({ ok: false, error: 'not_found' } as const)
+/** The brand a tool targets: the carousel's, the one named, or with neither the user's first brand. */
+async function targetBrandId(actor: Actor, input: z.infer<typeof BrandTarget>) {
+  if (input.carouselId !== undefined && input.brandId !== undefined) return invalidInput([notBoth(input, 'carouselId', 'brandId')])
+  if (input.brandId) return input.brandId
+  const brandId = input.carouselId === undefined ? (await ownedBrand(actor.userId))?.id : (await owned(actor, input.carouselId))?.brandId
+  return brandId ?? ({ ok: false, error: 'not_found' } as const)
 }
 export const uploadCarouselId = carouselId.optional().describe('A carousel; upload into its brand. Give this or brandId, not both.')
 
 /** Runs an upload in the brand its input targets: the carousel's, brandId's, or with neither the user's first brand. */
 export async function inUploadBrand<I extends { brandId?: string; carouselId?: string }, R>(actor: Actor, { carouselId: id, ...input }: I, run: (input: Omit<I, 'carouselId'>) => Promise<R>) {
   if (id === undefined) return run(input)
-  if (input.brandId !== undefined) return { ok: false, error: 'invalid_input' } as const
+  if (input.brandId !== undefined) return invalidInput([notBoth({ carouselId: id, ...input }, 'carouselId', 'brandId')])
   const row = await owned(actor, id)
   return row ? run({ ...input, brandId: row.brandId }) : ({ ok: false, error: 'not_found' } as const)
 }
@@ -357,7 +361,7 @@ export const TOOLS: CarouselTool[] = [
     }),
     async (actor, { carouselId: id, ...input }) => {
       if (id === undefined) return listCarousels(actor, input)
-      if (input.brandId !== undefined) return { ok: false, error: 'invalid_input' }
+      if (input.brandId !== undefined) return invalidInput([notBoth({ carouselId: id, ...input }, 'carouselId', 'brandId')])
       const row = await owned(actor, id)
       return row ? listCarousels(actor, { ...input, brandId: row.brandId }) : { ok: false, error: 'not_found' }
     },
@@ -557,7 +561,9 @@ export const TOOLS: CarouselTool[] = [
       if (background !== undefined && !layers) {
         nextOps.push({ op: 'slide.setBackground', slideId: frameId, background })
       }
-      if (!nextOps.length) return { ok: false, error: 'invalid_input' }
+      if (!nextOps.length) {
+        return invalidInput([{ path: '(root)', message: 'Nothing to change.', received: 'no layers, ops or background', expected: 'layers, ops or background' }])
+      }
       const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: nextOps })
       return result.ok ? { ok: true, frameId, revision: result.revision, ...(layerIds?.length ? { layerIds } : {}) } : result
     },
@@ -665,6 +671,6 @@ export async function runTool(actor: Actor, name: string, raw: unknown, ctx: Too
   const found = tools.find((t) => t.name === name)
   if (!found) return { ok: false, error: 'unknown_tool' } as const
   const parsed = found.input.safeParse(raw)
-  if (!parsed.success) return { ok: false, error: 'invalid_input', issues: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) } as const
+  if (!parsed.success) return invalidInput(zodIssues(parsed.error, raw))
   return found.run(actor, parsed.data as never, ctx)
 }

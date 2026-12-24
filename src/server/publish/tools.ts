@@ -8,6 +8,8 @@ import { formatOfJob, noticesFor, whatAccountGets, type MediaFacts, type PostFor
 import { uuidFrom } from '#/lib/takes'
 import { ownedDraft } from '#/server/carousel/carousels'
 import type { CarouselTool, ToolContext } from '#/server/carousel/tools'
+import { ownedBrand } from '#/server/brands'
+import { invalidInput, notBoth, oneOf } from '#/server/input-issues'
 import { PageArgs, pageLimit } from '#/server/paging'
 import type { Actor } from '#/server/social/connect'
 import type { Platform } from '#/server/social/types'
@@ -36,7 +38,8 @@ const notices = (platform: Platform, format: PostFormat | null) => noticesFor(pl
 
 /** What a post is made of: the carousel's slides as the export will draw them, or the uploaded files. Exactly one of the two. */
 async function postSource(actor: Actor, input: { carouselId?: string; mediaIds?: string[] }) {
-  if ((input.carouselId === undefined) === (input.mediaIds === undefined)) return { ok: false, error: 'invalid_input' } as const
+  if (input.carouselId === undefined && input.mediaIds === undefined) return invalidInput([oneOf('carouselId', 'mediaIds')])
+  if (input.carouselId !== undefined && input.mediaIds !== undefined) return invalidInput([notBoth(input, 'carouselId', 'mediaIds')])
   if (input.mediaIds) return ownedFiles(actor, input.mediaIds)
   const draft = await ownedDraft(actor, input.carouselId as string)
   if (!draft.ok) return draft
@@ -99,7 +102,9 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
         .refine((list) => new Set(list.map((t) => t.accountId)).size === list.length, { message: 'Each account can be a target once' }),
     }),
     async (actor, { carouselId: id, mediaIds: files, batchId, scheduledAt, caption, slides, targets }) => {
-      if ((id === undefined) === (files === undefined) || (files && slides)) return { ok: false, error: 'invalid_input' }
+      if (id === undefined && files === undefined) return invalidInput([oneOf('carouselId', 'mediaIds')])
+      if (id !== undefined && files !== undefined) return invalidInput([notBoth({ carouselId: id, mediaIds: files }, 'carouselId', 'mediaIds')])
+      if (files && slides) return invalidInput([notBoth({ mediaIds: files, slides }, 'mediaIds', 'slides')])
       const seed = `${actor.userId}.${id ?? files?.join()}.${batchId ?? crypto.randomUUID()}`
       const common = {
         postId: await uuidFrom(seed),
@@ -133,20 +138,24 @@ export const PUBLISH_TOOLS: CarouselTool[] = [
   ),
   tool(
     'list_posts',
-    "Lists a brand's posts (brandId, or a carousel's brand), newest first, with each post's status, schedule, and per-account outcome. Filter by status and by a time range (a scheduled post counts at its scheduledAt).",
+    "Lists a brand's posts (brandId, a carousel's brand, or with neither the first brand), newest first, with each post's status, schedule, and per-account outcome. Filter by status and by a time range (a scheduled post counts at its scheduledAt).",
     z.object({
-      carouselId: z.string().min(1).optional().describe('A carousel; its brand. Give this or brandId, not both.'),
-      brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both.'),
+      carouselId: z.string().min(1).optional().describe('A carousel; its brand. Give this or brandId, not both; omit both for the first brand.'),
+      brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both; omit both for the first brand.'),
       statuses: z.array(z.enum(POST_STATUSES)).optional(),
       from: when.optional().describe('At or after this time.'),
       to: when.optional().describe('Before this time.'),
       ...PageArgs.shape,
     }),
     async (actor, { carouselId: id, brandId, limit, cursor, ...filters }) => {
-      if ((id === undefined) === (brandId === undefined)) return { ok: false, error: 'invalid_input' }
+      if (id !== undefined && brandId !== undefined) return invalidInput([notBoth({ carouselId: id, brandId }, 'carouselId', 'brandId')])
       if (cursor && !listPostsInput.shape.cursor.safeParse(cursor).success) return { ok: false, error: 'bad_cursor' }
       const page = { ...filters, cursor, limit: pageLimit({ limit }, MAX_POST_PAGE) }
       if (brandId) return listPosts(actor, { brandId, ...page })
+      if (id === undefined) {
+        const first = await ownedBrand(actor.userId)
+        return first ? listPosts(actor, { brandId: first.id, ...page }) : { ok: false, error: 'not_found' }
+      }
       const draft = await ownedDraft(actor, id as string)
       return draft.ok ? listPosts(actor, { brandId: draft.row.brandId, ...page }) : draft
     },

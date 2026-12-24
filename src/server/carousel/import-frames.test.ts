@@ -148,7 +148,7 @@ describe('importFrames', () => {
     }
     expect(await importFrames({ userId: 'u2' }, { carouselId: 'c2', batchId: batch(), sourceCarouselId: 'c1', slides: [1] })).toEqual({ ok: false, error: 'not_found' })
     expect(await importFrames(dana, { carouselId: 'c2', batchId: batch(), sourceCarouselId: 'c1', slides: [9] })).toEqual({ ok: false, error: 'frame_not_found' })
-    expect(await importFrames(dana, { carouselId: 'c2', batchId: batch(), sourceCarouselId: 'c1' })).toEqual({ ok: false, error: 'invalid_input' })
+    expect(await importFrames(dana, { carouselId: 'c2', batchId: batch(), sourceCarouselId: 'c1' })).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'frameIds', received: 'missing' }] })
   })
 
   it('lands as one revision that one undo takes back, and a retried batch imports once', async () => {
