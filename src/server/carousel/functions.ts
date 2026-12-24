@@ -22,6 +22,8 @@ import {
   listCarouselRevisionsInput,
   listCarousels,
   listCarouselsInput,
+  planCarousel,
+  planCarouselInput,
   redoCarousel,
   redoCarouselInput,
   undoCarousel,
@@ -126,6 +128,10 @@ export const redoCarouselEdit = createServerFn({ method: 'POST' })
 export const copyCarousel = createServerFn({ method: 'POST' })
   .validator(duplicateCarouselInput)
   .handler(async ({ data }) => duplicateCarousel(await actor(), data))
+
+export const setCarouselPlan = createServerFn({ method: 'POST' })
+  .validator(planCarouselInput)
+  .handler(async ({ data }) => planCarousel(await actor(), data))
 
 export const removeCarousel = createServerFn({ method: 'POST' })
   .validator(deleteCarouselInput)

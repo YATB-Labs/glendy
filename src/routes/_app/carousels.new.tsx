@@ -9,17 +9,20 @@ import { PLATFORM_LABEL } from '#/components/publish'
 import { ConvertWithStyle } from '#/components/style-picker'
 import { Button, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
+import { daySearch, shortDay, type Day } from '#/lib/calendar'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
 import { fetchConvertiblePosts } from '#/server/carousel/functions'
 import type { AccountList } from '#/server/social/accounts'
 import { getAccounts } from '#/server/social/functions'
 
-type Search = { post?: string; account?: string }
+/** `day` is the calendar day the carousel is planned for. */
+type Search = { post?: string; account?: string; day?: Day }
 
 export const Route = createFileRoute('/_app/carousels/new')({
   validateSearch: (search: Record<string, unknown>): Search => ({
     post: typeof search.post === 'string' ? search.post : undefined,
     account: typeof search.account === 'string' ? search.account : undefined,
+    day: daySearch.parse(search.day),
   }),
   loaderDeps: ({ search }) => ({ account: search.account }),
   loader: async ({ deps }) => {
@@ -35,20 +38,23 @@ export const Route = createFileRoute('/_app/carousels/new')({
 })
 
 function PickerPage() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const data = Route.useLoaderData()
-  const { account } = Route.useSearch()
+  const { account, day } = Route.useSearch()
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-56 lg:pb-20">
-      <Link to="/carousels" className="text-sm font-medium text-brand-700 hover:underline">
-        <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t('carousels.videoToCarousel')}
+      <Link {...(day ? { to: '/calendar', search: { date: day } } : { to: '/carousels' })} className="text-sm font-medium text-brand-700 hover:underline">
+        <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t(day ? 'common.navCalendar' : 'carousels.videoToCarousel')}
       </Link>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('carousels.pickTitle')}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight">{t('carousels.pickTitle')}</h1>
+            {day && <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">{t('publishing.calendarPlannedFor', { date: shortDay(locale, day) })}</span>}
+          </div>
           <p className="mt-1 text-sm text-zinc-600">{t('carousels.pickSubtitle')}</p>
         </div>
-        <StartScratchButton brandId={data.brandId} variant="secondary" />
+        <StartScratchButton brandId={data.brandId} variant="secondary" day={day} />
       </div>
       {data.accounts.length === 0 ? (
         <Empty>
@@ -112,7 +118,7 @@ function Picker({
               key={id ?? 'all'}
               type="button"
               aria-pressed={account === id}
-              onClick={() => void navigate({ search: { account: id } })}
+              onClick={() => void navigate({ search: (s) => ({ account: id, day: s.day }) })}
               className="h-9 shrink-0 rounded-full border border-zinc-200 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:border-brand-100 aria-pressed:bg-brand-50 aria-pressed:font-medium aria-pressed:text-brand-700"
             >
               <bdi>{label}</bdi>
@@ -155,6 +161,7 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
   const { t, locale } = useI18n()
   const made = useFromThisVideo(post?.conversionId ?? null)
   const glendyAgent = useGlendyAgentEnabled()
+  const { day } = Route.useSearch()
   const [handoff, setHandoff] = useState(false)
   const meta = post && [t(kindKey(post)), post.postedAt && dayFormat(locale).format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
   return (
@@ -181,13 +188,13 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
       )}
       {post?.conversionId && <FromThisVideo conversionId={post.conversionId} {...made} />}
       {post && !post.blocked && glendyAgent ? (
-        <ConvertWithStyle brandId={brandId} postId={post.id} conversionId={post.conversionId} />
+        <ConvertWithStyle brandId={brandId} postId={post.id} conversionId={post.conversionId} day={day} />
       ) : post && !post.blocked ? (
         <>
           <Button type="button" onClick={() => setHandoff(true)}>
             {t('carousels.pickConvert')}
           </Button>
-          {handoff && <HandoffSheet brandId={brandId} post={post} onClose={() => setHandoff(false)} />}
+          {handoff && <HandoffSheet brandId={brandId} post={post} day={day} onClose={() => setHandoff(false)} />}
         </>
       ) : (
         <Button type="button" disabled aria-describedby={post?.blocked ? 'convert-reason' : undefined}>

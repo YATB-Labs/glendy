@@ -664,6 +664,7 @@ export const publishPost = sqliteTable(
   (t) => [
     index('publish_post_brand_time_idx').on(t.brandId, t.createdAt, t.id),
     index('publish_post_scheduled_idx').on(t.scheduledAt),
+    index('publish_post_carousel_export_idx').on(t.carouselExportId),
   ],
 )
 
@@ -876,9 +877,15 @@ export const carousel = sqliteTable(
     model: text('model'),
     // While generating: what the draft has come to so far, for a client to show. Cleared when the draft is saved.
     progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
+    // The local calendar day ("2027-01-19") the creator means to post it. Reads hide it once the carousel has a post.
+    plannedDay: text('planned_day'),
     ...timestamps,
   },
-  (t) => [index('carousel_conversion_idx').on(t.conversionId, t.createdAt), index('carousel_brand_idx').on(t.brandId, t.updatedAt)],
+  (t) => [
+    index('carousel_conversion_idx').on(t.conversionId, t.createdAt),
+    index('carousel_brand_idx').on(t.brandId, t.updatedAt),
+    index('carousel_planned_idx').on(t.brandId, t.plannedDay),
+  ],
 )
 
 // The edit log: one row per applied batch. It explains how the document changed; it does not rebuild old documents.

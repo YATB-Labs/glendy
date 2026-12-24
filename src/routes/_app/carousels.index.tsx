@@ -54,7 +54,7 @@ function ConversionsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{t('common.navCarousels')}</h1>
-          <p className="mt-1 text-sm text-zinc-600">{t('carousels.listSubtitle')}</p>
+          <p className="mt-1 text-sm text-zinc-600">{t('carousels.listIntro')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StartScratchButton brandId={brandId} />
@@ -66,7 +66,7 @@ function ConversionsPage() {
           <GlendyMark size={72} className="mx-auto" />
           <h2 className="mt-4 text-lg font-semibold tracking-tight">{t('carousels.listEmptyTitle')}</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            {t(glendyAgent ? 'carousels.listEmptyAgent' : 'carousels.listEmpty')}
+            {t(glendyAgent ? 'carousels.listEmptyAgent' : 'carousels.listEmptyHandoff')}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <StartScratchButton brandId={brandId} />

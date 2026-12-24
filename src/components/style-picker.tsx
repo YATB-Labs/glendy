@@ -11,6 +11,7 @@ import { StyleCover, StyleEditor } from '#/components/styles'
 import { Button, FormError, Picker } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
+import type { Day } from '#/lib/calendar'
 import { carouselRequest } from '#/lib/carousel'
 import { styleName } from '#/lib/styles'
 import { startCarousel, startConversion } from '#/server/carousel/functions'
@@ -149,7 +150,7 @@ export function StylePicker({
   )
 }
 
-export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: string; postId: string; conversionId: string | null }) {
+export function ConvertWithStyle({ brandId, postId, conversionId, day }: { brandId: string; postId: string; conversionId: string | null; day?: Day }) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const start = useServerFn(startConversion)
@@ -166,14 +167,14 @@ export function ConvertWithStyle({ brandId, postId, conversionId }: { brandId: s
     const message = carouselRequest(styles.find((s) => s.id === chosen)?.title ?? null)
     if (conversionId) {
       // One id per click, so a submit the network repeats writes one carousel.
-      const made = await another({ data: { conversionId, message, requestId: crypto.randomUUID() } }).catch(() => null)
+      const made = await another({ data: { conversionId, message, requestId: crypto.randomUUID(), plannedDay: day } }).catch(() => null)
       if (made?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: made.carousel.id } })
       // Still getting the video ready: its page opens its first carousel, which shows how far along it is.
       if (made?.error === 'not_ready') return navigate({ to: '/carousels/$conversionId', params: { conversionId } })
       setPending(false)
       return setError(t(CAROUSEL_ERROR_KEY.unknown))
     }
-    const result = await start({ data: { brandId, postId, message } }).catch(() => null)
+    const result = await start({ data: { brandId, postId, message, plannedDay: day } }).catch(() => null)
     if (!result?.ok) {
       setPending(false)
       return setError(t(result ? START_ERROR_KEY[result.error] : ERROR_KEY.unknown))

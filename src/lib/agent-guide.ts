@@ -130,6 +130,7 @@ const SECTIONS: Section[] = [
     detail: `- The image and zip links open in a browser where the creator is signed in to ${name}. They can also use Share on the board to download, post or save a style.
 - Write the caption yourself from the slides and the transcript, or call draft_caption if you have it. list_post_targets gives each account's caption limit and settings.
 - "Post to my Instagram accounts" is enough of a request to start from: list the targets, show the caption, and post once they agree.
+- To plan a carousel for a day before it is ready, pass plannedDay to create_carousel or convert_post, or call set_planned_day. It shows on the creator's calendar and posts nothing.
 - list_posts shows how each post went. reschedule_post and cancel_scheduled_post change one that has not started. The calendar is at ${url}/calendar.`,
   },
   {

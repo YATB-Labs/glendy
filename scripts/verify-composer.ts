@@ -71,7 +71,8 @@ function composer(page: Page) {
     state: async (name: RegExp) => `${await chip(name).getAttribute('aria-pressed')}/${(await chip(name).isDisabled()) ? 'off' : 'on'} ${(await chip(name).locator('span.block.text-xs').textContent()) ?? ''}`,
     reason: async (name: string) => ((await dialog.locator('[id^="reason-"]').filter({ hasText: name }).textContent()) ?? '').trim(),
     async open() {
-      await page.getByRole('button', { name: '+ New post' }).first().click()
+      await page.getByRole('button', { name: '+ New', exact: true }).first().click()
+      await page.getByRole('button', { name: 'New post', exact: true }).click()
       await dialog.getByRole('heading', { name: 'New post' }).waitFor()
     },
     async add(files: File[], label = 'Add files') {

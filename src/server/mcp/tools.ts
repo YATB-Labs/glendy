@@ -18,6 +18,8 @@ import {
   deleteCarousel,
   deleteCarouselInput,
   generateCarousel,
+  planCarousel,
+  planCarouselInput,
 } from '#/server/carousel/carousels'
 import {
   convertPostToBoard,
@@ -170,6 +172,7 @@ const createCarouselMcpInput = z.object({
   styleId: z.string().min(1).optional().describe("A style id from list_styles. Glendy then designs the first slides in that style (uses AI credits); poll get_carousel."),
   topic: z.string().trim().max(500).optional().describe('What the carousel is about. Used with styleId.'),
   uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from list_uploads) to start from: one slide per upload in this order, each filled with its photo.'),
+  plannedDay: createScratchCarouselInput.shape.plannedDay.describe('The day the creator plans to post it, YYYY-MM-DD in their time zone. It shows on their calendar until it is posted or scheduled. It posts nothing.'),
 })
 
 const generateCarouselMcpInput = z.object({
@@ -330,6 +333,13 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     },
   ),
   makeTool(
+    'set_planned_day',
+    "Puts a carousel on a day of the creator's calendar, moves it to another day, or takes it off with day null. It posts nothing: schedule_post does, and then the post takes its place on the calendar. A carousel that is already posted or scheduled is refused.",
+    planCarouselInput.extend({ day: planCarouselInput.shape.day.describe("The day, YYYY-MM-DD in the creator's time zone, or null.") }),
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => planCarousel(actor, input),
+  ),
+  makeTool(
     'delete_carousel',
     'Permanently deletes a carousel and its revisions/exports. Idempotent.',
     deleteCarouselInput,
@@ -427,6 +437,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
       brandId: convertPostToBoardInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
       postId: convertPostToBoardInput.shape.postId.describe('The post, by id (from list_convertible_posts).'),
       requestId: convertPostToBoardInput.shape.requestId.describe('A UUID that names the board: the same one returns the same board, and a new one adds another board for the same video. Omit to get the newest board the video has, or its first.'),
+      plannedDay: convertPostToBoardInput.shape.plannedDay.describe('The day the creator plans to post a new board, YYYY-MM-DD in their time zone. For a board that exists, use set_planned_day.'),
     }),
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: true }, brand: byOptionalBrand },
     async (actor, input) => {

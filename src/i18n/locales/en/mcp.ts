@@ -6,6 +6,7 @@ export default {
   handoffUntitled: 'Untitled video',
   handoffStyleNone: 'None',
   handoffStyleNoneDetail: 'Your agent picks a look that fits the video',
+  handoffStyleNoneTopic: 'Your agent picks a look that fits the topic',
   handoffCopyPrompt: 'Copy prompt',
   handoffShowLess: 'Show less',
   handoffConnectFirst: `Connect ${siteConfig.name} to your AI app to get the prompt`,

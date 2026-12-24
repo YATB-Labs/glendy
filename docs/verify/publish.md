@@ -1,6 +1,6 @@
 # Publishing
 
-From the content calendar's **+ New post** (also a day's **+** and a post's **Post again**) a creator drops photos and videos into the composer, sees what each connected account gets, edits the caption for all or per account, fills in TikTok's settings and posts. `/publish` redirects to `/calendar`. Each Post click is a `publish_post` row (`source` carousel or upload), and each account it went to is a `publish_job` row on it that the `PUBLISH` Workflow moves through `queued → uploading → processing → published`, or to `failed` (the platform has no post) or `unconfirmed` (it may have one).
+From the content calendar's **+ New**, then **New post** (also in a day's **+** menu, and a post's **Post again**) a creator drops photos and videos into the composer, sees what each connected account gets, edits the caption for all or per account, fills in TikTok's settings and posts. `/publish` redirects to `/calendar`. Each Post click is a `publish_post` row (`source` carousel or upload), and each account it went to is a `publish_job` row on it that the `PUBLISH` Workflow moves through `queued → uploading → processing → published`, or to `failed` (the platform has no post) or `unconfirmed` (it may have one).
 
 ## Sub-features
 
@@ -29,7 +29,7 @@ From the content calendar's **+ New post** (also a day's **+** and a post's **Po
 
 ## How to get to it (user POV)
 
-Finish onboarding, open the Content calendar and click **+ New post**.
+Finish onboarding, open the Content calendar and click **+ New**, then **New post**.
 
 ## Driving it with verify:flow
 

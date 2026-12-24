@@ -1,16 +1,17 @@
 // The editor's page (docs/design/carousel-editor.md, "Layout"): a rail of tools and Glendy's panel on the left at lg and up, and the
 // header: back, the title and its menu, then the edit controls a draft shows. While a draft is written the header
 // shows its progress instead.
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
+import { shortDay, type Day } from '#/lib/calendar'
 import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
-import { copyCarousel, removeCarousel } from '#/server/carousel/functions'
+import { copyCarousel, removeCarousel, setCarouselPlan } from '#/server/carousel/functions'
 import { siteConfig } from '#/lib/site'
 import { SourceVideo } from './source-video'
 
@@ -185,8 +186,44 @@ export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitl
         )}
         <TitleMenu carousel={carousel} title={title} aspect={aspect} whenSaved={whenSaved} />
       </div>
+      {carousel.plannedDay && <PlannedFor carouselId={carousel.id} day={carousel.plannedDay} />}
       {children}
     </header>
+  )
+}
+
+/** The day the carousel is planned for, linked to the calendar, with a way to take it off. */
+function PlannedFor({ carouselId, day }: { carouselId: string; day: Day }) {
+  const { t, locale } = useI18n()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function remove() {
+    setPending(true)
+    const result = await setCarouselPlan({ data: { carouselId, day: null } }).catch(() => null)
+    setFailed(!result?.ok)
+    if (result?.ok) await router.invalidate()
+    setPending(false)
+  }
+  return (
+    <div className="flex flex-none items-center gap-2 max-sm:order-last">
+      <span className="flex items-center rounded-full bg-brand-50 ps-3 text-xs font-medium text-brand-700">
+        <Link to="/calendar" search={{ date: day }} className="py-1 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+          {t('publishing.calendarPlannedFor', { date: shortDay(locale, day) })}
+        </Link>
+        <button
+          type="button"
+          aria-label={t('editor.planRemove')}
+          title={t('editor.planRemove')}
+          disabled={pending}
+          onClick={() => void remove()}
+          className="flex size-7 cursor-pointer items-center justify-center rounded-full hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-50 max-sm:size-11"
+        >
+          <svg aria-hidden viewBox="0 0 16 16" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round]"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+        </button>
+      </span>
+      {failed && <FormError message={t('editor.planRemoveFailed')} />}
+    </div>
   )
 }
 

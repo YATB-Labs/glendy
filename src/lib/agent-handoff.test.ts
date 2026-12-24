@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carouselPrompt, previewOf, setupPrompt } from './agent-handoff'
+import { carouselPrompt, previewOf, scratchPrompt, setupPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -25,6 +25,41 @@ describe('carouselPrompt', () => {
     const prompt = carouselPrompt({ ...base, post: { ...post, caption: `${'word '.repeat(60)}\nsecond line` }, style: null })
     expect(prompt).toContain('in a look that fits the video. list_styles')
     expect(prompt.split('\n')[0].length).toBeLessThan(220)
+  })
+})
+
+describe('scratchPrompt', () => {
+  const base = { brandId: 'b1', requestId: 'c1b2', style: null }
+
+  it('has the agent ask for the topic before it makes a board, then show the board before it designs', () => {
+    const prompt = scratchPrompt(base)
+    const order = ['Ask me what the carousel is about', 'create_carousel {"brandId":"b1","requestId":"c1b2"}', 'get_carousel gives its url', 'open the url', 'create_frame', 'slide.remove', 'get_frame']
+    const at = order.map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(prompt).not.toContain('convert_post')
+  })
+
+  it('names the style, or leaves the look to the agent', () => {
+    expect(scratchPrompt({ ...base, style: { id: 'st_1', title: 'Verify voice' } })).toContain('in my style “Verify voice”. get_style {"styleId":"st_1"}')
+    expect(scratchPrompt(base)).toContain('in a look that fits the topic. list_styles')
+  })
+})
+
+describe('a carousel planned for a day', () => {
+  const base = { brandId: 'b1', requestId: 'c1b2', style: null }
+  const post = { id: 'p1', caption: null, permalink: 'https://www.tiktok.com/@dana/video/1' }
+
+  it('has the agent schedule it on that day, after the creator approves', () => {
+    for (const prompt of [scratchPrompt({ ...base, day: '2027-01-19' }), carouselPrompt({ ...base, post, day: '2027-01-19' })]) {
+      expect(prompt).toContain('"plannedDay":"2027-01-19"}')
+      expect(prompt).toContain('for Tuesday, January 19, 2027, and plannedDay shows it there on my calendar. Once I approve the slides')
+      expect(prompt).toContain('schedule_post')
+    }
+  })
+
+  it('says nothing about scheduling without a day', () => {
+    for (const prompt of [scratchPrompt(base), carouselPrompt({ ...base, post })]) expect(prompt).not.toMatch(/schedule_post|plannedDay/)
   })
 })
 
