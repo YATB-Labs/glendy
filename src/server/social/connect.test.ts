@@ -12,9 +12,16 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const captured = vi.hoisted(() => vi.fn())
-vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
+// Who has the comment-auto-reply flag on in PostHog. Null: this deployment has no PostHog.
+const posthog = vi.hoisted(() => ({ flagged: null as string[] | null }))
+vi.mock('#/server/posthog', async (original) => ({
+  ...(await original<object>()),
+  captureUserEvent: captured,
+  getServerPostHog: () =>
+    posthog.flagged && { evaluateFlags: async (userId: string) => ({ getFlag: (key: string) => key === 'comment-auto-reply' && posthog.flagged?.includes(userId) }) },
+}))
 
-const { completeConnect, connectOptions, startConnect, startSync } = await import('./connect')
+const { completeConnect, connectOptions, connectStep, startConnect, startSync } = await import('./connect')
 const { listAccounts, setFeature, startReconnect } = await import('./accounts')
 const { listPublishTargets } = await import('#/server/publish/jobs')
 
@@ -29,6 +36,7 @@ const IG_ALL = ['instagram_basic', 'instagram_content_publish', 'instagram_manag
 
 beforeEach(() => {
   captured.mockClear()
+  posthog.flagged = null
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1), ('u2', 'Eve', 'eve@example.com', 1);
@@ -210,6 +218,29 @@ describe('the picker', () => {
     // Without posting on TikTok, its one selection is viewing.
     Object.assign(env, { TIKTOK_PUBLISH_ENABLED: 'false' })
     expect(connectOptions()[0]).toEqual({ platform: 'tiktok', combos: [['view']], initial: ['view'] })
+  })
+})
+
+describe("onboarding's connect step", () => {
+  const offersReplies = async (userId: string) => {
+    const step = await connectStep({ userId })
+    return step.ok && step.options.some((o) => o.combos.some((c) => c.includes('replies')))
+  }
+
+  it('offers comment auto-replies only to a user whose PostHog flag is on', async () => {
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    harness.current.sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b2', 'u2', 'Eve')`)
+    expect([await offersReplies('u1'), await offersReplies('u2')]).toEqual([false, false])
+    posthog.flagged = ['u1']
+    expect([await offersReplies('u1'), await offersReplies('u2')]).toEqual([true, false])
+  })
+
+  it('says TikTok posts only to private accounts until TikTok audits the app, and needs a brand', async () => {
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'false' })
+    expect(await connectStep(dana)).toMatchObject({ ok: true, brand: { id: 'b1', name: 'Dana' }, connections: [], tiktokPrivateOnly: true })
+    Object.assign(env, { TIKTOK_DIRECT_POST_AUDITED: 'true' })
+    expect(await connectStep(dana)).toMatchObject({ ok: true, tiktokPrivateOnly: false })
+    expect(await connectStep({ userId: 'u2' })).toEqual({ ok: false, error: 'no_brand' })
   })
 })
 

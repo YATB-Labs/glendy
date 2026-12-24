@@ -3,10 +3,7 @@ import { asc, eq } from 'drizzle-orm'
 import { db } from './db/client'
 import { brand, profile } from './db/schema'
 import { requireVerifiedUser } from './session'
-import { listLiveConnections } from './social/connections'
-import { commentAutoReplyEnabledForUser } from './replies/flag'
-import { connectablePlatforms, connectOptions } from './social/connect'
-import type { Platform } from './social/types'
+import { connectStep } from './social/connect'
 import { saveBrand, saveBrandInput } from './brands'
 import { finishOnboarding, saveProfile, saveProfileInput } from './profile'
 
@@ -38,22 +35,10 @@ export const saveBrandName = createServerFn({ method: 'POST' })
   .validator(saveBrandInput)
   .handler(async ({ data }) => saveBrand({ userId: (await requireVerifiedUser()).id }, data))
 
-/** Platforms whose app credentials are set. A platform without them has no connect card. */
-function enabledPlatforms(): Platform[] {
-  return connectablePlatforms()
-}
-
-/** The connect step: the brand, the platforms that can be connected, and what is connected so far. */
 export const getConnectStep = createServerFn({ method: 'GET' }).handler(async () => {
-  const user = await requireVerifiedUser()
-  const ownBrand = await firstBrand(user.id)
-  if (!ownBrand) throw new Error('Onboarding is missing a brand')
-  return {
-    brand: { id: ownBrand.id, name: ownBrand.name },
-    platforms: enabledPlatforms(),
-    options: connectOptions(await commentAutoReplyEnabledForUser(user.id)),
-    connections: await listLiveConnections(ownBrand.id),
-  }
+  const step = await connectStep({ userId: (await requireVerifiedUser()).id })
+  if (!step.ok) throw new Error('Onboarding is missing a brand')
+  return step
 })
 
 export const completeOnboarding = createServerFn({ method: 'POST' }).handler(async () => {

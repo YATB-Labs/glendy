@@ -8,6 +8,7 @@ paths:
   - 'src/server/brands.ts'
   - 'src/server/email.ts'
   - 'src/components/onboarding.tsx'
+  - 'src/components/why-connect.tsx'
   - 'src/components/agent-handoff.tsx'
   - 'src/components/welcome-story.tsx'
   - 'src/components/welcome-agent.tsx'
