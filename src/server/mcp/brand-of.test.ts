@@ -78,10 +78,10 @@ beforeEach(() => {
 })
 
 describe('MCP tool brand resolution coverage', () => {
-  it('declares an explicit brand resolver on every registered MCP tool with only list_brands unmetered', () => {
+  it('declares an explicit brand resolver on every registered MCP tool with only list_brands and verify_connection unmetered', () => {
     expect(MCP_TOOLS.length).toBeGreaterThanOrEqual(45)
     for (const entry of MCP_TOOLS) {
-      if (entry.tool.name === 'list_brands') {
+      if (['list_brands', 'verify_connection'].includes(entry.tool.name)) {
         expect(entry.brand).toBe('none')
       } else {
         expect(typeof entry.brand, `${entry.tool.name} must declare a brand resolver`).toBe('function')

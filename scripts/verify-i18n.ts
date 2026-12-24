@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
-import { codeSentTo, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, finishWithAgent, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
@@ -207,7 +207,7 @@ try {
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${BASE}/onboarding/connect`)
   await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
-  await page.waitForURL(`${BASE}/mcp`)
+  await finishWithAgent(page, BASE)
   await page.goto(`${BASE}/calendar`)
   await hydrated(page, 'aside [role=combobox]')
   errors.splice(0)

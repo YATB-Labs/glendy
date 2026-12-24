@@ -13,7 +13,7 @@ import { importKeyring, seal } from '../src/server/social/seal.ts'
 import { FAKE_META_PORT, startFakeMeta } from './fake-meta.ts'
 import { startReceiver, type Event } from './posthog-receiver.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, d1Rows, hydrated, pickOption, shot, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, d1Rows, finishWithAgent, hydrated, pickOption, shot, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3154'}`
@@ -86,7 +86,7 @@ try {
   await submitWhenTurnstileReady(page, 'Log in')
   await page.waitForURL(`${BASE}/onboarding/connect`)
   await page.getByRole('button', { name: 'Skip for now' }).click()
-  await page.waitForURL(`${BASE}/mcp`)
+  await finishWithAgent(page, BASE)
   // The app, page after page, a reload and a public page: signed in all along, so only the sign-in above identifies.
   const visit = async (path: string) => {
     const before = events.length
@@ -203,7 +203,8 @@ try {
   await outcome('social_account_disconnected', { platform: 'instagram', reason: 'user_requested' })
   await sweep()
   await new Promise((r) => setTimeout(r, 1000))
-  expect(outcomes().length === 7, 'after another cron sweep there are still seven outcome events', outcomes())
+  // One of them is the agent that onboarding connected.
+  expect(outcomes().length === 8, 'after another cron sweep there are still eight outcome events', outcomes())
   expect(!['verify private', 'verify_private', email, token, String(access_token)].some((private_) => JSON.stringify(outcomes()).includes(private_)), 'no caption, comment, reply, username, email or token in them')
   console.log(JSON.stringify(outcomes(), null, 2))
 

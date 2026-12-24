@@ -13,7 +13,7 @@ import { type Browser, type BrowserContextOptions, chromium, type Locator, type 
 import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { startFakeApify } from './fake-apify.ts'
 import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
-import { d1Rows, hydrated, pickOption, until, skipWelcomeStory } from './verify-harness.ts'
+import { d1Rows, finishWithAgent, hydrated, pickOption, until, skipWelcomeStory } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
@@ -109,7 +109,7 @@ async function signUpAndConnect(browser: Browser) {
   // The page comes back from TikTok server-rendered; a click before hydration does nothing.
   await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Continue' }).click()
-  await page.waitForURL(`${BASE}/mcp`)
+  await finishWithAgent(page, BASE)
   const state = await context.storageState()
   await context.close()
   return state

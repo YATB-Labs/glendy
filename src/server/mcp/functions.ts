@@ -33,10 +33,10 @@ export const fetchMcpPage = createServerFn({ method: 'GET' }).handler(async () =
   return { agents, endpoint: endpointOf(), usage }
 })
 
-/** The agents with a live grant and the MCP URL, for the hand-off sheet to poll while it waits for a sign-in. */
+/** The connected agents and the MCP URL, for a page to poll while it waits for one to verify its connection. */
 export const fetchConnectedAgents = createServerFn({ method: 'GET' }).handler(async () => {
   const { agents } = await listConnectedAgents(await actor())
-  return { clientNames: agents.map((a) => a.clientName), endpoint: endpointOf() }
+  return { agents, endpoint: endpointOf() }
 })
 
 export const disconnectMcpAgent = createServerFn({ method: 'POST' })

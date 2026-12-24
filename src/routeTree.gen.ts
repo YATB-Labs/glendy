@@ -40,8 +40,10 @@ import { Route as ChangelogRssDotxmlRouteImport } from './routes/changelog_.rss[
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
+import { Route as OnboardingAgentRouteImport } from './routes/onboarding/agent'
 import { Route as OnboardingBrandRouteImport } from './routes/onboarding/brand'
 import { Route as OnboardingConnectRouteImport } from './routes/onboarding/connect'
+import { Route as OnboardingStartRouteImport } from './routes/onboarding/start'
 import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding_.welcome'
 import { Route as SiteSplatRouteImport } from './routes/site.$'
@@ -248,6 +250,11 @@ const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
   path: '/',
   getParentRoute: () => OnboardingRouteRoute,
 } as any)
+const OnboardingAgentRoute = OnboardingAgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
+  getParentRoute: () => OnboardingRouteRoute,
+} as any)
 const OnboardingBrandRoute = OnboardingBrandRouteImport.update({
   id: '/brand',
   path: '/brand',
@@ -256,6 +263,11 @@ const OnboardingBrandRoute = OnboardingBrandRouteImport.update({
 const OnboardingConnectRoute = OnboardingConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
+  getParentRoute: () => OnboardingRouteRoute,
+} as any)
+const OnboardingStartRoute = OnboardingStartRouteImport.update({
+  id: '/start',
+  path: '/start',
   getParentRoute: () => OnboardingRouteRoute,
 } as any)
 const OnboardingYouRoute = OnboardingYouRouteImport.update({
@@ -555,8 +567,10 @@ export interface FileRoutesByFullPath {
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/onboarding/agent': typeof OnboardingAgentRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
+  '/onboarding/start': typeof OnboardingStartRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
@@ -636,8 +650,10 @@ export interface FileRoutesByTo {
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/onboarding/agent': typeof OnboardingAgentRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
+  '/onboarding/start': typeof OnboardingStartRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
@@ -722,8 +738,10 @@ export interface FileRoutesById {
   '/changelog_/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
+  '/onboarding/agent': typeof OnboardingAgentRoute
   '/onboarding/brand': typeof OnboardingBrandRoute
   '/onboarding/connect': typeof OnboardingConnectRoute
+  '/onboarding/start': typeof OnboardingStartRoute
   '/onboarding/you': typeof OnboardingYouRoute
   '/onboarding_/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
@@ -807,8 +825,10 @@ export interface FileRouteTypes {
     | '/changelog/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
+    | '/onboarding/agent'
     | '/onboarding/brand'
     | '/onboarding/connect'
+    | '/onboarding/start'
     | '/onboarding/you'
     | '/onboarding/welcome'
     | '/site/$'
@@ -888,8 +908,10 @@ export interface FileRouteTypes {
     | '/changelog/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
+    | '/onboarding/agent'
     | '/onboarding/brand'
     | '/onboarding/connect'
+    | '/onboarding/start'
     | '/onboarding/you'
     | '/onboarding/welcome'
     | '/site/$'
@@ -973,8 +995,10 @@ export interface FileRouteTypes {
     | '/changelog_/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
+    | '/onboarding/agent'
     | '/onboarding/brand'
     | '/onboarding/connect'
+    | '/onboarding/start'
     | '/onboarding/you'
     | '/onboarding_/welcome'
     | '/site/$'
@@ -1301,6 +1325,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingIndexRouteImport
       parentRoute: typeof OnboardingRouteRoute
     }
+    '/onboarding/agent': {
+      id: '/onboarding/agent'
+      path: '/agent'
+      fullPath: '/onboarding/agent'
+      preLoaderRoute: typeof OnboardingAgentRouteImport
+      parentRoute: typeof OnboardingRouteRoute
+    }
     '/onboarding/brand': {
       id: '/onboarding/brand'
       path: '/brand'
@@ -1313,6 +1344,13 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/onboarding/connect'
       preLoaderRoute: typeof OnboardingConnectRouteImport
+      parentRoute: typeof OnboardingRouteRoute
+    }
+    '/onboarding/start': {
+      id: '/onboarding/start'
+      path: '/start'
+      fullPath: '/onboarding/start'
+      preLoaderRoute: typeof OnboardingStartRouteImport
       parentRoute: typeof OnboardingRouteRoute
     }
     '/onboarding/you': {
@@ -1669,15 +1707,19 @@ declare module '@tanstack/react-router' {
 }
 
 interface OnboardingRouteRouteChildren {
+  OnboardingAgentRoute: typeof OnboardingAgentRoute
   OnboardingBrandRoute: typeof OnboardingBrandRoute
   OnboardingConnectRoute: typeof OnboardingConnectRoute
+  OnboardingStartRoute: typeof OnboardingStartRoute
   OnboardingYouRoute: typeof OnboardingYouRoute
   OnboardingIndexRoute: typeof OnboardingIndexRoute
 }
 
 const OnboardingRouteRouteChildren: OnboardingRouteRouteChildren = {
+  OnboardingAgentRoute: OnboardingAgentRoute,
   OnboardingBrandRoute: OnboardingBrandRoute,
   OnboardingConnectRoute: OnboardingConnectRoute,
+  OnboardingStartRoute: OnboardingStartRoute,
   OnboardingYouRoute: OnboardingYouRoute,
   OnboardingIndexRoute: OnboardingIndexRoute,
 }

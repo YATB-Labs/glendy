@@ -13,7 +13,7 @@ import { parseEnv } from 'node:util'
 import { type Browser, type BrowserContextOptions, chromium, type Locator, type Page } from 'playwright-core'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, fakeInstagramMedia, startFakeMeta } from './fake-meta.ts'
 import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
-import { d1Rows, hydrated, pickOption, until, skipWelcomeStory } from './verify-harness.ts'
+import { d1Rows, finishWithAgent, hydrated, pickOption, until, skipWelcomeStory } from './verify-harness.ts'
 
 const DEV_VARS = '.dev.vars'
 const devVars = parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>
@@ -184,8 +184,7 @@ async function signUp(browser: Browser) {
   await tiktok.getByText('@dana.kim is connected.').waitFor()
   await hydrated(page, 'button')
   await page.getByRole('button', { name: 'Continue' }).click()
-  // Onboarding ends on /mcp (#239).
-  await page.waitForURL(`${BASE}/mcp`)
+  await finishWithAgent(page, BASE)
   const state = await context.storageState()
   await context.close()
   return state

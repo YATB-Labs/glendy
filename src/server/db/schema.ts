@@ -1565,6 +1565,8 @@ export const mcpOauthGrant = sqliteTable(
     lastUsedAt: ms('last_used_at'),
     revokedAt: ms('revoked_at'),
     clientInfo: text('client_info', { mode: 'json' }).$type<McpClientInfo>(),
+    /** When the agent first proved it can call our tools, with `verify_connection`. Null after only a sign-in. */
+    verifiedAt: ms('verified_at'),
     ...timestamps,
   },
   (t) => [

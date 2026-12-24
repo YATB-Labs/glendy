@@ -8,6 +8,7 @@ paths:
   - 'src/server/brands.ts'
   - 'src/server/email.ts'
   - 'src/components/onboarding.tsx'
+  - 'src/components/agent-handoff.tsx'
   - 'src/components/welcome-story.tsx'
   - 'src/components/welcome-agent.tsx'
   - 'src/components/welcome-scenes*.tsx'
@@ -21,8 +22,8 @@ run:
 
 # Sign-up, email code and onboarding
 
-Sign-up with email and password, a 6-digit email code, the welcome story, then About you, Brand and Connect.
+Sign-up with email and password, a 6-digit email code, the welcome story, then About you, Brand, Connect accounts and Connect your AI agent, and the first-session prompt.
 
-Proof: No account row exists until the code is entered. The welcome story shows first, and Skip lands on About you. Each step resumes after a reload and blocks skipping ahead, and finishing lands the user on `/mcp`.
+Proof: No account row exists until the code is entered. The welcome story shows first, and Skip lands on About you. Each step resumes after a reload and blocks skipping ahead, the app stays closed until an agent calls `verify_connection`, and Continue on the first-session prompt (`/onboarding/start`) lands the user on `/mcp`. A login link that carries an AI app's request goes on to the consent page for someone already signed in (`verify:mcp`).
 
 Details: [docs/verify/auth-onboarding.md](../../../../docs/verify/auth-onboarding.md)

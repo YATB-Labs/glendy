@@ -1,7 +1,6 @@
 // The welcome story a new user sees before onboarding's first step (docs/onboarding-story.md): its screens, and the
 // data its scenes add to the showcase's posts and carousel (src/server/showcase/), which the scenes run the app's components on.
 import type { I18n, PlainKey } from '#/i18n/translate'
-import { HANDOFF_AGENTS } from '#/lib/agent-handoff'
 import type { Slide } from '#/lib/carousel-doc'
 import type { FontName } from '#/lib/brand-kit'
 import type { PostStatus } from '#/lib/publish'
@@ -126,7 +125,7 @@ export const DEMO_AGENT = {
  * wording, so they are data here and never brand tokens. `tool` is how the agent shows a call to one of our tools.
  */
 export type AgentSkin = {
-  id: keyof typeof HANDOFF_AGENTS
+  id: 'claude' | 'chatgpt' | 'claudeCode' | 'codex'
   label: string
   mark: 'claude' | 'openai'
   kind: 'app' | 'terminal'
@@ -151,7 +150,7 @@ const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
 export const AGENT_SKINS: AgentSkin[] = [
   {
     id: 'claude',
-    label: HANDOFF_AGENTS.claude.label,
+    label: 'Claude',
     mark: 'claude',
     kind: 'app',
     title: 'Claude',
@@ -163,7 +162,7 @@ export const AGENT_SKINS: AgentSkin[] = [
   },
   {
     id: 'chatgpt',
-    label: HANDOFF_AGENTS.chatgpt.label,
+    label: 'ChatGPT',
     mark: 'openai',
     kind: 'app',
     title: 'ChatGPT',
@@ -175,7 +174,7 @@ export const AGENT_SKINS: AgentSkin[] = [
   },
   {
     id: 'claudeCode',
-    label: HANDOFF_AGENTS.claudeCode.label,
+    label: 'Claude Code',
     mark: 'claude',
     kind: 'terminal',
     title: 'claude',
@@ -190,7 +189,7 @@ export const AGENT_SKINS: AgentSkin[] = [
   },
   {
     id: 'codex',
-    label: HANDOFF_AGENTS.codex.label,
+    label: 'Codex CLI',
     mark: 'openai',
     kind: 'terminal',
     title: 'codex',

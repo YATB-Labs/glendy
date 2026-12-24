@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { ownedBrand } from './brands'
 import { db } from './db/client'
 import { profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
+import { hasVerifiedAgent } from './mcp/oauth'
 import { captureUserEvent } from './posthog'
 
 export const saveProfileInput = z
@@ -28,9 +29,10 @@ export async function saveProfile(actor: { userId: string }, input: z.output<typ
   return { ok: true as const }
 }
 
-/** Finishes onboarding. Connecting an account is optional: the creator can connect one later under Accounts. */
+/** Finishes onboarding, which opens the app. It needs an agent with a verified connection. Connecting a social account is optional: the creator can do it later under Accounts. */
 export async function finishOnboarding(actor: { userId: string }) {
   if (!(await ownedBrand(actor.userId))) return { ok: false as const, error: 'no_brand' as const }
+  if (!(await hasVerifiedAgent(actor))) return { ok: false as const, error: 'no_agent' as const }
   const updated = await db
     .update(profile)
     .set({ onboardingCompletedAt: new Date(), updatedAt: new Date() })

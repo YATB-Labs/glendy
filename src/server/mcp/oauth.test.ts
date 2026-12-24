@@ -23,12 +23,15 @@ const {
   denyAuthorization,
   disconnectAgent,
   exchangeOAuthToken,
+  hasVerifiedAgent,
   listConnectedAgents,
   protectedResourceMetadata,
   pruneExpiredOAuthRows,
   registerOAuthClient,
   revokeOAuthToken,
+  verifyConnection,
 } = await import('./oauth')
+const { finishOnboarding } = await import('#/server/profile')
 
 async function pkcePair(verifier = 'a'.repeat(48)) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
@@ -339,5 +342,53 @@ describe('pruneExpiredOAuthRows', () => {
     await pruneExpiredOAuthRows(now)
     expect(sqlite.prepare(`SELECT count(*) AS n FROM mcp_oauth_client WHERE id LIKE 'used%'`).get()).toEqual({ n: 120 })
     expect(sqlite.prepare(`SELECT id FROM mcp_oauth_client WHERE id NOT LIKE 'used%'`).all()).toEqual([{ id: 'new' }])
+  })
+})
+
+describe('verifying a connection', () => {
+  const later = Date.now() + 3600_000
+  const agent = (grantId: string, userId = 'u1') => ({ userId, via: 'mcp' as const, runId: grantId, grantId })
+  const status = async () => (await listConnectedAgents({ userId: 'u1' })).agents.map((a) => [a.grantId, a.verifiedAt?.getTime() ?? null])
+
+  beforeEach(() => {
+    sqlite.exec(`
+      INSERT INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('c1', 'ChatGPT', '["http://127.0.0.1/cb"]');
+      INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, last_used_at)
+        VALUES ('g1', 'u1', 'c1', '127.0.0.1', 'mcp', 'https://glendy.ai/api/mcp', 'at1', ${later}, 'rt1', ${later}, 5);
+      INSERT INTO profile (user_id, display_name, use_case) VALUES ('u1', 'Ada', 'creator');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Studio');
+    `)
+  })
+
+  it('takes a call, not a sign-in, and keeps the time of the first one', async () => {
+    expect(await status()).toEqual([['g1', null]])
+    expect(await hasVerifiedAgent({ userId: 'u1' })).toBe(false)
+    expect(await verifyConnection(agent('g1'), new Date(1000))).toMatchObject({ ok: true, connected: true })
+    await verifyConnection(agent('g1'), new Date(2000))
+    expect(await status()).toEqual([['g1', 1000]])
+    expect(await hasVerifiedAgent({ userId: 'u1' })).toBe(true)
+    expect(await hasVerifiedAgent({ userId: 'u2' })).toBe(false)
+  })
+
+  it('reports the first call only, and whether it was in onboarding', async () => {
+    const codex = { ...agent('g1'), client: { name: 'codex-mcp-client' } }
+    await verifyConnection(codex)
+    await verifyConnection(codex)
+    sqlite.exec(`UPDATE mcp_oauth_grant SET verified_at = NULL; UPDATE profile SET onboarding_completed_at = 1`)
+    await verifyConnection(agent('g1'))
+    expect(captured.mock.calls).toEqual([
+      ['u1', { event: 'mcp_client_verified', properties: { client_name: 'codex', during_onboarding: true } }],
+      ['u1', { event: 'mcp_client_verified', properties: { client_name: 'other', during_onboarding: false } }],
+    ])
+  })
+
+  it('keeps onboarding open until an agent is verified and still connected', async () => {
+    const actor = { userId: 'u1' }
+    expect(await finishOnboarding(actor)).toEqual({ ok: false, error: 'no_agent' })
+    await verifyConnection(agent('g1'))
+    await disconnectAgent(actor, { grantId: 'g1' })
+    expect(await finishOnboarding(actor)).toEqual({ ok: false, error: 'no_agent' })
+    sqlite.exec(`UPDATE mcp_oauth_grant SET revoked_at = NULL`)
+    expect(await finishOnboarding(actor)).toEqual({ ok: true })
   })
 })
