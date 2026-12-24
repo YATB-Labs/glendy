@@ -270,6 +270,29 @@ describe('MCP get_photo of a carousel photo', () => {
     })
   })
 
+  it('reads several photos in one call, one result per id in order, with the images of those found', async () => {
+    const u1 = await issueGrant('u1')
+    const res = await callTool(u1, 'get_photo', { photoIds: ['ph_frame', 'ph_nope', 'ph_lib'] })
+    expect(res.isError).toBe(false)
+    expect(res.structuredContent).toEqual({
+      ok: true,
+      photos: [
+        { ok: true, photo: expect.objectContaining({ photoId: 'ph_frame', timeMs: 2400 }) },
+        { ok: false, error: 'not_found', photoId: 'ph_nope' },
+        { ok: true, photo: expect.objectContaining({ photoId: 'ph_lib', name: 'Coffee Mug' }) },
+      ],
+    })
+    expect(res.content.slice(1).map((c) => (c as { data: string }).data)).toEqual(
+      ['frame-2400', 'imported-png-bytes'].map((name) => Buffer.from(transformedOf(name)).toString('base64')),
+    )
+    const none = await callTool(u1, 'get_photo', { photoIds: ['ph_nope'] })
+    expect(none.isError).toBe(true)
+    expect(none.structuredContent).toMatchObject({ ok: false, error: 'not_found' })
+    for (const args of [{}, { photoId: 'ph_frame', photoIds: ['ph_lib'] }]) {
+      expect((await callTool(u1, 'get_photo', args)).structuredContent).toMatchObject({ ok: false, error: 'invalid_input' })
+    }
+  })
+
   it('rejects an unknown id and cross-user access with zero R2 reads', async () => {
     const u1 = await issueGrant('u1')
     const u2 = await issueGrant('u2')

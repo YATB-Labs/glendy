@@ -77,7 +77,7 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { applyCarouselOps, cutFrame, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
+const { applyCarouselOps, cutFrame, cutFrames, deleteCarousel, generateCarousel, getCarousel } = await import('./carousels')
 const { CarouselWorkflow } = await import('./carousel-workflow')
 const { getUploadAnswer, listUploadsAnswer } = await import('./analysis')
 const { getCarouselConversation } = await import('./conversations')
@@ -86,6 +86,7 @@ const { answerQuestions } = await import('./questions')
 const { MAX_TURNS } = await import('./draft-agent')
 const { renderPhotoKey, renderSheet, renderSlide } = await import('./render')
 const { conversionPhotoKey, framePhotos } = await import('./photos')
+const { runTool } = await import('./tools')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -823,6 +824,53 @@ describe('cutFrame', () => {
     const { id } = await drafted()
     fake.failCut = true
     expect(await cutFrame(dana, { carouselId: id, timeMs: 5000 })).toEqual({ ok: false, error: 'frame_failed' })
+  })
+})
+
+describe('cutFrames', () => {
+  it('cuts the new moments of a batch in one pass, with one result per moment in order', async () => {
+    const { id } = await drafted()
+    const result = await cutFrames(dana, { carouselId: id, timesMs: [5000, 7010, 10_000, 3000, 5000] })
+    if (!result.ok) throw new Error(result.error)
+    const [a, b, c, d, e] = result.frames
+    expect([a, b, c, d]).toEqual([
+      { ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 5000 },
+      { ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 7000 },
+      { ok: false, error: 'out_of_range' },
+      { ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 3000 },
+    ])
+    expect(e).toEqual(a)
+    // The draft already cut 7000 ms; 5000 and 3000 are cut together.
+    expect(fake.cuts).toEqual([[7000], [5000, 3000]])
+    expect(await cutFrames(dana, { carouselId: id, timesMs: [7010, 5000] })).toEqual({ ok: true, frames: [b, a] })
+    expect(fake.cuts).toHaveLength(2)
+  })
+
+  it('fails as a whole only when no moment is cut, or the carousel is not the actor draft', async () => {
+    const { id } = await drafted()
+    expect(await cutFrames(dana, { carouselId: id, timesMs: [-1, 10_000] })).toEqual({
+      ok: false,
+      error: 'out_of_range',
+      frames: [
+        { ok: false, error: 'out_of_range' },
+        { ok: false, error: 'out_of_range' },
+      ],
+    })
+    expect(await cutFrames(eve, { carouselId: id, timesMs: [0] })).toEqual({ ok: false, error: 'not_found' })
+    fake.failCut = true
+    expect(await cutFrames(dana, { carouselId: id, timesMs: [5000] })).toMatchObject({ ok: false, error: 'frame_failed' })
+  })
+
+  it('is the cut_frame tool with timesMs, which keeps timeMs for one frame and refuses both or neither', async () => {
+    const { id } = await drafted()
+    expect(await runTool(dana, 'cut_frame', { carouselId: id, timesMs: [5000] })).toEqual({
+      ok: true,
+      frames: [{ ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 5000 }],
+    })
+    expect(await runTool(dana, 'cut_frame', { carouselId: id, timeMs: 5000 })).toEqual({ ok: true, photoId: expect.stringMatching(/^ph_/), timeMs: 5000 })
+    for (const args of [{}, { timeMs: 5000, timesMs: [5000] }]) {
+      expect(await runTool(dana, 'cut_frame', { carouselId: id, ...args })).toMatchObject({ ok: false, error: 'invalid_input' })
+    }
   })
 })
 
