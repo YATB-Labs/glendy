@@ -25,7 +25,6 @@ const {
   byOptionalBrand,
   byGetPhoto,
   byPhotoEditId,
-  byPhotoId,
   byPublishPostId,
   byReplyRuleId,
   byStyleId,
@@ -113,8 +112,8 @@ describe('MCP tool brand resolution coverage', () => {
     expect(await byExportId(ada, { exportId: 'ex1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPhotoEditId(ada, { editId: 'pe1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byVideoId(ada, { videoId: 'pa1' })).toEqual({ kind: 'brand', brandId: 'b2' })
-    expect(await byPhotoId(ada, { photoId: 'ph_1' })).toEqual({ kind: 'brand', brandId: 'b2' })
-    expect(await byPhotoId(ada, { photoId: 'as_b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
+    expect(await byGetPhoto(ada, { photoId: 'ph_1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byGetPhoto(ada, { photoId: 'as_b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
     expect(await byGetPhoto(ada, { photoIds: ['ph_1', 'as_b2'] })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byGetPhoto(ada, { photoIds: ['as_b1', 'as_b3'] })).toEqual({ kind: 'brand', brandId: 'b1' })
     expect(await byGetPhoto(ada, { photoIds: ['as_b3', 'missing'] })).toEqual({ kind: 'unowned' })

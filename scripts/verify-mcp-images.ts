@@ -98,10 +98,11 @@ INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resou
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', stateDir, '--command', seedSql], { stdio: 'ignore' })
 
 let serverLog = ''
+Object.assign(process.env, { BILLING_ENABLED: 'true' })
 const server = spawn('npx', ['vite', 'dev', '--port', PORT, '--strictPort'], {
   stdio: ['ignore', 'pipe', 'pipe'],
   detached: true,
-  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir, BILLING_ENABLED: 'true' },
+  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: stateDir },
 })
 server.stdout.on('data', (d: Buffer) => (serverLog += d.toString()))
 server.stderr.on('data', (d: Buffer) => (serverLog += d.toString()))
@@ -212,14 +213,14 @@ try {
 
   // 4. Batch get_photo with billing on: the brand resolver runs before the tool, and a missing id stays a per-id error.
   const batchRes = await rpc(tok1, 'tools/call', { name: 'get_photo', arguments: { photoIds: ['as_mcp1', 'ph_nope', 'ph_mcp1'] } })
-  const batchStruct = batchRes.result.structuredContent as { ok?: boolean; photos?: { ok?: boolean; error?: string; photoId?: string; photo?: { photoId?: string } }[] }
+  const batchStruct = batchRes.result.structuredContent as { ok?: boolean; photos?: { ok?: boolean; error?: string; photoId?: string; photo?: { id?: string; photoId?: string } }[] }
   const batchPhotos = batchStruct.photos ?? []
   if (
     batchRes.result.isError ||
     batchStruct.ok !== true ||
     batchPhotos.length !== 3 ||
     batchPhotos[0]?.ok !== true ||
-    batchPhotos[0]?.photo?.photoId !== 'as_mcp1' ||
+    batchPhotos[0]?.photo?.id !== 'as_mcp1' ||
     batchPhotos[1]?.ok !== false ||
     batchPhotos[1]?.error !== 'not_found' ||
     batchPhotos[1]?.photoId !== 'ph_nope' ||

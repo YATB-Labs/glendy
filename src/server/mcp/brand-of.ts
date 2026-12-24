@@ -132,11 +132,6 @@ export async function byVideoId(actor: McpActor, input: { videoId: string }): Pr
   return found(row?.brandId)
 }
 
-/** `photoId`: `ph_...` resolves through `carousel_photo`; otherwise `brand_asset`. */
-export async function byPhotoId(actor: McpActor, input: { photoId: string }): Promise<ResolvedToolBrand> {
-  return byGetPhoto(actor, input)
-}
-
 /** `uploadId` -> owned `brand_asset.brand_id`. */
 export async function byUploadId(actor: McpActor, input: { uploadId: string }): Promise<ResolvedToolBrand> {
   const row = await db
@@ -192,7 +187,7 @@ function oneBrand(owned: readonly string[], fieldName: string): ResolvedToolBran
 /** `get_photo`: `photoId` or `photoIds`. `ph_…` ids resolve through `carousel_photo`; every other id through `brand_asset`. Owned ids must be one brand; missing ids stay for the tool's per-id errors. Both or neither stays uncharged so the tool can answer `invalid_input`. */
 export async function byGetPhoto(actor: McpActor, input: { photoId?: string; photoIds?: string[] }): Promise<ResolvedToolBrand> {
   if ((input.photoId === undefined) === (input.photoIds === undefined)) return { kind: 'unowned' }
-  const ids = input.photoIds ?? (input.photoId !== undefined ? [input.photoId] : [])
+  const ids = input.photoIds ?? (input.photoId ? [input.photoId] : [])
   return oneBrand(
     [...(await brandsOf(actor, carouselPhoto, ids.filter((id) => id.startsWith('ph_')))), ...(await brandsOf(actor, brandAsset, ids.filter((id) => !id.startsWith('ph_'))))],
     input.photoIds ? 'photoIds' : 'photoId',
