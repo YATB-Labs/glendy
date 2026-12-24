@@ -238,7 +238,7 @@ export async function signInAgent(page: Page, base: string, name = 'verify-agent
 }
 
 /** From the connect step's Continue: connects an agent on the last onboarding step, goes past the first-session prompt, and finishes on /mcp. */
-export async function finishWithAgent(page: Page, base: string, { copy = false } = {}) {
+export async function finishWithAgent(page: Page, base: string, { copy = false, recoverEmail }: { copy?: boolean; recoverEmail?: string } = {}) {
   const copyPrompt = async () => {
     if (!copy) return
     await hydrated(page, 'pre + div button')
@@ -251,6 +251,19 @@ export async function finishWithAgent(page: Page, base: string, { copy = false }
   await page.locator('main button:enabled, button:enabled').getByText('Continue', { exact: true }).click()
   await page.waitForURL(`${base}/onboarding/start`)
   await page.getByText("I'm new to glendy.").waitFor()
+  if (recoverEmail) {
+    await hydrated(page, 'pre + div button')
+    d1Rows(`update mcp_oauth_grant set revoked_at = ${Date.now()} where user_id = (select id from user where email = '${recoverEmail}')`)
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL(`${base}/onboarding/agent`)
+    await page.getByText('Waiting for your agent to connect…').waitFor()
+    await shots(page, 'onboarding-start-agent-gone')
+    d1Rows(`update mcp_oauth_grant set revoked_at = null where user_id = (select id from user where email = '${recoverEmail}')`)
+    await page.getByText('glendy is connected').waitFor({ timeout: 10_000 })
+    await page.locator('main button:enabled, button:enabled').getByText('Continue', { exact: true }).click()
+    await page.waitForURL(`${base}/onboarding/start`)
+    await page.getByText("I'm new to glendy.").waitFor()
+  }
   await copyPrompt()
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${base}/mcp`)

@@ -29,6 +29,8 @@ export async function saveProfile(actor: { userId: string }, input: z.output<typ
   return { ok: true as const }
 }
 
+export type FinishOnboardingError = 'no_brand' | 'no_agent' | 'no_profile'
+
 /** Finishes onboarding, which opens the app. It needs an agent with a verified connection. Connecting a social account is optional: the creator can do it later under Accounts. */
 export async function finishOnboarding(actor: { userId: string }) {
   if (!(await ownedBrand(actor.userId))) return { ok: false as const, error: 'no_brand' as const }
