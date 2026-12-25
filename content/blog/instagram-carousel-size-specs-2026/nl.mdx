@@ -1,0 +1,100 @@
+---
+title: "Instagram-carrousel: formaat en specificaties voor 2026 (1080×1350 en meer)"
+description: "Gebruik 1080×1350 (4:5). Instagram behoudt de volledige resolutie van carrouselfoto’s van 1.91:1 tot 3:4 bij 1080 px breed, staat tot 20 slides toe en gebruikt één verhouding voor alle slides."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carrousels, specificaties, beeldverhouding]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Het veiligste formaat voor een Instagram-carrousel is 1080×1350 pixels, een staande beeldverhouding van 4:5. Instagram behoudt de volledige resolutie van foto’s die 1080 pixels breed zijn en een verhouding tussen 1.91:1 en 3:4 hebben, waarmee 1080×1440 het hoogste ondersteunde formaat is. In een carrousel passen tot 20 foto’s en video’s, en één stand geldt voor elke slide."
+faq:
+  - question: "Wat is het beste formaat voor een Instagram-carrousel?"
+    answer: "1080×1350 pixels, een staande beeldverhouding van 4:5, is de veiligste keuze. Het valt binnen het bereik van 1.91:1 tot 3:4 dat Instagram in volledige resolutie behoudt, en het vult meer van de feed dan een vierkante post."
+  - question: "Ondersteunt Instagram nu carrousels van 3:4 (1080×1440)?"
+    answer: "Ja. Volgens het Helpcentrum van Instagram behouden foto’s hun oorspronkelijke resolutie als de verhouding tussen 1.91:1 en 3:4 ligt, dus 1080 pixels breed en tot 1440 pixels hoog. Tools die via de API van Meta publiceren, gaan misschien anders om met 3:4, dus bekijk een voorbeeld van de post voordat je erop vertrouwt."
+  - question: "Kan ik staande en vierkante slides combineren in één carrousel?"
+    answer: "Nee. Volgens het Helpcentrum van Instagram geldt de stand die je kiest (vierkant, staand of liggend) voor alle foto’s of video’s in je post, en kun je niet voor elk ervan een andere stand selecteren. Slides met een andere vorm worden passend bijgesneden."
+  - question: "Hoeveel slides kan een Instagram-carrousel hebben?"
+    answer: "Tot 20 foto’s en video’s in één post. Je kunt foto’s en video’s in elke combinatie door elkaar gebruiken."
+  - question: "Wat gebeurt er als mijn afbeelding breder is dan 1080 pixels?"
+    answer: "Instagram verkleint hem naar een breedte van 1080 pixels. Foto’s smaller dan 320 pixels worden vergroot naar 320 pixels breed, en foto’s met een niet-ondersteunde verhouding worden bijgesneden naar een verhouding die wel wordt ondersteund."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Maak de slides van je Instagram-carrousel 1080×1350 pixels, een staande beeldverhouding van 4:5. Instagram behoudt de volledige resolutie van foto’s die 1080 pixels breed zijn en een verhouding tussen 1.91:1 en 3:4 hebben, dus het volledige ondersteunde bereik loopt van 1080×566 tot 1080×1440. In een carrousel passen tot 20 foto’s en video’s, en elke slide heeft dezelfde stand.
+
+## Welk formaat moet een Instagram-carrousel hebben?
+
+Volgens het Helpcentrum van Instagram worden foto’s geüpload [“tot een breedte van 1080 pixels”](https://help.instagram.com/1631821640426723). Een foto behoudt zijn oorspronkelijke resolutie als de beeldverhouding tussen 1.91:1 en 3:4 ligt. Het Helpcentrum omschrijft dat als “een breedte van 1080 pixels met een hoogte tussen 566 en 1440 pixels”.
+
+| Verhouding | Formaat in pixels | Vorm | Opmerkingen |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Staand | De gebruikelijke standaard. Past ruim binnen het ondersteunde bereik |
+| 3:4 | 1080×1440 | Staand | De hoogste verhouding die Instagram in volledige resolutie behoudt |
+| 1:1 | 1080×1080 | Vierkant | De standaarduitsnede voor carrousels die via de API van Meta worden gepubliceerd |
+| 1.91:1 | 1080×566 | Liggend | De breedste verhouding die Instagram in volledige resolutie behoudt |
+| 9:16 | 1080×1920 | Verticale video | Ondersteund voor reels, niet voor carrouselfoto’s. Instagram snijdt het bij |
+
+<AspectRatios initial="4:5" />
+
+### Wordt 3:4 (1080×1440) nu ondersteund?
+
+Ja, in de Instagram-app. Het [Helpcentrum](https://help.instagram.com/1631821640426723) noemt 3:4 als de bovengrens van het ondersteunde bereik en raadt aan om “een foto met een breedte van minstens 1080 pixels en een beeldverhouding tussen 1.91:1 en 3:4” te uploaden.
+
+Voor planningstools ligt het anders. Tools die via de Content Publishing API van Meta publiceren, volgen de regels van die API, en in de documentatie staat: [“Alle afbeeldingen in een carrousel worden bijgesneden op basis van de eerste afbeelding in de carrousel, met standaard een beeldverhouding van 1:1.”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Als je slides van 3:4 inplant, bekijk dan eerst een voorbeeld voordat je erop vertrouwt.
+
+### Waarom is 1080×1350 nog steeds de veilige standaard?
+
+Een slide van 4:5 valt binnen het ondersteunde bereik zonder afhankelijk te zijn van de nieuwere ondersteuning voor 3:4. Daarom is het de keuze met het minste risico als je ook via planningstools post. De slide is hoger dan een vierkant en neemt dus meer van het scherm in de feed in. Kies 3:4 als je vanuit de Instagram-app post en de extra hoogte wilt. glendy, een tool die video’s omzet in carrousels, exporteert slides op 1080×1350.
+
+## Hoeveel slides kan een Instagram-carrousel hebben?
+
+Tot 20. Volgens het Helpcentrum kun je [tot 20 foto’s en video’s in één post delen](https://help.instagram.com/269314186824048). Je kunt foto’s en video’s in elke combinatie door elkaar gebruiken. De API van Meta heeft dezelfde limiet: [“Carrousels zijn beperkt tot 20 afbeeldingen, video’s of een mix van beide”](https://developers.facebook.com/docs/instagram-platform/content-publishing/), en een carrousel telt als één post voor de publicatielimieten van de API.
+
+Ter vergelijking: in een TikTok-fotopost passen [tot 35 foto’s](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Als je een TikTok-fotopost naar Instagram overzet, kies er dan 20.
+
+## Moeten alle slides van een carrousel hetzelfde formaat hebben?
+
+Uiteindelijk krijgen ze allemaal dezelfde vorm. Volgens het Helpcentrum geldt [“de stand die je kiest (vierkant, staand of liggend) voor alle foto’s of video’s in je post”](https://help.instagram.com/269314186824048) en kun je niet voor elke slide een andere stand kiezen. Bij het maken van de post kun je elke foto verslepen om de uitsnede aan te passen voordat je post.
+
+Ontwerp elke slide in hetzelfde pixelformaat. Dan wordt er niets afgesneden en hoef je de slides niet een voor een te verschuiven.
+
+## Wat gebeurt er als je het verkeerde formaat uploadt?
+
+Volgens het [Helpcentrum](https://help.instagram.com/1631821640426723) past Instagram het formaat aan of snijdt het de foto bij:
+
+- **Breder dan 1080 pixels.** Instagram verkleint de foto naar 1080 pixels breed.
+- **Smaller dan 320 pixels.** Instagram vergroot de foto naar 320 pixels breed.
+- **Verhouding buiten 1.91:1 tot 3:4.** Instagram snijdt de foto bij naar een ondersteunde verhouding.
+
+Als je exporteert op precies 1080 pixels breed, voorkom je de eerste twee gevallen. Met 4:5 of 3:4 voorkom je het derde.
+
+## Wat zijn de specificaties voor video’s in een carrousel?
+
+Je kunt video’s en foto’s combineren in een carrousel, maar volgens het Helpcentrum [gelden video’s in carrousels niet als reels](https://help.instagram.com/269314186824048). Ze verschijnen niet op het tabblad Reels en hebben geen reelsfuncties. Het Helpcentrum merkt ook op dat het uploaden van posts met meerdere video’s langer kan duren.
+
+Reels accepteren [verhoudingen van 1.91:1 tot 9:16](https://help.instagram.com/1038071743007909), met een framesnelheid van minimaal 30 frames per seconde en een resolutie van minimaal 720 pixels. Een video in een carrousel neemt de stand van de hele post over, dus een clip van 9:16 in een carrousel van 4:5 wordt bijgesneden. Snijd verticale clips bij naar de verhouding van de carrousel of kies een nieuwe uitsnede voordat je ze uploadt.
+
+De hier aangehaalde pagina’s van het Instagram-Helpcentrum noemen geen maximale lengte voor een video in een carrousel. Controleer de lengte in de app voordat je een lange clip plant.
+
+## Hoe ziet een carrousel eruit in het profielraster?
+
+Je profiel toont de eerste slide van de carrousel met een carrouselpictogram in de hoek. In januari 2025 veranderde Instagram het profielraster van vierkante miniaturen naar [hogere, staande miniaturen](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri zei dat het team [“met het hoge raster is begonnen omdat de meeste foto’s en video’s die nu op Instagram worden geüpload verticaal zijn.”](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+De hier aangehaalde pagina’s van het Helpcentrum geven geen exacte verhouding voor miniaturen in het raster. Houd de belangrijkste tekst op je eerste slide uit de buurt van de randen en controleer na het plaatsen hoe de miniatuur er op je profiel uitziet.
+
+## Specificaties voor Instagram-carrousels in één oogopslag
+
+| Specificatie | Waarde |
+| --- | --- |
+| Slides per carrousel | Tot 20 foto’s en video’s |
+| Aanbevolen formaat | 1080×1350 (4:5) |
+| Breedte die Instagram behoudt | Tot 1080 pixels |
+| Ondersteunde fotoverhoudingen | 1.91:1 tot 3:4 (1080×566 tot 1080×1440) |
+| Stand | Eén voor elke slide in de post |
+| Video’s in carrousels | Toegestaan, niet behandeld als reels |
+| Bewerken na het plaatsen | Slides herschikken of verwijderen, bijschrift bewerken. Geen nieuwe slides |
