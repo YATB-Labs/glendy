@@ -1,9 +1,9 @@
 ---
-title: Novinky 23. 12.: víc volání pro bezplatné uživatele + vyšší efektivita
+title: Novinky 23. 12.: víc volání v bezplatném tarifu + vyšší efektivita
 summary: víc prostoru na tvoření zdarma a mnohem míň zbytečných kroků po cestě.
 sourceHash: 206d5fda615c
 ---
-- **500 bezplatných volání agenta týdně:** bezplatný plán právě povyskočil 5×, ze 100 na 500 volání každý týden. všechny funkce v ceně, žádné vodoznaky, obnovení v neděli v 19 hodin ET. jestli jste už tenhle týden byli na nule, jste zpátky ve hře.
+- **500 bezplatných volání agenta týdně:** bezplatný tarif právě vyskočil 5×, ze 100 na 500 volání každý týden. všechny funkce v ceně, žádné vodoznaky, obnovení v neděli v 19 hodin ET. jestli jste už tenhle týden byli na nule, jste zpátky ve hře.
 
 ![Stránka MCP ukazující, že je tento týden využito 101 z 500 bezplatných volání MCP](/site/changelog/v1-1/free-500-calls.webp =1280x860)
 
