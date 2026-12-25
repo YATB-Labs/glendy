@@ -1,0 +1,6 @@
+✓ the footer’s language list switches one post through ja, he, hi and zh-Hant
+✓ 245 of 245 localized pages at 390 px: 200, right lang and dir, self canonical, hreflang, no sideways scroll, no literal Markdown
+✓ 2 posts whose translation was removed show the English, noindex, canonical to English
+✓ /ja/changelog shows the entry without a translation in English beside the translated one
+✓ no page or hydration errors 
+✓ sitemap lists 243 localized pages, not the 2 that fall back

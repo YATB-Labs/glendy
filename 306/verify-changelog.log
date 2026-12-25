@@ -1,0 +1,227 @@
+✓ before the first entry, /changelog says there are no releases yet
+✓ before the first entry, the app has no What's new pill
+✓ the feed is served as application/rss+xml
+✓ the feed is well-formed XML (xmllint: ok)
+✓ the feed has an item per entry (6 of 6)
+✓ items link to https://glendy.ai/changelog#<slug>, newest first
+✓ the feed gives an image its absolute URL
+✓ publishing puts the entry's image in R2, served at /site/changelog/v0-6/card.png
+✓ sitemap.xml lists /changelog
+✓ signed out, /changelog renders with its canonical and og:url
+✓ an entry with both videos gets Long-form and Short-form tabs
+✓ Long-form is the default, a lazy YouTube embed
+✓ an entry with no videos has no tabs and no player
+✓ publishing a slug again updates its entry, and the text survives the SQL
+✓ /changelog loads an entry's image, with its alt text
+✓ Short-form plays the mp4 in a 9:16 <video controls>
+✓ the MCP & Agents filter shows only its 2 entries
+✓ All shows every entry again
+✓ / does not open the drawer for a signed-in user with an unread release
+✓ /blog does not open the drawer for a signed-in user with an unread release
+✓ /terms does not open the drawer for a signed-in user with an unread release
+✓ /changelog does not open the drawer for a signed-in user with an unread release
+✓ and leaves the release unread
+✓ the server's own HTML has the Unread dot
+✓ with an unread release, loading the app opens the drawer by itself and moves focus into it
+✓ and saves it as read on the server
+✓ the drawer opens over /posts with the 4 newest in-app releases
+✓ the newest is expanded, with its long-form video
+✓ the dot is cleared
+✓ the drawer loads the image too
+✓ tapping another release expands it instead
+✓ Escape closes the drawer and focus returns to the pill
+✓ after a reload the drawer stays closed and the dot cleared
+✓ a click on the workspace closes the drawer
+✓ See full changelog opens /changelog
+✓ on a phone, /changelog does not scroll sideways
+✓ on a phone the image loads and fits the screen
+✓ another device of the user, a phone, does not open it again
+✓ on a phone an unread release opens it too, full width, with focus inside
+✓ leaving for /changelog and going back does not open it again
+✓ nor does a reload on the phone
+✓ on a phone the pill opens it and Escape closes it
+✓ a browser that had seen only an older release opens the drawer
+✓ and moves to the server: saved there, gone from the browser
+✓ a browser that had seen the newest release does not open the drawer
+✓ and moves to the server: saved there, gone from the browser
+✓ after an account connect, the Accounts sheet opens over the drawer
+✓ a click in the sheet and Escape close only the sheet, and the drawer is there to read
+✓ signed out, / does not open the drawer
+✓ signed out, /changelog does not open the drawer
+✓ signed out, /login does not open the drawer
+✓ signed out, /signup does not open the drawer
+✓ desktop: a new sign-up never sees the drawer, from the form through the welcome story and onboarding to the app
+✓ mobile: a new sign-up never sees the drawer, from the form through the welcome story and onboarding to the app
+✓ desktop: nor on their next load of the app
+✓ desktop: the pill still opens it, and the watcher these checks rely on sees it
+✓ mobile: nor on their next load of the app
+✓ mobile: the pill still opens it, and the watcher these checks rely on sees it
+✓ with no translated entry, /es/changelog is out of the index and names /changelog
+✓ /changelog is English whatever the cookie and Accept-Language say, with hreflang links to its translations
+✓ /ca/changelog shows the entry in its language and can be indexed
+✓ /ca/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ca/changelog: an entry with no translation is there in English, marked as English
+✓ /cs/changelog shows the entry in its language and can be indexed
+✓ /cs/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /cs/changelog: an entry with no translation is there in English, marked as English
+✓ /da/changelog shows the entry in its language and can be indexed
+✓ /da/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /da/changelog: an entry with no translation is there in English, marked as English
+✓ /de/changelog shows the entry in its language and can be indexed
+✓ /de/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /de/changelog: an entry with no translation is there in English, marked as English
+✓ /es/changelog shows the entry in its language and can be indexed
+✓ /es/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /es/changelog: an entry with no translation is there in English, marked as English
+✓ /fil/changelog shows the entry in its language and can be indexed
+✓ /fil/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /fil/changelog: an entry with no translation is there in English, marked as English
+✓ /fr/changelog shows the entry in its language and can be indexed
+✓ /fr/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /fr/changelog: an entry with no translation is there in English, marked as English
+✓ /hr/changelog shows the entry in its language and can be indexed
+✓ /hr/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /hr/changelog: an entry with no translation is there in English, marked as English
+✓ /id/changelog shows the entry in its language and can be indexed
+✓ /id/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /id/changelog: an entry with no translation is there in English, marked as English
+✓ /it/changelog shows the entry in its language and can be indexed
+✓ /it/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /it/changelog: an entry with no translation is there in English, marked as English
+✓ /sw/changelog shows the entry in its language and can be indexed
+✓ /sw/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /sw/changelog: an entry with no translation is there in English, marked as English
+✓ /hu/changelog shows the entry in its language and can be indexed
+✓ /hu/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /hu/changelog: an entry with no translation is there in English, marked as English
+✓ /ms/changelog shows the entry in its language and can be indexed
+✓ /ms/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ms/changelog: an entry with no translation is there in English, marked as English
+✓ /nl/changelog shows the entry in its language and can be indexed
+✓ /nl/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /nl/changelog: an entry with no translation is there in English, marked as English
+✓ /nb/changelog shows the entry in its language and can be indexed
+✓ /nb/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /nb/changelog: an entry with no translation is there in English, marked as English
+✓ /uz/changelog shows the entry in its language and can be indexed
+✓ /uz/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /uz/changelog: an entry with no translation is there in English, marked as English
+✓ /pl/changelog shows the entry in its language and can be indexed
+✓ /pl/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /pl/changelog: an entry with no translation is there in English, marked as English
+✓ /pt/changelog shows the entry in its language and can be indexed
+✓ /pt/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /pt/changelog: an entry with no translation is there in English, marked as English
+✓ /ro/changelog shows the entry in its language and can be indexed
+✓ /ro/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ro/changelog: an entry with no translation is there in English, marked as English
+✓ /sk/changelog shows the entry in its language and can be indexed
+✓ /sk/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /sk/changelog: an entry with no translation is there in English, marked as English
+✓ /fi/changelog shows the entry in its language and can be indexed
+✓ /fi/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /fi/changelog: an entry with no translation is there in English, marked as English
+✓ /sv/changelog shows the entry in its language and can be indexed
+✓ /sv/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /sv/changelog: an entry with no translation is there in English, marked as English
+✓ /vi/changelog shows the entry in its language and can be indexed
+✓ /vi/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /vi/changelog: an entry with no translation is there in English, marked as English
+✓ /tr/changelog shows the entry in its language and can be indexed
+✓ /tr/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /tr/changelog: an entry with no translation is there in English, marked as English
+✓ /el/changelog shows the entry in its language and can be indexed
+✓ /el/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /el/changelog: an entry with no translation is there in English, marked as English
+✓ /bg/changelog shows the entry in its language and can be indexed
+✓ /bg/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /bg/changelog: an entry with no translation is there in English, marked as English
+✓ /ru/changelog shows the entry in its language and can be indexed
+✓ /ru/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ru/changelog: an entry with no translation is there in English, marked as English
+✓ /sr/changelog shows the entry in its language and can be indexed
+✓ /sr/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /sr/changelog: an entry with no translation is there in English, marked as English
+✓ /uk/changelog shows the entry in its language and can be indexed
+✓ /uk/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /uk/changelog: an entry with no translation is there in English, marked as English
+✓ /he/changelog shows the entry in its language and can be indexed
+✓ /he/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /he/changelog: an entry with no translation is there in English, marked as English
+✓ /ar/changelog shows the entry in its language and can be indexed
+✓ /ar/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ar/changelog: an entry with no translation is there in English, marked as English
+✓ /ur/changelog shows the entry in its language and can be indexed
+✓ /ur/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ur/changelog: an entry with no translation is there in English, marked as English
+✓ /fa/changelog shows the entry in its language and can be indexed
+✓ /fa/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /fa/changelog: an entry with no translation is there in English, marked as English
+✓ /am/changelog shows the entry in its language and can be indexed
+✓ /am/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /am/changelog: an entry with no translation is there in English, marked as English
+✓ /hi/changelog shows the entry in its language and can be indexed
+✓ /hi/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /hi/changelog: an entry with no translation is there in English, marked as English
+✓ /mr/changelog shows the entry in its language and can be indexed
+✓ /mr/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /mr/changelog: an entry with no translation is there in English, marked as English
+✓ /bn/changelog shows the entry in its language and can be indexed
+✓ /bn/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /bn/changelog: an entry with no translation is there in English, marked as English
+✓ /pa/changelog shows the entry in its language and can be indexed
+✓ /pa/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /pa/changelog: an entry with no translation is there in English, marked as English
+✓ /gu/changelog shows the entry in its language and can be indexed
+✓ /gu/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /gu/changelog: an entry with no translation is there in English, marked as English
+✓ /ta/changelog shows the entry in its language and can be indexed
+✓ /ta/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ta/changelog: an entry with no translation is there in English, marked as English
+✓ /te/changelog shows the entry in its language and can be indexed
+✓ /te/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /te/changelog: an entry with no translation is there in English, marked as English
+✓ /kn/changelog shows the entry in its language and can be indexed
+✓ /kn/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /kn/changelog: an entry with no translation is there in English, marked as English
+✓ /ml/changelog shows the entry in its language and can be indexed
+✓ /ml/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ml/changelog: an entry with no translation is there in English, marked as English
+✓ /th/changelog shows the entry in its language and can be indexed
+✓ /th/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /th/changelog: an entry with no translation is there in English, marked as English
+✓ /my/changelog shows the entry in its language and can be indexed
+✓ /my/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /my/changelog: an entry with no translation is there in English, marked as English
+✓ /ko/changelog shows the entry in its language and can be indexed
+✓ /ko/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ko/changelog: an entry with no translation is there in English, marked as English
+✓ /ja/changelog shows the entry in its language and can be indexed
+✓ /ja/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /ja/changelog: an entry with no translation is there in English, marked as English
+✓ /zh-Hans/changelog shows the entry in its language and can be indexed
+✓ /zh-Hans/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /zh-Hans/changelog: an entry with no translation is there in English, marked as English
+✓ /zh-Hant/changelog shows the entry in its language and can be indexed
+✓ /zh-Hant/changelog: its own canonical and og:locale, and the same hreflang links
+✓ /zh-Hant/changelog: an entry with no translation is there in English, marked as English
+✓ /en/changelog is a 301 to /changelog
+✓ /xx/changelog and /es/changelog/rss.xml are 404s
+✓ sitemap.xml lists /changelog in English and the 49 languages it is translated into
+✓ the feed stays English
+✓ the feed shows no version
+✓ desktop: /changelog shows v1.0 on the launch entry
+✓ desktop: /changelog shows no version on the other 7 entries
+✓ a newer release opens the drawer again for a user who had read the last one
+✓ desktop: in the drawer only the launch entry has a version (Dec 23, 2026 | Dec 22, 2026 · v1.0 | Jan 6, 2026 | Jan 5, 2026)
+✓ mobile: /changelog shows v1.0 on the launch entry
+✓ mobile: /changelog shows no version on the other 7 entries
+✓ mobile: in the drawer only the launch entry has a version (Dec 23, 2026 | Dec 22, 2026 · v1.0 | Jan 6, 2026 | Jan 5, 2026)
+✓ /es/changelog loads the entry’s 4 pictures
+✓ the footer’s language list opens /es/changelog, where every box mirrors
+✓ /ar/changelog loads the entry’s 4 pictures
+✓ the footer’s language list opens /ar/changelog, where every box mirrors
+✓ the Arabic app’s drawer shows the entry in Arabic
+✓ its link to the full changelog opens /ar/changelog
+✓ on a phone, /ar/changelog does not scroll sideways
+✓ no page errors in any language
