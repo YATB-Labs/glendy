@@ -132,26 +132,6 @@ export async function byVideoId(actor: McpActor, input: { videoId: string }): Pr
   return found(row?.brandId)
 }
 
-/** `photoId`: `ph_...` resolves through `carousel_photo`; otherwise `brand_asset`. */
-export async function byPhotoId(actor: McpActor, input: { photoId: string }): Promise<ResolvedToolBrand> {
-  if (input.photoId.startsWith('ph_')) {
-    const row = await db
-      .select({ brandId: carouselPhoto.brandId })
-      .from(carouselPhoto)
-      .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
-      .where(and(eq(carouselPhoto.id, input.photoId), eq(brand.ownerUserId, actor.userId)))
-      .get()
-    return found(row?.brandId)
-  }
-  const row = await db
-    .select({ brandId: brandAsset.brandId })
-    .from(brandAsset)
-    .innerJoin(brand, eq(brand.id, brandAsset.brandId))
-    .where(and(eq(brandAsset.id, input.photoId), eq(brand.ownerUserId, actor.userId)))
-    .get()
-  return found(row?.brandId)
-}
-
 /** `uploadId` -> owned `brand_asset.brand_id`. */
 export async function byUploadId(actor: McpActor, input: { uploadId: string }): Promise<ResolvedToolBrand> {
   const row = await db
@@ -175,7 +155,7 @@ export async function byImageGenerationId(actor: McpActor, input: { generationId
 }
 
 /** The brands of the owned rows among `ids`, read in D1-safe chunks. */
-async function brandsOf(actor: McpActor, table: typeof brandAsset | typeof media, ids: readonly string[]) {
+async function brandsOf(actor: McpActor, table: typeof brandAsset | typeof carouselPhoto | typeof media, ids: readonly string[]) {
   const brandIds: string[] = []
   for (const chunk of chunkIds(ids)) {
     const rows = await db
@@ -202,6 +182,16 @@ function oneBrand(owned: readonly string[], fieldName: string): ResolvedToolBran
     }
   }
   return { kind: 'brand', brandId: [...brandIds][0] }
+}
+
+/** `get_photo`: `photoId` or `photoIds`. `ph_…` ids resolve through `carousel_photo`; every other id through `brand_asset`. Owned ids must be one brand; missing ids stay for the tool's per-id errors. Both or neither stays uncharged so the tool can answer `invalid_input`. */
+export async function byGetPhoto(actor: McpActor, input: { photoId?: string; photoIds?: string[] }): Promise<ResolvedToolBrand> {
+  if ((input.photoId === undefined) === (input.photoIds === undefined)) return { kind: 'unowned' }
+  const ids = input.photoIds ?? (input.photoId ? [input.photoId] : [])
+  return oneBrand(
+    [...(await brandsOf(actor, carouselPhoto, ids.filter((id) => id.startsWith('ph_')))), ...(await brandsOf(actor, brandAsset, ids.filter((id) => !id.startsWith('ph_'))))],
+    input.photoIds ? 'photoIds' : 'photoId',
+  )
 }
 
 /** `delete_uploads`: all owned `uploadIds` must belong to one brand; empty owned set stays uncharged. */
