@@ -1,5 +1,5 @@
 ---
-title: Novinky 23. 12.: viac volaní pre bezplatných používateľov + vyššia efektivita
+title: Novinky 23. 12.: viac volaní v bezplatnom pláne + vyššia efektivita
 summary: viac priestoru na tvorenie zadarmo a oveľa menej zbytočných krokov po ceste.
 sourceHash: 206d5fda615c
 ---
