@@ -286,6 +286,7 @@ export async function finishWithAgent(page: Page, base: string, { copy = false, 
     const again = await signInAgent(page, base)
     await again('verify_connection')
     await page.getByText('glendy is connected').waitFor({ timeout: 10_000 })
+    await shots(page, 'onboarding-agent-reconnected')
     await page.locator('main button:enabled, button:enabled').getByText('Continue', { exact: true }).click()
     await page.waitForURL(`${base}/onboarding/start`)
     await page.getByText("I'm new to glendy.").waitFor()
@@ -293,6 +294,7 @@ export async function finishWithAgent(page: Page, base: string, { copy = false, 
   await copyPrompt()
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${base}/mcp`)
+  await shots(page, 'onboarding-mcp-finished')
 }
 
 /** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */
