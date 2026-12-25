@@ -1,0 +1,100 @@
+---
+title: "Dimensioni e specifiche dei caroselli Instagram per il 2026 (1080×1350 e altro)"
+description: "Usa 1080×1350 (4:5). Instagram mantiene la risoluzione piena delle foto da 1.91:1 a 3:4 con una larghezza di 1080 px, accetta fino a 20 slide e usa le stesse proporzioni per tutte."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, caroselli, specifiche, proporzioni]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "La dimensione più sicura per un carosello Instagram è 1080×1350 pixel, un formato verticale 4:5. Instagram mantiene la risoluzione piena delle foto larghe 1080 pixel con proporzioni tra 1.91:1 e 3:4, quindi 1080×1440 è la dimensione più alta supportata. Un carosello contiene fino a 20 foto e video, e un solo orientamento vale per tutte le slide."
+faq:
+  - question: "Qual è la dimensione migliore per un carosello Instagram?"
+    answer: "1080×1350 pixel, un formato verticale 4:5, è la scelta più sicura. Rientra nell’intervallo da 1.91:1 a 3:4 che Instagram mantiene a risoluzione piena e occupa più spazio nel feed di un post quadrato."
+  - question: "Instagram ora supporta i caroselli in 3:4 (1080×1440)?"
+    answer: "Sì. Il Centro assistenza di Instagram dice che le foto mantengono la risoluzione originale quando le proporzioni sono tra 1.91:1 e 3:4, cioè 1080 pixel di larghezza e fino a 1440 pixel di altezza. Gli strumenti che pubblicano tramite l’API di Meta possono gestire il 3:4 in modo diverso, quindi guarda l’anteprima del post prima di farci affidamento."
+  - question: "Posso combinare slide verticali e quadrate in un carosello?"
+    answer: "No. Il Centro assistenza di Instagram dice che l’orientamento che scegli (quadrato, verticale o orizzontale) si applica a tutte le foto o i video del post e che non puoi selezionarne uno diverso per ciascuno. Le slide con un’altra forma vengono ritagliate per adattarsi."
+  - question: "Quante slide può avere un carosello Instagram?"
+    answer: "Fino a 20 foto e video in un solo post. Puoi combinare foto e video come preferisci."
+  - question: "Che cosa succede se la mia immagine è più larga di 1080 pixel?"
+    answer: "Instagram la riduce a una larghezza di 1080 pixel. Le foto più strette di 320 pixel vengono ingrandite a 320 pixel di larghezza, e quelle con proporzioni non supportate vengono ritagliate per rientrare in proporzioni supportate."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Crea le slide dei caroselli Instagram a 1080×1350 pixel, un formato verticale 4:5. Instagram mantiene la risoluzione piena delle foto larghe 1080 pixel con proporzioni tra 1.91:1 e 3:4, quindi l’intervallo supportato va da 1080×566 a 1080×1440. Un carosello contiene fino a 20 foto e video, e tutte le slide usano lo stesso orientamento.
+
+## Che dimensioni deve avere un carosello Instagram?
+
+Il Centro assistenza di Instagram dice che carica le foto [“fino a una larghezza di 1080 pixel”](https://help.instagram.com/1631821640426723). Mantiene la risoluzione originale di una foto quando le proporzioni sono tra 1.91:1 e 3:4, che il Centro assistenza precisa come “una larghezza di 1080 pixel con un’altezza tra 566 e 1440 pixel”.
+
+| Proporzioni | Dimensioni in pixel | Forma | Note |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Verticale | La scelta più comune. Rientra con margine nell’intervallo supportato |
+| 3:4 | 1080×1440 | Verticale | Il formato più alto che Instagram mantiene a risoluzione piena |
+| 1:1 | 1080×1080 | Quadrata | Il ritaglio predefinito dei caroselli pubblicati tramite l’API di Meta |
+| 1.91:1 | 1080×566 | Orizzontale | Il formato più largo che Instagram mantiene a risoluzione piena |
+| 9:16 | 1080×1920 | Video verticale | Supportato per i reel, non per le foto dei caroselli. Instagram lo ritaglia |
+
+<AspectRatios initial="4:5" />
+
+### Il 3:4 (1080×1440) è supportato ora?
+
+Sì, nell’app Instagram. Il [Centro assistenza](https://help.instagram.com/1631821640426723) indica il 3:4 come limite superiore dell’intervallo supportato e ti chiede di caricare “una foto con una larghezza di almeno 1080 pixel e proporzioni tra 1.91:1 e 3:4”.
+
+Gli strumenti di programmazione sono un caso a parte. Quelli che pubblicano tramite l’API di pubblicazione dei contenuti di Meta seguono le sue regole, e la documentazione dice che [“le immagini del carosello vengono tutte ritagliate in base alla prima immagine del carosello, con proporzioni predefinite di 1:1”.](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Se programmi slide in 3:4, controlla un’anteprima prima di farci affidamento.
+
+### Perché 1080×1350 è ancora la scelta sicura?
+
+Una slide in 4:5 rientra nell’intervallo supportato senza dipendere dal supporto più recente per il 3:4, quindi è la scelta meno rischiosa quando pubblichi anche con strumenti di programmazione. È più alta di un quadrato, quindi occupa più schermo nel feed. Scegli il 3:4 se pubblichi dall’app Instagram e vuoi l’altezza in più. glendy, uno strumento che trasforma i video in caroselli, esporta le slide a 1080×1350.
+
+## Quante slide può avere un carosello Instagram?
+
+Fino a 20. Il Centro assistenza dice che puoi [condividere fino a 20 foto e video in un solo post](https://help.instagram.com/269314186824048). Puoi combinare foto e video come preferisci. L’API di Meta ha lo stesso limite: [“I caroselli sono limitati a 20 immagini, video o una combinazione dei due”](https://developers.facebook.com/docs/instagram-platform/content-publishing/), e un carosello conta come un solo post ai fini dei limiti di pubblicazione dell’API.
+
+Per fare un confronto, un post fotografico di TikTok può contenere [fino a 35 foto](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Se sposti un post fotografico di TikTok su Instagram, scegline 20.
+
+## Tutte le slide del carosello devono avere le stesse dimensioni?
+
+Alla fine hanno tutte la stessa forma. Il Centro assistenza dice che [“l’orientamento che scegli (quadrato, verticale o orizzontale) si applica a tutte le foto o i video del tuo post”](https://help.instagram.com/269314186824048) e che non puoi scegliere un orientamento diverso per ogni slide. Quando crei il post, puoi trascinare ogni foto per regolare come si adatta al riquadro prima di pubblicare.
+
+Progetta tutte le slide con le stesse dimensioni in pixel. Così non viene ritagliato nulla e non devi riposizionare le slide una per una.
+
+## Che cosa succede se carichi le dimensioni sbagliate?
+
+Instagram ridimensiona o ritaglia l’immagine, secondo il [Centro assistenza](https://help.instagram.com/1631821640426723):
+
+- **Più larga di 1080 pixel.** Instagram riduce la foto a 1080 pixel di larghezza.
+- **Più stretta di 320 pixel.** Instagram ingrandisce la foto a 320 pixel di larghezza.
+- **Proporzioni fuori dall’intervallo da 1.91:1 a 3:4.** Instagram ritaglia la foto per farla rientrare in proporzioni supportate.
+
+Se esporti esattamente a 1080 pixel di larghezza, eviti i primi due casi. Se scegli il 4:5 o il 3:4, eviti il terzo.
+
+## Quali sono le specifiche per i video in un carosello?
+
+Un carosello può combinare video e foto, ma il Centro assistenza dice che [i video nei caroselli non sono considerati reel](https://help.instagram.com/269314186824048). Non compaiono nella scheda Reels e non hanno le funzioni dei reel. Il Centro assistenza segnala anche che i post con più video possono richiedere più tempo per il caricamento.
+
+I reel accettano [proporzioni da 1.91:1 a 9:16](https://help.instagram.com/1038071743007909), con una frequenza minima di 30 fotogrammi al secondo e una risoluzione minima di 720 pixel. Un video in un carosello prende l’orientamento di tutto il post, quindi una clip in 9:16 viene ritagliata in un carosello in 4:5. Ritaglia o reinquadra le clip verticali nelle proporzioni del carosello prima di caricarle.
+
+Le pagine del Centro assistenza di Instagram citate qui non indicano una durata massima per un video in un carosello. Controlla la durata nell’app prima di pianificare una clip lunga.
+
+## Come appare un carosello nella griglia del profilo?
+
+Il tuo profilo mostra la prima slide del carosello con un’icona di carosello nell’angolo. A gennaio 2025 Instagram ha cambiato la griglia del profilo, passando da miniature quadrate a [miniature verticali, più alte](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri ha detto che il team [“ha iniziato con la griglia alta perché la maggior parte delle foto e dei video caricati su Instagram ormai è verticale”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Le pagine del Centro assistenza citate qui non danno proporzioni esatte per le miniature della griglia. Tieni il testo chiave della prima slide lontano dai bordi, poi controlla come appare la miniatura sul tuo profilo dopo la pubblicazione.
+
+## Le specifiche dei caroselli Instagram in breve
+
+| Specifica | Valore |
+| --- | --- |
+| Slide per carosello | Fino a 20 foto e video |
+| Dimensioni consigliate | 1080×1350 (4:5) |
+| Larghezza mantenuta da Instagram | Fino a 1080 pixel |
+| Proporzioni supportate per le foto | Da 1.91:1 a 3:4 (da 1080×566 a 1080×1440) |
+| Orientamento | Uno per tutte le slide del post |
+| Video nei caroselli | Consentiti, non trattati come reel |
+| Modifiche dopo la pubblicazione | Riordinare o rimuovere slide, modificare la didascalia. Nessuna nuova slide |
