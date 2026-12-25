@@ -10,6 +10,13 @@ import { ONBOARDING_PROMPT } from '#/lib/agent-guide'
 import { posthog } from '#/lib/posthog'
 import { fetchConnectedAgents } from '#/server/mcp/functions'
 import { completeOnboarding } from '#/server/onboarding'
+import type { FinishOnboardingError } from '#/server/profile'
+
+const FINISH_STEP = {
+  no_profile: STEP_PATH.you,
+  no_brand: STEP_PATH.brand,
+  no_agent: STEP_PATH.agent,
+} as const satisfies Record<FinishOnboardingError, string>
 
 export const Route = createFileRoute('/onboarding/start')({
   beforeLoad: ({ context }) => stepGuard('agent', context.viewer),
@@ -31,7 +38,11 @@ function GetStarted() {
     setPending(true)
     setError(null)
     try {
-      await complete()
+      const result = await complete()
+      if (!result.ok) {
+        await navigate({ to: FINISH_STEP[result.error] })
+        return
+      }
       await navigate({ to: '/mcp' })
     } catch {
       setError(t('onboarding.saveFailed'))

@@ -391,4 +391,13 @@ describe('verifying a connection', () => {
     sqlite.exec(`UPDATE mcp_oauth_grant SET revoked_at = NULL`)
     expect(await finishOnboarding(actor)).toEqual({ ok: true })
   })
+
+  it('names the missing brand or profile instead of finishing', async () => {
+    const actor = { userId: 'u1' }
+    await verifyConnection(agent('g1'))
+    sqlite.exec(`DELETE FROM brand WHERE owner_user_id = 'u1'`)
+    expect(await finishOnboarding(actor)).toEqual({ ok: false, error: 'no_brand' })
+    sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Studio'); DELETE FROM profile WHERE user_id = 'u1'`)
+    expect(await finishOnboarding(actor)).toEqual({ ok: false, error: 'no_profile' })
+  })
 })

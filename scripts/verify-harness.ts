@@ -213,8 +213,10 @@ export async function signUpAndOnboard(page: Page, base: string, log: () => stri
   await finishWithAgent(page, base)
 }
 
+type SignedInAgent = ((tool: string) => Promise<Record<string, unknown>>) & { accessToken: string; refreshToken: string; clientId: string }
+
 /** Connects an MCP agent the way a real one does: registers, has the user signed in on `page` click Allow, trades the code for a token, and initializes. Answers a function that calls a tool. */
-export async function signInAgent(page: Page, base: string, name = 'verify-agent') {
+export async function signInAgent(page: Page, base: string, name = 'verify-agent'): Promise<SignedInAgent> {
   const post = async (path: string, body: object, token?: string) => {
     const res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) })
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status} ${await res.text()}`)
@@ -225,20 +227,42 @@ export async function signInAgent(page: Page, base: string, name = 'verify-agent
   const verifier = randomBytes(32).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
   const tab = await page.context().newPage()
-  await tab.goto(`${base}/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: 'S256', scope: 'mcp', state: 'verify', resource: `${base}/api/mcp` })}`)
+  await tab.goto(`${base}/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: 'S256', scope: 'mcp offline_access', state: 'verify', resource: `${base}/api/mcp` })}`)
   await hydrated(tab, 'button')
   // Nothing listens on the agent's address: the request carries the code.
   const [callback] = await Promise.all([tab.waitForRequest((r) => r.url().startsWith(redirectUri)), tab.getByRole('button', { name: 'Allow' }).click()])
   await tab.close()
   const code = new URL(callback.url()).searchParams.get('code')
-  const { access_token } = (await post('/api/oauth/token', { grant_type: 'authorization_code', code, client_id, redirect_uri: redirectUri, code_verifier: verifier, resource: `${base}/api/mcp` })) as { access_token: string }
-  const rpc = (method: string, params: object) => post('/api/mcp', { jsonrpc: '2.0', id: 1, method, params }, access_token)
+  const tokens = (await post('/api/oauth/token', { grant_type: 'authorization_code', code, client_id, redirect_uri: redirectUri, code_verifier: verifier, resource: `${base}/api/mcp` })) as {
+    access_token: string
+    refresh_token: string
+  }
+  const rpc = (method: string, params: object) => post('/api/mcp', { jsonrpc: '2.0', id: 1, method, params }, tokens.access_token)
   await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name, version: '1' } })
-  return (tool: string) => rpc('tools/call', { name: tool, arguments: {} })
+  return Object.assign((tool: string) => rpc('tools/call', { name: tool, arguments: {} }), {
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+    clientId: client_id,
+  })
+}
+
+/** RFC 7009: revoke the access token, then the refresh token, as the production client did. */
+export async function revokeAgentTokens(base: string, agent: Pick<SignedInAgent, 'accessToken' | 'refreshToken' | 'clientId'>) {
+  for (const [token, hint] of [
+    [agent.accessToken, 'access_token'],
+    [agent.refreshToken, 'refresh_token'],
+  ] as const) {
+    const res = await fetch(`${base}/api/oauth/revoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: new URLSearchParams({ token, token_type_hint: hint, client_id: agent.clientId }),
+    })
+    if (res.status !== 200) throw new Error(`revoke: HTTP ${res.status}`)
+  }
 }
 
 /** From the connect step's Continue: connects an agent on the last onboarding step, goes past the first-session prompt, and finishes on /mcp. */
-export async function finishWithAgent(page: Page, base: string, { copy = false } = {}) {
+export async function finishWithAgent(page: Page, base: string, { copy = false, recover = false }: { copy?: boolean; recover?: boolean } = {}) {
   const copyPrompt = async () => {
     if (!copy) return
     await hydrated(page, 'pre + div button')
@@ -251,9 +275,27 @@ export async function finishWithAgent(page: Page, base: string, { copy = false }
   await page.locator('main button:enabled, button:enabled').getByText('Continue', { exact: true }).click()
   await page.waitForURL(`${base}/onboarding/start`)
   await page.getByText("I'm new to glendy.").waitFor()
+  if (recover) {
+    await hydrated(page, 'pre + div button')
+    await shots(page, 'onboarding-start-before-continue')
+    await revokeAgentTokens(base, call)
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL(`${base}/onboarding/agent`)
+    await page.getByText('Waiting for your agent to connect…').waitFor()
+    await shots(page, 'onboarding-start-agent-gone')
+    const again = await signInAgent(page, base)
+    await again('verify_connection')
+    await page.getByText('glendy is connected').waitFor({ timeout: 10_000 })
+    await shots(page, 'onboarding-agent-reconnected')
+    await page.locator('main button:enabled, button:enabled').getByText('Continue', { exact: true }).click()
+    await page.waitForURL(`${base}/onboarding/start`)
+    await page.getByText("I'm new to glendy.").waitFor()
+  }
   await copyPrompt()
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${base}/mcp`)
+  await page.getByRole('heading', { name: 'Connect an agent' }).waitFor()
+  await shots(page, 'onboarding-mcp-finished')
 }
 
 /** Waits until React has hydrated `selector`; typing into SSR markup before that is lost. */

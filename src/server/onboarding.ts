@@ -5,6 +5,7 @@ import { brand, profile } from './db/schema'
 import { requireVerifiedUser } from './session'
 import { connectStep } from './social/connect'
 import { saveBrand, saveBrandInput } from './brands'
+import { log } from './log'
 import { finishOnboarding, saveProfile, saveProfileInput } from './profile'
 
 function firstBrand(userId: string) {
@@ -42,7 +43,8 @@ export const getConnectStep = createServerFn({ method: 'GET' }).handler(async ()
 })
 
 export const completeOnboarding = createServerFn({ method: 'POST' }).handler(async () => {
-  const result = await finishOnboarding({ userId: (await requireVerifiedUser()).id })
-  if (!result.ok) throw new Error(`Onboarding cannot finish: ${result.error}`)
+  const userId = (await requireVerifiedUser()).id
+  const result = await finishOnboarding({ userId })
+  if (!result.ok) log('warn', 'Onboarding cannot finish', { reason: result.error, user_id: userId })
   return result
 })
