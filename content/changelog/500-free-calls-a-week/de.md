@@ -1,12 +1,8 @@
 ---
-title: Updates vom 23. Dezember: mehr Nutzung für alle im Gratis-Plan + mehr Effizienz
-summary: mehr Platz zum kostenlosen Bauen und viel weniger Leerlauf auf dem Weg dorthin.
-sourceHash: 206d5fda615c
+title: Updates vom 23. Dezember: schnellerer, schlankerer Agent + Bildgenerierung
+summary: weniger verschwendete Aufrufe, weniger Hänger, und dein Agent kann jetzt Bilder erstellen.
+sourceHash: 05f47a98cf7e
 ---
-- **500 kostenlose Agentenaufrufe pro Woche:** der Gratis-Plan ist gerade auf das 5-Fache gewachsen, von 100 auf 500 Aufrufe jede Woche. alle Funktionen inklusive, keinerlei Wasserzeichen, neue Aufrufe gibt es sonntags um 19 Uhr ET. wenn du dein Kontingent diese Woche schon aufgebraucht hattest, bist du wieder dabei.
-
-![Die MCP-Seite zeigt 101 von 500 kostenlosen MCP-Aufrufen, die diese Woche verbraucht wurden](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **jeder Aufruf bringt dich weiter:** dein Agent kann jetzt in einem einzigen gebündelten Aufruf bis zu 20 Videomomente holen, bis zu 10 Slides oder 10 Fotos prüfen und mehrere Frames bauen oder bearbeiten. und so ein Bündel zählt weiterhin als **ein** Aufruf.
 - **weniger Stolpern, schnellere Foto-Uploads:** dein Agent bleibt nicht mehr an fehlenden Markennamen, pingeligen Hex-Farben (`#fff` oder `#FFFFFF`) oder leeren Slides hängen. Fehlermeldungen sagen ihm genau, was er korrigieren muss, fehlgeschlagene Aufrufe gehen nicht von deinem Wochenkontingent ab, und große Uploads aus deiner Fotogalerie sind schneller fertig, weil sie parallel laufen.
 - **dein Agent kann jetzt Bilder machen:** nutzt du eine KI ohne eingebaute Bildgenerierung (hi, claude)? sie kann jetzt direkt über glendy Bilder generieren und bearbeiten und sie gleich in deinen Uploads ablegen, bereit fürs nächste Karussell. lade ein optionales Prepaid-Guthaben für Bilder mit mindestens 5 $ auf und zahl, was das Modell kostet, ohne jeden Aufschlag. jedes fehlgeschlagene oder abgelehnte Bild wird automatisch erstattet. (du hast schon Bildgenerierung? überspring das einfach, sonst ändert sich nichts.)

@@ -1,12 +1,8 @@
 ---
-title: 23-dekabr yangilanishlari: Bepul foydalanuvchilar uchun koʻproq imkoniyat + samaradorlik yaxshilandi
-summary: yaratish uchun koʻproq bepul imkoniyat va yoʻlda ancha kamroq ortiqcha harakat.
-sourceHash: 206d5fda615c
+title: 23-dekabr yangilanishlari: Tezroq va tejamkorroq agent + rasm yaratish
+summary: behuda ketadigan chaqiruvlar kamroq, tiqilib qolish kamroq, va agentingiz endi rasm ham yarata oladi.
+sourceHash: 05f47a98cf7e
 ---
-- **haftasiga 500 ta bepul agent chaqiruvi:** bepul tarif 5× oshdi: chaqiruvlar haftasiga 100 tadan 500 taga yetdi. barcha imkoniyatlar kiritilgan, suv belgilari umuman yoʻq, yangilanish esa yakshanba kuni soat 19:00 da (ET). bu hafta chaqiruvlaringiz tugab qolgan boʻlsa, yana davom etishingiz mumkin.
-
-![MCP sahifasi: bu hafta 500 ta bepul MCP chaqiruvidan 101 tasi ishlatilgan](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **har bir chaqiruv koʻproqqa yetadi:** endi agentingiz bitta jamlangan chaqiruvda videodan 20 tagacha lahzani olishi, 10 tagacha slayd yoki 10 tagacha fotoni tekshirishi va bir nechta freymni yaratishi yoki tahrirlashi mumkin. jamlangan chaqiruv baribir **bitta** chaqiruv hisoblanadi.
 - **kamroq qoqilish, tezroq foto yuklash:** agentingiz endi yetishmayotgan brend nomlari, injiq hex ranglar (`#fff` yoki `#FFFFFF`) yoki boʻsh slaydlar tufayli toʻxtab qolmaydi. xatolar unga aynan nimani tuzatish kerakligini aytadi, muvaffaqiyatsiz chaqiruvlar haftalik limitingizni yemaydi, telefon galereyasidan katta yuklashlar esa parallel ishlab, tezroq tugaydi.
 - **agentingiz endi rasm yarata oladi:** rasm yaratish imkoniyati oʻzida yoʻq ai ishlatasizmi (salom, claude)? endi u toʻgʻridan-toʻgʻri glendy orqali rasm yaratishi va tahrirlashi, ularni karuselga tayyor holda yuklanganlaringizga qoʻyishi mumkin. ixtiyoriy, oldindan toʻlanadigan rasmlar hamyoniga $5 yoki undan koʻp qoʻshing, model qancha tursa, shuncha toʻlang, ustama yoʻq, muvaffaqiyatsiz yoki rad etilgan har qanday rasmning puli esa oʻzi qaytadi. (rasm yaratish imkoniyati allaqachon bormi? oʻtkazib yuboring, boshqa hech narsa oʻzgarmaydi.)

@@ -1,12 +1,8 @@
 ---
-title: Cập nhật 23/12: Thêm lượt dùng cho người dùng miễn phí + cải thiện hiệu quả
-summary: thêm nhiều chỗ miễn phí để sáng tạo, và bớt hẳn những thao tác thừa.
-sourceHash: 206d5fda615c
+title: Cập nhật 23/12: Trợ lý nhanh hơn, gọn hơn + tạo ảnh
+summary: ít lượt gọi bị phí hơn, ít bị kẹt hơn, và trợ lý của bạn giờ đã tạo được ảnh.
+sourceHash: 05f47a98cf7e
 ---
-- **500 lượt gọi miễn phí mỗi tuần cho trợ lý:** gói miễn phí vừa tăng gấp 5×, từ 100 lên 500 lượt gọi mỗi tuần. có đủ mọi tính năng, không hề có watermark, làm mới lúc 7 giờ tối chủ nhật (giờ ET). nếu tuần này bạn đã dùng hết lượt thì giờ bạn lại dùng tiếp được rồi.
-
-![Trang MCP cho thấy đã dùng 101 trong 500 lượt gọi MCP miễn phí của tuần này](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **mỗi lượt gọi làm được nhiều hơn:** giờ trợ lý của bạn có thể lấy tối đa 20 khoảnh khắc trong video, kiểm tra tối đa 10 slide hoặc 10 ảnh, và tạo hoặc chỉnh sửa nhiều khung trong một lượt gọi gộp. cả lượt gộp đó vẫn chỉ tính là **một** lượt gọi.
 - **ít vấp hơn, tải ảnh lên nhanh hơn:** trợ lý của bạn không còn bị kẹt vì thiếu tên thương hiệu, mã màu hex khó tính (`#fff` hay `#FFFFFF`) hoặc slide trống. thông báo lỗi chỉ rõ cần sửa gì, lượt gọi thất bại không trừ vào hạn mức hằng tuần, và những lần tải nhiều ảnh từ thư viện ảnh xong nhanh hơn nhờ chạy song song.
 - **trợ lý của bạn giờ tạo được hình ảnh:** bạn dùng ai không có sẵn tính năng tạo ảnh (chào claude)? giờ nó có thể tạo và chỉnh sửa hình ảnh ngay qua glendy rồi đưa thẳng vào tệp tải lên của bạn, sẵn sàng cho carousel. nạp từ $5 trở lên vào ví hình ảnh trả trước (không bắt buộc), trả đúng chi phí của mô hình, không cộng thêm đồng nào, và hình nào lỗi hoặc bị từ chối sẽ tự động được hoàn tiền. (đã có tính năng tạo ảnh? cứ bỏ qua, mọi thứ khác vẫn như cũ.)

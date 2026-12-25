@@ -1,12 +1,8 @@
 ---
-title: novedades del 23/12: más uso para el plan gratis y más eficiencia
-summary: más margen gratis para crear y muchos menos pasos en vano para lograrlo.
-sourceHash: 206d5fda615c
+title: novedades del 23/12: un agente más rápido y ligero + generación de imágenes
+summary: menos llamadas desperdiciadas, menos tropiezos, y tu agente ya puede crear imágenes.
+sourceHash: 05f47a98cf7e
 ---
-- **500 llamadas de agente gratis a la semana:** el plan gratis acaba de multiplicarse por 5, de 100 a 500 llamadas cada semana, con todas las funciones incluidas, cero marcas de agua y renovación los domingos a las 7 PM ET. si ya habías agotado las de esta semana, puedes volver a usarlo.
-
-![La página MCP con 101 de 500 llamadas MCP gratuitas usadas esta semana](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **cada llamada rinde más:** tu agente ahora puede obtener hasta 20 momentos de un video, revisar hasta 10 diapositivas o 10 fotos, y crear o editar varios marcos en una sola llamada agrupada. y un grupo sigue contando como **una** llamada.
 - **menos tropiezos, fotos más rápidas:** tu agente ya no se atasca por nombres de marca que faltan, colores hex quisquillosos (`#fff` o `#FFFFFF`) ni diapositivas en blanco. los errores le dicen exactamente qué corregir, las llamadas fallidas no gastan tu cuota semanal y las subidas grandes desde la galería terminan antes porque van en paralelo.
 - **tu agente ya puede crear imágenes:** ¿usas una ia que no genera imágenes por sí sola (hola, claude)? ahora puede generar y editar imágenes directamente con glendy y dejarlas en tus archivos, listas para un carrusel. añade 5 USD o más a un saldo prepago opcional para imágenes, paga lo que cuesta el modelo sin ningún recargo, y cualquier imagen fallida o rechazada se reembolsa sola. (¿tu ia ya genera imágenes? sáltate esto, no cambia nada más.)

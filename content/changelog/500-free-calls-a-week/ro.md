@@ -1,12 +1,8 @@
 ---
-title: Noutăți din 23 decembrie: mai multă utilizare în planul gratuit + îmbunătățiri de eficiență
-summary: mai mult loc gratuit în care să construiești și mult mai puțină mișcare în gol până acolo.
-sourceHash: 206d5fda615c
+title: Noutăți din 23 decembrie: un agent mai rapid și mai eficient + generare de imagini
+summary: mai puține apeluri irosite, mai puține blocaje, iar agentul tău poate acum să creeze imagini.
+sourceHash: 05f47a98cf7e
 ---
-- **500 de apeluri gratuite ale agentului pe săptămână:** planul gratuit tocmai a crescut de 5 ori, de la 100 la 500 de apeluri în fiecare săptămână. toate funcțiile sunt incluse, zero filigrane, iar resetarea e duminica la ora 19 ET. dacă îți terminaseși deja apelurile săptămâna asta, ai din nou.
-
-![Pagina MCP, care arată 101 din 500 de apeluri MCP gratuite folosite în această săptămână](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **fiecare apel ajunge mai departe:** agentul tău poate acum să ia până la 20 de momente dintr-un videoclip, să verifice până la 10 slide-uri sau 10 fotografii și să construiască sau să editeze mai multe cadre într-un singur apel grupat, iar un grup se numără tot ca **un singur** apel.
 - **mai puține poticneli, fotografii încărcate mai repede:** agentul tău nu se mai blochează la nume de brand lipsă, la culori hex pretențioase (`#fff` sau `#FFFFFF`) ori la slide-uri goale. erorile îi spun exact ce să repare, apelurile eșuate nu îți consumă cota săptămânală, iar încărcările mari din galeria foto se termină mai repede, în paralel.
 - **agentul tău poate face acum imagini:** folosești un ai fără generare de imagini integrată (salut, claude)? acum poate genera și edita imagini direct prin glendy și le pune direct în încărcările tale, gata pentru un carusel. adaugă cel puțin 5 USD într-un portofel pentru imagini, opțional și preplătit, plătești cât costă modelul, fără niciun adaos, iar orice imagine eșuată sau refuzată se rambursează singură. (ai deja generare de imagini? sari peste, nimic altceva nu se schimbă.)

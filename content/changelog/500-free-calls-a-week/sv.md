@@ -1,12 +1,8 @@
 ---
-title: Uppdateringar 23 december: mer användning för gratisanvändare + bättre effektivitet
-summary: mer gratis utrymme att bygga på, och mycket mindre bortkastat arbete på vägen dit.
-sourceHash: 206d5fda615c
+title: Uppdateringar 23 december: snabbare, smidigare agent + bildgenerering
+summary: färre bortkastade anrop, färre stopp, och din agent kan nu skapa bilder.
+sourceHash: 05f47a98cf7e
 ---
-- **500 kostnadsfria agentanrop i veckan:** gratisplanen har precis blivit 5× större, från 100 till 500 anrop varje vecka. alla funktioner ingår, det finns inga vattenstämplar och anropen nollställs på söndagar kl. 19 ET. om du redan hade gjort slut på dem den här veckan är du igång igen.
-
-![MCP-sidan, som visar att 101 av 500 kostnadsfria MCP-anrop har använts den här veckan](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **varje anrop räcker längre:** din agent kan nu hämta upp till 20 ögonblick ur en video, kontrollera upp till 10 bilder eller 10 foton och bygga eller redigera flera ramar i ett enda samlat anrop. och ett sådant paket räknas fortfarande som **ett** anrop.
 - **mindre snubblande, snabbare fotouppladdningar:** din agent fastnar inte längre på saknade varumärkesnamn, petiga hexfärger (`#fff` eller `#FFFFFF`) eller tomma bilder. felmeddelandena talar om exakt vad den ska rätta till, misslyckade anrop äter inte av din veckokvot och stora uppladdningar från kamerarullen blir klara snabbare eftersom de körs parallellt.
 - **din agent kan göra bilder nu:** använder du en ai utan inbyggd bildgenerering (hej, claude)? nu kan den generera och redigera bilder direkt via glendy och lägga dem rakt in bland dina uppladdningar, redo för en karusell. sätt in minst 5 USD på ett valfritt förbetalt bildsaldo och betala det modellen kostar, helt utan påslag. varje bild som misslyckas eller nekas återbetalas automatiskt. (har du redan bildgenerering? hoppa över det här, inget annat ändras.)
