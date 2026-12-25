@@ -1,0 +1,100 @@
+---
+title: "Instagram-karusellin koko ja tekniset tiedot 2026 (1080×1350 ja muut)"
+description: "Käytä kokoa 1080×1350 (4:5). Instagram säilyttää karusellin kuvien täyden tarkkuuden välillä 1.91:1–3:4, kun leveys on 1080 px, sallii enintään 20 diaa ja käyttää kaikissa samaa kuvasuhdetta."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karusellit, tekniset tiedot, kuvasuhde]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Turvallisin koko Instagram-karusellille on 1080×1350 pikseliä eli pystysuuntainen 4:5-kuvasuhde. Instagram säilyttää kuvien täyden tarkkuuden, kun ne ovat 1080 pikseliä leveitä ja kuvasuhde on välillä 1.91:1–3:4, joten 1080×1440 on korkein tuettu koko. Karusellissa voi olla enintään 20 kuvaa ja videota, ja sama suunta koskee kaikkia dioja."
+faq:
+  - question: "Mikä on paras koko Instagram-karusellille?"
+    answer: "1080×1350 pikseliä eli pystysuuntainen 4:5-kuvasuhde on turvallisin valinta. Se on välillä 1.91:1–3:4, jolla Instagram säilyttää täyden tarkkuuden, ja se täyttää syötettä enemmän kuin neliöjulkaisu."
+  - question: "Tukeeko Instagram nyt 3:4-karuselleja (1080×1440)?"
+    answer: "Kyllä. Instagramin ohjekeskuksen mukaan kuvat säilyttävät alkuperäisen tarkkuutensa, kun kuvasuhde on välillä 1.91:1–3:4, eli leveys on 1080 pikseliä ja korkeus enintään 1440 pikseliä. Metan API:n kautta julkaisevat työkalut voivat käsitellä 3:4-suhdetta eri tavalla, joten katso julkaisun esikatselu ennen kuin luotat siihen."
+  - question: "Voinko yhdistää pysty- ja neliödioja samassa karusellissa?"
+    answer: "Et. Instagramin ohjekeskuksen mukaan valitsemasi suunta (neliö, pysty tai vaaka) vaikuttaa kaikkiin julkaisun kuviin ja videoihin, etkä voi valita jokaiselle eri suuntaa. Muun muotoiset diat rajataan sopiviksi."
+  - question: "Montako diaa Instagram-karusellissa voi olla?"
+    answer: "Enintään 20 kuvaa ja videota yhdessä julkaisussa. Voit yhdistellä kuvia ja videoita vapaasti."
+  - question: "Mitä tapahtuu, jos kuvani on yli 1080 pikseliä leveä?"
+    answer: "Instagram pienentää sen 1080 pikselin levyiseksi. Alle 320 pikseliä leveät kuvat suurennetaan 320 pikselin levyisiksi, ja kuvat, joiden kuvasuhdetta ei tueta, rajataan tuettuun kuvasuhteeseen."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Tee Instagram-karusellin diat koossa 1080×1350 pikseliä eli pystysuuntaisella 4:5-kuvasuhteella. Instagram säilyttää kuvien täyden tarkkuuden, kun ne ovat 1080 pikseliä leveitä ja kuvasuhde on välillä 1.91:1–3:4, joten koko tuettu alue ulottuu koosta 1080×566 kokoon 1080×1440. Karusellissa voi olla enintään 20 kuvaa ja videota, ja kaikissa dioissa on sama suunta.
+
+## Minkä kokoinen Instagram-karusellin pitäisi olla?
+
+Instagramin ohjekeskuksen mukaan se lataa kuvat [”enintään 1080 pikselin leveydellä”](https://help.instagram.com/1631821640426723). Kuvan alkuperäinen tarkkuus säilyy, kun kuvasuhde on välillä 1.91:1–3:4, minkä ohjekeskus täsmentää näin: ”1080 pikselin leveys ja 566–1440 pikselin korkeus”.
+
+| Kuvasuhde | Koko pikseleinä | Muoto | Huomautukset |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Pysty | Yleinen oletus. Mahtuu tuetulle alueelle reilusti |
+| 3:4 | 1080×1440 | Pysty | Korkein kuvasuhde, jonka Instagram säilyttää täydellä tarkkuudella |
+| 1:1 | 1080×1080 | Neliö | Oletusrajaus Metan API:n kautta julkaistuille karuselleille |
+| 1.91:1 | 1080×566 | Vaaka | Levein kuvasuhde, jonka Instagram säilyttää täydellä tarkkuudella |
+| 9:16 | 1080×1920 | Pystyvideo | Tuettu Reels-videoissa, ei karusellin kuvissa. Instagram rajaa sen |
+
+<AspectRatios initial="4:5" />
+
+### Tuetaanko 3:4-suhdetta (1080×1440) nyt?
+
+Kyllä, Instagram-sovelluksessa. [Ohjekeskus](https://help.instagram.com/1631821640426723) mainitsee 3:4-suhteen tuetun alueen ylärajana ja kehottaa lataamaan ”kuvan, joka on vähintään 1080 pikseliä leveä ja jonka kuvasuhde on välillä 1.91:1–3:4”.
+
+Ajastustyökalut ovat oma lukunsa. Metan sisällönjulkaisu-API:n kautta julkaisevat työkalut noudattavat sen sääntöjä, ja sen dokumentaatiossa sanotaan, että [”kaikki karusellin kuvat rajataan karusellin ensimmäisen kuvan mukaan, ja oletuskuvasuhde on 1:1”.](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Jos ajastat 3:4-dioja, katso esikatselu ennen kuin luotat niihin.
+
+### Miksi 1080×1350 on edelleen turvallinen oletus?
+
+4:5-dia on tuetulla alueella eikä ole riippuvainen uudemmasta 3:4-tuesta, joten se on pienemmän riskin valinta, kun julkaiset myös ajastustyökaluilla. Se on neliötä korkeampi, joten se vie syötteessä enemmän tilaa näytöltä. Valitse 3:4, jos julkaiset Instagram-sovelluksesta ja haluat lisäkorkeuden. glendy on työkalu, joka tekee videoista karuselleja, ja se vie diat koossa 1080×1350.
+
+## Montako diaa Instagram-karusellissa voi olla?
+
+Enintään 20. Ohjekeskuksen mukaan voit [jakaa enintään 20 kuvaa ja videota yhtenä julkaisuna](https://help.instagram.com/269314186824048). Voit yhdistellä kuvia ja videoita vapaasti. Metan API:ssa on sama yläraja: [”Karuselleissa voi olla enintään 20 kuvaa, videota tai näiden yhdistelmää”,](https://developers.facebook.com/docs/instagram-platform/content-publishing/) ja karuselli lasketaan yhdeksi julkaisuksi API:n julkaisurajoissa.
+
+Vertailun vuoksi TikTokin kuvajulkaisussa voi olla [enintään 35 kuvaa](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Jos siirrät TikTokin kuvajulkaisun Instagramiin, valitse 20.
+
+## Pitääkö karusellin kaikkien diojen olla samankokoisia?
+
+Lopulta kaikista tulee saman muotoisia. Ohjekeskuksen mukaan [”valitsemasi suunta (neliö, pysty tai vaaka) vaikuttaa kaikkiin julkaisusi kuviin ja videoihin”](https://help.instagram.com/269314186824048), etkä voi valita jokaiselle dialle eri suuntaa. Kun luot julkaisun, voit vetää jokaista kuvaa ja säätää, miten se asettuu kehykseen, ennen kuin julkaiset.
+
+Suunnittele kaikki diat samassa pikselikoossa. Silloin mitään ei rajata, eikä dioja tarvitse asemoida yksitellen uudelleen.
+
+## Mitä tapahtuu, jos lataat väärän kokoisen kuvan?
+
+Instagram muuttaa sen kokoa tai rajaa sen [ohjekeskuksen](https://help.instagram.com/1631821640426723) mukaan näin:
+
+- **Yli 1080 pikseliä leveä.** Instagram pienentää kuvan 1080 pikselin levyiseksi.
+- **Alle 320 pikseliä leveä.** Instagram suurentaa kuvan 320 pikselin levyiseksi.
+- **Kuvasuhde välin 1.91:1–3:4 ulkopuolella.** Instagram rajaa kuvan tuettuun kuvasuhteeseen.
+
+Kun viet diat tarkalleen 1080 pikselin leveydellä, vältät kaksi ensimmäistä tapausta. Kun valitset 4:5- tai 3:4-suhteen, vältät kolmannen.
+
+## Mitä teknisiä vaatimuksia karusellin videoilla on?
+
+Karusellissa voi olla sekä videoita että kuvia, mutta ohjekeskuksen mukaan [karusellien videoita ei lueta Reels-videoiksi](https://help.instagram.com/269314186824048). Ne eivät näy Reels-välilehdellä eikä niillä ole Reels-ominaisuuksia. Ohjekeskus huomauttaa myös, että useita videoita sisältävien julkaisujen lataaminen voi kestää pidempään.
+
+Reels-videot hyväksyvät [kuvasuhteet välillä 1.91:1–9:16](https://help.instagram.com/1038071743007909), vähintään 30 ruutua sekunnissa ja vähintään 720 pikselin tarkkuuden. Karusellin video saa koko julkaisun suunnan, joten 9:16-klippi rajataan 4:5-karusellissa. Leikkaa tai rajaa pystyklipit karusellin kuvasuhteeseen ennen lataamista.
+
+Tässä mainituilla Instagramin ohjekeskuksen sivuilla ei kerrota karusellin videon enimmäispituutta. Tarkista pituus sovelluksesta ennen kuin suunnittelet pitkän klipin.
+
+## Miltä karuselli näyttää profiilin ruudukossa?
+
+Profiilissasi näkyy karusellin ensimmäinen dia, jonka kulmassa on karusellikuvake. Tammikuussa 2025 Instagram vaihtoi profiilin ruudukon neliönmuotoiset pikkukuvat [korkeampiin pystysuuntaisiin pikkukuviin](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosserin mukaan tiimi [”aloitti korkeasta ruudukosta, koska suurin osa Instagramiin nykyisin ladattavista kuvista ja videoista on pystysuuntaisia”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Tässä mainituilla ohjekeskuksen sivuilla ei anneta tarkkaa kuvasuhdetta ruudukon pikkukuville. Pidä ensimmäisen dian tärkein teksti kaukana reunoista ja tarkista julkaisemisen jälkeen, miltä pikkukuva näyttää profiilissasi.
+
+## Instagram-karusellin tekniset tiedot lyhyesti
+
+| Ominaisuus | Arvo |
+| --- | --- |
+| Dioja karusellissa | Enintään 20 kuvaa ja videota |
+| Suositeltu koko | 1080×1350 (4:5) |
+| Leveys, jonka Instagram säilyttää | Enintään 1080 pikseliä |
+| Kuvien tuetut kuvasuhteet | 1.91:1–3:4 (1080×566–1080×1440) |
+| Suunta | Yksi kaikille julkaisun dioille |
+| Videot karuselleissa | Sallittuja, ei käsitellä Reels-videoina |
+| Muokkaus julkaisemisen jälkeen | Järjestä tai poista dioja, muokkaa kuvatekstiä. Ei uusia dioja |
