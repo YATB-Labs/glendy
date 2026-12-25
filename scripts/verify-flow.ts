@@ -2474,7 +2474,7 @@ async function main() {
       await hydrated(page, 'button')
       await shots(page, 'onboarding-connect-skip')
       await page.getByRole('button', { name: 'Skip for now' }).click()
-      await finishWithAgent(page, BASE, { recoverEmail: skipper })
+      await finishWithAgent(page, BASE, { recover: true })
       expectEqual('Continue after the agent is gone logs no_agent', serverLog.includes("reason: 'no_agent'"), true)
       await page.goto(`${BASE}/posts`)
       await page.getByText('No accounts connected yet.').waitFor()
