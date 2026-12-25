@@ -1,0 +1,100 @@
+---
+title: "2026 için Instagram carousel boyutu ve özellikleri (1080×1350 ve daha fazlası)"
+description: "1080×1350 (4:5) kullan. Instagram, 1080 px genişlikte 1.91:1 ile 3:4 arasındaki carousel fotoğraflarını tam çözünürlükte tutar, 20 slayta kadar izin verir ve hepsine tek bir oran uygular."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carouseller, özellikler, en boy oranı]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "En güvenli Instagram carousel boyutu 1080×1350 piksel, yani 4:5 dikey orandır. Instagram, 1080 piksel genişliğinde ve 1.91:1 ile 3:4 arasında bir orana sahip fotoğrafları tam çözünürlükte tutar; bu da 1080×1440’ı desteklenen en uzun boyut yapar. Bir carousel 20’ye kadar fotoğraf ve video alır ve tüm slaytlara tek bir yön uygulanır."
+faq:
+  - question: "Instagram carouseli için en iyi boyut nedir?"
+    answer: "1080×1350 piksel, yani 4:5 dikey oran en güvenli seçim. Instagram’ın tam çözünürlükte tuttuğu 1.91:1 ile 3:4 aralığına girer ve akışta kare bir gönderiden daha fazla yer kaplar."
+  - question: "Instagram artık 3:4 (1080×1440) carouselleri destekliyor mu?"
+    answer: "Evet. Instagram Yardım Merkezi, oran 1.91:1 ile 3:4 arasında olduğunda fotoğrafların orijinal çözünürlüğünü koruduğunu söylüyor; bu da 1080 piksel genişlik ve en fazla 1440 piksel yükseklik demek. Meta’nın API’si üzerinden yayınlayan araçlar 3:4 oranını farklı işleyebilir, bu yüzden ona güvenmeden önce gönderinin önizlemesine bak."
+  - question: "Tek bir carouselde dikey ve kare slaytları karıştırabilir miyim?"
+    answer: "Hayır. Instagram Yardım Merkezi, seçtiğin yönün (kare, dikey veya yatay) gönderindeki tüm fotoğraf veya videoları etkilediğini ve her biri için farklı bir yön seçemeyeceğini söylüyor. Başka biçimdeki slaytlar sığacak şekilde kırpılır."
+  - question: "Bir Instagram carouselinde kaç slayt olabilir?"
+    answer: "Tek bir gönderide 20’ye kadar fotoğraf ve video. Fotoğraf ve videoları istediğin gibi bir araya getirebilirsin."
+  - question: "Görselim 1080 pikselden genişse ne olur?"
+    answer: "Instagram onu 1080 piksel genişliğe küçültür. 320 pikselden dar fotoğraflar 320 piksel genişliğe büyütülür, desteklenmeyen orandaki fotoğraflar ise desteklenen bir orana sığacak şekilde kırpılır."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Instagram carousel slaytlarını 1080×1350 piksel, yani 4:5 dikey oranda hazırla. Instagram, 1080 piksel genişliğinde ve 1.91:1 ile 3:4 arasında bir orana sahip fotoğrafları tam çözünürlükte tutar; yani desteklenen aralığın tamamı 1080×566 ile 1080×1440 arasındadır. Bir carousel 20’ye kadar fotoğraf ve video alır ve tüm slaytlar aynı yönü kullanır.
+
+## Instagram carouseli hangi boyutta olmalı?
+
+Instagram Yardım Merkezi, fotoğrafları [“en fazla 1080 piksel genişliğinde”](https://help.instagram.com/1631821640426723) yüklediğini söylüyor. En boy oranı 1.91:1 ile 3:4 arasındaysa fotoğrafı orijinal çözünürlüğünde tutuyor; Yardım Merkezi bunu “1080 piksel genişlik ve 566 ile 1440 piksel arasında yükseklik” diye açıklıyor.
+
+| Oran | Piksel boyutu | Biçim | Notlar |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Dikey | Yaygın varsayılan. Desteklenen aralığa rahatça girer |
+| 3:4 | 1080×1440 | Dikey | Instagram’ın tam çözünürlükte tuttuğu en uzun oran |
+| 1:1 | 1080×1080 | Kare | Meta’nın API’si üzerinden yayınlanan carousellerin varsayılan kırpması |
+| 1.91:1 | 1080×566 | Yatay | Instagram’ın tam çözünürlükte tuttuğu en geniş oran |
+| 9:16 | 1080×1920 | Dikey video | Reels videolarında desteklenir, carousel fotoğraflarında desteklenmez. Instagram kırpar |
+
+<AspectRatios initial="4:5" />
+
+### 3:4 (1080×1440) artık destekleniyor mu?
+
+Evet, Instagram uygulamasında. [Yardım Merkezi](https://help.instagram.com/1631821640426723), 3:4’ü desteklenen aralığın üst sınırı olarak gösteriyor ve “en az 1080 piksel genişliğinde, en boy oranı 1.91:1 ile 3:4 arasında olan bir fotoğraf” yüklemeni söylüyor.
+
+Planlama araçları ayrı bir konu. Meta’nın İçerik Yayınlama API’si üzerinden yayınlayan araçlar bu API’nin kurallarına uyar; belgelerinde şöyle yazıyor: [“carousel görsellerinin tümü carouseldeki ilk görsele göre kırpılır, varsayılan en boy oranı 1:1’dir.”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) 3:4 slaytlar planlıyorsan onlara güvenmeden önce bir önizlemeye bak.
+
+### 1080×1350 neden hâlâ güvenli varsayılan?
+
+4:5 bir slayt, daha yeni olan 3:4 desteğine bağlı kalmadan desteklenen aralığın içinde yer alır; bu yüzden planlama araçlarıyla da paylaşım yapıyorsan daha düşük riskli seçimdir. Kareden uzun olduğu için akışta ekranın daha büyük bir bölümünü kaplar. Instagram uygulamasından paylaşıyor ve fazladan yükseklik istiyorsan 3:4’ü seç. Videoları carousele dönüştüren bir araç olan glendy, slaytları 1080×1350 olarak dışa aktarır.
+
+## Bir Instagram carouselinde kaç slayt olabilir?
+
+En fazla 20. Yardım Merkezi, [20’ye kadar fotoğraf ve videoyu tek bir gönderi olarak paylaşabileceğini](https://help.instagram.com/269314186824048) söylüyor. Fotoğraf ve videoları istediğin gibi bir araya getirebilirsin. Meta’nın API’sinde de aynı sınır var: [“Carouseller 20 görsel, video veya ikisinin karışımıyla sınırlıdır”;](https://developers.facebook.com/docs/instagram-platform/content-publishing/) bir carousel de API’nin yayınlama sınırlarında tek bir gönderi sayılır.
+
+Karşılaştırmak gerekirse, bir TikTok fotoğraf gönderisi [35’e kadar fotoğraf](https://www.tiktok.com/support/faq_detail?id=7581826684085606968) alır. TikTok fotoğraf gönderisini Instagram’a taşıyorsan 20 tanesini seç.
+
+## Tüm carousel slaytları aynı boyutta olmak zorunda mı?
+
+Sonunda hepsi aynı biçimi alır. Yardım Merkezi, [“seçtiğin yönün (kare, dikey veya yatay) gönderindeki tüm fotoğraf veya videoları etkilediğini”](https://help.instagram.com/269314186824048) ve her slayt için farklı bir yön seçemeyeceğini söylüyor. Gönderiyi oluştururken, paylaşmadan önce her fotoğrafı sürükleyerek çerçeveye nasıl oturduğunu ayarlayabilirsin.
+
+Tüm slaytları aynı piksel boyutunda tasarla. Böylece hiçbir şey kırpılmaz ve slaytları tek tek yeniden konumlandırman gerekmez.
+
+## Yanlış boyutta yüklersen ne olur?
+
+[Yardım Merkezi’ne](https://help.instagram.com/1631821640426723) göre Instagram görseli yeniden boyutlandırır veya kırpar:
+
+- **1080 pikselden geniş.** Instagram fotoğrafı 1080 piksel genişliğe küçültür.
+- **320 pikselden dar.** Instagram fotoğrafı 320 piksel genişliğe büyütür.
+- **1.91:1 ile 3:4 aralığının dışındaki oran.** Instagram fotoğrafı desteklenen bir orana sığacak şekilde kırpar.
+
+Tam olarak 1080 piksel genişliğinde dışa aktarmak ilk iki durumu önler. 4:5 veya 3:4 seçmek ise üçüncüsünü önler.
+
+## Carousel içindeki videoların özellikleri neler?
+
+Bir carouselde videolar ve fotoğraflar bir arada olabilir, ancak Yardım Merkezi [carousellerdeki videoların Reels videosu sayılmadığını](https://help.instagram.com/269314186824048) söylüyor. Bunlar Reels sekmesinde görünmez ve Reels özelliklerine sahip olmaz. Yardım Merkezi, birden çok video içeren gönderilerin yüklenmesinin daha uzun sürebileceğini de belirtiyor.
+
+Reels videolarında [1.91:1 ile 9:16 arasındaki oranlar](https://help.instagram.com/1038071743007909) kullanılabilir; kare hızı en az saniyede 30 kare, çözünürlük en az 720 piksel olmalıdır. Carouseldeki bir video tüm gönderinin yönünü alır, bu yüzden 4:5 bir carouseldeki 9:16 klip kırpılır. Dikey klipleri yüklemeden önce carouselin oranına göre kırp veya yeniden kadrajla.
+
+Burada anılan Instagram Yardım Merkezi sayfaları, carousel içindeki bir video için azami süre belirtmiyor. Uzun bir klip planlamadan önce süreyi uygulamada kontrol et.
+
+## Carousel profil ızgarasında nasıl görünür?
+
+Profilinde, köşesinde carousel simgesi bulunan ilk slayt görünür. Ocak 2025’te Instagram, profil ızgarasını kare küçük resimlerden [daha uzun, dikey küçük resimlere](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/) geçirdi. Mosseri, ekibin [“uzun ızgarayla başladığını, çünkü artık Instagram’a yüklenen fotoğraf ve videoların çoğunun dikey olduğunu”](https://www.threads.net/@mosseri/post/DFBmq7ySDvi) söyledi.
+
+Burada anılan Yardım Merkezi sayfaları, ızgaradaki küçük resimler için kesin bir oran vermiyor. İlk slaytındaki önemli metni kenarlardan uzak tut, paylaştıktan sonra da küçük resmin profilinde nasıl göründüğüne bak.
+
+## Bir bakışta Instagram carousel özellikleri
+
+| Özellik | Değer |
+| --- | --- |
+| Carousel başına slayt | 20’ye kadar fotoğraf ve video |
+| Önerilen boyut | 1080×1350 (4:5) |
+| Instagram’ın koruduğu genişlik | En fazla 1080 piksel |
+| Desteklenen fotoğraf oranları | 1.91:1 ile 3:4 arası (1080×566 ile 1080×1440 arası) |
+| Yön | Gönderideki tüm slaytlar için tek yön |
+| Carousellerde video | Kullanılabilir, Reels videosu sayılmaz |
+| Paylaştıktan sonra düzenleme | Slaytların sırasını değiştir veya slayt kaldır, açıklamayı düzenle. Yeni slayt eklenemez |
