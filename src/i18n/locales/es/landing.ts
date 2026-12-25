@@ -34,7 +34,7 @@ export default {
   needToolPosting: 'Publicar y programar',
   needIncluded: 'Incluido',
   needTotal: 'Gratis para siempre',
-  needFree: `${FREE_WEEKLY_MCP_LIMIT} llamadas MCP a la semana, que suelen bastar para crear de 5 a 10 carruseles`,
+  needFree: `${FREE_WEEKLY_MCP_LIMIT} llamadas MCP a la semana, que suelen bastar para 1 o 2 carruseles`,
 
   howTitle: 'Cómo funciona',
   how1ConnectTitle: `Conecta ${siteConfig.name} a la suscripción de IA que ya tienes`,
@@ -140,7 +140,7 @@ export default {
   faq6Q: '¿Qué cuenta como llamada de un agente externo?',
   faq6A: `Cada llamada a una herramienta que tu agente hace a ${siteConfig.name}. Las llamadas fallidas no cuentan.`,
   faq7Q: '¿Cuántos carruseles puedo crear gratis?',
-  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} llamadas a la semana suelen bastar para crear de 5 a 10 carruseles, según cuánto haga tu agente en cada uno. Incluye todas las funciones, sin marcas de agua.`,
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} llamadas a la semana suelen bastar para 1 o 2 carruseles, según cuánto haga tu agente en cada uno. Incluye todas las funciones, sin marcas de agua.`,
   faq8Q: '¿Cuándo se renuevan las llamadas gratis?',
   faq8Answer: `Cada lunes a las 00:00 UTC. Tus ${FREE_WEEKLY_MCP_LIMIT} llamadas gratis se comparten entre todas tus marcas.`,
   faq9Q: '¿Qué pasa cuando se me acaban?',

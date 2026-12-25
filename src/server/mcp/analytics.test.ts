@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { PostHogMCP } from '@posthog/mcp'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 let mockDb: ReturnType<typeof migratedDrizzle>['db']
@@ -164,7 +165,7 @@ describe('MCP analytics', () => {
 
   it('records a call refused by the weekly limit as the limit working, not as an error', async () => {
     Object.assign(env, { BILLING_ENABLED: 'true' })
-    vi.spyOn(await import('#/server/billing/agent-calls'), 'admitAgentCall').mockResolvedValue({ ok: false, error: 'weekly_free_limit_reached', used: 500, limit: 500, resetsAt: '2027-01-04T00:00:00.000Z' })
+    vi.spyOn(await import('#/server/billing/agent-calls'), 'admitAgentCall').mockResolvedValue({ ok: false, error: 'weekly_free_limit_reached', used: FREE_WEEKLY_MCP_LIMIT, limit: FREE_WEEKLY_MCP_LIMIT, resetsAt: '2027-01-04T00:00:00.000Z' })
     const res = await mcp(call(1, 'list_styles', { context: 'checking styles' }))
     expect(res.result.isError).toBe(true)
     expect(res.result.structuredContent.error).toBe('weekly_free_limit_reached')

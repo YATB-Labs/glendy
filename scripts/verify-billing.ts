@@ -1,8 +1,8 @@
 // Drives external agent (MCP) call billing in headless Chrome + real JSON-RPC MCP against the Glendy Stripe sandbox on a
 // fresh local state with BILLING_ENABLED=true:
-// 1. Free tier: a new user's /billing shows 0 / 500 free MCP calls this week. list_brands and unowned targets are
-//    unmetered; a brand call that fails inside the tool does not count; the 500th brand call is admitted, the 501st is refused
-//    with weekly_free_limit_reached (500 / 500, the Monday 00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
+// 1. Free tier: a new user's /billing shows 0 / 100 free MCP calls this week. list_brands and unowned targets are
+//    unmetered; a brand call that fails inside the tool does not count; the 100th brand call is admitted, the 101st is refused
+//    with weekly_free_limit_reached (100 / 100, the Monday 00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
 //    show the block. Moving the count into last week's row (a new UTC week) admits calls again from 0.
 // 2. Monthly plan ($20/month per 1M MCP calls, the sandbox price STRIPE_CALL_PLAN_PRICE_ID from .dev.vars): subscribe Brand 1
 //    through Stripe Checkout, which offers the quantity, at quantity 1 with card 4242. Every later change is made in the real
