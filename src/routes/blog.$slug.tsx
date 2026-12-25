@@ -157,7 +157,7 @@ function BlogPostPage() {
           </aside>
         )}
 
-        <article className={post.toc.length > 0 ? '' : 'lg:col-start-2'}>
+        <article className={`wrap-break-word ${post.toc.length > 0 ? '' : 'lg:col-start-2'}`}>
           <header>
             <p className="text-sm font-medium text-brand-700">{post.category}</p>
             <h1 {...words} className="mt-3 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
