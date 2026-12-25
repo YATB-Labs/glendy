@@ -294,6 +294,7 @@ export async function finishWithAgent(page: Page, base: string, { copy = false, 
   await copyPrompt()
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.waitForURL(`${base}/mcp`)
+  await page.getByRole('heading', { name: 'Connect an agent' }).waitFor()
   await shots(page, 'onboarding-mcp-finished')
 }
 
