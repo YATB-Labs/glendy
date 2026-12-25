@@ -1,0 +1,100 @@
+---
+title: "Az Instagram-karusszel mérete és specifikációi 2026-ban (1080×1350 és a többi)"
+description: "Használd az 1080×1350-es méretet (4:5). Az Instagram 1080 px szélességnél 1.91:1 és 3:4 között teljes felbontásban tartja meg a karusszel fotóit, legfeljebb 20 diát enged, és mindre egy képarányt alkalmaz."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karusszelek, specifikációk, képarány]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Az Instagram-karusszelek legbiztonságosabb mérete 1080×1350 pixel, vagyis a 4:5 arányú álló formátum. Az Instagram teljes felbontásban tartja meg a fotókat, ha 1080 pixel szélesek, és a képarányuk 1.91:1 és 3:4 közé esik, így a legmagasabb támogatott méret az 1080×1440. Egy karusszelben legfeljebb 20 fotó és videó lehet, és minden diára egyetlen tájolás érvényes."
+faq:
+  - question: "Mi a legjobb méret egy Instagram-karusszelhez?"
+    answer: "A legbiztonságosabb választás az 1080×1350 pixel, vagyis a 4:5 arányú álló formátum. Beleesik abba az 1.91:1 és 3:4 közötti tartományba, amelyet az Instagram teljes felbontásban tart meg, és többet tölt ki a hírfolyamból, mint egy négyzetes bejegyzés."
+  - question: "Támogatja már az Instagram a 3:4-es (1080×1440) karusszeleket?"
+    answer: "Igen. Az Instagram súgóközpontja szerint a fotók megtartják az eredeti felbontásukat, ha a képarány 1.91:1 és 3:4 közé esik, ami 1080 pixeles szélességet és legfeljebb 1440 pixeles magasságot jelent. A Meta API-ján keresztül közzétevő eszközök másképp kezelhetik a 3:4-et, ezért nézd meg a bejegyzés előnézetét, mielőtt erre építesz."
+  - question: "Vegyíthetek álló és négyzetes diákat egy karusszelben?"
+    answer: "Nem. Az Instagram súgóközpontja szerint a választott tájolás (négyzetes, álló vagy fekvő) a bejegyzés összes fotójára és videójára hatással van, és nem választhatsz mindegyikhez másikat. Az ettől eltérő alakú diákat a rendszer méretre vágja."
+  - question: "Hány diából állhat egy Instagram-karusszel?"
+    answer: "Egyetlen bejegyzésben legfeljebb 20 fotó és videó lehet. A fotókat és a videókat tetszés szerint vegyítheted."
+  - question: "Mi történik, ha a képem szélesebb 1080 pixelnél?"
+    answer: "Az Instagram 1080 pixel szélesre kicsinyíti. A 320 pixelnél keskenyebb fotókat 320 pixel szélesre nagyítja, a nem támogatott képarányúakat pedig egy támogatott arányra vágja."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Az Instagram-karusszeled diái 1080×1350 pixelesek legyenek, vagyis 4:5 arányú álló formátumúak. Az Instagram teljes felbontásban tartja meg a fotókat, ha 1080 pixel szélesek, és a képarányuk 1.91:1 és 3:4 közé esik, a teljes támogatott tartomány tehát 1080×566-tól 1080×1440-ig terjed. Egy karusszelben legfeljebb 20 fotó és videó lehet, és minden dia ugyanazt a tájolást használja.
+
+## Mekkora legyen egy Instagram-karusszel?
+
+Az Instagram súgóközpontja szerint a fotókat [„legfeljebb 1080 pixel szélességben”](https://help.instagram.com/1631821640426723) tölti fel. A fotó megtartja az eredeti felbontását, ha a képaránya 1.91:1 és 3:4 közé esik, amit a súgóközpont így részletez: „1080 pixeles szélesség és 566 és 1440 pixel közötti magasság”.
+
+| Képarány | Méret pixelben | Alak | Megjegyzés |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Álló | A szokásos alapválasztás. Kényelmesen belefér a támogatott tartományba |
+| 3:4 | 1080×1440 | Álló | A legmagasabb arány, amelyet az Instagram teljes felbontásban megtart |
+| 1:1 | 1080×1080 | Négyzetes | A Meta API-ján keresztül közzétett karusszelek alapértelmezett vágása |
+| 1.91:1 | 1080×566 | Fekvő | A legszélesebb arány, amelyet az Instagram teljes felbontásban megtart |
+| 9:16 | 1080×1920 | Függőleges videó | Reelekhez támogatott, karusszelfotókhoz nem. Az Instagram megvágja |
+
+<AspectRatios initial="4:5" />
+
+### Támogatott már a 3:4 (1080×1440)?
+
+Igen, az Instagram alkalmazásban. A [súgóközpont](https://help.instagram.com/1631821640426723) a 3:4-et a támogatott tartomány felső határaként említi, és azt kéri, hogy „legalább 1080 pixel széles, 1.91:1 és 3:4 közötti képarányú fotót” tölts fel.
+
+Az ütemezőeszközök külön esetnek számítanak. Azok, amelyek a Meta tartalomközzétételi API-ján keresztül tesznek közzé, annak a szabályait követik, a dokumentációja pedig ezt írja: [„a karusszel összes képe a karusszel első képe alapján lesz megvágva, az alapértelmezett képarány 1:1”.](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Ha 3:4-es diákat ütemezel, nézd meg az előnézetet, mielőtt rájuk hagyatkozol.
+
+### Miért az 1080×1350 a biztonságos alapválasztás még mindig?
+
+A 4:5-ös dia a támogatott tartományon belül van, és nem függ a 3:4 újabb támogatásától, ezért kisebb a kockázata, ha ütemezőeszközökkel is közzéteszel. Magasabb a négyzetnél, így többet foglal el a képernyőből a hírfolyamban. Akkor válaszd a 3:4-et, ha az Instagram alkalmazásból teszel közzé, és kell az a plusz magasság. A glendy, amely videókból készít karusszeleket, 1080×1350-ben exportálja a diákat.
+
+## Hány diából állhat egy Instagram-karusszel?
+
+Legfeljebb 20-ból. A súgóközpont szerint [legfeljebb 20 fotót és videót oszthatsz meg egyetlen bejegyzésként](https://help.instagram.com/269314186824048). A fotókat és a videókat tetszés szerint vegyítheted. A Meta API-jának ugyanez a korlátja: [„A karusszelek legfeljebb 20 képet, videót vagy ezek keverékét tartalmazhatják”,](https://developers.facebook.com/docs/instagram-platform/content-publishing/) és egy karusszel egyetlen bejegyzésnek számít az API közzétételi korlátaiban.
+
+Összehasonlításul: egy TikTok-fotós bejegyzésben [legfeljebb 35 fotó](https://www.tiktok.com/support/faq_detail?id=7581826684085606968) lehet. Ha egy ilyen bejegyzést viszel át az Instagramra, válassz ki 20-at.
+
+## Minden diának azonos méretűnek kell lennie a karusszelben?
+
+A végén mind ugyanolyan alakú lesz. A súgóközpont szerint [„a választott tájolás (négyzetes, álló vagy fekvő) a bejegyzés összes fotójára és videójára hatással van”](https://help.instagram.com/269314186824048), és nem választhatsz diánként másikat. A bejegyzés létrehozásakor, még a közzététel előtt húzással igazíthatod, hogyan illeszkedjenek a fotók a keretbe.
+
+Minden diát azonos pixelméretben tervezz meg. Így semmi sem lesz megvágva, és nem kell egyenként igazgatnod a diákat.
+
+## Mi történik, ha rossz méretet töltesz fel?
+
+Az Instagram átméretezi vagy megvágja a képet a [súgóközpont](https://help.instagram.com/1631821640426723) szerint:
+
+- **1080 pixelnél szélesebb.** Az Instagram 1080 pixel szélesre kicsinyíti a fotót.
+- **320 pixelnél keskenyebb.** Az Instagram 320 pixel szélesre nagyítja a fotót.
+- **Az 1.91:1 és 3:4 közötti tartományon kívüli képarány.** Az Instagram egy támogatott arányra vágja a fotót.
+
+Ha pontosan 1080 pixel szélességben exportálsz, az első két esetet elkerülöd. A 4:5 vagy a 3:4 választásával a harmadikat is.
+
+## Milyen specifikációk vonatkoznak a karusszelben lévő videókra?
+
+Egy karusszelben vegyesen lehetnek videók és fotók, de a súgóközpont szerint [a karusszelben lévő videók nem számítanak reelnek](https://help.instagram.com/269314186824048). Nem jelennek meg a Reels lapon, és a reelek funkciói sem érhetők el hozzájuk. A súgóközpont azt is megjegyzi, hogy a több videót tartalmazó bejegyzések feltöltése tovább tarthat.
+
+A reelek [1.91:1 és 9:16 közötti képarányt](https://help.instagram.com/1038071743007909) fogadnak el, legalább másodpercenként 30 képkockával és legalább 720 pixeles felbontással. A karusszelben lévő videó az egész bejegyzés tájolását veszi fel, így egy 9:16-os klip egy 4:5-ös karusszelben meg lesz vágva. Feltöltés előtt vágd vagy keretezd át a függőleges klipeket a karusszel képarányára.
+
+Az Instagram súgóközpontjának itt idézett oldalai nem adnak meg maximális hosszt a karusszelben lévő videókhoz. Mielőtt hosszú klippel tervezel, ellenőrizd a hosszt az alkalmazásban.
+
+## Hogyan jelenik meg egy karusszel a profilrácson?
+
+A profilodon a karusszel első diája látszik, a sarkában karusszel ikonnal. 2025 januárjában az Instagram a négyzetes bélyegképekről [magasabb, függőleges bélyegképekre](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/) váltott a profilrácson. Mosseri szerint a csapat [„azért kezdett a magas ráccsal, mert mostanra az Instagramra feltöltött fotók és videók többsége függőleges”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+A súgóközpont itt idézett oldalai nem adnak meg pontos arányt a rács bélyegképeihez. Az első dián a fontos szöveget tartsd távol a szélektől, közzététel után pedig nézd meg a profilodon, hogyan mutat a bélyegkép.
+
+## Az Instagram-karusszel specifikációi egy pillantásra
+
+| Specifikáció | Érték |
+| --- | --- |
+| Diák száma karusszelenként | Legfeljebb 20 fotó és videó |
+| Ajánlott méret | 1080×1350 (4:5) |
+| Az Instagram által megtartott szélesség | Legfeljebb 1080 pixel |
+| Támogatott fotóarányok | 1.91:1 és 3:4 között (1080×566 és 1080×1440 között) |
+| Tájolás | Egyetlen a bejegyzés összes diájához |
+| Videók a karusszelben | Lehetnek, de nem számítanak reelnek |
+| Szerkesztés közzététel után | Diák átrendezése vagy eltávolítása, a képaláírás szerkesztése. Új dia nem adható hozzá |
