@@ -1,5 +1,5 @@
 ---
-title: 23. joulukuuta: enemmän käyttöä ilmaiskäyttäjille + tehokkuusparannuksia
+title: Uutta 23. joulukuuta: enemmän käyttöä ilmaiskäyttäjille + tehokkuusparannuksia
 summary: enemmän ilmaista tilaa tekemiselle ja paljon vähemmän turhaa säätöä matkalla.
 sourceHash: 206d5fda615c
 ---
@@ -11,7 +11,7 @@ sourceHash: 206d5fda615c
 - **vähemmän kompurointia, nopeammat kuvalataukset:** agenttisi ei enää jumiudu puuttuviin brändinimiin, nirsoihin hex-väreihin (`#fff` tai `#FFFFFF`) tai tyhjiin dioihin. virheilmoitukset kertovat sille täsmälleen, mitä korjata, epäonnistuneet kutsut eivät syö viikkokiintiötäsi, ja isot lataukset puhelimen galleriasta valmistuvat nopeammin rinnakkain.
 - **agenttisi osaa nyt tehdä kuvia:** käytätkö ai:ta, jossa ei ole sisäänrakennettua kuvien luontia (moi, claude)? nyt se voi luoda ja muokata kuvia suoraan glendyn kautta ja pudottaa ne mediakirjastoosi valmiina karusellia varten. lisää vähintään 5 $ valinnaiseen, etukäteen ladattavaan kuvasaldoon ja maksa se, mitä malli maksaa, ilman mitään lisähintaa. jokainen epäonnistunut tai evätty kuva hyvitetään automaattisesti. (onko kuvien luonti jo käytössäsi? ohita tämä, mikään muu ei muutu.)
 
-![Kolme kuvaa, jotka agentti teki glendyn kautta, mediakirjastossa](/site/changelog/v1-1/agent-made-images-in-uploads.webp =1280x560)
+![Kolme kuvaa, jotka agentti teki glendyn kautta, Mediakirjastossa](/site/changelog/v1-1/agent-made-images-in-uploads.webp =1280x560)
 
 - **jumissa? saat avuksi perustajan:** sivupalkissasi on uusi **Tuki**-painike. lähetä sähköpostia tai varaa puhelu, niin thomas hoitaa jokaisen tapauksen itse.
 

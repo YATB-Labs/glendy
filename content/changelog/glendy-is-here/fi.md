@@ -21,5 +21,5 @@ glendy on nyt virallisesti ulkona. se on karusellistudio sisällöntuottajille, 
 
 ![Joulukuun sisältökalenteri, jossa on julkaistuja ja ajastettuja Instagram- ja Facebook-julkaisuja](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **yksinkertainen agenttihinnoittelu:** aloita 100 ilmaisella mcp-kutsulla viikossa, yhteensä kaikille brändeillesi, joilla ei ole tilausta, tai vaihda brändi hintaan 20 $/kk, niin saat 1 000 000 kutsua aina, kun agenttisi paahtaa taukoamatta.
+- **yksinkertainen agenttihinnoittelu:** aloita 100 ilmaisella mcp-kutsulla viikossa, yhteensä kaikille brändeillesi, joilla ei ole tilausta, tai siirrä brändi tilaukseen, joka maksaa 20 $/kk, niin saat 1 000 000 kutsua aina, kun agenttisi paahtaa taukoamatta.
 - **lue koodi, aja se itse:** glendyn koodi on julkisesti githubissa, ja lähdekoodi on saatavilla MITNC-1.0-lisenssillä, joten näet tarkalleen, miten se toimii, ja voit ajaa sitä omalla cloudflare-tililläsi. `SELF_HOSTING.md` opastaa kloonauksesta toimivaan asennukseen, ja siinä on osio, jonka voit antaa suoraan koodausagentillesi.
