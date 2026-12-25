@@ -1,0 +1,100 @@
+---
+title: "Kích thước và thông số carousel Instagram năm 2026 (1080×1350 và các kích thước khác)"
+description: "Hãy dùng 1080×1350 (4:5). Instagram giữ nguyên độ phân giải của ảnh carousel từ 1.91:1 đến 3:4 ở chiều rộng 1080 px, cho phép tối đa 20 slide và dùng một tỷ lệ cho tất cả."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carousel, thông số, tỷ lệ khung hình]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Kích thước carousel Instagram an toàn nhất là 1080×1350 pixel, tức tỷ lệ dọc 4:5. Instagram giữ nguyên độ phân giải của ảnh rộng 1080 pixel có tỷ lệ từ 1.91:1 đến 3:4, nên 1080×1440 là kích thước cao nhất được hỗ trợ. Một carousel chứa tối đa 20 ảnh và video, và một hướng khung hình áp dụng cho mọi slide."
+faq:
+  - question: "Kích thước nào tốt nhất cho carousel Instagram?"
+    answer: "1080×1350 pixel, tức tỷ lệ dọc 4:5, là lựa chọn an toàn nhất. Kích thước này nằm trong khoảng 1.91:1 đến 3:4 mà Instagram giữ nguyên độ phân giải, và chiếm nhiều chỗ trên bảng tin hơn bài đăng vuông."
+  - question: "Hiện Instagram đã hỗ trợ carousel 3:4 (1080×1440) chưa?"
+    answer: "Rồi. Trung tâm trợ giúp của Instagram cho biết ảnh giữ nguyên độ phân giải gốc khi tỷ lệ nằm trong khoảng từ 1.91:1 đến 3:4, tức rộng 1080 pixel và cao tối đa 1440 pixel. Các công cụ đăng bài qua API của Meta có thể xử lý 3:4 theo cách khác, nên hãy xem trước bài đăng trước khi tin dùng tỷ lệ này."
+  - question: "Tôi có thể trộn slide dọc và slide vuông trong một carousel không?"
+    answer: "Không. Trung tâm trợ giúp của Instagram cho biết hướng bạn chọn (vuông, dọc hoặc ngang) ảnh hưởng đến tất cả ảnh hoặc video trong bài đăng, và bạn không thể chọn hướng khác nhau cho từng mục. Slide có hình dạng khác sẽ bị cắt cho vừa."
+  - question: "Một carousel Instagram có thể có bao nhiêu slide?"
+    answer: "Tối đa 20 ảnh và video trong một bài đăng. Bạn có thể kết hợp ảnh và video theo bất kỳ cách nào."
+  - question: "Điều gì xảy ra nếu ảnh của tôi rộng hơn 1080 pixel?"
+    answer: "Instagram thu nhỏ ảnh về chiều rộng 1080 pixel. Ảnh hẹp hơn 320 pixel được phóng to lên chiều rộng 320 pixel, còn ảnh có tỷ lệ không được hỗ trợ sẽ bị cắt cho vừa với một tỷ lệ được hỗ trợ."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Hãy làm slide carousel Instagram ở kích thước 1080×1350 pixel, tức tỷ lệ dọc 4:5. Instagram giữ nguyên độ phân giải của ảnh rộng 1080 pixel có tỷ lệ từ 1.91:1 đến 3:4, nên toàn bộ khoảng được hỗ trợ là từ 1080×566 đến 1080×1440. Một carousel chứa tối đa 20 ảnh và video, và mọi slide dùng cùng một hướng khung hình.
+
+## Carousel Instagram nên có kích thước bao nhiêu?
+
+Trung tâm trợ giúp của Instagram cho biết ảnh được tải lên [“với chiều rộng tối đa 1080 pixel”](https://help.instagram.com/1631821640426723). Ảnh giữ độ phân giải gốc khi tỷ lệ khung hình nằm trong khoảng từ 1.91:1 đến 3:4, được Trung tâm trợ giúp nêu rõ là “chiều rộng 1080 pixel với chiều cao từ 566 đến 1440 pixel.”
+
+| Tỷ lệ | Kích thước pixel | Hình dạng | Ghi chú |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Dọc | Lựa chọn mặc định phổ biến. Nằm thoải mái trong khoảng được hỗ trợ |
+| 3:4 | 1080×1440 | Dọc | Tỷ lệ cao nhất mà Instagram giữ nguyên độ phân giải |
+| 1:1 | 1080×1080 | Vuông | Kiểu cắt mặc định cho carousel đăng qua API của Meta |
+| 1.91:1 | 1080×566 | Ngang | Tỷ lệ rộng nhất mà Instagram giữ nguyên độ phân giải |
+| 9:16 | 1080×1920 | Video dọc | Được hỗ trợ cho reel, không hỗ trợ cho ảnh carousel. Instagram sẽ cắt bớt |
+
+<AspectRatios initial="4:5" />
+
+### Hiện 3:4 (1080×1440) đã được hỗ trợ chưa?
+
+Rồi, trong ứng dụng Instagram. [Trung tâm trợ giúp](https://help.instagram.com/1631821640426723) ghi 3:4 là giới hạn trên của khoảng được hỗ trợ và hướng dẫn bạn tải lên “ảnh có chiều rộng ít nhất 1080 pixel với tỷ lệ khung hình từ 1.91:1 đến 3:4.”
+
+Công cụ lên lịch lại là chuyện khác. Những công cụ đăng bài qua Content Publishing API của Meta phải theo quy tắc của API này, và tài liệu của nó cho biết [“mọi ảnh trong carousel đều được cắt theo ảnh đầu tiên của carousel, với tỷ lệ khung hình mặc định là 1:1.”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Nếu bạn lên lịch slide 3:4, hãy kiểm tra bản xem trước rồi mới tin dùng.
+
+### Vì sao 1080×1350 vẫn là lựa chọn mặc định an toàn?
+
+Slide 4:5 nằm trong khoảng được hỗ trợ mà không phụ thuộc vào việc hỗ trợ 3:4 mới có gần đây, nên ít rủi ro hơn khi bạn cũng đăng qua công cụ lên lịch. Slide này cao hơn hình vuông nên chiếm nhiều màn hình hơn trên bảng tin. Hãy chọn 3:4 nếu bạn đăng từ ứng dụng Instagram và muốn thêm chiều cao. glendy, công cụ biến video thành carousel, xuất slide ở kích thước 1080×1350.
+
+## Một carousel Instagram có thể có bao nhiêu slide?
+
+Tối đa 20. Trung tâm trợ giúp cho biết bạn có thể [chia sẻ tối đa 20 ảnh và video trong một bài đăng](https://help.instagram.com/269314186824048). Bạn có thể kết hợp ảnh và video theo bất kỳ cách nào. API của Meta có cùng giới hạn: [“Carousel được giới hạn ở 20 ảnh, video hoặc kết hợp cả hai,”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) và một carousel được tính là một bài đăng trong giới hạn đăng bài của API.
+
+Để so sánh, một bài đăng ảnh trên TikTok chứa được [tối đa 35 ảnh](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Nếu bạn chuyển bài đăng ảnh từ TikTok sang Instagram, hãy chọn 20 ảnh.
+
+## Mọi slide trong carousel có phải cùng kích thước không?
+
+Cuối cùng tất cả đều có cùng hình dạng. Trung tâm trợ giúp cho biết [“hướng bạn chọn (vuông, dọc hoặc ngang) ảnh hưởng đến tất cả ảnh hoặc video trong bài đăng của bạn”](https://help.instagram.com/269314186824048) và bạn không thể chọn hướng khác nhau cho từng slide. Khi tạo bài đăng, bạn có thể kéo từng ảnh để chỉnh vị trí của ảnh trong khung trước khi đăng.
+
+Hãy thiết kế mọi slide ở cùng kích thước pixel. Như vậy không có gì bị cắt và bạn không phải chỉnh lại vị trí từng slide.
+
+## Điều gì xảy ra nếu bạn tải lên sai kích thước?
+
+Theo [Trung tâm trợ giúp](https://help.instagram.com/1631821640426723), Instagram sẽ đổi kích thước hoặc cắt ảnh:
+
+- **Rộng hơn 1080 pixel.** Instagram thu nhỏ ảnh về chiều rộng 1080 pixel.
+- **Hẹp hơn 320 pixel.** Instagram phóng to ảnh lên chiều rộng 320 pixel.
+- **Tỷ lệ nằm ngoài khoảng 1.91:1 đến 3:4.** Instagram cắt ảnh cho vừa với một tỷ lệ được hỗ trợ.
+
+Xuất ảnh đúng chiều rộng 1080 pixel sẽ tránh được hai trường hợp đầu. Chọn 4:5 hoặc 3:4 sẽ tránh được trường hợp thứ ba.
+
+## Thông số của video trong carousel là gì?
+
+Carousel có thể kết hợp video với ảnh, nhưng Trung tâm trợ giúp cho biết [video trong carousel không được coi là reel](https://help.instagram.com/269314186824048). Chúng không xuất hiện trong tab Reels và không có các tính năng của reel. Trung tâm trợ giúp cũng lưu ý rằng bài đăng có nhiều video có thể mất nhiều thời gian tải lên hơn.
+
+Reel chấp nhận [tỷ lệ từ 1.91:1 đến 9:16](https://help.instagram.com/1038071743007909), với tốc độ khung hình tối thiểu 30 khung hình mỗi giây và độ phân giải tối thiểu 720 pixel. Video trong carousel theo hướng khung hình của cả bài đăng, nên clip 9:16 trong carousel 4:5 sẽ bị cắt. Hãy cắt hoặc căn lại khung các clip dọc theo tỷ lệ của carousel trước khi tải lên.
+
+Các trang Trung tâm trợ giúp của Instagram được dẫn ở đây không nêu thời lượng tối đa của video trong carousel. Hãy kiểm tra thời lượng trong ứng dụng trước khi lên kế hoạch cho một clip dài.
+
+## Lưới trên trang cá nhân hiển thị carousel như thế nào?
+
+Trang cá nhân của bạn hiển thị slide đầu tiên của carousel với biểu tượng carousel ở góc. Vào tháng 1 năm 2025, Instagram đổi lưới trên trang cá nhân từ hình thu nhỏ vuông sang [hình thu nhỏ dọc, cao hơn](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri cho biết nhóm của ông [“bắt đầu với lưới cao vì hầu hết ảnh và video được tải lên Instagram vào thời điểm này đều là khung dọc.”](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Các trang Trung tâm trợ giúp được dẫn ở đây không cho biết tỷ lệ chính xác của hình thu nhỏ trong lưới. Hãy giữ phần chữ quan trọng trên slide đầu tiên cách xa các mép, rồi kiểm tra hình thu nhỏ trên trang cá nhân sau khi đăng.
+
+## Tóm tắt thông số carousel Instagram
+
+| Thông số | Giá trị |
+| --- | --- |
+| Số slide mỗi carousel | Tối đa 20 ảnh và video |
+| Kích thước khuyên dùng | 1080×1350 (4:5) |
+| Chiều rộng Instagram giữ nguyên | Tối đa 1080 pixel |
+| Tỷ lệ ảnh được hỗ trợ | 1.91:1 đến 3:4 (1080×566 đến 1080×1440) |
+| Hướng khung hình | Một hướng cho mọi slide trong bài đăng |
+| Video trong carousel | Được phép, không được coi là reel |
+| Chỉnh sửa sau khi đăng | Đổi thứ tự hoặc gỡ slide, sửa chú thích. Không thêm được slide mới |
