@@ -1,0 +1,100 @@
+---
+title: "Instagram-karusell: storlek och specifikationer för 2026 (1080×1350 med mera)"
+description: "Använd 1080×1350 (4:5). Instagram behåller karusellfoton i full upplösning från 1.91:1 till 3:4 vid 1080 px bredd, tillåter upp till 20 bilder och använder ett bildförhållande för alla."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karuseller, specifikationer, bildförhållande]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Den säkraste storleken för en Instagram-karusell är 1080×1350 pixlar, det stående bildförhållandet 4:5. Instagram behåller foton i full upplösning när de är 1080 pixlar breda och har ett bildförhållande mellan 1.91:1 och 3:4, vilket gör 1080×1440 till den högsta storleken som stöds. En karusell rymmer upp till 20 foton och videor, och ett format gäller för alla bilder."
+faq:
+  - question: "Vilken storlek är bäst för en Instagram-karusell?"
+    answer: "1080×1350 pixlar, det stående bildförhållandet 4:5, är det säkraste valet. Det ligger inom spannet från 1.91:1 till 3:4 som Instagram behåller i full upplösning, och det fyller mer av flödet än ett kvadratiskt inlägg."
+  - question: "Stöder Instagram karuseller i 3:4 (1080×1440) nu?"
+    answer: "Ja. Enligt Instagrams hjälpcenter behåller foton sin ursprungliga upplösning när bildförhållandet är mellan 1.91:1 och 3:4, alltså 1080 pixlar på bredden och upp till 1440 pixlar på höjden. Verktyg som publicerar via Metas API kan hantera 3:4 på ett annat sätt, så förhandsgranska inlägget innan du litar på det."
+  - question: "Kan jag blanda stående och kvadratiska bilder i en karusell?"
+    answer: "Nej. Enligt Instagrams hjälpcenter påverkar formatet du väljer (kvadratiskt, stående eller liggande) alla foton eller videor i inlägget, och du kan inte välja ett eget format för varje. Bilder med en annan form beskärs så att de passar."
+  - question: "Hur många bilder kan en Instagram-karusell ha?"
+    answer: "Upp till 20 foton och videor i ett och samma inlägg. Du kan blanda foton och videor hur du vill."
+  - question: "Vad händer om min bild är bredare än 1080 pixlar?"
+    answer: "Instagram förminskar den till en bredd på 1080 pixlar. Foton som är smalare än 320 pixlar förstoras till 320 pixlars bredd, och foton med ett bildförhållande som inte stöds beskärs till ett som gör det."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Gör bilderna i din Instagram-karusell 1080×1350 pixlar, det stående bildförhållandet 4:5. Instagram behåller foton i full upplösning när de är 1080 pixlar breda och har ett bildförhållande mellan 1.91:1 och 3:4, så hela spannet som stöds går från 1080×566 till 1080×1440. En karusell rymmer upp till 20 foton och videor, och alla bilder använder samma format.
+
+## Vilken storlek ska en Instagram-karusell ha?
+
+I Instagrams hjälpcenter står det att foton laddas upp [”med en bredd på upp till 1080 pixlar”](https://help.instagram.com/1631821640426723). Ett foto behåller sin ursprungliga upplösning när bildförhållandet är mellan 1.91:1 och 3:4, vilket hjälpcentret beskriver som ”en bredd på 1080 pixlar med en höjd mellan 566 och 1440 pixlar”.
+
+| Bildförhållande | Storlek i pixlar | Form | Kommentar |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Stående | Det vanliga standardvalet. Ryms med god marginal inom spannet som stöds |
+| 3:4 | 1080×1440 | Stående | Det högsta bildförhållandet som Instagram behåller i full upplösning |
+| 1:1 | 1080×1080 | Kvadrat | Standardbeskärningen för karuseller som publiceras via Metas API |
+| 1.91:1 | 1080×566 | Liggande | Det bredaste bildförhållandet som Instagram behåller i full upplösning |
+| 9:16 | 1080×1920 | Vertikal video | Stöds för reels, inte för karusellfoton. Instagram beskär det |
+
+<AspectRatios initial="4:5" />
+
+### Stöds 3:4 (1080×1440) nu?
+
+Ja, i Instagram-appen. [Hjälpcentret](https://help.instagram.com/1631821640426723) anger 3:4 som den övre gränsen för spannet som stöds och ber dig ladda upp ”ett foto med en bredd på minst 1080 pixlar och ett bildförhållande mellan 1.91:1 och 3:4”.
+
+Schemaläggningsverktyg är en sak för sig. Verktyg som publicerar via Metas Content Publishing API följer dess regler, och i dokumentationen står det: [”Alla bilder i en karusell beskärs utifrån den första bilden i karusellen, och standard är bildförhållandet 1:1.”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Om du schemalägger bilder i 3:4 bör du kontrollera en förhandsvisning innan du litar på dem.
+
+### Varför är 1080×1350 fortfarande det säkra standardvalet?
+
+En bild i 4:5 ligger inom spannet som stöds utan att vara beroende av det nyare stödet för 3:4, så det är valet med lägre risk när du också publicerar via schemaläggningsverktyg. Den är högre än en kvadrat och tar därför upp mer av skärmen i flödet. Välj 3:4 om du publicerar från Instagram-appen och vill ha den extra höjden. glendy, ett verktyg som gör om videor till karuseller, exporterar bilder i 1080×1350.
+
+## Hur många bilder kan en Instagram-karusell ha?
+
+Upp till 20. Enligt hjälpcentret kan du [dela upp till 20 foton och videor i ett enda inlägg](https://help.instagram.com/269314186824048). Du kan blanda foton och videor hur du vill. Metas API har samma gräns: [”Karuseller är begränsade till 20 bilder, videor eller en blandning av de två”](https://developers.facebook.com/docs/instagram-platform/content-publishing/), och en karusell räknas som ett enda inlägg mot API:ets publiceringsgränser.
+
+Som jämförelse kan ett fotoinlägg på TikTok ha [upp till 35 foton](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Om du flyttar ett fotoinlägg från TikTok till Instagram får du välja 20.
+
+## Måste alla bilder i en karusell ha samma storlek?
+
+Alla får samma form till slut. I hjälpcentret står det att [”formatet du väljer (kvadratiskt, stående eller liggande) påverkar alla foton eller videor i inlägget”](https://help.instagram.com/269314186824048) och att du inte kan välja ett eget format för varje bild. När du skapar inlägget kan du dra i varje foto för att justera hur det passar i ramen innan du publicerar.
+
+Designa alla bilder i samma pixelstorlek. Då beskärs ingenting, och du slipper flytta bilderna på plats en och en.
+
+## Vad händer om du laddar upp fel storlek?
+
+Instagram ändrar storleken eller beskär fotot, enligt [hjälpcentret](https://help.instagram.com/1631821640426723):
+
+- **Bredare än 1080 pixlar.** Instagram förminskar fotot till 1080 pixlars bredd.
+- **Smalare än 320 pixlar.** Instagram förstorar fotot till 320 pixlars bredd.
+- **Bildförhållande utanför 1.91:1 till 3:4.** Instagram beskär fotot till ett bildförhållande som stöds.
+
+Om du exporterar i exakt 1080 pixlars bredd undviker du de två första fallen. Väljer du 4:5 eller 3:4 undviker du det tredje.
+
+## Vilka specifikationer gäller för videor i en karusell?
+
+En karusell kan blanda videor och foton, men enligt hjälpcentret [räknas videor i karuseller inte som reels](https://help.instagram.com/269314186824048). De visas inte på fliken Reels och har inte reels-funktioner. Hjälpcentret påpekar också att inlägg med flera videor kan ta längre tid att ladda upp.
+
+Reels accepterar [bildförhållanden från 1.91:1 till 9:16](https://help.instagram.com/1038071743007909), med en bildfrekvens på minst 30 bilder per sekund och en upplösning på minst 720 pixlar. En video i en karusell får samma format som hela inlägget, så ett klipp i 9:16 i en karusell i 4:5 beskärs. Beskär vertikala klipp till karusellens bildförhållande eller välj ett nytt utsnitt innan du laddar upp dem.
+
+De sidor i Instagrams hjälpcenter som citeras här anger ingen maximal längd för en video i en karusell. Kontrollera längden i appen innan du planerar ett långt klipp.
+
+## Hur visas en karusell i profilrutnätet?
+
+Din profil visar karusellens första bild med en karusellikon i hörnet. I januari 2025 ändrade Instagram profilrutnätet från kvadratiska miniatyrer till [högre, vertikala miniatyrer](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri sa att teamet [”började med det höga rutnätet eftersom de flesta foton och videor som laddas upp till Instagram i dag är vertikala.”](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+De sidor i hjälpcentret som citeras här anger inget exakt bildförhållande för miniatyrerna i rutnätet. Håll den viktigaste texten på din första bild borta från kanterna och kontrollera hur miniatyren ser ut på din profil efter att du har publicerat.
+
+## Specifikationer för Instagram-karuseller i korthet
+
+| Specifikation | Värde |
+| --- | --- |
+| Bilder per karusell | Upp till 20 foton och videor |
+| Rekommenderad storlek | 1080×1350 (4:5) |
+| Bredd som Instagram behåller | Upp till 1080 pixlar |
+| Bildförhållanden som stöds för foton | 1.91:1 till 3:4 (1080×566 till 1080×1440) |
+| Format | Ett för alla bilder i inlägget |
+| Videor i karuseller | Tillåtna, behandlas inte som reels |
+| Redigering efter publicering | Ändra ordning på eller ta bort bilder, redigera bildtexten. Inga nya bilder |
