@@ -1,12 +1,8 @@
 ---
-title: Novinky 23. 12.: víc volání v bezplatném tarifu + vyšší efektivita
-summary: víc prostoru na tvoření zdarma a mnohem míň zbytečných kroků po cestě.
-sourceHash: 206d5fda615c
+title: Novinky 23. 12.: rychlejší a úspornější agent + generování obrázků
+summary: míň promarněných volání, míň záseků a tvůj agent teď umí vytvářet obrázky.
+sourceHash: 05f47a98cf7e
 ---
-- **500 bezplatných volání agenta týdně:** bezplatný tarif právě vyskočil 5×, ze 100 na 500 volání každý týden. všechny funkce v ceně, žádné vodoznaky, obnovení v neděli v 19 hodin ET. jestli jste už tenhle týden byli na nule, jste zpátky ve hře.
-
-![Stránka MCP ukazující, že je tento týden využito 101 z 500 bezplatných volání MCP](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **každé volání dokáže víc:** váš agent teď může v jednom dávkovém volání vzít až 20 momentů z videa, zkontrolovat až 10 slajdů nebo 10 fotek a vytvořit nebo upravit několik rámečků. a dávka se pořád počítá jako **jedno** volání.
 - **míň zakopávání, rychlejší nahrávání fotek:** váš agent se už nezasekne na chybějícím názvu značky, vybíravých hex barvách (`#fff` nebo `#FFFFFF`) ani na prázdných slajdech. chyby mu přesně řeknou, co opravit, neúspěšná volání neukusují z týdenního limitu a velké dávky fotek z galerie se nahrají rychleji, protože se nahrávají souběžně.
 - **váš agent teď umí vytvářet obrázky:** používáte ai bez vestavěného generování obrázků (ahoj, claude)? teď umí obrázky generovat a upravovat přímo přes glendy a uložit je rovnou do nahraných souborů, připravené do karuselu. do volitelné předplacené peněženky na obrázky vložte 5 USD nebo víc, plaťte, co stojí model, s nulovou přirážkou, a za každý nepovedený nebo odmítnutý obrázek se peníze samy vrátí. (generování obrázků už máte? tohle přeskočte, nic dalšího se nemění.)

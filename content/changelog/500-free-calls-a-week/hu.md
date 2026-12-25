@@ -1,12 +1,8 @@
 ---
-title: December 23-i újdonságok: több használat az ingyenes felhasználóknak + hatékonyabb működés
-summary: több ingyenes hely az alkotásra, és sokkal kevesebb fölösleges kör odáig.
-sourceHash: 206d5fda615c
+title: December 23-i újdonságok: gyorsabb, takarékosabb ügynök + képgenerálás
+summary: kevesebb elpazarolt hívás, kevesebb elakadás, és az ügynököd mostantól képeket is tud készíteni.
+sourceHash: 05f47a98cf7e
 ---
-- **heti 500 ingyenes ügynökhívás:** az ingyenes csomag az ötszörösére nőtt, heti 100 hívásról 500-ra. minden funkció benne van, nulla vízjel, és vasárnaponként este 7-kor (ET) indul újra. ha ezen a héten már kifogytál, újra van hívásod.
-
-![Az MCP oldal, amelyen a heti 500 ingyenes MCP-hívásból 101 látszik felhasználva](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **minden hívás többre elég:** az ügynököd mostantól egyetlen csomagba fogott hívással akár 20 pillanatot is kivehet egy videóból, akár 10 diát vagy 10 fotót ellenőrizhet, és több keretet is létrehozhat vagy szerkeszthet. egy ilyen csomag továbbra is **egy** hívásnak számít.
 - **kevesebb botladozás, gyorsabb fotófeltöltés:** az ügynököd már nem akad el a hiányzó márkaneveken, a kényes hex színeken (`#fff` vagy `#FFFFFF`) vagy az üres diákon. a hibaüzenetek pontosan megmondják neki, mit javítson, a sikertelen hívások nem fogyasztják a heti kvótádat, és a galériából indított nagy feltöltések párhuzamosan, gyorsabban végeznek.
 - **az ügynököd mostantól képeket is készít:** olyan ai-t használsz, amelyben nincs beépített képgenerálás (szia, claude)? mostantól közvetlenül a glendyn keresztül generálhat és szerkeszthet képeket, és egyenesen a feltöltéseid közé teszi őket, karusszelre készen. tegyél legalább 5 USD-t egy opcionális, előre feltöltött képegyenlegre, fizesd azt, amibe a modell kerül, felár nélkül, és minden sikertelen vagy elutasított kép ára magától visszajár. (már van képgenerálásod? ugord át, semmi más nem változik.)

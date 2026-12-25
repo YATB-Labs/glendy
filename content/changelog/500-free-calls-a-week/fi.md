@@ -1,12 +1,8 @@
 ---
-title: Uutta 23. joulukuuta: enemmän käyttöä ilmaiskäyttäjille + tehokkuusparannuksia
-summary: enemmän ilmaista tilaa tekemiselle ja paljon vähemmän turhaa säätöä matkalla.
-sourceHash: 206d5fda615c
+title: Uutta 23. joulukuuta: nopeampi ja kevyempi agentti + kuvien luonti
+summary: vähemmän hukattuja kutsuja, vähemmän jumituksia, ja agenttisi osaa nyt luoda kuvia.
+sourceHash: 05f47a98cf7e
 ---
-- **500 ilmaista agenttikutsua viikossa:** ilmaispaketti kasvoi juuri viisinkertaiseksi, 100 kutsusta 500 kutsuun joka viikko. kaikki ominaisuudet ovat mukana, vesileimoja on nolla, ja laskuri nollautuu sunnuntaisin klo 19 ET. jos kutsusi ehtivät jo loppua tällä viikolla, pääset taas jatkamaan.
-
-![MCP-sivu, jolla näkyy, että 500 ilmaisesta MCP-kutsusta on tällä viikolla käytetty 101](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **jokainen kutsu riittää pidemmälle:** agenttisi voi nyt poimia jopa 20 hetkeä videosta, tarkistaa jopa 10 diaa tai 10 kuvaa ja rakentaa tai muokata useita kehyksiä yhdellä niputetulla kutsulla, ja nippu lasketaan silti **yhdeksi** kutsuksi.
 - **vähemmän kompurointia, nopeammat kuvalataukset:** agenttisi ei enää jumiudu puuttuviin brändinimiin, nirsoihin hex-väreihin (`#fff` tai `#FFFFFF`) tai tyhjiin dioihin. virheilmoitukset kertovat sille täsmälleen, mitä korjata, epäonnistuneet kutsut eivät syö viikkokiintiötäsi, ja isot lataukset puhelimen galleriasta valmistuvat nopeammin rinnakkain.
 - **agenttisi osaa nyt tehdä kuvia:** käytätkö ai:ta, jossa ei ole sisäänrakennettua kuvien luontia (moi, claude)? nyt se voi luoda ja muokata kuvia suoraan glendyn kautta ja pudottaa ne mediakirjastoosi valmiina karusellia varten. lisää vähintään 5 $ valinnaiseen, etukäteen ladattavaan kuvasaldoon ja maksa se, mitä malli maksaa, ilman mitään lisähintaa. jokainen epäonnistunut tai evätty kuva hyvitetään automaattisesti. (onko kuvien luonti jo käytössäsi? ohita tämä, mikään muu ei muutu.)

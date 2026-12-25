@@ -1,12 +1,8 @@
 ---
-title: 12/23 Updates: More usage for free users + efficiency improvements
-summary: more free room to build, and way less wasted motion getting there.
-sourceHash: 206d5fda615c
+title: 12/23 Updates: Faster, leaner agent + image generation
+summary: fewer wasted calls, fewer stalls, and your agent can make images now.
+sourceHash: 05f47a98cf7e
 ---
-- **500 free agent calls a week:** the free plan just jumped 5×, from 100 to 500 calls every week — every feature included, zero watermarks, resetting sunday at 7 PM ET. if you were already tapped out this week, you're back in.
-
-![The MCP page showing 101 of 500 free MCP calls used this week](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **every call goes further:** your agent can now grab up to 20 video moments, check up to 10 slides or 10 photos, and build or edit multiple frames in a single batched call — and a batch still counts as **one** call.
 - **less tripping, faster photo drops:** your agent no longer stalls on missing brand names, picky hex colors (`#fff` or `#FFFFFF`), or blank slides. errors tell it exactly what to fix, failed calls don't eat your weekly quota, and big camera-roll uploads finish faster in parallel.
 - **your agent can make images now:** using an AI without built-in image gen (hi, claude)? it can now generate and edit images right through glendy and drop them straight into your uploads, ready for a carousel. add $5+ to an optional prepaid image wallet, pay what the model costs with zero markup, and any failed or refused image refunds itself. (already have image gen? skip it — nothing else changes.)

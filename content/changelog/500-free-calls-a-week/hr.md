@@ -1,12 +1,8 @@
 ---
-title: Novosti 23. 12.: više poziva u besplatnom planu + veća učinkovitost
-summary: više besplatnog prostora za stvaranje i puno manje suvišnih koraka na tom putu.
-sourceHash: 206d5fda615c
+title: Novosti 23. 12.: brži i učinkovitiji agent + generiranje slika
+summary: manje potrošenih poziva, manje zastoja, a tvoj agent sada može izrađivati slike.
+sourceHash: 05f47a98cf7e
 ---
-- **500 besplatnih poziva agenta tjedno:** besplatni je plan upravo skočio 5×, sa 100 na 500 poziva svaki tjedan. uključene su sve mogućnosti, bez vodenih žigova, uz obnovu nedjeljom u 19 sati ET. ako je tvoj limit za ovaj tjedan već bio potrošen, opet si u igri.
-
-![Stranica MCP koja prikazuje 101 od 500 besplatnih MCP poziva iskorištenih ovaj tjedan](/site/changelog/v1-1/free-500-calls.webp =1280x860)
-
 - **svaki poziv vrijedi više:** tvoj agent sada u jednom skupnom pozivu može uzeti do 20 trenutaka iz videa, provjeriti do 10 slajdova ili 10 fotografija te izraditi ili urediti više okvira. a skupina se i dalje računa kao **jedan** poziv.
 - **manje spoticanja, brži prijenos fotografija:** tvoj agent više ne zapinje na nazivima brendova koji nedostaju, izbirljivim hex bojama (`#fff` ili `#FFFFFF`) ni praznim slajdovima. pogreške mu točno kažu što treba popraviti, neuspjeli pozivi ne troše tvoju tjednu kvotu, a velike hrpe fotografija iz galerije prenose se brže jer se prenose usporedno.
 - **tvoj agent sada može izrađivati slike:** koristiš ai bez ugrađenog generiranja slika (bok, claude)? sada može generirati i uređivati slike izravno kroz glendy i spremiti ih ravno u tvoje prijenose, spremne za karusel. uplati 5 USD ili više u neobavezni pretplaćeni novčanik za slike, plati koliko model košta uz nultu maržu, a za svaku neuspjelu ili odbijenu sliku novac se sam vraća. (već imaš generiranje slika? preskoči ovo, ništa se drugo ne mijenja.)
