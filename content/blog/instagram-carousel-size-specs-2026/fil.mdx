@@ -1,0 +1,100 @@
+---
+title: "Laki at specs ng Instagram carousel para sa 2026 (1080×1350 at iba pa)"
+description: "Gamitin ang 1080×1350 (4:5). Pinapanatili ng Instagram sa buong resolution ang mga carousel photo mula 1.91:1 hanggang 3:4 sa lapad na 1080 px, pinapayagan ang hanggang 20 slide, at iisang ratio ang gamit para sa lahat."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carousel, specs, aspect ratio]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Ang pinakaligtas na laki ng Instagram carousel ay 1080×1350 pixel, isang 4:5 na portrait ratio. Pinapanatili ng Instagram sa buong resolution ang mga larawang 1080 pixel ang lapad at may ratio na nasa pagitan ng 1.91:1 at 3:4, kaya 1080×1440 ang pinakamataas na sinusuportahang laki. Hanggang 20 larawan at video ang kasya sa isang carousel, at iisang orientation ang nalalapat sa bawat slide."
+faq:
+  - question: "Ano ang pinakamagandang laki para sa Instagram carousel?"
+    answer: "Ang 1080×1350 pixel, isang 4:5 na portrait ratio, ang pinakaligtas na pagpipilian. Nasa loob ito ng saklaw na 1.91:1 hanggang 3:4 na pinapanatili ng Instagram sa buong resolution, at mas malaking bahagi ng feed ang napupuno nito kaysa sa parisukat na post."
+  - question: "Sinusuportahan na ba ng Instagram ang mga 3:4 (1080×1440) na carousel?"
+    answer: "Oo. Ayon sa Help Center ng Instagram, pinapanatili ng mga larawan ang orihinal nilang resolution kapag nasa pagitan ng 1.91:1 at 3:4 ang ratio, ibig sabihin ay 1080 pixel ang lapad at hanggang 1440 pixel ang taas. Posibleng iba ang paghawak sa 3:4 ng mga tool na nagpa-publish gamit ang API ng Meta, kaya i-preview ang post bago ka umasa rito."
+  - question: "Puwede ko bang paghaluin ang mga portrait at parisukat na slide sa isang carousel?"
+    answer: "Hindi. Ayon sa Help Center ng Instagram, nakakaapekto ang orientation na pipiliin mo (parisukat, portrait, o landscape) sa lahat ng larawan o video sa post mo, at hindi ka puwedeng pumili ng ibang orientation para sa bawat isa. Kino-crop ang mga slide na iba ang hugis para magkasya."
+  - question: "Ilang slide ang puwede sa isang Instagram carousel?"
+    answer: "Hanggang 20 larawan at video sa iisang post. Puwede mong pagsamahin ang mga larawan at video sa kahit anong kombinasyon."
+  - question: "Ano ang mangyayari kung mas malapad sa 1080 pixel ang larawan ko?"
+    answer: "Pinapaliit ito ng Instagram sa lapad na 1080 pixel. Pinapalaki sa lapad na 320 pixel ang mga larawang mas makitid sa 320 pixel, at kino-crop ang mga larawang may hindi sinusuportahang ratio para tumugma sa sinusuportahan."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Gawing 1080×1350 pixel ang mga slide ng Instagram carousel, isang 4:5 na portrait ratio. Pinapanatili ng Instagram sa buong resolution ang mga larawang 1080 pixel ang lapad at may ratio na nasa pagitan ng 1.91:1 at 3:4, kaya ang buong sinusuportahang saklaw ay mula 1080×566 hanggang 1080×1440. Hanggang 20 larawan at video ang kasya sa isang carousel, at pareho ang orientation ng bawat slide.
+
+## Anong laki dapat ng Instagram carousel?
+
+Ayon sa Help Center ng Instagram, nag-a-upload ito ng mga larawan [“na hanggang 1080 pixel ang lapad”](https://help.instagram.com/1631821640426723). Pinapanatili nito ang orihinal na resolution ng larawan kapag nasa pagitan ng 1.91:1 at 3:4 ang aspect ratio, na inilalarawan ng Help Center bilang “lapad na 1080 pixel na may taas na nasa pagitan ng 566 at 1440 pixel.”
+
+| Ratio | Laki sa pixel | Hugis | Mga tala |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Portrait | Ang karaniwang default. Pasok sa sinusuportahang saklaw at may palugit pa |
+| 3:4 | 1080×1440 | Portrait | Ang pinakamataas na ratio na pinapanatili ng Instagram sa buong resolution |
+| 1:1 | 1080×1080 | Parisukat | Ang default na crop para sa mga carousel na pina-publish gamit ang API ng Meta |
+| 1.91:1 | 1080×566 | Landscape | Ang pinakamalapad na ratio na pinapanatili ng Instagram sa buong resolution |
+| 9:16 | 1080×1920 | Patayong video | Sinusuportahan para sa mga reel, hindi para sa mga carousel photo. Kino-crop ito ng Instagram |
+
+<AspectRatios initial="4:5" />
+
+### Sinusuportahan na ba ngayon ang 3:4 (1080×1440)?
+
+Oo, sa Instagram app. Nakalista sa [Help Center](https://help.instagram.com/1631821640426723) ang 3:4 bilang dulong itaas ng sinusuportahang saklaw, at sinasabi nitong mag-upload ka ng “larawang hindi bababa sa 1080 pixel ang lapad at may aspect ratio na nasa pagitan ng 1.91:1 at 3:4.”
+
+Ibang usapan ang mga tool sa pag-schedule. Sumusunod sa mga patakaran ng Content Publishing API ng Meta ang mga tool na nagpa-publish gamit ito, at ayon sa dokumentasyon nito, [“kino-crop ang lahat ng larawan sa carousel batay sa unang larawan sa carousel, at 1:1 na aspect ratio ang default.”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Kung magsa-schedule ka ng mga 3:4 na slide, tingnan muna ang preview bago ka umasa sa mga ito.
+
+### Bakit 1080×1350 pa rin ang ligtas na default?
+
+Nasa loob ng sinusuportahang saklaw ang 4:5 na slide nang hindi umaasa sa mas bagong suporta para sa 3:4, kaya mas mababa ang panganib nito kapag nagpo-post ka rin gamit ang mga tool sa pag-schedule. Mas mataas ito sa parisukat, kaya mas malaking bahagi ng screen ang sakop nito sa feed. Piliin ang 3:4 kung nagpo-post ka mula sa Instagram app at gusto mo ang dagdag na taas. Ang glendy, isang tool na ginagawang carousel ang mga video, ay nag-e-export ng mga slide sa 1080×1350.
+
+## Ilang slide ang puwede sa isang Instagram carousel?
+
+Hanggang 20. Ayon sa Help Center, puwede kang [mag-share ng hanggang 20 larawan at video bilang iisang post](https://help.instagram.com/269314186824048). Puwede mong pagsamahin ang mga larawan at video sa kahit anong kombinasyon. Pareho ang limitasyon sa API ng Meta: [“Limitado ang mga carousel sa 20 larawan, video, o halo ng dalawa,”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) at binibilang ang isang carousel bilang isang post sa mga limitasyon ng API sa pag-publish.
+
+Bilang paghahambing, kasya sa isang TikTok photo post ang [hanggang 35 larawan](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Kung ililipat mo sa Instagram ang isang TikTok photo post, pumili ng 20.
+
+## Kailangan bang magkakapareho ang laki ng lahat ng carousel slide?
+
+Magkakapareho ang hugis ng lahat sa huli. Ayon sa Help Center, [“nakakaapekto ang orientation na pipiliin mo (parisukat, portrait o landscape) sa lahat ng larawan o video sa post mo”](https://help.instagram.com/269314186824048) at hindi ka puwedeng pumili ng ibang orientation para sa bawat slide. Kapag gumagawa ka ng post, puwede mong i-drag ang bawat larawan para isaayos ang lapat nito sa frame bago ka mag-post.
+
+Idisenyo ang bawat slide sa parehong laki ng pixel. Sa ganoon, walang mako-crop, at hindi mo kailangang iposisyon ulit ang mga slide nang isa-isa.
+
+## Ano ang mangyayari kung maling laki ang i-upload mo?
+
+Nire-resize o kino-crop ito ng Instagram, ayon sa [Help Center](https://help.instagram.com/1631821640426723):
+
+- **Mas malapad sa 1080 pixel.** Pinapaliit ng Instagram ang larawan sa lapad na 1080 pixel.
+- **Mas makitid sa 320 pixel.** Pinapalaki ng Instagram ang larawan sa lapad na 320 pixel.
+- **Ratio na wala sa 1.91:1 hanggang 3:4.** Kino-crop ng Instagram ang larawan para tumugma sa sinusuportahang ratio.
+
+Maiiwasan ang unang dalawa kung mag-e-export ka sa eksaktong 1080 pixel na lapad. Maiiwasan ang ikatlo kung pipiliin mo ang 4:5 o 3:4.
+
+## Ano ang specs ng mga video sa loob ng carousel?
+
+Puwedeng pagsamahin sa carousel ang mga video at larawan, pero ayon sa Help Center, [hindi itinuturing na reel ang mga video sa carousel](https://help.instagram.com/269314186824048). Hindi lumalabas ang mga ito sa Reels tab at walang mga feature ng reel. Binabanggit din ng Help Center na posibleng mas matagal i-upload ang mga post na maraming video.
+
+Tumatanggap ang mga reel ng [mga ratio mula 1.91:1 hanggang 9:16](https://help.instagram.com/1038071743007909), na may minimum na frame rate na 30 frame bawat segundo at minimum na resolution na 720 pixel. Sinusunod ng video sa carousel ang orientation ng buong post, kaya mako-crop ang 9:16 na clip sa 4:5 na carousel. I-trim o i-reframe ang mga patayong clip ayon sa ratio ng carousel bago ka mag-upload.
+
+Hindi nakalista sa mga page ng Help Center ng Instagram na binanggit dito ang maximum na haba ng video sa loob ng carousel. Tingnan ang haba sa app bago ka magplano ng mahabang clip.
+
+## Paano ipinapakita ng profile grid ang carousel?
+
+Ipinapakita ng profile mo ang unang slide ng carousel na may carousel icon sa sulok. Noong Enero 2025, pinalitan ng Instagram ang mga parisukat na thumbnail ng profile grid ng [mas matataas at patayong thumbnail](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Sinabi ni Mosseri na [“nagsimula sa mataas na grid ang team dahil karamihan sa mga larawan at video na ina-upload sa Instagram sa ngayon ay patayo.”](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Walang ibinibigay na eksaktong ratio para sa mga thumbnail ng grid ang mga page ng Help Center na binanggit dito. Ilayo sa mga gilid ang mahalagang text sa unang slide mo, saka tingnan ang itsura ng thumbnail sa profile mo pagkatapos mong mag-post.
+
+## Specs ng Instagram carousel sa isang tingin
+
+| Spec | Detalye |
+| --- | --- |
+| Mga slide bawat carousel | Hanggang 20 larawan at video |
+| Inirerekomendang laki | 1080×1350 (4:5) |
+| Lapad na pinapanatili ng Instagram | Hanggang 1080 pixel |
+| Mga sinusuportahang ratio ng larawan | 1.91:1 hanggang 3:4 (1080×566 hanggang 1080×1440) |
+| Orientation | Iisa para sa bawat slide sa post |
+| Mga video sa carousel | Puwede, hindi itinuturing na reel |
+| Pag-edit pagkatapos mag-post | Baguhin ang pagkakasunod-sunod o mag-alis ng mga slide, i-edit ang caption. Walang bagong slide |
