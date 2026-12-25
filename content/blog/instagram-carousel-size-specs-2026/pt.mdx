@@ -1,0 +1,100 @@
+---
+title: "Tamanho e especificações do carrossel do Instagram em 2026 (1080×1350 e mais)"
+description: "Use 1080×1350 (4:5). O Instagram mantém a resolução total das fotos de 1.91:1 a 3:4 com 1080 px de largura, aceita até 20 slides e usa uma só proporção para todos."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carrosséis, especificações, proporção]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "O tamanho mais seguro para um carrossel do Instagram é 1080×1350 pixels, uma proporção vertical de 4:5. O Instagram mantém a resolução total das fotos com 1080 pixels de largura e proporção entre 1.91:1 e 3:4, o que faz de 1080×1440 o tamanho mais alto aceito. Um carrossel comporta até 20 fotos e vídeos, e uma única orientação vale para todos os slides."
+faq:
+  - question: "Qual é o melhor tamanho para um carrossel do Instagram?"
+    answer: "1080×1350 pixels, uma proporção vertical de 4:5, é a escolha mais segura. Ela fica dentro do intervalo de 1.91:1 a 3:4 que o Instagram mantém em resolução total e ocupa mais espaço no feed do que um post quadrado."
+  - question: "O Instagram já aceita carrosséis em 3:4 (1080×1440)?"
+    answer: "Sim. A Central de Ajuda do Instagram diz que as fotos mantêm a resolução original quando a proporção está entre 1.91:1 e 3:4, ou seja, 1080 pixels de largura e até 1440 pixels de altura. Ferramentas que publicam pela API da Meta podem tratar o 3:4 de outra forma, então veja a prévia do post antes de contar com isso."
+  - question: "Posso misturar slides verticais e quadrados em um carrossel?"
+    answer: "Não. A Central de Ajuda do Instagram diz que a orientação que você escolhe (quadrada, vertical ou horizontal) afeta todas as fotos ou vídeos do post e que não dá para selecionar uma diferente para cada um. Slides em outro formato são cortados para caber."
+  - question: "Quantos slides um carrossel do Instagram pode ter?"
+    answer: "Até 20 fotos e vídeos em um único post. Você pode misturar fotos e vídeos em qualquer combinação."
+  - question: "O que acontece se a minha imagem tiver mais de 1080 pixels de largura?"
+    answer: "O Instagram a reduz para 1080 pixels de largura. Fotos com menos de 320 pixels são ampliadas para 320 pixels de largura, e fotos em uma proporção não aceita são cortadas para caber em uma que seja aceita."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Faça os slides do seu carrossel do Instagram em 1080×1350 pixels, uma proporção vertical de 4:5. O Instagram mantém a resolução total das fotos com 1080 pixels de largura e proporção entre 1.91:1 e 3:4, então o intervalo aceito vai de 1080×566 a 1080×1440. Um carrossel comporta até 20 fotos e vídeos, e todos os slides usam a mesma orientação.
+
+## Qual deve ser o tamanho de um carrossel do Instagram?
+
+A Central de Ajuda do Instagram diz que ele envia fotos [“com largura de até 1080 pixels”](https://help.instagram.com/1631821640426723). Ele mantém a resolução original de uma foto quando a proporção está entre 1.91:1 e 3:4, o que a Central de Ajuda detalha como “uma largura de 1080 pixels com altura entre 566 e 1440 pixels”.
+
+| Proporção | Tamanho em pixels | Formato | Observações |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Vertical | O padrão mais comum. Cabe com folga no intervalo aceito |
+| 3:4 | 1080×1440 | Vertical | A proporção mais alta que o Instagram mantém em resolução total |
+| 1:1 | 1080×1080 | Quadrado | O corte padrão dos carrosséis publicados pela API da Meta |
+| 1.91:1 | 1080×566 | Horizontal | A proporção mais larga que o Instagram mantém em resolução total |
+| 9:16 | 1080×1920 | Vídeo vertical | Aceita em reels, não em fotos de carrossel. O Instagram a corta |
+
+<AspectRatios initial="4:5" />
+
+### O 3:4 (1080×1440) já é aceito?
+
+Sim, no app do Instagram. A [Central de Ajuda](https://help.instagram.com/1631821640426723) indica 3:4 como o limite superior do intervalo aceito e pede para você enviar “uma foto com largura de pelo menos 1080 pixels e proporção entre 1.91:1 e 3:4”.
+
+As ferramentas de agendamento são um caso à parte. As que publicam pela API de publicação de conteúdo da Meta seguem as regras dela, e a documentação diz que [“as imagens do carrossel são todas cortadas com base na primeira imagem do carrossel, sendo o padrão a proporção de 1:1”.](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Se você agendar slides em 3:4, confira uma prévia antes de contar com eles.
+
+### Por que 1080×1350 ainda é o padrão seguro?
+
+Um slide em 4:5 fica dentro do intervalo aceito sem depender do suporte ao 3:4, que é mais recente, então é a escolha de menor risco quando você também publica por ferramentas de agendamento. Ele é mais alto que um quadrado, então ocupa mais da tela no feed. Escolha 3:4 se você publica pelo app do Instagram e quer essa altura a mais. O glendy, uma ferramenta que transforma vídeos em carrosséis, exporta slides em 1080×1350.
+
+## Quantos slides um carrossel do Instagram pode ter?
+
+Até 20. A Central de Ajuda diz que você pode [compartilhar até 20 fotos e vídeos em um único post](https://help.instagram.com/269314186824048). Você pode misturar fotos e vídeos em qualquer combinação. A API da Meta tem o mesmo limite: [“Os carrosséis são limitados a 20 imagens, vídeos ou uma mistura dos dois”](https://developers.facebook.com/docs/instagram-platform/content-publishing/), e um carrossel conta como um único post nos limites de publicação da API.
+
+Para comparar, um post de fotos do TikTok aceita [até 35 fotos](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Se você levar um post de fotos do TikTok para o Instagram, escolha 20.
+
+## Todos os slides do carrossel precisam ter o mesmo tamanho?
+
+Todos acabam com o mesmo formato. A Central de Ajuda diz que [“a orientação que você escolhe (quadrada, vertical ou horizontal) afeta todas as fotos ou vídeos do seu post”](https://help.instagram.com/269314186824048) e que não dá para escolher uma orientação diferente para cada slide. Ao criar o post, você pode arrastar cada foto para ajustar como ela se encaixa no quadro antes de publicar.
+
+Crie todos os slides no mesmo tamanho em pixels. Assim nada é cortado e você não precisa reposicionar os slides um por um.
+
+## O que acontece se você enviar o tamanho errado?
+
+O Instagram redimensiona ou corta a imagem, segundo a [Central de Ajuda](https://help.instagram.com/1631821640426723):
+
+- **Mais de 1080 pixels de largura.** O Instagram reduz a foto para 1080 pixels de largura.
+- **Menos de 320 pixels de largura.** O Instagram amplia a foto para 320 pixels de largura.
+- **Proporção fora do intervalo de 1.91:1 a 3:4.** O Instagram corta a foto para caber em uma proporção aceita.
+
+Exportar com exatamente 1080 pixels de largura evita os dois primeiros casos. Escolher 4:5 ou 3:4 evita o terceiro.
+
+## Quais são as especificações dos vídeos dentro de um carrossel?
+
+Um carrossel pode misturar vídeos e fotos, mas a Central de Ajuda diz que [vídeos em carrosséis não são considerados reels](https://help.instagram.com/269314186824048). Eles não aparecem na aba Reels nem têm os recursos dos reels. A Central de Ajuda também observa que posts com vários vídeos podem demorar mais para ser enviados.
+
+Os reels aceitam [proporções de 1.91:1 a 9:16](https://help.instagram.com/1038071743007909), com taxa mínima de 30 frames por segundo e resolução mínima de 720 pixels. Um vídeo de carrossel assume a orientação do post inteiro, então um clipe em 9:16 é cortado em um carrossel em 4:5. Corte ou reenquadre os clipes verticais na proporção do carrossel antes de enviar.
+
+As páginas da Central de Ajuda do Instagram citadas aqui não informam uma duração máxima para um vídeo dentro de um carrossel. Confira a duração no app antes de planejar um clipe longo.
+
+## Como o carrossel aparece na grade do perfil?
+
+Seu perfil mostra o primeiro slide do carrossel com um ícone de carrossel no canto. Em janeiro de 2025, o Instagram mudou a grade do perfil de miniaturas quadradas para [miniaturas verticais, mais altas](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri disse que a equipe [“começou com a grade alta porque a maioria das fotos e dos vídeos enviados ao Instagram hoje em dia é vertical”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+As páginas da Central de Ajuda citadas aqui não informam uma proporção exata para as miniaturas da grade. Mantenha o texto principal do primeiro slide longe das bordas e, depois de publicar, confira como a miniatura fica no seu perfil.
+
+## Especificações do carrossel do Instagram em resumo
+
+| Especificação | Valor |
+| --- | --- |
+| Slides por carrossel | Até 20 fotos e vídeos |
+| Tamanho recomendado | 1080×1350 (4:5) |
+| Largura que o Instagram mantém | Até 1080 pixels |
+| Proporções de foto aceitas | De 1.91:1 a 3:4 (de 1080×566 a 1080×1440) |
+| Orientação | Uma para todos os slides do post |
+| Vídeos em carrosséis | Permitidos, não são tratados como reels |
+| Edição depois de publicar | Reordenar ou remover slides e editar a legenda. Sem slides novos |

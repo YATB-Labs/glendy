@@ -1,0 +1,100 @@
+---
+title: "Veličina i specifikacije karusela na Instagramu za 2026. (1080×1350 i više)"
+description: "Koristi 1080×1350 (4:5). Instagram zadržava punu razlučivost fotografija u karuselu od 1.91:1 do 3:4 pri širini od 1080 px, dopušta do 20 slajdova i za sve koristi jedan omjer."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karuseli, specifikacije, omjer slike]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Najsigurnija veličina karusela na Instagramu je 1080×1350 piksela, uspravni omjer 4:5. Instagram zadržava punu razlučivost fotografija koje su široke 1080 piksela i imaju omjer između 1.91:1 i 3:4, pa je 1080×1440 najviša podržana veličina. U karusel stane do 20 fotografija i videozapisa, a jedna orijentacija vrijedi za sve slajdove."
+faq:
+  - question: "Koja je najbolja veličina karusela na Instagramu?"
+    answer: "Najsigurniji je izbor 1080×1350 piksela, uspravni omjer 4:5. Ulazi u raspon od 1.91:1 do 3:4 u kojem Instagram zadržava punu razlučivost, a u feedu zauzima više mjesta od kvadratne objave."
+  - question: "Podržava li Instagram sada karusele 3:4 (1080×1440)?"
+    answer: "Da. Instagramov Centar za pomoć navodi da fotografije zadržavaju izvornu razlučivost kad je omjer između 1.91:1 i 3:4, što znači širinu od 1080 piksela i visinu do 1440 piksela. Alati koji objavljuju putem Metina API-ja mogu drukčije postupati s omjerom 3:4, pa pogledaj pregled objave prije nego što se osloniš na njega."
+  - question: "Mogu li u jednom karuselu kombinirati uspravne i kvadratne slajdove?"
+    answer: "Ne. Instagramov Centar za pomoć navodi da odabrana orijentacija (kvadratna, uspravna ili vodoravna) utječe na sve fotografije ili videozapise u objavi i da se za svaki od njih ne može odabrati druga. Slajdovi drukčijeg oblika obrezuju se kako bi stali."
+  - question: "Koliko slajdova može imati karusel na Instagramu?"
+    answer: "Do 20 fotografija i videozapisa u jednoj objavi. Fotografije i videozapise možeš kombinirati kako god želiš."
+  - question: "Što se događa ako je slika šira od 1080 piksela?"
+    answer: "Instagram je smanjuje na širinu od 1080 piksela. Fotografije uže od 320 piksela povećavaju se na širinu od 320 piksela, a fotografije u nepodržanom omjeru obrezuju se na podržani."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Slajdove karusela za Instagram izrađuj u veličini 1080×1350 piksela, u uspravnom omjeru 4:5. Instagram zadržava punu razlučivost fotografija koje su široke 1080 piksela i imaju omjer između 1.91:1 i 3:4, pa cijeli podržani raspon ide od 1080×566 do 1080×1440. U karusel stane do 20 fotografija i videozapisa, a svi slajdovi imaju istu orijentaciju.
+
+## Koje veličine treba biti karusel na Instagramu?
+
+Instagramov Centar za pomoć navodi da fotografije prenosi [„do širine od 1080 piksela”](https://help.instagram.com/1631821640426723). Izvornu razlučivost fotografije zadržava kad je njezin omjer između 1.91:1 i 3:4, što Centar za pomoć opisuje kao „širinu od 1080 piksela uz visinu između 566 i 1440 piksela”.
+
+| Omjer | Veličina u pikselima | Oblik | Napomene |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Uspravni | Uobičajeni izbor. U podržani raspon stane s rezervom |
+| 3:4 | 1080×1440 | Uspravni | Najviši omjer pri kojem Instagram zadržava punu razlučivost |
+| 1:1 | 1080×1080 | Kvadratni | Zadano obrezivanje karusela objavljenih putem Metina API-ja |
+| 1.91:1 | 1080×566 | Vodoravni | Najširi omjer pri kojem Instagram zadržava punu razlučivost |
+| 9:16 | 1080×1920 | Okomiti video | Podržan za reelove, ne za fotografije u karuselu. Instagram ga obrezuje |
+
+<AspectRatios initial="4:5" />
+
+### Je li omjer 3:4 (1080×1440) sada podržan?
+
+Da, u aplikaciji Instagram. [Centar za pomoć](https://help.instagram.com/1631821640426723) navodi 3:4 kao gornju granicu podržanog raspona i savjetuje da preneseš „fotografiju širine najmanje 1080 piksela s omjerom između 1.91:1 i 3:4”.
+
+Alati za zakazivanje zaseban su slučaj. Alati koji objavljuju putem Metina Content Publishing API-ja slijede njegova pravila, a u njegovoj dokumentaciji stoji da se [„sve slike u karuselu obrezuju prema prvoj slici u karuselu, a zadani je omjer 1:1”](https://developers.facebook.com/docs/instagram-platform/content-publishing/). Ako zakazuješ slajdove 3:4, provjeri pregled prije nego što se osloniš na njih.
+
+### Zašto je 1080×1350 i dalje siguran zadani izbor?
+
+Slajd 4:5 ulazi u podržani raspon i ne ovisi o novijoj podršci za 3:4, pa je manje rizičan izbor kad objavljuješ i putem alata za zakazivanje. Viši je od kvadrata, pa u feedu zauzima veći dio zaslona. Odaberi 3:4 ako objavljuješ iz aplikacije Instagram i želiš dodatnu visinu. glendy, alat koji videozapise pretvara u karusele, izvozi slajdove u veličini 1080×1350.
+
+## Koliko slajdova može imati karusel na Instagramu?
+
+Do 20. Centar za pomoć navodi da možeš [podijeliti do 20 fotografija i videozapisa kao jednu objavu](https://help.instagram.com/269314186824048). Fotografije i videozapise možeš kombinirati kako god želiš. Metin API ima isto ograničenje: [„Karuseli su ograničeni na 20 slika, videozapisa ili njihovu kombinaciju”](https://developers.facebook.com/docs/instagram-platform/content-publishing/), a karusel se u ograničenjima objavljivanja API-ja računa kao jedna objava.
+
+Za usporedbu, TikTok objava s fotografijama može imati [do 35 fotografija](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Ako TikTok objavu s fotografijama prebacuješ na Instagram, odaberi njih 20.
+
+## Moraju li svi slajdovi karusela biti iste veličine?
+
+Svi na kraju imaju isti oblik. Centar za pomoć navodi da [„odabrana orijentacija (kvadratna, uspravna ili vodoravna) utječe na sve fotografije ili videozapise u objavi”](https://help.instagram.com/269314186824048) i da se za svaki slajd ne može odabrati druga orijentacija. Dok izrađuješ objavu, prije objavljivanja možeš povući svaku fotografiju i namjestiti kako stoji u okviru.
+
+Sve slajdove dizajniraj u istoj veličini u pikselima. Tada se ništa neće obrezati i ne moraš namještati slajdove jedan po jedan.
+
+## Što se događa ako preneseš pogrešnu veličinu?
+
+Prema [Centru za pomoć](https://help.instagram.com/1631821640426723), Instagram mijenja veličinu slike ili je obrezuje:
+
+- **Šira od 1080 piksela.** Instagram smanjuje fotografiju na širinu od 1080 piksela.
+- **Uža od 320 piksela.** Instagram povećava fotografiju na širinu od 320 piksela.
+- **Omjer izvan raspona od 1.91:1 do 3:4.** Instagram obrezuje fotografiju na podržani omjer.
+
+Izvozom u širini od točno 1080 piksela izbjegavaš prva dva slučaja. Odabirom omjera 4:5 ili 3:4 izbjegavaš treći.
+
+## Koje su specifikacije videozapisa u karuselu?
+
+Karusel može kombinirati videozapise i fotografije, ali Centar za pomoć navodi da se [videozapisi u karuselima ne smatraju reelovima](https://help.instagram.com/269314186824048). Ne prikazuju se na kartici Reels i nemaju značajke reelova. Centar za pomoć napominje i da prijenos objava s više videozapisa može trajati dulje.
+
+Reelovi prihvaćaju [omjere od 1.91:1 do 9:16](https://help.instagram.com/1038071743007909), uz najmanje 30 sličica u sekundi i razlučivost od najmanje 720 piksela. Videozapis u karuselu preuzima orijentaciju cijele objave, pa se isječak 9:16 u karuselu 4:5 obrezuje. Okomite isječke prije prijenosa obreži ili prekadriraj na omjer karusela.
+
+Stranice Instagramova Centra za pomoć koje ovdje navodimo ne spominju najveće trajanje videozapisa u karuselu. Prije nego što isplaniraš dugačak isječak, provjeri trajanje u aplikaciji.
+
+## Kako se karusel prikazuje u mreži profila?
+
+Na tvojem se profilu prikazuje prvi slajd karusela s ikonom karusela u kutu. U siječnju 2025. Instagram je mrežu profila s kvadratnih minijatura promijenio na [više, okomite minijature](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri je rekao da je tim [„počeo s visokom mrežom jer je većina fotografija i videozapisa koji se sada prenose na Instagram okomita”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Stranice Centra za pomoć koje ovdje navodimo ne daju točan omjer minijatura u mreži. Ključni tekst na prvom slajdu drži podalje od rubova, a nakon objave provjeri kako minijatura izgleda na tvojem profilu.
+
+## Specifikacije karusela na Instagramu ukratko
+
+| Specifikacija | Vrijednost |
+| --- | --- |
+| Broj slajdova u karuselu | Do 20 fotografija i videozapisa |
+| Preporučena veličina | 1080×1350 (4:5) |
+| Širina koju Instagram zadržava | Do 1080 piksela |
+| Podržani omjeri fotografija | Od 1.91:1 do 3:4 (od 1080×566 do 1080×1440) |
+| Orijentacija | Jedna za sve slajdove u objavi |
+| Videozapisi u karuselima | Dopušteni, ne tretiraju se kao reelovi |
+| Uređivanje nakon objave | Promjena redoslijeda ili uklanjanje slajdova, uređivanje opisa. Bez novih slajdova |

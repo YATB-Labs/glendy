@@ -1,0 +1,100 @@
+---
+title: "Taille et caractéristiques des carrousels Instagram en 2026 (1080×1350 et plus)"
+description: "Utilisez 1080×1350 (4:5). Instagram garde les photos en pleine résolution de 1.91:1 à 3:4 en 1080 px de large, accepte jusqu’à 20 slides et applique un seul format à toutes."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carrousels, caractéristiques, format d’image]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "La taille la plus sûre pour un carrousel Instagram est 1080×1350 pixels, un format portrait 4:5. Instagram garde les photos en pleine résolution quand elles font 1080 pixels de large avec un format compris entre 1.91:1 et 3:4, ce qui fait de 1080×1440 la taille la plus haute prise en charge. Un carrousel contient jusqu’à 20 photos et vidéos, et une seule orientation s’applique à toutes les slides."
+faq:
+  - question: "Quelle est la meilleure taille pour un carrousel Instagram ?"
+    answer: "1080×1350 pixels, un format portrait 4:5, est le choix le plus sûr. Il se situe dans la plage de 1.91:1 à 3:4 qu’Instagram garde en pleine résolution, et il occupe plus de place dans le fil qu’une publication carrée."
+  - question: "Instagram prend-il désormais en charge les carrousels en 3:4 (1080×1440) ?"
+    answer: "Oui. Les pages d’aide d’Instagram indiquent que les photos gardent leur résolution d’origine quand le format est compris entre 1.91:1 et 3:4, soit 1080 pixels de large et jusqu’à 1440 pixels de haut. Les outils qui publient via l’API de Meta peuvent traiter le 3:4 différemment, alors vérifiez l’aperçu de la publication avant de vous y fier."
+  - question: "Puis-je mélanger des slides portrait et carrées dans un même carrousel ?"
+    answer: "Non. Les pages d’aide d’Instagram indiquent que l’orientation choisie (carré, portrait ou paysage) s’applique à toutes les photos ou vidéos de votre publication, et que vous ne pouvez pas en sélectionner une différente pour chacune. Les slides d’une autre forme sont recadrées."
+  - question: "Combien de slides un carrousel Instagram peut-il contenir ?"
+    answer: "Jusqu’à 20 photos et vidéos en une seule publication. Vous pouvez mélanger photos et vidéos comme vous le souhaitez."
+  - question: "Que se passe-t-il si mon image fait plus de 1080 pixels de large ?"
+    answer: "Instagram la réduit à une largeur de 1080 pixels. Les photos de moins de 320 pixels sont agrandies à 320 pixels de large, et celles dont le format n’est pas pris en charge sont recadrées dans un format qui l’est."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Créez les slides de vos carrousels Instagram en 1080×1350 pixels, un format portrait 4:5. Instagram garde les photos en pleine résolution quand elles font 1080 pixels de large avec un format compris entre 1.91:1 et 3:4 : la plage prise en charge va donc de 1080×566 à 1080×1440. Un carrousel contient jusqu’à 20 photos et vidéos, et toutes les slides utilisent la même orientation.
+
+## Quelle taille doit faire un carrousel Instagram ?
+
+Les pages d’aide d’Instagram indiquent que les photos sont importées [« jusqu’à une largeur de 1080 pixels »](https://help.instagram.com/1631821640426723). Instagram garde la résolution d’origine d’une photo quand son format est compris entre 1.91:1 et 3:4, ce que les pages d’aide détaillent ainsi : « une largeur de 1080 pixels avec une hauteur comprise entre 566 et 1440 pixels ».
+
+| Format | Taille en pixels | Forme | Remarques |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Portrait | Le choix courant par défaut. Entre largement dans la plage prise en charge |
+| 3:4 | 1080×1440 | Portrait | Le format le plus haut qu’Instagram garde en pleine résolution |
+| 1:1 | 1080×1080 | Carré | Le recadrage par défaut des carrousels publiés via l’API de Meta |
+| 1.91:1 | 1080×566 | Paysage | Le format le plus large qu’Instagram garde en pleine résolution |
+| 9:16 | 1080×1920 | Vidéo verticale | Pris en charge pour les reels, pas pour les photos de carrousel. Instagram le recadre |
+
+<AspectRatios initial="4:5" />
+
+### Le 3:4 (1080×1440) est-il désormais pris en charge ?
+
+Oui, dans l’application Instagram. Les [pages d’aide](https://help.instagram.com/1631821640426723) citent le 3:4 comme limite haute de la plage prise en charge et vous demandent d’importer « une photo d’une largeur d’au moins 1080 pixels avec un format compris entre 1.91:1 et 3:4 ».
+
+Les outils de programmation sont un cas à part. Ceux qui publient via l’API de publication de contenu de Meta suivent ses règles, et sa documentation indique que [« les images d’un carrousel sont toutes recadrées d’après la première image du carrousel, avec un format 1:1 par défaut ».](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Si vous programmez des slides en 3:4, vérifiez un aperçu avant de vous y fier.
+
+### Pourquoi 1080×1350 reste-t-il le choix sûr par défaut ?
+
+Une slide en 4:5 se situe dans la plage prise en charge sans dépendre de la prise en charge plus récente du 3:4 : c’est donc le choix le moins risqué quand vous publiez aussi avec des outils de programmation. Elle est plus haute qu’un carré, donc elle occupe plus d’écran dans le fil. Choisissez le 3:4 si vous publiez depuis l’application Instagram et voulez cette hauteur en plus. glendy, un outil qui transforme les vidéos en carrousels, exporte les slides en 1080×1350.
+
+## Combien de slides un carrousel Instagram peut-il contenir ?
+
+Jusqu’à 20. Les pages d’aide indiquent que vous pouvez [partager jusqu’à 20 photos et vidéos en une seule publication](https://help.instagram.com/269314186824048). Vous pouvez mélanger photos et vidéos comme vous le souhaitez. L’API de Meta a la même limite : [« Les carrousels sont limités à 20 images, vidéos ou un mélange des deux »](https://developers.facebook.com/docs/instagram-platform/content-publishing/), et un carrousel compte pour une seule publication dans les limites de publication de l’API.
+
+À titre de comparaison, une publication photo TikTok peut contenir [jusqu’à 35 photos](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Si vous transférez une publication photo TikTok vers Instagram, choisissez-en 20.
+
+## Toutes les slides d’un carrousel doivent-elles avoir la même taille ?
+
+Elles finissent toutes avec la même forme. Les pages d’aide indiquent que [« l’orientation choisie (carré, portrait ou paysage) s’applique à toutes les photos ou vidéos de votre publication »](https://help.instagram.com/269314186824048) et que vous ne pouvez pas choisir une orientation différente pour chaque slide. Quand vous créez la publication, vous pouvez faire glisser chaque photo pour ajuster son placement dans le cadre avant de publier.
+
+Créez toutes les slides à la même taille en pixels. Rien n’est alors recadré, et vous n’avez pas à repositionner les slides une par une.
+
+## Que se passe-t-il si vous importez la mauvaise taille ?
+
+Instagram redimensionne ou recadre l’image, d’après les [pages d’aide](https://help.instagram.com/1631821640426723) :
+
+- **Plus de 1080 pixels de large.** Instagram réduit la photo à 1080 pixels de large.
+- **Moins de 320 pixels de large.** Instagram agrandit la photo à 320 pixels de large.
+- **Format hors de la plage de 1.91:1 à 3:4.** Instagram recadre la photo dans un format pris en charge.
+
+Exporter en 1080 pixels de large exactement évite les deux premiers cas. Choisir le 4:5 ou le 3:4 évite le troisième.
+
+## Quelles sont les caractéristiques des vidéos dans un carrousel ?
+
+Un carrousel peut mélanger vidéos et photos, mais les pages d’aide indiquent que [les vidéos des carrousels ne sont pas considérées comme des reels](https://help.instagram.com/269314186824048). Elles n’apparaissent pas dans l’onglet Reels et n’ont pas les fonctionnalités des reels. Les pages d’aide précisent aussi que les publications avec plusieurs vidéos peuvent mettre plus de temps à s’importer.
+
+Les reels acceptent des [formats de 1.91:1 à 9:16](https://help.instagram.com/1038071743007909), avec une fréquence minimale de 30 images par seconde et une résolution minimale de 720 pixels. Une vidéo de carrousel prend l’orientation de toute la publication : un clip en 9:16 est donc recadré dans un carrousel en 4:5. Rognez ou recadrez les clips verticaux au format du carrousel avant de les importer.
+
+Les pages d’aide d’Instagram citées ici n’indiquent pas de durée maximale pour une vidéo dans un carrousel. Vérifiez la durée dans l’application avant de prévoir un long clip.
+
+## Comment un carrousel s’affiche-t-il dans la grille du profil ?
+
+Votre profil affiche la première slide du carrousel avec une icône de carrousel dans le coin. En janvier 2025, Instagram a remplacé les miniatures carrées de la grille du profil par des [miniatures verticales, plus hautes](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri a dit que l’équipe [« a commencé par la grille haute parce que la plupart des photos et des vidéos importées sur Instagram sont aujourd’hui verticales ».](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Les pages d’aide citées ici ne donnent pas de format exact pour les miniatures de la grille. Gardez le texte clé de votre première slide loin des bords, puis vérifiez l’apparence de la miniature sur votre profil après la publication.
+
+## Les caractéristiques des carrousels Instagram en un coup d’œil
+
+| Caractéristique | Valeur |
+| --- | --- |
+| Slides par carrousel | Jusqu’à 20 photos et vidéos |
+| Taille recommandée | 1080×1350 (4:5) |
+| Largeur conservée par Instagram | Jusqu’à 1080 pixels |
+| Formats de photo pris en charge | De 1.91:1 à 3:4 (de 1080×566 à 1080×1440) |
+| Orientation | Une seule pour toutes les slides de la publication |
+| Vidéos dans les carrousels | Autorisées, non traitées comme des reels |
+| Modifications après publication | Réorganiser ou retirer des slides, modifier la légende. Pas de nouvelles slides |

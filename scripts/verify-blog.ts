@@ -1,8 +1,8 @@
 // Drives the public blog at /blog in installed Chrome at desktop (1280) and phone (390) widths, and reads its server-rendered
 // HTML: one canonical per page, article Open Graph tags, and JSON-LD that parses (CollectionPage on the index; Article,
 // BreadcrumbList and FAQPage on a post with an FAQ). The index filters by topic and search, every post renders, an
-// unknown slug is a 404, and the draft sample shows in dev only. A translated post is read at /es and /ar, and an
-// untranslated one falls back to English there. With an output dir it saves full-page screenshots and
+// unknown slug is a 404, and the draft sample shows in dev only. Every post is read in every language content/blog has it
+// in, and the draft, which has no translation, falls back to English. With an output dir it saves full-page screenshots and
 // a recording per width as mp4 and GIF (needs ffmpeg).
 // Usage: `npm run verify:blog [-- <out-dir>]` starts its own `vite dev` on port 3153 (VERIFY_PORT) with local bindings and the
 // fake .dev.vars. BLOG_URL drives a server that is already running instead; BLOG_PROD=1 says that server is a production
@@ -10,7 +10,9 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { DEFAULT_LOCALE, LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
 import words from '../src/i18n/locales/en/landing.ts'
+import { BLOG, translationFiles } from './content-translations.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { hydrated, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
@@ -113,40 +115,43 @@ check(
   ['/blog', ...slugs.filter((s) => s !== DRAFT).map((s) => `/blog/${s}`)].every((p) => sitemap.includes(`<loc>https://glendy.ai${p}</loc>`)) && sitemap.includes(`/blog/${DRAFT}<`) === !PROD,
   `sitemap.xml lists /blog and every published post${PROD ? ', not the draft' : ''}`,
 )
-// The languages. The specs post is translated into LANGS, and REACH into none, so it shows how a missing translation falls back.
-const LANGS = { ar: 'rtl', es: 'ltr' } as const
-const REACH = 'instagram-video-vs-carousel-reach'
+// The languages each post is translated into. The draft is translated into none, so it shows how a missing translation falls back.
+const files = translationFiles(BLOG)
+const langsOf = (slug?: string) => LOCALE_CODES.filter((l) => l !== DEFAULT_LOCALE && files.some((f) => f.lang === l && (!slug || f.slug === slug)))
 const url = (path: string) => `https://glendy.ai${path}`
 const htmlTag = (h: Head) => /<html[^>]*>/.exec(h.html)?.[0] ?? ''
-const alternatesOf = (path: string) => ({ ...Object.fromEntries(Object.keys(LANGS).map((l) => [l, url(`/${l}${path}`)])), en: url(path), 'x-default': url(path) })
+const alternatesOf = (path: string, langs: string[]) => ({ ...Object.fromEntries(langs.map((l) => [l, url(`/${l}${path}`)])), en: url(path), 'x-default': url(path) })
 const sameSet = (a: Record<string, string>, b: Record<string, string>) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
-for (const path of ['/blog', `/blog/${SPECS}`]) {
+for (const slug of [undefined, ...slugs.filter((s) => s !== DRAFT)]) {
+  const [path, langs] = [slug ? `/blog/${slug}` : '/blog', langsOf(slug)]
   const english = await head(path, { cookie: 'glendy_locale=es', 'accept-language': 'ar' })
   check(htmlTag(english).includes('lang="en"') && english.canonicals[0] === url(path) && !english.robots, `${path} is English and indexable, whatever the cookie and Accept-Language say`)
-  check(sameSet(english.alternates, alternatesOf(path)), `${path} has hreflang links to ${Object.keys(english.alternates).join(', ')}`)
-  for (const [lang, dir] of Object.entries(LANGS)) {
-    const at = `/${lang}${path}`
-    const h = await head(at, { cookie: 'glendy_locale=en', 'accept-language': 'ja' })
+  check(sameSet(english.alternates, alternatesOf(path, langs)), `${path} has hreflang links to its ${langs.length} translations, English and x-default`)
+  const heads = await Promise.all(langs.map((lang) => head(`/${lang}${path}`, { cookie: 'glendy_locale=en', 'accept-language': 'ja' })))
+  for (const [i, lang] of langs.entries()) {
+    const [at, h, { dir }] = [`/${lang}${path}`, heads[i], LOCALES[lang]]
     check(h.status === 200 && htmlTag(h).includes(`lang="${lang}" dir="${dir}"`) && !h.robots, `${at} is ${htmlTag(h)} and indexable, whatever the cookie and Accept-Language say`)
     check(h.canonicals.join() === url(at) && one(h, 'og:url') === url(at) && sameSet(h.alternates, english.alternates), `${at}: its own canonical and og:url, and the same hreflang links`)
-    check(!!one(h, 'og:locale')?.startsWith(`${lang}_`) && one(h, 'og:locale:alternate') === undefined && h.meta.get('og:locale:alternate')?.length === Object.keys(LANGS).length, `${at}: og:locale ${one(h, 'og:locale')}, alternates ${h.meta.get('og:locale:alternate')?.join(', ')}`)
+    check(!!one(h, 'og:locale')?.startsWith(`${lang.split('-')[0]}_`) && one(h, 'og:locale:alternate') === undefined && h.meta.get('og:locale:alternate')?.length === langs.length, `${at}: og:locale ${one(h, 'og:locale')}, and ${h.meta.get('og:locale:alternate')?.length} alternates`)
     check(h.titles.length === 1 && one(h, 'description') !== one(english, 'description') && one(h, 'og:description') === one(h, 'description') && one(h, 'twitter:title') === one(h, 'og:title'), `${at}: its own title and description (${h.titles[0]})`)
     const main = h.jsonLd.find((j) => j['@type'] === 'Article' || j['@type'] === 'CollectionPage')
     check(main?.inLanguage === lang && h.badJson === 0, `${at}: JSON-LD says inLanguage ${main?.inLanguage}`)
   }
 }
-const missing = await head(`/es/blog/${REACH}`)
-check(missing.status === 200 && missing.robots === 'noindex, follow' && missing.canonicals.join() === url(`/blog/${REACH}`) && !Object.keys(missing.alternates).length, `/es/blog/${REACH}, without a translation: ${missing.robots}, canonical ${missing.canonicals.join()}, no hreflang`)
-check(/<h1 lang="en" dir="ltr"/.test(missing.html) && htmlTag(missing).includes('lang="es"'), `/es/blog/${REACH}: the English words are marked lang="en" on the Spanish page`)
-const none = await head('/ja/blog')
-check(none.status === 200 && none.robots === 'noindex, follow' && none.canonicals.join() === url('/blog'), '/ja/blog, with no translated post, stays out of the index and names /blog')
-const spanishIndex = (await head('/es/blog')).html
-check(spanishIndex.includes(`href="/es/blog/${SPECS}"`) && spanishIndex.includes(`href="/blog/${REACH}"`) && !spanishIndex.includes(`href="/es/blog/${REACH}"`), '/es/blog links a translated post in Spanish and the rest in English')
+if (!PROD) {
+  const missing = await head(`/es/blog/${DRAFT}`)
+  check(missing.status === 200 && missing.robots === 'noindex, follow' && missing.canonicals.join() === url(`/blog/${DRAFT}`) && !Object.keys(missing.alternates).length, `/es/blog/${DRAFT}, without a translation: ${missing.robots}, canonical ${missing.canonicals.join()}, no hreflang`)
+  check(/<h1 lang="en" dir="ltr"/.test(missing.html) && htmlTag(missing).includes('lang="es"'), `/es/blog/${DRAFT}: the English words are marked lang="en" on the Spanish page`)
+  const spanishIndex = (await head('/es/blog')).html
+  check(spanishIndex.includes(`href="/es/blog/${SPECS}"`) && spanishIndex.includes(`href="/blog/${DRAFT}"`) && !spanishIndex.includes(`href="/es/blog/${DRAFT}"`), '/es/blog links a translated post in Spanish and the rest in English')
+}
 const old = await fetch(`${BASE}/en/blog/${SPECS}`, { redirect: 'manual' })
 check(old.status === 301 && old.headers.get('location') === `${BASE}/blog/${SPECS}`, `/en/blog/${SPECS} is a 301 to ${old.headers.get('location')}`)
 for (const path of ['/xx/blog', `/xx/blog/${SPECS}`, '/es/blog/no-such-post']) check((await head(path)).status === 404, `${path} is a 404`)
 const listedUrls = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1])
-check(Object.keys(LANGS).every((l) => listedUrls.includes(url(`/${l}/blog`)) && listedUrls.includes(url(`/${l}/blog/${SPECS}`))) && !listedUrls.some((l) => l.endsWith(`/es/blog/${REACH}`) || l.includes('/ja/') || l.includes('/en/')), 'sitemap.xml lists each translated page, and none that falls back to English')
+const translated = [...langsOf().map((l) => url(`/${l}/blog`)), ...files.map((f) => url(`/${f.lang}/blog/${f.slug}`))]
+const localized = listedUrls.filter((l) => /\/[^/]+\/blog\b/.test(new URL(l).pathname))
+check(JSON.stringify(localized.sort()) === JSON.stringify(translated.sort()), `sitemap.xml lists each of the ${translated.length} translated pages once, and none that falls back to English`)
 check(sitemap.includes(`<xhtml:link rel="alternate" hreflang="x-default" href="${url(`/blog/${SPECS}`)}"/>`), 'sitemap.xml links each page’s languages to each other')
 
 const specsHtml = await fetch(`${BASE}/blog/${SPECS}`).then((r) => r.text())
@@ -271,9 +276,11 @@ try {
     })
     check(meta.day <= meta.topic, `${name}: on an Arabic card the date follows the topic`)
     if (OUT) await page.screenshot({ path: `${OUT}/ar-blog-index-${name}.png`, fullPage: true })
-    await page.goto(`${BASE}/ar/blog/${REACH}`, { waitUntil: 'networkidle' })
-    check((await page.locator('h1').evaluate((h) => getComputedStyle(h).direction)) === 'ltr', `${name}: an untranslated post reads left to right on the Arabic page`)
-    if (OUT) await page.screenshot({ path: `${OUT}/ar-blog-fallback-${name}.png` })
+    if (!PROD) {
+      await page.goto(`${BASE}/ar/blog/${DRAFT}`, { waitUntil: 'networkidle' })
+      check((await page.locator('h1').evaluate((h) => getComputedStyle(h).direction)) === 'ltr', `${name}: an untranslated post reads left to right on the Arabic page`)
+      if (OUT) await page.screenshot({ path: `${OUT}/ar-blog-fallback-${name}.png` })
+    }
     await context.close()
     if (OUT) {
       const raw = await page.video()!.path()

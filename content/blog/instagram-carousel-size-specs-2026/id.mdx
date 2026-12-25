@@ -1,0 +1,100 @@
+---
+title: "Ukuran dan spesifikasi carousel Instagram 2026 (1080×1350 dan lainnya)"
+description: "Gunakan 1080×1350 (4:5). Instagram mempertahankan resolusi penuh foto carousel dari 1.91:1 hingga 3:4 dengan lebar 1080 px, mengizinkan hingga 20 slide, dan memakai satu rasio untuk semuanya."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carousel, spesifikasi, rasio aspek]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Ukuran carousel Instagram yang paling aman adalah 1080×1350 piksel, yaitu rasio potret 4:5. Instagram mempertahankan resolusi penuh foto yang lebarnya 1080 piksel dengan rasio antara 1.91:1 dan 3:4, sehingga 1080×1440 adalah ukuran tertinggi yang didukung. Satu carousel memuat hingga 20 foto dan video, dan satu orientasi berlaku untuk semua slide."
+faq:
+  - question: "Berapa ukuran terbaik untuk carousel Instagram?"
+    answer: "1080×1350 piksel, yaitu rasio potret 4:5, adalah pilihan paling aman. Ukuran ini berada dalam rentang 1.91:1 hingga 3:4 yang dipertahankan Instagram pada resolusi penuh, dan mengisi lebih banyak ruang di feed daripada postingan persegi."
+  - question: "Apakah Instagram sekarang mendukung carousel 3:4 (1080×1440)?"
+    answer: "Ya. Pusat Bantuan Instagram menyebutkan bahwa foto mempertahankan resolusi aslinya jika rasionya antara 1.91:1 dan 3:4, artinya lebar 1080 piksel dan tinggi hingga 1440 piksel. Alat yang memposting lewat API Meta mungkin menangani 3:4 secara berbeda, jadi periksa pratinjau postingan sebelum mengandalkannya."
+  - question: "Bisakah saya mencampur slide potret dan persegi dalam satu carousel?"
+    answer: "Tidak. Pusat Bantuan Instagram menyebutkan bahwa orientasi yang Anda pilih (persegi, potret, atau lanskap) memengaruhi semua foto atau video dalam postingan, dan Anda tidak bisa memilih orientasi berbeda untuk masing-masing. Slide dengan bentuk lain dipangkas agar pas."
+  - question: "Berapa jumlah slide maksimal dalam carousel Instagram?"
+    answer: "Hingga 20 foto dan video dalam satu postingan. Anda bisa menggabungkan foto dan video dengan kombinasi apa pun."
+  - question: "Apa yang terjadi jika gambar saya lebih lebar dari 1080 piksel?"
+    answer: "Instagram memperkecilnya menjadi selebar 1080 piksel. Foto yang lebih sempit dari 320 piksel diperbesar menjadi selebar 320 piksel, dan foto dengan rasio yang tidak didukung dipangkas agar sesuai dengan rasio yang didukung."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Buat slide carousel Instagram dengan ukuran 1080×1350 piksel, yaitu rasio potret 4:5. Instagram mempertahankan resolusi penuh foto yang lebarnya 1080 piksel dengan rasio antara 1.91:1 dan 3:4, jadi rentang lengkap yang didukung adalah dari 1080×566 hingga 1080×1440. Satu carousel memuat hingga 20 foto dan video, dan semua slide memakai orientasi yang sama.
+
+## Berapa ukuran yang tepat untuk carousel Instagram?
+
+Pusat Bantuan Instagram menyebutkan bahwa Instagram mengunggah foto [“dengan lebar hingga 1080 piksel”](https://help.instagram.com/1631821640426723). Resolusi asli foto dipertahankan jika rasio aspeknya antara 1.91:1 dan 3:4, yang dijabarkan Pusat Bantuan sebagai “lebar 1080 piksel dengan tinggi antara 566 dan 1440 piksel”.
+
+| Rasio | Ukuran piksel | Bentuk | Catatan |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Potret | Pilihan standar yang umum. Masuk dalam rentang yang didukung dengan ruang lebih |
+| 3:4 | 1080×1440 | Potret | Rasio tertinggi yang dipertahankan Instagram pada resolusi penuh |
+| 1:1 | 1080×1080 | Persegi | Pangkasan default untuk carousel yang diterbitkan lewat API Meta |
+| 1.91:1 | 1080×566 | Lanskap | Rasio terlebar yang dipertahankan Instagram pada resolusi penuh |
+| 9:16 | 1080×1920 | Video vertikal | Didukung untuk reel, bukan untuk foto carousel. Instagram memangkasnya |
+
+<AspectRatios initial="4:5" />
+
+### Apakah 3:4 (1080×1440) sudah didukung sekarang?
+
+Ya, di aplikasi Instagram. [Pusat Bantuan](https://help.instagram.com/1631821640426723) mencantumkan 3:4 sebagai batas atas rentang yang didukung dan meminta Anda mengunggah “foto dengan lebar minimal 1080 piksel dan rasio aspek antara 1.91:1 dan 3:4”.
+
+Alat penjadwalan lain ceritanya. Alat yang memposting lewat Content Publishing API milik Meta mengikuti aturan API tersebut, dan dokumentasinya menyebutkan bahwa [“semua gambar carousel dipangkas berdasarkan gambar pertama dalam carousel, dengan rasio aspek default 1:1”.](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Jika Anda menjadwalkan slide 3:4, periksa pratinjaunya sebelum mengandalkannya.
+
+### Mengapa 1080×1350 masih menjadi pilihan standar yang aman?
+
+Slide 4:5 berada dalam rentang yang didukung tanpa bergantung pada dukungan 3:4 yang lebih baru, jadi risikonya lebih kecil jika Anda juga memposting lewat alat penjadwalan. Bentuknya lebih tinggi dari persegi, sehingga mengisi lebih banyak layar di feed. Pilih 3:4 jika Anda memposting dari aplikasi Instagram dan menginginkan tinggi tambahan itu. glendy, alat yang mengubah video menjadi carousel, mengekspor slide dengan ukuran 1080×1350.
+
+## Berapa jumlah slide maksimal dalam carousel Instagram?
+
+Hingga 20. Pusat Bantuan menyebutkan bahwa Anda bisa [membagikan hingga 20 foto dan video sebagai satu postingan](https://help.instagram.com/269314186824048). Anda bisa menggabungkan foto dan video dengan kombinasi apa pun. API Meta memiliki batas yang sama: [“Carousel dibatasi hingga 20 gambar, video, atau campuran keduanya,”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) dan satu carousel dihitung sebagai satu postingan dalam batas penerbitan API.
+
+Sebagai perbandingan, postingan foto TikTok bisa memuat [hingga 35 foto](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Jika Anda memindahkan postingan foto TikTok ke Instagram, pilih 20.
+
+## Apakah semua slide carousel harus berukuran sama?
+
+Pada akhirnya semuanya berbentuk sama. Pusat Bantuan menyebutkan bahwa [“orientasi yang Anda pilih (persegi, potret, atau lanskap) memengaruhi semua foto atau video dalam postingan Anda”](https://help.instagram.com/269314186824048) dan bahwa Anda tidak bisa memilih orientasi berbeda untuk setiap slide. Saat membuat postingan, Anda bisa menyeret setiap foto untuk mengatur posisinya di dalam bingkai sebelum memposting.
+
+Desain semua slide dengan ukuran piksel yang sama. Dengan begitu tidak ada yang terpangkas, dan Anda tidak perlu mengatur ulang posisi slide satu per satu.
+
+## Apa yang terjadi jika Anda mengunggah ukuran yang salah?
+
+Instagram mengubah ukurannya atau memangkasnya, menurut [Pusat Bantuan](https://help.instagram.com/1631821640426723):
+
+- **Lebih lebar dari 1080 piksel.** Instagram memperkecil foto menjadi selebar 1080 piksel.
+- **Lebih sempit dari 320 piksel.** Instagram memperbesar foto menjadi selebar 320 piksel.
+- **Rasio di luar 1.91:1 hingga 3:4.** Instagram memangkas foto agar sesuai dengan rasio yang didukung.
+
+Mengekspor dengan lebar tepat 1080 piksel menghindari dua kasus pertama. Memilih 4:5 atau 3:4 menghindari yang ketiga.
+
+## Apa spesifikasi video di dalam carousel?
+
+Carousel bisa mencampur video dengan foto, tetapi Pusat Bantuan menyebutkan bahwa [video dalam carousel tidak dianggap sebagai reel](https://help.instagram.com/269314186824048). Video itu tidak muncul di tab Reels dan tidak memiliki fitur reel. Pusat Bantuan juga mencatat bahwa postingan dengan beberapa video mungkin butuh waktu lebih lama untuk diunggah.
+
+Reel menerima [rasio dari 1.91:1 hingga 9:16](https://help.instagram.com/1038071743007909), dengan kecepatan minimum 30 frame per detik dan resolusi minimum 720 piksel. Video dalam carousel mengikuti orientasi seluruh postingan, jadi klip 9:16 dalam carousel 4:5 akan dipangkas. Potong atau bingkai ulang klip vertikal sesuai rasio carousel sebelum mengunggahnya.
+
+Halaman Pusat Bantuan Instagram yang dikutip di sini tidak mencantumkan durasi maksimum untuk video di dalam carousel. Periksa durasinya di aplikasi sebelum merencanakan klip yang panjang.
+
+## Bagaimana tampilan carousel di grid profil?
+
+Profil Anda menampilkan slide pertama carousel dengan ikon carousel di sudutnya. Pada Januari 2025, Instagram mengubah grid profil dari thumbnail persegi menjadi [thumbnail vertikal yang lebih tinggi](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri mengatakan timnya [“memulai dengan grid tinggi karena kebanyakan foto dan video yang diunggah ke Instagram saat ini berformat vertikal”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Halaman Pusat Bantuan yang dikutip di sini tidak menyebutkan rasio pasti untuk thumbnail grid. Jauhkan teks penting di slide pertama dari tepi, lalu periksa tampilan thumbnail di profil Anda setelah memposting.
+
+## Ringkasan spesifikasi carousel Instagram
+
+| Spesifikasi | Nilai |
+| --- | --- |
+| Slide per carousel | Hingga 20 foto dan video |
+| Ukuran yang disarankan | 1080×1350 (4:5) |
+| Lebar yang dipertahankan Instagram | Hingga 1080 piksel |
+| Rasio foto yang didukung | 1.91:1 hingga 3:4 (1080×566 hingga 1080×1440) |
+| Orientasi | Satu untuk semua slide dalam postingan |
+| Video dalam carousel | Boleh, tidak diperlakukan sebagai reel |
+| Mengedit setelah memposting | Ubah urutan atau hapus slide, edit caption. Tidak bisa menambah slide baru |

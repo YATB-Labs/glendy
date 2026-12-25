@@ -1,0 +1,100 @@
+---
+title: "Saiz dan spesifikasi karusel Instagram bagi 2026 (1080×1350 dan banyak lagi)"
+description: "Gunakan 1080×1350 (4:5). Instagram mengekalkan resolusi penuh foto karusel dari 1.91:1 hingga 3:4 pada lebar 1080 px, membenarkan sehingga 20 slaid, dan menggunakan satu nisbah untuk semua."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karusel, spesifikasi, nisbah bidang]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Saiz karusel Instagram yang paling selamat ialah 1080×1350 piksel, iaitu nisbah potret 4:5. Instagram mengekalkan resolusi penuh foto yang lebarnya 1080 piksel dengan nisbah antara 1.91:1 dan 3:4, menjadikan 1080×1440 saiz tertinggi yang disokong. Satu karusel memuatkan sehingga 20 foto dan video, dan satu orientasi digunakan untuk setiap slaid."
+faq:
+  - question: "Apakah saiz terbaik untuk karusel Instagram?"
+    answer: "1080×1350 piksel, iaitu nisbah potret 4:5, ialah pilihan paling selamat. Saiz ini berada dalam julat 1.91:1 hingga 3:4 yang dikekalkan Instagram pada resolusi penuh, dan mengisi lebih banyak ruang suapan berbanding siaran segi empat sama."
+  - question: "Adakah Instagram kini menyokong karusel 3:4 (1080×1440)?"
+    answer: "Ya. Pusat Bantuan Instagram menyatakan bahawa foto mengekalkan resolusi asalnya apabila nisbahnya antara 1.91:1 dan 3:4, bermakna lebar 1080 piksel dan tinggi sehingga 1440 piksel. Alat yang menerbitkan melalui API Meta mungkin mengendalikan 3:4 secara berbeza, jadi semak pratonton siaran sebelum bergantung padanya."
+  - question: "Bolehkah saya mencampurkan slaid potret dan segi empat sama dalam satu karusel?"
+    answer: "Tidak boleh. Pusat Bantuan Instagram menyatakan bahawa orientasi yang anda pilih (segi empat sama, potret atau landskap) mempengaruhi semua foto atau video dalam siaran anda, dan anda tidak boleh memilih orientasi berlainan bagi setiap satu. Slaid dalam bentuk lain dipangkas supaya muat."
+  - question: "Berapa banyak slaid yang boleh ada dalam karusel Instagram?"
+    answer: "Sehingga 20 foto dan video dalam satu siaran. Anda boleh mencampurkan foto dan video dalam apa-apa gabungan."
+  - question: "Apakah yang berlaku jika imej saya lebih lebar daripada 1080 piksel?"
+    answer: "Instagram mengecilkannya kepada lebar 1080 piksel. Foto yang lebih sempit daripada 320 piksel dibesarkan kepada lebar 320 piksel, dan foto dalam nisbah yang tidak disokong dipangkas supaya sepadan dengan nisbah yang disokong."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Buat slaid karusel Instagram pada saiz 1080×1350 piksel, iaitu nisbah potret 4:5. Instagram mengekalkan resolusi penuh foto yang lebarnya 1080 piksel dengan nisbah antara 1.91:1 dan 3:4, jadi julat penuh yang disokong ialah dari 1080×566 hingga 1080×1440. Satu karusel memuatkan sehingga 20 foto dan video, dan setiap slaid menggunakan orientasi yang sama.
+
+## Apakah saiz yang sesuai untuk karusel Instagram?
+
+Pusat Bantuan Instagram menyatakan bahawa Instagram memuat naik foto [“sehingga lebar 1080 piksel”](https://help.instagram.com/1631821640426723). Resolusi asal foto dikekalkan apabila nisbah bidangnya antara 1.91:1 dan 3:4, yang dihuraikan oleh Pusat Bantuan sebagai “lebar 1080 piksel dengan tinggi antara 566 dan 1440 piksel”.
+
+| Nisbah | Saiz piksel | Bentuk | Catatan |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Potret | Pilihan lazim. Berada selesa dalam julat yang disokong |
+| 3:4 | 1080×1440 | Potret | Nisbah tertinggi yang dikekalkan Instagram pada resolusi penuh |
+| 1:1 | 1080×1080 | Segi empat sama | Pangkasan lalai untuk karusel yang diterbitkan melalui API Meta |
+| 1.91:1 | 1080×566 | Landskap | Nisbah terlebar yang dikekalkan Instagram pada resolusi penuh |
+| 9:16 | 1080×1920 | Video menegak | Disokong untuk reel, bukan untuk foto karusel. Instagram memangkasnya |
+
+<AspectRatios initial="4:5" />
+
+### Adakah 3:4 (1080×1440) disokong sekarang?
+
+Ya, dalam aplikasi Instagram. [Pusat Bantuan](https://help.instagram.com/1631821640426723) menyenaraikan 3:4 sebagai had atas julat yang disokong dan meminta anda memuat naik “foto dengan lebar sekurang-kurangnya 1080 piksel dan nisbah bidang antara 1.91:1 dan 3:4”.
+
+Alat penjadualan pula lain ceritanya. Alat yang menerbitkan melalui Content Publishing API Meta mengikut peraturan API itu, dan dokumentasinya menyatakan bahawa [“semua imej karusel dipangkas berdasarkan imej pertama dalam karusel, dengan nisbah bidang lalai 1:1”.](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Jika anda menjadualkan slaid 3:4, semak pratontonnya sebelum bergantung padanya.
+
+### Mengapakah 1080×1350 masih menjadi pilihan lalai yang selamat?
+
+Slaid 4:5 berada dalam julat yang disokong tanpa bergantung pada sokongan 3:4 yang lebih baharu, jadi risikonya lebih rendah apabila anda turut menyiarkan melalui alat penjadualan. Slaid ini lebih tinggi daripada segi empat sama, jadi ia mengisi lebih banyak ruang skrin dalam suapan. Pilih 3:4 jika anda menyiarkan dari aplikasi Instagram dan mahukan ketinggian tambahan itu. glendy, alat yang menukar video kepada karusel, mengeksport slaid pada saiz 1080×1350.
+
+## Berapa banyak slaid yang boleh ada dalam karusel Instagram?
+
+Sehingga 20. Pusat Bantuan menyatakan bahawa anda boleh [berkongsi sehingga 20 foto dan video sebagai satu siaran](https://help.instagram.com/269314186824048). Anda boleh mencampurkan foto dan video dalam apa-apa gabungan. API Meta mempunyai had yang sama: [“Karusel dihadkan kepada 20 imej, video, atau campuran kedua-duanya,”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) dan satu karusel dikira sebagai satu siaran dalam had penerbitan API.
+
+Sebagai perbandingan, siaran foto TikTok boleh memuatkan [sehingga 35 foto](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Jika anda memindahkan siaran foto TikTok ke Instagram, pilih 20.
+
+## Adakah semua slaid karusel perlu sama saiz?
+
+Akhirnya semua slaid mempunyai bentuk yang sama. Pusat Bantuan menyatakan bahawa [“orientasi yang anda pilih (segi empat sama, potret atau landskap) mempengaruhi semua foto atau video dalam siaran anda”](https://help.instagram.com/269314186824048) dan bahawa anda tidak boleh memilih orientasi berlainan bagi setiap slaid. Semasa membuat siaran, anda boleh menyeret setiap foto untuk melaraskan kedudukannya dalam bingkai sebelum menyiarkannya.
+
+Reka setiap slaid pada saiz piksel yang sama. Dengan itu tiada apa yang dipangkas, dan anda tidak perlu mengubah kedudukan slaid satu demi satu.
+
+## Apakah yang berlaku jika anda memuat naik saiz yang salah?
+
+Instagram mengubah saiznya atau memangkasnya, menurut [Pusat Bantuan](https://help.instagram.com/1631821640426723):
+
+- **Lebih lebar daripada 1080 piksel.** Instagram mengecilkan foto kepada lebar 1080 piksel.
+- **Lebih sempit daripada 320 piksel.** Instagram membesarkan foto kepada lebar 320 piksel.
+- **Nisbah di luar 1.91:1 hingga 3:4.** Instagram memangkas foto supaya sepadan dengan nisbah yang disokong.
+
+Mengeksport tepat pada lebar 1080 piksel mengelakkan dua kes pertama. Memilih 4:5 atau 3:4 mengelakkan yang ketiga.
+
+## Apakah spesifikasi video di dalam karusel?
+
+Karusel boleh mencampurkan video dengan foto, tetapi Pusat Bantuan menyatakan bahawa [video dalam karusel tidak dianggap sebagai reel](https://help.instagram.com/269314186824048). Video itu tidak muncul dalam tab Reels dan tidak mempunyai ciri reel. Pusat Bantuan juga menyatakan bahawa siaran dengan berbilang video mungkin mengambil masa lebih lama untuk dimuat naik.
+
+Reel menerima [nisbah dari 1.91:1 hingga 9:16](https://help.instagram.com/1038071743007909), dengan kadar minimum 30 bingkai sesaat dan resolusi minimum 720 piksel. Video dalam karusel mengikut orientasi keseluruhan siaran, jadi klip 9:16 dalam karusel 4:5 akan dipangkas. Pangkas atau bingkaikan semula klip menegak mengikut nisbah karusel sebelum memuat naiknya.
+
+Halaman Pusat Bantuan Instagram yang dipetik di sini tidak menyenaraikan tempoh maksimum untuk video di dalam karusel. Semak tempohnya dalam aplikasi sebelum merancang klip yang panjang.
+
+## Bagaimanakah grid profil memaparkan karusel?
+
+Profil anda memaparkan slaid pertama karusel dengan ikon karusel di sudutnya. Pada Januari 2025, Instagram menukar grid profil daripada imej kecil segi empat sama kepada [imej kecil menegak yang lebih tinggi](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri berkata pasukannya [“bermula dengan grid tinggi kerana kebanyakan foto dan video yang dimuat naik ke Instagram ketika ini adalah menegak”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Halaman Pusat Bantuan yang dipetik di sini tidak memberikan nisbah tepat untuk imej kecil grid. Jauhkan teks penting pada slaid pertama daripada tepi, kemudian semak rupa imej kecil itu pada profil anda selepas menyiarkannya.
+
+## Spesifikasi karusel Instagram sepintas lalu
+
+| Spesifikasi | Nilai |
+| --- | --- |
+| Slaid bagi setiap karusel | Sehingga 20 foto dan video |
+| Saiz yang disyorkan | 1080×1350 (4:5) |
+| Lebar yang dikekalkan Instagram | Sehingga 1080 piksel |
+| Nisbah foto yang disokong | 1.91:1 hingga 3:4 (1080×566 hingga 1080×1440) |
+| Orientasi | Satu untuk setiap slaid dalam siaran |
+| Video dalam karusel | Dibenarkan, tidak dianggap sebagai reel |
+| Suntingan selepas menyiarkan | Susun semula atau buang slaid, sunting kapsyen. Tiada slaid baharu |

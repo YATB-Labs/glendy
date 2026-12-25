@@ -1,0 +1,100 @@
+---
+title: "Mida i especificacions del carrusel d’Instagram el 2026 (1080×1350 i més)"
+description: "Fes servir 1080×1350 (4:5). Instagram manté la resolució completa de les fotos d’1.91:1 a 3:4 amb 1080 px d’amplada, admet fins a 20 diapositives i aplica una sola proporció a totes."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carrusels, especificacions, relació d’aspecte]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "La mida més segura per a un carrusel d’Instagram és 1080×1350 píxels, una proporció vertical de 4:5. Instagram manté la resolució completa de les fotos de 1080 píxels d’amplada amb una proporció d’entre 1.91:1 i 3:4, de manera que 1080×1440 és la mida més alta admesa. Un carrusel admet fins a 20 fotos i vídeos, i una sola orientació s’aplica a totes les diapositives."
+faq:
+  - question: "Quina és la millor mida per a un carrusel d’Instagram?"
+    answer: "1080×1350 píxels, una proporció vertical de 4:5, és l’opció més segura. És dins de l’interval d’1.91:1 a 3:4 que Instagram manté a resolució completa i ocupa més espai al feed que una publicació quadrada."
+  - question: "Instagram ja admet carrusels en 3:4 (1080×1440)?"
+    answer: "Sí. El Centre d’ajuda d’Instagram diu que les fotos mantenen la resolució original quan la proporció és d’entre 1.91:1 i 3:4, és a dir, 1080 píxels d’amplada i fins a 1440 píxels d’alçada. Les eines que publiquen amb l’API de Meta poden tractar el 3:4 d’una altra manera, així que mira la previsualització abans de confiar-hi."
+  - question: "Puc combinar diapositives verticals i quadrades en un carrusel?"
+    answer: "No. El Centre d’ajuda d’Instagram diu que l’orientació que tries (quadrada, vertical o horitzontal) afecta totes les fotos o vídeos de la publicació i que no en pots seleccionar una de diferent per a cadascun. Les diapositives amb una altra forma es retallen perquè hi encaixin."
+  - question: "Quantes diapositives pot tenir un carrusel d’Instagram?"
+    answer: "Fins a 20 fotos i vídeos en una sola publicació. Pots combinar fotos i vídeos com vulguis."
+  - question: "Què passa si la meva imatge fa més de 1080 píxels d’amplada?"
+    answer: "Instagram la redueix a 1080 píxels d’amplada. Les fotos de menys de 320 píxels s’amplien a 320 píxels d’amplada, i les que tenen una proporció no admesa es retallen per ajustar-les a una d’admesa."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Fes les diapositives del teu carrusel d’Instagram de 1080×1350 píxels, una proporció vertical de 4:5. Instagram manté la resolució completa de les fotos de 1080 píxels d’amplada amb una proporció d’entre 1.91:1 i 3:4, així que l’interval admès va de 1080×566 a 1080×1440. Un carrusel admet fins a 20 fotos i vídeos, i totes les diapositives fan servir la mateixa orientació.
+
+## Quina mida ha de tenir un carrusel d’Instagram?
+
+El Centre d’ajuda d’Instagram diu que puja les fotos [«amb una amplada de fins a 1080 píxels»](https://help.instagram.com/1631821640426723). Manté la resolució original d’una foto quan la relació d’aspecte és d’entre 1.91:1 i 3:4, cosa que el Centre d’ajuda concreta com a «una amplada de 1080 píxels amb una alçada d’entre 566 i 1440 píxels».
+
+| Proporció | Mida en píxels | Forma | Notes |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Vertical | L’opció més habitual. Hi cap de sobres dins de l’interval admès |
+| 3:4 | 1080×1440 | Vertical | La proporció més alta que Instagram manté a resolució completa |
+| 1:1 | 1080×1080 | Quadrada | El retall per defecte dels carrusels publicats amb l’API de Meta |
+| 1.91:1 | 1080×566 | Horitzontal | La proporció més ampla que Instagram manté a resolució completa |
+| 9:16 | 1080×1920 | Vídeo vertical | Admesa per als reels, no per a les fotos d’un carrusel. Instagram la retalla |
+
+<AspectRatios initial="4:5" />
+
+### Ja s’admet el 3:4 (1080×1440)?
+
+Sí, a l’aplicació d’Instagram. El [Centre d’ajuda](https://help.instagram.com/1631821640426723) indica el 3:4 com a límit superior de l’interval admès i demana que pugis «una foto amb una amplada de com a mínim 1080 píxels i una relació d’aspecte d’entre 1.91:1 i 3:4».
+
+Les eines de programació són un cas a part. Les que publiquen amb l’API de publicació de contingut de Meta en segueixen les regles, i la documentació diu que [«les imatges del carrusel es retallen totes segons la primera imatge del carrusel, amb una relació d’aspecte d’1:1 per defecte».](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Si programes diapositives en 3:4, mira’n una previsualització abans de confiar-hi.
+
+### Per què 1080×1350 continua sent l’opció segura?
+
+Una diapositiva en 4:5 és dins de l’interval admès sense dependre de la compatibilitat amb el 3:4, que és més recent, així que és l’opció de menys risc si també publiques amb eines de programació. És més alta que un quadrat, de manera que ocupa més pantalla al feed. Tria 3:4 si publiques des de l’aplicació d’Instagram i vols aquesta alçada addicional. glendy, una eina que converteix vídeos en carrusels, exporta les diapositives a 1080×1350.
+
+## Quantes diapositives pot tenir un carrusel d’Instagram?
+
+Fins a 20. El Centre d’ajuda diu que pots [compartir fins a 20 fotos i vídeos en una sola publicació](https://help.instagram.com/269314186824048). Pots combinar fotos i vídeos com vulguis. L’API de Meta té el mateix límit: [«Els carrusels estan limitats a 20 imatges, vídeos o una combinació de tots dos»](https://developers.facebook.com/docs/instagram-platform/content-publishing/), i un carrusel compta com una sola publicació per als límits de publicació de l’API.
+
+Per comparar, una publicació de fotos de TikTok admet [fins a 35 fotos](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Si passes una publicació de fotos de TikTok a Instagram, tria’n 20.
+
+## Totes les diapositives del carrusel han de tenir la mateixa mida?
+
+Totes acaben tenint la mateixa forma. El Centre d’ajuda diu que [«l’orientació que tries (quadrada, vertical o horitzontal) afecta totes les fotos o vídeos de la publicació»](https://help.instagram.com/269314186824048) i que no pots triar una orientació diferent per a cada diapositiva. Quan crees la publicació, pots arrossegar cada foto per ajustar com encaixa al marc abans de publicar.
+
+Dissenya totes les diapositives amb la mateixa mida en píxels. Així no es retalla res i no has de recol·locar-les una per una.
+
+## Què passa si puges una mida incorrecta?
+
+Instagram canvia la mida de la imatge o la retalla, segons el [Centre d’ajuda](https://help.instagram.com/1631821640426723):
+
+- **Més de 1080 píxels d’amplada.** Instagram redueix la foto a 1080 píxels d’amplada.
+- **Menys de 320 píxels d’amplada.** Instagram amplia la foto a 320 píxels d’amplada.
+- **Proporció fora de l’interval d’1.91:1 a 3:4.** Instagram retalla la foto per ajustar-la a una proporció admesa.
+
+Si exportes exactament a 1080 píxels d’amplada, evites els dos primers casos. Si tries 4:5 o 3:4, evites el tercer.
+
+## Quines especificacions tenen els vídeos dins d’un carrusel?
+
+Un carrusel pot combinar vídeos i fotos, però el Centre d’ajuda diu que [els vídeos dels carrusels no es consideren reels](https://help.instagram.com/269314186824048). No surten a la pestanya Reels ni tenen les funcions dels reels. El Centre d’ajuda també indica que les publicacions amb diversos vídeos poden trigar més a pujar-se.
+
+Els reels accepten [proporcions d’1.91:1 a 9:16](https://help.instagram.com/1038071743007909), amb una freqüència mínima de 30 fotogrames per segon i una resolució mínima de 720 píxels. Un vídeo dins d’un carrusel adopta l’orientació de tota la publicació, així que un clip en 9:16 es retalla en un carrusel en 4:5. Retalla o reenquadra els clips verticals a la proporció del carrusel abans de pujar-los.
+
+Les pàgines del Centre d’ajuda d’Instagram citades aquí no indiquen cap durada màxima per a un vídeo dins d’un carrusel. Comprova la durada a l’aplicació abans de planificar un clip llarg.
+
+## Com es veu un carrusel a la graella del perfil?
+
+El teu perfil mostra la primera diapositiva del carrusel amb una icona de carrusel a la cantonada. El gener del 2025, Instagram va canviar la graella del perfil de miniatures quadrades a [miniatures verticals, més altes](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri va dir que l’equip [«va començar amb la graella alta perquè la majoria de les fotos i els vídeos que es pugen a Instagram ara mateix són verticals».](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Les pàgines del Centre d’ajuda citades aquí no donen una proporció exacta per a les miniatures de la graella. Mantén el text clau de la primera diapositiva lluny de les vores i, després de publicar, comprova com es veu la miniatura al teu perfil.
+
+## Les especificacions del carrusel d’Instagram d’un cop d’ull
+
+| Especificació | Valor |
+| --- | --- |
+| Diapositives per carrusel | Fins a 20 fotos i vídeos |
+| Mida recomanada | 1080×1350 (4:5) |
+| Amplada que manté Instagram | Fins a 1080 píxels |
+| Proporcions de foto admeses | D’1.91:1 a 3:4 (de 1080×566 a 1080×1440) |
+| Orientació | Una per a totes les diapositives de la publicació |
+| Vídeos als carrusels | Permesos, no es tracten com a reels |
+| Edició després de publicar | Reordenar o treure diapositives i editar la descripció. No s’hi poden afegir diapositives |

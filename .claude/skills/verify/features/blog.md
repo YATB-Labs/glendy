@@ -28,6 +28,6 @@ The public blog at `/blog` and `/blog/<slug>`, built from the MDX files in `cont
 
 Proof: `verify:blog` reads each page's server-rendered head (one canonical, article Open Graph tags, JSON-LD that parses: CollectionPage, Article, BreadcrumbList, FAQPage), drives search, client-side navigation, the specs post's imported graphic and the draft's R2 video in Chrome at 1280px and 390px, checks Range requests on `/blog-media`, and checks that an unknown slug is a 404, that the draft sample (in `content/blog/drafts/`) shows in dev only, and that `sitemap.xml` lists `/blog` and every published post.
 
-It also reads the specs post in Spanish and Arabic (language from the URL, hreflang, canonical, sitemap, mirroring), and an untranslated post falling back to English with `noindex`.
+It also reads every post in every language it is translated into (language from the URL, hreflang, canonical, sitemap), checks mirroring in Spanish and Arabic, and reads the untranslated draft falling back to English with `noindex`.
 
 Details: [docs/verify/blog.md](../../../../docs/verify/blog.md)

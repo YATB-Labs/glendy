@@ -1,0 +1,100 @@
+---
+title: "Dimensiunea și specificațiile caruselului pe Instagram în 2026 (1080×1350 și nu numai)"
+description: "Folosește 1080×1350 (4:5). Instagram păstrează fotografiile din carusel la rezoluție completă de la 1.91:1 la 3:4, la 1080 px lățime, permite până la 20 de slide-uri și aplică un singur raport tuturor."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, carusele, specificații, raport de aspect]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Cea mai sigură dimensiune pentru un carusel pe Instagram e 1080×1350 pixeli, un raport portret de 4:5. Instagram păstrează fotografiile la rezoluție completă când au o lățime de 1080 de pixeli și un raport între 1.91:1 și 3:4, deci 1080×1440 e cea mai înaltă dimensiune acceptată. Un carusel poate avea până la 20 de fotografii și videoclipuri, iar o singură orientare se aplică tuturor slide-urilor."
+faq:
+  - question: "Care e cea mai bună dimensiune pentru un carusel pe Instagram?"
+    answer: "1080×1350 pixeli, un raport portret de 4:5, e alegerea cea mai sigură. Se află în intervalul de la 1.91:1 la 3:4 pe care Instagram îl păstrează la rezoluție completă și ocupă mai mult din feed decât o postare pătrată."
+  - question: "Instagram acceptă acum carusele 3:4 (1080×1440)?"
+    answer: "Da. Centrul de ajutor Instagram spune că fotografiile își păstrează rezoluția originală când raportul e între 1.91:1 și 3:4, adică 1080 de pixeli lățime și până la 1440 de pixeli înălțime. Instrumentele care publică prin API-ul Meta pot trata diferit formatul 3:4, așa că verifică previzualizarea postării înainte să te bazezi pe el."
+  - question: "Pot combina slide-uri portret și pătrate într-un carusel?"
+    answer: "Nu. Centrul de ajutor Instagram spune că orientarea pe care o alegi (pătrat, portret sau peisaj) afectează toate fotografiile sau videoclipurile din postare și că nu poți selecta altă orientare pentru fiecare. Slide-urile cu altă formă sunt decupate ca să se potrivească."
+  - question: "Câte slide-uri poate avea un carusel pe Instagram?"
+    answer: "Până la 20 de fotografii și videoclipuri într-o singură postare. Poți combina fotografiile și videoclipurile oricum vrei."
+  - question: "Ce se întâmplă dacă imaginea mea are o lățime mai mare de 1080 de pixeli?"
+    answer: "Instagram o micșorează la o lățime de 1080 de pixeli. Fotografiile mai înguste de 320 de pixeli sunt mărite la o lățime de 320 de pixeli, iar cele cu un raport neacceptat sunt decupate ca să se potrivească unuia acceptat."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Creează slide-urile caruselului de Instagram la 1080×1350 pixeli, un raport portret de 4:5. Instagram păstrează fotografiile la rezoluție completă când au o lățime de 1080 de pixeli și un raport între 1.91:1 și 3:4, așa că intervalul acceptat merge de la 1080×566 la 1080×1440. Un carusel poate avea până la 20 de fotografii și videoclipuri, iar toate slide-urile folosesc aceeași orientare.
+
+## Ce dimensiune trebuie să aibă un carusel pe Instagram?
+
+Centrul de ajutor Instagram spune că încarcă fotografiile [„cu o lățime de până la 1080 de pixeli”](https://help.instagram.com/1631821640426723). Păstrează rezoluția originală a unei fotografii când raportul de aspect e între 1.91:1 și 3:4, ceea ce Centrul de ajutor descrie ca „o lățime de 1080 de pixeli și o înălțime între 566 și 1440 de pixeli”.
+
+| Raport | Dimensiune în pixeli | Formă | Observații |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Portret | Alegerea obișnuită. Se încadrează lejer în intervalul acceptat |
+| 3:4 | 1080×1440 | Portret | Cel mai înalt raport pe care Instagram îl păstrează la rezoluție completă |
+| 1:1 | 1080×1080 | Pătrat | Decuparea implicită pentru caruselele publicate prin API-ul Meta |
+| 1.91:1 | 1080×566 | Peisaj | Cel mai lat raport pe care Instagram îl păstrează la rezoluție completă |
+| 9:16 | 1080×1920 | Video vertical | Acceptat pentru reeluri, nu și pentru fotografiile din carusel. Instagram îl decupează |
+
+<AspectRatios initial="4:5" />
+
+### Formatul 3:4 (1080×1440) e acceptat acum?
+
+Da, în aplicația Instagram. [Centrul de ajutor](https://help.instagram.com/1631821640426723) menționează 3:4 ca limită superioară a intervalului acceptat și îți spune să încarci „o fotografie cu o lățime de cel puțin 1080 de pixeli și un raport de aspect între 1.91:1 și 3:4”.
+
+Instrumentele de programare sunt un caz separat. Cele care publică prin API-ul Meta pentru publicarea conținutului îi respectă regulile, iar documentația lui spune că [„imaginile din carusel sunt toate decupate după prima imagine din carusel, raportul de aspect implicit fiind 1:1”.](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Dacă programezi slide-uri 3:4, verifică o previzualizare înainte să te bazezi pe ele.
+
+### De ce rămâne 1080×1350 alegerea sigură?
+
+Un slide 4:5 se află în intervalul acceptat fără să depindă de compatibilitatea mai nouă cu 3:4, deci e varianta cu risc mai mic când postezi și prin instrumente de programare. E mai înalt decât un pătrat, așa că ocupă mai mult din ecran în feed. Alege 3:4 dacă postezi din aplicația Instagram și vrei înălțimea în plus. glendy, un instrument care transformă videoclipurile în carusele, exportă slide-urile la 1080×1350.
+
+## Câte slide-uri poate avea un carusel pe Instagram?
+
+Până la 20. Centrul de ajutor spune că poți [distribui până la 20 de fotografii și videoclipuri într-o singură postare](https://help.instagram.com/269314186824048). Poți combina fotografiile și videoclipurile oricum vrei. API-ul Meta are aceeași limită: [„Caruselele sunt limitate la 20 de imagini, videoclipuri sau o combinație a celor două”,](https://developers.facebook.com/docs/instagram-platform/content-publishing/) iar un carusel se numără ca o singură postare la limitele de publicare ale API-ului.
+
+Pentru comparație, o postare foto de pe TikTok poate avea [până la 35 de fotografii](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Dacă muți o postare foto de pe TikTok pe Instagram, alege 20.
+
+## Trebuie ca toate slide-urile din carusel să aibă aceeași dimensiune?
+
+Toate ajung să aibă aceeași formă. Centrul de ajutor spune că [„orientarea pe care o alegi (pătrat, portret sau peisaj) afectează toate fotografiile sau videoclipurile din postare”](https://help.instagram.com/269314186824048) și că nu poți alege altă orientare pentru fiecare slide. Când creezi postarea, poți trage fiecare fotografie ca să ajustezi cum se încadrează înainte să publici.
+
+Creează toate slide-urile la aceeași dimensiune în pixeli. Așa nu se decupează nimic și nu trebuie să repoziționezi slide-urile unul câte unul.
+
+## Ce se întâmplă dacă încarci o dimensiune greșită?
+
+Instagram redimensionează sau decupează imaginea, potrivit [Centrului de ajutor](https://help.instagram.com/1631821640426723):
+
+- **Mai lată de 1080 de pixeli.** Instagram micșorează fotografia la o lățime de 1080 de pixeli.
+- **Mai îngustă de 320 de pixeli.** Instagram mărește fotografia la o lățime de 320 de pixeli.
+- **Raport în afara intervalului de la 1.91:1 la 3:4.** Instagram decupează fotografia ca să se potrivească unui raport acceptat.
+
+Dacă exporți la o lățime de exact 1080 de pixeli, eviți primele două cazuri. Dacă alegi 4:5 sau 3:4, îl eviți pe al treilea.
+
+## Ce specificații au videoclipurile dintr-un carusel?
+
+Un carusel poate combina videoclipuri și fotografii, dar Centrul de ajutor spune că [videoclipurile din carusele nu sunt considerate reeluri](https://help.instagram.com/269314186824048). Nu apar în fila Reels și nu au funcțiile unui reel. Centrul de ajutor mai precizează că postările cu mai multe videoclipuri se pot încărca mai greu.
+
+Reelurile acceptă [rapoarte de la 1.91:1 la 9:16](https://help.instagram.com/1038071743007909), cu minimum 30 de cadre pe secundă și o rezoluție minimă de 720 de pixeli. Un videoclip dintr-un carusel preia orientarea întregii postări, așa că un clip 9:16 într-un carusel 4:5 este decupat. Decupează sau reîncadrează clipurile verticale la raportul caruselului înainte să le încarci.
+
+Paginile Centrului de ajutor Instagram citate aici nu precizează o durată maximă pentru un videoclip dintr-un carusel. Verifică durata în aplicație înainte să plănuiești un clip lung.
+
+## Cum apare un carusel în grila profilului?
+
+Profilul tău afișează primul slide al caruselului, cu o pictogramă de carusel în colț. În ianuarie 2025, Instagram a trecut grila profilului de la miniaturi pătrate la [miniaturi verticale, mai înalte](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri a spus că echipa [„a început cu grila înaltă pentru că majoritatea fotografiilor și videoclipurilor încărcate acum pe Instagram sunt verticale”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Paginile Centrului de ajutor citate aici nu dau un raport exact pentru miniaturile din grilă. Ține textul important de pe primul slide departe de margini, apoi, după ce postezi, verifică pe profil cum arată miniatura.
+
+## Specificațiile caruselului pe Instagram, pe scurt
+
+| Specificație | Valoare |
+| --- | --- |
+| Slide-uri într-un carusel | Până la 20 de fotografii și videoclipuri |
+| Dimensiune recomandată | 1080×1350 (4:5) |
+| Lățimea pe care o păstrează Instagram | Până la 1080 de pixeli |
+| Rapoarte foto acceptate | De la 1.91:1 la 3:4 (de la 1080×566 la 1080×1440) |
+| Orientare | Una singură pentru toate slide-urile din postare |
+| Videoclipuri în carusele | Permise, dar nu sunt tratate ca reeluri |
+| Editare după publicare | Poți schimba ordinea slide-urilor, le poți elimina și poți edita descrierea. Fără slide-uri noi |

@@ -1,0 +1,100 @@
+---
+title: "Instagram-Karussell: Größe und Formate 2026 (1080×1350 und mehr)"
+description: "Nimm 1080×1350 (4:5). Instagram behält bei Karussellfotos von 1.91:1 bis 3:4 mit 1080 px Breite die volle Auflösung bei, erlaubt bis zu 20 Slides und nutzt ein Seitenverhältnis für alle."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karussells, formate, seitenverhältnis]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Die sicherste Größe für ein Instagram-Karussell ist 1080×1350 Pixel, also das Hochformat 4:5. Instagram behält die volle Auflösung von Fotos bei, wenn sie 1080 Pixel breit sind und ihr Seitenverhältnis zwischen 1.91:1 und 3:4 liegt. Damit ist 1080×1440 die höchste unterstützte Größe. Ein Karussell fasst bis zu 20 Fotos und Videos, und eine Ausrichtung gilt für alle Slides."
+faq:
+  - question: "Was ist die beste Größe für ein Instagram-Karussell?"
+    answer: "1080×1350 Pixel, also das Hochformat 4:5, sind die sicherste Wahl. Das Format liegt im Bereich von 1.91:1 bis 3:4, den Instagram in voller Auflösung beibehält, und füllt mehr vom Feed als ein quadratischer Beitrag."
+  - question: "Unterstützt Instagram jetzt Karussells in 3:4 (1080×1440)?"
+    answer: "Ja. Laut dem Hilfebereich von Instagram behalten Fotos ihre ursprüngliche Auflösung, wenn das Seitenverhältnis zwischen 1.91:1 und 3:4 liegt, also bei 1080 Pixeln Breite und bis zu 1440 Pixeln Höhe. Tools, die über die API von Meta veröffentlichen, gehen mit 3:4 möglicherweise anders um. Sieh dir also die Vorschau an, bevor du dich darauf verlässt."
+  - question: "Kann ich Hochformat und Quadrat in einem Karussell mischen?"
+    answer: "Nein. Laut dem Hilfebereich von Instagram gilt die gewählte Ausrichtung (Quadrat, Hochformat oder Querformat) für alle Fotos oder Videos in deinem Beitrag, und du kannst nicht für jedes eine andere wählen. Slides in einem anderen Format werden passend zugeschnitten."
+  - question: "Wie viele Slides kann ein Instagram-Karussell haben?"
+    answer: "Bis zu 20 Fotos und Videos in einem einzigen Beitrag. Du kannst Fotos und Videos beliebig mischen."
+  - question: "Was passiert, wenn mein Bild breiter als 1080 Pixel ist?"
+    answer: "Instagram verkleinert es auf 1080 Pixel Breite. Fotos mit weniger als 320 Pixeln Breite werden auf 320 Pixel vergrößert, und Fotos in einem nicht unterstützten Seitenverhältnis werden auf ein unterstütztes zugeschnitten."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Leg die Slides deines Instagram-Karussells in 1080×1350 Pixeln an, also im Hochformat 4:5. Instagram behält die volle Auflösung von Fotos bei, wenn sie 1080 Pixel breit sind und ihr Seitenverhältnis zwischen 1.91:1 und 3:4 liegt. Der gesamte unterstützte Bereich reicht also von 1080×566 bis 1080×1440. Ein Karussell fasst bis zu 20 Fotos und Videos, und alle Slides haben dieselbe Ausrichtung.
+
+## Welche Größe sollte ein Instagram-Karussell haben?
+
+Im Hilfebereich von Instagram steht, dass Fotos [„mit einer Breite von bis zu 1080 Pixeln“](https://help.instagram.com/1631821640426723) hochgeladen werden. Ein Foto behält seine ursprüngliche Auflösung, wenn das Seitenverhältnis zwischen 1.91:1 und 3:4 liegt. Der Hilfebereich beschreibt das als „eine Breite von 1080 Pixeln mit einer Höhe zwischen 566 und 1440 Pixeln“.
+
+| Seitenverhältnis | Größe in Pixeln | Form | Hinweise |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Hochformat | Der gängige Standard. Liegt mit Spielraum im unterstützten Bereich |
+| 3:4 | 1080×1440 | Hochformat | Das höchste Format, das Instagram in voller Auflösung beibehält |
+| 1:1 | 1080×1080 | Quadrat | Der Standardzuschnitt für Karussells, die über die API von Meta veröffentlicht werden |
+| 1.91:1 | 1080×566 | Querformat | Das breiteste Format, das Instagram in voller Auflösung beibehält |
+| 9:16 | 1080×1920 | Hochkant-Video | Wird für Reels unterstützt, nicht für Karussellfotos. Instagram schneidet es zu |
+
+<AspectRatios initial="4:5" />
+
+### Wird 3:4 (1080×1440) jetzt unterstützt?
+
+Ja, in der Instagram-App. Der [Hilfebereich](https://help.instagram.com/1631821640426723) nennt 3:4 als obere Grenze des unterstützten Bereichs und empfiehlt, „ein Foto mit einer Breite von mindestens 1080 Pixeln und einem Seitenverhältnis zwischen 1.91:1 und 3:4“ hochzuladen.
+
+Planungstools sind ein eigener Fall. Tools, die über die Content Publishing API von Meta veröffentlichen, folgen deren Regeln, und in der Dokumentation steht: [„Alle Bilder im Karussell werden anhand des ersten Bildes im Karussell zugeschnitten, standardmäßig im Seitenverhältnis 1:1.“](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Wenn du Slides in 3:4 planst, sieh dir eine Vorschau an, bevor du dich darauf verlässt.
+
+### Warum ist 1080×1350 immer noch der sichere Standard?
+
+Ein Slide in 4:5 liegt im unterstützten Bereich, ohne auf die neuere Unterstützung von 3:4 angewiesen zu sein. Deshalb ist er die risikoärmere Wahl, wenn du auch über Planungstools postest. Er ist höher als ein Quadrat und nimmt daher im Feed mehr vom Bildschirm ein. Nimm 3:4, wenn du aus der Instagram-App postest und die zusätzliche Höhe willst. glendy, ein Tool, das Videos in Karussells verwandelt, exportiert Slides in 1080×1350.
+
+## Wie viele Slides kann ein Instagram-Karussell haben?
+
+Bis zu 20. Laut dem Hilfebereich kannst du [bis zu 20 Fotos und Videos in einem einzigen Beitrag teilen](https://help.instagram.com/269314186824048). Du kannst Fotos und Videos beliebig mischen. Für die API von Meta gilt dieselbe Obergrenze: [„Karussells sind auf 20 Bilder, Videos oder eine Mischung aus beidem begrenzt“](https://developers.facebook.com/docs/instagram-platform/content-publishing/), und ein Karussell zählt bei den Veröffentlichungslimits der API als ein einziger Beitrag.
+
+Zum Vergleich: Ein TikTok-Fotobeitrag kann [bis zu 35 Fotos](https://www.tiktok.com/support/faq_detail?id=7581826684085606968) enthalten. Wenn du einen TikTok-Fotobeitrag zu Instagram bringst, wähle 20 aus.
+
+## Müssen alle Slides im Karussell gleich groß sein?
+
+Am Ende haben alle dieselbe Form. Im Hilfebereich steht: [„Die Ausrichtung, die du wählst (Quadrat, Hochformat oder Querformat), gilt für alle Fotos oder Videos in deinem Beitrag“](https://help.instagram.com/269314186824048), und du kannst nicht für jeden Slide eine andere wählen. Beim Erstellen des Beitrags kannst du jedes Foto verschieben und so den Bildausschnitt anpassen, bevor du postest.
+
+Gestalte alle Slides in derselben Pixelgröße. Dann wird nichts abgeschnitten, und du musst die Slides nicht einzeln zurechtrücken.
+
+## Was passiert, wenn du die falsche Größe hochlädst?
+
+Laut dem [Hilfebereich](https://help.instagram.com/1631821640426723) ändert Instagram die Größe oder schneidet das Foto zu:
+
+- **Breiter als 1080 Pixel.** Instagram verkleinert das Foto auf 1080 Pixel Breite.
+- **Schmaler als 320 Pixel.** Instagram vergrößert das Foto auf 320 Pixel Breite.
+- **Seitenverhältnis außerhalb von 1.91:1 bis 3:4.** Instagram schneidet das Foto auf ein unterstütztes Seitenverhältnis zu.
+
+Wenn du in genau 1080 Pixeln Breite exportierst, vermeidest du die ersten beiden Fälle. Mit 4:5 oder 3:4 vermeidest du den dritten.
+
+## Welche Vorgaben gelten für Videos in einem Karussell?
+
+Ein Karussell kann Videos und Fotos mischen, aber laut dem Hilfebereich gelten [Videos in Karussells nicht als Reels](https://help.instagram.com/269314186824048). Sie erscheinen nicht im Reels-Tab und haben keine Reels-Funktionen. Der Hilfebereich weist auch darauf hin, dass das Hochladen von Beiträgen mit mehreren Videos länger dauern kann.
+
+Reels akzeptieren [Seitenverhältnisse von 1.91:1 bis 9:16](https://help.instagram.com/1038071743007909), bei mindestens 30 Bildern pro Sekunde und einer Auflösung von mindestens 720 Pixeln. Ein Video im Karussell übernimmt die Ausrichtung des ganzen Beitrags, ein Clip in 9:16 wird in einem 4:5-Karussell also zugeschnitten. Schneide Hochkant-Clips vor dem Hochladen auf das Seitenverhältnis des Karussells zu oder wähle einen neuen Bildausschnitt.
+
+Die hier zitierten Seiten des Instagram-Hilfebereichs nennen keine maximale Länge für ein Video in einem Karussell. Prüfe die Länge in der App, bevor du einen langen Clip planst.
+
+## Wie zeigt das Profilraster ein Karussell an?
+
+Dein Profil zeigt den ersten Slide des Karussells mit einem Karussell-Symbol in der Ecke. Im Januar 2025 hat Instagram das Profilraster von quadratischen Vorschaubildern auf [höhere Vorschaubilder im Hochformat](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/) umgestellt. Mosseri sagte, das Team habe [„mit dem hohen Raster angefangen, weil die meisten Fotos und Videos, die inzwischen auf Instagram hochgeladen werden, im Hochformat sind“.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Die hier zitierten Seiten des Hilfebereichs nennen kein genaues Seitenverhältnis für die Vorschaubilder im Raster. Halte den wichtigsten Text auf deinem ersten Slide von den Rändern fern und prüfe nach dem Posten, wie das Vorschaubild in deinem Profil aussieht.
+
+## Die Vorgaben für Instagram-Karussells auf einen Blick
+
+| Vorgabe | Wert |
+| --- | --- |
+| Slides pro Karussell | Bis zu 20 Fotos und Videos |
+| Empfohlene Größe | 1080×1350 (4:5) |
+| Breite, die Instagram beibehält | Bis zu 1080 Pixel |
+| Unterstützte Seitenverhältnisse für Fotos | 1.91:1 bis 3:4 (1080×566 bis 1080×1440) |
+| Ausrichtung | Eine für alle Slides im Beitrag |
+| Videos in Karussells | Erlaubt, gelten nicht als Reels |
+| Bearbeiten nach dem Posten | Slides umsortieren oder entfernen, Caption bearbeiten. Keine neuen Slides |

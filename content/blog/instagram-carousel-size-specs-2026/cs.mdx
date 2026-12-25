@@ -1,0 +1,100 @@
+---
+title: "Velikost a parametry karuselu na Instagramu v roce 2026 (1080×1350 a další)"
+description: "Použijte 1080×1350 (4:5). Instagram zachovává plné rozlišení fotek v karuselu od 1.91:1 do 3:4 při šířce 1080 px, dovolí až 20 slajdů a pro všechny používá jeden poměr stran."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karusely, parametry, poměr stran]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Nejbezpečnější velikost karuselu na Instagramu je 1080×1350 pixelů, tedy poměr stran 4:5 na výšku. Instagram zachovává plné rozlišení fotek, které jsou široké 1080 pixelů a mají poměr stran mezi 1.91:1 a 3:4, takže nejvyšší podporovaná velikost je 1080×1440. Karusel pojme až 20 fotek a videí a jedna orientace platí pro všechny slajdy."
+faq:
+  - question: "Jaká je nejlepší velikost karuselu na Instagramu?"
+    answer: "Nejbezpečnější volba je 1080×1350 pixelů, tedy poměr stran 4:5 na výšku. Spadá do rozsahu od 1.91:1 do 3:4, u kterého Instagram zachovává plné rozlišení, a ve feedu zabere víc místa než čtvercový příspěvek."
+  - question: "Podporuje už Instagram karusely 3:4 (1080×1440)?"
+    answer: "Ano. Centrum nápovědy Instagramu uvádí, že fotky si zachovají původní rozlišení, když je jejich poměr stran mezi 1.91:1 a 3:4, což znamená šířku 1080 pixelů a výšku až 1440 pixelů. Nástroje, které zveřejňují přes API společnosti Meta, můžou s 3:4 zacházet jinak, takže si příspěvek nejdřív prohlédněte v náhledu, než se na tento formát spolehnete."
+  - question: "Můžu v jednom karuselu kombinovat slajdy na výšku a čtvercové?"
+    answer: "Ne. Centrum nápovědy Instagramu uvádí, že zvolená orientace (čtverec, na výšku nebo na šířku) ovlivní všechny fotky nebo videa v příspěvku a pro každou položku nejde vybrat jinou. Slajdy v jiném tvaru se oříznou."
+  - question: "Kolik slajdů může mít karusel na Instagramu?"
+    answer: "Až 20 fotek a videí v jednom příspěvku. Fotky a videa můžete libovolně kombinovat."
+  - question: "Co se stane, když je obrázek širší než 1080 pixelů?"
+    answer: "Instagram ho zmenší na šířku 1080 pixelů. Fotky užší než 320 pixelů zvětší na šířku 320 pixelů a fotky v nepodporovaném poměru stran ořízne na podporovaný."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Slajdy karuselu na Instagram dělejte v rozměru 1080×1350 pixelů, tedy v poměru stran 4:5 na výšku. Instagram zachovává plné rozlišení fotek, které jsou široké 1080 pixelů a mají poměr stran mezi 1.91:1 a 3:4, takže celý podporovaný rozsah sahá od 1080×566 do 1080×1440. Karusel pojme až 20 fotek a videí a všechny slajdy mají stejnou orientaci.
+
+## Jakou velikost má mít karusel na Instagramu?
+
+Centrum nápovědy Instagramu uvádí, že fotky nahrává [„do šířky 1080 pixelů“](https://help.instagram.com/1631821640426723). Původní rozlišení fotky zachová, když je její poměr stran mezi 1.91:1 a 3:4, což Centrum nápovědy upřesňuje jako „šířku 1080 pixelů a výšku mezi 566 a 1440 pixely“.
+
+| Poměr stran | Velikost v pixelech | Tvar | Poznámky |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Na výšku | Nejběžnější volba. Do podporovaného rozsahu se vejde s rezervou |
+| 3:4 | 1080×1440 | Na výšku | Nejvyšší poměr stran, u kterého Instagram zachovává plné rozlišení |
+| 1:1 | 1080×1080 | Čtverec | Výchozí ořez karuselů zveřejněných přes API společnosti Meta |
+| 1.91:1 | 1080×566 | Na šířku | Nejširší poměr stran, u kterého Instagram zachovává plné rozlišení |
+| 9:16 | 1080×1920 | Svislé video | Podporovaný u reels, ne u fotek v karuselu. Instagram ho ořízne |
+
+<AspectRatios initial="4:5" />
+
+### Je už poměr 3:4 (1080×1440) podporovaný?
+
+Ano, v aplikaci Instagram. [Centrum nápovědy](https://help.instagram.com/1631821640426723) uvádí 3:4 jako horní hranici podporovaného rozsahu a radí nahrát „fotku o šířce alespoň 1080 pixelů s poměrem stran mezi 1.91:1 a 3:4“.
+
+Plánovací nástroje jsou samostatný případ. Nástroje, které zveřejňují přes Content Publishing API společnosti Meta, se řídí jeho pravidly a v jeho dokumentaci stojí, že [„všechny obrázky v karuselu se oříznou podle prvního obrázku, přičemž výchozí poměr stran je 1:1“](https://developers.facebook.com/docs/instagram-platform/content-publishing/). Pokud plánujete slajdy 3:4, zkontrolujte nejdřív náhled, než se na ně spolehnete.
+
+### Proč je 1080×1350 pořád bezpečná výchozí volba?
+
+Slajd 4:5 spadá do podporovaného rozsahu a nezávisí na novější podpoře 3:4, takže je to méně riziková volba, když zveřejňujete i přes plánovací nástroje. Je vyšší než čtverec, takže ve feedu zabere větší část obrazovky. Zvolte 3:4, pokud zveřejňujete z aplikace Instagram a chcete výšku navíc. glendy, nástroj, který z videí dělá karusely, exportuje slajdy v rozměru 1080×1350.
+
+## Kolik slajdů může mít karusel na Instagramu?
+
+Až 20. Centrum nápovědy uvádí, že můžete [sdílet až 20 fotek a videí v jednom příspěvku](https://help.instagram.com/269314186824048). Fotky a videa můžete libovolně kombinovat. API společnosti Meta má stejný limit: [„Karusely jsou omezené na 20 obrázků, videí nebo jejich kombinaci“](https://developers.facebook.com/docs/instagram-platform/content-publishing/) a karusel se do limitů zveřejňování v API počítá jako jeden příspěvek.
+
+Pro srovnání, fotopříspěvek na TikToku může mít [až 35 fotek](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Pokud fotopříspěvek z TikToku přenášíte na Instagram, vyberte jich 20.
+
+## Musí mít všechny slajdy karuselu stejnou velikost?
+
+Všechny nakonec budou mít stejný tvar. Centrum nápovědy uvádí, že [„zvolená orientace (čtverec, na výšku nebo na šířku) ovlivní všechny fotky nebo videa v příspěvku“](https://help.instagram.com/269314186824048) a že pro jednotlivé slajdy nejde vybrat jinou. Při vytváření příspěvku můžete před zveřejněním každou fotku přetažením posunout, aby v rámečku seděla.
+
+Všechny slajdy navrhujte ve stejné velikosti v pixelech. Nic se pak neořízne a nemusíte slajdy posouvat jeden po druhém.
+
+## Co se stane, když nahrajete špatnou velikost?
+
+Podle [Centra nápovědy](https://help.instagram.com/1631821640426723) Instagram změní velikost nebo obrázek ořízne:
+
+- **Širší než 1080 pixelů.** Instagram fotku zmenší na šířku 1080 pixelů.
+- **Užší než 320 pixelů.** Instagram fotku zvětší na šířku 320 pixelů.
+- **Poměr stran mimo rozsah od 1.91:1 do 3:4.** Instagram fotku ořízne na podporovaný poměr stran.
+
+Prvním dvěma případům se vyhnete, když exportujete přesně v šířce 1080 pixelů. Třetímu se vyhnete, když zvolíte 4:5 nebo 3:4.
+
+## Jaké parametry mají videa v karuselu?
+
+Karusel může kombinovat videa s fotkami, ale Centrum nápovědy uvádí, že [videa v karuselech se nepovažují za reels](https://help.instagram.com/269314186824048). Nezobrazují se na kartě Reels a nemají funkce reels. Centrum nápovědy také upozorňuje, že nahrávání příspěvků s více videi může trvat déle.
+
+Reels přijímají [poměry stran od 1.91:1 do 9:16](https://help.instagram.com/1038071743007909), s minimální snímkovou frekvencí 30 snímků za sekundu a minimálním rozlišením 720 pixelů. Video v karuselu převezme orientaci celého příspěvku, takže klip 9:16 se v karuselu 4:5 ořízne. Svislé klipy před nahráním ořízněte nebo přerámujte na poměr stran karuselu.
+
+Stránky Centra nápovědy Instagramu, které tu citujeme, neuvádějí maximální délku videa v karuselu. Než si naplánujete dlouhý klip, ověřte délku v aplikaci.
+
+## Jak se karusel zobrazuje v mřížce profilu?
+
+Na profilu se zobrazuje první slajd karuselu s ikonou karuselu v rohu. V lednu 2025 Instagram změnil mřížku profilu ze čtvercových náhledů na [vyšší, svislé náhledy](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri řekl, že tým [„začal s vysokou mřížkou, protože většina fotek a videí, které se teď na Instagram nahrávají, je na výšku“.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Stránky Centra nápovědy, které tu citujeme, neuvádějí přesný poměr stran náhledů v mřížce. Důležitý text na prvním slajdu držte dál od okrajů a po zveřejnění zkontrolujte, jak náhled na vašem profilu vypadá.
+
+## Parametry karuselu na Instagramu v kostce
+
+| Parametr | Hodnota |
+| --- | --- |
+| Slajdů v karuselu | Až 20 fotek a videí |
+| Doporučená velikost | 1080×1350 (4:5) |
+| Šířka, kterou Instagram zachová | Až 1080 pixelů |
+| Podporované poměry stran fotek | Od 1.91:1 do 3:4 (od 1080×566 do 1080×1440) |
+| Orientace | Jedna pro všechny slajdy v příspěvku |
+| Videa v karuselech | Povolená, nepovažují se za reels |
+| Úpravy po zveřejnění | Změna pořadí nebo odebrání slajdů, úprava popisku. Nové slajdy přidat nejde |

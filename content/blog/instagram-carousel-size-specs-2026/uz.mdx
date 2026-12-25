@@ -1,0 +1,100 @@
+---
+title: "2026-yil uchun Instagram karuseli oʻlchami va talablari (1080×1350 va boshqalar)"
+description: "1080×1350 (4:5) dan foydalaning. Instagram eni 1080 px, nisbati 1.91:1 dan 3:4 gacha boʻlgan karusel fotolarini toʻliq aniqlikda saqlaydi, 20 tagacha slaydga ruxsat beradi va hammasiga bitta nisbatni qoʻllaydi."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karusel, talablar, tomonlar nisbati]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Instagram karuseli uchun eng ishonchli oʻlcham 1080×1350 piksel, yaʼni 4:5 portret nisbati. Instagram eni 1080 piksel, nisbati 1.91:1 dan 3:4 gacha boʻlgan fotolarni toʻliq aniqlikda saqlaydi, demak, qoʻllab-quvvatlanadigan eng baland oʻlcham 1080×1440. Karuselga 20 tagacha foto va video sigʻadi va bitta yoʻnalish barcha slaydlarga qoʻllanadi."
+faq:
+  - question: "Instagram karuseli uchun eng yaxshi oʻlcham qaysi?"
+    answer: "1080×1350 piksel, yaʼni 4:5 portret nisbati eng ishonchli tanlov. U Instagram toʻliq aniqlikda saqlaydigan 1.91:1 dan 3:4 gacha boʻlgan oraliqqa kiradi va lentada kvadrat postdan koʻproq joy egallaydi."
+  - question: "Instagram endi 3:4 (1080×1440) karusellarni qoʻllab-quvvatlaydimi?"
+    answer: "Ha. Instagram Yordam markaziga koʻra, nisbati 1.91:1 dan 3:4 gacha boʻlgan fotolar asl aniqligini saqlaydi, yaʼni eni 1080 piksel va balandligi 1440 pikselgacha. Meta APIʼsi orqali joylaydigan vositalar 3:4 ni boshqacha qayta ishlashi mumkin, shuning uchun unga tayanishdan oldin postni oldindan koʻrib chiqing."
+  - question: "Bitta karuselda portret va kvadrat slaydlarni aralashtirsa boʻladimi?"
+    answer: "Yoʻq. Instagram Yordam markaziga koʻra, siz tanlagan yoʻnalish (kvadrat, portret yoki albom) postingizdagi barcha foto yoki videolarga taʼsir qiladi va har biri uchun alohida yoʻnalish tanlab boʻlmaydi. Boshqa shakldagi slaydlar moslab qirqiladi."
+  - question: "Instagram karuselida nechta slayd boʻlishi mumkin?"
+    answer: "Bitta postda 20 tagacha foto va video. Foto va videolarni istagancha aralashtirishingiz mumkin."
+  - question: "Rasmim eni 1080 pikseldan katta boʻlsa, nima boʻladi?"
+    answer: "Instagram uning enini 1080 pikselgacha kichraytiradi. Eni 320 pikseldan kichik fotolarning eni 320 pikselgacha kattalashtiriladi, qoʻllab-quvvatlanmaydigan nisbatdagi fotolar esa mos nisbatga keltirib qirqiladi."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Instagram karuseli slaydlarini 1080×1350 piksel, yaʼni 4:5 portret nisbatida tayyorlang. Instagram eni 1080 piksel, nisbati 1.91:1 dan 3:4 gacha boʻlgan fotolarni toʻliq aniqlikda saqlaydi, shuning uchun qoʻllab-quvvatlanadigan toʻliq oraliq 1080×566 dan 1080×1440 gacha. Karuselga 20 tagacha foto va video sigʻadi va barcha slaydlar bir xil yoʻnalishda boʻladi.
+
+## Instagram karuseli qanday oʻlchamda boʻlishi kerak?
+
+Instagram Yordam markaziga koʻra, u fotolarni [“eni 1080 pikselgacha”](https://help.instagram.com/1631821640426723) yuklaydi. Tomonlar nisbati 1.91:1 dan 3:4 gacha boʻlsa, foto asl aniqligida saqlanadi, Yordam markazi buni “eni 1080 piksel, balandligi 566 dan 1440 pikselgacha” deb aniqlashtiradi.
+
+| Nisbat | Pikseldagi oʻlcham | Shakl | Izoh |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Portret | Eng koʻp ishlatiladigan standart. Qoʻllab-quvvatlanadigan oraliqqa bemalol sigʻadi |
+| 3:4 | 1080×1440 | Portret | Instagram toʻliq aniqlikda saqlaydigan eng baland nisbat |
+| 1:1 | 1080×1080 | Kvadrat | Meta APIʼsi orqali joylanadigan karusellar uchun standart qirqim |
+| 1.91:1 | 1080×566 | Albom | Instagram toʻliq aniqlikda saqlaydigan eng keng nisbat |
+| 9:16 | 1080×1920 | Vertikal video | Reels uchun mos, karusel fotolari uchun emas. Instagram uni qirqadi |
+
+<AspectRatios initial="4:5" />
+
+### 3:4 (1080×1440) endi qoʻllab-quvvatlanadimi?
+
+Ha, Instagram ilovasida. [Yordam markazi](https://help.instagram.com/1631821640426723) 3:4 ni qoʻllab-quvvatlanadigan oraliqning yuqori chegarasi deb koʻrsatadi va “eni kamida 1080 piksel, tomonlar nisbati 1.91:1 dan 3:4 gacha boʻlgan foto” yuklashni aytadi.
+
+Rejalashtirish vositalari alohida masala. Metaʼning Content Publishing API orqali joylaydigan vositalar uning qoidalariga amal qiladi, hujjatlarida esa [“karuseldagi barcha rasmlar karuselning birinchi rasmiga qarab qirqiladi, standart tomonlar nisbati 1:1”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) deyilgan. 3:4 slaydlarni rejalashtirsangiz, ularga tayanishdan oldin qanday koʻrinishini tekshiring.
+
+### Nega 1080×1350 hanuz ishonchli standart?
+
+4:5 slayd yaqinda qoʻshilgan 3:4 ga bogʻliq boʻlmagan holda qoʻllab-quvvatlanadigan oraliqqa kiradi, shuning uchun rejalashtirish vositalari orqali ham joylasangiz, xavfi kamroq. U kvadratdan balandroq, demak, lentada ekranning koʻproq qismini egallaydi. Instagram ilovasidan joylasangiz va qoʻshimcha balandlik kerak boʻlsa, 3:4 ni tanlang. Videolarni karuselga aylantiradigan glendy vositasi slaydlarni 1080×1350 oʻlchamda eksport qiladi.
+
+## Instagram karuselida nechta slayd boʻlishi mumkin?
+
+20 tagacha. Yordam markaziga koʻra, [20 tagacha foto va videoni bitta post qilib ulashish](https://help.instagram.com/269314186824048) mumkin. Foto va videolarni istagancha aralashtirsa boʻladi. Meta APIʼsida ham cheklov shunday: [“Karusellar 20 ta rasm, video yoki ikkalasining aralashmasi bilan cheklangan”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) va karusel APIʼning joylash cheklovlarida bitta post hisoblanadi.
+
+Taqqoslash uchun, TikTok foto postiga [35 tagacha foto](https://www.tiktok.com/support/faq_detail?id=7581826684085606968) sigʻadi. TikTok foto postini Instagramga koʻchirsangiz, 20 tasini tanlang.
+
+## Karuseldagi barcha slaydlar bir xil oʻlchamda boʻlishi shartmi?
+
+Oxir-oqibat hammasi bir xil shaklda boʻladi. Yordam markaziga koʻra, [“siz tanlagan yoʻnalish (kvadrat, portret yoki albom) postingizdagi barcha foto yoki videolarga taʼsir qiladi”](https://help.instagram.com/269314186824048) va har bir slayd uchun alohida yoʻnalish tanlab boʻlmaydi. Post yaratayotganda joylashdan oldin har bir fotoni surib, ramkaga qanday tushishini sozlash mumkin.
+
+Barcha slaydlarni bir xil piksel oʻlchamida tayyorlang. Shunda hech narsa qirqilmaydi va slaydlarni bittalab toʻgʻrilashga hojat qolmaydi.
+
+## Notoʻgʻri oʻlcham yuklasangiz, nima boʻladi?
+
+[Yordam markaziga](https://help.instagram.com/1631821640426723) koʻra, Instagram uning oʻlchamini oʻzgartiradi yoki uni qirqadi:
+
+- **Eni 1080 pikseldan katta.** Instagram fotoning enini 1080 pikselgacha kichraytiradi.
+- **Eni 320 pikseldan kichik.** Instagram fotoning enini 320 pikselgacha kattalashtiradi.
+- **Nisbat 1.91:1 dan 3:4 gacha boʻlgan oraliqdan tashqarida.** Instagram fotoni qoʻllab-quvvatlanadigan nisbatga moslab qirqadi.
+
+Aynan 1080 piksel enida eksport qilish birinchi ikki holatning oldini oladi. 4:5 yoki 3:4 ni tanlash uchinchisining oldini oladi.
+
+## Karusel ichidagi videolarga qanday talablar bor?
+
+Karuselda video va fotolarni aralashtirish mumkin, lekin Yordam markaziga koʻra, [karuseldagi videolar Reels hisoblanmaydi](https://help.instagram.com/269314186824048). Ular Reels boʻlimida chiqmaydi va Reels imkoniyatlariga ega emas. Yordam markazi bir nechta videoli postlar uzoqroq yuklanishi mumkinligini ham aytadi.
+
+Reels [1.91:1 dan 9:16 gacha boʻlgan nisbatlarni](https://help.instagram.com/1038071743007909) qabul qiladi, kadrlar chastotasi kamida soniyasiga 30 kadr, aniqligi esa kamida 720 piksel boʻlishi kerak. Karuseldagi video butun postning yoʻnalishini oladi, shuning uchun 4:5 karuseldagi 9:16 klip qirqiladi. Yuklashdan oldin vertikal kliplarni karusel nisbatiga moslab qirqing yoki kadrini qayta sozlang.
+
+Bu yerda keltirilgan Instagram Yordam markazi sahifalarida karusel ichidagi videoning maksimal davomiyligi koʻrsatilmagan. Uzun klip rejalashtirishdan oldin davomiylikni ilovada tekshiring.
+
+## Profil toʻrida karusel qanday koʻrinadi?
+
+Profilingizda karuselning birinchi slaydi burchagidagi karusel belgisi bilan koʻrinadi. 2025-yil yanvarda Instagram profil toʻridagi kvadrat kichik rasmlarni [balandroq, vertikal kichik rasmlarga](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/) almashtirdi. Mosseri aytishicha, jamoa [“baland toʻrdan boshlagan, chunki hozir Instagramga yuklanadigan foto va videolarning aksariyati vertikal”](https://www.threads.net/@mosseri/post/DFBmq7ySDvi).
+
+Bu yerda keltirilgan Yordam markazi sahifalarida toʻrdagi kichik rasmlarning aniq nisbati berilmagan. Birinchi slayddagi muhim matnni chetlardan uzoqroq joylang, post joylangach esa kichik rasm profilingizda qanday koʻrinishini tekshiring.
+
+## Instagram karuseli talablari qisqacha
+
+| Talab | Qiymat |
+| --- | --- |
+| Bitta karuseldagi slaydlar | 20 tagacha foto va video |
+| Tavsiya etilgan oʻlcham | 1080×1350 (4:5) |
+| Instagram saqlaydigan en | 1080 pikselgacha |
+| Qoʻllab-quvvatlanadigan foto nisbatlari | 1.91:1 dan 3:4 gacha (1080×566 dan 1080×1440 gacha) |
+| Yoʻnalish | Postdagi barcha slaydlar uchun bitta |
+| Karuseldagi videolar | Mumkin, Reels hisoblanmaydi |
+| Joylagandan keyin tahrirlash | Slaydlar tartibini oʻzgartirish yoki ularni olib tashlash, tavsifni tahrirlash. Yangi slayd qoʻshib boʻlmaydi |

@@ -35,7 +35,7 @@ describe('PostBody', () => {
 
   it('keeps a link to a post in the page’s language, and 1080×1350 in order in Arabic', async () => {
     expect(await render(english.get('how-to-turn-a-tiktok-into-an-instagram-carousel')!, 'es')).toContain('href="/es/blog/instagram-video-vs-carousel-reach"')
-    const arabic = translations.find((p) => p.lang === 'ar')!
+    const arabic = translations.find((p) => p.lang === 'ar' && p.slug === 'instagram-carousel-size-specs-2026')!
     expect(await render(arabic)).toContain('\u20661080×1350\u2069')
     expect(arabic.title).toContain('\u20661080×1350\u2069')
   })
