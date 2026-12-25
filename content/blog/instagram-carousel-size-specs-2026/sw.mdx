@@ -1,0 +1,100 @@
+---
+title: "Ukubwa na vipimo vya karuseli ya Instagram kwa 2026 (1080×1350 na zaidi)"
+description: "Tumia 1080×1350 (4:5). Instagram huhifadhi ubora kamili wa picha za karuseli kuanzia 1.91:1 hadi 3:4 kwa upana wa 1080 px, huruhusu hadi slaidi 20, na hutumia uwiano mmoja kwa zote."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karuseli, vipimo, uwiano wa picha]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Ukubwa salama zaidi wa karuseli ya Instagram ni pikseli 1080×1350, uwiano wa wima wa 4:5. Instagram huhifadhi ubora kamili wa picha zenye upana wa pikseli 1080 na uwiano wa kati ya 1.91:1 na 3:4, hivyo 1080×1440 ndio ukubwa mrefu zaidi unaokubaliwa. Karuseli hubeba hadi picha na video 20, na mwelekeo mmoja hutumika kwenye kila slaidi."
+faq:
+  - question: "Ukubwa upi ni bora zaidi kwa karuseli ya Instagram?"
+    answer: "Pikseli 1080×1350, uwiano wa wima wa 4:5, ndio chaguo salama zaidi. Umo ndani ya kiwango cha 1.91:1 hadi 3:4 ambacho Instagram huhifadhi kwa ubora kamili, na hujaza sehemu kubwa zaidi ya mlisho kuliko chapisho la mraba."
+  - question: "Je, sasa Instagram inakubali karuseli za 3:4 (1080×1440)?"
+    answer: "Ndiyo. Kituo cha Msaada cha Instagram kinasema picha hubaki na ubora wake asili wakati uwiano uko kati ya 1.91:1 na 3:4, yaani upana wa pikseli 1080 na urefu wa hadi pikseli 1440. Zana zinazochapisha kupitia API ya Meta zinaweza kushughulikia 3:4 kwa njia tofauti, kwa hivyo hakiki chapisho kabla ya kulitegemea."
+  - question: "Je, ninaweza kuchanganya slaidi za wima na za mraba katika karuseli moja?"
+    answer: "Hapana. Kituo cha Msaada cha Instagram kinasema mwelekeo unaochagua (mraba, wima au mlalo) huathiri picha au video zote kwenye chapisho lako, na huwezi kuchagua mwelekeo tofauti kwa kila moja. Slaidi zenye umbo jingine hupunguzwa kingo ili zitoshe."
+  - question: "Karuseli ya Instagram inaweza kuwa na slaidi ngapi?"
+    answer: "Hadi picha na video 20 katika chapisho moja. Unaweza kuchanganya picha na video kwa namna yoyote."
+  - question: "Nini hutokea ikiwa picha yangu ina upana wa zaidi ya pikseli 1080?"
+    answer: "Instagram huipunguza hadi upana wa pikseli 1080. Picha zenye upana wa chini ya pikseli 320 hukuzwa hadi upana wa pikseli 320, na picha zenye uwiano usiokubaliwa hupunguzwa kingo ili zilingane na uwiano unaokubaliwa."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Tengeneza slaidi za karuseli ya Instagram kwa pikseli 1080×1350, uwiano wa wima wa 4:5. Instagram huhifadhi ubora kamili wa picha zenye upana wa pikseli 1080 na uwiano wa kati ya 1.91:1 na 3:4, kwa hivyo kiwango chote kinachokubaliwa ni kuanzia 1080×566 hadi 1080×1440. Karuseli hubeba hadi picha na video 20, na kila slaidi hutumia mwelekeo uleule.
+
+## Karuseli ya Instagram inapaswa kuwa na ukubwa gani?
+
+Kituo cha Msaada cha Instagram kinasema hupakia picha [“hadi upana wa pikseli 1080”](https://help.instagram.com/1631821640426723). Huhifadhi picha kwa ubora wake asili wakati uwiano wa picha uko kati ya 1.91:1 na 3:4, ambao Kituo cha Msaada kinaufafanua kuwa “upana wa pikseli 1080 na urefu wa kati ya pikseli 566 na 1440.”
+
+| Uwiano | Ukubwa wa pikseli | Umbo | Maelezo |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Wima | Chaguo la kawaida. Hutosha ndani ya kiwango kinachokubaliwa na nafasi hubaki |
+| 3:4 | 1080×1440 | Wima | Uwiano mrefu zaidi ambao Instagram huhifadhi kwa ubora kamili |
+| 1:1 | 1080×1080 | Mraba | Umbo la chaguomsingi la upunguzaji kwa karuseli zinazochapishwa kupitia API ya Meta |
+| 1.91:1 | 1080×566 | Mlalo | Uwiano mpana zaidi ambao Instagram huhifadhi kwa ubora kamili |
+| 9:16 | 1080×1920 | Video ya wima | Hukubaliwa kwa reel, si kwa picha za karuseli. Instagram huipunguza kingo |
+
+<AspectRatios initial="4:5" />
+
+### Je, 3:4 (1080×1440) inakubaliwa sasa?
+
+Ndiyo, kwenye programu ya Instagram. [Kituo cha Msaada](https://help.instagram.com/1631821640426723) kinaorodhesha 3:4 kama kikomo cha juu cha kiwango kinachokubaliwa na kinakuambia upakie “picha yenye upana wa angalau pikseli 1080 na uwiano wa kati ya 1.91:1 na 3:4.”
+
+Zana za kuratibu ni suala tofauti. Zana zinazochapisha kupitia Content Publishing API ya Meta hufuata kanuni zake, na hati zake zinasema [“picha zote za karuseli hupunguzwa kingo kulingana na picha ya kwanza ya karuseli, na uwiano wa chaguomsingi ni 1:1.”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) Ukiratibu slaidi za 3:4, angalia hakikisho kabla ya kuzitegemea.
+
+### Kwa nini 1080×1350 bado ndio chaguo la kawaida lililo salama?
+
+Slaidi ya 4:5 imo ndani ya kiwango kinachokubaliwa bila kutegemea uwezo mpya zaidi wa 3:4, kwa hivyo ina hatari ndogo unapochapisha pia kupitia zana za kuratibu. Ni ndefu kuliko mraba, kwa hivyo huchukua sehemu kubwa zaidi ya skrini kwenye mlisho. Chagua 3:4 ikiwa unachapisha kutoka kwenye programu ya Instagram na unataka urefu huo wa ziada. glendy, zana inayogeuza video kuwa karuseli, huhamisha slaidi kwa 1080×1350.
+
+## Karuseli ya Instagram inaweza kuwa na slaidi ngapi?
+
+Hadi 20. Kituo cha Msaada kinasema unaweza [kushiriki hadi picha na video 20 kama chapisho moja](https://help.instagram.com/269314186824048). Unaweza kuchanganya picha na video kwa namna yoyote. API ya Meta ina kikomo hichohicho: [“Karuseli zina kikomo cha picha au video 20, au mchanganyiko wa vyote viwili,”](https://developers.facebook.com/docs/instagram-platform/content-publishing/) na karuseli huhesabiwa kuwa chapisho moja katika vikomo vya uchapishaji vya API.
+
+Kwa kulinganisha, chapisho la picha la TikTok linaweza kuwa na [hadi picha 35](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Ukihamisha chapisho la picha la TikTok hadi Instagram, chagua 20.
+
+## Je, slaidi zote za karuseli lazima ziwe na ukubwa sawa?
+
+Zote huishia kuwa na umbo sawa. Kituo cha Msaada kinasema [“mwelekeo unaochagua (mraba, wima au mlalo) huathiri picha au video zote kwenye chapisho lako”](https://help.instagram.com/269314186824048) na kwamba huwezi kuchagua mwelekeo tofauti kwa kila slaidi. Unapotengeneza chapisho, unaweza kuburuta kila picha ili kurekebisha jinsi inavyokaa kwenye fremu kabla ya kuchapisha.
+
+Buni kila slaidi kwa ukubwa uleule wa pikseli. Hapo hakuna kinachopunguzwa kingo, na huhitaji kuweka upya slaidi moja baada ya nyingine.
+
+## Nini hutokea ukipakia ukubwa usio sahihi?
+
+Instagram hubadilisha ukubwa wake au huipunguza kingo, kulingana na [Kituo cha Msaada](https://help.instagram.com/1631821640426723):
+
+- **Upana wa zaidi ya pikseli 1080.** Instagram hupunguza picha hadi upana wa pikseli 1080.
+- **Upana wa chini ya pikseli 320.** Instagram hukuza picha hadi upana wa pikseli 320.
+- **Uwiano ulio nje ya 1.91:1 hadi 3:4.** Instagram hupunguza kingo za picha ili ilingane na uwiano unaokubaliwa.
+
+Kuhamisha kwa upana wa pikseli 1080 kamili huepusha hali mbili za kwanza. Kuchagua 4:5 au 3:4 huepusha ya tatu.
+
+## Vipimo vya video ndani ya karuseli ni vipi?
+
+Karuseli inaweza kuchanganya video na picha, lakini Kituo cha Msaada kinasema [video zilizo kwenye karuseli hazichukuliwi kuwa reel](https://help.instagram.com/269314186824048). Hazionekani kwenye kichupo cha Reels wala hazina vipengele vya reel. Kituo cha Msaada pia kinasema machapisho yenye video kadhaa yanaweza kuchukua muda mrefu zaidi kupakiwa.
+
+Reel hukubali [uwiano wa kuanzia 1.91:1 hadi 9:16](https://help.instagram.com/1038071743007909), kwa kasi ya angalau fremu 30 kwa sekunde na ubora wa angalau pikseli 720. Video ya karuseli hufuata mwelekeo wa chapisho zima, kwa hivyo klipu ya 9:16 kwenye karuseli ya 4:5 hupunguzwa kingo. Punguza au panga upya fremu za klipu za wima zilingane na uwiano wa karuseli kabla ya kupakia.
+
+Kurasa za Kituo cha Msaada cha Instagram zilizotajwa hapa haziorodheshi urefu wa juu zaidi wa video ndani ya karuseli. Angalia urefu huo kwenye programu kabla ya kupanga klipu ndefu.
+
+## Gridi ya wasifu huonyeshaje karuseli?
+
+Wasifu wako huonyesha slaidi ya kwanza ya karuseli ikiwa na ikoni ya karuseli kwenye kona. Januari 2025, Instagram ilibadilisha gridi ya wasifu kutoka vijipicha vya mraba hadi [vijipicha virefu zaidi vya wima](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri alisema timu [“ilianza na gridi ndefu kwa sababu picha na video nyingi zinazopakiwa kwenye Instagram kwa sasa ni za wima.”](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Kurasa za Kituo cha Msaada zilizotajwa hapa hazitoi uwiano kamili wa vijipicha vya gridi. Weka maandishi muhimu ya slaidi yako ya kwanza mbali na kingo, kisha uangalie jinsi kijipicha kinavyoonekana kwenye wasifu wako baada ya kuchapisha.
+
+## Vipimo vya karuseli ya Instagram kwa muhtasari
+
+| Kipimo | Thamani |
+| --- | --- |
+| Slaidi kwa kila karuseli | Hadi picha na video 20 |
+| Ukubwa unaopendekezwa | 1080×1350 (4:5) |
+| Upana ambao Instagram huhifadhi | Hadi pikseli 1080 |
+| Uwiano wa picha unaokubaliwa | 1.91:1 hadi 3:4 (1080×566 hadi 1080×1440) |
+| Mwelekeo | Mmoja kwa kila slaidi kwenye chapisho |
+| Video kwenye karuseli | Zinaruhusiwa, hazichukuliwi kuwa reel |
+| Kuhariri baada ya kuchapisha | Panga upya au ondoa slaidi, hariri maelezo. Hakuna slaidi mpya |
