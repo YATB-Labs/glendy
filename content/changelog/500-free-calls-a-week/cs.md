@@ -17,6 +17,6 @@ sourceHash: 206d5fda615c
 
 ![Stránka Podpora s tlačítkem Podpora v postranním panelu, odkazem na e-mail a tlačítkem Rezervovat hovor](/site/changelog/v1-1/support-page.webp =1280x720)
 
-- **upozornění na chybějící hudbu ještě před zveřejněním:** zveřejňujete z glendy karusel na instagram? teď vás předem upozorníme, že půjde ven bez hudby (kvůli tomu se nemusí dostat na kartu reels), a nabídneme tlačítko **raději stáhnout**, abyste si skladbu mohli přidat v aplikaci instagram. u naplánovaných příspěvků se upozornění ukazuje, dokud je ještě můžete zrušit, a stejné upozornění dostane i váš agent.
+- **upozornění na chybějící hudbu ještě před zveřejněním:** zveřejňujete z glendy karusel na instagramu? teď vás předem upozorníme, že půjde ven bez hudby (kvůli tomu se nemusí dostat na kartu reels), a nabídneme tlačítko **raději stáhnout**, abyste si skladbu mohli přidat v aplikaci instagram. u naplánovaných příspěvků se upozornění ukazuje, dokud je ještě můžete zrušit, a stejné upozornění dostane i váš agent.
 
-![Panel Sdílet s upozorněním, že se karusel na instagram zveřejní bez hudby, a s tlačítkem Raději stáhnout](/site/changelog/v1-1/instagram-no-music-notice.webp =1280x720)
+![Panel Sdílet s upozorněním, že se karusel na instagramu zveřejní bez hudby, a s tlačítkem Raději stáhnout](/site/changelog/v1-1/instagram-no-music-notice.webp =1280x720)

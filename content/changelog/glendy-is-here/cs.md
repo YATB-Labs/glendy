@@ -1,6 +1,6 @@
 ---
 title: glendy 1.0: glendy je tady
-summary: glendy je venku: připojte si vlastního ai agenta, skládejte karusely ve volném editoru, plánujte na instagram a facebook a kód si klidně provozujte sami.
+summary: glendy je venku: vlastní ai agent, volný editor karuselů, plánování na instagram a facebook a kód, který můžete provozovat sami.
 sourceHash: 17a0cde6d4e6
 ---
 glendy je oficiálně venku. je to studio na karusely pro tvůrce, kteří chtějí z nápadů, videí a neupravených fotek dělat příspěvky, u kterých lidi přestanou scrollovat, a nestrávit přitom dvě hodiny posouváním textových polí. takhle to celé funguje:
@@ -17,7 +17,7 @@ glendy je oficiálně venku. je to studio na karusely pro tvůrce, kteří chtě
 
 ![Náhled feedu se slajdem v telefonu jako příspěvkem na Instagramu a zapnutými bezpečnými zónami](/site/changelog/v1-0/feed-preview.webp =1576x1532)
 
-- **zveřejňování a plánování na autopilota:** zveřejňujte na instagram a facebook přímo z glendy, plánujte dopředu při psaní příspěvku nebo v kalendáři obsahu (nebo nechte agenta, ať příspěvky přesouvá a plánuje za vás) a mějte stránku `/posts` pořád aktuální díky automatické synchronizaci 3× denně a tlačítku pro obnovení na požádání.
+- **zveřejňování a plánování na autopilota:** zveřejňujte na instagramu a facebooku přímo z glendy, plánujte dopředu při psaní příspěvku nebo v kalendáři obsahu (nebo nechte agenta, ať příspěvky přesouvá a plánuje za vás) a mějte stránku `/posts` pořád aktuální díky automatické synchronizaci 3× denně a tlačítku pro obnovení na požádání.
 
 ![Kalendář obsahu na prosinec se zveřejněnými a naplánovanými příspěvky na Instagram a Facebook](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
