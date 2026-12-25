@@ -1,15 +1,25 @@
+---
+pid: 40675
+cwd: "/agent/repos/glendy"
+command: "npm run verify:mcp-images"
+title: "Run billing-on MCP image verification"
+status: succeeded
+started_at: 2026-12-25T17:39:39.981Z
+running_for_ms: 170362   
+---
 
 > verify:mcp-images
 > node scripts/verify-mcp-images.ts
 
-local state: .wrangler/verify/run-1798134694760
-proof dir:   /tmp/glendy-verify/mcp-images-1798134694760
+building the verify state template .wrangler/verify/template-e4cfb6a53c39 (migrations and starter slides; once per change to either)
+local state: .wrangler/verify/run-1798220380193
+proof dir:   /tmp/glendy-verify/mcp-images-1798220380193
 ✓ initialize (2025-11-25)
 ✓ serverInfo.icons: 4 PNGs, each served (-> initialize.json)
 ✓ tools/list exposes get_photo and get_style read-only, and not the tools they replaced (61 total)
 ✓ get_photo(as_mcp1): image/jpeg (18505 bytes, ff d8 ff -> get_photo-upload.jpg)
 ✓ get_style[0] uploaded: image/jpeg (18505 bytes, ff d8 ff -> get_style-0-uploaded.jpg)
-✓ get_style[1] starter: image/jpeg (125387 bytes, ff d8 ff -> get_style-1-starter.jpg)
+✓ get_style[1] starter: image/jpeg (94727 bytes, ff d8 ff -> get_style-1-starter.jpg)
 ✓ get_style[2] made: image/jpeg (18505 bytes, ff d8 ff -> get_style-2-made.jpg)
 ✓ get_style[3] inspiration: image/jpeg (18505 bytes, ff d8 ff -> get_style-3-inspiration.jpg)
 ✓ get_style limit 1 returns 1 image and nextCursor "1"
@@ -22,3 +32,9 @@ proof dir:   /tmp/glendy-verify/mcp-images-1798134694760
 ✓ cross-user get_style denied with not_found (no image block)
 ✓ cross-user get_photo denied with not_found (no image block)
 PASS: 17 checks
+
+---
+exit_code: 0
+elapsed_ms: 170362
+ended_at: 2026-12-25T17:42:30.343Z
+---

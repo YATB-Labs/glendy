@@ -1,0 +1,13 @@
+Prod-like photoIds repro. Billing on. Real prod upload and carousel photo copied into local R2. Ids redacted. JPEG bytes omitted.
+
+Release 719e5b9, POST /api/mcp tools/call get_photo photoIds:
+HTTP 500 {"status":500,"unhandled":true,"message":"HTTPError"}
+TypeError: Cannot read properties of undefined (reading 'startsWith')
+    at Object.byPhotoId [as brand] (src/server/mcp/brand-of.ts:137:21)
+The same upload read by photoId returned ok with an image.
+
+Current main a76fde75, same photoIds call:
+HTTP 500, same TypeError in byPhotoId.
+
+Fix branch, same photoIds call:
+HTTP 200, structuredContent.ok true, both photos returned, two image/jpeg blocks.

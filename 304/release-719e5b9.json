@@ -1,0 +1,11 @@
+{
+  "label": "release-719e5b9",
+  "billing": "true",
+  "photosReady": true,
+  "singleStatus": 200,
+  "batchStatus": 500,
+  "single": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"ok\\\":true,\\\"photo\\\":{\\\"id\\\":\\\"as_redacted\\\",\\\"brandId\\\":\\\"brand_redacted\\\",\\\"kind\\\":\\\"photo\\\",\\\"name\\\":\\\"Upload\\\",\\\"fileName\\\":\\\"photo.jpg\\\",\\\"contentType\\\":\\\"image/jpeg\\\",\\\"sizeBytes\\\":100917,\\\"createdAt\\\":\\\"2026-12-25T17:36:05.000Z\\\",\\\"width\\\":1024,\\\"height\\\":1280,\\\"description\\\":null,\\\"tags\\\":null,\\\"colors\\\":null,\\\"visibleText\\\":null,\\\"carousels\\\":[]}}\"},{\"type\":\"image\",\"data\":\"<jpeg omitted>\",\"mimeType\":\"image/jpeg\"}],\"structuredContent\":{\"ok\":true,\"photo\":{\"id\":\"as_redacted\",\"brandId\":\"brand_redacted\",\"kind\":\"photo\",\"name\":\"Upload\",\"fileName\":\"photo.jpg\",\"contentType\":\"image/jpeg\",\"sizeBytes\":100917,\"createdAt\":\"2026-12-25T17:36:05.000Z\",\"width\":1024,\"height\":1280,\"description\":null,\"tags\":null,\"colors\":null,\"visibleText\":null,\"carousels\":[]}},\"isError\":false}}",
+  "batch": "{\"status\":500,\"statusText\":\"\",\"unhandled\":true,\"message\":\"HTTPError\"}",
+  "logHit": true,
+  "logExcerpt": "TypeError: Cannot read properties of undefined (reading 'startsWith')\n    at Object.byPhotoId [as brand] (/tmp/glendy-719e5b9/src/server/mcp/brand-of.ts:137:21)"
+}
