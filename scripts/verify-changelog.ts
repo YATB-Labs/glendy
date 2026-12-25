@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import { chromium, type BrowserContext, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { parseBody } from '../src/lib/changelog.ts'
-import { readEntry } from './content-translations.ts'
+import { DEFAULT_LOCALE, LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
+import { CHANGELOG, readEntry, translationFiles } from './content-translations.ts'
 import { d1Rows, hydrated, signUpAndOnboard, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
@@ -370,23 +371,25 @@ try {
   writeFileSync(newer, `---\ntitle: verify-newer\ndate: 2026-12-23\nversion: v1.1\ncategory: [Editor]\nsummary: a later release.\nprNumbers: []\ninApp: true\n---\n- one small fix.\n`)
   execFileSync('npm', ['run', '-s', 'changelog:publish', '--', file, newer, '--persist-to', STATE], { stdio: 'inherit' })
 
-  const LANGS = { ar: 'rtl', es: 'ltr' } as const
-  const versions = ['ar', 'en', 'es'].map((l) => `${l} ${url(l === 'en' ? '/changelog' : `/${l}/changelog`)}`)
-  const same = (found: string[]) => found.length === 4 && [...versions, `x-default ${url('/changelog')}`].every((l) => found.includes(l))
+  const files = translationFiles(CHANGELOG)
+  const LANGS = LOCALE_CODES.filter((l) => l !== DEFAULT_LOCALE && files.some((f) => f.slug === SLUG && f.lang === l))
+  const versions = [`en ${url('/changelog')}`, ...LANGS.map((l) => `${l} ${url(`/${l}/changelog`)}`)]
+  const same = (found: string[]) => found.length === versions.length + 1 && [...versions, `x-default ${url('/changelog')}`].every((l) => found.includes(l))
   const englishPage = await read('/changelog', { cookie: 'glendy_locale=es', 'accept-language': 'ar' })
   check(englishPage.html.includes('<html lang="en"') && englishPage.html.includes(english.title) && canonical(englishPage.html) === url('/changelog') && same(alternates(englishPage.html)), '/changelog is English whatever the cookie and Accept-Language say, with hreflang links to its translations')
-  for (const [lang, dir] of Object.entries(LANGS)) {
+  for (const lang of LANGS) {
+    const { dir } = LOCALES[lang]
     const { title } = readEntry(`content/changelog/${SLUG}/${lang}.md`)
     const { html } = await read(`/${lang}/changelog`, { cookie: 'glendy_locale=en' })
     check(html.includes(`<html lang="${lang}" dir="${dir}"`) && html.includes(title) && !html.includes(english.title) && !html.includes('noindex'), `/${lang}/changelog shows the entry in its language and can be indexed`)
-    check(canonical(html) === url(`/${lang}/changelog`) && html.includes(`<meta property="og:locale" content="${lang}_`) && same(alternates(html)), `/${lang}/changelog: its own canonical and og:locale, and the same hreflang links`)
+    check(canonical(html) === url(`/${lang}/changelog`) && html.includes(`<meta property="og:locale" content="${lang.split('-')[0]}_`) && same(alternates(html)), `/${lang}/changelog: its own canonical and og:locale, and the same hreflang links`)
     check(/<h2 lang="en" dir="ltr"[^>]*>verify-videos</.test(html), `/${lang}/changelog: an entry with no translation is there in English, marked as English`)
   }
   const redirect = await read('/en/changelog')
   check(redirect.status === 301 && redirect.location === `${BASE}/changelog`, '/en/changelog is a 301 to /changelog')
   check((await read('/xx/changelog')).status === 404 && (await read('/es/changelog/rss.xml')).status === 404, '/xx/changelog and /es/changelog/rss.xml are 404s')
   const sitemap = (await read('/sitemap.xml')).html
-  check(['/changelog', '/es/changelog', '/ar/changelog'].every((p) => sitemap.includes(`<loc>${url(p)}</loc>`)) && !sitemap.includes(url('/ja/')), 'sitemap.xml lists /changelog in the languages it is translated into')
+  check(['/changelog', ...LANGS.map((l) => `/${l}/changelog`)].every((p) => sitemap.includes(`<loc>${url(p)}</loc>`)) && sitemap.split('/changelog</loc>').length === LANGS.length + 2, `sitemap.xml lists /changelog in English and the ${LANGS.length} languages it is translated into`)
   const versionedFeed = (await read('/changelog/rss.xml')).html
   check(versionedFeed.includes(`<title>${english.title}</title>`), 'the feed stays English')
   check(!/v\d+\.\d+/.test(versionedFeed), 'the feed shows no version')
