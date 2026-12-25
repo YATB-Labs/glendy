@@ -1,0 +1,100 @@
+---
+title: "Rozmiar i specyfikacja karuzeli na Instagramie w 2026 roku (1080×1350 i nie tylko)"
+description: "Użyj 1080×1350 (4:5). Instagram zachowuje pełną rozdzielczość zdjęć w karuzeli od 1.91:1 do 3:4 przy szerokości 1080 px, pozwala na maks. 20 slajdów i stosuje jedne proporcje do wszystkich."
+slug: instagram-carousel-size-specs-2026
+publishedAt: 2026-12-20
+updatedAt: 2026-12-20
+author: Thomas Kim
+category: specs
+featured: false
+tags: [instagram, karuzele, specyfikacja, proporcje obrazu]
+ogImage: /og-image.png
+sourceHash: "45bc5d857d0a"
+tldr: "Najbezpieczniejszy rozmiar karuzeli na Instagramie to 1080×1350 pikseli, czyli pionowe proporcje 4:5. Instagram zachowuje pełną rozdzielczość zdjęć o szerokości 1080 pikseli i proporcjach od 1.91:1 do 3:4, więc najwyższy obsługiwany rozmiar to 1080×1440. Karuzela mieści do 20 zdjęć i filmów, a jedna orientacja obowiązuje na wszystkich slajdach."
+faq:
+  - question: "Jaki jest najlepszy rozmiar karuzeli na Instagramie?"
+    answer: "Najbezpieczniejszy wybór to 1080×1350 pikseli, czyli pionowe proporcje 4:5. Mieści się w zakresie od 1.91:1 do 3:4, w którym Instagram zachowuje pełną rozdzielczość, i zajmuje w feedzie więcej miejsca niż post kwadratowy."
+  - question: "Czy Instagram obsługuje już karuzele 3:4 (1080×1440)?"
+    answer: "Tak. Centrum pomocy Instagrama podaje, że zdjęcia zachowują oryginalną rozdzielczość, gdy ich proporcje mieszczą się między 1.91:1 a 3:4, czyli przy szerokości 1080 pikseli i wysokości do 1440 pikseli. Narzędzia publikujące przez API firmy Meta mogą traktować 3:4 inaczej, więc zanim zaczniesz polegać na tym formacie, sprawdź podgląd posta."
+  - question: "Czy mogę łączyć w jednej karuzeli slajdy pionowe i kwadratowe?"
+    answer: "Nie. Centrum pomocy Instagrama podaje, że wybrana orientacja (kwadratowa, pionowa lub pozioma) wpływa na wszystkie zdjęcia lub filmy w poście i nie można wybrać innej dla każdego z nich. Slajdy o innym kształcie są przycinane."
+  - question: "Ile slajdów może mieć karuzela na Instagramie?"
+    answer: "Do 20 zdjęć i filmów w jednym poście. Zdjęcia i filmy możesz łączyć dowolnie."
+  - question: "Co się stanie, jeśli obraz jest szerszy niż 1080 pikseli?"
+    answer: "Instagram zmniejszy go do szerokości 1080 pikseli. Zdjęcia węższe niż 320 pikseli są powiększane do szerokości 320 pikseli, a zdjęcia w nieobsługiwanych proporcjach są przycinane do obsługiwanych."
+---
+import { AspectRatios } from '#/components/blog/aspect-ratios'
+
+Slajdy karuzeli na Instagram rób w rozmiarze 1080×1350 pikseli, czyli w pionowych proporcjach 4:5. Instagram zachowuje pełną rozdzielczość zdjęć o szerokości 1080 pikseli i proporcjach od 1.91:1 do 3:4, więc cały obsługiwany zakres to od 1080×566 do 1080×1440. Karuzela mieści do 20 zdjęć i filmów, a wszystkie slajdy mają tę samą orientację.
+
+## Jaki rozmiar powinna mieć karuzela na Instagramie?
+
+Centrum pomocy Instagrama podaje, że zdjęcia są przesyłane [„o szerokości do 1080 pikseli”](https://help.instagram.com/1631821640426723). Oryginalna rozdzielczość zdjęcia zostaje zachowana, gdy jego proporcje mieszczą się między 1.91:1 a 3:4, co Centrum pomocy opisuje jako „szerokość 1080 pikseli przy wysokości od 566 do 1440 pikseli”.
+
+| Proporcje | Rozmiar w pikselach | Kształt | Uwagi |
+| --- | --- | --- | --- |
+| 4:5 | 1080×1350 | Pionowy | Najczęstszy wybór. Mieści się w obsługiwanym zakresie z zapasem |
+| 3:4 | 1080×1440 | Pionowy | Najwyższe proporcje, przy których Instagram zachowuje pełną rozdzielczość |
+| 1:1 | 1080×1080 | Kwadrat | Domyślne kadrowanie karuzel publikowanych przez API firmy Meta |
+| 1.91:1 | 1080×566 | Poziomy | Najszersze proporcje, przy których Instagram zachowuje pełną rozdzielczość |
+| 9:16 | 1080×1920 | Pionowe wideo | Obsługiwane w rolkach, ale nie w zdjęciach w karuzeli. Instagram je przycina |
+
+<AspectRatios initial="4:5" />
+
+### Czy proporcje 3:4 (1080×1440) są już obsługiwane?
+
+Tak, w aplikacji Instagram. [Centrum pomocy](https://help.instagram.com/1631821640426723) wymienia 3:4 jako górną granicę obsługiwanego zakresu i zaleca przesłać „zdjęcie o szerokości co najmniej 1080 pikseli i proporcjach od 1.91:1 do 3:4”.
+
+Narzędzia do planowania to osobny przypadek. Te, które publikują przez Content Publishing API firmy Meta, działają według jego zasad, a w jego dokumentacji czytamy, że [„wszystkie obrazy w karuzeli są przycinane na podstawie pierwszego obrazu, a domyślne proporcje to 1:1”](https://developers.facebook.com/docs/instagram-platform/content-publishing/). Jeśli planujesz slajdy 3:4, sprawdź podgląd, zanim zaczniesz na nich polegać.
+
+### Dlaczego 1080×1350 to wciąż bezpieczny domyślny wybór?
+
+Slajd 4:5 mieści się w obsługiwanym zakresie i nie zależy od nowszej obsługi 3:4, więc to mniej ryzykowny wybór, gdy publikujesz też przez narzędzia do planowania. Jest wyższy niż kwadrat, więc zajmuje większą część ekranu w feedzie. Wybierz 3:4, jeśli publikujesz z aplikacji Instagram i zależy Ci na dodatkowej wysokości. glendy, narzędzie zamieniające filmy w karuzele, eksportuje slajdy w rozmiarze 1080×1350.
+
+## Ile slajdów może mieć karuzela na Instagramie?
+
+Do 20. Centrum pomocy podaje, że można [udostępnić do 20 zdjęć i filmów jako jeden post](https://help.instagram.com/269314186824048). Zdjęcia i filmy możesz łączyć dowolnie. API firmy Meta ma ten sam limit: [„Karuzele są ograniczone do 20 obrazów, filmów lub ich połączenia”](https://developers.facebook.com/docs/instagram-platform/content-publishing/), a karuzela liczy się jako jeden post w limitach publikowania API.
+
+Dla porównania post ze zdjęciami na TikToku może mieć [do 35 zdjęć](https://www.tiktok.com/support/faq_detail?id=7581826684085606968). Jeśli przenosisz post ze zdjęciami z TikToka na Instagram, wybierz 20.
+
+## Czy wszystkie slajdy karuzeli muszą mieć ten sam rozmiar?
+
+Wszystkie i tak będą miały ten sam kształt. Centrum pomocy podaje, że [„wybrana orientacja (kwadratowa, pionowa lub pozioma) wpływa na wszystkie zdjęcia lub filmy w poście”](https://help.instagram.com/269314186824048) i że nie można wybrać innej orientacji dla każdego slajdu. Podczas tworzenia posta możesz przed publikacją przeciągnąć każde zdjęcie, żeby dopasować jego położenie w kadrze.
+
+Projektuj wszystkie slajdy w tym samym rozmiarze w pikselach. Wtedy nic nie zostanie przycięte i nie trzeba ustawiać slajdów jeden po drugim.
+
+## Co się stanie, gdy prześlesz zły rozmiar?
+
+Według [Centrum pomocy](https://help.instagram.com/1631821640426723) Instagram zmieni rozmiar obrazu albo go przytnie:
+
+- **Szerszy niż 1080 pikseli.** Instagram zmniejsza zdjęcie do szerokości 1080 pikseli.
+- **Węższy niż 320 pikseli.** Instagram powiększa zdjęcie do szerokości 320 pikseli.
+- **Proporcje spoza zakresu od 1.91:1 do 3:4.** Instagram przycina zdjęcie do obsługiwanych proporcji.
+
+Eksport dokładnie w szerokości 1080 pikseli pozwala uniknąć dwóch pierwszych przypadków. Wybór 4:5 lub 3:4 pozwala uniknąć trzeciego.
+
+## Jaka jest specyfikacja filmów w karuzeli?
+
+Karuzela może łączyć filmy ze zdjęciami, ale Centrum pomocy podaje, że [filmy w karuzelach nie są uznawane za rolki](https://help.instagram.com/269314186824048). Nie pojawiają się na karcie Reels i nie mają funkcji rolek. Centrum pomocy zaznacza też, że posty z kilkoma filmami mogą przesyłać się dłużej.
+
+Rolki przyjmują [proporcje od 1.91:1 do 9:16](https://help.instagram.com/1038071743007909), przy co najmniej 30 klatkach na sekundę i rozdzielczości co najmniej 720 pikseli. Film w karuzeli przejmuje orientację całego posta, więc klip 9:16 w karuzeli 4:5 zostanie przycięty. Przed przesłaniem przytnij pionowe klipy lub przekadruj je do proporcji karuzeli.
+
+Przywołane tu strony Centrum pomocy Instagrama nie podają maksymalnej długości filmu w karuzeli. Zanim zaplanujesz długi klip, sprawdź długość w aplikacji.
+
+## Jak karuzela wygląda w siatce profilu?
+
+Na profilu widać pierwszy slajd karuzeli z ikoną karuzeli w rogu. W styczniu 2025 Instagram zmienił siatkę profilu z kwadratowych miniatur na [wyższe, pionowe miniatury](https://www.socialmediatoday.com/news/instagram-rolls-out-vertically-aligned-profile-grid/737777/). Mosseri powiedział, że zespół [„zaczął od wysokiej siatki, bo większość zdjęć i filmów przesyłanych teraz na Instagram jest pionowa”.](https://www.threads.net/@mosseri/post/DFBmq7ySDvi)
+
+Przywołane tu strony Centrum pomocy nie podają dokładnych proporcji miniatur w siatce. Trzymaj najważniejszy tekst na pierwszym slajdzie z dala od krawędzi, a po publikacji sprawdź, jak miniatura wygląda na Twoim profilu.
+
+## Specyfikacja karuzeli na Instagramie w skrócie
+
+| Parametr | Wartość |
+| --- | --- |
+| Liczba slajdów w karuzeli | Do 20 zdjęć i filmów |
+| Zalecany rozmiar | 1080×1350 (4:5) |
+| Szerokość zachowywana przez Instagram | Do 1080 pikseli |
+| Obsługiwane proporcje zdjęć | Od 1.91:1 do 3:4 (od 1080×566 do 1080×1440) |
+| Orientacja | Jedna dla wszystkich slajdów w poście |
+| Filmy w karuzelach | Dozwolone, nie są traktowane jak rolki |
+| Edycja po publikacji | Zmiana kolejności lub usuwanie slajdów, edycja opisu. Bez nowych slajdów |
