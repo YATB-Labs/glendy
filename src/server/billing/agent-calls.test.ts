@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
-import { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 let mockDb: ReturnType<typeof migratedDrizzle>['db']
@@ -52,11 +52,6 @@ describe('admitFreeCall', () => {
     const results = await Promise.all(Array.from({ length: 5 }, () => admitFreeCall('u1', SUNDAY_END)))
     expect(results.filter((r) => r.ok)).toHaveLength(1)
     expect(rows()[0].call_count).toBe(FREE_WEEKLY_MCP_LIMIT)
-  })
-
-  it('admits a user whose count this week stopped at the old limit of 100', async () => {
-    sqlite.prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, 100)`).run(mcpWeekWindow(SUNDAY_END).startMs)
-    expect(await admitFreeCall('u1', SUNDAY_END)).toEqual({ ok: true, used: 101 })
   })
 
   it('starts a new UTC week at zero on Monday 00:00 and keeps users separate', async () => {

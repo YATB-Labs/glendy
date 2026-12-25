@@ -1,6 +1,6 @@
 # MCP Server
 
-Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, external agent call metering (500 free a week per user, or the brand's monthly plan) (`src/server/mcp/brand-of.ts`), `upload_media` into Uploads, single-frame `get_frame` image rendering, and board-editing tool parity with Glendy's built-in board chat (`CHAT_TOOLS`).
+Glendy's Streamable HTTP MCP endpoint (`/api/mcp`) with OAuth 2.1 + PKCE, external agent call metering (100 free a week per user, or the brand's monthly plan) (`src/server/mcp/brand-of.ts`), `upload_media` into Uploads, single-frame `get_frame` image rendering, and board-editing tool parity with Glendy's built-in board chat (`CHAT_TOOLS`).
 
 ## Sub-features
 

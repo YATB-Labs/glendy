@@ -556,7 +556,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
           remaining: 0,
           resetsAt: mcpWeekWindow().resetsAt,
           billingUrl: `https://glendy.ai/billing?brand=${brandId}`,
-          message: expect.stringMatching(/500 \/ 500 free MCP calls used this week.*Monday 00:00 UTC.*\/billing\?brand=.*\$20\/mo for 1,000,000 MCP calls/),
+          message: expect.stringMatching(/100 \/ 100 free MCP calls used this week.*Monday 00:00 UTC.*\/billing\?brand=.*\$20\/mo for 1,000,000 MCP calls/),
         },
       })
     }

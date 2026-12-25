@@ -37,7 +37,7 @@ export default {
   needToolPosting: 'Posting and scheduling',
   needIncluded: 'Included',
   needTotal: 'Forever free',
-  needFree: `${FREE_WEEKLY_MCP_LIMIT} MCP calls a week, usually enough for 5 to 10 carousels`,
+  needFree: `${FREE_WEEKLY_MCP_LIMIT} MCP calls a week, usually enough for 1 or 2 carousels`,
 
   howTitle: 'How it works',
   how1ConnectTitle: `Connect ${siteConfig.name} to your existing AI subscription`,
@@ -146,7 +146,7 @@ export default {
   faq6Q: 'What counts as an external agent call?',
   faq6A: `Each tool call your agent makes to ${siteConfig.name}. Failed calls don’t count.`,
   faq7Q: 'How many carousels can I make for free?',
-  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} calls a week is usually enough for 5 to 10 carousels, depending on how much your agent does for each one. Every feature is included, with no watermarks.`,
+  faq7Answer: `${FREE_WEEKLY_MCP_LIMIT} calls a week is usually enough for 1 or 2 carousels, depending on how much your agent does for each one. Every feature is included, with no watermarks.`,
   faq8Q: 'When do free calls reset?',
   faq8Answer: `Every Monday at 00:00 UTC. Your ${FREE_WEEKLY_MCP_LIMIT} free calls are shared across all your brands.`,
   faq9Q: 'What happens when I run out?',

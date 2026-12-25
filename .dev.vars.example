@@ -60,7 +60,7 @@ META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token
 
 # The monthly MCP call plan (the Billing page) uses a Stripe sandbox: its sk_test_ key, and the signing secret of its webhook
 # to /api/webhooks/stripe on your dev tunnel. Billing is off locally, as in
-# wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and MCP calls then count against 500 free a week.
+# wrangler.jsonc; run `BILLING_ENABLED=true npm run dev` to turn it on, and MCP calls then count against 100 free a week.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 # Price ID of the $20 USD monthly recurring per-unit call plan price: the sandbox price in dev, the live price in prod. Optional
