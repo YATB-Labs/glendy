@@ -1,0 +1,38 @@
+npm run check
+exit 0
+
+npm run verify:mcp
+PASS: 40 checks
+
+npm run verify:mcp-frames
+ALL PASS
+
+npm run verify:mcp-board-ops
+PASS get_carousel returns the full html, and it rebuilds the layer exactly
+
+npm run verify:mcp-refusals
+PASS: verify-mcp-refusals
+
+npm run verify:mcp-parallel-frames
+PASS: verify-mcp-parallel-frames
+
+npm run verify:mcp-styles
+PASS: verify-mcp-styles (12 checks)
+
+npm run verify:mcp-schedule
+PASS: 19 checks
+
+npm run verify:mcp-caption
+ALL PASS
+
+npm run verify:mcp-replies
+PASS: verify-mcp-replies (37 checks)
+
+Local MCP JSON-RPC repro
+main: REPRO FAILED_AS_EXPECTED: html create_frame
+branch: REPRO PASSED: html upload photo refs
+
+npm run verify:handoff
+FAIL Error: tools/call: HTTP 429
+server log: Container error: [Error: Container failed to start]
+Cause on this VM: cloudflare/proxy-everything exits because iptables nf_tables cannot append PREROUTING. Unrelated to html photo refs.

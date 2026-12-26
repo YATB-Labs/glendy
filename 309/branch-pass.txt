@@ -1,0 +1,63 @@
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+tools/call upload_media -> {"ok":true,"uploadId":"as_c53375ec3833","brandId":"hx_b1","name":"probe","kind":"photo","contentType":"image/png","sizeBytes":319056,"width":1024,"height":1024,"analysis":"queued","isError":false,"images":0}
+
+=== upload_media ===
+{
+  "uploadId": "as_c53375ec3833",
+  "ok": true
+}
+tools/call create_carousel -> {"ok":true,"conversionId":"sc_11dcf392-39f2-46b8-8389-606ae0c39c15","carousel":{"id":"11dcf392-39f2-46b8-8389-606ae0c39c15","conversionId":"sc_11dcf392-39f2-46b8-8389-606ae0c39c15","brandId":"hx_b1","status":"draft","attempt":1,"errorCode":null,"title":"Html upload repro","revision":1,"model":null,"
+tools/call create_frame -> {"ok":true,"frameIds":["sl_d12a3bf3055d"],"revision":2,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":0}
+
+=== create_frame html photo:as_ (prod shape) ===
+{
+  "ok": true,
+  "frameIds": [
+    "sl_d12a3bf3055d"
+  ],
+  "revision": 2,
+  "hint": "Making more frames? Send them all in one create_frame call: frames takes many, as one revision.",
+  "isError": false,
+  "images": []
+}
+tools/call get_carousel -> {"ok":true,"status":"draft","errorCode":null,"progress":null,"revision":2,"videoId":null,"videoStatus":"ready","videoErrorCode":null,"url":"http://localhost:3158/carousels/sc_11dcf392-39f2-46b8-8389-606ae0c39c15/11dcf392-39f2-46b8-8389-606ae0c39c15","title":"Html upload repro","aspect":"4:5","canvas
+
+=== get_carousel stored html ===
+{
+  "frameId": "sl_d12a3bf3055d",
+  "html": "<div style=\"position:absolute;inset:0\"><img src=\"photo:ph_869ddd991184\" style=\"width:100%;display:block\" /></div>"
+}
+tools/call create_frame -> {"ok":true,"frameIds":["sl_923d679ecb14"],"revision":3,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":0}
+tools/call get_carousel -> {"ok":true,"status":"draft","errorCode":null,"progress":null,"revision":3,"videoId":null,"videoStatus":"ready","videoErrorCode":null,"url":"http://localhost:3158/carousels/sc_11dcf392-39f2-46b8-8389-606ae0c39c15/11dcf392-39f2-46b8-8389-606ae0c39c15","title":"Html upload repro","aspect":"4:5","canvas
+tools/call update_frame -> {"ok":true,"frameId":"sl_923d679ecb14","revision":4,"isError":false,"images":0}
+
+=== update_frame layer.update html photo:as_ (prod Dec 24 shape) ===
+{
+  "ok": true,
+  "frameId": "sl_923d679ecb14",
+  "revision": 4,
+  "isError": false,
+  "images": []
+}
+tools/call get_carousel -> {"ok":true,"status":"draft","errorCode":null,"progress":null,"revision":4,"videoId":null,"videoStatus":"ready","videoErrorCode":null,"url":"http://localhost:3158/carousels/sc_11dcf392-39f2-46b8-8389-606ae0c39c15/11dcf392-39f2-46b8-8389-606ae0c39c15","title":"Html upload repro","aspect":"4:5","canvas
+
+=== get_carousel patched html ===
+{
+  "htmlFrameId": "sl_923d679ecb14",
+  "htmlLayerId": "ly_bfcaf8aa7595",
+  "html": "<div><img src=\"photo:ph_869ddd991184\" /></div>"
+}
+tools/call create_frame -> {"ok":false,"error":"not_found","photoId":"as_doesnotexist1","message":"Nothing in this account has that id. Where to find one: photoId: an upload (\"as_…\") from list_uploads, or a carousel photo (\"ph_…\") from get_carousel or list_carousel_photos. Images of a style have no photoId: get_style show
+
+=== create_frame html photo:as_ unknown id ===
+{
+  "ok": false,
+  "error": "not_found",
+  "photoId": "as_doesnotexist1",
+  "message": "Nothing in this account has that id. Where to find one: photoId: an upload (\"as_…\") from list_uploads, or a carousel photo (\"ph_…\") from get_carousel or list_carousel_photos. Images of a style have no photoId: get_style shows them.",
+  "isError": true,
+  "images": []
+}
+
+REPRO PASSED: html upload photo refs
+verify: removed the fake .dev.vars it wrote

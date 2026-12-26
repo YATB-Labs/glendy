@@ -1,0 +1,145 @@
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+tools/call upload_media -> {"ok":true,"uploadId":"as_82a2dc678264","brandId":"hx_b1","name":"probe","kind":"photo","contentType":"image/png","sizeBytes":319056,"width":1024,"height":1024,"analysis":"queued","isError":false,"images":0}
+
+=== upload_media ===
+{
+  "ok": true,
+  "uploadId": "as_82a2dc678264",
+  "brandId": "hx_b1",
+  "name": "probe",
+  "kind": "photo",
+  "contentType": "image/png",
+  "sizeBytes": 319056,
+  "width": 1024,
+  "height": 1024,
+  "analysis": "queued",
+  "isError": false,
+  "images": []
+}
+tools/call list_uploads -> {"ok":true,"uploads":[{"uploadId":"as_82a2dc678264","name":"probe","width":1024,"height":1024,"carouselCount":0,"createdAt":"2026-12-26T16:09:28.000Z"}],"nextCursor":null,"isError":false,"images":0}
+
+=== list_uploads ===
+{
+  "ok": true,
+  "uploads": [
+    {
+      "uploadId": "as_82a2dc678264",
+      "name": "probe",
+      "width": 1024,
+      "height": 1024,
+      "carouselCount": 0,
+      "createdAt": "2026-12-26T16:09:28.000Z"
+    }
+  ],
+  "nextCursor": null,
+  "isError": false,
+  "images": []
+}
+tools/call create_carousel -> {"ok":true,"conversionId":"sc_04d568b5-67aa-4b8b-bf72-0de75b5b60b2","carousel":{"id":"04d568b5-67aa-4b8b-bf72-0de75b5b60b2","conversionId":"sc_04d568b5-67aa-4b8b-bf72-0de75b5b60b2","brandId":"hx_b1","status":"draft","attempt":1,"errorCode":null,"title":"Html upload repro","revision":1,"model":null,"
+
+=== create_carousel ===
+{
+  "ok": true,
+  "conversionId": "sc_04d568b5-67aa-4b8b-bf72-0de75b5b60b2",
+  "carousel": {
+    "id": "04d568b5-67aa-4b8b-bf72-0de75b5b60b2",
+    "conversionId": "sc_04d568b5-67aa-4b8b-bf72-0de75b5b60b2",
+    "brandId": "hx_b1",
+    "status": "draft",
+    "attempt": 1,
+    "errorCode": null,
+    "title": "Html upload repro",
+    "revision": 1,
+    "model": null,
+    "progress": null,
+    "plannedDay": null,
+    "createdAt": "2026-12-26T16:09:28.000Z",
+    "updatedAt": "2026-12-26T16:09:28.000Z"
+  },
+  "url": "http://localhost:3157/carousels/sc_04d568b5-67aa-4b8b-bf72-0de75b5b60b2/04d568b5-67aa-4b8b-bf72-0de75b5b60b2",
+  "isError": false,
+  "images": []
+}
+tools/call create_frame -> {"ok":false,"error":"invalid_op","index":0,"reason":"photo_not_found","message":"No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.","isError":true,"images":0}
+
+=== create_frame html photo:as_ (prod shape) ===
+{
+  "ok": false,
+  "error": "invalid_op",
+  "index": 0,
+  "reason": "photo_not_found",
+  "message": "No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.",
+  "isError": true,
+  "images": []
+}
+tools/call create_frame -> {"ok":true,"frameIds":["sl_8fa31593db5d"],"revision":2,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":0}
+
+=== create_frame photo layer with same uploadId (prod recovery) ===
+{
+  "ok": true,
+  "frameIds": [
+    "sl_8fa31593db5d"
+  ],
+  "revision": 2,
+  "hint": "Making more frames? Send them all in one create_frame call: frames takes many, as one revision.",
+  "isError": false,
+  "images": []
+}
+tools/call update_frame -> {"ok":false,"error":"invalid_input","issues":[{"path":"ops.0.layerId","message":"Invalid string: must match pattern /^[a-z]{2}_[A-Za-z0-9]{8,}$/","received":"\"ly_missing\"","expected":"string matching /^[a-z]{2}_[A-Za-z0-9]{8,}$/"}],"isError":true,"images":0}
+
+=== update_frame layer.update html photo:as_ on missing layer (shape check) ===
+{
+  "ok": false,
+  "error": "invalid_input",
+  "issues": [
+    {
+      "path": "ops.0.layerId",
+      "message": "Invalid string: must match pattern /^[a-z]{2}_[A-Za-z0-9]{8,}$/",
+      "received": "\"ly_missing\"",
+      "expected": "string matching /^[a-z]{2}_[A-Za-z0-9]{8,}$/"
+    }
+  ],
+  "isError": true,
+  "images": []
+}
+tools/call create_frame -> {"ok":true,"frameIds":["sl_c1d88f3f4801"],"revision":3,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":0}
+
+=== create_frame blank html ===
+{
+  "ok": true,
+  "frameIds": [
+    "sl_c1d88f3f4801"
+  ],
+  "revision": 3,
+  "hint": "Making more frames? Send them all in one create_frame call: frames takes many, as one revision.",
+  "isError": false,
+  "images": []
+}
+tools/call get_carousel -> {"ok":true,"status":"draft","errorCode":null,"progress":null,"revision":3,"videoId":null,"videoStatus":"ready","videoErrorCode":null,"url":"http://localhost:3157/carousels/sc_04d568b5-67aa-4b8b-bf72-0de75b5b60b2/04d568b5-67aa-4b8b-bf72-0de75b5b60b2","title":"Html upload repro","aspect":"4:5","canvas
+tools/call update_frame -> {"ok":false,"error":"invalid_op","index":0,"reason":"photo_not_found","message":"No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.","isError":true,"images":0}
+
+=== update_frame layer.update html photo:as_ (prod Dec 24 shape) ===
+{
+  "ok": false,
+  "error": "invalid_op",
+  "index": 0,
+  "reason": "photo_not_found",
+  "message": "No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.",
+  "isError": true,
+  "images": []
+}
+tools/call create_frame -> {"ok":false,"error":"invalid_op","index":0,"reason":"photo_not_found","message":"No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.","isError":true,"images":0}
+
+=== create_frame html photo:as_ unknown id ===
+{
+  "ok": false,
+  "error": "invalid_op",
+  "index": 0,
+  "reason": "photo_not_found",
+  "message": "No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.",
+  "isError": true,
+  "images": []
+}
+
+REPRO FAILED_AS_EXPECTED: html create_frame
+verify: removed the fake .dev.vars it wrote
