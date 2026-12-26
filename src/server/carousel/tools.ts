@@ -264,15 +264,28 @@ const CAROUSEL_OPS: Partial<Record<Op['op'] | 'frame.duplicate' | 'slide.addLayo
   'doc.setAspect': `{aspect: ${ASPECTS.join(', ')}}`,
 }
 const opError = (tool: string, ops: readonly string[]) => (issue: { code?: string }) => (issue.code === 'invalid_union' ? `Not an op of ${tool}. Name it in "op", one of: ${ops.join(', ')}.` : undefined)
+/** Layers use `type`. When an op omits `op` and `type` is one of this tool's ops, treat that as `op`. Conflicting names stay refused. */
+const opNamedInType = (names: ReadonlySet<string>) => (value: unknown) => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  const rec = value as Record<string, unknown>
+  if (typeof rec.type !== 'string' || !names.has(rec.type)) return value
+  if (rec.op !== undefined && rec.op !== rec.type) return value
+  const { type, ...rest } = rec
+  return { ...rest, op: type }
+}
+const carouselOpNames = new Set(Object.keys(CAROUSEL_OPS))
 /** update_carousel's ops: the allowed core ops, plus two that need the current document to build the frame they add. */
-const CarouselOp = z.discriminatedUnion(
-  'op',
-  [
-    z.strictObject({ op: z.literal('frame.duplicate'), frameId: Id }),
-    z.strictObject({ op: z.literal('slide.addLayout'), layout: layoutId }),
-    ...Op.options.filter((o) => o.shape.op.value in CAROUSEL_OPS),
-  ],
-  { error: opError('update_carousel (create_frame adds a frame, update_frame changes layers)', Object.keys(CAROUSEL_OPS)) },
+const CarouselOp = z.preprocess(
+  opNamedInType(carouselOpNames),
+  z.discriminatedUnion(
+    'op',
+    [
+      z.strictObject({ op: z.literal('frame.duplicate'), frameId: Id }),
+      z.strictObject({ op: z.literal('slide.addLayout'), layout: layoutId }),
+      ...Op.options.filter((o) => o.shape.op.value in CAROUSEL_OPS),
+    ],
+    { error: opError('update_carousel (create_frame adds a frame, update_frame changes layers)', Object.keys(CAROUSEL_OPS)) },
+  ),
 )
 
 /** The batch as core ops, each resolved against the document the earlier ops leave, with the frames it adds. */
@@ -329,10 +342,11 @@ type PoolAdd = Extract<Op, { op: 'pool.add' }>
 const optionalId = Id.optional().describe('Optional layer id ("ly_..."). Auto-generated when omitted.')
 const MAX_FRAMES_WIDE = 20
 const fraction = z.number().positive().max(MAX_FRAMES_WIDE, 'A fraction of the frame width (1 is the full width), not px. Divide px by 1080')
-const BoardTextLayer = TextLayer.extend({ id: optionalId, w: fraction, size: fraction })
-const BoardShapeLayer = ShapeLayer.extend({ id: optionalId, w: fraction, h: fraction })
-const BoardHtmlLayer = HtmlLayer.extend({ id: optionalId, w: fraction, h: fraction })
-const BoardPhotoLayer = PhotoLayer.extend({ id: optionalId, w: fraction, h: fraction, photoId: z.string().min(1).describe('A carousel photoId ("ph_...") or an uploadId returned by list_uploads.') })
+const boardOpacity = z.number().min(0).max(1).default(1)
+const BoardTextLayer = TextLayer.extend({ id: optionalId, w: fraction, size: fraction, opacity: boardOpacity })
+const BoardShapeLayer = ShapeLayer.extend({ id: optionalId, w: fraction, h: fraction, opacity: boardOpacity })
+const BoardHtmlLayer = HtmlLayer.extend({ id: optionalId, w: fraction, h: fraction, opacity: boardOpacity })
+const BoardPhotoLayer = PhotoLayer.extend({ id: optionalId, w: fraction, h: fraction, opacity: boardOpacity, photoId: z.string().min(1).describe('A carousel photoId ("ph_...") or an uploadId returned by list_uploads.') })
 const BoardLayer = z.discriminatedUnion('type', [BoardTextLayer, BoardShapeLayer, BoardHtmlLayer, BoardPhotoLayer])
 const BoardLayerPatch = LayerPatch.extend({ photoId: z.string().min(1).optional(), w: fraction.optional(), h: fraction.optional(), size: fraction.optional() })
 const BOARD_OPS = [
@@ -342,7 +356,8 @@ const BOARD_OPS = [
   z.strictObject({ op: z.literal('layer.move'), slideId: Id, layerId: Id, toIndex: z.number().int().min(0) }),
   ...HIGH_OPS,
 ] as const
-const BoardOp = z.discriminatedUnion('op', BOARD_OPS, { error: opError('update_frame', BOARD_OPS.map((o) => o.shape.op.value)) })
+const boardOpNames = new Set(BOARD_OPS.map((o) => o.shape.op.value))
+const BoardOp = z.preprocess(opNamedInType(boardOpNames), z.discriminatedUnion('op', BOARD_OPS, { error: opError('update_frame', [...boardOpNames]) }))
 
 type BoardLayerInput = z.infer<typeof BoardLayer>
 type BoardOpInput = z.infer<typeof BoardOp>
@@ -601,7 +616,7 @@ export const TOOLS = [
   ),
   tool(
     'create_frame',
-    'Creates new frames directly on the freeform board, all in one call and one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Batch: put every frame you are about to make (all the slides of a carousel, every design variant) in this one call\'s frames array. Never call create_frame once per frame: each call is a separate MCP call against the plan\'s limit, a separate revision to undo, and slower. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers and html <img src="photo:…"> accept either a carousel photoId or an uploadId from list_uploads; photo layers support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.',
+    'Creates new frames directly on the freeform board, all in one call and one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Batch: put every frame you are about to make (all the slides of a carousel, every design variant) in this one call\'s frames array. Never call create_frame once per frame: each call is a separate MCP call against the plan\'s limit, a separate revision to undo, and slower. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; opacity is optional and defaults to 1; photo layers and html <img src="photo:…"> accept either a carousel photoId or an uploadId from list_uploads; photo layers support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.',
     z.object({
       carouselId,
       batchId,
@@ -669,7 +684,7 @@ export const TOOLS = [
   ),
   tool(
     'update_frame',
-    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers` (x, w, h and size are fractions of the frame width, y of its height, never px), and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from list_uploads in photo layers and in html <img src="photo:…">, and crop/zoom/resize patches; layer.copy {toSlideId, cut}, layer.repeat, layers.align, layers.distribute, html.setText {index into get_carousel texts}, html.setColor {from, to hex of get_carousel colors}). A batch runs in order and returns layerIds for the layers it added. Each op names its own slideId, so one call with ops edits every frame of a deck: prefer that to one call per frame.',
+    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers` (x, w, h and size are fractions of the frame width, y of its height, never px; opacity is optional and defaults to 1), and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from list_uploads in photo layers and in html <img src="photo:…">, and crop/zoom/resize patches; layer.copy {toSlideId, cut}, layer.repeat, layers.align, layers.distribute, html.setText {index into get_carousel texts}, html.setColor {from, to hex of get_carousel colors}). Name each op in `op`. A `type` that is one of those op names is accepted as `op`. A batch runs in order and returns layerIds for the layers it added. Each op names its own slideId, so one call with ops edits every frame of a deck: prefer that to one call per frame.',
     z.object({
       carouselId,
       batchId,
@@ -729,7 +744,7 @@ export const TOOLS = [
     'update_carousel',
     `Changes the carousel as one revision, ops in order: ${Object.entries(CAROUSEL_OPS)
       .map(([op, hint]) => (hint ? `${op} ${hint}` : op))
-      .join(', ')}. Indexes are 0-based Final Carousel slides. Returns frameIds for the frames it added.`,
+      .join(', ')}. Name each op in \`op\`. A \`type\` that is one of those op names is accepted as \`op\`. Indexes are 0-based Final Carousel slides. Returns frameIds for the frames it added.`,
     z.object({ carouselId, batchId, ops: z.array(CarouselOp).min(1).max(200) }),
     async (actor, { carouselId: id, batchId: batch, ops }) => {
       if (batch) {

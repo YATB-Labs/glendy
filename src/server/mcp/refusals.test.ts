@@ -130,9 +130,15 @@ describe('values', () => {
     expect(words(refused)).toEqual([expect.stringMatching(/aspect: .*1:1, 9:16.*closest to 3:4 is 4:5/)])
   })
 
-  it('says an op is named in `op`, and lists the ops', async () => {
-    const refused = await call('update_carousel', { carouselId: 'c1', ops: [{ type: 'doc.setAspect', aspect: '4:5' }] })
+  it('says an unknown op is named in `op`, and lists the ops', async () => {
+    const refused = await call('update_carousel', { carouselId: 'c1', ops: [{ type: 'not.an.op', aspect: '4:5' }] })
     expect(words(refused)).toEqual([expect.stringMatching(/"op".*slide\.link.*doc\.setAspect/)])
+  })
+
+  it('takes an op named in `type` when that name is one of the tool\'s ops', async () => {
+    const carouselId = await create()
+    expect(await call('update_carousel', { carouselId, ops: [{ type: 'doc.setAspect', aspect: '4:5' }] })).toMatchObject({ ok: true })
+    expect((await read(carouselId)).aspect).toBe('4:5')
   })
 
   it('refuses px where a fraction goes, and says how to convert', async () => {
