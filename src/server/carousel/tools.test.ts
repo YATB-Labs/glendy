@@ -511,4 +511,39 @@ describe('the tool registry', () => {
       frameIds: glendyMade.frameIds,
     })
   })
+
+  it('takes an op named in type, defaults a missing layer opacity to 1, and still refuses an unknown or conflicting op', async () => {
+    const html = { type: 'html' as const, name: 'Card', html: '<div>Hi</div>', x: 0, y: 0, w: 1, h: 0.2 }
+    const created = (await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layers: [html] }] })) as { ok: true; frameIds: string[] }
+    expect(created).toMatchObject({ ok: true })
+    const frameId = created.frameIds[0]
+    const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { opacity: number }[] }[] }
+    expect(view.frames.find((f) => f.id === frameId)?.layers[0]?.opacity).toBe(1)
+
+    expect(
+      await runTool(dana, 'update_frame', {
+        carouselId: 'c1',
+        frameId,
+        ops: [{ type: 'layer.add', slideId: frameId, layer: { ...html, name: 'More', y: 0.3 } }],
+      }),
+    ).toMatchObject({ ok: true })
+    expect(
+      await runTool(dana, 'update_frame', {
+        carouselId: 'c1',
+        frameId,
+        layers: [{ ...html, name: 'Replaced' }, { type: 'shape', shape: 'rect', fill: '#ffffff', w: 1, h: 0.01, x: 0, y: 0.5 }],
+      }),
+    ).toMatchObject({ ok: true })
+    expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ type: 'slide.link', slideId: frameId, toIndex: 0, swap: false }] })).toMatchObject({ ok: true })
+
+    const after = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { slides: { id: string; layers: { opacity: number; name?: string }[] }[] }
+    expect(after.slides[0]?.id).toBe(frameId)
+    expect(after.slides[0]?.layers.map((l) => l.opacity)).toEqual([1, 1])
+
+    expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ type: 'not.an.op', slideId: frameId }] })).toMatchObject({ ok: false, error: 'invalid_input' })
+    expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'slide.link', type: 'slide.move', slideId: frameId, toIndex: 0, swap: true }] })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+    })
+  })
 })
