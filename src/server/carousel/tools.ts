@@ -4,7 +4,7 @@
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { applyAll, Aspect, ASPECTS, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { applyAll, Aspect, ASPECTS, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PHOTO_REF, photoRefs, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { BrandKitSchema } from '#/lib/brand-kit'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
@@ -360,8 +360,26 @@ async function resolveBoardPhotoId(actor: Actor, carouselId: string, photoId: st
   return { ok: true, photoId: picked.photoId }
 }
 
+/** Rewrites `photo:as_…` in html to the carousel photo imported from that upload, the same way a photo layer's photoId is resolved. */
+async function resolveHtmlPhotos(actor: Actor, carouselId: string, html: string, cache: Map<string, string>): Promise<{ ok: true; html: string } | PhotoRefusal> {
+  const ids = new Map<string, string>()
+  for (const photoId of photoRefs(html)) {
+    const resolved = await resolveBoardPhotoId(actor, carouselId, photoId, cache)
+    if (!resolved.ok) return resolved
+    ids.set(photoId, resolved.photoId)
+  }
+  if (ids.size === 0) return { ok: true, html }
+  const src = new RegExp(`src="${PHOTO_REF.source}"`, 'g')
+  return { ok: true, html: html.replace(src, (match, id: string) => (ids.has(id) ? `src="photo:${ids.get(id)}"` : match)) }
+}
+
 async function resolveBoardLayer(actor: Actor, carouselId: string, layer: BoardLayerInput, cache: Map<string, string>): Promise<{ ok: true; layer: Layer } | PhotoRefusal> {
   const id = layer.id || newId('ly')
+  if (layer.type === 'html') {
+    const html = await resolveHtmlPhotos(actor, carouselId, layer.html, cache)
+    if (!html.ok) return html
+    return { ok: true, layer: { ...layer, id, html: html.html } }
+  }
   if (layer.type !== 'photo') return { ok: true, layer: { ...layer, id } }
   const resolved = await resolveBoardPhotoId(actor, carouselId, layer.photoId, cache)
   if (!resolved.ok) return resolved
@@ -385,13 +403,46 @@ async function resolveBoardOps(actor: Actor, carouselId: string, ops: BoardOpInp
       const resolved = await resolveBoardLayer(actor, carouselId, op.layer, cache)
       if (!resolved.ok) return resolved
       out.push({ ...op, layer: resolved.layer })
-    } else if (op.op === 'layer.update' && op.patch.photoId !== undefined) {
-      const resolved = await resolveBoardPhotoId(actor, carouselId, op.patch.photoId, cache)
-      if (!resolved.ok) return resolved
-      out.push({ ...op, patch: { ...op.patch, photoId: resolved.photoId } })
+    } else if (op.op === 'layer.update' && (op.patch.photoId !== undefined || op.patch.html !== undefined)) {
+      let patch = op.patch
+      if (patch.photoId !== undefined) {
+        const resolved = await resolveBoardPhotoId(actor, carouselId, patch.photoId, cache)
+        if (!resolved.ok) return resolved
+        patch = { ...patch, photoId: resolved.photoId }
+      }
+      if (patch.html !== undefined) {
+        const html = await resolveHtmlPhotos(actor, carouselId, patch.html, cache)
+        if (!html.ok) return html
+        patch = { ...patch, html: html.html }
+      }
+      out.push({ ...op, patch })
     } else {
       out.push(op as Op | HighOp)
     }
+  }
+  return { ok: true, ops: out }
+}
+
+/** Rewrites html photo refs on the core ops update_carousel runs, so slide.add can name an upload the same way create_frame does. */
+async function resolveCarouselHtml(actor: Actor, carouselId: string, ops: Op[]): Promise<{ ok: true; ops: Op[] } | PhotoRefusal> {
+  const cache = new Map<string, string>()
+  const out: Op[] = []
+  for (const op of ops) {
+    if (op.op !== 'slide.add') {
+      out.push(op)
+      continue
+    }
+    const layers: Layer[] = []
+    for (const layer of op.slide.layers) {
+      if (layer.type !== 'html') {
+        layers.push(layer)
+        continue
+      }
+      const html = await resolveHtmlPhotos(actor, carouselId, layer.html, cache)
+      if (!html.ok) return html
+      layers.push({ ...layer, html: html.html })
+    }
+    out.push({ ...op, slide: { ...op.slide, layers } })
   }
   return { ok: true, ops: out }
 }
@@ -550,7 +601,7 @@ export const TOOLS = [
   ),
   tool(
     'create_frame',
-    'Creates new frames directly on the freeform board, all in one call and one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Batch: put every frame you are about to make (all the slides of a carousel, every design variant) in this one call\'s frames array. Never call create_frame once per frame: each call is a separate MCP call against the plan\'s limit, a separate revision to undo, and slower. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers accept either a carousel photoId or an uploadId from list_uploads and support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.',
+    'Creates new frames directly on the freeform board, all in one call and one revision, so the creator can inspect them and optionally use them as slides in the Final Carousel. Batch: put every frame you are about to make (all the slides of a carousel, every design variant) in this one call\'s frames array. Never call create_frame once per frame: each call is a separate MCP call against the plan\'s limit, a separate revision to undo, and slower. Each frame takes an optional layout (hook, title-body, list, quote, cta, blank) for starting text layers, layers (with fractional x/w/h of frame width and y of frame height; photo layers and html <img src="photo:…"> accept either a carousel photoId or an uploadId from list_uploads; photo layers support crop/zoom/rotation), optional background hex color (e.g. "#ffffff"), and optional x/y board coordinates (in frame widths/heights); frames without x/y land in free board space. Returns frameIds in the order given.',
     z.object({
       carouselId,
       batchId,
@@ -618,7 +669,7 @@ export const TOOLS = [
   ),
   tool(
     'update_frame',
-    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers` (x, w, h and size are fractions of the frame width, y of its height, never px), and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from list_uploads, and crop/zoom/resize patches; layer.copy {toSlideId, cut}, layer.repeat, layers.align, layers.distribute, html.setText {index into get_carousel texts}, html.setColor {from, to hex of get_carousel colors}). A batch runs in order and returns layerIds for the layers it added. Each op names its own slideId, so one call with ops edits every frame of a deck: prefer that to one call per frame.',
+    'Directly updates any frame on the board (whether currently used as a Final Carousel slide or unplaced) or loose board elements (frameId = "bd_board000"). Pass `background` (hex color or null to reset), full replacement `layers` (x, w, h and size are fractions of the frame width, y of its height, never px), and/or raw `ops` (layer.add/update/remove/move — including across frames in one batch, photo uploadIds from list_uploads in photo layers and in html <img src="photo:…">, and crop/zoom/resize patches; layer.copy {toSlideId, cut}, layer.repeat, layers.align, layers.distribute, html.setText {index into get_carousel texts}, html.setColor {from, to hex of get_carousel colors}). A batch runs in order and returns layerIds for the layers it added. Each op names its own slideId, so one call with ops edits every frame of a deck: prefer that to one call per frame.',
     z.object({
       carouselId,
       batchId,
@@ -690,7 +741,9 @@ export const TOOLS = [
       if (!row.doc) return { ok: false, error: 'not_draft', status: row.status }
       const expanded = expandCarouselOps(row.doc, ops)
       if (!expanded.ok) return expanded
-      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: expanded.ops })
+      const resolved = await resolveCarouselHtml(actor, id, expanded.ops)
+      if (!resolved.ok) return resolved
+      const result = await applyCarouselOps(actor, { carouselId: id, batchId: batch ?? crypto.randomUUID(), ops: resolved.ops })
       return result.ok ? { ok: true, revision: result.revision, ...(expanded.frameIds.length ? { frameIds: expanded.frameIds } : {}) } : result
     },
   ),
