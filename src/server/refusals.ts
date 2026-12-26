@@ -1,6 +1,7 @@
 // What a refused tool call tells the agent, over MCP and in the board chat. Codes are the contract; the words are for a model.
 // An `invalid_input` explains itself: see input-issues.ts.
 import { MAX_LAYERS, type InvalidOpReason } from '#/lib/carousel-doc'
+import { isOwnDeploymentUrl } from '#/server/remote-file'
 
 const ID_SOURCES: Record<string, string> = {
   photoId: 'an upload ("as_…") from list_uploads, or a carousel photo ("ph_…") from get_carousel or list_carousel_photos. Images of a style have no photoId: get_style shows them',
@@ -41,9 +42,17 @@ const MESSAGES: Record<string, string> = {
   blocked_url: `Glendy only fetches public https:// URLs. ${FILE_URL}`,
   render_failed: 'The picture could not be drawn this time. Call get_frame again, for fewer frames at once.',
 }
+const OWN_HOST_BLOCKED =
+  'That URL is on this Glendy site, and it is not a public file. Use a public image URL, a starter-style slide, or a file under /site/ or /blog-media/. Or download it yourself and send it with request_media_upload.'
+
+function blockedUrlMessage(input: Record<string, unknown>, refusal: Record<string, unknown>) {
+  const raw = [refusal.url, input.sourceUrl, ...(Array.isArray(input.videoUrls) ? input.videoUrls : [])].find((value) => typeof value === 'string')
+  return typeof raw === 'string' && isOwnDeploymentUrl(raw) ? OWN_HOST_BLOCKED : MESSAGES.blocked_url
+}
 
 function messageFor(input: Record<string, unknown>, refusal: Record<string, unknown>) {
   if (refusal.error === 'invalid_op') return OP_REASONS[refusal.reason as InvalidOpReason]
+  if (refusal.error === 'blocked_url') return blockedUrlMessage(input, refusal)
   if (refusal.error !== 'not_found') return MESSAGES[String(refusal.error)]
   const failedIds = Object.keys(ID_SOURCES).filter((key) => refusal[key] !== undefined)
   const ids = failedIds.length ? failedIds : Object.keys(ID_SOURCES).filter((key) => input[key] !== undefined)

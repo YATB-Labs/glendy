@@ -19,7 +19,7 @@ import { shellQuote } from '#/lib/format'
 import { MEDIA_TYPES } from '#/lib/publish'
 import { finalizeVideoUpload, requestVideoUpload, type FinalizeVideoResult, type VideoSlot } from '#/server/publish/agent-upload'
 import { startVideoImports, type VideoContentType } from '#/server/publish/import-video'
-import { validateRemoteUrl } from '#/server/remote-file'
+import { canFetchRemoteUrl } from '#/server/remote-file'
 import { MCP_IMAGE_TYPES, readStreamBounded, sniffImageType } from './upload-media'
 
 type Actor = { userId: string }
@@ -94,7 +94,7 @@ export async function requestMediaUpload(actor: Actor, raw: z.input<typeof reque
   if (!brand) return { ok: false, error: 'not_found' }
   if (env.MEDIA_UPLOAD_LIMITER && !(await env.MEDIA_UPLOAD_LIMITER.limit({ key: actor.userId })).success) return { ok: false, error: 'rate_limited' }
 
-  const blocked = input.videoUrls.find((url) => !validateRemoteUrl(url))
+  const blocked = input.videoUrls.find((url) => !canFetchRemoteUrl(url))
   if (blocked !== undefined) return { ok: false, error: 'blocked_url', url: blocked }
   // First, so a refusal opens no other upload.
   const imports = input.videoUrls.length ? await startVideoImports(actor, brand.id, input.videoUrls) : []

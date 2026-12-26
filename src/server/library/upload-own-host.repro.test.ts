@@ -46,7 +46,7 @@ beforeEach(() => {
         const bytes = SLIDES[key] ?? bucket.get(key)?.bytes
         if (!bytes) return null
         return {
-          body: new Response(bytes).body,
+          body: new Response(bytes.slice()).body,
           arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
           httpMetadata: { contentType: 'image/jpeg' },
           size: bytes.byteLength,
@@ -78,6 +78,10 @@ describe('upload_media of this deployment\'s public starter-style URLs', () => {
   it('still refuses this deployment\'s API URLs', async () => {
     const refused = await upload('https://glendy.ai/api/mcp')
     expect(refused.isError).toBe(true)
-    expect(refused.result).toMatchObject({ ok: false, error: 'blocked_url' })
+    expect(refused.result).toMatchObject({
+      ok: false,
+      error: 'blocked_url',
+      message: 'That URL is on this Glendy site, and it is not a public file. Use a public image URL, a starter-style slide, or a file under /site/ or /blog-media/. Or download it yourself and send it with request_media_upload.',
+    })
   })
 })
