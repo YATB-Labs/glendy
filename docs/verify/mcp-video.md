@@ -14,7 +14,7 @@ An agent uploads a video from its own disk and posts it: `request_media_upload` 
 - `src/server/publish/import-video.ts` (`VideoImportWorkflow`, binding `VIDEO_IMPORT`):
   - `startVideoImports`: adds a `media` row per URL and starts one Workflow instance with the same id. It answers `rate_limited` past 20 videos an hour per brand that never became ready. The instance's status and output are the only record of the download, so there is no new column.
   - `downloadVideo`: reads the file into an R2 multipart upload, 8 MiB at a time, so it needs no `content-length`. It checks the first bytes before it stores anything, and it stops at 1 GiB. A host that is down, busy or cut off is tried 3 times. `blocked_url`, `too_large`, `invalid_video` (such as a web page) and other HTTP errors (`fetch_failed`) are final.
-- `src/server/remote-file.ts`: the URL guard and the redirects, shared with `upload_media`. `request_media_upload` answers `blocked_url` with the `url` before it stores anything.
+- `src/server/remote-file.ts`: the URL guard and the redirects, shared with `upload_media`. This deployment's own public files are read locally. `request_media_upload` answers `blocked_url` with the `url` before it stores anything.
 - `src/server/publish/tools.ts`: `list_post_targets` and `schedule_post` take `carouselId` or `mediaIds`, exactly one. `list_posts` takes `carouselId` or `brandId`.
 
 ## Automated verification
