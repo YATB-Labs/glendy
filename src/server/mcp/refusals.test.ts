@@ -174,6 +174,29 @@ describe('an id that finds nothing', () => {
     expect(answer.message).not.toContain('list_carousels')
   })
 
+  it('imports an upload named in an html photo: ref, the call that failed in production', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, origin, kind, status, file_name, name, r2_key, content_type, size_bytes, width, height)
+      VALUES ('as_upload001', 'b1', 'u1', 'upload', 'photo', 'ready', 'coffee.jpg', 'Coffee', 'uploads/coffee.jpg', 'image/jpeg', 123, 1080, 1350);
+    `)
+    const prevGet = env.MEDIA.get
+    Object.assign(env.MEDIA, { get: async () => ({ arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }) })
+    try {
+      const carouselId = await create()
+      const created = await call('create_frame', {
+        carouselId,
+        frames: [{ layers: [{ type: 'html', name: 'hook', html: '<div><img src="photo:as_upload001" /></div>', x: 0, y: 0, w: 1, h: 1, opacity: 1 }] }],
+      })
+      expect(created).toMatchObject({ ok: true })
+      const board = await read(carouselId)
+      const html = (board.frames[0]?.layers[0] as { html?: string } | undefined)?.html ?? ''
+      expect(html).toMatch(/src="photo:ph_[A-Za-z0-9]+"/)
+      expect(html).not.toContain('as_upload001')
+    } finally {
+      Object.assign(env.MEDIA, { get: prevGet })
+    }
+  })
+
   it('says the same for a real id of another creator', async () => {
     const [foreign, missing] = [await call('list_styles', { brandId: 'b9' }), await call('list_styles', { brandId: 'nope' })]
     expect(foreign).toEqual(missing)

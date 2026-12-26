@@ -2,7 +2,17 @@ import { env } from 'cloudflare:workers'
 import { expect, it, vi } from 'vitest'
 import { fetchRemote } from './remote-file'
 
-Object.assign(env, { BETTER_AUTH_URL: 'https://glendy.example.com', TIKTOK_API_ORIGIN: 'http://localhost:3101' })
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+Object.assign(env, {
+  BETTER_AUTH_URL: 'https://glendy.example.com',
+  TIKTOK_API_ORIGIN: 'http://localhost:3101',
+  MEDIA: {
+    get: async (key: string) =>
+      key === 'starter-styles/editorial-guide/v2/slide-03.jpg'
+        ? { body: new Response(JPEG).body, httpMetadata: { contentType: 'image/jpeg' } }
+        : null,
+  },
+})
 const options = { accept: '*/*', timeoutMs: 1000 }
 
 it('downloads platform media from a public host or the platform API itself, and never from an internal address', async () => {
@@ -21,5 +31,16 @@ it('downloads platform media from a public host or the platform API itself, and 
   }
   // A URL an agent gives gets no exception for the platform's origin.
   expect(await get('http://localhost:3101/__fake/cover/1.png', false)).toEqual({ ok: false, error: 'blocked_url' })
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+it('reads this deployment\'s public starter-style slide from R2 and still refuses its API', async () => {
+  const fetchImpl = vi.fn(async () => new Response('fetched'))
+  const slide = await fetchRemote('https://glendy.example.com/starter-styles/editorial-guide/v2/slide-03.jpg', { ...options, fetchImpl })
+  expect(slide.ok).toBe(true)
+  if (!slide.ok) throw new Error(slide.error)
+  expect(new Uint8Array(await slide.response.arrayBuffer())).toEqual(JPEG)
+  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(await fetchRemote('https://glendy.example.com/api/me', { ...options, fetchImpl })).toEqual({ ok: false, error: 'blocked_url' })
   expect(fetchImpl).not.toHaveBeenCalled()
 })

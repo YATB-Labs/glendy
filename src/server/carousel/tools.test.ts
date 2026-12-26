@@ -246,6 +246,70 @@ describe('the tool registry', () => {
     }
   })
 
+  it('imports an upload named in html photo: refs, and still refuses an unknown upload id', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, origin, kind, status, file_name, name, r2_key, content_type, size_bytes, width, height)
+      VALUES ('as_upload001', 'b1', 'u1', 'upload', 'photo', 'ready', 'coffee.jpg', 'Coffee', 'uploads/coffee.jpg', 'image/jpeg', 123, 1080, 1350);
+    `)
+    const prevGet = env.MEDIA.get
+    Object.assign(env.MEDIA, { get: async () => ({ arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }) })
+    const html = (photoId: string) => `<div><img src="photo:${photoId}" /></div>`
+    const card = (photoId: string) => ({ type: 'html' as const, id: 'ly_html0001', name: 'Card', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, html: html(photoId) })
+    try {
+      const created = (await runTool(dana, 'create_frame', {
+        carouselId: 'c1',
+        frames: [{ layers: [card('as_upload001')] }],
+      })) as { ok: true; frameIds: string[] }
+      expect(created).toMatchObject({ ok: true })
+
+      const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { html: string }[] }[] }
+      const stored = view.frames.find((f) => f.id === created.frameIds[0])?.layers[0]?.html ?? ''
+      expect(stored).toMatch(/src="photo:ph_[A-Za-z0-9]+"/)
+      expect(stored).not.toContain('as_upload001')
+
+      const blank = (await runTool(dana, 'create_frame', {
+        carouselId: 'c1',
+        frames: [{ layers: [{ ...card('ph_frame0001'), id: 'ly_html0002', html: '<div>card</div>' }] }],
+      })) as { ok: true; frameIds: string[] }
+      const patched = await runTool(dana, 'update_frame', {
+        carouselId: 'c1',
+        frameId: blank.frameIds[0],
+        ops: [{ op: 'layer.update', slideId: blank.frameIds[0], layerId: 'ly_html0002', patch: { html: html('as_upload001') } }],
+      })
+      expect(patched).toMatchObject({ ok: true })
+      const after = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { html: string }[] }[] }
+      expect(after.frames.find((f) => f.id === blank.frameIds[0])?.layers[0]?.html).toMatch(/src="photo:ph_[A-Za-z0-9]+"/)
+
+      const replaced = await runTool(dana, 'update_frame', {
+        carouselId: 'c1',
+        frameId: blank.frameIds[0],
+        layers: [{ ...card('as_upload001'), id: 'ly_html0002' }],
+      })
+      expect(replaced).toMatchObject({ ok: true })
+
+      const added = await runTool(dana, 'update_carousel', {
+        carouselId: 'c1',
+        ops: [{ op: 'slide.add', after: null, slide: { id: 'sl_htmladd01', layers: [{ ...card('as_upload001'), id: 'ly_html0003' }] } }],
+      })
+      expect(added).toMatchObject({ ok: true })
+      const slides = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { slides: { id: string; layers: { html: string }[] }[] }
+      expect(slides.slides.find((s) => s.id === 'sl_htmladd01')?.layers[0]?.html).toMatch(/src="photo:ph_[A-Za-z0-9]+"/)
+
+      expect(await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layers: [{ ...card('as_doesnotexist1'), id: 'ly_html0004' }] }] })).toMatchObject({
+        ok: false,
+        error: 'not_found',
+        photoId: 'as_doesnotexist1',
+      })
+      expect(await runTool(dana, 'create_frame', { carouselId: 'c1', frames: [{ layers: [{ ...card('ph_missing001'), id: 'ly_html0005' }] }] })).toMatchObject({
+        ok: false,
+        error: 'invalid_op',
+        reason: 'photo_not_found',
+      })
+    } finally {
+      Object.assign(env.MEDIA, { get: prevGet })
+    }
+  })
+
   it('updates text font, lineHeight, and letterSpacing through update_frame and returns them in get_carousel', async () => {
     const created = (await runTool(dana, 'create_frame', {
       carouselId: 'c1',
