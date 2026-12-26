@@ -1,0 +1,9 @@
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.
+{"localSlide":{"path":"/starter-styles/editorial-guide/v2/slide-03.jpg","status":200,"type":"image/jpeg","bytes":599733}}
+{"localSlide":{"path":"/starter-styles/editorial-spotlight/v2/slide-03.jpg","status":200,"type":"image/jpeg","bytes":350443}}
+{"localSlide":{"path":"/starter-styles/scrapbook-editorial/slide-09.jpg","status":200,"type":"image/jpeg","bytes":464572}}
+{"sourceUrl":"https://glendy.ai/starter-styles/editorial-guide/v2/slide-03.jpg","http":200,"isError":false,"error":null,"ok":true,"contentType":"image/jpeg","message":null}
+{"sourceUrl":"https://glendy.ai/starter-styles/editorial-spotlight/v2/slide-03.jpg","http":200,"isError":false,"error":null,"ok":true,"contentType":"image/jpeg","message":null}
+{"sourceUrl":"https://glendy.ai/starter-styles/scrapbook-editorial/slide-09.jpg","http":200,"isError":false,"error":null,"ok":true,"contentType":"image/jpeg","message":null}
+{"sourceUrl":"https://glendy.ai/api/mcp","http":200,"isError":true,"error":"blocked_url","message":"That URL is on this Glendy site, and it is not a public file. Use a public image URL, a starter-style slide, or a file under /site/ or /blog-media/. Or download it yourself and send it with request_media_upload."}
+verify: removed the fake .dev.vars it wrote
