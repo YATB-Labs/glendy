@@ -20,6 +20,7 @@ export default defineConfig({
       VITE_PUBLIC_SUPPORT_EMAIL: '',
       VITE_PUBLIC_SUPPORT_BOOKING_URL: '',
       VITE_PUBLIC_SIGN_UP_ENABLED: '',
+      VITE_PUBLIC_OPEN_METRICS_SINCE: '',
     },
   },
 })

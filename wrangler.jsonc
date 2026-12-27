@@ -12,8 +12,9 @@
 	"preview_urls": false,
 	"observability": { "enabled": true },
 	// Every five minutes: due posts, comment auto-replies' recovery sweep and the prunes. 13, 18 and 23 UTC (8 AM, 1 PM and
-	// 6 PM EST; 9 AM, 2 PM and 7 PM EDT): refresh every connected account's posts. src/server/cron.ts maps each to its job.
-	"triggers": { "crons": ["*/5 * * * *", "0 13,18,23 * * *"] },
+	// 6 PM EST; 9 AM, 2 PM and 7 PM EDT): refresh every connected account's posts. Midnight UTC: the public metrics at /open.
+	// src/server/cron.ts maps each to its job.
+	"triggers": { "crons": ["*/5 * * * *", "0 13,18,23 * * *", "0 0 * * *"] },
 	"upload_source_maps": true,
 	"d1_databases": [
 		{
@@ -73,8 +74,13 @@
 		"SHOWCASE_ACCOUNT": "tiktok:youraveragetechbro",
 		// The finished draft, made from one of that account's videos, that the landing page replays being built and
 		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays the bundled one (src/lib/landing-demo.ts) instead.
-		"SHOWCASE_CAROUSEL": ""
+		"SHOWCASE_CAROUSEL": "",
+		// Comma-separated email addresses or domains whose accounts the public metrics at /open leave out. Never commit real ones.
+		"OPEN_METRICS_EXCLUDE": ""
 	},
+	// The snapshot of the public metrics at /open (src/server/open-metrics.ts). No id: Wrangler makes the namespace on the
+	// first deploy, and later deploys inherit it.
+	"kv_namespaces": [{ "binding": "KV" }],
 	// BLOG_MEDIA holds the blog's images and videos, served publicly at /blog-media/<key> (src/routes/blog-media.$.ts).
 	"r2_buckets": [
 		{ "binding": "MEDIA", "bucket_name": "glendy-media" },

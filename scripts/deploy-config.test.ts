@@ -53,6 +53,17 @@ describe('applyDeployEnv', () => {
     expect(() => applied({ D1_DATABASE_ID: ' ' })).toThrow('D1_DATABASE_ID')
   })
 
+  it('publishes metrics only from a real date, with the excluded accounts named or named as none', () => {
+    const since = { VITE_PUBLIC_OPEN_METRICS_SINCE: '2027-01-05' }
+    expect(applied({ ...since, OPEN_METRICS_EXCLUDE: 'example.com' }).vars?.OPEN_METRICS_EXCLUDE).toBe('example.com')
+    expect(() => applied({ ...since, OPEN_METRICS_EXCLUDE: '' })).not.toThrow()
+    expect(() => applied(since)).toThrow('OPEN_METRICS_EXCLUDE')
+    for (const bad of ['2027-02-30', '2027-1-5', 'tomorrow']) {
+      expect(() => applied({ VITE_PUBLIC_OPEN_METRICS_SINCE: bad, OPEN_METRICS_EXCLUDE: '' })).toThrow('YYYY-MM-DD')
+    }
+    expect(() => applied({ VITE_PUBLIC_OPEN_METRICS_SINCE: '' })).not.toThrow()
+  })
+
   it.each(['http://studio.example.com', 'https://studio.example.com/', 'https://studio.example.com/app', 'studio.example.com'])('refuses the site URL %s', (url) => {
     expect(() => applied({ VITE_PUBLIC_SITE_URL: url })).toThrow()
   })

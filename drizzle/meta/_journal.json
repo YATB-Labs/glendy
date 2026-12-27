@@ -638,6 +638,13 @@
       "when": 1798134228202,
       "tag": "0090_whats_new_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "6",
+      "when": 1798383368913,
+      "tag": "0091_open_metrics_day",
+      "breakpoints": true
     }
   ]
 }

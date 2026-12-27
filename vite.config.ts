@@ -53,7 +53,7 @@ export default defineConfig(({ command }) => ({
         const vars: Record<string, string> = {}
         const { CLOUDFLARE_ACCOUNT_ID } = deployEnv()
         if (CLOUDFLARE_ACCOUNT_ID) vars.AI_GATEWAY_ACCOUNT_ID = CLOUDFLARE_ACCOUNT_ID
-        for (const name of ['BILLING_ENABLED', 'GLENDY_AGENT_ENABLED'] as const) {
+        for (const name of ['BILLING_ENABLED', 'GLENDY_AGENT_ENABLED', 'OPEN_METRICS_EXCLUDE'] as const) {
           if (process.env[name]) vars[name] = process.env[name]
         }
         return {
