@@ -45,6 +45,7 @@ export interface WorkerConfig {
   workers_dev?: boolean
   routes?: unknown[]
   d1_databases?: { binding: string; database_id?: string }[]
+  kv_namespaces?: { binding: string; id?: string }[]
   vars?: Record<string, unknown>
 }
 
@@ -62,7 +63,7 @@ export function applyDeployEnv(config: WorkerConfig, env: Env): void {
     if (since && !z.iso.date().safeParse(since).success) throw new Error(`VITE_PUBLIC_OPEN_METRICS_SINCE must be a date as YYYY-MM-DD, not ${since}`)
   }
 
-  const { CLOUDFLARE_ACCOUNT_ID: account, D1_DATABASE_ID: databaseId, VITE_PUBLIC_SITE_URL: siteUrl } = env
+  const { CLOUDFLARE_ACCOUNT_ID: account, D1_DATABASE_ID: databaseId, KV_NAMESPACE_ID: namespaceId, VITE_PUBLIC_SITE_URL: siteUrl } = env
   const vars = (config.vars ??= {})
   for (const name of Object.keys(vars)) if (env[name] !== undefined) vars[name] = env[name]
   if (account) {
@@ -71,6 +72,11 @@ export function applyDeployEnv(config: WorkerConfig, env: Env): void {
   }
   const db = config.d1_databases?.find((d) => d.binding === 'DB')
   if (db && databaseId) db.database_id = databaseId
+  const kv = config.kv_namespaces?.find((k) => k.binding === 'KV')
+  if (kv && namespaceId) {
+    if (!/^[0-9a-f]{32}$/.test(namespaceId)) throw new Error(`KV_NAMESPACE_ID must be a KV namespace id, 32 hex characters, not ${namespaceId}`)
+    kv.id = namespaceId
+  }
   if (siteUrl) {
     const url = new URL(siteUrl)
     if (url.protocol !== 'https:' || url.origin !== siteUrl) throw new Error(`VITE_PUBLIC_SITE_URL must be an https origin with no path or trailing slash, not ${siteUrl}`)

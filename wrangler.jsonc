@@ -82,8 +82,9 @@
 		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays the bundled one (src/lib/landing-demo.ts) instead.
 		"SHOWCASE_CAROUSEL": ""
 	},
-	// The snapshot of the public metrics at /open (src/server/open-metrics.ts). No id: Wrangler makes the namespace on the
-	// first deploy, and later deploys inherit it.
+	// The snapshot of the public metrics at /open (src/server/open-metrics.ts). The id comes from KV_NAMESPACE_ID
+	// when it's set (scripts/deploy-config.ts). Without one, Wrangler makes the namespace on the first deploy, and later
+	// deploys inherit it.
 	"kv_namespaces": [{ "binding": "KV" }],
 	// BLOG_MEDIA holds the blog's images and videos, served publicly at /blog-media/<key> (src/routes/blog-media.$.ts).
 	"r2_buckets": [
