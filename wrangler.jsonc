@@ -10,6 +10,12 @@
 	// second one would fail sign-in.
 	"workers_dev": false,
 	"preview_urls": false,
+	// Workers Cache in front of the public metrics alone. It has to stay off for the default entrypoint, which answers
+	// signed-in pages (src/server/shared-page.ts).
+	"exports": {
+		"default": { "type": "worker", "cache": { "enabled": false } },
+		"SharedPage": { "type": "worker", "cache": { "enabled": true } }
+	},
 	"observability": { "enabled": true },
 	// Every five minutes: due posts, comment auto-replies' recovery sweep and the prunes. 13, 18 and 23 UTC (8 AM, 1 PM and
 	// 6 PM EST; 9 AM, 2 PM and 7 PM EDT): refresh every connected account's posts. Midnight UTC: the public metrics at /open.
