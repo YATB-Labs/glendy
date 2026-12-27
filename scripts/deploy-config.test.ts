@@ -37,9 +37,11 @@ describe('applyDeployEnv', () => {
     expect(c.vars).toMatchObject({ AI_GATEWAY_ACCOUNT_ID: 'acct', META_INSTAGRAM_CONFIG_ID: '1', TIKTOK_PUBLISH_ENABLED: 'false', BILLING_ENABLED: 'false' })
   })
 
-  it('binds the pinned KV namespace on glendy.ai alone, and lets Wrangler make one anywhere else', () => {
-    expect(applied({ VITE_PUBLIC_SITE_URL: 'https://glendy.ai' }).kv_namespaces).toEqual([{ binding: 'KV', id: expect.stringMatching(/^[0-9a-f]{32}$/) }])
-    expect(applied().kv_namespaces).toEqual([{ binding: 'KV' }])
+  it('binds the KV namespace it names, or leaves it for Wrangler to make', () => {
+    const id = '0123456789abcdef0123456789abcdef'
+    expect(applied({ KV_NAMESPACE_ID: id }).kv_namespaces).toEqual([{ binding: 'KV', id }])
+    for (const unset of [undefined, '']) expect(applied({ KV_NAMESPACE_ID: unset }).kv_namespaces).toEqual([{ binding: 'KV' }])
+    for (const bad of ['glendy-open-metrics', id.slice(1), `${id}0`, `${id.slice(1)}g`]) expect(() => applied({ KV_NAMESPACE_ID: bad })).toThrow('KV_NAMESPACE_ID')
   })
 
   it('serves a workers.dev address with no route', () => {

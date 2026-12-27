@@ -68,7 +68,7 @@ npx wrangler r2 bucket lifecycle add glendy-media expire-staging staging/ --expi
 npx wrangler vectorize create glendy-brand-assets --dimensions=1024 --metric=cosine
 ```
 
-There is no command for the KV namespace: the first deploy makes it. In a terminal, Wrangler then writes its ID into `wrangler.jsonc`, so discard that edit with `git checkout wrangler.jsonc`. Later deploys find the namespace by themselves.
+There is no command for the KV namespace: the first deploy makes it. In a terminal, Wrangler then writes its ID into `wrangler.jsonc`, so discard that edit with `git checkout wrangler.jsonc`. Later deploys find the namespace by themselves. If your deploy token can't edit Workers KV Storage, make the namespace yourself with `npx wrangler kv namespace create glendy-open-metrics` and set `KV_NAMESPACE_ID` in the next file to the ID it prints.
 
 If Wrangler offers to add a resource to your config, answer no. `wrangler.jsonc` already has the bindings, and your database ID goes in the next file. Keep the names as they are, because `wrangler.jsonc` refers to them.
 
@@ -326,7 +326,7 @@ Bindings are declared in `wrangler.jsonc`. "Deploy" means `npm run deploy` creat
 | Workers AI (`AI`) | Transcripts, and embeddings for upload search | Nothing for transcripts. Upload search needs the [AI Gateway](#turn-videos-into-carousels). |
 | AI Gateway | Text and image models | [Dashboard](#turn-videos-into-carousels) |
 | Images (`IMAGES`) | Small copies of uploads | Nothing |
-| KV (`KV`) | The snapshot of [open metrics](#open-metrics) | Deploy |
+| KV (`KV`) | The snapshot of [open metrics](#open-metrics) | Deploy, or `KV_NAMESPACE_ID` for one you made |
 | Workers Cache (`SharedPage`) | The edge copy of [open metrics](#open-metrics), and of nothing else | Deploy |
 | Workflows (14) | Imports, publishing, conversion, exports, image generation and replies | Deploy |
 | Durable Objects (`MEDIA_PROCESSOR`, `CAROUSEL_LIVE`) | The container's host, and live editing | Deploy |
