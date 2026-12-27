@@ -20,6 +20,7 @@ export default {
   notFoundHome: 'Go home',
   notFoundTitle: 'Page not found',
   ogImageAlt: `${siteConfig.name}: the blue mascot beside the wordmark`,
+  openMetrics: 'Open metrics',
   pickOne: 'Pick one',
   preview: 'Preview',
   previewHint: 'Preview (→)',

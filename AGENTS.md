@@ -86,7 +86,7 @@ Blog posts and changelog entries are translated too, by the same workflow in its
 - A translation is `content/blog/<slug>/<lang>.mdx` or `content/changelog/<slug>/<lang>.md`. It changes the words and nothing else: `npm run check` fails when it drops or changes a block, heading level, link, image, component, code or a field such as `slug`.
 - Its `sourceHash` names the English it was made from. `npm run content:source -- <blog|changelog> <slug>` prints the line. For an entry it also saves the English from the live feed as `en.md` beside the translations. Never edit that file by hand.
 - `npm run -s content:gaps` lists what is missing or out of date, one `<lang> <blog|changelog> <slug> <missing|stale>` per line. A stale translation stays live and doesn't fail the check.
-- On the blog and the changelog the URL picks the language: `/blog/<slug>` is English and `/es/blog/<slug>` Spanish, whatever the cookie says. Link to `/blog` and `/changelog` with `Link` as usual, and the router adds the language (`src/i18n/urls.ts`). A link from there to any other page needs `reloadDocument`, because that page is in the visitor's own language.
+- On the blog, the changelog and the open metrics the URL picks the language: `/blog/<slug>` is English and `/es/blog/<slug>` Spanish, whatever the cookie says. Link to `/blog`, `/changelog` and `/open` with `Link` as usual, and the router adds the language (`src/i18n/urls.ts`). A link from there to any other page needs `reloadDocument`, because that page is in the visitor's own language.
 - A post without a translation shows in English at `/es/blog/<slug>`, with `noindex` and the English page as its canonical. Mark such words with `wordsIn` from `src/i18n/resolve.ts`.
 
 How to write the code:

@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { loadEnv } from 'vite'
+import { z } from 'zod'
 
 /** A deploy without one of these would target nothing, or publish pages that name someone else. */
 const REQUIRED = ['CLOUDFLARE_ACCOUNT_ID', 'D1_DATABASE_ID', 'VITE_PUBLIC_SITE_URL', 'VITE_PUBLIC_COMPANY', 'VITE_PUBLIC_CONTACT_EMAIL'] as const
@@ -57,6 +58,8 @@ export function applyDeployEnv(config: WorkerConfig, env: Env): void {
     if (missing.length) {
       throw new Error(`Not deploying: set ${missing.join(', ')} in .env.production.local, or in Workers Builds under Build variables. See .env.example and SELF_HOSTING.md.`)
     }
+    const since = env.VITE_PUBLIC_OPEN_METRICS_SINCE
+    if (since && !z.iso.date().safeParse(since).success) throw new Error(`VITE_PUBLIC_OPEN_METRICS_SINCE must be a date as YYYY-MM-DD, not ${since}`)
   }
 
   const { CLOUDFLARE_ACCOUNT_ID: account, D1_DATABASE_ID: databaseId, VITE_PUBLIC_SITE_URL: siteUrl } = env

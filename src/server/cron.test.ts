@@ -10,6 +10,7 @@ const jobs = vi.hoisted(() => ({
   pruneMediaUploads: vi.fn(async () => {}),
   pruneVideoUploads: vi.fn(async () => {}),
   syncConnectedAccounts: vi.fn(async () => []),
+  refreshOpenMetrics: vi.fn(async () => {}),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
@@ -18,6 +19,7 @@ vi.mock('#/server/mcp/oauth', () => ({ pruneExpiredOAuthRows: jobs.pruneExpiredO
 vi.mock('#/server/billing/agent-calls', () => ({ pruneOldFreeCallUsage: jobs.pruneOldFreeCallUsage }))
 vi.mock('#/server/library/media-upload', () => ({ pruneMediaUploads: jobs.pruneMediaUploads }))
 vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneVideoUploads }))
+vi.mock('#/server/open-metrics', () => ({ refreshOpenMetrics: jobs.refreshOpenMetrics }))
 vi.mock('#/server/sync/refresh', () => ({ syncConnectedAccounts: jobs.syncConnectedAccounts }))
 
 const captureServerException = vi.hoisted(() => vi.fn())
@@ -44,6 +46,14 @@ describe('runScheduled', () => {
     expect(jobs.recoverReplies).not.toHaveBeenCalled()
   })
 
+  it('refreshes the public metrics at midnight UTC and nothing else', async () => {
+    const now = new Date('2026-12-20T00:00:00Z')
+    await runScheduled('0 0 * * *', now)
+    expect(jobs.refreshOpenMetrics).toHaveBeenCalledWith(now)
+    expect(jobs.dispatchDuePosts).not.toHaveBeenCalled()
+    expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()
+  })
+
   it('reports every job that fails, a synchronous throw too, runs the others, and fails the run', async () => {
     const first = new Error('first')
     const second = new Error('second')
@@ -60,7 +70,7 @@ describe('runScheduled', () => {
   })
 
   it('refuses a cron nothing is mapped to', async () => {
-    await expect(runScheduled('0 0 * * *')).rejects.toThrow('0 0 * * *')
+    await expect(runScheduled('0 1 * * *')).rejects.toThrow('0 1 * * *')
   })
 
   it('has a job for each cron in wrangler.jsonc and no other', () => {

@@ -1,11 +1,13 @@
 // Worker entry. TanStack Start serves every request; the cron handler and Workflow classes
 // (docs/design/creator-profile-onboarding.md 5.6) are added here as named exports.
+import { WorkerEntrypoint } from 'cloudflare:workers'
 import handler from '@tanstack/react-start/server-entry'
 import { handleCarouselLiveRequest, matchCarouselLivePath } from '#/server/carousel/live'
 import { englishRedirect } from '#/i18n/urls'
 import { runScheduled } from '#/server/cron'
 import { captureServerException } from '#/server/posthog'
 import { httpsRedirect, isProductionHost } from '#/server/https'
+import { sharedRequest, sharedResponse } from '#/server/shared-page'
 import { trackWorkflow } from '#/server/workflows'
 import { CarouselWorkflow as CarouselWorkflowBase } from '#/server/carousel/carousel-workflow'
 import { ExportWorkflow as ExportWorkflowBase } from '#/server/carousel/export-workflow'
@@ -40,8 +42,15 @@ export class PublishWorkflow extends trackWorkflow(PublishWorkflowBase) {}
 export class ReplyWorkflow extends trackWorkflow(ReplyWorkflowBase) {}
 export class AccountSyncWorkflow extends trackWorkflow(AccountSyncWorkflowBase) {}
 
+/** Behind Workers Cache, unlike everything else here (src/server/shared-page.ts). */
+export class SharedPage extends WorkerEntrypoint<Env> {
+  async fetch(request: Request) {
+    return sharedResponse(await handler.fetch(request))
+  }
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, _env, ctx) {
     try {
       const url = new URL(request.url)
       const https = httpsRedirect(url)
@@ -50,7 +59,8 @@ export default {
       if (english) return Response.redirect(english, 301)
       const liveCarouselId = matchCarouselLivePath(url.pathname)
       if (liveCarouselId) return await handleCarouselLiveRequest(request, liveCarouselId)
-      const response = await handler.fetch(request)
+      const shared = sharedRequest(request)
+      const response = await (shared ? ctx.exports.SharedPage.fetch(shared) : handler.fetch(request))
       const oauthAuthorize = url.pathname === '/oauth/authorize'
       const production = isProductionHost(url)
       if (oauthAuthorize || production) {

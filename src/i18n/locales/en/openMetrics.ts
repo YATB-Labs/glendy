@@ -1,0 +1,46 @@
+import { siteConfig } from '#/lib/site'
+
+// The public metrics page at /open.
+export default {
+  pageTitle: `Open metrics | ${siteConfig.name}`,
+  heading: `${siteConfig.name}, in the open`,
+  description: `The numbers behind ${siteConfig.name}, refreshed once a day.`,
+  crumb: '/ open',
+  getStarted: 'Get started',
+  seeLink: 'See our open metrics',
+  updated: 'Updated {ago}',
+
+  range: 'Time range',
+  day: 'Day',
+  week: 'Week',
+  month: 'Month',
+  days30: '30 days',
+  days90: '90 days',
+  all: 'All time',
+  sinceLaunch: 'Since launch on {date}',
+  compared: '{period}, compared with {previous}',
+  nothingEarlier: '{period}. No earlier period to compare with yet.',
+  opensOn: '{range} opens on {date}',
+  from: 'from {number}',
+  noChange: 'No change',
+
+  signups: 'Creators signed up',
+  payingCustomers: 'Paying customers',
+  revenue: '{amount} in monthly recurring revenue',
+  mcpCalls: 'MCP calls',
+  mcpCallsBy: 'By creators’ AI agents',
+  mcpCallsUnknown: 'Not counted for this range yet',
+  posts: 'Posts published',
+  carousels: 'Carousels designed',
+  byCreators: { one: 'By {number} creator', other: 'By {number} creators' },
+  activeCreators: 'Active creators',
+  activeCreatorsDid: 'Worked on a carousel',
+  autoReplies: 'Comments auto-replied',
+
+  signupsChart: 'Sign-ups over time',
+  carouselsChart: 'Carousels designed over time',
+  activeCreatorsChart: 'Active creators over time',
+  autoRepliesChart: 'Comments auto-replied over time',
+  barValue: '{period}: {value}',
+  daysPerBar: { one: '{count} day per bar', other: '{count} days per bar' },
+} as const

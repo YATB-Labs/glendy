@@ -14,6 +14,11 @@ export function SiteFooter() {
         </span>
         <div className="flex flex-wrap items-center gap-4">
           <nav className="flex gap-4">
+            {siteConfig.openMetricsSince && (
+              <Link to="/open" reloadDocument className="hover:text-zinc-900">
+                {t('common.openMetrics')}
+              </Link>
+            )}
             <Link to="/privacy" reloadDocument className="hover:text-zinc-900">
               {t('common.privacy')}
             </Link>

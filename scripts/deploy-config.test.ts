@@ -53,6 +53,13 @@ describe('applyDeployEnv', () => {
     expect(() => applied({ D1_DATABASE_ID: ' ' })).toThrow('D1_DATABASE_ID')
   })
 
+  it('publishes metrics only from a real date', () => {
+    for (const bad of ['2027-02-30', '2027-1-5', 'tomorrow']) {
+      expect(() => applied({ VITE_PUBLIC_OPEN_METRICS_SINCE: bad })).toThrow('YYYY-MM-DD')
+    }
+    for (const fine of ['2027-01-05', '', undefined]) expect(() => applied({ VITE_PUBLIC_OPEN_METRICS_SINCE: fine })).not.toThrow()
+  })
+
   it.each(['http://studio.example.com', 'https://studio.example.com/', 'https://studio.example.com/app', 'studio.example.com'])('refuses the site URL %s', (url) => {
     expect(() => applied({ VITE_PUBLIC_SITE_URL: url })).toThrow()
   })

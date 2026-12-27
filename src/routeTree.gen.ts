@@ -16,6 +16,7 @@ import { Route as BlogRouteImport } from './routes/blog'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
+import { Route as OpenRouteImport } from './routes/open'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -33,6 +34,7 @@ import { Route as AppUploadsRouteImport } from './routes/_app/uploads'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiOpenRouteImport } from './routes/api/open'
 import { Route as BlogMediaSplatRouteImport } from './routes/blog-media.$'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
@@ -128,6 +130,11 @@ const OnboardingRouteRoute = OnboardingRouteRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OpenRoute = OpenRouteImport.update({
+  id: '/open',
+  path: '/open',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -213,6 +220,11 @@ const GuestSignupRoute = GuestSignupRouteImport.update({
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOpenRoute = ApiOpenRouteImport.update({
+  id: '/api/open',
+  path: '/api/open',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogMediaSplatRoute = BlogMediaSplatRouteImport.update({
@@ -545,6 +557,7 @@ export interface FileRoutesByFullPath {
   '/blog': typeof BlogRouteWithChildren
   '/changelog': typeof ChangelogRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/open': typeof OpenRoute
   '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -562,6 +575,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/open': typeof ApiOpenRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
@@ -628,6 +642,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/open': typeof OpenRoute
   '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -645,6 +660,7 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/open': typeof ApiOpenRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
@@ -716,6 +732,7 @@ export interface FileRoutesById {
   '/blog': typeof BlogRouteWithChildren
   '/changelog': typeof ChangelogRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/open': typeof OpenRoute
   '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -733,6 +750,7 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/open': typeof ApiOpenRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog_/rss.xml': typeof ChangelogRssDotxmlRoute
@@ -803,6 +821,7 @@ export interface FileRouteTypes {
     | '/blog'
     | '/changelog'
     | '/llms.txt'
+    | '/open'
     | '/privacy'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -820,6 +839,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/api/open'
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog/rss.xml'
@@ -886,6 +906,7 @@ export interface FileRouteTypes {
     | '/'
     | '/changelog'
     | '/llms.txt'
+    | '/open'
     | '/privacy'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -903,6 +924,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/api/mcp'
+    | '/api/open'
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog/rss.xml'
@@ -973,6 +995,7 @@ export interface FileRouteTypes {
     | '/blog'
     | '/changelog'
     | '/llms.txt'
+    | '/open'
     | '/privacy'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -990,6 +1013,7 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/_guest/signup'
     | '/api/mcp'
+    | '/api/open'
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog_/rss.xml'
@@ -1061,6 +1085,7 @@ export interface RootRouteChildren {
   BlogRoute: typeof BlogRouteWithChildren
   ChangelogRoute: typeof ChangelogRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
+  OpenRoute: typeof OpenRoute
   PrivacyRoute: typeof PrivacyRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -1068,6 +1093,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiOpenRoute: typeof ApiOpenRoute
   BlogMediaSplatRoute: typeof BlogMediaSplatRoute
   ChangelogRssDotxmlRoute: typeof ChangelogRssDotxmlRoute
   DevMascotRoute: typeof DevMascotRoute
@@ -1155,6 +1181,13 @@ declare module '@tanstack/react-router' {
       path: '/onboarding'
       fullPath: '/onboarding'
       preLoaderRoute: typeof OnboardingRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/open': {
+      id: '/open'
+      path: '/open'
+      fullPath: '/open'
+      preLoaderRoute: typeof OpenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -1274,6 +1307,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/open': {
+      id: '/api/open'
+      path: '/api/open'
+      fullPath: '/api/open'
+      preLoaderRoute: typeof ApiOpenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog-media/$': {
@@ -1875,6 +1915,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlogRoute: BlogRouteWithChildren,
   ChangelogRoute: ChangelogRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
+  OpenRoute: OpenRoute,
   PrivacyRoute: PrivacyRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
@@ -1884,6 +1925,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthProtectedResourceRoute:
     DotwellKnownOauthProtectedResourceRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiOpenRoute: ApiOpenRoute,
   BlogMediaSplatRoute: BlogMediaSplatRoute,
   ChangelogRssDotxmlRoute: ChangelogRssDotxmlRoute,
   DevMascotRoute: DevMascotRoute,
