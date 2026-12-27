@@ -33,4 +33,4 @@ The unit tests in `src/server/open-metrics.test.ts` cover what a run on one date
 
 ## Evidence
 
-With an out dir: `empty-desktop.png`, `landing-link.png`, and for desktop and mobile `early-*.png`, `early-day-*.png`, `open-*.png` (all time), `range-<id>-*.png` and `tooltip-*.png`, then `off-404.png`, `headers.txt`, and `desktop.mp4` and `phone.mp4`, each with a GIF.
+With an out dir: `empty-desktop.png`, `landing-link.png`, and for desktop and mobile `early-*.png`, `early-day-*.png`, `open-*.png` (all time), `range-<id>-*.png` and `tooltip-*.png`, then `off-404.png`, `headers.txt`, and the recordings `desktop.mp4`, `phone.mp4`, `early-desktop.mp4` and `early-mobile.mp4`, each with a GIF.

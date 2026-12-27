@@ -224,20 +224,23 @@ try {
     expectEqual(`${LABEL[id]} opens the night there are ${days} days`, JSON.stringify(early.ranges[id]), JSON.stringify({ opensOn: iso(daysAgo(EARLY_DAYS - days)) }))
   }
   for (const [size, name] of [[{ width: 1280, height: 900 }, 'desktop'], [{ width: 390, height: 844 }, 'mobile']] as const) {
-    const page = await open(size)
+    const page = await open(size, `early-${name}`)
     await page.goto(`${BASE}/open`)
     await hydrated(page, CHART)
     expectEqual(`${name}: closed ranges can't be chosen`, (await page.locator('fieldset label:has(:disabled)').allInnerTexts()).join(), 'Week,30 days,90 days')
     expectEqual('and each says when it opens', (await page.locator('main li[id^=opens-]').allInnerTexts()).every((text) => /^(Week|30 days|90 days) opens on \w+ \d+$/.test(text)), true)
     await shot(page, `early-${name}`)
+    await linger(page)
     await choose(page, 'day')
     // The job didn't run the night before, so MCP calls have no count for the day.
     expectEqual('MCP calls have no count for the day yet', early.ranges.day.mcpCalls.value, null)
     await showsRange(page, early.ranges.day, 'Day')
     await shot(page, `early-day-${name}`)
+    await linger(page)
     await choose(page, 'month')
     if (!early.ranges.month.previous) expectEqual('the month says it has nothing to compare with', await page.getByText('No earlier period to compare with yet.').count(), 1)
     await fits(page, `the early page on ${name}`)
+    await linger(page)
     await page.context().close()
   }
 
@@ -412,7 +415,7 @@ try {
   await shot(gone, 'off-404')
 
   if (OUT) {
-    for (const [name, width] of [['desktop', 960], ['phone', 390]] as const) {
+    for (const [name, width] of [['desktop', 960], ['phone', 390], ['early-desktop', 960], ['early-mobile', 390]] as const) {
       const dir = `${OUT}/raw-${name}`
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(dir, readdirSync(dir)[0]!), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/${name}.mp4`])
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${OUT}/${name}.mp4`, '-vf', `fps=8,scale=${width}:-1:flags=lanczos`, `${OUT}/${name}.gif`])
