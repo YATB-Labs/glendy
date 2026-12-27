@@ -21,7 +21,8 @@ export const Route = createFileRoute('/_app/posts')({
   validateSearch: parseConnectReturn,
   loader: async () => {
     const [overview, accounts] = await Promise.all([getBrandOverview(), getAccounts({ data: {} })])
-    return { ...overview, accountList: accounts }
+    // One instant for every relative time on this document, so hydration matches the server HTML.
+    return { ...overview, accountList: accounts, renderedAt: Date.now() }
   },
   gcTime: 0,
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navPosts') }] }),
@@ -44,7 +45,7 @@ const POLL_MAX_MS = 90_000
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Starts a sync for the filtered account, or every syncable one, and reloads the posts once each has finished. */
-function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accounts: Account[]; accountId: string | null }) {
+function RefreshPosts({ brandId, accounts, accountId, now }: { brandId: string; accounts: Account[]; accountId: string | null; now: number }) {
   const { t, locale } = useI18n()
   const router = useRouter()
   const [state, setState] = useState<Refresh>({ kind: 'idle' })
@@ -76,7 +77,7 @@ function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accou
   return (
     <>
       <span role="status" className="text-sm text-zinc-500">
-        {state.kind === 'slow' || state.kind === 'failed' ? t(REFRESH_MESSAGE[state.kind]) : Number.isFinite(syncedAt) ? t('publishing.postsUpdated', { when: ago(new Date(syncedAt), locale) }) : ''}
+        {state.kind === 'slow' || state.kind === 'failed' ? t(REFRESH_MESSAGE[state.kind]) : Number.isFinite(syncedAt) ? t('publishing.postsUpdated', { when: ago(new Date(syncedAt), locale, now) }) : ''}
       </span>
       <Button variant="secondary" size="sm" className="w-auto!" disabled={syncing} aria-busy={syncing} onClick={() => void refresh()}>
         {syncing ? (
@@ -94,7 +95,7 @@ function RefreshPosts({ brandId, accounts, accountId }: { brandId: string; accou
 
 function AppHome() {
   const { t } = useI18n()
-  const { brand, accounts, accountList } = Route.useLoaderData()
+  const { brand, accounts, accountList, renderedAt } = Route.useLoaderData()
   const result = Route.useSearch()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null)
@@ -110,7 +111,7 @@ function AppHome() {
           <p className="mt-0.5 text-sm text-zinc-500">{brand.name}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <RefreshPosts brandId={accountList.brand.id} accounts={accounts} accountId={activeFilter} />
+          <RefreshPosts brandId={accountList.brand.id} accounts={accounts} accountId={activeFilter} now={renderedAt} />
           <AccountsHeaderButton list={accountList} onClick={() => setSheetOpen(true)} />
         </div>
       </div>
@@ -196,7 +197,7 @@ function AppHome() {
         </div>
       )}
 
-      <AccountsSheet open={open} onOpenChange={setSheetOpen} list={accountList} result={result} />
+      <AccountsSheet open={open} onOpenChange={setSheetOpen} list={accountList} result={result} now={renderedAt} />
     </main>
   )
 }

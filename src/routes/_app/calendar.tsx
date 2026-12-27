@@ -210,7 +210,7 @@ function CalendarPage() {
       )}
       {scratch && <StartScratch brandId={data.accounts.brand.id} day={scratch.day} onClose={() => setScratch(null)} />}
       {composer && <ComposerDialog brandId={data.accounts.brand.id} prefill={composer.prefill} initialDay={composer.initialDay} onClose={() => setComposer(null)} />}
-      <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} list={data.accounts} result={{}} />
+      <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} list={data.accounts} result={{}} now={data.now} />
     </main>
   )
 }

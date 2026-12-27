@@ -20,9 +20,10 @@ const nameOf = (a: Account) => (a.handle ? `@${a.handle}` : (a.displayName ?? LA
 const startUrl = (platform: Platform, brandId: string, connectionId?: string) =>
   `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: 'app', ...(connectionId ? { connection: connectionId } : {}) })}`
 
-export function ago(date: Date, locale: string) {
+/** `now` is the loader's instant, so the server HTML and the hydrating client format the same relative time. */
+export function ago(date: Date, locale: string, now: number) {
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-  const minutes = Math.round((date.getTime() - Date.now()) / 60_000)
+  const minutes = Math.round((date.getTime() - now) / 60_000)
   if (minutes > -60) return relative.format(Math.min(minutes, 0), 'minute')
   if (minutes > -24 * 60) return relative.format(Math.round(minutes / 60), 'hour')
   return relative.format(Math.round(minutes / (24 * 60)), 'day')
@@ -77,11 +78,13 @@ export function AccountsSheet({
   onOpenChange,
   list,
   result,
+  now,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   list: AccountList
   result: ConnectReturn
+  now: number
 }) {
   const navigate = useNavigate()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -107,12 +110,12 @@ export function AccountsSheet({
       {...backdropClose}
       className="fixed inset-y-0 end-0 start-auto m-0 h-dvh max-h-none w-full max-w-md overflow-hidden bg-white p-0 shadow-xl backdrop:bg-zinc-900/35 sm:inset-y-2 sm:end-2 sm:h-[calc(100dvh-1rem)] sm:rounded-3xl"
     >
-      {open && <Sheet list={list} result={result} onClose={() => dialog.current?.close()} />}
+      {open && <Sheet list={list} result={result} now={now} onClose={() => dialog.current?.close()} />}
     </dialog>
   )
 }
 
-function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectReturn; onClose: () => void }) {
+function Sheet({ list, result, now, onClose }: { list: AccountList; result: ConnectReturn; now: number; onClose: () => void }) {
   const i18n = useI18n()
   const { t } = i18n
   const [notice, setNotice] = useState<Notice | null>(result.platform ? connectNotice(i18n, result.platform, result) : null)
@@ -145,6 +148,7 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
                   account={a}
                   brandId={list.brand.id}
                   combos={list.options.find((o) => o.platform === platform)?.combos ?? []}
+                  now={now}
                   onNotice={setNotice}
                 />
               ))}
@@ -160,7 +164,7 @@ function Sheet({ list, result, onClose }: { list: AccountList; result: ConnectRe
   )
 }
 
-function Status({ account }: { account: Account }) {
+function Status({ account, now }: { account: Account; now: number }) {
   const { t, locale } = useI18n()
   switch (account.health) {
     case 'needs_reconnect':
@@ -173,12 +177,14 @@ function Status({ account }: { account: Account }) {
       )
     case 'ok':
       return account.lastSyncedAt ? (
-        <span className="text-emerald-700" suppressHydrationWarning>
-          {t('accounts.sheetSynced', { time: ago(account.lastSyncedAt, locale) })}
-        </span>
+        <span className="text-emerald-700">{t('accounts.sheetSynced', { time: ago(account.lastSyncedAt, locale, now) })}</span>
       ) : (
         <span className="text-zinc-600">{t('accounts.sheetImporting')}</span>
       )
+    default: {
+      const _exhaustive: never = account.health
+      return _exhaustive
+    }
   }
 }
 
@@ -186,11 +192,13 @@ function AccountRow({
   account,
   brandId,
   combos,
+  now,
   onNotice,
 }: {
   account: Account
   brandId: string
   combos: AccountList['options'][number]['combos']
+  now: number
   onNotice: (n: Notice) => void
 }) {
   const router = useRouter()
@@ -228,7 +236,7 @@ function AccountRow({
             {account.followerCount !== null && <span className="font-normal text-zinc-500"> · {t('accounts.followers', { count: account.followerCount, followers: compact.format(account.followerCount) })}</span>}
           </p>
           <p className="text-[13px]">
-            <Status account={account} />
+            <Status account={account} now={now} />
           </p>
         </div>
         {account.health !== 'ok' && account.reconnectable && (
