@@ -25,11 +25,13 @@ Glendy helps creators plan, make and publish content. It turns a TikTok or Insta
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
 | Comment auto-replies: each send at most once, a queue per account behind Instagram's limits, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` and `reply_lane` for the limits | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
 | Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER`. A video goes up in signed parts to `/api/media/{id}/parts/{n}`, an R2 multipart upload, and becomes a `media` row to publish | `src/server/library/media-upload.ts`, `src/server/publish/agent-upload.ts` |
+| The snapshot of the public metrics page at `/open` | KV, binding `KV` | `src/server/open-metrics.ts` |
+| One cached copy of `/open` and `/api/open` for every visitor. Off for every other page: it would keep signed-in ones | Workers Cache, on the `SharedPage` entrypoint alone (`exports` in `wrangler.jsonc`) | `src/server/shared-page.ts` |
 | Secrets | Wrangler secrets (`.dev.vars` locally) | `secrets.required` in `wrangler.jsonc`, `scripts/optional-secrets.ts` |
 
 This table covers the main uses. [SELF_HOSTING.md](SELF_HOSTING.md#reference-cloudflare-products) lists every product and how to set it up.
 
-KV is not used. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.
+KV holds only that snapshot. Sessions live in D1 because KV is eventually consistent, so a sign-out or revoked session can stay valid at other locations for up to a minute. Rate limits use the Rate Limiting binding, which is built for counters, instead of read-modify-write on KV keys.
 
 ## Non-Cloudflare exceptions
 
@@ -104,6 +106,7 @@ Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deploy
 | `AUTH_LIMITER`, `OTP_LIMITER` | Binding | Rate limits (30 auth POSTs and 5 code sends per minute, per IP and path) |
 | `MEDIA` | Binding | R2 bucket `glendy-media`: Glendy's copies of post covers, at `accounts/{accountId}/posts/{postId}/cover`, and files uploaded to publish, at `brands/{brandId}/media/{mediaId}`. The bucket is private: platforms that fetch media get an hour-long signed URL (`/api/media/{id}/file`). Two prefixes are public, and their files are not in the repo: the starter styles' slides under `starter-styles/`, which `/starter-styles/{key}` serves, and the marketing site's files under `site/`, such as the founder photo at `site/founder/thomas.jpg`, which `/site/{key}` serves. For local dev, copy one from the real bucket with `wrangler r2 object get glendy-media/site/founder/thomas.jpg --remote --file thomas.jpg`, then `wrangler r2 object put glendy-media/site/founder/thomas.jpg --file thomas.jpg --content-type image/jpeg --local`. |
 | `MEDIA_UPLOAD_LIMITER` | Binding | Rate limit on `request_media_upload`: 20 calls per minute per user, each up to 20 files and 5 video URLs |
+| `KV` | Binding | KV namespace for the snapshot of the public metrics at `/open`. No id in `wrangler.jsonc`: the first deploy makes it |
 | `ACCOUNT_SYNC` | Binding | Workflow `glendy-account-sync`: imports an account's profile, posts and metrics after it connects |
 | `PUBLISH` | Binding | Workflow `glendy-publish`: posts one `publish_job` to its platform and records each status |
 | `VIDEO_IMPORT` | Binding | Workflow `glendy-video-import`: downloads one video an agent gave by public URL into `MEDIA` (`src/server/publish/import-video.ts`) |
@@ -111,6 +114,8 @@ Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deploy
 | `IMAGE_GENERATE` | Binding | Workflow `glendy-image-generate`: makes one image for the MCP tool `generate_image`, saves it in Uploads and settles the wallet (`src/server/library/generate-image.ts`) |
 | Cron `*/5 * * * *` | Trigger | `scheduled` in `src/server.ts`: `recoverReplies` prunes reply activity past 30 days, settles sends lost mid-call and restarts lost Workflow starts. `refundAbandonedImages` refunds images still generating after an hour. |
 | Cron `0 13,18,23 * * *` | Trigger | `scheduled` in `src/server.ts`: `syncConnectedAccounts` starts `ACCOUNT_SYNC` for every active account with View posts (8 AM, 1 PM and 6 PM EST). The `account_sync` table is the ledger: an account with a running row joins it, and one with a row from the last 5 minutes is skipped, so the cron, the Refresh posts button and the `sync_posts` MCP tool can't pile up. A row running over an hour is marked failed (`stale`). |
+| Cron `0 0 * * *` | Trigger | `scheduled` in `src/server.ts`: `refreshOpenMetrics` counts the public metrics up to the UTC day that just ended. It does nothing while `VITE_PUBLIC_OPEN_METRICS_SINCE` is empty. |
+| `OPEN_METRICS_EXCLUDE` | `vars` | Comma-separated email addresses or domains whose accounts the public metrics leave out. See [SELF_HOSTING.md](SELF_HOSTING.md#open-metrics). |
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions and tokens. `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public origin, such as `https://glendy.example.com` |
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |

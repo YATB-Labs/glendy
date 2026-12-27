@@ -68,6 +68,8 @@ npx wrangler r2 bucket lifecycle add glendy-media expire-staging staging/ --expi
 npx wrangler vectorize create glendy-brand-assets --dimensions=1024 --metric=cosine
 ```
 
+There is no command for the KV namespace: the first deploy makes it. In a terminal, Wrangler then writes its ID into `wrangler.jsonc`, so discard that edit with `git checkout wrangler.jsonc`. Later deploys find the namespace by themselves.
+
 If Wrangler offers to add a resource to your config, answer no. `wrangler.jsonc` already has the bindings, and your database ID goes in the next file. Keep the names as they are, because `wrangler.jsonc` refers to them.
 
 Both buckets stay private. The Worker serves files itself, with signed URLs where a platform needs one, so R2 needs no public access, CORS rule or API key.
@@ -235,6 +237,24 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 - **Cloudflare Web Analytics:** set `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` in `.env.production.local`. The README's [Cloudflare Web Analytics](README.md#cloudflare-web-analytics) section says where to find it.
 - **Slack:** the secret `SLACK_BOT_TOKEN` with `SLACK_ALERTS_CHANNEL_ID` posts usage alerts, and with `SLACK_BILLING_ALERTS_CHANNEL_ID` posts billing events. Each channel is optional. They matter only with billing on.
 
+### Open metrics
+
+A public page at `/open` with your deployment's numbers: sign-ups, paying customers, MCP calls, posts, carousels, active creators and auto-replies. `GET /api/open` answers the same as JSON. It's off until you set both of these in `.env.production.local`:
+
+- `VITE_PUBLIC_OPEN_METRICS_SINCE`: your launch day, as `YYYY-MM-DD`. Numbers count full UTC days from then.
+- `OPEN_METRICS_EXCLUDE`: comma-separated email addresses or domains, such as your own, whose accounts are left out. A deploy needs it named, even if empty. A domain matches only itself, not its subdomains.
+
+The first visit, or the job at midnight UTC, fills the page. Cloudflare then answers both URLs from its edge cache, so new numbers can take two hours to show. Without [billing](#billing-with-stripe), MCP calls and paying customers stay 0.
+
+Each day's counts are saved, and a recount never lowers them. After you change the exclusion list, deploy, then delete the saved days and the snapshot:
+
+```sh
+npx wrangler d1 execute DB --remote --config dist/server/wrangler.json --command "DELETE FROM open_metrics_day"
+npx wrangler kv key delete open-metrics:v1 --binding KV --remote --config dist/server/wrangler.json
+```
+
+Replies older than 30 days are pruned, so they can't be recounted. The page's copy says that replies on excluded accounts are on Thomas's own account: put your own name in `src/i18n/locales/*/openMetrics.ts`.
+
 ## 4. Check the deployment
 
 Set `SITE=https://glendy.example.com`, then run each check.
@@ -312,6 +332,8 @@ Bindings are declared in `wrangler.jsonc`. "Deploy" means `npm run deploy` creat
 | Workers AI (`AI`) | Transcripts, and embeddings for upload search | Nothing for transcripts. Upload search needs the [AI Gateway](#turn-videos-into-carousels). |
 | AI Gateway | Text and image models | [Dashboard](#turn-videos-into-carousels) |
 | Images (`IMAGES`) | Small copies of uploads | Nothing |
+| KV (`KV`) | The snapshot of [open metrics](#open-metrics) | Deploy |
+| Workers Cache (`SharedPage`) | The edge copy of [open metrics](#open-metrics), and of nothing else | Deploy |
 | Workflows (14) | Imports, publishing, conversion, exports, image generation and replies | Deploy |
 | Durable Objects (`MEDIA_PROCESSOR`, `CAROUSEL_LIVE`) | The container's host, and live editing | Deploy |
 | Containers | ffmpeg | Deploy, with Docker running |
@@ -319,10 +341,10 @@ Bindings are declared in `wrangler.jsonc`. "Deploy" means `npm run deploy` creat
 | Email Service (`EMAIL`) | Sign-in codes and notices | Step 2.4 |
 | Turnstile | Bot protection | Step 2.4 |
 | Rate Limiting (4 bindings) | Limits on sign-in, codes, MCP and uploads | Deploy |
-| Cron Triggers (2) | Scheduled posts, clean-up and refreshes | Deploy |
+| Cron Triggers (3) | Scheduled posts, clean-up, refreshes and open metrics | Deploy |
 | Workers Logs | Logs | Deploy |
 | Secrets | The names in step 2.5 and section 3 | Wrangler |
-| KV, Queues, Analytics Engine | Not used | Nothing |
+| Queues, Analytics Engine | Not used | Nothing |
 
 `secrets.required` in `wrangler.jsonc` lists the required secrets, and [scripts/optional-secrets.ts](scripts/optional-secrets.ts) the optional ones. Every other setting is a `var` in `wrangler.jsonc`, with a comment. Set any of them by name in `.env.production.local`.
 
@@ -350,7 +372,7 @@ This section is for Claude Code, Codex, Cursor, Grok Bot or any agent asked to d
 
 **What only a person can do**
 
-- `npx wrangler login`. Without a browser, ask them to set `CLOUDFLARE_API_TOKEN` in your environment. Start from the "Edit Cloudflare Workers" template and add edit access to D1, Vectorize, Workers AI, Containers, Email Sending and Turnstile.
+- `npx wrangler login`. Without a browser, ask them to set `CLOUDFLARE_API_TOKEN` in your environment. Start from the "Edit Cloudflare Workers" template and add edit access to D1, Vectorize, Workers AI, Containers, Email Sending and Turnstile. The template already covers Workers KV Storage.
 - Create the Google, TikTok, Meta, Apify, Stripe and AI Gateway credentials. Give them the exact redirect URIs from section 3 with their origin filled in, and ask them to put the values in `.prod.vars` themselves.
 - App reviews by TikTok and Meta. These take days or weeks, so deploy the core app first.
 

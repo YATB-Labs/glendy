@@ -68,6 +68,7 @@
     "verify:landing": "node scripts/verify-landing.ts",
     "verify:blog": "node scripts/verify-blog.ts",
     "verify:changelog": "node scripts/verify-changelog.ts",
+    "verify:open-metrics": "node scripts/verify-open-metrics.ts",
     "verify:sidebar": "node scripts/verify-sidebar.ts",
     "verify:i18n": "node scripts/verify-i18n.ts",
     "i18n:gaps": "node scripts/i18n-gaps.ts",
