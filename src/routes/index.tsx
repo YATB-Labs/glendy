@@ -201,6 +201,11 @@ function Landing() {
                   {t('landing.buildItHosted')}
                   <span aria-hidden className="motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:motion-safe:group-hover:-translate-x-0.5">→</span>
                 </Link>
+                {siteConfig.openMetricsSince && (
+                  <Link to="/open" className="text-sm font-medium text-white hover:text-brand-100">
+                    {t('openMetrics.seeLink')}
+                  </Link>
+                )}
               </div>
             </div>
           </div>

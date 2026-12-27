@@ -8,13 +8,15 @@ describe('the language in a URL', () => {
     ['/es/blog', 'es', '/blog'],
     ['/zh-Hans/blog/a-post', 'zh-Hans', '/blog/a-post'],
     ['/ar/changelog', 'ar', '/changelog'],
+    ['/open', 'en', '/open'],
+    ['/es/open', 'es', '/open'],
   ])('%s is %s', (path, lang, page) => {
     expect(readLocalizedPath(path)).toEqual({ lang, page })
     expect(localizePath(page, lang as 'es')).toBe(path)
   })
 
   // An unknown language, a page that follows the visitor's choice, and the feed.
-  it.each(['/', '/xx/blog', '/es', '/es/pricing', '/es/es/blog', '/es/changelog/rss.xml', '/changelog/rss.xml', '/blogs', '/constructor/blog'])('%s names none', (path) => {
+  it.each(['/', '/xx/blog', '/es', '/es/pricing', '/es/es/blog', '/es/changelog/rss.xml', '/changelog/rss.xml', '/blogs', '/opened', '/api/open', '/constructor/blog'])('%s names none', (path) => {
     expect(readLocalizedPath(path)).toBeNull()
     expect(localizePath(path, 'es')).toBe(path)
   })

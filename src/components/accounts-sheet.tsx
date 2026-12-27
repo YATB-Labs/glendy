@@ -4,6 +4,7 @@ import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '#/i18n/react'
+import { ago } from '#/lib/format'
 import type { AccountList } from '#/server/social/accounts'
 import { disconnect } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
@@ -19,15 +20,6 @@ const PLATFORMS: Platform[] = ['tiktok', 'instagram', 'facebook']
 const nameOf = (a: Account) => (a.handle ? `@${a.handle}` : (a.displayName ?? LABEL[a.platform]))
 const startUrl = (platform: Platform, brandId: string, connectionId?: string) =>
   `/api/auth/${platform}?${new URLSearchParams({ brand: brandId, return: 'app', ...(connectionId ? { connection: connectionId } : {}) })}`
-
-/** `now` is the loader's instant, so the server HTML and the hydrating client format the same relative time. */
-export function ago(date: Date, locale: string, now: number) {
-  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-  const minutes = Math.round((date.getTime() - now) / 60_000)
-  if (minutes > -60) return relative.format(Math.min(minutes, 0), 'minute')
-  if (minutes > -24 * 60) return relative.format(Math.round(minutes / 60), 'hour')
-  return relative.format(Math.round(minutes / (24 * 60)), 'day')
-}
 
 export function AccountsHeaderButton({ list, onClick }: { list: AccountList; onClick: () => void }) {
   const attention = list.accounts.filter((a) => a.health !== 'ok').length
