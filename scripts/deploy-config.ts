@@ -59,11 +59,7 @@ export function applyDeployEnv(config: WorkerConfig, env: Env): void {
       throw new Error(`Not deploying: set ${missing.join(', ')} in .env.production.local, or in Workers Builds under Build variables. See .env.example and SELF_HOSTING.md.`)
     }
     const since = env.VITE_PUBLIC_OPEN_METRICS_SINCE
-    if (since) {
-      if (!z.iso.date().safeParse(since).success) throw new Error(`VITE_PUBLIC_OPEN_METRICS_SINCE must be a date as YYYY-MM-DD, not ${since}`)
-      // So that nobody publishes numbers with their own accounts in them by forgetting.
-      if (env.OPEN_METRICS_EXCLUDE === undefined) throw new Error('Not deploying: VITE_PUBLIC_OPEN_METRICS_SINCE is set, so set OPEN_METRICS_EXCLUDE too (it may be empty). See .env.example.')
-    }
+    if (since && !z.iso.date().safeParse(since).success) throw new Error(`VITE_PUBLIC_OPEN_METRICS_SINCE must be a date as YYYY-MM-DD, not ${since}`)
   }
 
   const { CLOUDFLARE_ACCOUNT_ID: account, D1_DATABASE_ID: databaseId, VITE_PUBLIC_SITE_URL: siteUrl } = env

@@ -114,8 +114,7 @@ Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deploy
 | `IMAGE_GENERATE` | Binding | Workflow `glendy-image-generate`: makes one image for the MCP tool `generate_image`, saves it in Uploads and settles the wallet (`src/server/library/generate-image.ts`) |
 | Cron `*/5 * * * *` | Trigger | `scheduled` in `src/server.ts`: `recoverReplies` prunes reply activity past 30 days, settles sends lost mid-call and restarts lost Workflow starts. `refundAbandonedImages` refunds images still generating after an hour. |
 | Cron `0 13,18,23 * * *` | Trigger | `scheduled` in `src/server.ts`: `syncConnectedAccounts` starts `ACCOUNT_SYNC` for every active account with View posts (8 AM, 1 PM and 6 PM EST). The `account_sync` table is the ledger: an account with a running row joins it, and one with a row from the last 5 minutes is skipped, so the cron, the Refresh posts button and the `sync_posts` MCP tool can't pile up. A row running over an hour is marked failed (`stale`). |
-| Cron `0 0 * * *` | Trigger | `scheduled` in `src/server.ts`: `refreshOpenMetrics` counts the public metrics up to the UTC day that just ended. It does nothing while `VITE_PUBLIC_OPEN_METRICS_SINCE` is empty. |
-| `OPEN_METRICS_EXCLUDE` | `vars` | Comma-separated email addresses or domains whose accounts the public metrics leave out. See [SELF_HOSTING.md](SELF_HOSTING.md#open-metrics). |
+| Cron `0 0 * * *` | Trigger | `scheduled` in `src/server.ts`: `refreshOpenMetrics` counts the public metrics up to the UTC day that just ended. It does nothing without a launch day ([SELF_HOSTING.md](SELF_HOSTING.md#open-metrics)). |
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions and tokens. `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public origin, such as `https://glendy.example.com` |
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |

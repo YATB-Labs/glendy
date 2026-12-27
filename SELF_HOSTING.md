@@ -239,21 +239,15 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 
 ### Open metrics
 
-A public page at `/open` with your deployment's numbers: sign-ups, paying customers, MCP calls, posts, carousels, active creators and auto-replies. `GET /api/open` answers the same as JSON. It's off until you set both of these in `.env.production.local`:
+A public page at `/open` with your deployment's numbers: sign-ups, paying customers, revenue, MCP calls, posts, carousels, active creators and auto-replies. They count every account, your own too. `GET /api/open` answers the same as JSON.
 
-- `VITE_PUBLIC_OPEN_METRICS_SINCE`: your launch day, as `YYYY-MM-DD`. Numbers count full UTC days from then.
-- `OPEN_METRICS_EXCLUDE`: comma-separated email addresses or domains, such as your own, whose accounts are left out. A deploy needs it named, even if empty. A domain matches only itself, not its subdomains.
+It's off until you set `VITE_PUBLIC_OPEN_METRICS_SINCE` in `.env.production.local` to your launch day, as `YYYY-MM-DD`. Numbers count full UTC days from then. Only `https://glendy.ai` has a launch day without it (`src/lib/site.ts`).
 
 The first visit, or the job at midnight UTC, fills the page. Cloudflare then answers both URLs from its edge cache, so new numbers can take two hours to show. Without [billing](#billing-with-stripe), MCP calls and paying customers stay 0.
 
-Each day's counts are saved, and a recount never lowers them. After you change the exclusion list, deploy, then delete the saved days and the snapshot:
+The page has a day, a week, a month, 30 days, 90 days and all time. The week, 30 days and 90 days open once there are that many days of data, and each comparison once the period before is covered too. MCP calls, customers and revenue are compared with the count the job saved on an earlier night, so those comparisons start later on a deployment that turned the page on after its launch.
 
-```sh
-npx wrangler d1 execute DB --remote --config dist/server/wrangler.json --command "DELETE FROM open_metrics_day"
-npx wrangler kv key delete open-metrics:v1 --binding KV --remote --config dist/server/wrangler.json
-```
-
-Replies older than 30 days are pruned, so they can't be recounted. The page's copy says that replies on excluded accounts are on Thomas's own account: put your own name in `src/i18n/locales/*/openMetrics.ts`.
+Each day's counts are saved in D1, and a recount never lowers them. Auto-replies older than 30 days are pruned, so turn the page on within 30 days of the launch day to count them all.
 
 ## 4. Check the deployment
 

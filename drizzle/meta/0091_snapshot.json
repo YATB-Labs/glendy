@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0c96a46d-1d07-4630-bbbe-257269f0d760",
+  "id": "5026dc85-917a-446c-a0cb-2b7a973906e4",
   "prevId": "c8c83143-112f-483b-ac39-95e71ae82c31",
   "tables": {
     "account": {
@@ -4420,14 +4420,6 @@
           "autoincrement": false,
           "default": 0
         },
-        "auto_replies_internal": {
-          "name": "auto_replies_internal",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
         "paying_customers": {
           "name": "paying_customers",
           "type": "integer",
@@ -4444,13 +4436,6 @@
         },
         "mcp_calls": {
           "name": "mcp_calls",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "weekly_active_creators": {
-          "name": "weekly_active_creators",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

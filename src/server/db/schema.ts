@@ -1771,10 +1771,8 @@ export const openMetricsDay = sqliteTable('open_metrics_day', {
   posts: integer('posts').notNull().default(0),
   activeCreators: integer('active_creators').notNull().default(0),
   autoReplies: integer('auto_replies').notNull().default(0),
-  autoRepliesInternal: integer('auto_replies_internal').notNull().default(0),
   // Levels as of the end of the day, so only known for days the job ran.
   payingCustomers: integer('paying_customers'),
   mrrCents: integer('mrr_cents'),
   mcpCalls: integer('mcp_calls'),
-  weeklyActiveCreators: integer('weekly_active_creators'),
 })

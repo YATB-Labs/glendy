@@ -80,9 +80,7 @@
 		"SHOWCASE_ACCOUNT": "tiktok:youraveragetechbro",
 		// The finished draft, made from one of that account's videos, that the landing page replays being built and
 		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays the bundled one (src/lib/landing-demo.ts) instead.
-		"SHOWCASE_CAROUSEL": "",
-		// Comma-separated email addresses or domains whose accounts the public metrics at /open leave out. Never commit real ones.
-		"OPEN_METRICS_EXCLUDE": ""
+		"SHOWCASE_CAROUSEL": ""
 	},
 	// The snapshot of the public metrics at /open (src/server/open-metrics.ts). No id: Wrangler makes the namespace on the
 	// first deploy, and later deploys inherit it.
