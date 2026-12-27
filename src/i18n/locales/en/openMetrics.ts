@@ -31,12 +31,4 @@ export default {
   activeCreatorsPerDay: 'Active creators per day',
   autoRepliesPerDay: 'Comments auto-replied per day',
   dayValue: '{date}: {value}',
-
-  howWeCount: 'How we count',
-  countOwnAccounts: 'Our own accounts are left out of every number, unless a card says otherwise.',
-  countPaying: 'A paying customer has an active plan today.',
-  countMcpCalls: 'MCP calls are successful calls by connected agents, counted since {date}.',
-  countCarousels: 'A carousel counts once someone has designed on it. Blank boards don’t.',
-  countAutoReplies: 'An auto-reply is a comment answered with a public reply or a private message.',
-  countDaily: 'Numbers cover full days through midnight UTC and refresh once a day.',
 } as const

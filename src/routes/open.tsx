@@ -110,18 +110,6 @@ function Open() {
             <DayBars label={t('openMetrics.autoRepliesPerDay')} days={series('autoReplies')} />
           </Stat>
         </div>
-
-        <details open className="mt-14 border-t border-zinc-200 pt-5">
-          <summary className="cursor-pointer font-display text-lg font-bold text-zinc-950">{t('openMetrics.howWeCount')}</summary>
-          <ul className="mt-3.5 list-disc space-y-1.5 ps-5 text-[15px] text-zinc-600">
-            <li>{t('openMetrics.countOwnAccounts')}</li>
-            <li>{t('openMetrics.countPaying')}</li>
-            <li>{t('openMetrics.countMcpCalls', { date: since })}</li>
-            <li>{t('openMetrics.countCarousels')}</li>
-            <li>{t('openMetrics.countAutoReplies')}</li>
-            <li>{t('openMetrics.countDaily')}</li>
-          </ul>
-        </details>
       </main>
       <SiteFooter />
     </div>
