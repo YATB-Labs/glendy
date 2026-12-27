@@ -37,6 +37,11 @@ describe('applyDeployEnv', () => {
     expect(c.vars).toMatchObject({ AI_GATEWAY_ACCOUNT_ID: 'acct', META_INSTAGRAM_CONFIG_ID: '1', TIKTOK_PUBLISH_ENABLED: 'false', BILLING_ENABLED: 'false' })
   })
 
+  it('binds the pinned KV namespace on glendy.ai alone, and lets Wrangler make one anywhere else', () => {
+    expect(applied({ VITE_PUBLIC_SITE_URL: 'https://glendy.ai' }).kv_namespaces).toEqual([{ binding: 'KV', id: expect.stringMatching(/^[0-9a-f]{32}$/) }])
+    expect(applied().kv_namespaces).toEqual([{ binding: 'KV' }])
+  })
+
   it('serves a workers.dev address with no route', () => {
     expect(applied({ VITE_PUBLIC_SITE_URL: 'https://glendy.me.workers.dev' })).toMatchObject({ workers_dev: true, routes: [] })
   })

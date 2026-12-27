@@ -45,6 +45,7 @@ export interface WorkerConfig {
   workers_dev?: boolean
   routes?: unknown[]
   d1_databases?: { binding: string; database_id?: string }[]
+  kv_namespaces?: { binding: string; id?: string }[]
   vars?: Record<string, unknown>
 }
 
@@ -74,6 +75,8 @@ export function applyDeployEnv(config: WorkerConfig, env: Env): void {
   if (siteUrl) {
     const url = new URL(siteUrl)
     if (url.protocol !== 'https:' || url.origin !== siteUrl) throw new Error(`VITE_PUBLIC_SITE_URL must be an https origin with no path or trailing slash, not ${siteUrl}`)
+    // wrangler.jsonc pins glendy.ai's KV namespace, which no other account has. Without an id Wrangler makes one.
+    if (siteUrl !== 'https://glendy.ai') for (const kv of config.kv_namespaces ?? []) delete kv.id
     // Sign-in accepts one origin (BETTER_AUTH_URL), so the Worker answers on this host alone.
     const workersDev = url.hostname.endsWith('.workers.dev')
     config.workers_dev = workersDev

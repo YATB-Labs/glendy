@@ -82,9 +82,9 @@
 		// lets visitors swipe (src/server/showcase/carousel.ts). Empty plays the bundled one (src/lib/landing-demo.ts) instead.
 		"SHOWCASE_CAROUSEL": ""
 	},
-	// The snapshot of the public metrics at /open (src/server/open-metrics.ts). No id: Wrangler makes the namespace on the
-	// first deploy, and later deploys inherit it.
-	"kv_namespaces": [{ "binding": "KV" }],
+	// The snapshot of the public metrics at /open (src/server/open-metrics.ts). The id is glendy.ai's namespace, whose
+	// deploy token can't make one. Every other deployment drops it (scripts/deploy-config.ts), and Wrangler makes its own.
+	"kv_namespaces": [{ "binding": "KV", "id": "538ace77e7a04bf7abed3216de910098" }],
 	// BLOG_MEDIA holds the blog's images and videos, served publicly at /blog-media/<key> (src/routes/blog-media.$.ts).
 	"r2_buckets": [
 		{ "binding": "MEDIA", "bucket_name": "glendy-media" },
