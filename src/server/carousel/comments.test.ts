@@ -136,6 +136,17 @@ describe('slide comments', () => {
     expect((await list()).every((c) => c.messages.length === 2)).toBe(true)
   })
 
+  it('refuses a message id used for another message instead of losing the words', async () => {
+    const [a, b] = [await add('A'), await add('B')]
+    const messageId = uuid()
+    const both = [a, b].map((commentId) => ({ commentId, messageId, text: 'Done' }))
+    expect(await replyToSlideComments(claude, { carouselId, replies: both })).toEqual({ ok: false, error: 'id_taken' })
+    expect(await reply(claude, a, 'Done', messageId)).toMatchObject({ ok: true })
+    expect(await reply(claude, b, 'Done', messageId)).toEqual({ ok: false, error: 'id_taken' })
+    expect(await addSlideComment(dana, { carouselId, commentId: messageId, slideId, x: 0, y: 0, text: 'C' })).toEqual({ ok: false, error: 'id_taken' })
+    expect((await list()).map((c) => c.messages.length)).toEqual([2, 1])
+  })
+
   it('is closed to everyone else', async () => {
     const commentId = await add()
     const at = { carouselId, commentId, messageId: commentId, text: 'x' }

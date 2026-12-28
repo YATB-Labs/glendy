@@ -41,7 +41,7 @@ const MESSAGES: Record<string, string> = {
   fetch_failed: `The site did not give Glendy the file: many sites refuse downloads by a server. ${FILE_URL}`,
   blocked_url: `Glendy only fetches public https:// URLs. ${FILE_URL}`,
   comment_not_found: 'No comment or message with that id on this carousel. The creator may have deleted it. list_slide_comments shows what is there.',
-  id_taken: 'That commentId belongs to another comment. Send a new UUID.',
+  id_taken: 'An id you sent is used by another comment or reply. Send a new UUID for each one.',
   not_yours: 'You can edit or delete only what an agent wrote, and not a thread the creator replied in. Answer with reply_to_slide_comments instead.',
   render_failed: 'The picture could not be drawn this time. Call get_frame again, for fewer frames at once.',
 }

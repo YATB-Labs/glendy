@@ -11,6 +11,7 @@ import { notifyCarousel } from './live-room'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 const COMMENT_NOT_FOUND = { ok: false, error: 'comment_not_found' } as const
+const ID_TAKEN = { ok: false, error: 'id_taken' } as const
 const NOT_YOURS = { ok: false, error: 'not_yours' } as const
 
 const carouselId = z.string().min(1)
@@ -101,6 +102,7 @@ export async function addSlideComment(actor: Actor, input: z.input<typeof addSli
   if (!draft.ok) return draft
   const slide = slidesOf(draft.row.doc).find((s) => s.id === slideId)
   if (!slide) return { ok: false, error: 'slide_not_found' } as const
+  if (await messageIdsTaken([{ messageId: commentId, commentId }])) return ID_TAKEN
   const at = new Date()
   await db.batch([
     db
@@ -109,13 +111,23 @@ export async function addSlideComment(actor: Actor, input: z.input<typeof addSli
       .onConflictDoNothing(),
     db.insert(carouselCommentMessage).values({ id: commentId, commentId, body: text, ...messageRow(actor, at) }).onConflictDoNothing(),
   ])
-  if (!(await commentsIn(carouselId, [commentId])).length) return { ok: false, error: 'id_taken' } as const
+  if (!(await commentsIn(carouselId, [commentId])).length) return ID_TAKEN
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true, commentId } as const
 }
 
 const commentsIn = (carouselId: string, ids: string[]) =>
   db.select({ id: carouselComment.id }).from(carouselComment).where(and(eq(carouselComment.carouselId, carouselId), inArray(carouselComment.id, ids)))
+
+/** Whether an id names two of these messages, or one in another thread. An insert skips a taken id without a word. */
+async function messageIdsTaken(messages: { messageId: string; commentId: string }[]) {
+  const ids = new Map(messages.map((m) => [m.messageId, m.commentId]))
+  const saved = await db
+    .select({ id: carouselCommentMessage.id, commentId: carouselCommentMessage.commentId })
+    .from(carouselCommentMessage)
+    .where(inArray(carouselCommentMessage.id, [...ids.keys()]))
+  return ids.size < messages.length || saved.some((m) => m.commentId !== ids.get(m.id))
+}
 
 export const replyToSlideCommentsInput = z.object({
   carouselId,
@@ -131,7 +143,7 @@ export const replyToSlideCommentsInput = z.object({
     .max(20),
 })
 
-/** Adds one message to each comment's thread, or none when a comment is not on this carousel. Resolved threads stay resolved. */
+/** Adds one message to each comment's thread, or none when a comment is not on this carousel or an id is taken. Resolved threads stay resolved. */
 export async function replyToSlideComments(actor: Actor, input: z.input<typeof replyToSlideCommentsInput>) {
   const { carouselId, replies } = replyToSlideCommentsInput.parse(input)
   if (!(await owned(actor, carouselId))) return NOT_FOUND
@@ -139,6 +151,7 @@ export async function replyToSlideComments(actor: Actor, input: z.input<typeof r
   const found = new Set((await commentsIn(carouselId, wanted)).map((c) => c.id))
   const missing = wanted.filter((id) => !found.has(id))
   if (missing.length) return { ...COMMENT_NOT_FOUND, commentIds: missing }
+  if (await messageIdsTaken(replies)) return ID_TAKEN
   const author = messageRow(actor, new Date())
   // One insert each: together they can pass D1's 100 parameters.
   const [first, ...rest] = replies.map((r) => db.insert(carouselCommentMessage).values({ id: r.messageId, commentId: r.commentId, body: r.text, ...author }).onConflictDoNothing())
