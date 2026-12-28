@@ -221,3 +221,63 @@ it('explains the same way through runTool', async () => {
   expect(await runTool(dana, 'get_transcript', { videoId: 'c1' })).toMatchObject({ error: 'not_found', message: expect.stringContaining('not a carouselId') })
   expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '3:4' }] })).toMatchObject({ issues: [{ message: expect.stringContaining('closest to 3:4') }] })
 })
+
+describe('a conversionId passed as carouselId', () => {
+  const created = async () => {
+    const answer = await call('create_carousel', { brandId: 'b1' })
+    return { carouselId: (answer.carousel as { id: string }).id, conversionId: answer.conversionId as string }
+  }
+
+  it('reads the one carousel of that conversion', async () => {
+    const { carouselId, conversionId } = await created()
+    const board = await call('get_carousel', { carouselId: conversionId })
+    expect(board).toMatchObject({ ok: true })
+    expect(String(board.url)).toContain(carouselId)
+    expect(await call('list_carousel_revisions', { carouselId: conversionId, limit: 100 })).toMatchObject({ ok: true })
+    expect(await call('list_carousels', { carouselId: conversionId, limit: 60 })).toMatchObject({ ok: true })
+    expect(await call('get_frame', { carouselId: conversionId, frames: [{ slide: 1 }] })).toMatchObject({ ok: true })
+  })
+
+  it('names the conversion and lists its carousels when there is more than one', async () => {
+    const { carouselId, conversionId } = await created()
+    const copy = await call('duplicate_carousel', { carouselId })
+    const copyId = (copy.carousel as { id: string }).id
+    const refused = await call('get_carousel', { carouselId: conversionId })
+    expect(refused).toMatchObject({ ok: false, error: 'conversion_id', conversionId })
+    expect(refused.carouselIds).toEqual(expect.arrayContaining([carouselId, copyId]))
+    expect(refused.message).toMatch(/conversionId/)
+    expect(refused.message).toContain(carouselId)
+    expect(refused.message).toContain(copyId)
+    expect(refused.message).not.toMatch(/Nothing in this account has that id/)
+    const frames = await call('get_frame', { carouselId: conversionId, frames: [{ slide: 1 }] })
+    expect(frames).toMatchObject({ ok: false, error: 'conversion_id', conversionId })
+    expect(frames.message).not.toMatch(/slide/)
+  })
+
+  it('still hides another account and an unknown id', async () => {
+    const { conversionId } = await created()
+    harness.current.sqlite.exec(`UPDATE brand SET owner_user_id = 'u2' WHERE id = 'b1'`)
+    expect(await call('get_carousel', { carouselId: conversionId })).toMatchObject({ ok: false, error: 'not_found' })
+    expect(await call('get_carousel', { carouselId: 'nope' })).toMatchObject({ ok: false, error: 'not_found', message: expect.stringMatching(/list_carousels/) })
+  })
+})
+
+describe('an upload that is not finished', () => {
+  it('tells create_frame and update_frame to finalize, or to wait while it processes', async () => {
+    const carouselId = await create()
+    const { frameIds } = (await call('create_frame', { carouselId, frames: [{ layers: [text()] }] })) as unknown as { frameIds: string[] }
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key) VALUES
+        ('as_uploading1', 'b1', 'u1', 'photo', 'upload', 'uploading', 'a.jpg', 'image/jpeg', 1, 'k-up'),
+        ('as_processing1', 'b1', 'u1', 'photo', 'upload', 'processing', 'b.jpg', 'image/jpeg', 1, 'k-pr');
+    `)
+    const photo = (photoId: string) => ({ type: 'photo', photoId, x: 0, y: 0, w: 1, h: 1, opacity: 1, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    const uploading = await call('create_frame', { carouselId, frames: [{ layers: [photo('as_uploading1')] }] })
+    expect(uploading).toMatchObject({ ok: false, error: 'not_ready', photoId: 'as_uploading1' })
+    expect(uploading.message).toMatch(/finalize_media_upload/)
+    expect(uploading.message).toContain('as_uploading1')
+    const waiting = await call('update_frame', { carouselId, frameId: frameIds[0], layers: [photo('as_processing1')] })
+    expect(waiting).toMatchObject({ ok: false, error: 'not_ready', photoId: 'as_processing1' })
+    expect(waiting.message).toMatch(/wait|process/i)
+  })
+})
