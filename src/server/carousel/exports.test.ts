@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOARD_ID, defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 import { exportDocKey } from './keys'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -25,7 +25,7 @@ vi.mock('./browser', () => ({
   },
 }))
 
-const { applyCarouselOps, deleteCarousel, writeDraft } = await import('./carousels')
+const { applyCarouselOps, deleteCarousel } = await import('./carousels')
 const { exportCarousel, exportImage, exportZip, getExport, slidesFromQuery } = await import('./exports')
 const { renderPhotoKey, renderSlide, renderToken } = await import('./render')
 const { ExportWorkflow } = await import('./export-workflow')
@@ -114,7 +114,7 @@ beforeEach(async () => {
       ('ph_other0001', 'vc2', 'b2', 'frame', 1000, 'k3', 1080, 1920);
     INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
   `)
-  await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })
+  saveDraft(harness.current.sqlite, 'c1', draft)
 })
 
 describe('exportCarousel and the EXPORT Workflow', () => {

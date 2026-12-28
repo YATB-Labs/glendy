@@ -8,8 +8,6 @@ import { chromium, type Locator, type Page } from 'playwright-core'
 
 const PORT = process.env.VERIFY_PORT ?? '3195'
 process.env.FAKE_PORT_BASE ??= PORT
-// As in production: the creator's own agent answers, and the editor has no chat.
-process.env.GLENDY_AGENT_ENABLED = 'false'
 const { checksPassed, codeSentTo, d1Rows, expectEqual, failureShot, hydrated, ok, pickLanguage, section, submitWhenTurnstileReady, timingTable, until } = await import('./verify-harness.ts')
 const { startMcpWorker } = await import('./verify-mcp-worker.ts')
 

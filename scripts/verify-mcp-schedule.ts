@@ -1,7 +1,7 @@
 // End-to-end verification for the scheduling tools (list_post_targets, schedule_post, list_posts, reschedule_post,
 // cancel_scheduled_post) over real JSON-RPC against a fresh local Worker. The account is a seeded Instagram connection
 // with no real tokens, and nothing posts: every post is 40+ days out and cancelled. `--keep` leaves the Worker and the
-// fake AI server up (with a Dana login by email code in the server log) for driving the board chat in a browser.
+// fake AI server up (with a Dana login by email code in the server log) for driving the app in a browser.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -13,7 +13,8 @@ import { type Browser, type BrowserContextOptions, chromium, type Locator, type 
 import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { startFakeApify } from './fake-apify.ts'
 import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
-import { d1Rows, finishWithAgent, hydrated, pickOption, until, skipWelcomeStory } from './verify-harness.ts'
+import { drawSlides } from './verify-editor.ts'
+import { d1Rows, finishWithAgent, hydrated, pickOption, signInAgent, until, skipWelcomeStory } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
@@ -167,12 +168,17 @@ async function main() {
       d1Rows(`delete from post_asset where post_id = '${post}'`)
       // Without its assets the post must process again, or a rerun converts a ready post with no video.
       d1Rows(`update post set process_status = null, processed_at = null where id = '${post}'`)
-      await click(page, page.getByRole('combobox', { name: /^Style/ }))
-      await click(page, page.getByRole('option', { name: /^None/ }))
       await click(page, page.getByRole('button', { name: 'Convert to carousel' }))
-      await page.waitForURL((url) => /^\/carousels\/(?!new\/)[^/]+\/[^/]+$/.test(url.pathname))
-      editor = page.url()
-      await page.locator('[data-canvas]').waitFor({ timeout: 240_000 })
+      await page.getByRole('dialog').getByRole('button', { name: 'Show all' }).click()
+      const prompt = (await page.getByRole('dialog').locator('pre').textContent())!
+      await beat(page, 1500)
+      // The creator's agent runs the prompt: it makes the board, waits for the video and draws the slides.
+      const agent = await signInAgent(page, BASE)
+      const board = await agent('convert_post', JSON.parse(/convert_post (\{.*?\})/.exec(prompt)![1]) as object)
+      editor = String(board.url)
+      await page.goto(editor)
+      await page.getByRole('button', { name: 'Original post' }).waitFor({ timeout: 240_000 })
+      await drawSlides(agent, String(board.carouselId))
       await beat(page, 3000)
     })
 
@@ -196,6 +202,7 @@ async function main() {
       await beat(page)
       await click(page, page.getByRole('radiogroup', { name: 'Text color' }).getByRole('radio', { name: '#facc15' }), 1200)
       await click(page, page.getByRole('button', { name: 'Add slide' }), 1200)
+      await click(page, page.getByRole('dialog', { name: 'Add slide' }).getByRole('button', { name: 'Hook' }), 1200)
       await page.keyboard.press('Alt+ArrowLeft')
       await beat(page, 1200)
       await pickOption(page, 'Slide shape', '1:1')

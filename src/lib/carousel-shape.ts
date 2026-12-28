@@ -1,4 +1,4 @@
-// Pure geometry and default resolution for shape layers, shared by CarouselSlide, the inspector, agentView, and take-agent.
+// Pure geometry and default resolution for shape layers, shared by CarouselSlide, the inspector and agentView.
 import { DEFAULT_SHAPE_RADIUS, DEFAULT_STROKE_WIDTH, type ShapeLayer } from '#/lib/carousel-doc'
 
 export const isLineShape = (shape: ShapeLayer['shape']): shape is 'line' | 'arrow' => shape === 'line' || shape === 'arrow'
@@ -48,20 +48,4 @@ export function shapeRadiusPx(layer: ShapeLayer, slideWidth: number): number {
   if (layer.shape !== 'rect') return 0
   const { radius } = resolvedShapeStyle(layer)
   return Math.min(radius * slideWidth, (Math.min(layer.w, layer.h) * slideWidth) / 2)
-}
-
-/** Sanitizable HTML/SVG markup representing a shape layer at `slideWidth` px wide (used by take-agent). */
-export function shapeHtml(layer: ShapeLayer, slideWidth: number): string {
-  const { fill, stroke } = resolvedShapeStyle(layer)
-  const w = layer.w * slideWidth
-  const h = layer.h * slideWidth
-  const sw = shapeStrokePx(layer, slideWidth)
-  if (isLineShape(layer.shape)) {
-    const d = linePath(layer.shape, w, h, sw)
-    return `<svg viewBox="0 0 ${r2(w)} ${r2(h)}" width="${r2(w)}" height="${r2(h)}" style="overflow:visible"><path d="${d}" fill="none" stroke="${stroke ?? '#ffffff'}" stroke-width="${r2(sw)}" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-  }
-  const parts = [`width:100%`, `height:100%`, `box-sizing:border-box`, `background:${fill ?? 'transparent'}`]
-  if (stroke && sw > 0) parts.push(`border:${r2(sw)}px solid ${stroke}`)
-  parts.push(`border-radius:${layer.shape === 'ellipse' ? '50%' : `${r2(shapeRadiusPx(layer, slideWidth))}px`}`)
-  return `<div style="${parts.join(';')}"></div>`
 }

@@ -10,7 +10,6 @@ paths:
   - 'src/components/post-card.tsx'
   - 'src/components/from-this-video.tsx'
   - 'src/components/platform-badge.tsx'
-  - 'src/components/app-nav.tsx'
   - 'src/components/sheet.tsx'
 run:
   - npm run verify:flow -- --features analytics

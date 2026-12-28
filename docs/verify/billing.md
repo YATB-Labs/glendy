@@ -6,7 +6,7 @@ Glendy bills for three things: MCP calls, taking the watermark off auto-replies,
 
 ## Sub-features
 
-- Feature flags (`src/server/billing/flags.ts`): `billingEnabled()`, and `hostedAiEnabled()`, which is `GLENDY_AGENT_ENABLED` while billing is off and always false while it is on, because no plan pays for hosted model calls. Self-hosted builds leave `BILLING_ENABLED="false"`: no metering, no gating, no Billing nav link, `/billing` returns 404.
+- Feature flag (`src/server/billing/flags.ts`): `billingEnabled()`. Self-hosted builds leave `BILLING_ENABLED="false"`: no metering, no gating, no Billing nav link, `/billing` returns 404.
 - Free weekly allowance (`drizzle/0072_free_weekly_agent_calls.sql`, `src/server/billing/agent-calls.ts`):
   - `agent_call_free_weekly_usage` holds one row per (user, Monday 00:00 UTC in ms). `admitFreeCall` adds 1 in one upsert only while the count is below 100, so concurrent calls never pass it.
   - The allowance belongs to the user behind the MCP grant. Brand resolvers (`src/server/mcp/brand-of.ts`) only resolve brands the caller owns, so that user is the brand owner, and all their unsubscribed brands share one 100.

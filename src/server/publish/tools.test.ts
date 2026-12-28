@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -19,10 +19,8 @@ vi.mock('#/server/carousel/browser', () => ({
   },
 }))
 
-const { writeDraft } = await import('#/server/carousel/carousels')
 const { ExportWorkflow } = await import('#/server/carousel/export-workflow')
 const { executeMcpTool, listMcpTools, CAROUSEL_TOOL_META } = await import('#/server/mcp/tools')
-const { CHAT_TOOLS } = await import('#/server/carousel/ask-agent')
 const { runTool } = await import('#/server/carousel/tools')
 
 /** Instances started, by Workflow: what EXPORT and PUBLISH were asked to create. */
@@ -41,7 +39,6 @@ Object.assign(env, {
   TIKTOK_DIRECT_POST_AUDITED: 'false',
   EXPORT: workflow('EXPORT'),
   PUBLISH: workflow('PUBLISH'),
-  CAROUSEL: { get: async () => ({ terminate: async () => {} }) },
   MEDIA: {
     put: async (key: string, body: Uint8Array | ArrayBuffer | string) => void bucket.set(key, bytes(body)),
     get: async (key: string) => {
@@ -89,23 +86,16 @@ beforeEach(async () => {
     INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
     INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
   `)
-  await writeDraft('c1', 1, {
-    doc: { v: 1, title: 'Three tips', aspect: '4:5', slides: [1, 2, 3].map((n) => ({ id: `sl_slide000${n}`, layers: [] })) },
-    model: 'claude-sonnet-5-5',
-  })
+  saveDraft(harness.current.sqlite, 'c1', { v: 1, title: 'Three tips', aspect: '4:5', slides: [1, 2, 3].map((n) => ({ id: `sl_slide000${n}`, layers: [] })) })
 })
 
 describe('scheduling tools', () => {
-  it('reach the board chat and every MCP client, with the hints that mark what each does', () => {
+  it('reach every MCP client, with the hints that mark what each does', () => {
     const names = ['list_post_targets', 'schedule_post', 'list_posts', 'reschedule_post', 'cancel_scheduled_post'] as const
     expect(listMcpTools().map((t) => t.name)).toEqual(expect.arrayContaining([...names]))
-    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining([...names]))
-    expect(names.map((n) => CAROUSEL_TOOL_META[n].cost)).toEqual(names.map(() => 'free'))
     expect(CAROUSEL_TOOL_META.schedule_post.annotations.openWorldHint).toBe(true)
     expect(CAROUSEL_TOOL_META.cancel_scheduled_post.annotations.destructiveHint).toBe(true)
     expect(CAROUSEL_TOOL_META.list_posts.annotations.readOnlyHint).toBe(true)
-    const chatSchedule = CHAT_TOOLS.find((t) => t.name === 'schedule_post')
-    expect(JSON.stringify(chatSchedule?.inputSchema)).not.toMatch(/carouselId|mediaIds/)
     expect(listMcpTools().find((t) => t.name === 'schedule_post')?.inputSchema.required).toEqual(['caption', 'targets'])
   })
 

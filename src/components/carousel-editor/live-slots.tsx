@@ -1,6 +1,5 @@
-// The draft being built, as the editor shows it while Glendy writes (docs/design/carousel-editor.md, "States and
-// failures"): each slide in its slot, drawn layer by layer by Glendy's cursor, and the layers of the slide it is on.
-// Drawn from a CarouselProgress alone, so the landing page can play a scripted draft through the same pieces.
+// Slides drawn live, layer by layer, by an agent's cursor: SlideSlot shows a change an agent makes on the board. LiveChip,
+// Slots and LayerFeed play the welcome story's scripted draft from a CarouselProgress alone.
 import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
@@ -10,10 +9,6 @@ import { isActive, liveStatus, type CarouselProgress } from '#/lib/carousel'
 import { ASPECT_RATIO, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { DRAG_MS, elapsedLayerCount, MOVE_MS, type Work } from '#/lib/live-work'
 import { layerLabel, useSize, useSource } from './shared'
-
-// How often a page drawing Glendy's work live reads it again: often enough for layers that arrive a second apart and
-// for Glendy's reply as it writes it.
-export const LIVE_MS = 800
 
 /** What Glendy is doing, in a few words, for the top bar. `prep` is the video's prep step while it gets ready. */
 export function LiveChip({ progress, prep }: { progress: CarouselProgress | null; prep: string | null }) {

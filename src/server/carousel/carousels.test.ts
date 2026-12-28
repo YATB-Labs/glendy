@@ -1,8 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DraftPlan } from '#/lib/carousel'
 import { defaultTextLayer, photoLayer, type CarouselDoc, type Op } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -15,24 +14,17 @@ vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('
 
 const {
   applyCarouselOps,
-  carouselForRun,
   createScratchCarousel,
   deleteCarousel,
   duplicateCarousel,
-  failCarousel,
-  generateCarousel,
   getCarousel,
   listCarouselRevisions,
   listCarousels,
-  patchProgress,
   planCarousel,
   redoCarousel,
-  saveProgress,
   sanitizeOp,
   undoCarousel,
-  writeDraft,
 } = await import('./carousels')
-const { styleReferences } = await import('./analysis')
 const { listConversions } = await import('./conversions')
 const { getCarouselEditor } = await import('./editor')
 
@@ -41,15 +33,8 @@ const eve = { userId: 'u2' }
 const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
 const bucket = new Set<string>()
-const sizes = new Map<string, number>()
-const started: string[] = []
 Object.assign(env, {
-  CAROUSEL: {
-    get: async () => ({ terminate: async () => {} }),
-    create: async ({ id }: { id: string }) => void started.push(id),
-  },
   MEDIA: {
-    head: async (key: string) => (sizes.has(key) ? { size: sizes.get(key) } : null),
     list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     delete: async (keys: string[]) => keys.forEach((k) => bucket.delete(k)),
   },
@@ -93,8 +78,6 @@ const slowBatches = () => {
 
 beforeEach(async () => {
   bucket.clear()
-  sizes.clear()
-  started.length = 0
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -114,118 +97,36 @@ beforeEach(async () => {
       VALUES ('v1', 'p1', 'video', 0, 'k/video', 'video/mp4', 9, 'apify', 48000);
     INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, created_at) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating', 1000);
   `)
-  expect(await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })).toBe(true)
+  saveDraft(harness.current.sqlite, 'c1', draft)
 })
 
-describe('writeDraft', () => {
-  it('saves the draft once as revision 1 by the system actor', async () => {
-    expect(await writeDraft('c1', 1, { doc: { ...draft, title: 'Again' }, model: 'm' })).toBe(false)
-    expect(await docOf()).toEqual({ revision: 1, doc: draft })
-    expect(rows(`SELECT status, title, model FROM carousel`)).toEqual([{ status: 'draft', title: 'Week in the Bay', model: 'claude-sonnet-5-5' }])
-    expect(rows(`SELECT revision, actor_via, actor_user_id, ops FROM carousel_revision`)).toEqual([{ revision: 1, actor_via: 'system', actor_user_id: 'u1', ops: '[]' }])
+describe('a draft the old built-in agent never finished', () => {
+  const [hook] = draft.slides
+  const leave = (status: string, progress: object | null) =>
+    harness.current.sqlite
+      .prepare(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, attempt, error_code, progress) VALUES ('c2', 'vc1', 'b1', 'u1', ?, ?, 2, ?, ?)`)
+      .run(status, status === 'failed' ? 'Bay' : '', status === 'failed' ? 'script_failed' : null, progress && JSON.stringify(progress))
+
+  it('opens with the slides it had written, saved once even when opened twice at once, and edits', async () => {
+    leave('generating', { aspect: '9:16', plan: { title: 'Week', look: {}, slides: [] }, slides: [null, hook], slideStatus: ['queued', 'designing'] })
+    slowBatches()
+    const [first, second] = await Promise.all([getCarousel(dana, { carouselId: 'c2' }), getCarousel(dana, { carouselId: 'c2' })])
+    expect(first).toMatchObject({ ok: true, carousel: { status: 'draft', revision: 1, title: 'Week', progress: null }, doc: { title: 'Week', aspect: '9:16', slides: [hook] } })
+    expect(second).toEqual(first)
+    expect(await applyCarouselOps(dana, { carouselId: 'c2', batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'Mine' }] })).toMatchObject({ ok: true, revision: 2, doc: { slides: [hook] } })
   })
 
-  it('ignores a stale attempt', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
-    expect(await writeDraft('c2', 1, { doc: draft, model: 'm' })).toBe(false)
-    expect(rows(`SELECT status, revision FROM carousel WHERE id = 'c2'`)).toEqual([{ status: 'generating', revision: 0 }])
-  })
-})
-
-const plan: DraftPlan = {
-  title: 'Week',
-  look: {
-    displayFont: 'Anton',
-    bodyFont: 'Inter',
-    sizes: { headline: 120, subhead: 64, body: 40, label: 28 },
-    colors: { background: '#000000', text: '#ffffff', muted: '#a1a1aa', accent: '#548cff', highlight: '#facc15' },
-    margin: 72,
-    background: 'Flat black.',
-    decoration: 'None.',
-  },
-  slides: [
-    { idea: 'Hook', layout: 'big statement', content: ['Hook'] },
-    { idea: 'Two', layout: 'list', content: ['One', 'Two'] },
-  ],
-}
-const outlined = { aspect: '4:5', plan } as const
-
-describe('progress', () => {
-  it('shows how far a draft has come, for this attempt only, and clears when the draft saves', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 2)`)
-    const progress = () => getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
-    const [first, second] = draft.slides
-    await saveProgress('c2', 2, { ...outlined, slides: [first, null], slideStatus: ['designing', 'queued'] })
-    await saveProgress('c2', 1, { ...outlined, slides: [first, second], slideStatus: ['done', 'designing'] })
-    await patchProgress('c2', 1, { slides: { 1: second } })
-    expect(await progress()).toMatchObject({ plan, slides: [first, null], slideStatus: ['designing', 'queued'] })
-    expect(await writeDraft('c2', 2, { doc: draft, model: 'm' })).toBe(true)
-    expect(await progress()).toBe(null)
+  it('opens with one empty slide when it failed or had written none', async () => {
+    leave('failed', null)
+    const opened = await getCarousel(dana, { carouselId: 'c2' })
+    expect(opened).toMatchObject({ ok: true, carousel: { status: 'draft', errorCode: null }, doc: { title: 'Bay', aspect: '4:5', slides: [{ layers: [] }] } })
+    expect(await getCarousel(dana, { carouselId: 'c2' })).toEqual(opened)
   })
 
-  it('writes one slide and its status alone, so two writers of different slides both keep their slide', async () => {
-    harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 1)`)
-    const [first, second] = draft.slides
-    await saveProgress('c2', 1, { ...outlined, slides: [null, null, null], slideStatus: ['queued', 'queued', 'queued'] })
-    await Promise.all([
-      patchProgress('c2', 1, { slides: { 0: first }, slideStatus: { 0: 'designing' } }),
-      patchProgress('c2', 1, { slides: { 2: second }, slideStatus: { 2: 'checking' } }),
-    ])
-    const progress = await getCarousel(dana, { carouselId: 'c2' }).then((r) => r.ok && r.carousel.progress)
-    expect(progress).toMatchObject({ plan, slides: [first, null, second], slideStatus: ['designing', 'queued', 'checking'] })
-  })
-})
-
-describe("generateCarousel's message", () => {
-  const request = (id: string) => JSON.parse(String((rows(`SELECT content FROM carousel_message WHERE conversation_id = 'draft-${id}' AND seq = 0`)[0] as { content: string }).content))[0].content[0].content
-  const generate = async (message?: string) => {
-    const result = await generateCarousel(dana, { conversionId: 'vc1', ...(message && { message }) })
-    if (!result.ok) throw new Error(result.error)
-    return result.carousel.id
-  }
-
-  it("opens the draft conversation with the creator's message, else the conversion's, else the default request", async () => {
-    const asked = await generate('Turn this video into an Instagram carousel in my style, Cozy explainer.')
-    expect(request(asked)).toBe('Turn this video into an Instagram carousel in my style, Cozy explainer.')
-    expect(started).toEqual([`${asked}-1`])
-    expect(await carouselForRun(asked, 1)).toEqual(expect.objectContaining({ brandId: 'b1', durationMs: 48000 }))
-    harness.current.sqlite.exec(`UPDATE video_conversion SET message = 'In my style, Bold.' WHERE id = 'vc1'`)
-    expect(request(await generate())).toBe('In my style, Bold.')
-    harness.current.sqlite.exec(`UPDATE video_conversion SET message = NULL WHERE id = 'vc1'`)
-    expect(request(await generate())).toBe('Turn this video into an Instagram carousel.')
-  })
-
-  it('keeps the message through a retry', async () => {
-    const id = await generate('Make it punchy.')
-    await failCarousel(id, 1, 'script_failed', null)
-    expect(await generateCarousel(dana, { carouselId: id })).toMatchObject({ ok: true, carousel: { attempt: 2 } })
-    expect(request(id)).toBe('Make it punchy.')
-    expect(rows(`SELECT count(*) AS n FROM carousel_conversation WHERE carousel_id = '${id}'`)).toEqual([{ n: 1 }])
-  })
-})
-
-describe('styleReferences', () => {
-  const MB = 1024 * 1024
-  const ref = (key: string) => ({ key, contentType: 'image/jpeg', reference: { kind: 'image' as const, imageId: key } })
-  const style = (keys: string[]) => ({ id: 's', title: 'T', instructions: '', references: keys.map(ref) })
-
-  it('keeps references in order, skipping what is gone from R2 or too big for one image', async () => {
-    sizes.set('a', 1000)
-    sizes.set('big', 4 * MB)
-    sizes.set('c', 2000)
-    expect(await styleReferences(style(['a', 'gone', 'big', 'c']))).toEqual([ref('a'), ref('c')])
-  })
-
-  it('stops adding references when the request would pass 15 MB', async () => {
-    const keys = ['a', 'b', 'c', 'd', 'e', 'f']
-    for (const k of keys) sizes.set(k, 3 * MB)
-    expect(await styleReferences(style(keys))).toHaveLength(5)
-  })
-
-  it('reads the first 20 references, which one draft request carries', async () => {
-    const keys = Array.from({ length: 25 }, (_, i) => `k${i}`)
-    for (const k of keys) sizes.set(k, 1000)
-    expect(await styleReferences(style(keys))).toEqual(keys.slice(0, 20).map(ref))
+  it("stays as it is for another brand's actor", async () => {
+    leave('failed', null)
+    expect(await getCarousel(eve, { carouselId: 'c2' })).toEqual({ ok: false, error: 'not_found' })
+    expect(rows(`SELECT status, doc FROM carousel WHERE id = 'c2'`)).toEqual([{ status: 'failed', doc: null }])
   })
 })
 
@@ -417,7 +318,7 @@ describe('applyCarouselOps', () => {
     expect(await edit(dana, { op: 'slide.replace', slideId: 'sl_slide0002', slide: { id: 'sl_slide0002', layers: [other] } })).toMatchObject({ ok: false, index: 0, reason: 'photo_not_found' })
   })
 
-  it('refuses to edit a carousel that is still generating', async () => {
+  it('refuses to edit a draft that was never finished', async () => {
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating')`)
     expect(await applyCarouselOps(dana, { carouselId: 'c2', batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'x' }] })).toEqual({ ok: false, error: 'not_draft' })
   })
@@ -620,7 +521,6 @@ describe('createScratchCarousel', () => {
       ok: true,
       carousel: { id: 'scratch-req-1', status: 'draft' },
       doc: { v: 1, title: 'My blank board', aspect: '4:5', slides: [{ layers: [] }] },
-      messages: [],
       source: { videoUrl: null, transcript: [], sheets: [] },
     })
 
@@ -633,7 +533,6 @@ describe('createScratchCarousel', () => {
     expect(await getCarouselEditor(dana, { conversionId: first.conversionId, carouselId: copy.carousel.id })).toMatchObject({
       ok: true,
       doc: { v: 1, title: 'My blank board (9:16)', aspect: '9:16', slides: [{ layers: [] }] },
-      messages: [],
       source: { videoUrl: null, transcript: [], sheets: [] },
     })
     const carousels = await listCarousels(dana, { conversionId: first.conversionId })

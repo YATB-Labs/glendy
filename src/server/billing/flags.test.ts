@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { billingEnabled, glendyAgentEnabled, hostedAiEnabled } = await import('./flags')
+const { billingEnabled } = await import('./flags')
 const { receiveStripeWebhook } = await import('./webhook-route')
 
 const WEBHOOK_SECRET = 'whsec_flags_unit_secret'
@@ -32,7 +32,6 @@ beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   const testEnv = env as unknown as Record<string, unknown>
   testEnv.BILLING_ENABLED = 'false'
-  testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.STRIPE_SECRET_KEY = 'sk_test_flags123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
@@ -101,20 +100,5 @@ describe('billing feature flags', () => {
     expect(byomHook.status).toBe(200)
 
     expect(sqlite.prepare(`SELECT count(*) AS n FROM agent_call_subscription`).get()).toEqual({ n: 0 })
-  })
-
-  it('allows hosted AI only with GLENDY_AGENT_ENABLED true and billing off', () => {
-    const testEnv = env as unknown as Record<string, unknown>
-    for (const [billing, agent, hosted] of [
-      ['true', 'false', false],
-      ['true', 'true', false],
-      ['false', 'false', false],
-      ['false', 'true', true],
-    ] as const) {
-      testEnv.BILLING_ENABLED = billing
-      testEnv.GLENDY_AGENT_ENABLED = agent
-      expect(glendyAgentEnabled()).toBe(agent === 'true')
-      expect(hostedAiEnabled(), `billing=${billing} agent=${agent}`).toBe(hosted)
-    }
   })
 })

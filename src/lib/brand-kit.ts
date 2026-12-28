@@ -38,12 +38,3 @@ export function orderFonts(brandFonts: readonly FontName[]): { font: FontName; b
   const seen = new Set<FontName>(brand)
   return [...brand.map((font) => ({ font, brand: true })), ...FONTS.filter((font) => !seen.has(font)).map((font) => ({ font, brand: false }))]
 }
-
-/** One-line summary for Glendy's drafting context, or null when the brand kit is empty. */
-export function brandKitPromptLine(kit: BrandKit): string | null {
-  const parts: string[] = []
-  if (kit.colors.length > 0) parts.push(`colors ${kit.colors.join(', ')}`)
-  if (kit.fonts.length > 0) parts.push(`fonts ${kit.fonts.join(', ')}`)
-  if (parts.length === 0) return null
-  return `Brand kit: ${parts.join('; ')}. Prefer these unless the creator's request or chosen style specifies otherwise.`
-}

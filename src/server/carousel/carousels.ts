@@ -1,19 +1,17 @@
 // Carousel documents (docs/design/carousel-editor.md, "Server operations"): reads, op batches, undo and redo. Every
 // write is a guarded update of `carousel.revision` plus a carousel_revision row, in one D1 batch.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, gt, gte, inArray, lt, lte, or, sql, type SQLWrapper } from 'drizzle-orm'
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-actor'
 import { Day } from '#/lib/calendar'
-import { carouselRequest, MAX_REQUEST_CHARS, type BuildingSlide, type CarouselError, type CarouselProgress, type CarouselStatus, type SlideStatus } from '#/lib/carousel'
-import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, docBytes, MAX_DOC_BYTES, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
-import { hostedAiEnabled } from '#/server/billing/flags'
+import type { CarouselError, CarouselProgress, CarouselStatus } from '#/lib/carousel'
+import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandAsset, carousel, carouselConversation, carouselExport, carouselRevision, photoEdit, post, publishPost, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
-import { uuidFrom } from '#/lib/takes'
-import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
-import { attemptRunning, draftConversationId, openDraftConversation } from './conversations'
+import { brand, brandAsset, carousel, carouselExport, carouselRevision, photoEdit, post, publishPost, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { uuidFrom } from '#/lib/uuid'
+import { instanceId, stopIfRunning } from '#/server/workflows'
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
 import { carouselPrefix, deleteAll } from './keys'
@@ -78,7 +76,7 @@ export type CarouselView = {
   title: string
   revision: number
   model: string | null
-  /** How far the draft has come while it is generating, else null. */
+  /** What an unfinished draft of the built-in agent Glendy once had holds, until it is opened. Else null. */
   progress: CarouselProgress | null
   /** The calendar day it is planned for, until it is posted or scheduled. */
   plannedDay: Day | null
@@ -128,15 +126,39 @@ export async function ownedDraft(actor: Actor, carouselId: string) {
 
 export const getCarouselInput = z.object({ carouselId: z.string().min(1) })
 
-/** One carousel with its document: null while generating or after a failed draft. */
+/** One carousel with its document. Opening one the built-in agent never finished makes it a draft first. */
 export async function getCarousel(
   actor: Actor,
   input: z.infer<typeof getCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView; doc: CarouselDoc | null } | { ok: false; error: 'not_found' }> {
-  const row = await owned(actor, input.carouselId)
-  if (!row) return { ok: false, error: 'not_found' }
+): Promise<{ ok: true; carousel: CarouselView; doc: CarouselDoc } | { ok: false; error: 'not_found' }> {
+  const found = await owned(actor, input.carouselId)
+  if (found && !found.doc) await finishDraft(actor, found)
+  const row = found?.doc ? found : await owned(actor, input.carouselId)
+  if (!row?.doc) return { ok: false, error: 'not_found' }
   const { doc, ...view } = row
   return { ok: true, carousel: view, doc }
+}
+
+/**
+ * Glendy once had a built-in agent that wrote drafts, and a carousel it left pending or failed has no document. This
+ * saves one as revision 1: the slides the agent had written, or one empty slide. Opening it twice at once saves one.
+ */
+async function finishDraft(actor: Actor, row: Row) {
+  const title = row.title || row.progress?.plan?.title || 'Untitled carousel'
+  const aspect = row.progress?.aspect ?? '4:5'
+  const written = (row.progress?.slides ?? []).flatMap((slide) => (slide ? [sanitizeSlide(slide)] : []))
+  const saved = CarouselDoc.safeParse({ v: 1, title, aspect, slides: written })
+  const doc: CarouselDoc = written.length > 0 && saved.success ? saved.data : { v: 1, title, aspect, slides: [{ id: newId('sl'), layers: [] }] }
+  await db.batch([
+    db
+      .insert(carouselRevision)
+      .values({ carouselId: row.id, revision: 1, batchId: `draft-${row.attempt}`, actorVia: 'system', actorUserId: actor.userId, ops: [], inverse: [] })
+      .onConflictDoNothing(),
+    db
+      .update(carousel)
+      .set({ status: 'draft', doc, title, revision: 1, errorCode: null, errorDetail: null, progress: null })
+      .where(and(eq(carousel.id, row.id), isNull(carousel.doc))),
+  ])
 }
 
 export const listCarouselsInput = z.object({
@@ -399,7 +421,7 @@ export async function applyPlannedCarouselOps<T, Failure extends { ok: false }>(
 const sanitizeLayer = (layer: Layer): Layer => (layer.type === 'html' ? { ...layer, html: sanitizeHtml(layer.html) } : layer)
 
 /** The slide with its html layers cut down to what an html layer may hold (./html.ts). */
-export const sanitizeSlide = (slide: Slide): Slide => ({ ...slide, layers: slide.layers.map(sanitizeLayer) })
+const sanitizeSlide = (slide: Slide): Slide => ({ ...slide, layers: slide.layers.map(sanitizeLayer) })
 
 /** The op with any html layer it adds or updates sanitized. */
 export const sanitizeOp = (op: Op): Op =>
@@ -657,19 +679,13 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
 }
 
 /**
- * Stops the draft and Remove captions runs of carousels about to be deleted. A run that slips past this fails on the
+ * Stops the Remove captions runs of carousels about to be deleted. A run that slips past this fails on the
  * deleted rows' foreign keys, and a photo it stored goes with the failed insert (framePhotos, saveEditedPhoto).
  */
 export async function stopRuns(carouselIds: string[]) {
   if (carouselIds.length === 0) return
-  const [drafts, edits] = await Promise.all([
-    db.select({ id: carousel.id, attempt: carousel.attempt }).from(carousel).where(and(inArray(carousel.id, carouselIds), eq(carousel.status, 'generating'))),
-    db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, carouselIds), eq(photoEdit.status, 'working'))),
-  ])
-  await Promise.all([
-    ...drafts.map((c) => stopIfRunning(env.CAROUSEL, instanceId(c.id, c.attempt))),
-    ...edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))),
-  ])
+  const edits = await db.select({ id: photoEdit.id }).from(photoEdit).where(and(inArray(photoEdit.carouselId, carouselIds), eq(photoEdit.status, 'working')))
+  await Promise.all(edits.map((e) => stopIfRunning(env.PHOTO_EDIT, instanceId(e.id, 1))))
 }
 
 export const createScratchCarouselInput = z.object({
@@ -700,8 +716,8 @@ const fullBleed = (photoId: string, aspect: Aspect): PhotoLayer => ({
 })
 
 /**
- * The writes that save a blank draft carousel for a conversion: revision 1 with one empty slide, its revision row and
- * its draft conversation, for one batch. Writing them again changes nothing.
+ * The writes that save a blank draft carousel for a conversion: revision 1 with one empty slide and its revision row,
+ * for one batch. Writing them again changes nothing.
  */
 export const blankCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; via: ActorVia; runId?: string; title: string; aspect: Aspect; plannedDay?: Day }) =>
   [
@@ -723,15 +739,11 @@ export const blankCarouselWrites = (c: { id: string; conversionId: string; brand
       .insert(carouselRevision)
       .values({ carouselId: c.id, revision: 1, batchId: `scratch-${c.id}`, actorVia: c.via, actorUserId: c.userId, runId: c.runId ?? null, ops: [], inverse: [] })
       .onConflictDoNothing(),
-    db
-      .insert(carouselConversation)
-      .values({ id: draftConversationId(c.id), carouselId: c.id, title: 'New carousel', createdByUserId: c.userId })
-      .onConflictDoNothing(),
   ] as const
 
 /**
  * Creates a blank carousel directly in draft state with no source video and no starting prompt, so the creator opens
- * straight onto an empty freeform board and can build manually or prompt Glendy from scratch. With `uploadIds`, its
+ * straight onto an empty freeform board. With `uploadIds`, its
  * slides start as one full-bleed photo per upload; every upload is checked before anything is written.
  */
 export async function createScratchCarousel(
@@ -816,111 +828,11 @@ async function placeUploads(actor: Actor, carouselId: string, aspect: Aspect, up
   return true
 }
 
-export const generateCarouselInput = z.union([
-  z.object({
-    conversionId: z.string().min(1),
-    aspect: Aspect.optional(),
-    /** The client's id for this request, which becomes the carousel's id: a retry returns the same carousel. */
-    requestId: z.uuid().optional(),
-    /**
-     * What the creator asks Glendy for, the draft conversation's first message, such as "Turn this video into an
-     * Instagram carousel in my style, Cozy.". Glendy finds a style it names with its tools. Absent is the message the
-     * conversion started with, or the default request.
-     */
-    message: z.string().trim().min(1).max(MAX_REQUEST_CHARS).optional(),
-    /** The calendar day it is planned for. */
-    plannedDay: Day.optional(),
-  }),
-  /** Retries a failed draft under a new attempt. */
-  z.object({ carouselId: z.string().min(1) }),
-])
-
-/**
- * Starts writing a new carousel for a prepared conversion, or retries a failed one. The draft is written by the
- * CAROUSEL Workflow; poll getCarousel until its status leaves `generating`.
- */
-export async function generateCarousel(
-  actor: Actor,
-  input: z.infer<typeof generateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_ready' }> {
-  let id: string
-  // shortcut: a retry writes 4:5 whatever the first attempt asked, until a version can ask for another aspect.
-  let aspect: Aspect | undefined
-  if ('carouselId' in input) {
-    const row = await owned(actor, input.carouselId)
-    if (!row) return { ok: false, error: 'not_found' }
-    id = row.id
-    // Only one of two concurrent retries matches.
-    await db
-      .update(carousel)
-      .set({ status: 'generating', attempt: sql`${carousel.attempt} + 1`, errorCode: null, errorDetail: null, progress: null })
-      .where(and(eq(carousel.id, id), eq(carousel.status, 'failed')))
-  } else {
-    const conversion = await db
-      .select({ brandId: videoConversion.brandId, status: videoConversion.status, message: videoConversion.message })
-      .from(videoConversion)
-      .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-      .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
-      .get()
-    if (!conversion) return { ok: false, error: 'not_found' }
-    if (conversion.status !== 'ready') return { ok: false, error: 'not_ready' }
-    id = input.requestId ?? crypto.randomUUID()
-    aspect = input.aspect
-    await db.batch(newCarouselWrites({ id, conversionId: input.conversionId, brandId: conversion.brandId, userId: actor.userId, plannedDay: input.plannedDay }, input.message ?? conversion.message ?? carouselRequest(null)))
-  }
-  // The conversion check also keeps a request id that names another conversion's carousel from reaching it.
-  const view = await db
-    .select(VIEW)
-    .from(carousel)
-    .where(and(eq(carousel.id, id), 'conversionId' in input ? eq(carousel.conversionId, input.conversionId) : undefined))
-    .get()
-  if (!view) return { ok: false, error: 'not_found' }
-  // Also starts an instance a crashed earlier call saved but never started; a running one is found, not doubled.
-  if (view.status === 'generating') await startCarouselWorkflow({ carouselId: id, attempt: view.attempt, aspect })
-  return { ok: true, carousel: view }
-}
-
-/**
- * The writes that save a new carousel waiting for its draft, with its draft conversation opened on the creator's
- * `request`, for one batch. Writing them again changes nothing.
- */
-export const newCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; plannedDay?: Day }, request: string) =>
-  [
-    db.insert(carousel).values({ id: c.id, conversionId: c.conversionId, brandId: c.brandId, createdByUserId: c.userId, status: 'generating', plannedDay: c.plannedDay }).onConflictDoNothing(),
-    ...openDraftConversation(c.id, c.userId, request),
-  ] as const
-
-/** A conversion's first carousel, the one Convert saved, or undefined when it has none. */
-export const firstCarousel = (conversionId: string) =>
-  db.select({ id: carousel.id, status: carousel.status, attempt: carousel.attempt }).from(carousel).where(eq(carousel.conversionId, conversionId)).orderBy(carousel.createdAt).get()
-
-export type CarouselParams = { carouselId: string; attempt: number; aspect?: Aspect }
-
-const startCarouselWorkflow = (params: CarouselParams) => startOnce(env.CAROUSEL, instanceId(params.carouselId, params.attempt), params)
-
-/**
- * The CONVERT Workflow's last step: starts writing the conversion's first carousel, which convertPost saved at
- * Convert. With hosted AI off it does nothing: the creator's own agent designs the board. It makes one as the creator only when none is left, as after a crash before that save. Idempotent, so a
- * rerun step finds the carousel instead of making a second one.
- */
-export async function startFirstCarousel(conversionId: string) {
-  if (!hostedAiEnabled()) return
-  const first = await firstCarousel(conversionId)
-  if (first?.status === 'generating') return startCarouselWorkflow({ carouselId: first.id, attempt: first.attempt })
-  if (first) return
-  const conversion = await db
-    .select({ userId: videoConversion.createdByUserId })
-    .from(videoConversion)
-    .where(eq(videoConversion.id, conversionId))
-    .get()
-  if (conversion) await generateCarousel({ userId: conversion.userId }, { conversionId })
-}
-
 type FrameFailure = { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
 type FrameCut = { ok: true; photoId: string; timeMs: number } | { ok: false; error: 'out_of_range' | 'frame_failed' }
 
 /** The frame at a moment of the carousel's video, cut or reused, as a photo id and the moment it snapped to. */
-export async function frameAt(row: Pick<Row, 'id' | 'conversionId' | 'brandId'>, at: number): Promise<FrameCut> {
+async function frameAt(row: Pick<Row, 'id' | 'conversionId' | 'brandId'>, at: number): Promise<FrameCut> {
   return (await framesAt(row, [at]))[0]
 }
 
@@ -1005,88 +917,4 @@ export async function setLayerPhotoIfShowing(input: { carouselId: string; slideI
     'system',
   )
   return result.ok
-}
-
-// Row reads and writes for the CAROUSEL Workflow.
-
-/** The carousel as the Workflow needs it, or null when this attempt is stale, finished, or deleted. */
-export async function carouselForRun(carouselId: string, attempt: number) {
-  const row = await db
-    .select({
-      conversionId: carousel.conversionId,
-      brandId: carousel.brandId,
-      userId: brand.ownerUserId,
-      brandColors: brand.colors,
-      brandFonts: brand.fonts,
-    })
-    .from(carousel)
-    .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(attemptRunning(carouselId, attempt))
-    .get()
-  if (!row) return null
-  const video = await sourceVideo(row.conversionId)
-  if (!video?.durationMs) throw new Error(`conversion ${row.conversionId} has no probed video`)
-  return {
-    conversionId: row.conversionId,
-    brandId: row.brandId,
-    userId: row.userId,
-    brandKit: { colors: row.brandColors, fonts: row.brandFonts },
-    sourceKey: video.key,
-    assetId: video.assetId,
-    durationMs: video.durationMs,
-    fps: video.fps,
-  }
-}
-
-/** Ends this attempt as failed. Never touches a draft or a newer attempt. */
-export async function failCarousel(carouselId: string, attempt: number, errorCode: CarouselError, errorDetail: string | null) {
-  await db
-    .update(carousel)
-    .set({ status: 'failed', errorCode, errorDetail, progress: null })
-    .where(attemptRunning(carouselId, attempt))
-}
-
-/** Replaces this attempt's progress. A stale or finished attempt changes nothing, so a retried step converges. */
-export async function saveProgress(carouselId: string, attempt: number, progress: CarouselProgress) {
-  await db.update(carousel).set({ progress }).where(attemptRunning(carouselId, attempt))
-}
-
-/**
- * Sets single entries of this attempt's progress (slides and statuses by index, and `building`) in one statement and
- * leaves the rest as it stands, so writers of different slides never undo each other. An index must already exist:
- * the outline gives every planned slide its place.
- */
-export async function patchProgress(
-  carouselId: string,
-  attempt: number,
-  patch: { slides?: Record<number, Slide | null>; slideStatus?: Record<number, SlideStatus>; building?: BuildingSlide[] },
-) {
-  const entries = [
-    ...Object.entries(patch.slides ?? {}).map(([i, value]) => [`$.slides[${Number(i)}]`, value] as const),
-    ...Object.entries(patch.slideStatus ?? {}).map(([i, value]) => [`$.slideStatus[${Number(i)}]`, value] as const),
-    ...(patch.building === undefined ? [] : [['$.building', patch.building] as const]),
-  ]
-  if (entries.length === 0) return
-  const pairs = sql.join(entries.map(([path, value]) => sql`${path}, json(${JSON.stringify(value)})`), sql`, `)
-  await db.update(carousel).set({ progress: sql`json_set(${carousel.progress}, ${pairs})` }).where(attemptRunning(carouselId, attempt))
-}
-
-/**
- * Saves the generated draft as revision 1, written by the `system` actor. False when this attempt is stale or the
- * draft is already saved, so a retried Workflow step writes once.
- */
-export async function writeDraft(carouselId: string, attempt: number, draft: { doc: CarouselDoc; model: string }) {
-  const doc = CarouselDoc.parse(draft.doc)
-  if (docBytes(doc) > MAX_DOC_BYTES) throw new Error(`carousel ${carouselId}: the draft is ${docBytes(doc)} bytes`)
-  const row = await db.select({ userId: carousel.createdByUserId }).from(carousel).where(attemptRunning(carouselId, attempt)).get()
-  if (!row) return false
-  await db.batch([
-    db.insert(carouselRevision).values({ carouselId, revision: 1, batchId: `draft-${attempt}`, actorVia: 'system', actorUserId: row.userId, ops: [], inverse: [] }),
-    db
-      .update(carousel)
-      .set({ status: 'draft', doc, title: doc.title, revision: 1, model: draft.model, errorCode: null, errorDetail: null, progress: null })
-      .where(attemptRunning(carouselId, attempt)),
-  ])
-  await notifyCarousel(carouselId, { type: 'doc', revision: 1, batchId: `draft-${attempt}` })
-  return true
 }

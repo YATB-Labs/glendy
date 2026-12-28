@@ -1,7 +1,8 @@
-import { Link, createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, notFound, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
-import { ConversionFailedCard, Cover, STEP_KEYS, STEP_OF, titleLine, useRefreshWhile, useStartCarousel } from '#/components/carousel'
+import { HandoffSheet } from '#/components/agent-handoff'
+import { ConversionFailedCard, Cover, STEP_KEYS, STEP_OF, isScratchPost, titleLine, useRefreshWhile } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD, FormError, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
@@ -14,7 +15,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId')({
     const [result, list] = await Promise.all([fetchConversion({ data: { conversionId } }), fetchCarousels({ data: { conversionId, limit: 1 } })])
     if (!result.ok) throw notFound()
     const newest = list.ok ? list.carousels.at(0) : undefined
-    // A carousel's editor shows the video's prep, then its draft. A failed video stays here, with Try again.
+    // A failed video stays here, with Try again.
     if (newest && result.conversion.status !== 'failed') {
       throw redirect({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: newest.id } })
     }
@@ -25,7 +26,7 @@ export const Route = createFileRoute('/_app/carousels/$conversionId')({
   component: ConversionPage,
 })
 
-/** A conversion with no carousel to open: one whose first carousel was never saved, or was deleted, or a failed one. */
+/** A conversion with no carousel to open: one whose carousels were all deleted, or a failed one. */
 function ConversionPage() {
   const { t } = useI18n()
   const { conversion } = Route.useLoaderData()
@@ -86,7 +87,7 @@ function Converting({ conversion }: { conversion: ConversionView }) {
   )
 }
 
-/** A prepped video with no carousel: the first draft was deleted, so offer a new one or deleting the whole thing. */
+/** A prepped video with no carousel: offer a new one or deleting the whole thing. */
 function Ready({ conversion }: { conversion: ConversionView }) {
   const { t } = useI18n()
   return (
@@ -99,7 +100,7 @@ function Ready({ conversion }: { conversion: ConversionView }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <MakeSlides conversionId={conversion.id} />
+        <MakeSlides conversion={conversion} />
         <DeleteConversion conversionId={conversion.id} />
       </div>
     </div>
@@ -143,15 +144,26 @@ function DeleteConversion({ conversionId }: { conversionId: string }) {
   )
 }
 
-function MakeSlides({ conversionId }: { conversionId: string }) {
+function MakeSlides({ conversion }: { conversion: ConversionView }) {
   const { t } = useI18n()
-  const { start, pending, error } = useStartCarousel()
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" onClick={() => void start({ conversionId })} disabled={pending} className={buttonClass('secondary', 'sm')}>
-        {t(pending ? 'carousels.scratchStarting' : 'carousels.preppedMakeSlides')}
+      <button type="button" onClick={() => setOpen(true)} className={buttonClass('secondary', 'sm')}>
+        {t('carousels.preppedMakeSlides')}
       </button>
-      <FormError message={error} />
+      {open && (
+        <HandoffSheet
+          brandId={conversion.brandId}
+          post={isScratchPost(conversion.post) ? null : conversion.post}
+          onClose={() => {
+            setOpen(false)
+            // The creator's agent may have made a carousel meanwhile, which this page opens.
+            void router.invalidate()
+          }}
+        />
+      )}
     </>
   )
 }

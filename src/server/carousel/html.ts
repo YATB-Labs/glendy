@@ -42,12 +42,11 @@ function safeAttributes(attribs: Record<string, string>) {
 }
 
 /**
- * The markup with only what an html layer may hold, where an img shows a photo by id. Without `images`, as for markup
- * Glendy writes for a draft, an img is dropped whatever it shows. Idempotent.
+ * The markup with only what an html layer may hold, where an img shows a photo by id. Idempotent.
  */
-export function sanitizeHtml(html: string, { images = true } = {}) {
+export function sanitizeHtml(html: string) {
   return sanitize(html, {
-    allowedTags: images ? TAGS : TAGS.filter((t) => t !== 'img'),
+    allowedTags: TAGS,
     allowedAttributes: { '*': ['style'], img: ['style', 'src', 'alt'], ...Object.fromEntries(SVG_TAGS.map((t) => [t, ['style', ...SVG_ATTRIBUTES]])) },
     allowedSchemes: [],
     allowedSchemesByTag: { img: ['photo'] },

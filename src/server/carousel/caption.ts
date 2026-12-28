@@ -3,13 +3,13 @@
 import { and, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
+import type { Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselConversation, carouselStyle, PLATFORMS } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
-import { askTool, DRAFT_MODEL } from './ai'
+import { askTool, CAPTION_MODEL } from './ai'
 import { ownedDraft } from './carousels'
 import { conversationMessages, toolCalls, type StoredModelMessage } from './conversations'
-import { slideWords } from './take-agent'
 import { transcriptOf } from './tools'
 
 type Actor = { userId: string }
@@ -63,6 +63,22 @@ export function clampCaption(caption: string, maxLength: number): string {
   if (cut >= Math.floor(maxLength * 0.7)) return sliced.slice(0, cut).trimEnd()
   return sliced.trimEnd()
 }
+
+/** The words in a piece of markup, its tags gone. */
+const textOf = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** What each layer of a slide says, in order. */
+const slideWords = (slide: Slide) =>
+  slide.layers
+    .map((l) => (l.type === 'html' ? textOf(l.html) : l.type === 'text' ? l.text : ''))
+    .filter(Boolean)
+    .join(' / ')
+    .slice(0, 600) || '(no words)'
 
 function messageText(content: StoredModelMessage['content']): string {
   if (typeof content === 'string') return content
@@ -200,7 +216,7 @@ export async function draftCaption(actor: Actor, input: z.input<typeof draftCapt
   let answer: Awaited<ReturnType<typeof askTool<z.infer<typeof CaptionAnswer>>>>
   try {
     answer = await askTool({
-      model: DRAFT_MODEL,
+      model: CAPTION_MODEL,
       tool: CAPTION_TOOL,
       schema: CaptionAnswer,
       system,

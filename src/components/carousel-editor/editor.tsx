@@ -39,12 +39,9 @@ import { createCarouselSync, type SyncProblem } from '#/lib/carousel-sync'
 import { repeatLayerOps, repeatTargetSlides } from '#/lib/carousel-repeat'
 import { hasHtmlText } from '#/lib/html-layer'
 import { centerLayer, PASTE_OFFSET, pasteLayerFromClipboard, toClipboard, type LayerClipboard } from '#/lib/layer-clipboard'
-import type { ConversationMessageView, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { CarouselView } from '#/server/carousel/carousels'
-import type { PostSummary } from '#/server/carousel/conversions'
-import type { ChatView, SentAsk } from '#/lib/takes'
 import type { BrandAssetView } from '#/server/library/assets'
-import { askGlendyInChat, cutMoment, editCarousel, fetchCarousel, fetchCarouselPhotos, importCarouselFrames, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
+import { cutMoment, editCarousel, fetchCarousel, fetchCarouselPhotos, importCarouselFrames, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import type { ImportFramesError } from '#/server/carousel/import-frames'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
 import { EditControls, EditorPage, TopBar } from './chrome'
@@ -53,22 +50,17 @@ import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { CarouselSlotPicker, FinalStrip } from './final-strip'
 import { FRAME_MENU_WIDTH, FrameMenu, type FrameMenuAt } from './frame-menu'
-import { useGlendyAgentEnabled } from '#/components/agent-handoff'
-import { GlendyChat } from './glendy-chat'
-import { GlendyMark } from '#/components/glendy-mark'
 import { useCarouselLive } from './use-carousel-live'
 import { AddressComments, AddressCommentsDialog, CommentCount, CommentHint, CommentPanel, CommentToast } from './slide-comments'
 import { useSlideComments } from './use-slide-comments'
 import { UploadsPanel, type Incoming } from './uploads'
 import { CarouselsPanel } from './carousels-panel'
-import { Pending } from './pending'
 import { ShortcutSheet } from './shortcut-sheet'
 import { SlideLayoutDialog } from './slide-layout-dialog'
 import { addLayoutOps, extractSlidePalette, type SlideLayoutId, type SlideLayoutTarget } from '#/lib/slide-layouts'
 import { NONE, Photos, SourceContext, layerSelection, layersSelection, momentOf, selectedIds, selectionKey, useSource, type EditorSource, type PhotoInfos, type Selection } from './shared'
 import { FrameTimeline, PreviewBar } from './timeline'
 import { Canvas, Workspace, measureLayerFrames, type BoardView } from './workspace'
-import { siteConfig } from '#/lib/site'
 
 export type { EditorSource } from './shared'
 
@@ -111,18 +103,8 @@ const PICK_COPY = { not_found: 'editor.pickGone', not_ready: 'editor.pickNotRead
 
 export type CarouselEditorProps = {
   carousel: CarouselView
-  doc: CarouselDoc | null
-  /** The conversation that wrote the draft, so far; empty before it starts. */
-  messages: ConversationMessageView[]
-  /** Glendy's chat once there is a draft: that conversation, then every ask since. */
-  chat: ChatView | null
+  doc: CarouselDoc
   source: EditorSource
-  /** The video's post, whose cover shows while Glendy watches it. */
-  post: PostSummary
-  /** The video's prep, which a first carousel waits on. */
-  conversion: { status: ConversionStatus; errorCode: ConversionError | null }
-  /** "My video · TikTok · 0:48", under the request in Glendy's panel. */
-  videoLine: string
   /** The photos the carousel's layers can show, each with its video moment or upload name. */
   photos?: { photoId: string; timeMs: number | null; name: string | null }[]
 }
@@ -130,12 +112,12 @@ export type CarouselEditorProps = {
 export function CarouselEditor(props: CarouselEditorProps) {
   return (
     <SourceContext value={props.source}>
-      {props.doc && props.carousel.status === 'draft' ? <DraftEditor {...props} doc={props.doc} /> : <Pending {...props} />}
+      <DraftEditor {...props} />
     </SourceContext>
   )
 }
 
-type Sheet = 'chat' | 'elements' | 'uploads' | 'carousels' | 'frame' | 'layers' | 'edit'
+type Sheet = 'elements' | 'uploads' | 'carousels' | 'frame' | 'layers' | 'edit'
 type ShareMode = 'share' | 'preview'
 
 const DESKTOP = '(min-width: 1024px)'
@@ -176,11 +158,9 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
 const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }) =>
   [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
 
-function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos: known = [] }: CarouselEditorProps & { doc: CarouselDoc }) {
+function DraftEditor({ carousel, doc: initial, photos: known = [] }: CarouselEditorProps) {
   const { t } = useI18n()
   const router = useRouter()
-  // Glendy's own agent is off at launch, and its chat with it.
-  const glendyAgent = useGlendyAgentEnabled()
   const { conversionId, videoUrl, durationMs } = useSource()
   // A carousel made from scratch has no video to cut a frame from.
   const hasVideo = videoUrl !== null
@@ -197,13 +177,10 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     whenSaved: sync.whenSaved,
     onProblem: (text) => setFlash({ text }),
   })
-  const glendy = useCarouselLive(
-    carousel.id,
-    sync,
-    chat ?? { messages, turns: [], writing: [], questions: [], busy: false },
-    () => setFlash({ text: t(PROBLEM_COPY.not_found) }),
-    { chatEnabled: glendyAgent, onComments: () => void comments.refresh() },
-  )
+  const agent = useCarouselLive(carousel.id, sync, {
+    onDeleted: () => setFlash({ text: t(PROBLEM_COPY.not_found) }),
+    onComments: () => void comments.refresh(),
+  })
   const editBase = useRef<number | null>(null)
   const titleBase = useRef<number | null>(null)
   // The focused slide. Null after a click on the empty canvas, which also closes the inspector and the timeline.
@@ -234,8 +211,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     setShareMode(mode)
   }
   const [layoutTarget, setLayoutTarget] = useState<SlideLayoutTarget | null>(null)
-  // The rail's open panel, starting with Glendy's chat on the left when Glendy's built-in agent is enabled.
-  const [rail, setRail] = useState<string | null>(glendyAgent ? siteConfig.name : null)
+  // The rail's open panel.
+  const [rail, setRail] = useState<string | null>(null)
   const board = useRef<BoardView>(null)
   const clipboard = useRef<LayerClipboard | null>(null)
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null)
@@ -796,9 +773,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const withLive = (shown: Slide): Slide =>
     live ? { ...shown, layers: shown.layers.map((l) => l.id === live.id ? { ...l, ...live.patch } as Layer : l) } : shown
 
-  const chatPanel = glendyAgent ? (
-    <EditorChat carousel={carousel} doc={doc} chat={glendy.chat} poll={glendy.poll} videoLine={videoLine} whenSaved={sync.whenSaved} />
-  ) : undefined
   const uploadsPanel = (
     <UploadsPanel
       brandId={carousel.brandId}
@@ -827,8 +801,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
         setRail(covering ? (tool ?? rail) : tool)
         if (tool !== 'uploads') setSwapTarget(null)
       }}
-      mood="happy"
-      panel={chatPanel}
       tools={[
         { id: 'text', label: t('editor.toolText'), icon: <TextIcon />, panel: <TextPanel onAdd={(patch) => onToolAdd(defaultTextLayer(patch))} /> },
         { id: 'elements', label: t('editor.toolElements'), icon: <ElementsIcon />, panel: <ElementsPanel onAdd={(shape) => onToolAdd(defaultShapeLayer(shape, doc.aspect))} /> },
@@ -902,8 +874,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               onCommentTool={toggleCommentTool}
               onDropAsset={dropTile}
               onDropFrame={dropFrame}
-              live={glendy.live}
-              onDrawn={glendy.drawn}
+              live={agent.live}
+              onDrawn={agent.drawn}
               editingSlideId={((selection.kind === 'layer' && selection.editing) || live !== null) && focused ? slide.id : null}
               renderLoose={(width, onMoveLayer) => doc.board && (
                 <Canvas
@@ -1034,8 +1006,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           sheet={sheet}
           disabled={!focused}
           frame={fromVideo}
-          busy={glendy.chat.busy}
-          chat={glendyAgent}
           onSheet={(next) => {
             const target = sheet === next ? null : next
             if (target !== 'uploads') setSwapTarget(null)
@@ -1044,9 +1014,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           onClose={() => (setSheet(null), setSwapTarget(null))}
           onText={() => { if (onToolAdd(defaultTextLayer())) setSheet('edit') }}
         >
-          {sheet === 'chat' && glendyAgent ? (
-            chatPanel
-          ) : sheet === 'elements' ? (
+          {sheet === 'elements' ? (
             <ElementsPanel onAdd={(shape) => { if (onToolAdd(defaultShapeLayer(shape, doc.aspect))) setSheet('edit') }} />
           ) : sheet === 'uploads' ? (
             uploadsPanel
@@ -1120,60 +1088,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   )
 }
 
-type EditorChatProps = {
-  carousel: CarouselView
-  doc: CarouselDoc
-  chat: ChatView
-  poll: () => Promise<void>
-  videoLine: string
-  whenSaved: () => Promise<void>
-}
-
-/** Glendy's panel in the editor: docked on the left rail alongside the board. */
-function EditorChat({ carousel, doc, chat, poll, videoLine, whenSaved }: EditorChatProps) {
-  const { t } = useI18n()
-  const send = async ({ text, requestKey }: SentAsk) => {
-    await whenSaved()
-    const result = await askGlendyInChat({ data: { carouselId: carousel.id, requestKey, text } }).catch(() => null)
-    if (!result?.ok) return result?.error ?? 'unreachable'
-    await poll()
-    return null
-  }
-  const drafted = chat.messages.length > 0
-  return (
-    <GlendyChat
-      chat={chat}
-      carousel={{ id: carousel.id, conversionId: carousel.conversionId, aspect: doc.aspect, slides: doc.slides }}
-      videoLine={videoLine}
-      summary={drafted ? <DraftNote doc={doc} /> : undefined}
-      empty={<ScratchEmpty />}
-      placeholder={t('editor.ask')}
-      onSend={send}
-      canRetry={(turn) => turn.slideId === null || doc.slides.some((slide) => slide.id === turn.slideId)}
-      onAnswered={() => void poll()}
-    />
-  )
-}
-
-/** Glendy's note once the draft is ready: how many slides it made. */
-function DraftNote({ doc }: { doc: CarouselDoc }) {
-  const { t } = useI18n()
-  return (
-    <p className="rounded-2xl bg-zinc-50 p-4 text-sm">{t('editor.draftReady', { count: doc.slides.length })}</p>
-  )
-}
-
-/** Invitation in Glendy's panel on a blank from-scratch carousel before the first ask. */
-function ScratchEmpty() {
-  const { t } = useI18n()
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
-      <GlendyMark size={40} mood="idle" />
-      <p className="text-sm font-semibold text-zinc-900">{t('editor.scratchEmpty')}</p>
-    </div>
-  )
-}
-
 type DockProps = {
   sheet: Sheet | null
   onSheet: (s: Sheet) => void
@@ -1181,9 +1095,6 @@ type DockProps = {
   /** No slide is focused, so slide-only tools have no slide to act on. */
   disabled: boolean
   frame: boolean
-  busy: boolean
-  /** Glendy's chat button, while Glendy's own agent is on. */
-  chat: boolean
   onText: () => void
   children: ReactNode
 }
@@ -1195,14 +1106,14 @@ const SHEET_LABEL = {
   frame: 'editor.dockFrame',
   layers: 'editor.layers',
   edit: 'editor.edit',
-} as const satisfies Record<Exclude<Sheet, 'chat'>, PlainKey>
+} as const satisfies Record<Sheet, PlainKey>
 
-/** Phones get every tool: a bar along the bottom, and a sheet above it for Glendy's chat, elements, uploads, the frame timeline, the layer stack or a layer's properties. */
-function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onText, children }: DockProps) {
+/** Phones get every tool: a bar along the bottom, and a sheet above it for elements, uploads, the frame timeline, the layer stack or a layer's properties. */
+function PhoneDock({ sheet, onSheet, onClose, disabled, frame, onText, children }: DockProps) {
   const { t } = useI18n()
-  const sheetName = sheet === null ? undefined : sheet === 'chat' ? siteConfig.name : t(SHEET_LABEL[sheet])
+  const sheetName = sheet === null ? undefined : t(SHEET_LABEL[sheet])
   const tool = 'flex h-14 min-w-0 flex-1 items-center justify-center rounded-2xl text-[11px] font-medium text-zinc-700 disabled:text-zinc-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500'
-  const tall = sheet === 'chat' || sheet === 'uploads' || sheet === 'carousels'
+  const tall = sheet === 'uploads' || sheet === 'carousels'
   return (
     // Above the Final Carousel strip (z-10), which overflows the squeezed workspace when a tall sheet is open.
     <div className="relative z-10 border-t border-zinc-100 bg-white">
@@ -1229,7 +1140,7 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onTex
                   ×
                 </button>
               </div>
-              <div className={`min-h-0 flex-1 px-4 pb-3 ${sheet === 'uploads' || sheet === 'carousels' ? 'overflow-y-auto' : ''}`}>{children}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">{children}</div>
             </>
           ) : (
             children
@@ -1237,17 +1148,6 @@ function PhoneDock({ sheet, onSheet, onClose, disabled, frame, busy, chat, onTex
         </section>
       )}
       <fieldset role="toolbar" aria-label={t('editor.dockTools')} className="flex min-w-0 gap-0.5 px-1.5 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-        {chat && (
-          <button
-            type="button"
-            aria-label={siteConfig.name}
-            aria-pressed={sheet === 'chat'}
-            onClick={() => onSheet('chat')}
-            className={`${tool} w-11 flex-none`}
-          >
-            <GlendyMark size={26} mood={busy ? 'thinking' : 'happy'} />
-          </button>
-        )}
         <button type="button" onClick={onText} className={tool}>
           {t('editor.toolText')}
         </button>

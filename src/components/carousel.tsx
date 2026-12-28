@@ -1,22 +1,18 @@
 // Shared pieces of the video-to-carousel pages: the message keys for every status, block reason and error code, and
 // the cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { HandoffSheet } from '#/components/agent-handoff'
-import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { Dialog } from '#/components/sheet'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
-import { STYLE_NONE, StylePicker } from '#/components/style-picker'
-import { Button, CARD, Field, FormError, buttonClass } from '#/components/ui'
-import type { BlockReason, CarouselError, ConversionError, ConversionStatus } from '#/lib/carousel'
+import { Button, CARD, FormError, buttonClass } from '#/components/ui'
+import type { BlockReason, ConversionError, ConversionStatus } from '#/lib/carousel'
 import type { Day } from '#/lib/calendar'
-import type { CarouselView } from '#/server/carousel/carousels'
 import type { PostSummary } from '#/server/carousel/conversions'
-import { startCarousel, startConversion, startScratchCarousel, startStyledScratchCarousel } from '#/server/carousel/functions'
+import { startConversion } from '#/server/carousel/functions'
 import { clock } from '#/lib/format'
 
 export const BLOCK_KEY = {
@@ -62,18 +58,11 @@ export const ERROR_KEY = {
 } as const satisfies Record<ConversionError, PlainKey>
 
 /** Why startConversion refused a post. */
-export const START_ERROR_KEY = { ...BLOCK_KEY, not_found: 'carousels.errorPostGone' } as const satisfies Record<'not_found' | BlockReason, PlainKey>
+const START_ERROR_KEY = { ...BLOCK_KEY, not_found: 'carousels.errorPostGone' } as const satisfies Record<'not_found' | BlockReason, PlainKey>
 
-/** The video's prep steps, and which step each status is on. A ready video is on step 4 while its first carousel is written. */
-export const STEP_KEYS = ['carousels.stepDownload', 'carousels.stepTranscribe', 'carousels.stepStoryboard', 'carousels.stepWrite', 'carousels.stepReady'] as const satisfies readonly PlainKey[]
+/** The video's prep steps, and which step each status is on. */
+export const STEP_KEYS = ['carousels.stepDownload', 'carousels.stepTranscribe', 'carousels.stepStoryboard', 'carousels.stepReady'] as const satisfies readonly PlainKey[]
 export const STEP_OF: Record<ConversionStatus, number> = { queued: 0, downloading: 0, transcribing: 1, storyboarding: 2, ready: 3, failed: 3 }
-
-export const CAROUSEL_ERROR_KEY = {
-  script_failed: 'carousels.errorScriptFailed',
-  frames_failed: 'carousels.errorFramesFailed',
-  not_ready: 'carousels.errorNotReady',
-  unknown: 'carousels.errorUnknown',
-} as const satisfies Record<CarouselError, PlainKey>
 
 const PILL = {
   busy: ['carousels.pillBusy', 'bg-brand-50 text-brand-700'],
@@ -115,9 +104,9 @@ export const titleLine = (post: PostLike & Pick<PostSummary, 'caption'>, t: I18n
         .filter(Boolean)
         .join(' · ')
 
-/** Create from scratch: a prompt for the creator's own agent, or, with Glendy's agent on, a style and a topic for it. */
+/** Create from scratch: a prompt for the creator's own agent. */
 export function StartScratch({ brandId, day, onClose }: { brandId: string; day?: Day; onClose: () => void }) {
-  return useGlendyAgentEnabled() ? <StartScratchDialog brandId={brandId} day={day} onClose={onClose} /> : <HandoffSheet brandId={brandId} post={null} day={day} onClose={onClose} />
+  return <HandoffSheet brandId={brandId} post={null} day={day} onClose={onClose} />
 }
 
 export function StartScratchButton({ brandId, variant = 'primary', day }: { brandId: string; variant?: 'primary' | 'secondary'; day?: Day }) {
@@ -133,105 +122,6 @@ export function StartScratchButton({ brandId, variant = 'primary', day }: { bran
       </Button>
       {open && <StartScratch brandId={brandId} day={day} onClose={() => setOpen(false)} />}
     </>
-  )
-}
-
-function StartScratchDialog({ brandId, day, onClose }: { brandId: string; day?: Day; onClose: () => void }) {
-  const { t } = useI18n()
-  const titleId = useId()
-  const createBlank = useServerFn(startScratchCarousel)
-  const createStyled = useServerFn(startStyledScratchCarousel)
-  const navigate = useNavigate()
-  const [chosen, setChosen] = useState('')
-  const [topic, setTopic] = useState('')
-  const [pending, setPending] = useState<'styled' | 'blank' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const styledRequestId = useRef(crypto.randomUUID())
-  const blankRequestId = useRef(crypto.randomUUID())
-
-  const isStyled = Boolean(chosen && chosen !== STYLE_NONE)
-
-  function updateChosen(next: Parameters<typeof setChosen>[0]) {
-    styledRequestId.current = crypto.randomUUID()
-    setError(null)
-    setChosen(next)
-  }
-
-  function updateTopic(next: string) {
-    styledRequestId.current = crypto.randomUUID()
-    setTopic(next)
-  }
-
-  async function startBlank() {
-    setPending('blank')
-    setError(null)
-    const result = await createBlank({ data: { brandId, title: t('carousels.untitledCarousel'), requestId: blankRequestId.current, plannedDay: day } }).catch(() => null)
-    if (result?.ok) {
-      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
-    }
-    setPending(null)
-    setError(t('carousels.scratchBlankFailed'))
-  }
-
-  async function startStyled() {
-    if (!isStyled) return startBlank()
-    setPending('styled')
-    setError(null)
-    const result = await createStyled({
-      data: { brandId, styleId: chosen, topic: topic.trim() || undefined, requestId: styledRequestId.current, plannedDay: day },
-    }).catch(() => null)
-    if (result?.ok) {
-      return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
-    }
-    setPending(null)
-    if (result?.error === 'style_empty') return setError(t('carousels.scratchStyleEmpty'))
-    setError(t('carousels.scratchStartFailed'))
-  }
-
-  return (
-    <Dialog labelledBy={titleId} onClose={onClose}>
-      <h2 id={titleId} className="pe-8 text-lg font-semibold tracking-tight">
-        {t('carousels.scratchButton')}
-      </h2>
-      <form
-        className="mt-5 space-y-4 text-start"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void startStyled()
-        }}
-      >
-        <StylePicker
-          brandId={brandId}
-          value={chosen}
-          onChange={updateChosen}
-          onError={setError}
-          noneOption={{ label: t('carousels.scratchBlank'), detail: t('carousels.scratchBlankDetail') }}
-          defaultToNone
-          disabled={pending !== null}
-        />
-        {isStyled && (
-          <Field
-            label={t('carousels.scratchTopic')}
-            value={topic}
-            onChange={(e) => updateTopic(e.target.value)}
-            placeholder={t('carousels.scratchTopicPlaceholder')}
-            maxLength={500}
-            disabled={pending !== null}
-          />
-        )}
-        <FormError message={error} />
-        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-          <Button type="submit" disabled={pending !== null || !chosen}>
-            {pending === 'styled' ? t('carousels.scratchStarting') : pending === 'blank' ? t('carousels.scratchOpeningBoard') : isStyled ? t('carousels.scratchDraft') : t('carousels.scratchStartBlank')}
-          </Button>
-          {isStyled && (
-            <Button type="button" variant="secondary" onClick={() => void startBlank()} disabled={pending !== null} className="sm:w-auto sm:flex-none">
-              {pending === 'blank' ? t('carousels.scratchOpening') : t('carousels.scratchStartBlank')}
-            </Button>
-          )}
-        </div>
-      </form>
-    </Dialog>
   )
 }
 
@@ -279,59 +169,7 @@ export function useRefreshWhile(active: boolean, ms: number) {
   }, [active, ms, router])
 }
 
-/**
- * Starts a carousel draft: a new one for a conversion, which then opens in the editor, or a retry of a failed one,
- * which reloads the page it was asked from. `saved` waits for the editor's queued edits, so leaving loses none.
- */
-export function useStartCarousel() {
-  const { t } = useI18n()
-  const navigate = useNavigate()
-  const router = useRouter()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function start(input: { conversionId: string } | { carouselId: string }, saved?: () => Promise<void>) {
-    setPending(true)
-    setError(null)
-    await saved?.()
-    // One id per click, so a submit the network repeats writes one carousel.
-    const data = 'conversionId' in input ? { ...input, requestId: crypto.randomUUID() } : input
-    const result = await startCarousel({ data }).catch(() => null)
-    if (!result?.ok) setError(t(CAROUSEL_ERROR_KEY[result?.error === 'not_ready' ? 'not_ready' : 'unknown']))
-    else if ('carouselId' in input) await router.invalidate()
-    else await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
-    setPending(false)
-  }
-  return { start, pending, error }
-}
-
-/** A first draft {siteConfig.name} couldn't write, with Try again. */
-export function CarouselFailedCard({ carousel, className = '' }: { carousel: CarouselView; className?: string }) {
-  const { t } = useI18n()
-  const { start, pending, error } = useStartCarousel()
-  return (
-    <div className={`flex gap-8 p-6 sm:p-8 ${CARD} ${className}`}>
-      <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold tracking-tight">{t('carousels.failedSlidesTitle')}</h1>
-        <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          {t(CAROUSEL_ERROR_KEY[carousel.errorCode ?? 'unknown'])}
-        </p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button type="button" onClick={() => void start({ carouselId: carousel.id })} disabled={pending} className="w-auto!">
-            {pending ? t('carousels.scratchStarting') : t('common.retry')}
-          </Button>
-        </div>
-        <FormError message={error} />
-        <p className="mt-4 text-xs text-zinc-500">{t('carousels.failedAside')}</p>
-      </div>
-    </div>
-  )
-}
-
-/**
- * A conversion that failed, with Try again, which retries it under a new attempt. Its first carousel stays, and is
- * written once the video is ready.
- */
+/** A conversion that failed, with Try again, which retries it under a new attempt. Its carousels stay. */
 export function ConversionFailedCard({ brandId, post, errorCode, className = '' }: { brandId: string; post: PostSummary; errorCode: ConversionError | null; className?: string }) {
   const { t } = useI18n()
   const router = useRouter()

@@ -1,10 +1,9 @@
-// Handing a carousel to the creator's own agent. While Glendy's own agent is off, Convert and Create from scratch open
+// Handing a carousel to the creator's own agent. Convert and Create from scratch open
 // this sheet: a ready prompt to paste into any connected agent, or, with none connected, how to connect one. The sheet
 // starts nothing; the agent does, with convert_post or create_carousel. ConnectAgent, how to connect one, is also on the MCP page and in onboarding.
 // "Connected" means the same everywhere: the agent has called verify_connection.
 import { useServerFn } from '@tanstack/react-start'
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
-import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { Cover } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
@@ -18,9 +17,6 @@ import { fetchConnectedAgents } from '#/server/mcp/functions'
 import type { StyleListItem } from '#/server/styles/styles'
 
 const POLL_MS = 3000
-
-/** Whether Glendy's own agent is on. Off, the creator's agent makes the carousels. Read once, in the app shell. */
-export { useGlendyAgentEnabled }
 
 export type Connections = Awaited<ReturnType<typeof fetchConnectedAgents>>
 
@@ -133,7 +129,6 @@ function StyledPrompt({ brandId, post, day }: { brandId: string; post: HandoffPo
           onStylesChange={setStyles}
           onError={setStyleError}
           noneOption={{ label: t('mcp.handoffStyleNone'), detail: t(post ? 'mcp.handoffStyleNoneDetail' : 'mcp.handoffStyleNoneTopic') }}
-          defaultToNone
         />
         {styleError && <p className="text-xs text-red-700">{styleError}</p>}
       </div>

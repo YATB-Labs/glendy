@@ -1,7 +1,7 @@
 // Video-to-carousel vocabulary shared by the operations (server) and the carousel pages (client).
 // Design: docs/design/video-to-carousel.md.
-import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
-import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES, TAKE_ORIGINS, TAKE_REQUEST_STATUSES, TAKE_STATUSES } from '#/server/db/schema'
+import type { Aspect, Slide } from '#/lib/carousel-doc'
+import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 
 /** A conversion as clients see it: its own queued, ready or failed, with the post's stage while it waits. */
@@ -44,7 +44,7 @@ export const turnTo = (status: readonly SlideStatus[], index: number | null, to:
  * A slide Glendy is writing in the answer that is streaming: the layers of its write_slide call that are complete so
  * far, built as the call builds them, so its slide and layer ids are the ones the write saves.
  */
-export type BuildingSlide = { index: number; slide: Slide }
+type BuildingSlide = { index: number; slide: Slide }
 
 /**
  * How far a draft has come while it is generating (docs/design/carousel-editor.md, "How the draft is written"): the
@@ -68,36 +68,12 @@ export function liveStatus({ slideStatus, building }: Pick<CarouselProgress, 'sl
   return turnTo(Array.from({ length: Math.max(slideStatus.length, at + 1) }, (_, i) => slideStatus[i] ?? 'queued'), at, 'designing')
 }
 
-/** The tools Glendy uses while it writes the draft (src/server/carousel/draft-agent.ts). */
+/** The tools Glendy uses while it writes the draft. */
 export const DRAFT_TOOLS = ['list_styles', 'get_style', 'list_uploads', 'get_upload', 'set_outline', 'write_slide', 'render_slide', 'render_carousel', 'view_frame', 'delete_slide', 'move_slide', 'finish'] as const
 export type DraftTool = (typeof DRAFT_TOOLS)[number]
 
-/**
- * How render_carousel tiles a draft's written slides in one picture (the render route's sheet mode): up to 4 a row,
- * each 300 px wide under its index, so the model can compare them.
- */
-export function contactSheet(aspect: Aspect, count: number) {
-  const gap = 24
-  const label = 36
-  const columns = Math.min(Math.max(count, 1), 4)
-  const tile = { width: 300, height: Math.round(300 / ASPECT_RATIO[aspect]) }
-  return { columns, gap, label, tile, width: gap + columns * (tile.width + gap), height: gap + Math.ceil(count / 4) * (label + tile.height + gap) }
-}
-
-/** The longest message a creator can start a draft with. */
-export const MAX_REQUEST_CHARS = 2000
 /** What a creator asks Glendy for, naming one of their styles or none. Glendy finds a named style with its tools. */
 export const carouselRequest = (styleTitle: string | null) => `Turn this video into an Instagram carousel${styleTitle ? ` in my style, ${styleTitle}` : ''}.`
-/** What a creator asks Glendy for when starting a scratch carousel from a style, with an optional topic. */
-export const scratchStyleRequest = (styleTitle: string, topic?: string) => {
-  const clean = topic?.trim()
-  return clean
-    ? `Make an Instagram carousel in my style, ${styleTitle}, about ${clean}.`
-    : `Make an Instagram carousel starter in my style, ${styleTitle}, with editable placeholder copy.`
-}
-
-/** A carousel conversation as a client lists it (docs/design/carousel-editor.md, "Conversations"). */
-export type ConversationView = { id: string; carouselId: string; title: string; createdAt: Date; updatedAt: Date }
 /**
  * Where one of Glendy's tool calls is: `writing` while the model streams its input, `queued` once written until the
  * Workflow runs it, `running`, then `done` or `failed`.
@@ -163,13 +139,3 @@ export type PhotoEditError = (typeof PHOTO_EDIT_ERRORS)[number]
 /** Why an export failed: a slide didn't render in the browser, or something else on Glendy's side. */
 export const EXPORT_ERRORS = ['render_failed', 'unknown'] as const
 export type ExportError = (typeof EXPORT_ERRORS)[number]
-
-/** Why a slide take or a request for takes failed: Glendy's model, or the render that checks a take. */
-export const TAKE_ERRORS = ['takes_failed', 'render_failed'] as const
-export type TakeError = (typeof TAKE_ERRORS)[number]
-export type TakeRequestStatus = (typeof TAKE_REQUEST_STATUSES)[number]
-export type TakeStatus = (typeof TAKE_STATUSES)[number]
-export type TakeOrigin = (typeof TAKE_ORIGINS)[number]
-export const MAX_TAKES_PER_PARENT = 6
-export const MAX_TAKES_PER_ROUND = 12
-export const MAX_TAKE_PARENTS = 4

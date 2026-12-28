@@ -15,7 +15,7 @@ const SEARCH_DELAY_MS = 300
 
 export type UploadSort = 'newest' | 'oldest'
 export type UploadUsed = 'any' | 'used' | 'unused'
-export type Pending = { key: string; name: string; preview: string }
+type Pending = { key: string; name: string; preview: string }
 
 type Library = { key: string; assets: BrandAssetView[]; next: string | null }
 

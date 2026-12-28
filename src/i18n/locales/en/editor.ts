@@ -77,7 +77,7 @@ export default {
   addedToOthers: { one: 'Added to {count} other slide', other: 'Added to {count} other slides' },
   addedToCount: { one: 'Added to {count} slide', other: 'Added to {count} slides' },
 
-  // Editor: workspace, chat and phone dock
+  // Editor: workspace and phone dock
   looseLayers: 'Loose layers',
   slideNumber: 'Slide {number}',
   frame: 'Frame',
@@ -87,9 +87,6 @@ export default {
   applyMine: 'Apply mine',
   dismiss: 'Dismiss',
   inspector: 'Inspector',
-  ask: `Ask ${siteConfig.name}…`,
-  draftReady: { one: 'Your draft is ready with {count} slide.', other: 'Your draft is ready with {count} slides.' },
-  scratchEmpty: 'What are we making?',
   toolText: 'Text',
   toolElements: 'Elements',
   dockFrame: 'Frame',

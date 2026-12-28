@@ -1,6 +1,6 @@
 import { siteConfig } from '#/lib/site'
 
-// The carousel editor's side panels: chat, questions, sharing, captions, other carousels, uploads and versions.
+// The carousel editor's side panels: sharing, captions, other carousels and uploads.
 export default {
   slideNumber: 'Slide {number}',
   slideCount: { one: '{count} slide', other: '{count} slides' },
@@ -8,61 +8,11 @@ export default {
   nothingMatches: 'Nothing matches “{query}”.',
   untitledCarousel: 'Untitled carousel',
   useVersion: 'Use this version',
-  writing: 'Writing…',
   undo: 'Undo',
 
-  // The chat with the agent (glendy-chat.tsx)
-  chatTakesFailed: `${siteConfig.name} couldn't come up with versions just then.`,
-  chatRenderFailed: `${siteConfig.name} couldn't draw those versions just then.`,
-  chatErrorNotFound: 'That slide or version is gone. It may have been deleted.',
-  chatErrorNotDraft: "This carousel can't be changed right now.",
-  chatErrorTakeNotReady: 'That version is still being written. Pick it once it is done.',
-  chatErrorNotFailed: 'That version is already done.',
-  chatErrorInvalidOp: `${siteConfig.name} couldn't put that version in. The slide may have changed.`,
-  chatErrorNothingToUndo: 'Nothing to undo.',
-  chatErrorConflict: `The slide changed since, so ${siteConfig.name} can't undo it.`,
-  chatErrorAiDisabled: `Built-in ${siteConfig.name} chat is off. Connect your own agent in MCP to edit this board.`,
-  chatErrorUnreachable: `${siteConfig.name} couldn't reach the server. Try again.`,
-  chatNotDelivered: 'Not delivered',
-  chatRoundDone: { one: '✓ {count} version in Round {round}', other: '✓ {count} versions in Round {round}' },
-  chatVersionsReady: { one: '{count} ready', other: '{count} ready' },
-  chatVersionsWriting: { one: '{count} writing', other: '{count} writing' },
-  chatVersionsFailed: { one: '{count} couldn’t be made', other: '{count} couldn’t be made' },
-  chatTyping: `${siteConfig.name} is typing`,
-  chatRound: 'Round {number}',
-  chatVersionSlide: 'slide {number}',
-  chatVersionInUse: 'in the carousel',
-  chatCollapse: 'Collapse',
-  chatShowQuestions: 'Show questions',
-  chatOpen: `Open ${siteConfig.name} conversation`,
-  chatMessageLabel: `Message ${siteConfig.name}`,
-  chatQuestionsWaitingPlaceholder: 'Questions waiting…',
-  chatSend: 'Send',
-  chatQuestionsWaiting: { one: '{count} question waiting ↑', other: '{count} questions waiting ↑' },
-
-  // The agent's conversation that wrote the draft (conversation.tsx)
+  // The welcome demo's conversation (conversation.tsx)
   conversationLabel: `Your conversation with ${siteConfig.name}`,
   conversationThinking: 'Thinking',
-
-  // The clarifying questions card (questions.tsx)
-  questionsGone: 'Those questions are gone. Send a new message instead.',
-  questionsInvalid: "Those answers don't fit the questions. Check them and send again.",
-  questionsUnreachable: `${siteConfig.name} couldn't get your answers. Try again.`,
-  questionsSkipped: 'Skipped',
-  questionsExpired: 'No answer',
-  questionsCount: { one: '{count} question', other: '{count} questions' },
-  questionsYourAnswers: 'Your answers',
-  questionsYourCall: 'Your call',
-  questionsCard: `${siteConfig.name}'s questions`,
-  questionsTabs: 'Questions',
-  questionsAnswered: 'answered',
-  questionsPlaceholder: 'Type your answer',
-  questionsReplyInChat: 'Reply in chat',
-  questionsSkip: 'Skip',
-  questionsSend: 'Send',
-  questionsNext: 'Next',
-  questionsOtherLabel: 'Something else: {question}',
-  questionsOther: 'Something else…',
 
   // Share: download and post (share-sheet.tsx, share-export.ts)
   shareTitle: 'Share',
@@ -185,7 +135,7 @@ export default {
   uploadsAdd: 'Add {name}',
   uploadsMore: 'Show more',
 
-  // The slides and layers drawn while the agent works (live-slots.tsx)
+  // The slides and layers drawn while an agent works (live-slots.tsx)
   liveWatching: 'Watching your video',
   liveDesigning: 'Designing',
   liveCheckingSlide: 'Checking slide {number}',
@@ -195,49 +145,4 @@ export default {
   liveYou: 'You',
   liveLayersTitle: `Layers, as ${siteConfig.name} adds them`,
   liveLayersEmpty: "Each slide's layers show up here as it is designed: backgrounds, headlines and graphics, all drawn in code.",
-
-  // The editor while the draft is written (pending.tsx)
-  pendingGrabbing: 'Grabbing the video and its cover',
-  pendingListening: 'Listening for what you said',
-  pendingWatching: 'Watching it second by second',
-  pendingPlanning: 'Planning the story from what you said.',
-  pendingWatchingAll: 'Watching your video from start to finish.',
-  pendingReading: 'Watching your video and reading your style',
-  pendingTitle: 'Writing your slides…',
-  pendingShare: 'Share',
-  pendingSlides: 'Slides',
-  pendingLayers: 'Layers',
-  pendingLeave: 'A few minutes. You can leave this page.',
-
-  // A slide's focus room (takes/focus-room.tsx)
-  roomUses: 'Slide {number} now uses {name}',
-  roomRemove: 'Remove {label}',
-  roomStarter: 'Show me new versions',
-  roomAskOnVersion: 'Ask for versions on this version…',
-  roomAskOnSlide: 'Ask for versions on slide {number}…',
-  roomAllSlides: '← All slides',
-  roomSlides: 'Slides',
-  roomSlideWriting: 'Slide {number}, writing',
-  roomView: 'View',
-  roomRounds: 'Rounds',
-  roomTree: 'Tree',
-  roomSelected: 'Selected',
-  roomSelectedMany: { one: 'Selected · {count} version', other: 'Selected · {count} versions' },
-  roomInCarousel: 'In the carousel',
-  roomRoundFrom: 'Round {number}, from {name}',
-  roomVersions: 'Versions',
-  roomMultiHint: '⌘-click to pick more than one',
-  roomEmpty: 'No versions on this slide yet',
-  roomEmptyHint: `Ask ${siteConfig.name} for new versions in the chat.`,
-
-  // The versions of a focus room (takes/takes-views.tsx)
-  takesJustNow: 'just now',
-  takesMinutesAgo: { one: '{count} min ago', other: '{count} min ago' },
-  takesFailed: 'Couldn’t make it',
-  takesInUse: '{name} · in use',
-  takesRoundTitle: 'Round {number}: “{text}”',
-  takesWriting: 'writing',
-  takesFrom: 'from',
-  takesAVersion: 'a version',
-  takesRoundInUse: 'Round {number} · in the carousel',
 } as const

@@ -226,7 +226,7 @@ export function createCarouselSync(initial: { doc: CarouselDoc; revision: number
     redo: (options?: { baseRevision?: number }) =>
       new Promise<boolean>((done) => enqueue({ kind: 'redo', baseRevision: options?.baseRevision ?? server.revision, done })),
     /**
-     * Takes a document the server changed on its own (MCP edit, built-in agent, Remove captions, another tab) and shows
+     * Takes a document the server changed on its own (MCP edit, Remove captions, another tab) and shows
      * it with any queued batches replayed on top. An older revision than the one held is ignored.
      */
     resync(latest: { doc: CarouselDoc; revision: number }) {

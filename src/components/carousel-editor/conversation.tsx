@@ -1,7 +1,6 @@
-// Glendy's panel (docs/design/carousel-editor.md, "Conversations"): the conversation that wrote the carousel as a chat,
-// in order: the creator's message, then Glendy's replies, its words and each tool call as a step line with its
-// status. Live while the draft is written, with the reply in flight last, and kept in the editor afterwards.
-import { Fragment, useEffect, useRef, type ReactNode } from 'react'
+// The welcome demo's chat (welcome-demo.tsx), in order: the creator's message, then the replies, with their words and each
+// tool call as a step line with its status.
+import { Fragment, useEffect, useRef } from 'react'
 import { useI18n } from '#/i18n/react'
 import type { ConversationMessageView, ConversationPart, StepStatus } from '#/lib/carousel'
 
@@ -11,10 +10,6 @@ type ConversationProps = {
   videoLine?: string
   /** While Glendy works: what it is doing when no reply of its is live, such as "Thinking". Absent once it is done. */
   waiting?: string
-  /** List items that go right after message `seq`, such as the questions it asked. */
-  after?: (seq: number) => ReactNode
-  /** More of the chat after the conversation, as list items. */
-  children?: ReactNode
 }
 
 type Tone = 'active' | 'queued' | 'done' | 'failed'
@@ -84,7 +79,7 @@ function useFollow() {
   return list
 }
 
-export function Conversation({ messages, videoLine, waiting, after, children }: ConversationProps) {
+export function Conversation({ messages, videoLine, waiting }: ConversationProps) {
   const { t } = useI18n()
   const list = useFollow()
   const thinking = messages.at(-1)?.thinking
@@ -105,7 +100,6 @@ export function Conversation({ messages, videoLine, waiting, after, children }: 
               ))}
             </li>
           )}
-          {after?.(message.seq)}
         </Fragment>
       ))}
       {under && (
@@ -113,7 +107,6 @@ export function Conversation({ messages, videoLine, waiting, after, children }: 
           <StepLine label={under} tone="active" />
         </li>
       )}
-      {children}
     </ol>
   )
 }

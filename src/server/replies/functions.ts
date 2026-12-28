@@ -2,7 +2,7 @@
 // the client bundle only sees the RPC stubs.
 import { createServerFn } from '@tanstack/react-start'
 import { getCookie } from '@tanstack/react-start/server'
-import { billingEnabled, hostedAiEnabled } from '#/server/billing/flags'
+import { billingEnabled } from '#/server/billing/flags'
 import { requireVerifiedUser, verifiedUser } from '#/server/session'
 import { SIDEBAR_COOKIE } from '#/server/sidebar'
 import { repliesConnectionInput, retryRepliesSubscription } from './access'
@@ -36,8 +36,8 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
 export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
   const user = await verifiedUser()
   const [autoReplies, videos] = await Promise.all([commentAutoReplyEnabledForUser(user?.id), flagEnabledForUser('videoEditing', user?.id)])
-  // billingNav shows the Billing item. glendyAgent gates built-in board chat.
-  return { autoReplies, videos, sidebarCollapsed: getCookie(SIDEBAR_COOKIE) === '1', billingNav: Boolean(user) && billingEnabled(), glendyAgent: hostedAiEnabled() }
+  // billingNav shows the Billing item.
+  return { autoReplies, videos, sidebarCollapsed: getCookie(SIDEBAR_COOKIE) === '1', billingNav: Boolean(user) && billingEnabled() }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })

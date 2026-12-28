@@ -31,7 +31,7 @@ const {
 } = await import('./call-plan')
 const { admitAgentCall } = await import('./agent-calls')
 const { receiveStripeWebhook } = await import('./webhook-route')
-const { executeMcpTool, MCP_ONLY_TOOLS } = await import('#/server/mcp/tools')
+const { executeMcpTool, MCP_TOOLS } = await import('#/server/mcp/tools')
 const { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow } = await import('#/lib/billing')
 
 const dana = { userId: 'u1' }
@@ -129,7 +129,6 @@ const count = (table: string) => (sqlite.prepare(`SELECT count(*) AS n FROM ${ta
 beforeEach(() => {
   ;({ sqlite, db: mockDb } = migratedDrizzle())
   testEnv.BILLING_ENABLED = 'true'
-  testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
   testEnv.STRIPE_SECRET_KEY = 'sk_test_callplan123'
   testEnv.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
@@ -653,7 +652,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
   })
 
   describe('failed calls', () => {
-    const listStyles = MCP_ONLY_TOOLS.find((t) => t.tool.name === 'list_styles')!.tool
+    const listStyles = MCP_TOOLS.find((t) => t.tool.name === 'list_styles')!.tool
     const failNext = (how: 'error' | 'throw') => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
       return how === 'error'
