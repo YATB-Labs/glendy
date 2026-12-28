@@ -8,7 +8,7 @@ import { MAX_CAROUSELS, STYLE_ERROR_KEY, type StyleError } from '#/lib/styles'
 import { addCarousel, fetchStyle, removeCarousel, retryCarousel } from '#/server/styles/functions'
 import type { InspirationCarouselView } from '#/server/styles/inspiration'
 
-export const PLATFORM = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' } as const
+export const PLATFORM = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' } as const
 
 const PILL: Record<InspirationCarouselView['state'], string> = {
   processing: 'bg-zinc-100 text-zinc-600',

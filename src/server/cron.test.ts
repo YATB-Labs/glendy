@@ -11,6 +11,7 @@ const jobs = vi.hoisted(() => ({
   pruneVideoUploads: vi.fn(async () => {}),
   syncConnectedAccounts: vi.fn(async () => []),
   refreshOpenMetrics: vi.fn(async () => {}),
+  pruneYoutubeData: vi.fn(async () => {}),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
@@ -20,6 +21,7 @@ vi.mock('#/server/billing/agent-calls', () => ({ pruneOldFreeCallUsage: jobs.pru
 vi.mock('#/server/library/media-upload', () => ({ pruneMediaUploads: jobs.pruneMediaUploads }))
 vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneVideoUploads }))
 vi.mock('#/server/open-metrics', () => ({ refreshOpenMetrics: jobs.refreshOpenMetrics }))
+vi.mock('#/server/social/youtube-data', () => ({ pruneYoutubeData: jobs.pruneYoutubeData }))
 vi.mock('#/server/sync/refresh', () => ({ syncConnectedAccounts: jobs.syncConnectedAccounts }))
 
 const captureServerException = vi.hoisted(() => vi.fn())

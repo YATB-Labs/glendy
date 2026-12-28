@@ -64,6 +64,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
+import { Route as ApiAuthYoutubeRouteImport } from './routes/api/auth/youtube'
 import { Route as ApiMediaUploadsTokenRouteImport } from './routes/api/media-uploads/$token'
 import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
 import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
@@ -78,6 +79,7 @@ import { Route as ApiAccountsAccountIdAvatarRouteImport } from './routes/api/acc
 import { Route as ApiAuthFacebookCallbackRouteImport } from './routes/api/auth/facebook.callback'
 import { Route as ApiAuthInstagramCallbackRouteImport } from './routes/api/auth/instagram.callback'
 import { Route as ApiAuthTiktokCallbackRouteImport } from './routes/api/auth/tiktok.callback'
+import { Route as ApiAuthYoutubeCallbackRouteImport } from './routes/api/auth/youtube.callback'
 import { Route as ApiBrandsBrandIdAssetsRouteImport } from './routes/api/brands/$brandId.assets'
 import { Route as ApiBrandsBrandIdPublishPostsRouteImport } from './routes/api/brands/$brandId.publish-posts'
 import { Route as ApiExportsExportIdZipRouteImport } from './routes/api/exports/$exportId.zip'
@@ -373,6 +375,11 @@ const ApiAuthTiktokRoute = ApiAuthTiktokRouteImport.update({
   path: '/api/auth/tiktok',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthYoutubeRoute = ApiAuthYoutubeRouteImport.update({
+  id: '/api/auth/youtube',
+  path: '/api/auth/youtube',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMediaUploadsTokenRoute = ApiMediaUploadsTokenRouteImport.update({
   id: '/api/media-uploads/$token',
   path: '/api/media-uploads/$token',
@@ -447,6 +454,11 @@ const ApiAuthTiktokCallbackRoute = ApiAuthTiktokCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
   getParentRoute: () => ApiAuthTiktokRoute,
+} as any)
+const ApiAuthYoutubeCallbackRoute = ApiAuthYoutubeCallbackRouteImport.update({
+  id: '/callback',
+  path: '/callback',
+  getParentRoute: () => ApiAuthYoutubeRoute,
 } as any)
 const ApiBrandsBrandIdAssetsRoute = ApiBrandsBrandIdAssetsRouteImport.update({
   id: '/api/brands/$brandId/assets',
@@ -602,6 +614,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/youtube': typeof ApiAuthYoutubeRouteWithChildren
   '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
@@ -619,6 +632,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/auth/youtube/callback': typeof ApiAuthYoutubeCallbackRoute
   '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
   '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
@@ -687,6 +701,7 @@ export interface FileRoutesByTo {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/youtube': typeof ApiAuthYoutubeRouteWithChildren
   '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
@@ -704,6 +719,7 @@ export interface FileRoutesByTo {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/auth/youtube/callback': typeof ApiAuthYoutubeCallbackRoute
   '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
   '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
@@ -777,6 +793,7 @@ export interface FileRoutesById {
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
+  '/api/auth/youtube': typeof ApiAuthYoutubeRouteWithChildren
   '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
@@ -794,6 +811,7 @@ export interface FileRoutesById {
   '/api/auth/facebook/callback': typeof ApiAuthFacebookCallbackRoute
   '/api/auth/instagram/callback': typeof ApiAuthInstagramCallbackRoute
   '/api/auth/tiktok/callback': typeof ApiAuthTiktokCallbackRoute
+  '/api/auth/youtube/callback': typeof ApiAuthYoutubeCallbackRoute
   '/api/brands/$brandId/assets': typeof ApiBrandsBrandIdAssetsRouteWithChildren
   '/api/brands/$brandId/publish-posts': typeof ApiBrandsBrandIdPublishPostsRoute
   '/api/exports/$exportId/zip': typeof ApiExportsExportIdZipRoute
@@ -866,6 +884,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/auth/youtube'
     | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
@@ -883,6 +902,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/auth/youtube/callback'
     | '/api/brands/$brandId/assets'
     | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
@@ -951,6 +971,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/auth/youtube'
     | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
@@ -968,6 +989,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/auth/youtube/callback'
     | '/api/brands/$brandId/assets'
     | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
@@ -1040,6 +1062,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook'
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
+    | '/api/auth/youtube'
     | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
@@ -1057,6 +1080,7 @@ export interface FileRouteTypes {
     | '/api/auth/facebook/callback'
     | '/api/auth/instagram/callback'
     | '/api/auth/tiktok/callback'
+    | '/api/auth/youtube/callback'
     | '/api/brands/$brandId/assets'
     | '/api/brands/$brandId/publish-posts'
     | '/api/exports/$exportId/zip'
@@ -1105,6 +1129,7 @@ export interface RootRouteChildren {
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
+  ApiAuthYoutubeRoute: typeof ApiAuthYoutubeRouteWithChildren
   ApiMediaUploadsTokenRoute: typeof ApiMediaUploadsTokenRoute
   ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
   ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
@@ -1519,6 +1544,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthTiktokRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/youtube': {
+      id: '/api/auth/youtube'
+      path: '/api/auth/youtube'
+      fullPath: '/api/auth/youtube'
+      preLoaderRoute: typeof ApiAuthYoutubeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media-uploads/$token': {
       id: '/api/media-uploads/$token'
       path: '/api/media-uploads/$token'
@@ -1616,6 +1648,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/auth/tiktok/callback'
       preLoaderRoute: typeof ApiAuthTiktokCallbackRouteImport
       parentRoute: typeof ApiAuthTiktokRoute
+    }
+    '/api/auth/youtube/callback': {
+      id: '/api/auth/youtube/callback'
+      path: '/callback'
+      fullPath: '/api/auth/youtube/callback'
+      preLoaderRoute: typeof ApiAuthYoutubeCallbackRouteImport
+      parentRoute: typeof ApiAuthYoutubeRoute
     }
     '/api/brands/$brandId/assets': {
       id: '/api/brands/$brandId/assets'
@@ -1877,6 +1916,18 @@ const ApiAuthTiktokRouteWithChildren = ApiAuthTiktokRoute._addFileChildren(
   ApiAuthTiktokRouteChildren,
 )
 
+interface ApiAuthYoutubeRouteChildren {
+  ApiAuthYoutubeCallbackRoute: typeof ApiAuthYoutubeCallbackRoute
+}
+
+const ApiAuthYoutubeRouteChildren: ApiAuthYoutubeRouteChildren = {
+  ApiAuthYoutubeCallbackRoute: ApiAuthYoutubeCallbackRoute,
+}
+
+const ApiAuthYoutubeRouteWithChildren = ApiAuthYoutubeRoute._addFileChildren(
+  ApiAuthYoutubeRouteChildren,
+)
+
 interface ApiBrandsBrandIdAssetsAssetIdRouteChildren {
   ApiBrandsBrandIdAssetsAssetIdFileRoute: typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
 }
@@ -1937,6 +1988,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
+  ApiAuthYoutubeRoute: ApiAuthYoutubeRouteWithChildren,
   ApiMediaUploadsTokenRoute: ApiMediaUploadsTokenRoute,
   ApiOauthRegisterRoute: ApiOauthRegisterRoute,
   ApiOauthRevokeRoute: ApiOauthRevokeRoute,

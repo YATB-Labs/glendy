@@ -69,7 +69,7 @@ export const PUBLISH_TOOLS = [
             displayName: t.displayName,
             blocked: t.blocked,
             ...(gets.ok ? { format: gets.format, captionMax: gets.captionMax, notices: notices(t.platform, gets.format) } : { cannotTake: gets.reason }),
-            settings: z.toJSONSchema(PUBLISHERS[t.platform].settings, { io: 'input', unrepresentable: 'any' }),
+            settings: z.toJSONSchema(PUBLISHERS[t.platform]!.settings, { io: 'input', unrepresentable: 'any' }),
           }
         }),
       }

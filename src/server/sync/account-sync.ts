@@ -7,6 +7,8 @@ import { metaInstagramAccount, metaInstagramPosts, metaPage, metaPagePosts } fro
 import { tiktokListPosts, tiktokProfile, tiktokRefresh } from '#/server/social/tiktok'
 import { BASE_SCOPES, hasFeature, neededScopes } from '#/server/social/features'
 import { getAccessToken } from '#/server/social/tokens'
+import { sweepDeletedChannel } from '#/server/social/youtube-data'
+import { youtubeListPosts, youtubeProfile, youtubeRefresh } from '#/server/social/youtube'
 import {
   PlatformError,
   type Platform,
@@ -40,6 +42,15 @@ const SYNC: Record<Platform, SyncClient> = {
   },
   instagram: { profile: metaInstagramAccount, posts: metaInstagramPosts, refresh: noRefresh },
   facebook: { profile: metaPage, posts: metaPagePosts, refresh: noRefresh },
+  youtube: {
+    profile: async (token) => {
+      const channel = await youtubeProfile(token)
+      if (!channel) throw new PlatformError('bad_response', { code: 'no_channel' })
+      return channel
+    },
+    posts: (token, _id, cursor) => youtubeListPosts(token, cursor),
+    refresh: youtubeRefresh,
+  },
 }
 
 const RETRY = { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' } } as const
@@ -68,6 +79,8 @@ export class AccountSyncWorkflow extends WorkflowEntrypoint<Env, AccountSyncPara
     } catch (error) {
       await step.do('failed', () => markSyncFailed(event.instanceId, errorCode(error)))
       throw error
+    } finally {
+      await step.do('sweep', () => sweepDeletedChannel(event.payload.accountId))
     }
   }
 

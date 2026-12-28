@@ -6,18 +6,20 @@ import type { ReturnTo, listLiveConnections } from '#/server/social/connections'
 import type { Platform } from '#/server/social/types'
 import { Button, buttonClass, CHECKBOX } from './ui'
 
-export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
-export const ADD = { tiktok: 'accounts.addTiktok', instagram: 'accounts.addInstagram', facebook: 'accounts.addFacebook' } as const satisfies Record<Platform, PlainKey>
+export const LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' }
+export const ADD = { tiktok: 'accounts.addTiktok', instagram: 'accounts.addInstagram', facebook: 'accounts.addFacebook', youtube: 'accounts.addYoutube' } as const satisfies Record<Platform, PlainKey>
 const NO_ACCOUNTS = {
   tiktok: 'accounts.noAccountsTiktok',
   instagram: 'accounts.noAccountsInstagram',
   facebook: 'accounts.noAccountsFacebook',
+  youtube: 'accounts.noAccountsYoutube',
 } as const satisfies Record<Platform, PlainKey>
 /** The connect was refused: the grant doesn't say which account it is. */
 export const MISSING_SCOPE = {
   tiktok: 'accounts.scopeTiktok',
   instagram: 'accounts.scopeInstagram',
   facebook: 'accounts.scopeFacebook',
+  youtube: 'accounts.scopeYoutube',
 } as const satisfies Record<Platform, PlainKey>
 
 /** Viewing was picked but not granted. */
@@ -25,6 +27,7 @@ export const MISSING_VIEW = {
   tiktok: 'accounts.viewOffTiktok',
   instagram: 'accounts.viewOffInstagram',
   facebook: 'accounts.viewOffFacebook',
+  youtube: 'accounts.viewOffYoutube',
 } as const satisfies Record<Platform, PlainKey>
 
 export const FEATURE_COPY = {
@@ -139,6 +142,8 @@ export const MISSING_FEATURE = {
   tiktok: 'accounts.postingOffTiktok',
   instagram: 'accounts.postingOffInstagram',
   facebook: 'accounts.postingOffFacebook',
+  // Viewing is all glendy asks YouTube for.
+  youtube: 'accounts.viewOffYoutube',
 } as const satisfies Record<Platform, PlainKey>
 
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]

@@ -21,6 +21,7 @@ const revoke = async (token: string) => {
   harness.revoked.push(token)
 }
 vi.mock('./tiktok', async (original) => ({ ...(await original<object>()), tiktokRevoke: revoke }))
+vi.mock('./youtube', async (original) => ({ ...(await original<object>()), youtubeRevoke: revoke }))
 vi.mock('./meta', async (original) => ({ ...(await original<object>()), metaRevoke: revoke }))
 
 const { accountAvatar, disconnectAccount, listAccounts, startReconnect } = await import('./accounts')
@@ -188,6 +189,30 @@ describe('disconnectAccount', () => {
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: studio })).toEqual({ ok: true, revoked: false })
     expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: makes })).toEqual({ ok: true, revoked: true })
     expect(harness.revoked).toEqual(['meta-login'])
+  })
+
+  it("deletes a YouTube channel's data, and ends the Google grant with the last channel this user connected", async () => {
+    const google = (channel: string) =>
+      connect(channel, { platform: 'youtube', scopes: ['https://www.googleapis.com/auth/youtube.readonly', 'https://www.googleapis.com/auth/yt-analytics.readonly'] })
+    Object.assign(env, { MEDIA: { list: async () => ({ objects: [], truncated: false }) } })
+    const [first, second] = [await google('UC1'), await google('UC2')]
+    sql(`INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type) SELECT 'p-' || id, 'youtube', id, id, 'https://x.test', 'video' FROM social_account`)
+    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: first })).toEqual({ ok: true, revoked: false })
+    expect(sql(`SELECT platform_account_id AS id FROM social_account`)).toEqual([{ id: 'UC2' }])
+    expect(sql(`SELECT count(*) AS n FROM post`)).toEqual([{ n: 1 }])
+    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: second })).toEqual({ ok: true, revoked: true })
+    expect(harness.revoked).toEqual(['tok-UC2-b1'])
+    expect(sql(`SELECT count(*) AS n FROM post`)).toEqual([{ n: 0 }])
+  })
+
+  it("revokes a YouTube grant even when deleting the channel's data fails, and a retry deletes it", async () => {
+    const id = await connect('UC1', { platform: 'youtube', scopes: ['https://www.googleapis.com/auth/youtube.readonly'] })
+    Object.assign(env, { MEDIA: { list: () => Promise.reject(new Error('r2 down')) } })
+    await expect(disconnectAccount(dana, { brandId: 'b1', connectionId: id })).rejects.toThrow('r2 down')
+    expect(harness.revoked).toEqual(['tok-UC1-b1'])
+    Object.assign(env, { MEDIA: { list: async () => ({ objects: [], truncated: false }) } })
+    expect(await disconnectAccount(dana, { brandId: 'b1', connectionId: id })).toEqual({ ok: true, revoked: false })
+    expect(sql(`SELECT count(*) AS n FROM social_account`)).toEqual([{ n: 0 }])
   })
 
   it('still disconnects when the platform revoke fails', async () => {

@@ -238,6 +238,17 @@ describe('createPost to one account', () => {
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
   })
 
+  it("never offers a YouTube channel, which glendy can't publish to yet, and refuses one", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('yt', 'youtube', 'UC1', 'dana');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('cy', 'b1', 'yt', 'youtube', 'active', '', 'u1', 0);
+    `)
+    const listed = await listPublishTargets(dana, { brandId: 'b1' })
+    expect(listed.ok && listed.targets.map((t) => t.accountId)).toEqual(['a1'])
+    expect(await postOne(dana, request({ accountId: 'yt' }))).toEqual({ ok: false, error: 'not_found' })
+  })
+
   it('refuses an account connected without the publish scope, and lists it as blocked', async () => {
     harness.current.sqlite.exec(`UPDATE social_connection SET scopes = 'video.list'`)
     expect(await postOne(dana, request())).toEqual({ ok: false, error: 'missing_scope' })

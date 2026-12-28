@@ -1,7 +1,7 @@
 // The only reader and writer of connection_token (docs/design/creator-profile-onboarding.md 4.3, 4.4).
 // Tokens leave this module only as plaintext return values; never log them or return them from a Workflow step.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, exists, isNull, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import type { ConnectFeature } from '#/lib/connect'
 import { connectionToken, socialConnection } from '#/server/db/schema'
@@ -51,6 +51,7 @@ type StoredToken = typeof connectionToken.$inferSelect
 function isFresh(platform: Platform, token: StoredToken, now: number) {
   switch (platform) {
     case 'tiktok':
+    case 'youtube':
       return token.accessExpiresAt !== null && token.accessExpiresAt.getTime() > now + 5 * MINUTE
     // Unified Login gives Meta accounts a system user token that never expires.
     case 'instagram':
@@ -183,7 +184,7 @@ export async function connectionGrant(connectionId: ConnectionId): Promise<{ acc
     .select({ token: connectionToken })
     .from(socialConnection)
     .innerJoin(connectionToken, eq(connectionToken.connectionId, socialConnection.id))
-    .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active'), ne(socialConnection.platform, 'tiktok')))
+    .where(and(eq(socialConnection.id, connectionId), eq(socialConnection.status, 'active'), inArray(socialConnection.platform, ['instagram', 'facebook'])))
     .get()
   return row ? { accessToken: (await openTokens(connectionId, row.token)).accessToken, issuedAt: row.token.issuedAt.getTime() } : null
 }
@@ -211,12 +212,13 @@ export function markTokenDead(connectionId: ConnectionId, issuedAt: number) {
 }
 
 /**
- * The connection's access token, if revoking it at the platform cuts off no other active connection; null
+ * The token that revokes the connection at the platform, if that cuts off no other active connection; null
  * otherwise, or when it has no token. TikTok's revoke disconnects the app from the whole account, so any other
  * active connection to the account depends on it. A Meta login's token covers every asset shared in it, so
- * another connection holding the same token (always one the same user made) does.
+ * another connection holding the same token (always one the same user made) does. Google's revoke ends everything the
+ * Google account granted glendy, whichever channel it was for.
  */
-export async function revocableToken(connectionId: ConnectionId): Promise<{ platform: Platform; accessToken: string } | null> {
+export async function revocableToken(connectionId: ConnectionId): Promise<{ platform: Platform; token: string } | null> {
   const row = await db
     .select({ connection: socialConnection, token: connectionToken })
     .from(socialConnection)
@@ -225,7 +227,8 @@ export async function revocableToken(connectionId: ConnectionId): Promise<{ plat
     .get()
   if (!row) return null
   const { platform, socialAccountId, connectedByUserId } = row.connection
-  const { accessToken } = await openTokens(connectionId, row.token)
+  const { accessToken, refreshToken } = await openTokens(connectionId, row.token)
+  const sameAccount = eq(socialConnection.socialAccountId, socialAccountId)
   const others = await db
     .select({ connectionId: socialConnection.id, token: connectionToken })
     .from(socialConnection)
@@ -235,14 +238,21 @@ export async function revocableToken(connectionId: ConnectionId): Promise<{ plat
         ne(socialConnection.id, connectionId),
         eq(socialConnection.status, 'active'),
         platform === 'tiktok'
-          ? eq(socialConnection.socialAccountId, socialAccountId)
-          : and(eq(socialConnection.connectedByUserId, connectedByUserId), ne(socialConnection.platform, 'tiktok')),
+          ? sameAccount
+          : platform === 'youtube'
+            ? // shortcut: any other channel this user connected counts, because glendy doesn't know which Google account a
+              // channel came from. Then the grant stays at Google until the last one goes. Another user's channel
+              // from the same Google account loses access and needs a reconnect. Ask for `openid` to tell.
+              or(sameAccount, and(eq(socialConnection.connectedByUserId, connectedByUserId), eq(socialConnection.platform, 'youtube')))
+            : and(eq(socialConnection.connectedByUserId, connectedByUserId), inArray(socialConnection.platform, ['instagram', 'facebook'])),
       ),
     )
-  if (platform === 'tiktok') return others.length ? null : { platform, accessToken }
+  if (platform === 'tiktok') return others.length ? null : { platform, token: accessToken }
+  // The access token has usually expired by now.
+  if (platform === 'youtube') return others.length ? null : { platform, token: refreshToken ?? accessToken }
   for (const other of others) {
     const theirs = await openTokens(other.connectionId as ConnectionId, other.token)
     if (theirs.accessToken === accessToken) return null
   }
-  return { platform, accessToken }
+  return { platform, token: accessToken }
 }

@@ -16,9 +16,13 @@ EMAIL_FROM=no-reply@example.com
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
-# Google OAuth client. Leave empty to hide the "Continue with Google" button.
+# Google OAuth client. Leave empty to hide the "Continue with Google" button and the YouTube card.
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+# YouTube connects with the same client. Locally it points at the fake YouTube server (npm run fake:youtube, started by
+# verify:flow), which accepts any client: to see the card without a real one, set both values above to any text.
+YOUTUBE_CONNECT_ENABLED=true
+YOUTUBE_API_BASE_URL=http://localhost:3105
 
 # Seals TikTok, Instagram and Facebook tokens in D1. 32 random bytes: openssl rand -base64 32
 # During a key rotation, also set TOKEN_ENCRYPTION_KEY_PREVIOUS to the old key.

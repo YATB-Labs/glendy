@@ -19,6 +19,7 @@ const TRANSCRIPT_CAP = 6_000
 const PLATFORM_NAMES = {
   instagram: 'Instagram',
   facebook: 'Facebook',
+  youtube: 'YouTube',
   tiktok: 'TikTok',
 } as const
 

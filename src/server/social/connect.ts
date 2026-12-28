@@ -17,6 +17,7 @@ import { availableCombos, availableFeatures, BASE_SCOPES, comboAvailable, defaul
 import { metaAuthorizeUrl, metaConfigured, metaExchangeCode, metaInstagramAccounts, metaPages } from './meta'
 import { tiktokAuthorizeUrl, tiktokConfigured, tiktokDirectPostAudited, tiktokExchangeCode, tiktokProfile } from './tiktok'
 import { PlatformError, type Grant, type PlatformProfile, type SocialAccountId } from './types'
+import { YOUTUBE_ANALYTICS_SCOPE, youtubeAuthorizeUrl, youtubeConfigured, youtubeExchangeCode, youtubeProfile } from './youtube'
 
 /** What connecting needs from a platform that sends an authorization code back to a callback URL. */
 type CodeFlowClient = {
@@ -24,7 +25,7 @@ type CodeFlowClient = {
   authorizeUrl: (state: string, redirectUri: string, features: readonly ConnectFeature[]) => URL
   /** The tokens, and the scopes they carry within `requested`. */
   exchangeCode: (code: string, redirectUri: string, requested: readonly string[]) => Promise<Grant>
-  /** The accounts this grant covers, read within its scopes. TikTok is always one; a Meta login can share several. */
+  /** The accounts this grant covers, read within its scopes. TikTok and YouTube are always one; a Meta login can share several. */
   accounts: (accessToken: string, scopes: readonly string[]) => Promise<PlatformProfile[]>
 }
 
@@ -50,6 +51,19 @@ export const CODE_FLOW = {
     authorizeUrl: (state, redirectUri, features) => metaAuthorizeUrl('facebook', state, redirectUri, features),
     exchangeCode: metaExchangeCode,
     accounts: metaPages,
+  },
+  youtube: {
+    configured: youtubeConfigured,
+    authorizeUrl: (state, redirectUri, features) => youtubeAuthorizeUrl(state, redirectUri, [...neededScopes('youtube', features), YOUTUBE_ANALYTICS_SCOPE]),
+    exchangeCode: async (code, redirectUri, requested) => {
+      const grant = await youtubeExchangeCode(code, redirectUri)
+      return { ...grant, scopes: grant.scopes.filter((s) => s === YOUTUBE_ANALYTICS_SCOPE || requested.includes(s)) }
+    },
+    // The one channel the person picked. A Google account may have none.
+    accounts: async (token) => {
+      const channel = await youtubeProfile(token)
+      return channel ? [channel] : []
+    },
   },
 } satisfies Record<string, CodeFlowClient>
 

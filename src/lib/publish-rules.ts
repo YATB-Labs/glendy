@@ -100,6 +100,13 @@ export const PLATFORM_RULES: Record<Platform, PlatformRules> = {
     captionMax: { video: 2200, photo_post: 4000 },
     file: tiktokFile,
   },
+  // Glendy doesn't publish to YouTube yet.
+  youtube: {
+    maxItems: 1,
+    formats: { photo: null, photos: null, video: null, videos: null, mixed: null },
+    captionMax: {},
+    file: () => null,
+  },
 }
 
 /** The longest caption any account takes: the cap on a request before each account checks its own. */

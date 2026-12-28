@@ -104,7 +104,7 @@ describe('social connections', () => {
   it('rejects an unknown platform or status', () => {
     const db = connected()
     expect(() =>
-      db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a2', 'youtube', 'x')`),
+      db.exec(`INSERT INTO social_account (id, platform, platform_account_id) VALUES ('a2', 'myspace', 'x')`),
     ).toThrow(/FOREIGN KEY/)
     expect(() => db.exec(`UPDATE social_connection SET status = 'paused' WHERE id = 'c1'`)).toThrow(/FOREIGN KEY/)
   })

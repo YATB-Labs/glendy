@@ -48,7 +48,7 @@ export function pickerPosts(showcase: ShowcasePost[]): PickerPost[] {
     surface: null,
     permalink: '',
     hasCover: true,
-    blocked: blockReason('video', p.durationMs),
+    blocked: blockReason(p.platform, 'video', p.durationMs),
     conversionId: null,
   }))
 }

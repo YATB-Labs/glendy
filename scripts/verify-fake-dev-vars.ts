@@ -13,6 +13,8 @@ const BACKUP = '.dev.vars.verify-backup'
 const EXAMPLE = '.dev.vars.example'
 // Names a price so that a seeded add-on counts. Nothing reaches Stripe: the fake file has no key.
 const FAKE_ADDON_PRICE = 'price_verify_addon'
+// Shows the YouTube card, whose requests all go to the fake.
+const FAKE_GOOGLE_CLIENT = 'fake-google-client'
 
 function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string | undefined) {
   return (
@@ -21,6 +23,7 @@ function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string
     vars.META_AUTH_ORIGIN === `http://localhost:${FAKE_META_PORT}` &&
     vars.APIFY_API_ORIGIN === `http://localhost:${FAKE_APIFY_PORT}` &&
     vars.AI_GATEWAY_BASE_URL === `http://localhost:${FAKE_AI_PORT}` &&
+    vars.GOOGLE_CLIENT_ID === FAKE_GOOGLE_CLIENT &&
     vars.STRIPE_AUTO_REPLY_ADDON_PRICE_ID === FAKE_ADDON_PRICE
   )
 }
@@ -61,11 +64,13 @@ export function installFakeDevVarsForVerify(authUrl?: string) {
   let s = readFileSync(EXAMPLE, 'utf8')
     .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`)
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
+    .replace(/^GOOGLE_CLIENT_ID=.*$/m, `GOOGLE_CLIENT_ID=${FAKE_GOOGLE_CLIENT}`)
+    .replace(/^GOOGLE_CLIENT_SECRET=.*$/m, 'GOOGLE_CLIENT_SECRET=fake-google-secret')
     .replace(/^AI_GATEWAY_BASE_URL=.*$/m, `AI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}`)
     .replace(/^STRIPE_AUTO_REPLY_ADDON_PRICE_ID=.*$/m, `STRIPE_AUTO_REPLY_ADDON_PRICE_ID=${FAKE_ADDON_PRICE}`)
   if (authUrl) s = s.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${authUrl}`)
   writeMode600(DEV_VARS, s)
   console.log(
-    'verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI on :3101–:3104). Infisical file restored on exit.',
+    'verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI/YouTube on :3101–:3105). Infisical file restored on exit.',
   )
 }

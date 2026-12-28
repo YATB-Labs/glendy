@@ -7,7 +7,7 @@ import type { JobView, PublishTarget } from '#/server/publish/jobs'
 import { getPublishedPost } from '#/server/publish/functions'
 import type { Platform } from '#/server/social/types'
 
-export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
+export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' }
 
 export const targetName = (target: Pick<PublishTarget, 'platform' | 'handle' | 'displayName'>, fallback: string) =>
   target.handle && target.platform !== 'facebook' ? `@${target.handle}` : (target.displayName ?? target.handle ?? fallback)

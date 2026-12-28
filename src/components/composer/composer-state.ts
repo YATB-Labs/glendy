@@ -274,6 +274,9 @@ export const shownTab = (state: ComposerState, choices: Choice[]) => (choices.so
 /** An account's settings as its publisher takes them. Facebook takes a frame as the JPEG cut from it (`frameJpegs`). */
 function settingsOf({ target, cover, trial, settings }: Choice, frameJpegs: Partial<Record<number, string>>) {
   switch (target.platform) {
+    // Never a target: glendy doesn't publish to YouTube yet.
+    case 'youtube':
+      return {}
     case 'tiktok':
       return cover ? { ...(settings as object), cover } : settings
     case 'instagram':

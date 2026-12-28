@@ -20,6 +20,8 @@ import { forgetConnectionReplies } from '#/server/replies/forget'
 import { tiktokRevoke } from './tiktok'
 import { revocableToken } from './tokens'
 import type { ConnectionId, Platform, SocialAccountId } from './types'
+import { youtubeRevoke } from './youtube'
+import { forgetChannel } from './youtube-data'
 
 /**
  * What Reconnect asks for: the connection's features the platform still offers, or, while the picker is off
@@ -32,10 +34,11 @@ export const reconnectAsk = (platform: Platform, features: readonly ConnectFeatu
 export const keptFeatures = (platform: Platform, features: readonly ConnectFeature[], repliesEnabled = commentAutoReplyEnabled()) =>
   features.filter((f) => availableFeatures(platform, repliesEnabled).includes(f))
 
-const REVOKE: Record<Platform, (accessToken: string) => Promise<void>> = {
+const REVOKE: Record<Platform, (token: string) => Promise<void>> = {
   tiktok: tiktokRevoke,
   instagram: metaRevoke,
   facebook: metaRevoke,
+  youtube: youtubeRevoke,
 }
 
 export const listAccountsInput = z.object({
@@ -266,7 +269,8 @@ export const disconnectAccountInput = connectionInput
 
 /**
  * Disconnects an account from the brand: its posts leave the brand's analytics, its tokens are deleted, and
- * the platform token is revoked when no other connection depends on it. Idempotent: an already disconnected connection returns ok.
+ * the platform token is revoked when no other connection depends on it. Idempotent: an already disconnected connection
+ * returns ok. A YouTube channel no brand is connected to is deleted with its connections, so then a retry is `not_found`.
  */
 export async function disconnectAccount(
   actor: Actor,
@@ -275,9 +279,14 @@ export async function disconnectAccount(
   const ids = disconnectAccountInput.parse(input)
   const connection = await brandConnection(actor, ids)
   if (!connection) return { ok: false, error: 'not_found' }
+  const forget = async () => {
+    // Comment text and usernames go with the account.
+    await forgetConnectionReplies(connection.id)
+    if (connection.platform === 'youtube') await forgetChannel(connection.accountId as SocialAccountId)
+  }
   if (connection.status === 'disconnected') {
     // A retried disconnect finishes what the first one may not have.
-    await forgetConnectionReplies(connection.id)
+    await forget()
     return { ok: true, revoked: false }
   }
   const connectionId = connection.id as ConnectionId
@@ -285,19 +294,20 @@ export async function disconnectAccount(
   const token = await revocableToken(connectionId)
   if (!(await markDisconnected(ids.brandId, connectionId))) {
     // A concurrent disconnect got there first.
-    await forgetConnectionReplies(connectionId)
+    await forget()
     return { ok: true, revoked: false }
   }
   captureUserEvent(actor.userId, { event: 'social_account_disconnected', properties: { platform: connection.platform, reason: 'user_requested' } })
-  // Comment text and usernames go with the account.
-  await forgetConnectionReplies(connectionId)
-  if (!token) return { ok: true, revoked: false }
-  try {
-    await REVOKE[token.platform](token.accessToken)
-    return { ok: true, revoked: true }
-  } catch (error) {
-    // The local tokens are already gone, so the account is disconnected either way.
-    console.error(`${token.platform} revoke failed`, String(error))
-    return { ok: true, revoked: false }
+  let revoked = false
+  // Before the deletes: the tokens are gone, so a retry after a failed delete couldn't revoke.
+  if (token) {
+    try {
+      await REVOKE[token.platform](token.token)
+      revoked = true
+    } catch (error) {
+      console.error(`${token.platform} revoke failed`, String(error))
+    }
   }
+  await forget()
+  return { ok: true, revoked }
 }

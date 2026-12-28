@@ -107,7 +107,7 @@ export type RemoteFile =
 /** A media URL from a platform's API. The API's own origin counts too, which is a fake server on localhost in local development. */
 function validatePlatformUrl(rawUrl: string): URL | null {
   const url = URL.parse(rawUrl)
-  const own = [env.TIKTOK_API_ORIGIN, env.META_GRAPH_ORIGIN, env.APIFY_API_ORIGIN].some((origin) => origin && url?.origin === URL.parse(origin)?.origin)
+  const own = [env.TIKTOK_API_ORIGIN, env.META_GRAPH_ORIGIN, env.APIFY_API_ORIGIN, env.YOUTUBE_API_BASE_URL].some((origin) => origin && url?.origin === URL.parse(origin)?.origin)
   return own ? url : validateRemoteUrl(rawUrl)
 }
 

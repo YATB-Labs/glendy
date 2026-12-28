@@ -12,7 +12,7 @@ const HINT = {
   tiktok: 'onboarding.connectHintTiktok',
   instagram: 'onboarding.connectHintInstagram',
   facebook: 'onboarding.connectHintFacebook',
-} as const satisfies Record<Platform, PlainKey>
+} as const satisfies Partial<Record<Platform, PlainKey>>
 
 export const Route = createFileRoute('/onboarding/connect')({
   validateSearch: parseConnectReturn,
@@ -48,7 +48,7 @@ function ConnectAccounts() {
                   combos={combos}
                   initial={initial}
                 />
-                {(platform !== 'tiktok' || tiktokPrivateOnly) && <p className="mt-2 px-4 text-xs text-zinc-600">{t(HINT[platform])}</p>}
+                {platform !== 'youtube' && (platform !== 'tiktok' || tiktokPrivateOnly) && <p className="mt-2 px-4 text-xs text-zinc-600">{t(HINT[platform])}</p>}
               </div>
             ))}
             <WhyConnect replies={options.some((o) => o.combos.some((c) => c.includes('replies')))} connected={connections.length > 0} />

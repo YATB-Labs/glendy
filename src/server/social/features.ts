@@ -4,17 +4,19 @@
 import { inArray, sql } from 'drizzle-orm'
 import { CONNECT_FEATURES, type AccessAllow, type AccessState, type ConnectFeature } from '#/lib/connect'
 import { db } from '#/server/db/client'
-import { socialConnection, socialConnectionFeature } from '#/server/db/schema'
+import { PLATFORMS, socialConnection, socialConnectionFeature } from '#/server/db/schema'
 import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import { INSTAGRAM_REPLY_SCOPES, metaConfigId } from './meta'
 import { tiktokPublishEnabled } from './tiktok'
 import type { Platform } from './types'
+import { YOUTUBE_READ_SCOPE } from './youtube'
 
 /** What every connect asks for, whatever was picked, so glendy can tell which account it is. */
 export const BASE_SCOPES = {
   tiktok: ['user.info.basic'],
   instagram: ['instagram_basic'],
   facebook: ['pages_show_list'],
+  youtube: [YOUTUBE_READ_SCOPE],
 } as const satisfies Record<Platform, readonly string[]>
 
 /** The scopes each feature adds on top of BASE_SCOPES. */
@@ -29,6 +31,8 @@ export const FEATURE_SCOPES = {
     view: ['pages_read_engagement', 'business_management'],
     publish: ['pages_manage_posts'],
   },
+  // connect.ts also asks for the analytics scope. It only adds shares, so viewing works without it.
+  youtube: { view: [YOUTUBE_READ_SCOPE] },
 } as const satisfies Record<Platform, Partial<Record<ConnectFeature, readonly string[]>>>
 
 /** What the picker lets a person choose from. Facebook Pages has no picker yet: a Page connect always asks for viewing
@@ -37,6 +41,7 @@ const PICKABLE: Record<Platform, readonly ConnectFeature[]> = {
   tiktok: ['view', 'publish'],
   instagram: ['view', 'publish', 'replies'],
   facebook: [],
+  youtube: ['view'],
 }
 const FIXED: Partial<Record<Platform, readonly ConnectFeature[]>> = { facebook: ['view', 'publish'] }
 /** A feature every selection on the platform includes. Instagram's is viewing: a reply rule picks one of the account's
@@ -62,7 +67,8 @@ export const hasFeature = (platform: Platform, feature: ConnectFeature, scopes: 
 /**
  * Whether glendy can ask for exactly this selection now. Never a broader one instead: TikTok takes any subset as scopes
  * (posting only while TIKTOK_PUBLISH_ENABLED is on); Instagram needs viewing in every selection and the selection's own
- * login configuration, and replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair.
+ * login configuration, and replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair; YouTube has
+ * only viewing.
  */
 export function comboAvailable(platform: Platform, features: readonly ConnectFeature[], repliesEnabled = commentAutoReplyEnabled()) {
   const picked = ordered(features)
@@ -72,6 +78,7 @@ export function comboAvailable(platform: Platform, features: readonly ConnectFea
   if (picked.some((f) => !PICKABLE[platform].includes(f))) return false
   const required = REQUIRED[platform]
   if (required && !picked.includes(required)) return false
+  if (platform === 'youtube') return true
   if (platform === 'tiktok') return !picked.includes('publish') || tiktokPublishEnabled()
   if (picked.includes('replies') && !repliesEnabled) return false
   return Boolean(metaConfigId('instagram', picked))
@@ -171,7 +178,7 @@ export const viewGranted = () =>
   sql.join(
     [
       sql`((CASE ${socialConnection.platform}`,
-      ...(['tiktok', 'instagram', 'facebook'] as const).map(
+      ...PLATFORMS.map(
         (p) =>
           sql`WHEN ${p} THEN (${sql.join(
             neededScopes(p, ['view']).map((s) => sql`instr(' ' || ${socialConnection.scopes} || ' ', ${` ${s} `}) > 0`),

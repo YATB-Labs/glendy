@@ -13,7 +13,7 @@ vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token'
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 
 const { brandOverview, postCover } = await import('./overview')
-const { convertPost } = await import('#/server/carousel/conversions')
+const { convertPost, listConvertiblePosts } = await import('#/server/carousel/conversions')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -67,6 +67,21 @@ describe('brandOverview convert state', () => {
       { id: 'p3', blocked: 'too_long', conversionId: null },
       { id: 'p4', blocked: 'photo', conversionId: null },
     ])
+  })
+
+  it("shows a YouTube video by its title, and refuses to convert it, because YouTube forbids downloading it", async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('y1', 'youtube', 'UC1', 'dana');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+        ('c3', 'b1', 'y1', 'youtube', 'active', 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly', 'u1', 0);
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, title, caption, duration_ms, posted_at) VALUES
+        ('p5', 'youtube', 'y1', 'yt1', 'https://www.youtube.com/watch?v=yt1', 'video', 'My title', 'My description', 48000, 5000);
+    `)
+    const result = await brandOverview(dana, {})
+    expect(result.ok && result.accounts.find((a) => a.platform === 'youtube')).toMatchObject({ views: true, posts: [{ id: 'p5', title: 'My title', blocked: 'youtube' }] })
+    const listed = await listConvertiblePosts(dana, {})
+    expect(listed.ok && listed.posts[0]).toMatchObject({ id: 'p5', caption: 'My title', blocked: 'youtube' })
+    expect(await convertPost(dana, { postId: 'p5' })).toEqual({ ok: false, error: 'youtube' })
   })
 
   it("shows the brand's own conversion of a post after convertPost, and not another brand's", async () => {

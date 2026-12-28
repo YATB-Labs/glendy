@@ -24,13 +24,14 @@ export const BLOCK_KEY = {
   photo: 'carousels.blockPhoto',
   no_video: 'carousels.blockNoVideo',
   too_long: 'carousels.blockTooLong',
+  youtube: 'carousels.blockYoutube',
 } as const satisfies Record<BlockReason, PlainKey>
 
 /** The reason in a word or two, for a disabled Convert button on a small card. */
 export const BLOCK_SHORT_KEY = {
   no_video: 'carousels.blockShortNoVideo',
   too_long: 'carousels.blockShortTooLong',
-} as const satisfies Record<Exclude<BlockReason, 'already_carousel' | 'photo'>, PlainKey>
+} as const satisfies Record<Exclude<BlockReason, 'already_carousel' | 'photo' | 'youtube'>, PlainKey>
 
 const SLIDES_MARK = {
   already_carousel: ['carousels.kindCarousel', <><rect x="7" y="4" width="10" height="16" rx="2" /><path d="M4 7v10M20 7v10" /></>],

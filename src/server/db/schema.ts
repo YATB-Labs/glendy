@@ -124,7 +124,7 @@ export const REFERRAL_SOURCES = [
 export type ReferralSource = (typeof REFERRAL_SOURCES)[number]
 export const referralSource = lookupTable('referral_source', REFERRAL_SOURCES)
 
-export const PLATFORMS = ['tiktok', 'instagram', 'facebook'] as const
+export const PLATFORMS = ['tiktok', 'instagram', 'facebook', 'youtube'] as const
 export const platform = lookupTable('platform', PLATFORMS)
 
 export const CONNECTION_STATUSES = ['active', 'needs_reauth', 'revoked', 'disconnected'] as const
