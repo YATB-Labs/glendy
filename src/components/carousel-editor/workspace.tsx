@@ -6,6 +6,7 @@ import { LOCALES } from '#/i18n/config'
 import { useI18n } from '#/i18n/react'
 import { ASSET_DRAG } from './uploads'
 import { FRAME_DRAG } from './carousels-panel'
+import type { FrameMenuAt } from './frame-menu'
 import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, frameIntersectsRect, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
@@ -24,6 +25,8 @@ const FRAME_ACTION = `${buttonClass('secondary', 'sm')} h-7 shrink-0 px-2 text-x
 /** On a pin or a button that floats over the board, which has a click of its own. */
 const overBoard = (target: EventTarget) => (target as Element).closest('[data-over]') !== null
 
+const isTyping = (target: EventTarget) => (target as HTMLElement).closest('input, textarea, [contenteditable]') !== null
+
 type MoveLayer = (layer: Layer, position: Vec, pointer: Vec) => boolean
 export type BoardView = { center: () => Vec; focus: (slideId: string) => void }
 
@@ -39,6 +42,7 @@ type WorkspaceProps = {
   onBackground: () => void
   onFrameDrop: (op: Op) => void
   onSlotHover: (index: number | null) => void
+  onFrameMenu: (at: FrameMenuAt) => void
   onAddBoardSlide: () => void
   onReparent: (layerId: string, from: string, to: string, position: Vec) => void
   /** Drawn over each slide, such as the shimmer while its captions come off. */
@@ -63,7 +67,7 @@ type WorkspaceProps = {
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
 export function Workspace({
-  boardRef, doc, current, showZoom, touch, onPick, onBackground, onFrameDrop, onSlotHover,
+  boardRef, doc, current, showZoom, touch, onPick, onBackground, onFrameDrop, onSlotHover, onFrameMenu,
   onAddBoardSlide, onReparent, overlay, renderCurrent, renderLoose, outlined,
   onDropAsset, onDropFrame, live = {}, onDrawn, editingSlideId = null, comments, onCommentTool,
 }: WorkspaceProps) {
@@ -242,10 +246,20 @@ export function Workspace({
   }
   function startFrame(e: ReactPointerEvent<HTMLElement>) {
     const id = e.currentTarget.dataset.frameHandle
-    if (commenting || e.button !== 0 || !id || (e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
+    if (commenting || e.button !== 0 || !id || isTyping(e.target)) return
     e.stopPropagation()
     suppressFrameClick.current = false
     frameDrag.current = { id, pointerId: e.pointerId, start: { x: e.clientX, y: e.clientY }, active: false }
+  }
+  function openFrameMenu(e: MouseEvent<HTMLElement>) {
+    const id = e.currentTarget.dataset.frameMenu
+    // Words being typed keep the browser's menu, for paste and spelling. A long press on a phone stays a drag.
+    if (commenting || !id || isTyping(e.target) || (e.nativeEvent as PointerEvent).pointerType === 'touch') return
+    e.preventDefault()
+    // Ctrl-click on a Mac is a primary press too. The menu takes its release, which would leave the frame on the pointer.
+    frameDrag.current = null
+    pan.current = null
+    onFrameMenu({ id, x: e.clientX, y: e.clientY })
   }
   function moveFrame(e: ReactPointerEvent<HTMLElement>) {
     const drag = frameDrag.current
@@ -402,6 +416,10 @@ export function Workspace({
               data-slide={linked ? slotIndex + 1 : undefined}
               className={`group/frame absolute ${preview ? 'z-[3]' : isCurrent ? 'z-[1]' : ''}`}
               style={{ left, top: top - HEADER, width: w }}
+              data-frame-menu={s.id}
+              // A layer that takes the focus is selected, and the frame's menu leaves the selection alone.
+              onMouseDown={(e) => e.button === 2 && !isTyping(e.target) && e.preventDefault()}
+              onContextMenu={openFrameMenu}
             >
               <div className={`flex h-12 items-end pb-1.5 whitespace-nowrap ${commenting ? 'pointer-events-none' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
                 <button

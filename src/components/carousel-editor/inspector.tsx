@@ -1,7 +1,7 @@
 // The properties panel (docs/design/carousel-editor.md, "Layout", "The layer panel", "Remove captions"):
 // the slide's panel, or a layer's, in sections under a header. The layer
 // stack sits above it. Every control keeps its value local while it moves and sends one op when it settles.
-import { Fragment, use, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, use, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
@@ -311,8 +311,9 @@ type PanelProps = {
   onDistribute?: (axis: DistributeAxis) => void
   onDuplicateLayer: (layer: Layer) => void
   onRepeatLayer?: (layer: Layer) => void
-  onDuplicate?: () => void
-  onRemove?: () => void
+  /** Opens the frame's menu under the ⋯ button, the same one as a right-click on the board. */
+  onMenu?: (e: MouseEvent<HTMLButtonElement>) => void
+  menuOpen?: boolean
   onBackground?: (color: string | null) => void
   frameActions?: ReactNode
   /** More cards for the selected photo layer, such as Remove captions. */
@@ -349,16 +350,18 @@ export function Properties(props: PanelProps) {
 
 const ICON = 'size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
 
-function IconButton({ label, title, onClick, disabled, describedBy, danger, children }: { label: string; title?: string; onClick: () => void; disabled?: boolean; describedBy?: string; danger?: boolean; children: ReactNode }) {
+function IconButton({ label, title, onClick, disabled, describedBy, danger, menuOpen, children }: { label: string; title?: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; describedBy?: string; danger?: boolean; menuOpen?: boolean; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-haspopup={menuOpen === undefined ? undefined : 'menu'}
+      aria-expanded={menuOpen}
       title={title ?? label}
       aria-describedby={describedBy}
       onClick={onClick}
       disabled={disabled}
-      className={`flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-500 disabled:text-zinc-300 lg:size-8 ${danger ? 'text-red-700 not-disabled:hover:bg-red-50' : 'text-zinc-600 not-disabled:hover:bg-zinc-100'}`}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-500 disabled:text-zinc-300 aria-expanded:bg-zinc-100 lg:size-8 ${danger ? 'text-red-700 not-disabled:hover:bg-red-50' : 'text-zinc-600 not-disabled:hover:bg-zinc-100'}`}
     >
       <svg aria-hidden viewBox="0 0 24 24" className={ICON}>
         {children}
@@ -367,13 +370,13 @@ function IconButton({ label, title, onClick, disabled, describedBy, danger, chil
   )
 }
 
-const DuplicateIcon = (
+export const DuplicateIcon = (
   <>
     <rect x="9" y="9" width="11" height="11" rx="3" />
     <path d="M5 15V7a3 3 0 0 1 3-3h8" />
   </>
 )
-const TrashIcon = (
+export const TrashIcon = (
   <>
     <path d="M4 7h16" />
     <path d="M10 11v6M14 11v6" />
@@ -537,20 +540,14 @@ function MultiLayerPanel({
   )
 }
 
-function SlidePanel({ slide, index, label, onDuplicate, onRemove, onBackground, frameActions }: PanelProps) {
+function SlidePanel({ slide, index, label, onMenu, menuOpen = false, onBackground, frameActions }: PanelProps) {
   const { t } = useI18n()
   return (
     <div>
       <PanelHeader of="slide" title={label ?? t('editor.slideNumber', { number: index + 1 })}>
-        {onDuplicate && (
-          <IconButton label={t('editor.duplicateFrame')} title={t('editor.duplicateFrameHint')} onClick={onDuplicate}>
-            {DuplicateIcon}
-          </IconButton>
-        )}
-        {/* Undo brings a deleted frame back, so there is no confirm step. */}
-        {onRemove && (
-          <IconButton label={t('editor.deleteFrame')} onClick={onRemove} danger>
-            {TrashIcon}
+        {onMenu && (
+          <IconButton label={t('editor.frameOptions')} onClick={onMenu} menuOpen={menuOpen}>
+            <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3.5} />
           </IconButton>
         )}
       </PanelHeader>
