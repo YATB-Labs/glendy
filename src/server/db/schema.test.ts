@@ -727,3 +727,29 @@ describe('migration 0052', () => {
     expect(db.prepare(`SELECT count(*) AS n FROM publish_job WHERE carousel_export_id IS NULL`).get()).toEqual({ n: 3 })
   })
 })
+
+describe('0096, comments on the board as a whole', () => {
+  it('keeps every comment and message as it was, and their order', () => {
+    const { db, pending } = migratedDb({ before: '0096' })
+    db.exec(`
+      INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co');
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana');
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('a1', 'instagram', '17841400000000001', 'dana');
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, posted_at) VALUES ('p1', 'instagram', 'a1', 'v1', 'https://x.co/v1', 'video', 1);
+      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
+      INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'draft');
+      INSERT INTO carousel_comment (id, carousel_id, slide_id, x, y, layer_id, resolved_at, created_at, updated_at) VALUES
+        ('k2', 'c1', 's1', 0, 1, 'l1', NULL, 5, 6), ('k1', 'c1', 's2', 0.25, 0.5, NULL, 9, 5, 9);
+      INSERT INTO carousel_comment_message (id, comment_id, body, actor_via, actor_user_id, client_name, created_at, updated_at) VALUES
+        ('k2', 'k2', 'Bigger', 'web', 'u1', NULL, 5, 5), ('m9', 'k2', 'Done', 'mcp', 'u1', 'claude-code', 5, 7), ('k1', 'k1', 'Shorter', 'web', 'u1', NULL, 5, 5);
+    `)
+    const rows = () => ['carousel_comment', 'carousel_comment_message'].map((table) => db.prepare(`SELECT rowid AS n, * FROM ${table} ORDER BY rowid`).all())
+    const before = rows()
+    applyMigrations(db, pending)
+    expect(rows()).toEqual(before)
+    expect(db.prepare(`SELECT name FROM sqlite_master WHERE name LIKE '\\_\\_%' ESCAPE '\\'`).all()).toEqual([])
+    db.exec(`INSERT INTO carousel_comment (id, carousel_id) VALUES ('board', 'c1')`)
+    db.exec(`DELETE FROM carousel_comment WHERE id = 'k2'`)
+    expect(db.prepare('SELECT id FROM carousel_comment_message').all()).toEqual([{ id: 'k1' }])
+  })
+})

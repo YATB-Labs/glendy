@@ -972,18 +972,22 @@ export const carouselComment = sqliteTable(
     carouselId: text('carousel_id')
       .notNull()
       .references(() => carousel.id, { onDelete: 'cascade' }),
-    // A slide or a board frame of the document, never the loose board. It may be deleted since: undo brings both back.
-    slideId: text('slide_id').notNull(),
+    // A slide or a board frame of the document, which may be deleted since: undo brings both back. Null for a comment on
+    // the board as a whole, which points at nothing.
+    slideId: text('slide_id'),
     // Fractions of the slide's width and height.
-    x: real('x').notNull(),
-    y: real('y').notNull(),
+    x: real('x'),
+    y: real('y'),
     layerId: text('layer_id'),
     resolvedAt: ms('resolved_at'),
     ...timestamps,
   },
   (t) => [
     index('carousel_comment_carousel_idx').on(t.carouselId, t.createdAt),
-    check('carousel_comment_position', sql`${t.x} BETWEEN 0 AND 1 AND ${t.y} BETWEEN 0 AND 1`),
+    check(
+      'carousel_comment_position',
+      sql`CASE WHEN ${t.slideId} IS NULL THEN coalesce(${t.x}, ${t.y}, ${t.layerId}) IS NULL ELSE ${t.x} IS NOT NULL AND ${t.y} IS NOT NULL AND ${t.x} BETWEEN 0 AND 1 AND ${t.y} BETWEEN 0 AND 1 END`,
+    ),
   ],
 )
 
