@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
-import { ACCOUNT, codeSentTo, finishWithAgent, hydrated, pickLanguage, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { ACCOUNT, codeSentTo, finishWithAgent, hydrated, pickLanguage, pickOption, signInAgent, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
@@ -212,6 +212,7 @@ try {
   await page.waitForURL(`${BASE}/onboarding/connect`)
   await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
   await finishWithAgent(page, BASE)
+  const agent = await signInAgent(page, BASE)
   await page.goto(`${BASE}/calendar`)
   await hydrated(page, ACCOUNT)
   errors.splice(0)
@@ -257,13 +258,11 @@ try {
   await page.goto(`${BASE}/carousels`)
   await hydrated(page, ACCOUNT)
   await page.getByRole('button', { name: 'Crear desde cero' }).first().click()
-  const blank = page.getByRole('button', { name: 'Empezar en blanco' })
-  await Promise.race([page.waitForURL(/carousels\/sc_/), blank.waitFor()])
-  if (await blank.isVisible()) {
-    await mirrors(page, 'the new carousel dialog')
-    await blank.click()
-  }
-  await page.waitForURL(/carousels\/sc_/)
+  await page.locator('dialog[open]').waitFor()
+  await page.waitForTimeout(500)
+  await mirrors(page, 'the Create from scratch sheet')
+  const { url } = await agent('create_carousel', { title: 'Demo 1' })
+  await page.goto(String(url))
   await hydrated(page, '[data-workspace]')
   await page.waitForTimeout(1500)
   await mirrors(page, 'the editor')

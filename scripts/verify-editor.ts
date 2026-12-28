@@ -1,20 +1,38 @@
-// The carousel editor journey for verify:flow (docs/design/carousel-editor.md, "The editor"), run on the draft the
-// flow's conversion just wrote. Every edit is checked twice: on the page, and as a carousel_revision row and the
+// The carousel editor journey for verify:flow (docs/design/carousel-editor.md, "The editor"), run on the slides the
+// creator's agent just drew. Every edit is checked twice: on the page, and as a carousel_revision row and the
 // document in D1.
-import { mkdirSync } from 'node:fs'
-import type { Locator, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
-import { jpegSize } from '../src/lib/jpeg.ts'
-import { FAKE_AI_PORT, type FakeAiRequest } from './fake-ai.ts'
-import { type Doc, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
+import { type Doc, type SignedInAgent, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
 
-/** Glendy's replies in its panel, in order: each note as its text, each step as its tone and text, a fix's note after a colon. */
-const transcript = async (panel: Locator) =>
-  (await panel.getByRole('list', { name: 'Your conversation with Glendy' }).locator(':scope > li > p, :scope > li [data-step]').evaluateAll((els) =>
-    els.map((el) => `${el.getAttribute('data-step') ?? 'text'} ${(el as HTMLElement).innerText.replace(/\n/g, ': ')}`),
-  ))
+const STICKER = '<svg viewBox="0 0 100 100" width="100%" height="100%"><polygon points="50,4 62,38 98,38 69,60 80,96 50,74 20,96 31,60 2,38 38,38" fill="#facc15"></polygon></svg>'
+const BADGE =
+  '<svg viewBox="0 0 120 120" width="100%" height="100%"><defs><linearGradient id="badge"><stop offset="0" stop-color="#0f172a"></stop><stop offset="1" stop-color="#3157d0"></stop></linearGradient></defs><circle cx="60" cy="60" r="60" fill="url(#badge)"></circle><text x="60" y="78" text-anchor="middle" font-family="Inter" font-size="52" font-weight="800" fill="#fff">2</text></svg>'
+/** An html layer, placed in px on a 1080 x 1350 frame. */
+const html = (name: string, left: number, top: number, width: number, height: number, markup: string) => ({ type: 'html', name, x: left / 1080, y: top / 1350, w: width / 1080, h: height / 1350, rotation: 0, opacity: 1, html: markup })
+const background = (fill = '#0f172a') => html('Background', 0, 0, 1080, 1350, `<div style="width:100%;height:100%;background:${fill}"></div>`)
+const headline = (words: string, top: number) => html('Headline', 72, top, 936, 300, `<p style="margin:0;font-family:'Anton';font-size:84px;line-height:1.05;color:#fff">${words}</p>`)
 
-export async function verifyEditor({ page, conversionId }: { page: Page; conversionId: string }) {
+/** What the creator's own agent does on a blank board: draws three slides and puts them in the Final Carousel in place of its empty slide. */
+export async function drawSlides(call: SignedInAgent, carouselId: string) {
+  const [empty] = (await call('get_carousel', { carouselId })).slots as string[]
+  const { frameIds } = await call('create_frame', {
+    carouselId,
+    batchId: crypto.randomUUID(),
+    frames: [
+      { layers: [background(), headline('This was my week in the Bay.', 930), html('Sticker', 540, 80, 480, 560, STICKER)] },
+      { layers: [background('#548cff'), headline('I met three founders building tools for creators.', 120), html('Badge', 72, 1130, 120, 120, BADGE)] },
+      { layers: [background(), headline('Ship small and ship often.', 700), html('Sticker', 300, 120, 480, 520, STICKER)] },
+    ],
+  })
+  await call('update_carousel', {
+    carouselId,
+    batchId: crypto.randomUUID(),
+    ops: [...(frameIds as string[]).map((slideId, toIndex) => ({ op: 'slide.link', slideId, toIndex, swap: false })), { op: 'slide.remove', slideId: empty }],
+  })
+}
+
+export async function verifyEditor({ page }: { page: Page }) {
   const carouselId = new URL(page.url()).pathname.split('/').at(-1)!
   const row = () => d1Rows(`select revision, doc from carousel where id = '${carouselId}'`)[0]
   const doc = () => JSON.parse(String(row().doc)) as Doc
@@ -31,50 +49,11 @@ export async function verifyEditor({ page, conversionId }: { page: Page; convers
   let revision = Number(row().revision)
   const start = doc()
 
-  const [draftRow] = d1Rows(`select status, revision, attempt, model, progress, json_array_length(doc, '$.slides') as slides from carousel where conversion_id = '${conversionId}'`)
-  expectEqual(
-    'D1 holds one carousel, a draft at revision 1 by Haiku, its progress cleared',
-    JSON.stringify(draftRow),
-    JSON.stringify({ status: 'draft', revision: 1, attempt: 1, model: 'claude-haiku-5-5', progress: null, slides: draftRow?.slides }),
-  )
   const designed = JSON.parse(String(row().doc)) as CarouselDoc
   expectEqual(
-    'the draft is three slides, each drawn in html layers',
+    "the Final Carousel is the agent's three slides, each drawn in html layers",
     designed.slides.map((s) => s.layers.map((l) => (l.type === 'html' ? l.name : l.type)).join('+')).join(' | '),
     'Background+Headline+Sticker | Background+Headline+Badge | Background+Headline+Sticker',
-  )
-  const brandId = String(d1Rows(`select brand_id as brandId from carousel where id = '${carouselId}'`)[0].brandId)
-  const messages = d1Rows(
-    `select m.seq, m.role, m.content, c.title from carousel_message m join carousel_conversation c on c.id = m.conversation_id where c.carousel_id = '${carouselId}' order by m.seq`,
-  )
-  expectEqual(
-    'the run is saved as the carousel\'s first conversation, "Convert to carousel": the request, then nine turns of answers and tool results',
-    `${messages[0]?.title} ${messages.map((m) => `${m.seq}${String(m.role)[0]}`).join(' ')}`,
-    `Convert to carousel ${Array.from({ length: 19 }, (_, i) => `${i}${i % 2 ? 'a' : 'u'}`).join(' ')}`,
-  )
-  expectEqual(
-    'Glendy found the style the request named: list_styles, then get_style for it, answered with its instructions and its reference image as an R2 key',
-    [String(messages[1]?.content).includes('"list_styles"'), String(messages[3]?.content).includes('"get_style"'), /<style_instructions>[\s\S]*"key":"brands\/[^"]+\/styles\//.test(String(messages[4]?.content))].join(' '),
-    'true true true',
-  )
-  expectEqual(
-    'the sanitizer took the image, the class and the url() out of the first write of slide 1, and told the model',
-    String(messages[8]?.content).includes('The sanitizer took out <img>, the class attribute, the src attribute, url(...) in a style.'),
-    true,
-  )
-  const renders = r2Keys(`brands/${brandId}/carousels/${carouselId}/drafts/1/`).map((key) => ({ key, size: ((s) => `${s?.width}x${s?.height}`)(jpegSize(r2Object(key))) }))
-  const render = renders.find((r) => r.size === '1080x1350')
-  const sheet = renders.find((r) => r.size !== '1080x1350')
-  expectEqual(
-    'render_slide drew slide 1 and render_carousel all three slides in a row of 300 px tiles, each from the progress in the local Chrome, kept as a JPEG in R2 under the carousel, and named by the conversation',
-    `${renders.length} ${render?.size} ${sheet?.size} ${String(messages[10]?.content).includes(String(render?.key))} ${String(messages[16]?.content).includes(String(sheet?.key))}`,
-    '2 1080x1350 996x459 true true',
-  )
-  const turns = ((await (await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/requests`)).json()) as FakeAiRequest[]).flatMap((r) => (r.provider === 'anthropic' ? [r] : [])).slice(-9)
-  expectEqual(
-    "turn 3 on sees the style's reference, turn 6 on the render and turn 9 the whole carousel as images, and every turn after the first reads the cached prefix",
-    turns.map((t) => `${t.turn}:${t.resultImages}:${t.cacheRead > 0}`).join(' '),
-    '1:0:false 2:0:true 3:1:true 4:1:true 5:1:true 6:2:true 7:2:true 8:2:true 9:3:true',
   )
 
   await canvas.waitFor()
@@ -87,52 +66,15 @@ export async function verifyEditor({ page, conversionId }: { page: Page; convers
     `${start.title} ${start.slides.length} 0`,
   )
   await zoomGroup.getByRole('button', { name: 'Fit' }).click()
-  const glendy = page.getByRole('complementary', { name: 'Glendy' })
-  expectEqual(
-    "Glendy's panel shows the creator's message and the draft's note, beside the app nav",
-    [
-      await glendy.getByText('Turn this video into an Instagram carousel in my style, Verify voice.').count(),
-      await glendy.getByText(`Your draft is ready with ${designed.slides.length} slides.`).count(),
-      await page.getByRole('navigation', { name: 'App' }).isVisible(),
-    ].join(' '),
-    '1 1 true',
-  )
-  expectEqual(
-    "and the conversation that wrote the draft as a chat, in order: Glendy's notes and every step done, the style it read, the fix with its note, its summary, then the draft's note",
-    (await transcript(glendy)).join(' | '),
-    [
-      'text Looking for your style, Verify voice.',
-      'done Looked at your styles',
-      'done Read your style: Verify voice',
-      'text Big Anton type on dark slides, one idea per slide.',
-      'done Wrote the outline: 3 slides',
-      'done Wrote slide 1',
-      'text Checking the hook.',
-      'done Checked slide 1',
-      'text The headline ran long. Fixing it, then slide 2.',
-      'done Fixed slide 1: headline overflowed',
-      'done Wrote slide 2',
-      'done Wrote slide 3',
-      'text Checking the slides side by side.',
-      'done Looked at the whole carousel',
-      'text Three slides: a hook, the point, and a closer. Big Anton type on dark.',
-      `text Your draft is ready with ${designed.slides.length} slides.`,
-    ].join(' | '),
-  )
   await shots(page, 'editor')
   const rail = page.getByRole('navigation', { name: 'Editor tools' })
-  expectEqual('no button swaps the app nav away', await page.getByRole('button', { name: /^Back to (the app menu|board|Glendy)$/ }).count(), 0)
-  const appNav = page.getByRole('navigation', { name: 'App' })
+  expectEqual('the rail holds the tools of the board and no chat', (await rail.getByRole('button').allInnerTexts()).map((name) => name.trim()).join(), 'Text,Elements,Uploads,Carousels')
   await rail.getByRole('button', { name: 'Text' }).click()
   await page.getByRole('button', { name: 'Add a heading' }).waitFor()
-  const navWithText = await appNav.isVisible()
-  await rail.getByRole('button', { name: 'Glendy', exact: false }).click()
-  await glendy.waitFor()
-  expectEqual("the app nav stays while the rail opens Text, then Glendy's panel", `${navWithText} ${await appNav.isVisible()}`, 'true true')
+  expectEqual('the app nav stays while the rail opens Text', await page.getByRole('navigation', { name: 'App' }).isVisible(), true)
 
   expectEqual('with no photo from the video selected there is no frame timeline', await page.getByRole('slider', { name: /^Frame for/ }).count(), 0)
 
-  await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Text' }).click()
   await page.getByRole('button', { name: 'Add a heading' }).click()
   let edit = await landed(++revision)
   expectEqual('Text adds a text layer to the current slide as one layer.add', `${edit.ops} ${edit.doc.slides[0].layers.at(-1)?.text}`, 'layer.add Your words here')
@@ -344,158 +286,29 @@ export async function verifyEditor({ page, conversionId }: { page: Page; convers
   await uploadsSheet.waitFor({ state: 'detached' })
   ok('and × closes the Uploads sheet on a phone')
   if (size) await page.setViewportSize(size)
-  return { carouselId }
 }
 
-/**
- * Glendy's own draft, which only the built-in agent writes (GLENDY_AGENT_ENABLED; off for launch): a failed draft and
- * Try again built live, a draft that asks first, and the chat sheet on a phone. verify:flow runs it under --features takes.
- */
-export async function verifyDraftAgent({ page, base, conversionId, carouselId }: { page: Page; base: string; conversionId: string; carouselId: string }) {
-  const canvas = page.locator('[data-canvas]')
-  // A second carousel whose draft failed: the state a CAROUSEL run leaves when the model call fails. The UI has no way to
-  // start a second carousel, so it goes straight into D1, newer than the first.
-  const versionId = crypto.randomUUID()
-  d1Rows(
-    `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, doc, created_at, updated_at) select '${versionId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, null, created_at + 1, updated_at from carousel where id = '${carouselId}'`,
-  )
-  await page.goto(`${base}/carousels/${conversionId}/${versionId}`)
-  await page.getByRole('alert').getByText("Glendy couldn't write a script for this video.", { exact: false }).waitFor()
-  expectEqual(
-    'a failed draft shows the editor shell with the error, Try again and the bean line, and no edit controls',
-    `${await page.getByRole('button', { name: 'Try again' }).count()} ${await page.getByText('Even beans have off days.').count()} ${await page.getByRole('button', { name: 'Share' }).count()}`,
-    '1 1 0',
-  )
-  await shots(page, 'editor-failed')
-  // Each turn's write_slide inputs stream over 6 s, so the loading screen shows the slides built layer by layer: slide 1,
-  // then a fix of slide 1 and slide 2 in one turn, then slide 3.
-  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=6000`, { method: 'POST' })
-  // A click before hydration is lost.
-  await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Try again' }).click()
-  // With VERIFY_SHOTS, a frame every 300 ms while the slides are built, for a recording of it.
-  let filming = Boolean(process.env.VERIFY_SHOTS)
-  const film = (async () => {
-    if (filming) mkdirSync(`${process.env.VERIFY_SHOTS}/building`, { recursive: true })
-    try {
-      for (let n = 0; filming; n++) {
-        await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/building/${String(n).padStart(4, '0')}.png` })
-        await page.waitForTimeout(300)
-      }
-    } catch {
-      // The page closed: a check failed, and its error is the one to report.
-    }
-  })()
-  const chip = page.locator('header [role=status]')
-  const panel = page.getByRole('complementary', { name: 'Glendy' })
-  const slots = page.getByRole('region', { name: 'Slides' })
-  const slot = (n: number) => slots.getByRole('img', { name: `Slide ${n}` })
-  const feed = page.getByRole('complementary', { name: 'Layers' }).getByRole('listitem')
-  await chip.filter({ hasText: 'Designing slide 2' }).waitFor({ timeout: 60_000 })
-  await slot(2).locator('[data-layer-box]').first().waitFor()
-  const [drawn, cursorOn] = await slot(2).evaluate((el) => [el.querySelectorAll('[data-layer-box]').length, Number(el.querySelector('[data-cursor]')?.getAttribute('data-cursor-layer'))])
-  const listed = (await feed.allInnerTexts()).join('+')
-  expectEqual(
-    "mid-build, slide 2 shows the layers written so far, fewer than its 3, with Glendy's cursor on the newest or drawing the next; the Layers panel lists what arrived; slide 1's fix shows over its old version",
-    [drawn < 3, cursorOn === drawn - 1 || cursorOn === drawn, listed.length > 0 && 'Background+Headline+Badge'.startsWith(listed), await slot(1).locator('[data-old-version]').count()].join(' '),
-    'true true true 1',
-  )
-  // The panel comes in the same read as the chip, from the reply Glendy is streaming.
-  const midBuild = await until(
-    "Glendy's newest step to be slide 2, under way",
-    async () => {
-      const lines = await transcript(panel)
-      return lines.at(-1) === 'active Writing slide 2…' ? lines : null
-    },
-    5_000,
-  )
-  expectEqual(
-    "and Glendy's panel is a live chat of that work: its notes in order, the steps before done, slide 1's fix written and waiting its turn, and slide 2 under way",
-    midBuild.join(' | '),
-    [
-      'text Big Anton type on dark slides, one idea per slide.',
-      'done Wrote the outline: 3 slides',
-      'done Wrote slide 1',
-      'text Checking the hook.',
-      'done Checked slide 1',
-      'text The headline ran long. Fixing it, then slide 2.',
-      'queued Fixing slide 1: headline overflowed',
-      'active Writing slide 2…',
-    ].join(' | '),
-  )
-  await shot(page, 'editor-building')
-  await slot(2).locator('[data-layer-box]').nth(2).waitFor()
-  ok("then the cursor draws slide 2's last layer")
-  await panel.locator('[aria-current=step]', { hasText: /^Thinking…$/ }).waitFor({ timeout: 15_000 })
-  expectEqual(
-    "once that turn's calls ran, Glendy thinks about the next one under its steps, now done",
-    (await transcript(panel)).slice(-3).join(' | '),
-    'done Fixed slide 1: headline overflowed | done Wrote slide 2 | active Thinking…',
-  )
-  await shot(page, 'editor-thinking')
-  await chip.filter({ hasText: 'Designing slide 3' }).waitFor({ timeout: 30_000 })
-  expectEqual(
-    "once that turn is saved, Glendy's panel shows slide 1's fix done, slides 1 and 2 hold their 3 layers with no old version, slide 3 is ringed as Glendy builds it, and Share waits",
-    [
-      await panel.locator('[data-step=done]', { hasText: 'Fixed slide 1' }).count(),
-      await slot(1).locator('[data-layer-box]').count(),
-      await slot(1).locator('[data-old-version]').count(),
-      await slot(2).locator('[data-layer-box]').count(),
-      await slots.locator('li[aria-current=step] > p:text-is("Slide 3")').count(),
-      await page.getByRole('button', { name: 'Share' }).isDisabled(),
-    ].join(' | '),
-    '1 | 3 | 0 | 3 | 1 | true',
-  )
-  filming = false
-  await film
-  await shots(page, 'editor-generating')
-  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/slide-delay?ms=0`, { method: 'POST' })
-  await canvas.waitFor({ timeout: 90_000 })
-  expectEqual(
-    'Try again writes the draft again under a new attempt, and the editor opens on it',
-    JSON.stringify(d1Rows(`select status, attempt, revision from carousel where id = '${versionId}'`)[0]),
-    JSON.stringify({ status: 'draft', attempt: 2, revision: 1 }),
-  )
-
-  // A draft that asks first: Glendy's questions dock under its panel, and the draft goes on once they are answered.
-  const askingId = crypto.randomUUID()
-  d1Rows(
-    `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, doc, created_at, updated_at) select '${askingId}', conversion_id, brand_id, created_by_user_id, 'failed', 1, 'script_failed', '', 0, null, created_at - 1, updated_at from carousel where id = '${carouselId}'`,
-  )
-  await fetch(`http://localhost:${FAKE_AI_PORT}/__fake/draft-questions`, { method: 'POST' })
-  await page.goto(`${base}/carousels/${conversionId}/${askingId}`)
-  // A click before hydration is lost.
-  await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Try again' }).click()
-  const questions = page.getByRole('complementary', { name: 'Glendy' }).getByRole('region', { name: "glendy's questions" })
-  await questions.getByText('What should the carousel do?').waitFor({ timeout: 30_000 })
-  const asked = () => d1Rows(`select status, answers from carousel_question where carousel_id = '${askingId}'`)
-  expectEqual('a draft that asks waits with its questions docked in the panel', `${JSON.stringify(asked())} ${await page.getByRole('button', { name: 'Reply in chat' }).count()}`, '[{"status":"waiting","answers":null}] 0')
-  await shots(page, 'draft-questions')
-  await questions.getByText('Tell the story').click()
-  await questions.getByText('What should the carousel do?').waitFor({ state: 'detached' })
-  await questions.getByText('Save this').click()
-  await questions.getByText('Link in bio').click()
-  await shots(page, 'draft-questions-multi')
-  await questions.getByRole('button', { name: 'Send' }).click()
-  await canvas.waitFor({ timeout: 90_000 })
-  expectEqual(
-    'once answered, the draft writes on and the editor opens, with the answers in the chat',
-    `${JSON.stringify(asked())} ${await page.getByRole('complementary', { name: 'Glendy' }).getByRole('definition').allInnerTexts()}`,
-    '[{"status":"answered","answers":"[{\\"picked\\":[1],\\"text\\":\\"\\"},{\\"picked\\":[1,2],\\"text\\":\\"\\"}]"}] Tell the story,Save this, Link in bio',
-  )
-  await shots(page, 'draft-questions-answered')
-
-  const size = page.viewportSize()
-  await page.setViewportSize({ width: 390, height: 844 })
-  const tools = page.getByRole('toolbar', { name: 'Tools' })
-  await tools.getByRole('button', { name: 'Glendy' }).click()
-  const chatSheet = page.getByRole('region', { name: 'Glendy' })
-  await chatSheet.getByRole('textbox', { name: 'Message Glendy' }).waitFor()
-  expectEqual('at 390px the Glendy tool opens the chat sheet with a single Message Glendy composer and Send button', `${await page.getByRole('textbox', { name: 'Message Glendy' }).count()} ${await chatSheet.getByRole('button', { name: 'Send' }).count()}`, '1 1')
-  await chatSheet.getByRole('button', { name: 'Close' }).click()
-  await chatSheet.waitFor({ state: 'detached' })
-  if (size) await page.setViewportSize(size)
+/** Drafts that Glendy's built-in agent, now removed, left pending or failed: rows with no document. Each opens as a board to edit. */
+export async function verifyUnfinishedDrafts({ page, base, conversionId, carouselId }: { page: Page; base: string; conversionId: string; carouselId: string }) {
+  const [slide] = (JSON.parse(String(d1Rows(`select doc from carousel where id = '${carouselId}'`)[0].doc)) as CarouselDoc).slides
+  const progress = JSON.stringify({ aspect: '4:5', plan: { title: 'Half a draft', look: {}, slides: [] }, slides: [slide, null], slideStatus: ['done', 'designing'] })
+  for (const [status, written, layers] of [['generating', progress, slide.layers.length], ['failed', null, 0]] as const) {
+    const id = crypto.randomUUID()
+    // Older than the carousel under test, which stays the video's newest.
+    d1Rows(
+      `insert into carousel (id, conversion_id, brand_id, created_by_user_id, status, attempt, error_code, title, revision, doc, progress, created_at, updated_at) select '${id}', conversion_id, brand_id, created_by_user_id, '${status}', 1, ${status === 'failed' ? "'script_failed'" : 'null'}, 'Old draft', 0, null, ${written ? `'${written.replaceAll("'", "''")}'` : 'null'}, created_at - 1, updated_at from carousel where id = '${carouselId}'`,
+    )
+    await page.goto(`${base}/carousels/${conversionId}/${id}`)
+    await page.locator('[data-canvas]').waitFor()
+    await hydrated(page, 'header button')
+    const opened = d1Rows(`select status, revision, error_code as error, json_array_length(doc, '$.slides') as slides, json_array_length(doc, '$.slides[0].layers') as layers from carousel where id = '${id}'`)[0]
+    expectEqual(`a ${status} draft opens in the editor as revision 1 with the slides it had`, JSON.stringify(opened), JSON.stringify({ status: 'draft', revision: 1, error: null, slides: 1, layers }))
+    await shots(page, `editor-old-draft-${status}`)
+    await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Text' }).click()
+    await page.getByRole('button', { name: 'Add a heading' }).click()
+    await until('the edit to be saved', () => (d1Rows(`select revision from carousel where id = '${id}'`)[0].revision === 2 ? true : null))
+    ok('and takes an edit')
+  }
 }
 
 /** The conversion's slide photos and its carousels' R2 prefixes, taken before Delete removes the rows that name them. */

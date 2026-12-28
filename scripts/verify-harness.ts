@@ -178,7 +178,7 @@ export async function pickOption(scope: Page | Locator, label: string, option: s
 }
 
 /** The button of the app sidebar's account menu, whatever the app's language. */
-export const ACCOUNT = 'aside button[aria-haspopup=menu]:not([role])'
+export const ACCOUNT = 'aside:has(> nav) button[aria-haspopup=menu]:not([role])'
 
 /** Picks a language, named in itself, from the app sidebar's account menu. */
 export async function pickLanguage(page: Page, language: string) {
@@ -231,9 +231,9 @@ export async function signUpAndOnboard(page: Page, base: string, log: () => stri
   await finishWithAgent(page, base)
 }
 
-type SignedInAgent = ((tool: string) => Promise<Record<string, unknown>>) & { accessToken: string; refreshToken: string; clientId: string }
+export type SignedInAgent = ((tool: string, args?: object) => Promise<Record<string, unknown>>) & { accessToken: string; refreshToken: string; clientId: string }
 
-/** Connects an MCP agent the way a real one does: registers, has the user signed in on `page` click Allow, trades the code for a token, and initializes. Answers a function that calls a tool. */
+/** Connects an MCP agent the way a real one does: registers, has the user signed in on `page` click Allow, trades the code for a token, and initializes. Answers a function that calls a tool and returns its structured result. */
 export async function signInAgent(page: Page, base: string, name = 'verify-agent'): Promise<SignedInAgent> {
   const post = async (path: string, body: object, token?: string) => {
     const res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) })
@@ -257,7 +257,12 @@ export async function signInAgent(page: Page, base: string, name = 'verify-agent
   }
   const rpc = (method: string, params: object) => post('/api/mcp', { jsonrpc: '2.0', id: 1, method, params }, tokens.access_token)
   await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name, version: '1' } })
-  return Object.assign((tool: string) => rpc('tools/call', { name: tool, arguments: {} }), {
+  const call = async (tool: string, args: object = {}) => {
+    const { result } = (await rpc('tools/call', { name: tool, arguments: args })) as { result?: { structuredContent?: Record<string, unknown>; isError?: boolean } }
+    if (!result || result.isError) throw new Error(`${tool} was refused: ${JSON.stringify(result?.structuredContent)}`)
+    return result.structuredContent ?? {}
+  }
+  return Object.assign(call, {
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
     clientId: client_id,
