@@ -34,7 +34,7 @@ Git ignores both files. `.dev.vars` is a third file, for local development only.
 
 ## 1. Run it locally
 
-Local development uses fake TikTok, Meta, Apify and AI servers. It needs no accounts and spends no money.
+Local development uses fake TikTok, Meta, YouTube, Apify and AI servers. It needs no accounts and spends no money.
 
 ```sh
 git clone <your fork> glendy && cd glendy
@@ -160,6 +160,20 @@ npm run deploy                               # after a change to .env.production
 
 Without them, the Google button is hidden.
 
+### YouTube
+
+Creators connect a YouTube channel to see its videos and their views, likes, comments and shares on Posts. It uses the client from [Google sign-in](#google-sign-in), in the same Google Cloud project.
+
+1. Under **APIs & Services**, enable **YouTube Data API v3** and **YouTube Analytics API**.
+2. Add the redirect URI `<origin>/api/auth/youtube/callback` to the client.
+3. Under **Data Access**, add the scopes `https://www.googleapis.com/auth/youtube.readonly` and `https://www.googleapis.com/auth/yt-analytics.readonly`. Both are sensitive scopes.
+4. Under **Branding**, link your `<origin>/privacy` and `<origin>/terms`. Then submit the app for verification. Until Google verifies it, people see an "unverified app" warning, and only 100 of them can connect. In Testing mode, a connection also stops working after 7 days.
+5. Set `YOUTUBE_CONNECT_ENABLED=true` in `.env.production.local` and deploy. This offers YouTube to every user. To choose users instead, leave it out and create the PostHog flag `youtube-connect`, released by the person property `email` or `glendy_user_id`. Any earlier, and Google refuses the connection.
+
+All channels share the project's quota of 10,000 units a day. A sync costs 2 units for each 50 videos and 2 more, runs three times a day, and stops at a channel's newest 500 videos. Asking for more quota starts an audit by YouTube.
+
+YouTube's policies set how Glendy keeps this data. Disconnecting a channel deletes its data, and the job at midnight UTC deletes a video or channel before it goes 30 days without a refresh. A YouTube video can't be converted to a carousel, because YouTube forbids downloading it.
+
 ### TikTok
 
 1. Create an app at [developers.tiktok.com](https://developers.tiktok.com) and add **Login Kit**. For posting, also add **Content Posting API** with **Direct Post**.
@@ -277,7 +291,7 @@ Then in a browser:
 2. Finish onboarding, skipping Connect if you have no platform app yet.
 3. Add a photo in Uploads, then reload. It is still there. This proves R2.
 4. Create a carousel, add text and export it. The slides download. This proves Workflows and Browser Rendering.
-5. If you set up TikTok or Meta, connect an account. Its posts appear on Posts within a few minutes.
+5. If you set up TikTok, Meta or YouTube, connect an account. Its posts appear on Posts within a few minutes.
 6. If you set up Apify, convert a video post. A transcript proves Workers AI and the ffmpeg container.
 7. Connect your agent to `<origin>/api/mcp` from the MCP page and ask it to list your brands.
 
@@ -370,14 +384,14 @@ This section is for Claude Code, Codex, Cursor, Grok Bot or any agent asked to d
 2. Which hostname, on which domain in that account?
 3. The sender address for email.
 4. The company name and contact email for the legal pages.
-5. Which integrations: Google, TikTok, Instagram and Facebook, Apify, AI Gateway, Stripe, PostHog?
+5. Which integrations: Google sign-in, YouTube, TikTok, Instagram and Facebook, Apify, AI Gateway, Stripe, PostHog?
 6. Should sign-up stay open after their account exists?
 
 **What only a person can do**
 
 - `npx wrangler login`. Without a browser, ask them to set `CLOUDFLARE_API_TOKEN` in your environment. Start from the "Edit Cloudflare Workers" template and add edit access to D1, Vectorize, Workers AI, Containers, Email Sending and Turnstile. The template already covers Workers KV Storage.
 - Create the Google, TikTok, Meta, Apify, Stripe and AI Gateway credentials. Give them the exact redirect URIs from section 3 with their origin filled in, and ask them to put the values in `.prod.vars` themselves.
-- App reviews by TikTok and Meta. These take days or weeks, so deploy the core app first.
+- App reviews by TikTok, Meta and Google (for YouTube). These take days or weeks, so deploy the core app first.
 
 **Run it**
 

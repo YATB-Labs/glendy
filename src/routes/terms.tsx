@@ -12,7 +12,7 @@ const { name, appName, company, host } = siteConfig
 
 function TermsOfService() {
   return (
-    <LegalPage title="Terms of Service" updated="December 23, 2026">
+    <LegalPage title="Terms of Service" updated="December 28, 2026">
       <Section id="acceptance" title="Agreement to these terms">
         <p>
           These Terms of Service ("Terms") are an agreement between you and {company}, the company that runs {appName}{' '}
@@ -41,7 +41,7 @@ function TermsOfService() {
 
       <Section id="connected-accounts" title="Connected accounts and posting">
         <p>
-          You can connect TikTok accounts, Instagram accounts and Facebook Pages that you own or are authorized to
+          You can connect TikTok accounts, Instagram accounts, Facebook Pages and YouTube channels that you own or are authorized to
           manage. By connecting one, you allow {name} to read the information described in our{' '}
           <Link to="/privacy">Privacy Policy</Link> and, if you grant posting permissions, to publish on that
           account's behalf. If you grant comment and message permissions and turn on auto replies, you also allow{' '}
@@ -85,7 +85,7 @@ function TermsOfService() {
         </p>
       </Section>
 
-      <Section id="platform-terms" title="TikTok, Instagram and Facebook terms">
+      <Section id="platform-terms" title="TikTok, Instagram, Facebook and YouTube terms">
         <p>
           When you use {name} with a platform, you must follow that platform's terms and policies, and they apply to
           everything you publish there. These include:
@@ -99,7 +99,11 @@ function TermsOfService() {
           <li>
             the <a href="https://help.instagram.com/581066165581870">Instagram Terms of Use</a> and the{' '}
             <a href="https://www.facebook.com/terms">Meta Terms of Service</a>, including their community guidelines
-            and policies for branded content.
+            and policies for branded content;
+          </li>
+          <li>
+            the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. By connecting a YouTube channel to{' '}
+            {name}, which uses YouTube API Services, you agree to be bound by them.
           </li>
         </ul>
         <p>
@@ -129,7 +133,7 @@ function TermsOfService() {
 
       <Section id="third-party-services" title="Third-party services">
         <p>
-          {name} depends on services we do not control, including TikTok, Instagram, Facebook, Google sign-in and our
+          {name} depends on services we do not control, including TikTok, Instagram, Facebook, YouTube, Google sign-in and our
           hosting provider. They can change, limit or stop their APIs or features at any time, which may change or
           stop parts of {name}. Your use of a third-party service is governed by its own terms, and we are not
           responsible for it.

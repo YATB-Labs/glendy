@@ -62,8 +62,9 @@ export async function listPublishTargets(
     .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth'])))
     .orderBy(socialConnection.createdAt)
   const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
-  const targets = rows.map(({ status, scopes, avatarKey, avatarUpdatedAt, ...row }): PublishTarget => {
+  const targets = rows.flatMap(({ status, scopes, avatarKey, avatarUpdatedAt, ...row }): PublishTarget[] => {
     const publisher = PUBLISHERS[row.platform]
+    if (!publisher) return []
     const blocked = publisher.inReview?.()
       ? 'pending_review'
       : status !== 'active'
@@ -76,7 +77,7 @@ export async function listPublishTargets(
     // Posting on top of what the connection may ask for again; while the picker is off, the default selection.
     const own = featuresOf.get(row.connectionId) ?? []
     const wanted = repliesEnabled ? [...new Set([...keptFeatures(row.platform, own, true), 'publish' as const])] : (defaultCombo(row.platform) ?? [])
-    return {
+    return [{
       ...row,
       avatarUrl: accountAvatarUrl(row.accountId, avatarKey, avatarUpdatedAt),
       connectionId: row.connectionId as ConnectionId,
@@ -87,7 +88,7 @@ export async function listPublishTargets(
         repliesEnabled && status === 'active'
           ? (accessOf(row.platform, own, scopes.split(' ')).find((a) => a.feature === 'publish') ?? null)
           : null,
-    }
+    }]
   })
   return { ok: true, targets }
 }
@@ -244,6 +245,7 @@ export async function checkAccount(request: {
     .get()
   if (!connection) return { ok: false, error: 'not_found' }
   const publisher = PUBLISHERS[connection.platform]
+  if (!publisher) return { ok: false, error: 'not_found' }
   if (publisher.inReview?.()) return { ok: false, error: 'pending_review' }
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
   if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
@@ -276,7 +278,7 @@ async function reelOptionsOk(brandId: string, platform: Platform, files: MediaVi
   if (files.length !== 1 || video.kind !== 'video') return false
   const { cover } = settings
   if (cover?.kind === 'frame') return cover.ms < (video.durationMs ?? 0)
-  if (cover?.kind !== 'image' || platform === 'tiktok') return true
+  if (cover?.kind !== 'image' || platform === 'tiktok' || platform === 'youtube') return true
   const image = await db
     .select({ status: media.status, contentType: media.contentType, sizeBytes: media.sizeBytes })
     .from(media)

@@ -18,10 +18,11 @@ import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
+import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Keys, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
+import { FAKE_YOUTUBE_PORT, startFakeYoutube } from './fake-youtube.ts'
 import words from '../src/i18n/locales/en/landing.ts'
 import { siteConfig } from '../src/lib/site.ts'
 import { freshState } from './verify-state.ts'
@@ -69,7 +70,7 @@ if (devVars.AI_GATEWAY_BASE_URL !== `http://localhost:${FAKE_AI_PORT}`) {
 // --features a,b runs only the blocks those features need, named after .claude/skills/verify/features/<id>.md; sign-up
 // and onboarding always run, since every later block drives that user. Each skipped block is named in the output.
 // --keep leaves the dev server and the fakes up after a failure, so the failing step can be retried by hand.
-const FLOW_FEATURES = ['login-guards', 'brand', 'seo', 'landing', 'auth-onboarding', 'tiktok', 'meta', 'publish', 'calendar', 'carousels', 'takes', 'media-library', 'analytics', 'replies'] as const
+const FLOW_FEATURES = ['login-guards', 'brand', 'seo', 'landing', 'auth-onboarding', 'tiktok', 'meta', 'youtube', 'publish', 'calendar', 'carousels', 'takes', 'media-library', 'analytics', 'replies'] as const
 type FlowFeature = (typeof FLOW_FEATURES)[number]
 const featureArg = process.argv.indexOf('--features')
 const selected = featureArg > 0 ? new Set(process.argv[featureArg + 1]?.split(',').filter(Boolean)) : null
@@ -93,6 +94,7 @@ const wants = (feature: FlowFeature) => !selected || selected.has(feature)
 const fakeTiktok = await startFakeTiktok()
 // Delivers signed Instagram webhooks to this app, as Meta would.
 const fakeMeta = await startFakeMeta(FAKE_META_PORT, { appOrigin: BASE, appSecret: devVars.META_APP_SECRET ?? '' })
+const fakeYoutube = await startFakeYoutube()
 const fakeApify = await startFakeApify()
 const fakeAi = await startFakeAi()
 const STYLE_MARKER = `Verify style ${Date.now()}: one short line per slide.`
@@ -1780,6 +1782,91 @@ async function main() {
       await page.setViewportSize({ width: 1280, height: 720 })
     }
 
+    // Leaves no channel connected, so the account counts of the blocks after it don't change.
+    if (block('YouTube: connect a channel, its videos on /posts, disconnect (fake YouTube server)', ['youtube'])) {
+      await page.goto(`${BASE}/posts`)
+      const youtube = sheet(page).getByRole('region', { name: 'YouTube accounts' })
+      let consent = new URLSearchParams()
+      async function connectYoutube(button: string, untick?: string) {
+        if (!(await sheet(page).isVisible())) await openSheet(page)
+        await startPicked(youtube, '+ Add a YouTube channel', 'YouTube')
+        await page.waitForURL((url) => url.port === String(FAKE_YOUTUBE_PORT))
+        consent = new URL(page.url()).searchParams
+        if (untick) await page.getByLabel(untick).uncheck()
+        await page.getByRole('button', { name: button }).click()
+        await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+      }
+      await connectYoutube('Cancel')
+      await sheet(page).getByText('No problem. You can connect YouTube anytime.').waitFor()
+      expectEqual(
+        'Google is asked for the two read-only scopes, with a refresh token',
+        `${consent.get('scope')} ${consent.get('access_type')}`,
+        'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly offline',
+      )
+      await connectYoutube('Continue without a channel')
+      await sheet(page).getByText('That Google account has no YouTube channel.').waitFor()
+      await shots(page, 'youtube-no-channel')
+      ok('a Google account without a channel is refused with what to do next')
+      await connectYoutube('Continue as @danakim', 'https://www.googleapis.com/auth/youtube.readonly')
+      await sheet(page).getByText(/needs to view your YouTube account/).waitFor()
+      ok('unticking the YouTube scope is refused with the missing-scope message')
+
+      await connectYoutube('Continue as @danakim')
+      await sheet(page).getByText('@danakim is connected.').waitFor()
+      const channel = await until(
+        'the first sync of @danakim',
+        () => {
+          const [found] = d1Rows(
+            `select a.id, a.last_synced_at as syncedAt, a.follower_count as followers, (select count(*) from post p where p.social_account_id = a.id) as posts,
+               (select count(*) from post p where p.social_account_id = a.id and p.cover_key is not null) as covers
+             from social_account a where a.platform_account_id = 'UCdana'`,
+          )
+          return found?.syncedAt ? found : null
+        },
+        60_000,
+      )
+      expectEqual(
+        'the first sync imports the 53 public videos with a cover each, and neither the private one nor the premiere',
+        JSON.stringify([channel.followers, channel.posts, channel.covers]),
+        '[12300,53,53]',
+      )
+      await page.goto(`${BASE}/posts`)
+      const videos = page.getByRole('region', { name: 'YouTube @danakim' })
+      expectEqual(
+        'Posts shows each video by title with views, likes, comments and shares, and a dash for a count YouTube withholds',
+        JSON.stringify(
+          await videos
+            .getByRole('listitem')
+            .evaluateAll((cards) => cards.slice(0, 3).map((c) => [c.querySelector('p')?.textContent, ...[...c.querySelectorAll('dd')].map((d) => d.textContent)].join(' '))),
+        ),
+        JSON.stringify(['YouTube video 0 1K 100 10 —', 'YouTube video 1 2K 200 20 1', 'YouTube video 2 3K — — 2']),
+      )
+      expectEqual('a video links to YouTube', await videos.getByRole('listitem').first().getByRole('link').getAttribute('href'), 'https://www.youtube.com/watch?v=dana-video-0')
+      expectEqual('no YouTube video offers Convert to carousel', await videos.getByRole('button').or(videos.getByRole('link', { name: 'Convert' })).count(), 0)
+      const coverUrl = await videos.locator('li img').first().getAttribute('src')
+      expectEqual('a cover is served from R2', (await page.request.get(`${BASE}${coverUrl}`)).status(), 200)
+      await page.getByRole('button', { name: '@danakim' }).click()
+      await shots(page, 'youtube-posts')
+
+      await openSheet(page)
+      await shots(page, 'youtube-accounts')
+      await row(page, '@danakim').getByRole('button', { name: 'Disconnect' }).click()
+      await row(page, '@danakim').getByText('deletes the videos and analytics it imported').waitFor()
+      await shots(page, 'youtube-disconnect')
+      await row(page, '@danakim').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
+      await sheet(page).getByText('Disconnected @danakim.').waitFor()
+      expectEqual(
+        'disconnecting revokes access at Google and deletes the channel, its videos and its covers',
+        JSON.stringify([
+          await (await fetch(`http://localhost:${FAKE_YOUTUBE_PORT}/__fake/revoked`)).json(),
+          d1Rows(`select (select count(*) from social_account where platform = 'youtube') + (select count(*) from post where platform = 'youtube') as n`)[0].n,
+          r2Keys(`accounts/${channel.id}/`).length,
+        ]),
+        JSON.stringify([['dana'], 0, 0]),
+      )
+      await page.keyboard.press('Escape')
+    }
+
     // The block after the replies blocks, Reply to comments from a published post, needs replies allowed: it also runs for publish.
     if (block('Auto replies: allow replies on an Instagram account (fake Meta)', ['replies', 'publish'])) {
       await page.goto(`${BASE}/replies`)
@@ -2551,6 +2638,7 @@ main()
     }
     fakeTiktok.close()
     fakeMeta.close()
+    fakeYoutube.close()
     fakeApify.close()
     fakeAi.close()
     if (server?.pid) process.kill(-server.pid, 'SIGTERM')

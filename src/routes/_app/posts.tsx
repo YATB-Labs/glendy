@@ -33,7 +33,7 @@ export const Route = createFileRoute('/_app/posts')({
 type Account = BrandOverview['accounts'][number]
 type Post = Account['posts'][number]
 
-const PLATFORM: Record<Account['platform'], string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }
+const PLATFORM: Record<Account['platform'], string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' }
 const compactFormat = (locale: string) => new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
 
 type Refresh = { kind: 'idle' } | { kind: 'syncing' } | { kind: 'slow' } | { kind: 'failed' }
@@ -294,7 +294,7 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
         {isSlides && <SlidesMark reason={blocked} />}
       </a>
       <div className="space-y-2 p-3">
-        <p className={`${isSlides ? 'line-clamp-4' : 'line-clamp-2'} min-h-10 text-sm text-zinc-700`}>{post.caption ?? t('publishing.noCaption')}</p>
+        <p className={`${isSlides ? 'line-clamp-4' : 'line-clamp-2'} min-h-10 text-sm text-zinc-700`}>{(platform === 'youtube' ? post.title : post.caption) ?? t('publishing.noCaption')}</p>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           {metrics.map(([label, value]) => (
             <div key={label} className="flex justify-between gap-2">
@@ -304,7 +304,7 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
           ))}
         </dl>
         {post.postedAt && <p className="text-xs text-zinc-400">{day.format(post.postedAt)}</p>}
-        {!isSlides && <ConvertAction accountId={account.id} post={post} brandId={brandId} blocked={blocked} />}
+        {!isSlides && blocked !== 'youtube' && <ConvertAction accountId={account.id} post={post} brandId={brandId} blocked={blocked} />}
       </div>
     </li>
   )

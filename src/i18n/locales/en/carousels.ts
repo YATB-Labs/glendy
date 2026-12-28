@@ -6,6 +6,7 @@ export default {
   blockPhoto: `This is a photo. ${siteConfig.name} converts videos.`,
   blockNoVideo: 'This post has no video.',
   blockTooLong: `This video is longer than ${MAX_VIDEO_MINUTES} minutes. ${siteConfig.name} handles up to ${MAX_VIDEO_MINUTES} for now.`,
+  blockYoutube: `YouTube doesn't let apps download its videos, so ${siteConfig.name} can't convert this one. Pick a video from another account.`,
   blockShortNoVideo: 'No video to convert',
   blockShortTooLong: `Over ${MAX_VIDEO_MINUTES} minutes`,
 

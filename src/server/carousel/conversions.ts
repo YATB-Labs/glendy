@@ -62,7 +62,8 @@ export type PostSummary = Omit<PostRow, 'handle' | 'displayName' | 'title'> & { 
 
 const toPost = ({ handle, displayName, title, caption, ...row }: PostRow): PostSummary => ({
   ...row,
-  caption: caption ?? title,
+  // YouTube's caption is the video's description; its title is what people know it by.
+  caption: row.platform === 'youtube' ? title : (caption ?? title),
   accountName: handle ?? displayName,
 })
 
@@ -108,7 +109,7 @@ export async function listConvertiblePosts(
     brandId: owned.id,
     posts: page.map(({ conversionId, ...row }) => ({
       ...toPost(row),
-      blocked: blockReason(row.mediaType, row.durationMs),
+      blocked: blockReason(row.platform, row.mediaType, row.durationMs),
       conversionId,
     })),
     next: rows.length > limit && last?.postedAt ? cursorOf(last.postedAt, last.id) : null,
@@ -313,12 +314,12 @@ async function openConversion(actor: Actor, input: z.infer<typeof convertPostInp
   const owned = await ownedBrand(actor.userId, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' } as const
   const target = await db
-    .select({ id: post.id, mediaType: post.mediaType, durationMs: post.durationMs, title: post.title, caption: post.caption })
+    .select({ id: post.id, platform: post.platform, mediaType: post.mediaType, durationMs: post.durationMs, title: post.title, caption: post.caption })
     .from(post)
     .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id))))
     .get()
   if (!target) return { ok: false, error: 'not_found' } as const
-  const blocked = blockReason(target.mediaType, target.durationMs)
+  const blocked = blockReason(target.platform, target.mediaType, target.durationMs)
   if (blocked) return { ok: false, error: blocked } as const
   const taken = boardId && (await db.select({ brandId: carousel.brandId, postId: videoConversion.postId }).from(carousel).innerJoin(videoConversion, eq(videoConversion.id, carousel.conversionId)).where(eq(carousel.id, boardId)).get())
   if (taken && (taken.brandId !== owned.id || taken.postId !== target.id)) return { ok: false, error: 'not_found' } as const

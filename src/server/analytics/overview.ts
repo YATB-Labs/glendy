@@ -65,6 +65,8 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
           mediaType: post.mediaType,
           surface: post.surface,
           durationMs: post.durationMs,
+          /** YouTube's title. `caption` is then the description. Other platforms show the caption. */
+          title: post.title,
           caption: post.caption,
           postedAt: post.postedAt,
           hasCover: sql<boolean>`${post.coverKey} IS NOT NULL`.mapWith(Boolean),
@@ -88,7 +90,7 @@ export async function brandOverview(actor: Actor, input: z.input<typeof overview
         .orderBy(desc(post.postedAt), desc(post.id))
         .limit(postsPerAccount)
       // `blocked` says why a post can't become a carousel, as on the /carousels/new picker.
-      return { ...account, views, posts: posts.map((p) => ({ ...p, blocked: blockReason(p.mediaType, p.durationMs) })) }
+      return { ...account, views, posts: posts.map((p) => ({ ...p, blocked: blockReason(rest.platform, p.mediaType, p.durationMs) })) }
     }),
   )
   return { ok: true as const, brand: { id: owned.id, name: owned.name }, accounts: withPosts }

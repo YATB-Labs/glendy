@@ -1,0 +1,23 @@
+---
+paths:
+  - 'src/server/social/**'
+  - '!src/server/social/meta*'
+  - '!src/server/social/tiktok*'
+  - 'src/server/sync/**'
+  - 'src/routes/api/auth/youtube*'
+  - 'src/components/accounts-sheet.tsx'
+  - 'src/components/connect-card.tsx'
+  - 'src/routes/_app/posts.tsx'
+  - 'src/lib/connect.ts'
+  - 'scripts/fake-youtube.ts'
+run:
+  - npm run verify:flow -- --features youtube
+---
+
+# YouTube connect, import and analytics
+
+A YouTube channel connected through Google's consent screen, its videos and counts on `/posts`, and its deletion on disconnect.
+
+Proof: Every public video with a cover in local R2 and its views, likes, comments and shares on Posts. After a disconnect, access revoked at Google and no row or file of the channel left.
+
+Details: [docs/verify/youtube.md](../../../../docs/verify/youtube.md)

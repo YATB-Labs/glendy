@@ -5,6 +5,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDrizzle } from '#/server/db/test-db'
 import { finishConnect } from '#/server/social/connections'
 import type { Grant, PlatformProfile, SocialAccountId } from '#/server/social/types'
+import { YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_READ_SCOPE, youtubeExchangeCode } from '#/server/social/youtube'
+import { startFakeYoutube } from '../../../scripts/fake-youtube'
 import { avatarKey } from './avatars'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -77,9 +79,8 @@ beforeEach(() => {
       put: async (key: string, body: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }) => {
         bucket.set(key, { body, contentType: options?.httpMetadata?.contentType })
       },
-      delete: async (key: string) => {
-        bucket.delete(key)
-      },
+      delete: async (keys: string | string[]) => [keys].flat().forEach((key) => bucket.delete(key)),
+      list: async ({ prefix }: { prefix: string }) => ({ objects: [...bucket.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
     },
   })
 })
@@ -154,5 +155,56 @@ describe('AccountSyncWorkflow avatar mirroring', () => {
       avatar_key: key,
       avatar_updated_at: t2.getTime(),
     })
+  })
+})
+
+describe('AccountSyncWorkflow on YouTube', () => {
+  async function connectDana(google: string, granted: string[], token: Partial<Grant['tokens']> = {}) {
+    Object.assign(env, { YOUTUBE_API_BASE_URL: google, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' })
+    const decide = `${google}/__fake/decide?${new URLSearchParams([['redirect_uri', 'http://localhost/cb'], ['account', 'dana'], ...granted.map((s) => ['scope', s])])}`
+    const back = new URL((await fetch(decide, { redirect: 'manual' })).headers.get('location') ?? '')
+    const { tokens, scopes } = await youtubeExchangeCode(back.searchParams.get('code') ?? '', 'http://localhost/cb')
+    return finishConnect({ userId: 'u1', brandId: 'b1', platform: 'youtube', profile: baseProfile('UCdana'), grant: { tokens: { ...tokens, ...token }, scopes }, features: ['view'] })
+  }
+  const fakeGoogle = async () => {
+    const youtube = await startFakeYoutube(0)
+    return { youtube, google: `http://localhost:${(youtube.address() as AddressInfo).port}` }
+  }
+
+  it('imports the videos without shares when only the analytics permission was declined', async () => {
+    const { youtube, google } = await fakeGoogle()
+    const { accountId } = await connectDana(google, [YOUTUBE_READ_SCOPE])
+    await runSync(accountId, new Date('2026-12-19T00:00:00Z'))
+    youtube.close()
+    expect(harness.current.sqlite.prepare(`SELECT count(*) AS posts, sum(view_count > 0) AS viewed, count(share_count) AS shared FROM post_metric_snapshot`).get()).toEqual({ posts: 53, viewed: 53, shared: 0 })
+  })
+
+  it('leaves no file behind when the channel is deleted while its covers are being stored', async () => {
+    const { youtube, google } = await fakeGoogle()
+    const { accountId } = await connectDana(google, [YOUTUBE_READ_SCOPE])
+    const put = env.MEDIA.put.bind(env.MEDIA)
+    let stored = 0
+    env.MEDIA.put = (async (...args: Parameters<typeof put>) => {
+      if (args[0].endsWith('/cover') && !stored++) harness.current.sqlite.exec(`DELETE FROM social_account`)
+      return put(...args)
+    }) as typeof env.MEDIA.put
+    await runSync(accountId, new Date('2026-12-19T00:00:00Z')).catch(() => {})
+    youtube.close()
+    expect(stored).toBeGreaterThan(0)
+    expect(bucket.size).toBe(0)
+  })
+
+  it("imports the channel, its public videos with their covers, and today's counts, and refreshes the token when it expired", async () => {
+    const { youtube, google } = await fakeGoogle()
+    const { accountId } = await connectDana(google, [YOUTUBE_READ_SCOPE, YOUTUBE_ANALYTICS_SCOPE], { accessToken: 'expired', accessExpiresAt: new Date(Date.now() - 1000) })
+    await runSync(accountId, new Date('2026-12-19T00:00:00Z'))
+    youtube.close()
+
+    const { sqlite } = harness.current
+    expect(sqlite.prepare(`SELECT handle, display_name, follower_count, post_count FROM social_account`).get()).toEqual({ handle: 'danakim', display_name: 'Dana Kim', follower_count: 12_300, post_count: 53 })
+    expect(sqlite.prepare(`SELECT count(*) AS posts, count(cover_key) AS covers FROM post`).get()).toEqual({ posts: 53, covers: 53 })
+    expect(
+      sqlite.prepare(`SELECT p.title, s.view_count, s.like_count, s.comment_count, s.share_count FROM post p JOIN post_metric_snapshot s ON s.post_id = p.id WHERE p.platform_post_id = 'dana-video-3'`).get(),
+    ).toEqual({ title: 'YouTube video 3', view_count: 4000, like_count: 400, comment_count: 40, share_count: 3 })
   })
 })

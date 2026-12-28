@@ -65,6 +65,11 @@
 		"SLACK_API_BASE_URL": "",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
+		// "true" offers YouTube to everyone on the connect screens; else the PostHog flag `youtube-connect` decides per user.
+		// Only once the Google project behind GOOGLE_CLIENT_ID has the YouTube APIs, scopes and redirect URI (SELF_HOSTING.md).
+		"YOUTUBE_CONNECT_ENABLED": "false",
+		// Replaces Google's hosts for YouTube (.dev.vars points it at scripts/fake-youtube.ts). Empty uses Google.
+		"YOUTUBE_API_BASE_URL": "",
 		// Cloudflare AI Gateway that carries every model call (src/server/carousel/ai.ts). It holds the Anthropic and
 		// OpenAI keys and must be authenticated: Glendy sends the secret AI_GATEWAY_TOKEN. The var AI_GATEWAY_BASE_URL
 		// replaces the gateway's URL (verify:flow points it at scripts/fake-ai.ts; local dev leaves it empty and uses the token).

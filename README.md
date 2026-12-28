@@ -65,6 +65,7 @@ npm run fake:tiktok                   # fake TikTok on :3101, for connecting acc
 npm run fake:meta                     # fake Meta (Instagram and Facebook Pages) on :3102
 npm run fake:apify                    # fake Apify on :3103
 npm run fake:ai                       # fake AI server on :3104
+npm run fake:youtube                  # fake Google and YouTube on :3105
 npm run dev                           # http://localhost:3000
 ```
 
@@ -114,13 +115,15 @@ Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deploy
 | `IMAGE_GENERATE` | Binding | Workflow `glendy-image-generate`: makes one image for the MCP tool `generate_image`, saves it in Uploads and settles the wallet (`src/server/library/generate-image.ts`) |
 | Cron `*/5 * * * *` | Trigger | `scheduled` in `src/server.ts`: `recoverReplies` prunes reply activity past 30 days, settles sends lost mid-call and restarts lost Workflow starts. `refundAbandonedImages` refunds images still generating after an hour. |
 | Cron `0 13,18,23 * * *` | Trigger | `scheduled` in `src/server.ts`: `syncConnectedAccounts` starts `ACCOUNT_SYNC` for every active account with View posts (8 AM, 1 PM and 6 PM EST). The `account_sync` table is the ledger: an account with a running row joins it, and one with a row from the last 5 minutes is skipped, so the cron, the Refresh posts button and the `sync_posts` MCP tool can't pile up. A row running over an hour is marked failed (`stale`). |
-| Cron `0 0 * * *` | Trigger | `scheduled` in `src/server.ts`: `refreshOpenMetrics` counts the public metrics up to the UTC day that just ended. It does nothing without a launch day ([SELF_HOSTING.md](SELF_HOSTING.md#open-metrics)). |
+| Cron `0 0 * * *` | Trigger | `scheduled` in `src/server.ts`: `refreshOpenMetrics` counts the public metrics up to the UTC day that just ended. It does nothing without a launch day ([SELF_HOSTING.md](SELF_HOSTING.md#open-metrics)). `pruneYoutubeData` deletes YouTube data before it goes 30 days without a refresh. |
 | `BETTER_AUTH_SECRET` | Yes | Signs sessions and tokens. `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public origin, such as `https://glendy.example.com` |
 | `EMAIL_FROM` | Yes | Sender address on a domain onboarded to Email Service |
 | `TURNSTILE_SITE_KEY` | Yes | Turnstile widget site key (public) |
 | `TURNSTILE_SECRET_KEY` | Yes | Turnstile secret key |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Google OAuth client. An empty value hides the Google button. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | Google OAuth client, for sign-in and for connecting YouTube channels. An empty value hides the Google button and the YouTube card. |
+| `YOUTUBE_CONNECT_ENABLED` | `vars` | `"true"` offers YouTube to every user on the connect screens, once the Google project has the YouTube APIs, scopes and redirect URI ([SELF_HOSTING.md](SELF_HOSTING.md#youtube)). While `"false"`, access follows the PostHog flag `youtube-connect`. |
+| `YOUTUBE_API_BASE_URL` | `vars` | Replaces Google's hosts for YouTube. Empty uses Google. `.dev.vars` sets it to the fake server on `http://localhost:3105`. |
 | `META_WEBHOOK_VERIFY_TOKEN` | Before the webhook or auto replies go on | The verify token typed into the Meta app's Instagram webhook (callback `<origin>/api/webhooks/instagram`). `GET /api/webhooks/instagram` echoes Meta's challenge only when it matches, and answers 403 while it is unset. Deliveries are verified with `META_APP_SECRET` (`x-hub-signature-256`). Any value locally. |
 | `META_APP_ID`, `META_APP_SECRET` | No | The Meta app. Without it, the Instagram and Facebook cards are hidden. Instagram accounts and Facebook Pages connect through its Facebook Login for Business (Instagram API with Unified Login). Locally they can be any value: the fake server accepts them. |
 | `TOKEN_ENCRYPTION_KEY` | Yes | Seals social-account OAuth tokens in D1 (AES-256-GCM). `openssl rand -base64 32`. Changing it without rotation makes every stored token unreadable. |

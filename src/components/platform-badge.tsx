@@ -21,6 +21,15 @@ export function PlatformBadge({ platform }: { platform: Platform }) {
       </span>
     )
   }
+  if (platform === 'youtube') {
+    return (
+      <span className="absolute end-0 bottom-0 flex size-3.5 translate-x-0.5 translate-y-0.5 rtl:-translate-x-0.5 items-center justify-center rounded-full bg-red-600 text-white ring-2 ring-white">
+        <svg viewBox="0 0 16 16" fill="currentColor" className="size-2">
+          <path d="M5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.9 2.3a.6.6 0 0 0-.9.5Z" />
+        </svg>
+      </span>
+    )
+  }
   return (
     <span className="absolute end-0 bottom-0 flex size-3.5 translate-x-0.5 translate-y-0.5 rtl:-translate-x-0.5 items-center justify-center rounded-full bg-brand-600 text-white ring-2 ring-white">
       <svg viewBox="0 0 16 16" fill="currentColor" className="size-2">

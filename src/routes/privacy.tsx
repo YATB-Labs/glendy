@@ -11,7 +11,7 @@ const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 23, 2026">
+    <LegalPage title="Privacy Policy" updated="December 28, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
@@ -106,11 +106,27 @@ function PrivacyPolicy() {
           </li>
         </ul>
         <p>
+          <strong>YouTube channels you connect.</strong> {name} uses YouTube API Services. When you connect a channel, you
+          choose what to allow on Google's consent screen. With your permission, {name} reads:
+        </p>
+        <ul>
+          <li>Your channel: its id, handle, name, picture, description, link, and subscriber and video counts.</li>
+          <li>
+            Your public videos: each video's title, description, link, cover image, length, posting time and
+            altered-content label, with its view, like and comment counts.
+          </li>
+          <li>From YouTube Analytics: how many times each of those videos was shared.</li>
+        </ul>
+        <p>
+          {name} uses this only to show you your own videos and how they perform. It can't post to, change or delete
+          anything on your channel.
+        </p>
+        <p>
           {name} sends messages only by your auto-reply rules, and only to people who commented on your posts. It does
           not read your inbox or store any other message.
         </p>
         <p>
-          <strong>Access tokens.</strong> Connecting an account gives {name} access tokens from TikTok or Meta. We
+          <strong>Access tokens.</strong> Connecting an account gives {name} access tokens from TikTok, Meta or Google. We
           store them encrypted and use them only to read the data above, to publish the posts you submit, and to send
           the replies and messages that you write or your auto-reply rules describe.
         </p>
@@ -157,8 +173,8 @@ function PrivacyPolicy() {
           <li>To meet legal obligations.</li>
         </ul>
         <p>
-          We do not sell or rent your information. We do not use it, or any data from TikTok or Meta, for advertising
-          or to build advertising profiles, and we do not share it with data brokers.
+          We do not sell or rent your information. We do not use it, or any data from TikTok, Meta or YouTube, for
+          advertising or to build advertising profiles, and we do not share it with data brokers.
         </p>
       </Section>
 
@@ -176,7 +192,8 @@ function PrivacyPolicy() {
             <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.
           </li>
           <li>
-            <strong>Google</strong>, only if you choose to sign in with Google. See{' '}
+            <strong>Google</strong>, only if you choose to sign in with Google or connect a YouTube channel. {name} reads your
+            channel through its official APIs with your access token, and sends it nothing about you. See{' '}
             <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
           </li>
           <li>
@@ -196,20 +213,30 @@ function PrivacyPolicy() {
         </ul>
       </Section>
 
-      <Section id="platform-terms" title="TikTok and Meta">
+      <Section id="platform-terms" title="TikTok, Meta and YouTube">
         <p>
-          {name} accesses TikTok, Instagram and Facebook only through their official APIs and only with your
+          {name} accesses TikTok, Instagram, Facebook and YouTube only through their official APIs and only with your
           permission. We handle data from these platforms in line with the{' '}
           <a href="https://www.tiktok.com/legal/page/global/tik-tok-developer-terms-of-service/en">
             TikTok Developer Terms of Service
-          </a>{' '}
-          and <a href="https://developers.facebook.com/terms">Meta Platform Terms</a>, and we use it only to provide{' '}
-          {name}'s features to you.
+          </a>
+          , the <a href="https://developers.facebook.com/terms">Meta Platform Terms</a> and the{' '}
+          <a href="https://developers.google.com/youtube/terms/api-services-terms-of-service">
+            YouTube API Services Terms of Service
+          </a>
+          , and we use it only to provide{' '}
+          {name}'s features to you. {name}'s use and transfer of information received from Google APIs follows the{' '}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements.
         </p>
         <p>
           Your use of those platforms is governed by their own terms and privacy policies, including the{' '}
-          <a href="https://www.tiktok.com/legal/page/us/privacy-policy/en">TikTok Privacy Policy</a> and the{' '}
-          <a href="https://www.facebook.com/privacy/policy">Meta Privacy Policy</a>.
+          <a href="https://www.tiktok.com/legal/page/us/privacy-policy/en">TikTok Privacy Policy</a>, the{' '}
+          <a href="https://www.facebook.com/privacy/policy">Meta Privacy Policy</a>, the{' '}
+          <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> and the{' '}
+          <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.
         </p>
       </Section>
 
@@ -224,6 +251,11 @@ function PrivacyPolicy() {
             When you disconnect an account, we delete its access tokens at once. Its imported data stays stored but
             leaves your analytics, so reconnecting brings your history back. See{' '}
             <a href="#data-deletion">Data deletion</a> to remove it.
+          </li>
+          <li>
+            YouTube data is the exception. We delete a channel's imported data and cover images when you disconnect it,
+            unless another brand in {name} is still connected to it. We refresh the rest every day, and delete a video
+            or channel we haven't been able to refresh for 30 days.
           </li>
           <li>
             Auto-reply activity, with the comments and usernames in it, is deleted 30 days after the comment, and at
@@ -244,30 +276,34 @@ function PrivacyPolicy() {
           <li>stops syncing the account and can no longer publish to it;</li>
           <li>deletes the account's stored access tokens;</li>
           <li>
-            asks TikTok or Meta to revoke {name}'s access, unless another {name} connection still relies on the same
+            asks TikTok, Meta or Google to revoke {name}'s access, unless another {name} connection still relies on the same
             authorization;
           </li>
           <li>deletes the account's auto-reply activity and pauses its rules;</li>
           <li>removes the account's posts and stats from your analytics.</li>
         </ul>
         <p>
-          The account's imported profile, posts, stats and cover images stay stored, so reconnecting restores your
-          history. To erase them, ask us to delete your data as described below.
+          A YouTube channel's imported data is deleted then too. For the other platforms, the account's imported profile,
+          posts, stats and cover images stay stored, so reconnecting restores your history. To erase them, ask us to
+          delete your data as described below.
         </p>
         <p>
-          <strong>2. Remove {name} on TikTok or Facebook.</strong> You can cut off {name}'s access from the platform
+          <strong>2. Remove {name} on TikTok, Facebook or Google.</strong> You can cut off {name}'s access from the platform
           itself at any time. On TikTok, go to Settings and privacy, then Security and permissions, then Apps and
           services permissions, and remove {name}. For Instagram and Facebook Pages, go to Facebook's Settings and
-          privacy, then Settings, then Business integrations, and remove {name}. After that, {name} can no longer read
-          from or post to the account. Data {name} already imported stays until you ask us to delete it.
+          privacy, then Settings, then Business integrations, and remove {name}. For
+          YouTube, remove {name} on{' '}
+          <a href="https://security.google.com/settings/security/permissions">Google's security settings page</a>. After that, {name} can no longer read
+          from or post to the account. Data {name} already imported stays
+          until you ask us to delete it, except YouTube data, which is deleted within 30 days.
         </p>
         <p>
           <strong>3. Ask us to delete everything.</strong> Email <ContactEmail /> from the email address on your{' '}
           {name} account with the subject "Delete my data". We will confirm the request comes from you, then delete
           your {name} account and all of its data, including your profile and onboarding answers, brands, connected
           accounts and their tokens, imported posts and stats, cover image copies, uploaded media and post records. We
-          also revoke {name}'s access on TikTok and Meta. We complete deletion within 30 days and email you when it is
-          done.
+          also revoke {name}'s access on TikTok, Meta and Google. We delete YouTube data within 7 days,
+          complete the rest within 30 days, and email you when it is done.
         </p>
         <p>
           Posts you published through {name} live on TikTok, Instagram or Facebook. Deleting your {name} data does not

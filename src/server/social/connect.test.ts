@@ -12,13 +12,13 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const captured = vi.hoisted(() => vi.fn())
-// Who has the comment-auto-reply flag on in PostHog. Null: this deployment has no PostHog.
-const posthog = vi.hoisted(() => ({ flagged: null as string[] | null }))
+// Who has the flag `key` on in PostHog. Null: this deployment has no PostHog.
+const posthog = vi.hoisted(() => ({ key: 'comment-auto-reply', flagged: null as string[] | null }))
 vi.mock('#/server/posthog', async (original) => ({
   ...(await original<object>()),
   captureUserEvent: captured,
   getServerPostHog: () =>
-    posthog.flagged && { evaluateFlags: async (userId: string) => ({ getFlag: (key: string) => key === 'comment-auto-reply' && posthog.flagged?.includes(userId) }) },
+    posthog.flagged && { evaluateFlags: async (userId: string) => ({ getFlag: (key: string) => key === posthog.key && posthog.flagged?.includes(userId) }) },
 }))
 
 const { completeConnect, connectOptions, connectStep, startConnect, startSync } = await import('./connect')
@@ -36,6 +36,7 @@ const IG_ALL = ['instagram_basic', 'instagram_content_publish', 'instagram_manag
 
 beforeEach(() => {
   captured.mockClear()
+  posthog.key = 'comment-auto-reply'
   posthog.flagged = null
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -218,6 +219,22 @@ describe('the picker', () => {
     // Without posting on TikTok, its one selection is viewing.
     Object.assign(env, { TIKTOK_PUBLISH_ENABLED: 'false' })
     expect(connectOptions()[0]).toEqual({ platform: 'tiktok', combos: [['view']], initial: ['view'] })
+  })
+})
+
+describe('YouTube', () => {
+  it('can be connected only by a user whose PostHog flag is on', async () => {
+    Object.assign(env, { GOOGLE_CLIENT_ID: 'google', GOOGLE_CLIENT_SECRET: 'secret', YOUTUBE_CONNECT_ENABLED: 'false' })
+    harness.current.sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b2', 'u2', 'Eve')`)
+    posthog.key = 'youtube-connect'
+    posthog.flagged = ['u1']
+    const offered = async (userId: string) => {
+      const [step, list] = [await connectStep({ userId }), await listAccounts({ userId }, {})]
+      return [step.ok && step.options.some((o) => o.platform === 'youtube'), list.ok && list.platforms.includes('youtube')]
+    }
+    expect([await offered('u1'), await offered('u2')]).toEqual([[true, true], [false, false]])
+    expect(await startConnect(dana, { platform: 'youtube', brandId: 'b1' })).toMatchObject({ ok: true })
+    expect(await startConnect({ userId: 'u2' }, { platform: 'youtube', brandId: 'b2' })).toEqual(notFound)
   })
 })
 

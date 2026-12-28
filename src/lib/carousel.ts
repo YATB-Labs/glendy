@@ -2,6 +2,7 @@
 // Design: docs/design/video-to-carousel.md.
 import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
 import type { ASSET_ROLES, CAROUSEL_EXPORT_STATUSES, CAROUSEL_STATUSES, PHOTO_EDIT_STATUSES, POST_MEDIA_TYPES, POST_PROCESS_STATUSES, TAKE_ORIGINS, TAKE_REQUEST_STATUSES, TAKE_STATUSES } from '#/server/db/schema'
+import type { Platform } from '#/server/social/types'
 
 /** A conversion as clients see it: its own queued, ready or failed, with the post's stage while it waits. */
 export type ConversionStatus = 'queued' | 'downloading' | 'transcribing' | 'storyboarding' | 'ready' | 'failed'
@@ -122,10 +123,12 @@ export const MAX_VIDEO_GB = 1
 export const MAX_VIDEO_BYTES = MAX_VIDEO_GB * 1024 ** 3
 
 /** Why a post can't be converted. */
-export const BLOCK_REASONS = ['already_carousel', 'photo', 'no_video', 'too_long'] as const
+export const BLOCK_REASONS = ['already_carousel', 'photo', 'no_video', 'too_long', 'youtube'] as const
 export type BlockReason = (typeof BLOCK_REASONS)[number]
 
-export function blockReason(mediaType: PostMediaType | null, durationMs: number | null): BlockReason | null {
+export function blockReason(platform: Platform, mediaType: PostMediaType | null, durationMs: number | null): BlockReason | null {
+  // YouTube's API policies forbid downloading its videos, which a conversion starts with.
+  if (platform === 'youtube') return 'youtube'
   if (mediaType === 'carousel') return 'already_carousel'
   if (mediaType === 'image') return 'photo'
   if (mediaType !== 'video') return 'no_video'

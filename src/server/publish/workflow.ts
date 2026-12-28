@@ -45,8 +45,8 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
   async run(event: WorkflowEvent<PublishParams>, step: WorkflowStep) {
     const { jobId } = event.payload
     const job = await step.do('job', () => jobForRun(jobId))
-    if (!job) return { status: 'skipped' }
-    const publisher = PUBLISHERS[job.platform]
+    const publisher = job && PUBLISHERS[job.platform]
+    if (!job || !publisher) return { status: 'skipped' }
     // Set when a `once` step starts: from then on an unexplained failure may have posted.
     let committed = false
 

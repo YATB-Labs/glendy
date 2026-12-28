@@ -31,7 +31,7 @@ export const POST_STATUS: Record<PostStatus, { label: PlainKey; dot: string; tex
   unconfirmed: { label: 'publishing.viewsStatusUnconfirmed', dot: 'bg-amber-500', text: 'text-amber-700' },
   failed: { label: 'publishing.viewsStatusFailed', dot: 'bg-red-600', text: 'text-red-700' },
 }
-const PLATFORM_DOT: Record<Platform, string> = { instagram: 'bg-pink-600', facebook: 'bg-brand-600', tiktok: 'bg-zinc-900' }
+const PLATFORM_DOT: Record<Platform, string> = { instagram: 'bg-pink-600', facebook: 'bg-brand-600', tiktok: 'bg-zinc-900', youtube: 'bg-red-600' }
 
 /** "Posted", or "1 of 3 didn't post" when only some did. */
 export function statusLabel(t: I18n['t'], post: PostView) {
