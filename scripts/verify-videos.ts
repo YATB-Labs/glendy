@@ -259,12 +259,12 @@ try {
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await page.getByRole('button', { name: 'Speed 1×' }).click()
   await page.keyboard.press('m')
-  expectEqual('Play, the speed button and M do what they say', await state(), 'playing 1.25x muted')
+  expectEqual('Play, the speed button and M do what they say', await state(), 'playing 1.5x muted')
   const narrow = (await player.boundingBox())!.width
   await page.getByRole('button', { name: 'Wide view' }).click()
   const whole = (await page.getByRole('main').boundingBox())!.width
   await until('the wide view', async () => ((await player.boundingBox())!.width === whole ? true : null))
-  expectEqual('the wide view fills the width, with the panel underneath, and doesn’t stop the video', `${narrow < whole * 0.7} ${(await page.getByRole('tablist').boundingBox())!.y > (await player.boundingBox())!.y + (await player.boundingBox())!.height} ${await state()}`, 'true true playing 1.25x muted')
+  expectEqual('the wide view fills the width, with the panel underneath, and doesn’t stop the video', `${narrow < whole * 0.7} ${(await page.getByRole('tablist').boundingBox())!.y > (await player.boundingBox())!.y + (await player.boundingBox())!.height} ${await state()}`, 'true true playing 1.5x muted')
   await page.keyboard.press('k')
   expectEqual('K pauses it', (await state()).split(' ')[0], 'paused')
   await tab('Comments')
@@ -278,15 +278,21 @@ try {
   await page.keyboard.press('Home')
   const silent = await state()
   await page.getByRole('button', { name: 'Unmute' }).click()
-  expectEqual('the volume at 0 mutes, and Unmute brings the sound back', `${silent}, ${await state()} ${await player.evaluate((v: HTMLVideoElement) => v.volume)}`, 'paused 1.25x muted, paused 1.25x sound 1')
+  expectEqual('the volume at 0 mutes, and Unmute brings the sound back', `${silent}, ${await state()} ${await player.evaluate((v: HTMLVideoElement) => v.volume)}`, 'paused 1.5x muted, paused 1.5x sound 1')
   // The pointer rests on a control for longer than the controls stay by themselves.
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await page.getByRole('button', { name: 'Speed 1.25×' }).hover()
-  await page.waitForTimeout(3000)
+  await page.getByRole('button', { name: 'Speed 1.5×' }).hover()
+  await page.waitForTimeout(2800)
   await page.mouse.down()
   await page.mouse.up()
-  expectEqual('a control under the pointer stays while the video plays', (await state()).split(' ').slice(0, 2).join(' '), 'playing 1.5x')
+  expectEqual('a control under the pointer stays while the video plays', (await state()).split(' ').slice(0, 2).join(' '), 'playing 2x')
   await player.evaluate((v: HTMLVideoElement) => v.pause())
+  const speeds: number[] = []
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole('button', { name: /^Speed / }).click()
+    speeds.push(await player.evaluate((v: HTMLVideoElement) => v.playbackRate))
+  }
+  expectEqual('the speeds go round: slower, normal and faster', speeds.join(' '), '0.5 1 1.5 2')
   await page.getByRole('button', { name: 'Compact view' }).click()
   await page.getByRole('button', { name: 'Full screen' }).click()
   await page.getByRole('button', { name: 'Exit full screen' }).waitFor()
