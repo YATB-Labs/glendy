@@ -81,6 +81,7 @@ beforeEach(() => {
   testEnv.BILLING_ENABLED = 'false'
   testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.COMMENT_AUTO_REPLY_ENABLED = 'false'
+  testEnv.VIDEO_EDITING_ENABLED = 'false'
   getServerPostHog.mockReset()
   testEnv.MCP_LIMITER = undefined
   testEnv.AUTH_LIMITER = undefined
@@ -406,6 +407,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     const testEnv = env as unknown as Record<string, unknown>
     testEnv.GLENDY_AGENT_ENABLED = 'true'
     testEnv.COMMENT_AUTO_REPLY_ENABLED = 'true'
+    testEnv.VIDEO_EDITING_ENABLED = 'true'
     const mcpNames = listMcpTools().map((t) => t.name)
     const chatNames = CHAT_TOOLS.map((t) => t.name)
     const registryNames = CAROUSEL_TOOLS.map((t) => t.name)
@@ -1277,6 +1279,13 @@ describe('convert_post tool', () => {
   })
 })
 
+const listedNames = async (actor: Awaited<ReturnType<typeof issueGrant>>['actor']) => {
+  const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
+  return (res as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name)
+}
+const callTool = (actor: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) =>
+  handleMcpMessage(actor, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } })
+
 describe('comment auto-reply MCP tools', () => {
   const AUTO_REPLY_TOOLS = [
     'get_auto_replies',
@@ -1291,13 +1300,6 @@ describe('comment auto-reply MCP tools', () => {
     'update_public_reply',
     'delete_public_reply',
   ]
-  const listedNames = async (actor: Awaited<ReturnType<typeof issueGrant>>['actor']) => {
-    const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
-    return (res as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name)
-  }
-  const callTool = (actor: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) =>
-    handleMcpMessage(actor, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } })
-
   beforeEach(() => {
     sqlite.exec(`
       INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('ig1', 'instagram', '17841400000000001', 'ada.studio');
@@ -1349,5 +1351,55 @@ describe('comment auto-reply MCP tools', () => {
     const otherNames = await listedNames(other)
     for (const name of AUTO_REPLY_TOOLS) expect(otherNames).not.toContain(name)
     expect(await callTool(other, 'get_auto_replies', {})).toMatchObject({ error: { message: 'Unknown tool: get_auto_replies' } })
+  })
+})
+
+describe('video project MCP tools', () => {
+  const VIDEO_TOOLS = [
+    'create_video',
+    'update_video',
+    'list_videos',
+    'get_video',
+    'list_video_assets',
+    'list_video_drafts',
+    'request_video_asset_upload',
+    'request_video_draft_upload',
+    'finalize_video_upload',
+    'get_video_file_url',
+    'delete_video_asset',
+  ]
+
+  it('exist only for a user with the video-editing flag, which opens no other flagged tool', async () => {
+    getServerPostHog.mockReturnValue({ evaluateFlags: async (id: string) => ({ getFlag: (key: string) => id === 'u1' && key === 'video-editing' }) })
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    const [mine, theirs] = [await listedNames(actor), await listedNames(other)]
+    expect(mine.filter((name) => !theirs.includes(name)).sort()).toEqual([...VIDEO_TOOLS].sort())
+    expect(mine).not.toContain('get_auto_replies')
+    for (const name of VIDEO_TOOLS) expect(await callTool(other, name, {})).toMatchObject({ error: { code: -32602, message: `Unknown tool: ${name}` } })
+  })
+
+  it('run the operations for the owner, with the page url, and tell another user where ids come from', async () => {
+    ;(env as unknown as Record<string, unknown>).VIDEO_EDITING_ENABLED = 'true'
+    const { actor } = await issueGrant('u1')
+    const { actor: other } = await issueGrant('u2')
+    const run = async (name: string, args: Record<string, unknown>, who = actor) => ((await callTool(who, name, args)) as { result: { structuredContent: Record<string, unknown> } }).result.structuredContent
+
+    const { video } = (await run('create_video', { title: 'Launch day' })) as { video: { id: string; url: string } }
+    const videoId = video.id
+    expect(video).toMatchObject({ brandId: 'b1', url: `http://localhost:3000/videos/${videoId}` })
+    expect(await run('update_video', { videoId, description: 'Vlog' })).toMatchObject({ video: { title: 'Launch day', description: 'Vlog', url: video.url } })
+    expect(await run('list_videos', {})).toMatchObject({ videos: [{ id: videoId, url: video.url, latestDraft: null, assetCount: 0 }] })
+    expect(await run('get_video', { videoId })).toMatchObject({ video: { id: videoId, url: video.url }, assets: [], drafts: [] })
+    expect(await run('list_video_assets', { videoId })).toEqual({ ok: true, assets: [] })
+    expect(await run('list_video_drafts', { videoId })).toEqual({ ok: true, drafts: [] })
+    for (const [name, args] of [
+      ['get_video', { videoId }],
+      ['request_video_draft_upload', { videoId, fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 1 }],
+      ['finalize_video_upload', { type: 'draft', fileId: 'x' }],
+      ['delete_video_asset', { assetId: 'x' }],
+    ] as const) {
+      expect(await run(name, args, other)).toEqual({ ok: false, error: 'not_found', message: expect.stringContaining('list_videos') })
+    }
   })
 })

@@ -35,10 +35,10 @@ import { exportCarousel, exportCarouselInput, getExport, getExportInput, type Ex
 import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
 import { generateImage, generateImageInput, getImageGeneration, getImageGenerationInput } from '#/server/library/generate-image'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
+import { flagEnabledForUser, type PostHogFlag } from '#/server/feature-flags'
 import { invalidInput, zodIssues } from '#/server/input-issues'
 import { captureServerException } from '#/server/posthog'
 import { listReplyActivity, listReplyActivityInput } from '#/server/replies/activity'
-import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { getRepliesOverview, repliesOverviewInput } from '#/server/replies/overview'
 import {
   createReplyRule,
@@ -58,6 +58,20 @@ import { explained } from '#/server/refusals'
 import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
+import { finalizeVideoFileUpload, requestAssetUpload, requestAssetUploadInput, requestDraftUpload, requestDraftUploadInput } from '#/server/videos/agent-upload'
+import { deleteAsset, deleteAssetInput, getVideoFileUrl, videoFileInput } from '#/server/videos/files'
+import {
+  createVideo,
+  createVideoInput,
+  getVideo,
+  listVideoAssets,
+  listVideoDrafts,
+  listVideos,
+  listVideosInput,
+  updateVideo,
+  updateVideoInput,
+  videoIdInput,
+} from '#/server/videos/videos'
 import {
   byBrandTarget,
   byCarouselId,
@@ -76,7 +90,9 @@ import {
   byUploadId,
   byUploadIds,
   byUploadTokens,
+  byVideoFile,
   byVideoId,
+  byVideoProjectId,
   type ToolBrandResolver,
 } from './brand-of'
 import { verifyConnection, type McpActor } from './oauth'
@@ -273,7 +289,114 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
   ),
 ]
 
-const AUTO_REPLY_TOOL_NAMES = new Set(AUTO_REPLY_TOOLS.map((entry) => entry.tool.name))
+/** Adds the page the creator can open. */
+const withVideoUrl = <V extends { id: string }>(video: V) => ({ ...video, url: absoluteUrl(`/videos/${video.id}`) })
+
+/** Says where video ids come from. Not in refusals.ts, whose words reach creators without the flag. */
+const videoRefusal = <R extends { ok: boolean; error?: string }>(result: R) =>
+  result.error === 'not_found' ? { ...result, message: "Nothing in this account has that id. list_videos lists the videos, and get_video a video's assets and drafts." } : result
+
+const UPLOAD_STEPS =
+  'Then run the returned uploadCommand in a shell (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount), and call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt.'
+
+/** Video project tools: listed and callable only for a user with the video-editing flag (executeMcpTool). */
+const VIDEO_TOOLS: readonly McpTool[] = [
+  makeTool(
+    'create_video',
+    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer, then upload each cut as a draft with request_video_draft_upload. Returns the video with its url, the page to show the creator. Omit brandId for the first brand.',
+    createVideoInput,
+    { cost: 'free', annotations: { destructiveHint: false, openWorldHint: false }, brand: byOptionalBrand },
+    async (actor, input) => {
+      const result = await createVideo(actor, input)
+      return result.ok ? { ...result, video: withVideoUrl(result.video) } : result
+    },
+  ),
+  makeTool(
+    'update_video',
+    "Changes a video project's title, description or status. A field you leave out stays as it is, and description null clears it.",
+    updateVideoInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => {
+      const result = await updateVideo(actor, input)
+      return result.ok ? { ...result, video: withVideoUrl(result.video) } : videoRefusal(result)
+    },
+  ),
+  makeTool(
+    'list_videos',
+    "Lists a brand's video projects, the last one worked on first, each with its latestDraft and assetCount. These are not posted videos: list_posts and list_convertible_posts show those. Omit brandId for the first brand.",
+    listVideosInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
+    async (actor, input) => {
+      const result = await listVideos(actor, input)
+      return result.ok ? { ...result, videos: result.videos.map(withVideoUrl) } : result
+    },
+  ),
+  makeTool(
+    'get_video',
+    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft has a versionNumber once its upload is finished. To read a file itself, call get_video_file_url.',
+    videoIdInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => {
+      const result = await getVideo(actor, input)
+      return result.ok ? { ...result, video: withVideoUrl(result.video) } : videoRefusal(result)
+    },
+  ),
+  makeTool(
+    'list_video_assets',
+    "Lists a video project's assets, newest first: only that half of get_video.",
+    videoIdInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => videoRefusal(await listVideoAssets(actor, input)),
+  ),
+  makeTool(
+    'list_video_drafts',
+    "Lists a video project's drafts, the newest version first, with each one's changeNote and the draft it follows (parentDraftId): only that half of get_video.",
+    videoIdInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => videoRefusal(await listVideoDrafts(actor, input)),
+  ),
+  makeTool(
+    'request_video_asset_upload',
+    `Opens the upload of one local file of any type to a video project's assets. ${UPLOAD_STEPS} The page shows durationMs, width and height if you give them (ffprobe).`,
+    requestAssetUploadInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => videoRefusal(await requestAssetUpload(actor, input)),
+  ),
+  makeTool(
+    'request_video_draft_upload',
+    `Opens the upload of a finished cut to a video project. It becomes the next version (v1, v2, …) when you finalize it, and versions are never replaced. Say what changed in changeNote. ${siteConfig.name} reads the length and size of a video up to 1 GiB itself, so give durationMs, width and height only for a larger one. ${UPLOAD_STEPS}`,
+    requestDraftUploadInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => videoRefusal(await requestDraftUpload(actor, input)),
+  ),
+  makeTool(
+    'finalize_video_upload',
+    `Finishes an upload from request_video_asset_upload or request_video_draft_upload, and returns the asset, or the draft with its versionNumber. For a draft up to 1 GiB, ${siteConfig.name} also reads the length, size and poster from the file. Finalizing again returns the same, and never makes a second version. Errors: not_found, not_uploaded (send the missingParts, then finalize again), bad_part (send every part again), invalid_video (the draft isn't a video that can be read: request a new upload), processing_failed (the draft was not read this time: finalize again, nothing to send).`,
+    videoFileInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoFile },
+    async (actor, input) => videoRefusal(await finalizeVideoFileUpload(actor, input)),
+  ),
+  makeTool(
+    'get_video_file_url',
+    "Returns a url that downloads an asset or a draft for one hour, to anyone who has it, so don't publish it. It answers Range requests. For a draft, posterUrl is a small JPEG of one frame, when its hasPoster is true.",
+    videoFileInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoFile },
+    async (actor, input) => videoRefusal(await getVideoFileUrl(actor, input)),
+  ),
+  makeTool(
+    'delete_video_asset',
+    'Permanently deletes one asset and its file from a video project. There is no undo, so confirm with the creator first. Drafts cannot be deleted.',
+    deleteAssetInput,
+    { cost: 'free', annotations: { destructiveHint: true, openWorldHint: false }, brand: (actor, { assetId }) => byVideoFile(actor, { type: 'asset', fileId: assetId }) },
+    async (actor, input) => videoRefusal(await deleteAsset(actor, input)),
+  ),
+]
+
+/** Tools behind a PostHog flag. Without it a tool doesn't exist for the user. */
+const TOOL_FLAGS = new Map<string, PostHogFlag>([
+  ...AUTO_REPLY_TOOLS.map((entry) => [entry.tool.name, 'commentAutoReply'] as const),
+  ...VIDEO_TOOLS.map((entry) => [entry.tool.name, 'videoEditing'] as const),
+])
 
 /**
  * Tools only MCP clients get. The board chat works on its open carousel, so account-wide tools stay out of it, and it
@@ -501,6 +624,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
   ),
   ...WALLET_TOOLS,
   ...AUTO_REPLY_TOOLS,
+  ...VIDEO_TOOLS,
 ]
 
 export const MCP_TOOLS: readonly McpTool[] = [
@@ -566,10 +690,15 @@ function describeTools(): McpToolDescriptor[] {
   return cachedExternalOnlyDescriptors
 }
 
-/** MCP `tools/list` for one user: the auto-reply tools only with the user's comment-auto-reply flag. */
+/** MCP `tools/list` for one user: a flagged tool only with the user's flag. */
 export async function listMcpToolsFor(actor: McpActor): Promise<McpToolDescriptor[]> {
-  const tools = listMcpTools()
-  return (await commentAutoReplyEnabledForUser(actor.userId)) ? tools : tools.filter((tool) => !AUTO_REPLY_TOOL_NAMES.has(tool.name))
+  const flags = [...new Set(TOOL_FLAGS.values())]
+  const on = await Promise.all(flags.map((flag) => flagEnabledForUser(flag, actor.userId)))
+  const off = new Set(flags.filter((_, i) => !on[i]))
+  return listMcpTools().filter((tool) => {
+    const flag = TOOL_FLAGS.get(tool.name)
+    return !flag || !off.has(flag)
+  })
 }
 
 function hostedAiDisabledResult(name: string): McpToolDispatchResult {
@@ -599,8 +728,9 @@ export type McpToolDispatchResult =
 export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
   if (!entry) return { kind: 'unknown_tool' }
-  // Without the flag an auto-reply tool doesn't exist: no metering, no parse, the same answer as a made-up name.
-  if (AUTO_REPLY_TOOL_NAMES.has(name) && !(await commentAutoReplyEnabledForUser(actor.userId))) return { kind: 'unknown_tool' }
+  // Without its flag a tool doesn't exist: no metering, no parse, the same answer as a made-up name.
+  const flag = TOOL_FLAGS.get(name)
+  if (flag && !(await flagEnabledForUser(flag, actor.userId))) return { kind: 'unknown_tool' }
   if (WALLET_TOOL_NAMES.has(name) && !billingEnabled()) return { kind: 'unknown_tool' }
   if (entry.cost === 'model' && !hostedAiEnabled()) {
     return hostedAiDisabledResult(name)

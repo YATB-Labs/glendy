@@ -25,6 +25,8 @@ const NAV: readonly NavItem[] = [
 ]
 // Only while COMMENT_AUTO_REPLY_ENABLED is on.
 const AUTO_REPLIES: NavItem = { label: 'common.navReplies', icon: <><path d="M21 15a3 3 0 0 1-3 3H8l-5 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3Z" /><path d="M8 8.5h8M8 12.5h5" /></>, to: '/replies' }
+// Only while the video-editing flag is on for the user.
+const VIDEOS: NavItem = { label: 'common.navVideos', icon: <><rect x="3" y="5" width="13" height="14" rx="3" /><path d="m16 10.5 5-3v9l-5-3" /></>, to: '/videos' }
 const BILLING: NavItem = { label: 'common.navBilling', icon: <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M2 10h20" /></>, to: '/billing' }
 // Only when the deployment names a support address.
 const SUPPORT: NavItem = { label: 'common.navSupport', icon: <><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="4" /><path d="m4.9 4.9 4.3 4.3M14.8 9.2l4.3-4.3M14.8 14.8l4.3 4.3M9.2 14.8l-4.3 4.3" /></>, to: '/support' }
@@ -51,9 +53,10 @@ function Icon({ className = '', children }: { className?: string; children: Reac
 function AppShell() {
   const { t } = useI18n()
   const { viewer } = Route.useRouteContext()
-  const { autoReplies, billingNav, releases, sidebarCollapsed, unread } = Route.useLoaderData()
+  const { autoReplies, videos, billingNav, releases, sidebarCollapsed, unread } = Route.useLoaderData()
   const nav: NavItem[] = [
     ...NAV,
+    ...(videos ? [VIDEOS] : []),
     ...(autoReplies ? [AUTO_REPLIES] : []),
     ...(billingNav ? [BILLING] : []),
     ...(siteConfig.support ? [SUPPORT] : []),

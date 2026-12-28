@@ -7,13 +7,9 @@ import { ago } from '#/components/carousel'
 import { Button, buttonClass, FormError } from '#/components/ui'
 import { useAssetActions } from '#/components/uploads'
 import { useI18n } from '#/i18n/react'
+import { fileSize } from '#/lib/format'
 import type { BrandAssetDetail, BrandAssetView } from '#/server/library/assets'
 import { getBrandAssetFn } from '#/server/library/functions'
-
-const size = (locale: string, bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} MB`
 
 export function UploadDetail({
   asset,
@@ -96,7 +92,7 @@ export function UploadDetail({
       <img src={asset.url} alt="" className="mt-3 max-h-[40dvh] w-full rounded-2xl bg-zinc-100 object-contain" />
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-zinc-600">{t('uploads.detailSize')}</dt>
-        <dd>{size(locale, asset.sizeBytes)}</dd>
+        <dd>{fileSize(asset.sizeBytes, locale)}</dd>
         {asset.width && asset.height && (
           <>
             <dt className="text-zinc-600">{t('uploads.detailDimensions')}</dt>

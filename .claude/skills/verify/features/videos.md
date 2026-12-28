@@ -1,0 +1,30 @@
+---
+paths:
+  - 'src/server/videos/**'
+  - 'src/server/feature-flags.ts'
+  - 'src/lib/feature-flags.ts'
+  - 'src/lib/videos.ts'
+  - 'src/routes/_app/videos*'
+  - 'src/routes/api/video-files/**'
+  - 'src/components/videos.tsx'
+  - 'src/components/video-detail.tsx'
+  - 'src/components/video-upload.ts'
+  - 'src/server/publish/agent-upload.ts'
+  - 'src/server/carousel/processor.ts'
+  - 'containers/media/**'
+  - 'scripts/verify-videos.ts'
+  - 'scripts/verify-mcp-video-projects.ts'
+run:
+  - npm run verify:videos
+  - npm run verify:mcp-video-projects
+---
+
+# Video projects
+
+A video's project files and its finished cuts, at `/videos` (behind the `video-editing` flag).
+
+Proof: `verify:videos` starts a video, uploads footage, a picture, audio and a 26 MB project file in two parts, previews, downloads and deletes one, uploads two drafts, switches between them and seeks. Then it restarts the Worker with the flag off: the sidebar entry is gone, both pages answer 404, and the file, part and poster routes and a server function refuse the same signed-in user.
+
+`verify:mcp-video-projects` does the same as an agent over MCP: it creates a video, uploads an asset and two drafts with the returned commands, reads them back, and opens the creator's page, which plays them. A user without the flag gets `Unknown tool`.
+
+Details: [docs/verify/videos.md](../../../../docs/verify/videos.md)

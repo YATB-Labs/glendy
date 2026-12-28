@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
 import { QUESTION_STATUSES, type Answer, type Question } from '#/lib/questions'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
@@ -235,6 +235,12 @@ export const walletTopupStatus = lookupTable('wallet_topup_status', TOPUP_STATUS
 export const IMAGE_GENERATION_STATUSES = ['generating', 'ready', 'failed'] as const
 export const imageGenerationStatus = lookupTable('image_generation_status', IMAGE_GENERATION_STATUSES)
 
+// A video project is worked on (active) or put away (archived), which the default list leaves out. Nothing is deleted.
+export const VIDEO_STATUSES = ['active', 'archived'] as const
+export const videoStatus = lookupTable('video_status', VIDEO_STATUSES)
+export const VIDEO_ASSET_KINDS = ['raw_footage', 'audio', 'image', 'document', 'other'] as const
+export const videoAssetKind = lookupTable('video_asset_kind', VIDEO_ASSET_KINDS)
+
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
 
@@ -279,6 +285,8 @@ export const LOOKUP_TABLES = [
   [walletEntryType, WALLET_ENTRY_TYPES],
   [walletTopupStatus, TOPUP_STATUSES],
   [imageGenerationStatus, IMAGE_GENERATION_STATUSES],
+  [videoStatus, VIDEO_STATUSES],
+  [videoAssetKind, VIDEO_ASSET_KINDS],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1776,3 +1784,77 @@ export const openMetricsDay = sqliteTable('open_metrics_day', {
   mrrCents: integer('mrr_cents'),
   mcpCalls: integer('mcp_calls'),
 })
+
+// A video a brand is making: the files it's made from (video_asset) and each finished cut (video_draft). Editing happens on
+// the creator's machine; glendy keeps the versions (src/server/videos/).
+export const video = sqliteTable(
+  'video',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    // Made from the first title and kept when the title changes.
+    slug: text('slug').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    status: text('status', { enum: VIDEO_STATUSES })
+      .notNull()
+      .default('active')
+      .references(() => videoStatus.code),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('video_brand_slug_unique').on(t.brandId, t.slug), index('video_brand_updated_idx').on(t.brandId, t.updatedAt)],
+)
+
+// The file behind an asset or a draft, in the MEDIA bucket under object_key.
+const videoFile = () => ({
+  videoId: text('video_id')
+    .notNull()
+    .references(() => video.id, { onDelete: 'cascade' }),
+  fileName: text('file_name').notNull(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  // Read by the client from the file; null when it can't, or they don't apply.
+  durationMs: integer('duration_ms'),
+  width: integer('width'),
+  height: integer('height'),
+  status: text('status', { enum: MEDIA_STATUSES })
+    .notNull()
+    .references(() => mediaStatus.code),
+  objectKey: text('object_key').notNull(),
+  // The R2 multipart upload while status is 'uploading'; null once complete.
+  uploadId: text('upload_id'),
+  createdAt: timestamps.createdAt,
+})
+
+export const videoAsset = sqliteTable(
+  'video_asset',
+  {
+    id: text('id').primaryKey(),
+    ...videoFile(),
+    kind: text('kind', { enum: VIDEO_ASSET_KINDS })
+      .notNull()
+      .references(() => videoAssetKind.code),
+    notes: text('notes'),
+  },
+  (t) => [index('video_asset_video_idx').on(t.videoId, t.createdAt)],
+)
+
+export const videoDraft = sqliteTable(
+  'video_draft',
+  {
+    id: text('id').primaryKey(),
+    ...videoFile(),
+    // 1, 2, 3… Null until the upload completes, so an abandoned one leaves no gap.
+    versionNumber: integer('version_number'),
+    title: text('title'),
+    changeNote: text('change_note'),
+    // The version this one follows. Null for the first.
+    parentDraftId: text('parent_draft_id').references((): AnySQLiteColumn => videoDraft.id, { onDelete: 'set null' }),
+    // Null is the main line. Nothing writes it until forks exist.
+    branchName: text('branch_name'),
+    posterKey: text('poster_key'),
+  },
+  (t) => [uniqueIndex('video_draft_version_unique').on(t.videoId, t.versionNumber)],
+)
