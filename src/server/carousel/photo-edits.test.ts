@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultTextLayer, type CarouselDoc, type PhotoLayer } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -30,7 +30,7 @@ vi.mock('./ai', async (original) => {
 /** The start of a JPEG, as far as its start-of-frame marker. */
 const jpegOf = vi.hoisted(() => (width: number, height: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, ...new Array(14).fill(0)]))
 
-const { applyCarouselOps, getCarousel, redoCarousel, undoCarousel, writeDraft } = await import('./carousels')
+const { applyCarouselOps, getCarousel, redoCarousel, undoCarousel } = await import('./carousels')
 const { cancelPhotoEdit, getPhotoEdit, getPhotoVersions, removeCaptions } = await import('./photo-edits')
 const { PhotoEditWorkflow } = await import('./photo-edit-workflow')
 
@@ -120,7 +120,7 @@ beforeEach(async () => {
       ('ph_frame0002', 'vc1', 'b1', 'frame', 2000, 'brands/b1/conversions/vc1/photos/ph_frame0002.jpg', 1080, 1920);
     INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
   `)
-  await writeDraft('c1', 1, { doc: draft, model: 'claude-sonnet-5-5' })
+  saveDraft(harness.current.sqlite, 'c1', draft)
 })
 
 describe('removeCaptions and the PHOTO_EDIT Workflow', () => {

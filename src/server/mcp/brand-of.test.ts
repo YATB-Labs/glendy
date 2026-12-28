@@ -24,7 +24,6 @@ const {
   byListCarousels,
   byOptionalBrand,
   byGetPhoto,
-  byPhotoEditId,
   byPublishPostId,
   byReplyRuleId,
   byStyleId,
@@ -117,7 +116,6 @@ describe('MCP tool brand resolution coverage', () => {
 
     expect(await byStyleId(ada, { styleId: 'st1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byExportId(ada, { exportId: 'ex1' })).toEqual({ kind: 'brand', brandId: 'b2' })
-    expect(await byPhotoEditId(ada, { editId: 'pe1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byVideoId(ada, { videoId: 'pa1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byVideoProjectId(ada, { videoId: 'v1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byVideoProjectId(ben, { videoId: 'v1' })).toEqual({ kind: 'unowned' })
@@ -193,7 +191,6 @@ describe('get_photo brand resolution with billing on', () => {
 
   beforeEach(() => {
     testEnv.BILLING_ENABLED = 'true'
-    testEnv.GLENDY_AGENT_ENABLED = 'false'
     testEnv.BETTER_AUTH_URL = 'https://glendy.ai'
   })
 

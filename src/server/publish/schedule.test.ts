@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -25,7 +25,6 @@ vi.mock('./from-export', async (importOriginal) => {
   }
 })
 
-const { writeDraft } = await import('#/server/carousel/carousels')
 const { createPost, getPost, listPosts, retryPostAccount } = await import('./posts')
 const { jobForRun, updateJob } = await import('./jobs')
 const { postCarousel, startPreparedJobs } = await import('./carousel-post')
@@ -257,10 +256,7 @@ describe('scheduled posts', () => {
       INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
       INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('car1', 'vc1', 'b1', 'u1', 'generating');
     `)
-    await writeDraft('car1', 1, {
-      doc: { v: 1, title: 'Carousel', aspect: '4:5', slides: [{ id: 'sl_slide0001', layers: [] }] },
-      model: 'claude-sonnet-5-5',
-    })
+    saveDraft(harness.current.sqlite, 'car1', { v: 1, title: 'Carousel', aspect: '4:5', slides: [{ id: 'sl_slide0001', layers: [] }] })
     exec(`
       INSERT INTO carousel_export (id, carousel_id, revision, aspect, status) VALUES ('exp1', 'car1', 1, '4:5', 'ready');
     `)

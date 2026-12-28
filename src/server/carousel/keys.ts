@@ -7,7 +7,7 @@ type Export = { id: string; brandId: string; carouselId: string }
 export const photosPrefix = (brandId: string, conversionId: string) => `brands/${brandId}/conversions/${conversionId}/photos/`
 export const photoKey = (brandId: string, conversionId: string, photoId: string) => `${photosPrefix(brandId, conversionId)}${photoId}.jpg`
 
-/** Everything a carousel owns: its exports, and the renders Glendy checked its draft with. */
+/** Everything a carousel owns: its exports, and the renders the built-in agent once saved here. */
 export const carouselPrefix = (brandId: string, carouselId: string) => `brands/${brandId}/carousels/${carouselId}/`
 
 /** One export: the document it renders, a JPEG per slide, and the zip of them. */
@@ -25,12 +25,3 @@ export async function deleteAll(prefix: string) {
     page = listed.truncated ? listed.cursor : undefined
   } while (page)
 }
-
-/** A picture of a draft's slide that Glendy rendered to check it, kept with the conversation that shows it. */
-export const draftRenderKey = (brandId: string, carouselId: string, attempt: number, callId: string) => `${carouselPrefix(brandId, carouselId)}drafts/${attempt}/${callId}.jpg`
-
-/** The render of a slide take that Glendy checked it with, which the next round's writer sees as its parent. */
-export const takeImageKey = (brandId: string, carouselId: string, takeId: string) => `${carouselPrefix(brandId, carouselId)}takes/${takeId}.jpg`
-
-/** An image a board chat tool showed the model, such as a preview of a frame, kept with the conversation that replays it. */
-export const askImageKey = (brandId: string, carouselId: string, askId: string, callId: string, index: number) => `${carouselPrefix(brandId, carouselId)}asks/${askId}/${callId}-${index}.jpg`

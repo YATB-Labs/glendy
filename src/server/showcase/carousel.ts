@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import type { ConversationMessageView } from '#/lib/carousel'
 import { CarouselDoc, finalCarousel, slidePhotos } from '#/lib/carousel-doc'
-import { conversationMessages, draftConversationId, messageViews, toolCalls } from '#/server/carousel/conversations'
+import { conversationMessages, draftConversationId, messageViews } from '#/server/carousel/conversations'
 import { db } from '#/server/db/client'
 import { PLATFORMS, carousel, post, socialAccount, videoConversion } from '#/server/db/schema'
 import { showcaseAccount, showcaseOnly } from './posts'
@@ -48,9 +48,8 @@ export async function getShowcaseCarousel(): Promise<{ ok: true; carousel: Showc
 
   const rows = await conversationMessages(draftConversationId(id))
   // Without the calls' results, and with every call under way, the same messages read as the steps being taken.
-  const calls = rows.flatMap(toolCalls)
   const pending = rows.map((r) => ({ ...r, content: r.content.filter((m) => m.role !== 'tool') }))
-  const doing = messageViews(pending, { seq: -1, thinking: false, parts: [], status: Object.fromEntries(calls.map((c) => [c.id, 'running' as const])) })
+  const doing = messageViews(pending, 'running')
   const styleTitle = rows.flatMap((r) => r.content).find((m) => m.role === 'tool' && typeof m.metadata?.styleTitle === 'string')?.metadata?.styleTitle
   return {
     ok: true,

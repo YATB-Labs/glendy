@@ -1,20 +1,12 @@
-// Shared Carousel Style picker and the Convert button for one video. Picking a style words the creator's message to
-// Glendy, which finds the style by name. "New style…" opens the full style editor in a dialog, and the new style is
-// picked once it's used.
-import { useNavigate } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
+// Carousel Style picker. "New style…" opens the full style editor in a dialog, and the new style is picked once it's used.
 import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { CAROUSEL_ERROR_KEY, ERROR_KEY, START_ERROR_KEY } from '#/components/carousel'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StylePreview, type PreviewStep } from '#/components/style-preview'
 import { StyleCover, StyleEditor } from '#/components/styles'
-import { Button, FormError, Picker } from '#/components/ui'
+import { Picker } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
-import type { Day } from '#/lib/calendar'
-import { carouselRequest } from '#/lib/carousel'
 import { styleName } from '#/lib/styles'
-import { startCarousel, startConversion } from '#/server/carousel/functions'
 import { fetchStyles } from '#/server/styles/functions'
 import type { StyleListItem } from '#/server/styles/styles'
 
@@ -47,8 +39,6 @@ export function StylePicker({
   onStylesChange,
   onError,
   noneOption,
-  defaultToNone = false,
-  disabled = false,
 }: {
   brandId?: string
   value: string
@@ -56,8 +46,6 @@ export function StylePicker({
   onStylesChange?: (styles: StyleListItem[]) => void
   onError?: (message: string | null) => void
   noneOption: { label: string; detail: string }
-  defaultToNone?: boolean
-  disabled?: boolean
 }) {
   const { t } = useI18n()
   const [styles, setStyles] = useState<StyleListItem[]>([])
@@ -65,15 +53,14 @@ export function StylePicker({
   const [newStyle, setNewStyle] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ styleId: string; step: PreviewStep } | null>(null)
 
-  // First load: keep the creator's pick, else the first usable style, else Blank/None when the caller defaults to it.
+  // First load: keep the creator's pick, else the first usable style, else None.
   const syncLoaded = useEffectEvent((list: StyleListItem[] | null) => {
     setLoadFailed(!list)
     if (list) {
       setStyles(list)
       onStylesChange?.(list)
     }
-    const fallback = (list && usable(list)) || (defaultToNone ? STYLE_NONE : '')
-    if (fallback) onChange((c) => c || fallback)
+    onChange((c) => c || (list && usable(list)) || STYLE_NONE)
   })
 
   const load = () =>
@@ -114,7 +101,6 @@ export function StylePicker({
         value={value}
         onChange={onChange}
         placeholder={t('styles.pickerPlaceholder')}
-        disabled={disabled}
         options={[
           { value: STYLE_NONE, label: noneOption.label, detail: noneOption.detail, icon: <Tile /> },
           ...styles.map((s) => ({
@@ -147,66 +133,6 @@ export function StylePicker({
       )}
       {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
     </>
-  )
-}
-
-export function ConvertWithStyle({ brandId, postId, conversionId, day }: { brandId: string; postId: string; conversionId: string | null; day?: Day }) {
-  const { t } = useI18n()
-  const navigate = useNavigate()
-  const start = useServerFn(startConversion)
-  const another = useServerFn(startCarousel)
-  const [styles, setStyles] = useState<StyleListItem[]>([])
-  // A style id, STYLE_NONE for no style, or '' until the creator picks one. Their first usable style is picked for them.
-  const [chosen, setChosen] = useState('')
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function convert() {
-    setPending(true)
-    setError(null)
-    const message = carouselRequest(styles.find((s) => s.id === chosen)?.title ?? null)
-    if (conversionId) {
-      // One id per click, so a submit the network repeats writes one carousel.
-      const made = await another({ data: { conversionId, message, requestId: crypto.randomUUID(), plannedDay: day } }).catch(() => null)
-      if (made?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId, carouselId: made.carousel.id } })
-      // Still getting the video ready: its page opens its first carousel, which shows how far along it is.
-      if (made?.error === 'not_ready') return navigate({ to: '/carousels/$conversionId', params: { conversionId } })
-      setPending(false)
-      return setError(t(CAROUSEL_ERROR_KEY.unknown))
-    }
-    const result = await start({ data: { brandId, postId, message, plannedDay: day } }).catch(() => null)
-    if (!result?.ok) {
-      setPending(false)
-      return setError(t(result ? START_ERROR_KEY[result.error] : ERROR_KEY.unknown))
-    }
-    const { id } = result.conversion
-    // The first carousel's editor shows the video's prep, then Glendy writing it.
-    if (result.carouselId) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: id, carouselId: result.carouselId } })
-    await navigate({ to: '/carousels/$conversionId', params: { conversionId: id } })
-  }
-
-  const picked = styles.find((s) => s.id === chosen)
-  return (
-    <div className="space-y-3">
-      <StylePicker
-        brandId={brandId}
-        value={chosen}
-        onChange={setChosen}
-        onStylesChange={setStyles}
-        onError={setError}
-        noneOption={{ label: t('styles.pickerNone'), detail: t('styles.pickerNoneDetail') }}
-        disabled={pending}
-      />
-      {chosen && (
-        <p className="hidden text-xs text-zinc-500 lg:block">
-          {picked ? t('styles.pickerWrites', { title: styleName(picked.title, t) }) : t('styles.pickerNoStyle')}
-        </p>
-      )}
-      <FormError message={error} />
-      <Button type="button" onClick={() => void convert()} disabled={pending || !chosen}>
-        {t(pending ? 'styles.pickerStarting' : 'styles.pickerConvert')}
-      </Button>
-    </div>
   )
 }
 

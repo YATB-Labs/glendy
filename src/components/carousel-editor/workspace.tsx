@@ -55,7 +55,7 @@ type WorkspaceProps = {
   onDropAsset?: (slideId: string, at: { x: number; y: number }, asset: string) => void
   /** A slide from the Carousels panel dropped on the board, at board coordinates in frame widths and heights, as FRAME_DRAG's JSON. */
   onDropFrame?: (at: { x: number; y: number }, frame: string) => void
-  /** The slides Glendy works on from the chat, drawn as it works, the focused one too. */
+  /** The slides an agent works on, drawn as it works, the focused one too. */
   live?: LiveSlots
   /** A live slot has drawn its last layer. */
   onDrawn?: (key: string) => void

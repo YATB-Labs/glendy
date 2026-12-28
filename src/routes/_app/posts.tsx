@@ -1,7 +1,7 @@
-import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { AllowButton } from '#/components/access'
-import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
+import { HandoffSheet } from '#/components/agent-handoff'
 import { AccountsHeaderButton, AccountsSheet } from '#/components/accounts-sheet'
 import { BLOCK_SHORT_KEY, Cover, SlidesMark } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
@@ -304,19 +304,16 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
           ))}
         </dl>
         {post.postedAt && <p className="text-xs text-zinc-400">{day.format(post.postedAt)}</p>}
-        {!isSlides && blocked !== 'youtube' && <ConvertAction accountId={account.id} post={post} brandId={brandId} blocked={blocked} />}
+        {!isSlides && blocked !== 'youtube' && <ConvertAction post={post} brandId={brandId} blocked={blocked} />}
       </div>
     </li>
   )
 }
 
 /**
- * Converting happens on the /carousels/new picker, where the creator also picks a style; this opens it on the post.
- * While Glendy's own agent is off, it opens the hand-off sheet right here instead. A video converted before first
- * shows the carousels made from it.
+ * Opens the hand-off sheet for the post. A video converted before first shows the carousels made from it.
  */
-function ConvertAction({ accountId, post, brandId, blocked }: { accountId: string; post: Post; brandId: string; blocked: keyof typeof BLOCK_SHORT_KEY | null }) {
-  const glendyAgent = useGlendyAgentEnabled()
+function ConvertAction({ post, brandId, blocked }: { post: Post; brandId: string; blocked: keyof typeof BLOCK_SHORT_KEY | null }) {
   const router = useRouter()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<'made' | 'handoff' | null>(null)
@@ -336,15 +333,6 @@ function ConvertAction({ accountId, post, brandId, blocked }: { accountId: strin
     )
   }
 
-  const picker = { to: '/carousels/new', search: { account: accountId, post: post.id } } as const
-  if (glendyAgent && !post.conversionId) {
-    return (
-      <Link {...picker} className={`w-full ${buttonClass('secondary', 'sm')}`}>
-        {t('publishing.postsConvert')}
-      </Link>
-    )
-  }
-
   function close() {
     // The creator's agent may have converted the video meanwhile: reload the posts, so the next click lists its carousel.
     if (open === 'handoff') void router.invalidate()
@@ -360,11 +348,7 @@ function ConvertAction({ accountId, post, brandId, blocked }: { accountId: strin
       </button>
       {open === 'made' && post.conversionId && (
         <MadeDialog post={post} conversionId={post.conversionId} onClose={close}>
-          {post.blocked ? null : glendyAgent ? (
-            <Link {...picker} className={`w-full ${buttonClass()}`}>
-              {t('publishing.postsNewCarousel')}
-            </Link>
-          ) : (
+          {post.blocked ? null : (
             <Button type="button" onClick={() => setOpen('handoff')}>
               {t('publishing.postsNewCarousel')}
             </Button>

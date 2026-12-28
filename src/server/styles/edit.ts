@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { MAX_CAROUSELS, MAX_IMAGES, type StyleError } from '#/lib/styles'
-import { uuidFrom } from '#/lib/takes'
+import { uuidFrom } from '#/lib/uuid'
 import { brandAssetFile } from '#/server/library/assets'
 import { addInspirationCarousel, removeInspirationCarousel, retryInspirationCarousel } from './inspiration'
 import { removeMadeCarousel, saveCarouselToStyles } from './made-carousels'

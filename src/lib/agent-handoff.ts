@@ -60,7 +60,7 @@ Use the ${name} tools:
 4. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. list_uploads finds my photos.
 5. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
 6. get_frame each slide and fix any text that overflows.
-Write the slides yourself. Don't call generate_carousel.${plan(p.day)}
+Write the slides yourself.${plan(p.day)}
 When you're done, send me the url again.`
 }
 
@@ -78,7 +78,7 @@ Use the ${name} tools:
 5. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. cut_frame grabs moments worth showing.
 6. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
 7. get_frame each slide and fix any text that overflows.
-Write the slides yourself. Don't call generate_carousel.${plan(p.day)}
+Write the slides yourself.${plan(p.day)}
 When you're done, send me the url again.`
 }
 

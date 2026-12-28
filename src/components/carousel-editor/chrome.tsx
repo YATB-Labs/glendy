@@ -1,9 +1,7 @@
-// The editor's page (docs/design/carousel-editor.md, "Layout"): a rail of tools and Glendy's panel on the left at lg and up, and the
-// header: back, the title and its menu, then the edit controls a draft shows. While a draft is written the header
-// shows its progress instead.
+// The editor's page (docs/design/carousel-editor.md, "Layout"): a rail of tools on the left at lg and up, and the
+// header: back, the title and its menu, then the edit controls.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
-import { GlendyMark } from '#/components/glendy-mark'
+import { useState, type ReactNode } from 'react'
 import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
@@ -12,28 +10,16 @@ import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { copyCarousel, removeCarousel, setCarouselPlan } from '#/server/carousel/functions'
-import { siteConfig } from '#/lib/site'
 import { SourceVideo } from './source-video'
 
-/** One item on the editor's rail. With a `panel` it opens that panel beside the rail; without one it runs `onClick`. */
-export type RailItem = { id?: string; label: string; icon: ReactNode; title?: string; disabled?: boolean } & (
-  | { panel: ReactNode; onClick?: never }
-  | { panel?: never; onClick: () => void }
-)
+/** One item on the editor's rail, which opens its panel beside the rail. */
+type RailItem = { id: string; label: string; icon: ReactNode; panel: ReactNode }
 
 type EditorPageProps = {
-  /** What Glendy says in its panel. Without it, the rail has no Glendy item. */
-  panel?: ReactNode
-  mood: 'thinking' | 'happy' | 'idle'
-  /** Rail items after Glendy's. */
-  tools?: RailItem[]
-  /** Below lg, shows the open panel under the page instead of hiding it, as a slide's room does with Glendy's chat. */
-  phonePanel?: boolean
-  floatingTools?: boolean
-  onGlendyClick?: () => void
-  /** The open panel's id (its label when it has none), for a page that opens a panel itself, as Replace opens Uploads. */
-  open?: string | null
-  onOpen?: (id: string | null) => void
+  tools: RailItem[]
+  /** The open panel's id. The page can open one itself, as Replace opens Uploads. */
+  open: string | null
+  onOpen: (id: string | null) => void
   children: ReactNode
 }
 
@@ -42,81 +28,32 @@ const RAIL_ITEM =
 
 /**
  * The page around the editor. At lg and up a rail of tools sits beside the app nav, with the open tool's panel next to
- * it, Glendy's first; picking the open tool again closes its panel. Below md the app bar is a top
+ * it; picking the open tool again closes its panel. Below md the app bar is a top
  * strip, so the editor covers it and keeps its own back link.
  */
-export function EditorPage({ panel, mood, tools = [], phonePanel = false, floatingTools = false, onGlendyClick, open: controlled, onOpen, children }: EditorPageProps) {
+export function EditorPage({ tools, open, onOpen, children }: EditorPageProps) {
   const { t } = useI18n()
-  const [uncontrolled, setUncontrolled] = useState<string | null>(floatingTools || panel == null ? null : siteConfig.name)
-  const open = controlled === undefined ? uncontrolled : controlled
-  const setOpen = onOpen ?? setUncontrolled
-  const mark = { label: siteConfig.name, icon: <GlendyMark size={28} mood={mood} /> }
-  const glendy: RailItem[] = floatingTools
-    ? [{ ...mark, onClick: () => { setOpen(null); onGlendyClick?.() } }]
-    : panel == null ? [] : [{ ...mark, panel }]
-  const items: RailItem[] = [...glendy, ...tools]
-  const current = items.find((item) => item.onClick === undefined && (item.id ?? item.label) === open)
-  const railRef = useRef<HTMLElement>(null)
-  const flyoutRef = useRef<HTMLElement>(null)
-  const flyout = floatingTools ? current?.label : undefined
-  const close = useEffectEvent(() => setOpen(null))
-  useEffect(() => {
-    if (!flyout) return
-    const outside = (event: PointerEvent) => {
-      if (!(event.target instanceof Node)) return
-      if (!railRef.current?.contains(event.target) && !flyoutRef.current?.contains(event.target)) close()
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      close()
-      railRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus()
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [flyout])
-  const pick = (item: RailItem) => {
-    if (item.onClick) return item.onClick()
-    setOpen(item === current ? null : (item.id ?? item.label))
-  }
+  const current = tools.find((item) => item.id === open)
   return (
-    <div className={`relative flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20 ${phonePanel ? 'max-lg:flex-col-reverse' : ''}`}>
-      <nav ref={railRef} aria-label={t('editor.tools')} className={`${floatingTools ? 'flex w-14 sm:w-20' : 'hidden w-20 lg:flex'} shrink-0 flex-col items-center gap-1 border-e border-zinc-100 py-3`}>
-        {floatingTools && (
-          <Link to="/carousels" aria-label={t('editor.backToCarousels')} className={`${RAIL_ITEM} mb-2 max-w-full md:hidden`}>
-            <svg aria-hidden viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
-          </Link>
-        )}
-        {items.map((item) => (
+    <div className="relative flex h-dvh overflow-hidden bg-white max-md:fixed max-md:inset-0 max-md:z-20">
+      <nav aria-label={t('editor.tools')} className="hidden w-20 shrink-0 flex-col items-center gap-1 border-e border-zinc-100 py-3 lg:flex">
+        {tools.map((item) => (
           <button
-            key={item.label}
+            key={item.id}
             type="button"
-            disabled={item.disabled}
-            title={item.title}
-            aria-pressed={item.onClick || floatingTools ? undefined : item === current}
-            aria-expanded={floatingTools && !item.onClick ? item === current : undefined}
-            onClick={() => pick(item)}
-            className={`${RAIL_ITEM} max-w-full`}
+            aria-pressed={item === current}
+            onClick={() => onOpen(item === current ? null : item.id)}
+            className={RAIL_ITEM}
           >
             <span aria-hidden className="flex size-7 items-center justify-center">{item.icon}</span>
             {item.label}
           </button>
         ))}
       </nav>
-      {current && floatingTools && (
-        <section ref={flyoutRef} onPointerDown={(event) => event.stopPropagation()} aria-label={current.label} className={`absolute top-3 start-[3.75rem] z-30 flex max-h-[calc(100%-1.5rem)] w-80 max-w-[calc(100%-4.25rem)] flex-col sm:start-[5.25rem] motion-safe:animate-flyout-in ${CARD}`}>
-          <h2 className="px-4 pt-4 pb-2 font-semibold">{current.label}</h2>
-          <div className="min-h-0 overflow-y-auto px-4 pb-4">{current.panel}</div>
-        </section>
-      )}
-      {current && !floatingTools && (
+      {current && (
         <aside
           aria-label={current.label}
-          className={`shrink-0 flex-col border-zinc-100 lg:flex lg:w-[320px] lg:border-e ${phonePanel ? 'flex max-lg:max-h-[45dvh] max-lg:border-t' : 'hidden'}`}
+          className="hidden w-[320px] shrink-0 flex-col border-e border-zinc-100 lg:flex"
         >
           <h2 className="px-4 pt-4 pb-2 font-semibold">{current.label}</h2>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{current.panel}</div>
@@ -136,19 +73,17 @@ const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 t
 type TopBarProps = {
   carousel: CarouselView
   title: string
-  aspect?: Aspect
-  hidePhoneBack?: boolean
-  /** Renames the carousel. Without it the title is shown, not edited. */
-  onTitle?: (title: string) => void
+  aspect: Aspect
+  onTitle: (title: string) => void
   /** Called when the creator focuses the title input, so the editor can capture the base revision. */
-  onTitleFocus?: () => void
+  onTitleFocus: () => void
   /** Waits for queued edits before the title menu leaves for another carousel. */
-  whenSaved?: () => Promise<void>
+  whenSaved: () => Promise<void>
   /** The edit controls, after the title. */
-  children?: ReactNode
+  children: ReactNode
 }
 
-export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitleFocus, whenSaved, children }: TopBarProps) {
+export function TopBar({ carousel, title, aspect, onTitle, onTitleFocus, whenSaved, children }: TopBarProps) {
   const { t } = useI18n()
   const [draftTitle, setDraftTitle] = useState<string | null>(null)
   // Phones: back, title, undo, redo and Share on one row, the slide shape and Script on a second.
@@ -158,32 +93,28 @@ export function TopBar({ carousel, title, aspect, hidePhoneBack, onTitle, onTitl
         to="/carousels"
         aria-label={t('editor.backToCarousels')}
         title={t('editor.backToCarousels')}
-        className={`flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9 ${hidePhoneBack ? 'max-md:hidden' : ''}`}
+        className="flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
       </Link>
       <div className="flex min-w-0 flex-1 items-center sm:max-w-80 sm:basis-56">
-        {onTitle ? (
-          <input
-            aria-label={t('editor.titleLabel')}
-            value={draftTitle ?? title}
-            maxLength={120}
-            onFocus={() => {
-              setDraftTitle(title)
-              onTitleFocus?.()
-            }}
-            onChange={(e) => setDraftTitle(e.currentTarget.value)}
-            onBlur={(e) => {
-              const next = e.currentTarget.value.trim() || title
-              setDraftTitle(null)
-              onTitle(next)
-            }}
-            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-            className={`${TITLE} hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none`}
-          />
-        ) : (
-          <p className={`${TITLE} truncate leading-11 sm:leading-9`}>{title}</p>
-        )}
+        <input
+          aria-label={t('editor.titleLabel')}
+          value={draftTitle ?? title}
+          maxLength={120}
+          onFocus={() => {
+            setDraftTitle(title)
+            onTitleFocus()
+          }}
+          onChange={(e) => setDraftTitle(e.currentTarget.value)}
+          onBlur={(e) => {
+            const next = e.currentTarget.value.trim() || title
+            setDraftTitle(null)
+            onTitle(next)
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          className={`${TITLE} hover:border-zinc-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none`}
+        />
         <TitleMenu carousel={carousel} title={title} aspect={aspect} whenSaved={whenSaved} />
       </div>
       {carousel.plannedDay && <PlannedFor carouselId={carousel.id} day={carousel.plannedDay} />}
@@ -289,13 +220,12 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { conversionId } = carousel
-  const canCopy = carousel.status === 'draft' && aspect !== undefined
 
   async function duplicate(targetAspect?: Aspect) {
     setPending(true)
     setError(null)
     try {
-      await whenSaved?.()
+      await whenSaved()
       const result = await copyCarousel({
         data: {
           carouselId: carousel.id,
@@ -319,7 +249,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
     setPending(true)
     setError(null)
     // Edits still in flight would land on a deleted carousel, so let them finish first.
-    await whenSaved?.()
+    await whenSaved()
     const done = await removeCarousel({ data: { carouselId: carousel.id } }).then(
       () => true,
       () => false,
@@ -369,26 +299,22 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
               </div>
             ) : (
               <>
-                {canCopy && (
-                  <>
-                    <button type="button" role="menuitem" onClick={() => void duplicate()} disabled={pending} className={`${item} text-zinc-900`}>
-                      {t('editor.duplicate')}
-                    </button>
-                    {ASPECTS.filter((a) => a !== aspect).map((target) => (
-                      <button
-                        key={target}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => void duplicate(target)}
-                        disabled={pending}
-                        className={`${item} text-zinc-900`}
-                      >
-                        {t('editor.copyAs', { aspect: target, name: t(ASPECT_NAMES[target]) })}
-                      </button>
-                    ))}
-                    <div role="separator" className="my-1 border-t border-zinc-100" />
-                  </>
-                )}
+                <button type="button" role="menuitem" onClick={() => void duplicate()} disabled={pending} className={`${item} text-zinc-900`}>
+                  {t('editor.duplicate')}
+                </button>
+                {ASPECTS.filter((a) => a !== aspect).map((target) => (
+                  <button
+                    key={target}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void duplicate(target)}
+                    disabled={pending}
+                    className={`${item} text-zinc-900`}
+                  >
+                    {t('editor.copyAs', { aspect: target, name: t(ASPECT_NAMES[target]) })}
+                  </button>
+                ))}
+                <div role="separator" className="my-1 border-t border-zinc-100" />
                 <button type="button" role="menuitem" onClick={() => setConfirming(true)} disabled={pending} className={`${item} text-red-700`}>
                   {t('editor.deleteCarousel')}
                 </button>

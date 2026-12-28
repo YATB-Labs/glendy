@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CarouselDoc } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -22,7 +22,7 @@ vi.mock('#/server/carousel/browser', () => ({
   },
 }))
 
-const { writeDraft, deleteCarousel } = await import('#/server/carousel/carousels')
+const { deleteCarousel } = await import('#/server/carousel/carousels')
 const { exportCarousel } = await import('#/server/carousel/exports')
 const { ExportWorkflow } = await import('#/server/carousel/export-workflow')
 const { listPublishJobs } = await import('./jobs')
@@ -125,7 +125,7 @@ beforeEach(async () => {
     INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc1', 'b1', 'p1', 'u1', 'ready');
     INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
   `)
-  await writeDraft('c1', 1, { doc: doc(), model: 'claude-sonnet-5-5' })
+  saveDraft(harness.current.sqlite, 'c1', doc())
 })
 
 describe('postCarousel', () => {

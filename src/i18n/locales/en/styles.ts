@@ -15,9 +15,9 @@ export default {
   fileTooLarge: '{name} is {size}. The limit is 10 MB a slide.',
   fileRefused: '{name}: {reason}',
 
-  librarySubtitle: `Styles ${siteConfig.name} follows when it writes your first draft.`,
+  libraryIntro: 'Styles your agent follows when it designs your carousels.',
   libraryEmptyTitle: 'What’s your style?',
-  libraryEmptyBody: `Show ${siteConfig.name} the slides you wish you’d made and say what you love about them. Your first drafts start out looking like you.`,
+  libraryEmptyPitch: `Show ${siteConfig.name} the slides you wish you’d made and say what you love about them. Your carousels start out looking like you.`,
   libraryEmptyStarters: ' Or start from one of the starters below.',
   libraryJustAdded: 'Just added · make it yours',
   newStyle: 'New style',
@@ -127,10 +127,4 @@ export default {
   pickerPlaceholder: 'Pick a style',
   pickerNew: 'New style…',
   pickerLoadFailed: `${siteConfig.name} couldn't load your styles. Pick {option}, or try again in a moment.`,
-  pickerNone: 'None',
-  pickerNoneDetail: `${siteConfig.name} picks a look that fits the video`,
-  pickerWrites: `${siteConfig.name} writes the draft in your “{title}” style.`,
-  pickerNoStyle: `No style. ${siteConfig.name} picks a look that fits the video.`,
-  pickerStarting: 'Starting…',
-  pickerConvert: 'Convert to carousel',
 } as const

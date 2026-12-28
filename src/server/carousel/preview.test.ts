@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOARD_ID, defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 import type { ScreenshotOptions } from './browser'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -24,7 +24,6 @@ vi.mock('./browser', () => ({
   },
 }))
 
-const { writeDraft } = await import('./carousels')
 const { PREVIEW_QUALITY, PREVIEW_SCALE, previewFrame, previewFrameInput } = await import('./preview')
 const { frameRenderUrl, renderFrame, renderPhotoKey } = await import('./render')
 
@@ -95,7 +94,7 @@ beforeEach(async () => {
       ('ph_frame0002', 'cv1', 'b1', 'frame', 2000, 'brands/b1/c1/p2.jpg', 1080, 1350),
       ('ph_other0001', 'cv2', 'b2', 'frame', 1000, 'brands/b2/c2/p1.jpg', 1080, 1350);
   `)
-  await writeDraft('ca1', 1, { doc: draft, model: 'test' })
+  saveDraft(harness.current.sqlite, 'ca1', draft)
 })
 
 describe('previewFrame', () => {

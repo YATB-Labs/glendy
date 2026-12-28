@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { drizzle } from 'drizzle-orm/sqlite-proxy'
+import type { CarouselDoc } from '#/lib/carousel-doc'
 
 const MIGRATIONS = join(import.meta.dirname, '..', '..', '..', 'drizzle')
 const migrationFiles = () => readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()
@@ -57,4 +58,12 @@ export function migratedDrizzle() {
     },
   )
   return { sqlite, db }
+}
+
+/** Saves `doc` as the carousel's draft, at revision 1. */
+export function saveDraft(sqlite: DatabaseSync, carouselId: string, doc: CarouselDoc) {
+  sqlite.prepare(`UPDATE carousel SET status = 'draft', doc = ?, title = ?, revision = 1 WHERE id = ?`).run(JSON.stringify(doc), doc.title, carouselId)
+  sqlite
+    .prepare(`INSERT INTO carousel_revision (carousel_id, revision, batch_id, actor_via, actor_user_id, ops, inverse) SELECT id, 1, 'draft-1', 'system', created_by_user_id, '[]', '[]' FROM carousel WHERE id = ?`)
+    .run(carouselId)
 }

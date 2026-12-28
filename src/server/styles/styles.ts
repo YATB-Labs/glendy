@@ -119,7 +119,7 @@ export async function listStyles(
 }
 
 /** A brand's styles, newest first, for a caller that already knows the brand is the actor's. */
-export async function brandStyles(brandId: string): Promise<StyleListItem[]> {
+async function brandStyles(brandId: string): Promise<StyleListItem[]> {
   const rows = await db
     .select({
       id: carouselStyle.id,
@@ -397,7 +397,7 @@ export async function styleImageKey(actor: Actor, input: z.infer<typeof styleIma
 }
 
 /** A style as a model reads it: its words, and each reference image's R2 key and identity, in the order it sees them. A starter's slides are its shared copies. */
-export type StyleSnapshot = { id: string; title: string; instructions: string; references: { key: string; contentType: string; reference: StyleImageReference }[] }
+type StyleSnapshot = { id: string; title: string; instructions: string; references: { key: string; contentType: string; reference: StyleImageReference }[] }
 
 /**
  * A brand's style for the model: its title and instructions, and every reference image, the uploaded ones by ordinal,
@@ -434,7 +434,7 @@ export async function styleSnapshot(brandId: string, styleId: string): Promise<S
   return { ...style, references: [...uploaded, ...made, ...slides] }
 }
 
-/** The resized JPEGs one `get_style` response carries at most, so an MCP client or the board chat can take each page. */
+/** The resized JPEGs one `get_style` response carries at most, so an MCP client can take each page. */
 export const STYLE_PAGE_BYTES = 2 * 1024 * 1024
 
 export const styleReferencePageInput = getStyleInput.extend(PageArgs.shape)

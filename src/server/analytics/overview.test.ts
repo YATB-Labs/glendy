@@ -13,7 +13,7 @@ vi.mock('#/server/publish/platforms', () => ({ publishToken: async () => 'token'
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 
 const { brandOverview, postCover } = await import('./overview')
-const { convertPost, listConvertiblePosts } = await import('#/server/carousel/conversions')
+const { convertPostToBoard, listConvertiblePosts } = await import('#/server/carousel/conversions')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -81,18 +81,18 @@ describe('brandOverview convert state', () => {
     expect(result.ok && result.accounts.find((a) => a.platform === 'youtube')).toMatchObject({ views: true, posts: [{ id: 'p5', title: 'My title', blocked: 'youtube' }] })
     const listed = await listConvertiblePosts(dana, {})
     expect(listed.ok && listed.posts[0]).toMatchObject({ id: 'p5', caption: 'My title', blocked: 'youtube' })
-    expect(await convertPost(dana, { postId: 'p5' })).toEqual({ ok: false, error: 'youtube' })
+    expect(await convertPostToBoard(dana, { postId: 'p5' })).toEqual({ ok: false, error: 'youtube' })
   })
 
-  it("shows the brand's own conversion of a post after convertPost, and not another brand's", async () => {
-    const started1 = await convertPost(dana, { postId: 'p1' })
+  it("shows the brand's own conversion of a post after convertPostToBoard, and not another brand's", async () => {
+    const started1 = await convertPostToBoard(dana, { postId: 'p1' })
     if (!started1.ok) throw new Error(started1.error)
     expect(await posts(dana)).toContainEqual({ id: 'p1', blocked: null, conversionId: started1.conversion.id })
     expect(await posts(eve)).toContainEqual({ id: 'p1', blocked: null, conversionId: null })
 
     // Converting again from the card finds the same conversion instead of starting a second one.
-    const again = await convertPost(dana, { postId: 'p1' })
-    expect(again).toMatchObject({ ok: true, created: false, conversion: { id: started1.conversion.id } })
+    const again = await convertPostToBoard(dana, { postId: 'p1' })
+    expect(again).toMatchObject({ ok: true, conversion: { id: started1.conversion.id } })
     expect(harness.current.sqlite.prepare(`SELECT count(*) AS n FROM video_conversion WHERE brand_id = 'b1'`).all()).toEqual([{ n: 1 }])
     expect(started).toEqual([`${started1.conversion.id}-1`])
   })

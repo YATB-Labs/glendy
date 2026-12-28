@@ -1,10 +1,9 @@
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { CONNECT_FEATURES } from '#/lib/connect'
-import { QUESTION_STATUSES, type Answer, type Question } from '#/lib/questions'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
 import type { McpClientInfo } from '#/lib/agent-actor'
-import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError, TakeError } from '#/lib/carousel'
+import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import type { FontName } from '#/lib/brand-kit'
 import type { Category } from '#/lib/changelog'
 import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
@@ -12,7 +11,7 @@ import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import { SUBSCRIPTION_STATUSES, TOPUP_STATUSES } from '#/lib/billing'
 import type { ImageError, ImageSettings } from '#/lib/image-models'
-import type { LiveReply, StoredModelMessage } from '#/server/carousel/conversations'
+import type { StoredModelMessage } from '#/server/carousel/conversations'
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -215,12 +214,14 @@ export const photoEditStatus = lookupTable('photo_edit_status', PHOTO_EDIT_STATU
 export const CAROUSEL_EXPORT_STATUSES = ['rendering', 'ready', 'failed'] as const
 export const carouselExportStatus = lookupTable('carousel_export_status', CAROUSEL_EXPORT_STATUSES)
 
+// The chat, takes and questions of the built-in agent Glendy once had. Nothing reads or writes these tables now.
 export const TAKE_REQUEST_STATUSES = ['planning', 'planned', 'failed'] as const
 export const takeRequestStatus = lookupTable('take_request_status', TAKE_REQUEST_STATUSES)
 export const TAKE_STATUSES = ['writing', 'ready', 'failed'] as const
 export const takeStatus = lookupTable('take_status', TAKE_STATUSES)
 export const TAKE_ORIGINS = ['original', 'generated'] as const
 export const takeOrigin = lookupTable('take_origin', TAKE_ORIGINS)
+export const QUESTION_STATUSES = ['waiting', 'answered', 'replied', 'skipped', 'expired'] as const
 export const questionStatus = lookupTable('question_status', QUESTION_STATUSES)
 export const byomSubscriptionStatus = lookupTable('byom_subscription_status', SUBSCRIPTION_STATUSES)
 // Internal weekly usage alerts (src/server/billing/weekly-usage.ts): every 100k calls, and once past 1M in a week.
@@ -775,7 +776,7 @@ export const postAsset = sqliteTable(
 )
 
 // A brand's request to turn one post into a carousel. A spoke of post: the CONVERT Workflow waits for the post's
-// processing, then checks the post is a video and writes the first carousel.
+// processing, then checks the post is a video.
 export const videoConversion = sqliteTable(
   'video_conversion',
   {
@@ -798,8 +799,7 @@ export const videoConversion = sqliteTable(
     errorCode: text('error_code').$type<ConversionError>(),
     // The provider's message, for support. Never shown as copy.
     errorDetail: text('error_detail'),
-    // The creator's message that starts the first draft, such as "Turn this video into an Instagram carousel in my
-    // style, Cozy.". Null is the default request. Glendy finds a style it names with its tools, so no style is linked.
+    // Unused: the creator's request to the built-in agent Glendy once had.
     message: text('message'),
     finishedAt: ms('finished_at'),
     ...timestamps,
@@ -874,18 +874,18 @@ export const carousel = sqliteTable(
     status: text('status', { enum: CAROUSEL_STATUSES })
       .notNull()
       .references(() => carouselStatus.code),
-    // The CAROUSEL Workflow instance id is `${id}-${attempt}`, as for conversions.
+    // These three are of the built-in agent Glendy once had: how its first draft went.
     attempt: integer('attempt').notNull().default(1),
     errorCode: text('error_code').$type<CarouselError>(),
     errorDetail: text('error_detail'),
     // A copy of doc.title, written in the same statement, for lists.
     title: text('title').notNull().default(''),
-    // 0 while generating. The optimistic lock: every write is `WHERE revision = ?` and adds carousel_revision row revision + 1.
+    // The optimistic lock: every write is `WHERE revision = ?` and adds carousel_revision row revision + 1.
     revision: integer('revision').notNull().default(0),
     doc: text('doc', { mode: 'json' }).$type<CarouselDoc>(),
-    // The model that wrote the draft.
+    // Unused: the model that wrote the draft.
     model: text('model'),
-    // While generating: what the draft has come to so far, for a client to show. Cleared when the draft is saved.
+    // What a draft the built-in agent never finished had come to. Opening the carousel saves it as the document.
     progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
     // The local calendar day ("2027-01-19") the creator means to post it. Reads hide it once the carousel has a post.
     plannedDay: text('planned_day'),
@@ -925,8 +925,8 @@ export const carouselRevision = sqliteTable(
   (t) => [primaryKey({ columns: [t.carouselId, t.revision] }), unique('carousel_revision_batch_unique').on(t.carouselId, t.batchId)],
 )
 
-// A conversation with Glendy about one carousel. The draft's run is the first, "Convert to carousel"; later ones start
-// fresh, with none of the earlier messages in their context.
+// A conversation with the built-in agent Glendy once had about one carousel. Nothing writes these now; captions and the
+// showcase still read them.
 export const carouselConversation = sqliteTable(
   'carousel_conversation',
   {
@@ -938,8 +938,8 @@ export const carouselConversation = sqliteTable(
     createdByUserId: text('created_by_user_id')
       .notNull()
       .references(() => user.id),
-    // The reply Glendy is writing or running, until its results are saved; null between replies.
-    live: text('live', { mode: 'json' }).$type<LiveReply>(),
+    // Unused: the reply that was streaming.
+    live: text('live', { mode: 'json' }),
     ...timestamps,
   },
   (t) => [index('carousel_conversation_carousel_idx').on(t.carouselId, t.createdAt)],
@@ -1147,9 +1147,7 @@ export const photoEdit = sqliteTable(
   (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.layerId).where(sql`${t.status} = 'working'`)],
 )
 
-// One thing the creator said to Glendy in the editor's chat with no slide open (docs/design/slide-takes.md). Glendy
-// works out which slides it means and stores them in `plan`; each slide then gets a take_request with this `ask_id`.
-// The CAROUSEL_ASK Workflow instance id is its id.
+// Unused: what the creator asked the built-in agent in the editor's chat.
 export const carouselAsk = sqliteTable(
   'carousel_ask',
   {
@@ -1163,7 +1161,7 @@ export const carouselAsk = sqliteTable(
       .notNull()
       .references(() => takeRequestStatus.code),
     plan: text('plan', { mode: 'json' }).$type<{ reply: string; slides: { slideId: string; takes: { name: string; direction: string }[] }[] }>(),
-    errorCode: text('error_code').$type<TakeError>(),
+    errorCode: text('error_code'),
     model: text('model'),
     createdByUserId: text('created_by_user_id')
       .notNull()
@@ -1173,9 +1171,7 @@ export const carouselAsk = sqliteTable(
   (t) => [unique('carousel_ask_key_unique').on(t.carouselId, t.requestKey), index('carousel_ask_carousel_idx').on(t.carouselId, t.createdAt)],
 )
 
-// Questions Glendy put to the creator with one ask_questions call (src/lib/questions.ts), and how the creator answered.
-// The Workflow that asked, the draft's CAROUSEL instance or an ask's CAROUSEL_ASK instance, waits for the answer and
-// then saves it as the call's result, message seq + 1 of the conversation.
+// Unused: what the built-in agent asked the creator, and the answers.
 export const carouselQuestion = sqliteTable(
   'carousel_question',
   {
@@ -1190,20 +1186,18 @@ export const carouselQuestion = sqliteTable(
     askId: text('ask_id'),
     attempt: integer('attempt'),
     intro: text('intro').notNull(),
-    questions: text('questions', { mode: 'json' }).$type<Question[]>().notNull(),
+    questions: text('questions', { mode: 'json' }).notNull(),
     status: text('status', { enum: QUESTION_STATUSES })
       .notNull()
       .references(() => questionStatus.code),
-    answers: text('answers', { mode: 'json' }).$type<Answer[]>(),
+    answers: text('answers', { mode: 'json' }),
     reply: text('reply'),
     ...timestamps,
   },
   (t) => [index('carousel_question_carousel_idx').on(t.carouselId, t.createdAt)],
 )
 
-// One thing the creator said to Glendy in a slide's focus room (docs/design/slide-takes.md). The chat is these rows:
-// `text` is the creator's turn and `plan.reply` is Glendy's. It is a round once it has takes. The TAKE_REQUEST
-// Workflow instance id is its id.
+// Unused: what the creator asked the built-in agent about one slide.
 export const takeRequest = sqliteTable(
   'take_request',
   {
@@ -1221,7 +1215,7 @@ export const takeRequest = sqliteTable(
       .notNull()
       .references(() => takeRequestStatus.code),
     plan: text('plan', { mode: 'json' }).$type<{ reply: string; groups: { parentId: string; takes: { name: string; direction: string }[] }[] }>(),
-    errorCode: text('error_code').$type<TakeError>(),
+    errorCode: text('error_code'),
     model: text('model'),
     createdByUserId: text('created_by_user_id')
       .notNull()
@@ -1231,8 +1225,7 @@ export const takeRequest = sqliteTable(
   (t) => [unique('take_request_key_unique').on(t.carouselId, t.requestKey), index('take_request_carousel_idx').on(t.carouselId, t.createdAt)],
 )
 
-// One design of one slide: the slide as it was in the carousel (an original) or one Glendy wrote for a request.
-// `parentTakeId` is the family tree. The TAKE Workflow instance id is `${id}-${attempt}`.
+// Unused: the designs of a slide the built-in agent wrote.
 export const slideTake = sqliteTable(
   'slide_take',
   {
@@ -1260,7 +1253,7 @@ export const slideTake = sqliteTable(
     preview: text('preview', { mode: 'json' }).$type<Slide>(),
     // slideHash of the slide: what "in use" and "already saved" compare.
     contentHash: text('content_hash'),
-    errorCode: text('error_code').$type<TakeError>(),
+    errorCode: text('error_code'),
     model: text('model'),
     ...timestamps,
   },

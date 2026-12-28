@@ -29,13 +29,11 @@ vi.mock('#/server/carousel/browser', () => ({
 
 const { approveAuthorization, authenticateOAuthToken, exchangeOAuthToken, registerOAuthClient } = await import('./oauth')
 const { handleMcpMessage, handleMcpPayload, LATEST_PROTOCOL_VERSION } = await import('./protocol')
-const { CAROUSEL_TOOL_META, executeMcpTool, MCP_ONLY_TOOLS, MCP_TOOLS, listMcpTools } = await import('./tools')
+const { CAROUSEL_TOOL_META, executeMcpTool, MCP_TOOLS, listMcpTools } = await import('./tools')
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
-const { CHAT_TOOLS, FILLED, READS_ANY_CAROUSEL } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS, toolInputSchema } = await import('#/server/carousel/tools')
 const { addSlideComment } = await import('#/server/carousel/comments')
 const { PageArgs } = await import('#/server/paging')
-const { createStyle } = await import('#/server/styles/styles')
 
 async function issueGrant(userId: string) {
   const reg = await registerOAuthClient({ client_name: 'Test Agent', redirect_uris: ['http://127.0.0.1:9999/cb'] })
@@ -81,7 +79,6 @@ beforeEach(() => {
   testEnv.BETTER_AUTH_URL = 'http://localhost:3000'
   testEnv.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64')
   testEnv.BILLING_ENABLED = 'false'
-  testEnv.GLENDY_AGENT_ENABLED = 'false'
   testEnv.COMMENT_AUTO_REPLY_ENABLED = 'false'
   testEnv.VIDEO_EDITING_ENABLED = 'false'
   getServerPostHog.mockReset()
@@ -404,55 +401,21 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     expect(await listed({ brandId: 'b1' })).toEqual([uploadId])
   })
 
-  it('matches the board chat carousel tools exactly, keeps ask_questions chat-only, and drops legacy version tools', async () => {
-    // Full registry parity check runs with hosted AI enabled so every shared tool is advertised.
+  it('lists every board tool once, with the ops it takes, and drops retired tools', async () => {
     const testEnv = env as unknown as Record<string, unknown>
-    testEnv.GLENDY_AGENT_ENABLED = 'true'
     testEnv.COMMENT_AUTO_REPLY_ENABLED = 'true'
     testEnv.VIDEO_EDITING_ENABLED = 'true'
     const mcpNames = listMcpTools().map((t) => t.name)
-    const chatNames = CHAT_TOOLS.map((t) => t.name)
     const registryNames = CAROUSEL_TOOLS.map((t) => t.name)
-    const mcpOnlyNames = new Set(MCP_ONLY_TOOLS.map((t) => t.tool.name))
 
     expect(new Set(mcpNames).size).toBe(mcpNames.length)
-    expect(new Set(chatNames).size).toBe(chatNames.length)
-
-    // Every board chat tool except interactive ask_questions is available over MCP.
-    expect(chatNames.filter((name) => !mcpNames.includes(name))).toEqual(['ask_questions'])
-    expect(mcpNames).not.toContain('ask_questions')
-
-    // Both surfaces share the exact same board tool registry (CHAT_TOOLS adds only list_styles + ask_questions).
-    expect(chatNames.filter((name) => name !== 'ask_questions' && name !== 'list_styles')).toEqual(registryNames)
-    expect(mcpNames.filter((name) => !mcpOnlyNames.has(name))).toEqual(registryNames)
+    expect(mcpNames.slice(-registryNames.length)).toEqual(registryNames)
     expect(Object.keys(CAROUSEL_TOOL_META).sort()).toEqual([...registryNames].sort())
-
-    // The image reads, uploads and captions are shared tools, so the chat and MCP clients both have them.
-    for (const name of ['get_frame', 'get_photo', 'get_transcript', 'update_upload', 'delete_uploads', 'draft_caption', 'upload_media']) {
-      expect(mcpNames).toContain(name)
-      expect(chatNames).toContain(name)
-      expect(mcpOnlyNames.has(name)).toBe(false)
-    }
 
     // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
     // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
     const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set', 'verify', 'add', 'reply', 'edit', 'resolve'])
-    for (const name of new Set([...mcpNames, ...chatNames])) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
-
-    // The signed upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
-    for (const name of ['request_media_upload', 'finalize_media_upload']) {
-      expect(mcpOnlyNames.has(name)).toBe(true)
-      expect(mcpNames).toContain(name)
-      expect(chatNames).not.toContain(name)
-    }
-
-    // Frame duplication and slide layouts reach both agents through the one registry.
-    const schemaOf = (tools: { name: string; inputSchema?: unknown }[], name: string) => JSON.stringify(tools.find((t) => t.name === name)?.inputSchema)
-    for (const tools of [listMcpTools(), CHAT_TOOLS]) {
-      expect(schemaOf(tools, 'update_carousel')).toContain('"frame.duplicate"')
-      expect(schemaOf(tools, 'update_carousel')).toContain('"slide.addLayout"')
-      expect(schemaOf(tools, 'create_frame')).toContain('"layout"')
-    }
+    for (const name of mcpNames) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // update_carousel advertises exactly the ops it accepts, and its description names each of them.
     const slideId = 'sl_slide0001'
@@ -498,60 +461,25 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     // A layer op still gets an error that names the tool to use instead.
     expect(JSON.stringify(parse('pool.add')?.error?.issues)).toContain('create_frame')
 
-    // Every shared tool reads the same to both agents: its description, and MCP's schema less the fields the chat fills.
-    const less = (schema: { properties?: Record<string, unknown>; required?: string[] }) => ({
-      ...schema,
-      properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => !FILLED.has(key))),
-      required: (schema.required ?? []).filter((key) => !FILLED.has(key)),
-    })
-    for (const name of registryNames.filter((n) => !READS_ANY_CAROUSEL.has(n))) {
-      const mcp = listMcpTools().find((t) => t.name === name)
-      const chat = CHAT_TOOLS.find((t) => t.name === name)
-      expect({ name, description: chat?.description, inputSchema: chat?.inputSchema }).toEqual({ name, description: mcp?.description, inputSchema: less(mcp?.inputSchema ?? {}) })
-    }
-    // The reads that may name another carousel of the brand keep carouselId in the chat, optional there.
-    for (const name of READS_ANY_CAROUSEL) {
-      const mcp = listMcpTools().find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown>; required: string[] }
-      const chat = CHAT_TOOLS.find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown>; required: string[] }
-      expect(mcp.required).toContain('carouselId')
-      expect(Object.keys(chat.properties).sort()).toEqual(Object.keys(mcp.properties).filter((k) => k !== 'batchId').sort())
-      expect(chat.required).not.toContain('carouselId')
-    }
-    // Writes never take another carousel in the chat: import_frames names its source as sourceCarouselId.
-    const chatImport = CHAT_TOOLS.find((t) => t.name === 'import_frames')?.inputSchema as { properties: Record<string, unknown> }
-    expect(Object.keys(chatImport.properties)).not.toContain('carouselId')
-    expect(Object.keys(chatImport.properties)).toContain('sourceCarouselId')
-    expect((CHAT_TOOLS.find((t) => t.name === 'create_frame')?.inputSchema as { properties: { frames: { items: { required?: string[] } } } }).properties.frames.items.required ?? []).not.toContain('layers')
-
-    // The paged tools take the one paging contract, limit and cursor, on both surfaces.
+    // The paged tools take the one paging contract, limit and cursor.
     const paging = toolInputSchema(PageArgs).properties
-    for (const tools of [listMcpTools(), CHAT_TOOLS]) {
-      for (const name of ['get_style', 'list_uploads', 'list_posts']) {
-        const { properties } = tools.find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown> }
-        expect({ name, limit: properties.limit, cursor: properties.cursor }).toEqual({ name, ...(paging as object) })
-      }
+    for (const name of ['get_style', 'list_uploads', 'list_posts']) {
+      const { properties } = listMcpTools().find((t) => t.name === name)?.inputSchema as { properties: Record<string, unknown> }
+      expect({ name, limit: properties.limit, cursor: properties.cursor }).toEqual({ name, ...(paging as object) })
     }
 
-    // list_uploads sorts, filters by use, and takes a brand or a carousel on MCP; the chat fills the carousel in.
-    for (const tools of [listMcpTools(), CHAT_TOOLS]) {
-      const { properties } = tools.find((t) => t.name === 'list_uploads')?.inputSchema as { properties: Record<string, unknown> }
-      expect(Object.keys(properties)).toEqual(expect.arrayContaining(['query', 'sort', 'used', 'limit', 'cursor']))
-    }
-    const findUploadsMcp = listMcpTools().find((t) => t.name === 'list_uploads')?.inputSchema as { properties: Record<string, unknown> }
-    expect(Object.keys(findUploadsMcp.properties)).toEqual(expect.arrayContaining(['carouselId', 'brandId']))
-    const findUploadsChat = CHAT_TOOLS.find((t) => t.name === 'list_uploads')?.inputSchema as { properties: Record<string, unknown> }
-    expect(Object.keys(findUploadsChat.properties)).not.toContain('brandId')
-
-    // Creating a carousel from uploads is a lifecycle tool, MCP only.
+    // list_uploads sorts, filters by use, and takes a brand or a carousel.
+    const findUploads = listMcpTools().find((t) => t.name === 'list_uploads')?.inputSchema as { properties: Record<string, unknown> }
+    expect(Object.keys(findUploads.properties)).toEqual(expect.arrayContaining(['query', 'sort', 'used', 'limit', 'cursor', 'carouselId', 'brandId']))
+    // Creating a carousel from uploads is part of create_carousel.
     expect(JSON.stringify(listMcpTools().find((t) => t.name === 'create_carousel')?.inputSchema)).toContain('"uploadIds"')
 
-    // Retired version-based slide tools are absent from both surfaces and rejected by MCP dispatch.
+    // Retired tools, the old version-based slide tools and the ones that ran the built-in agent, are not listed and are rejected.
     const { actor } = await issueGrant('u1')
     const listed = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
     expect(listed && 'result' in listed ? (listed.result as { tools: { name: string }[] }).tools.map((t) => t.name) : []).toEqual(mcpNames)
-    for (const retired of ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version']) {
+    for (const retired of ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version', 'generate_carousel', 'retry_carousel', 'draft_caption', 'remove_captions', 'get_photo_edit', 'ask_questions']) {
       expect(mcpNames).not.toContain(retired)
-      expect(chatNames).not.toContain(retired)
       expect(await executeMcpTool(actor, retired, {})).toEqual({ kind: 'unknown_tool' })
     }
   })
@@ -926,138 +854,15 @@ describe('Free weekly and plan external agent call metering', () => {
   })
 })
 
-describe('Hosted AI MCP tool gating', () => {
-  const PURE_AI_TOOLS = ['generate_carousel', 'retry_carousel', 'draft_caption', 'remove_captions'] as const
-
-  it('omits pure hosted-AI tools and strips create_carousel styleId/topic from tools/list unless GLENDY_AGENT_ENABLED is true and billing is off', async () => {
-    const testEnv = env as unknown as Record<string, unknown>
-    const { actor } = await issueGrant('u1')
-
-    const listNamesAndCreateProps = async () => {
-      const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
-      const tools = (res as { result: { tools: Array<{ name: string; inputSchema: { properties?: Record<string, unknown> } }> } }).result.tools
-      const createCarousel = tools.find((t) => t.name === 'create_carousel')
-      return {
-        names: tools.map((t) => t.name),
-        createProps: Object.keys(createCarousel?.inputSchema.properties ?? {}),
-      }
-    }
-
-    for (const [billing, agent] of [
-      ['false', 'false'],
-      ['true', 'false'],
-      ['true', 'true'],
-    ] as const) {
-      testEnv.BILLING_ENABLED = billing
-      testEnv.GLENDY_AGENT_ENABLED = agent
-      const { names, createProps } = await listNamesAndCreateProps()
-      for (const tool of PURE_AI_TOOLS) expect(names, `${tool} with billing=${billing} agent=${agent}`).not.toContain(tool)
-      expect(names).toContain('create_carousel')
-      expect(names).toContain('convert_post')
-      expect(createProps).not.toContain('styleId')
-      expect(createProps).not.toContain('topic')
-    }
-
-    testEnv.BILLING_ENABLED = 'false'
-    testEnv.GLENDY_AGENT_ENABLED = 'true'
-    const enabled = await listNamesAndCreateProps()
-    for (const tool of PURE_AI_TOOLS) expect(enabled.names).toContain(tool)
-    expect(enabled.createProps).toContain('styleId')
-    expect(enabled.createProps).toContain('topic')
-  })
-
-  it('blocks all 5 hosted-AI MCP cases with hosted_ai_disabled and zero external agent call debit when disabled, while keeping blank create_carousel working', async () => {
-    const testEnv = env as unknown as Record<string, unknown>
-    testEnv.BILLING_ENABLED = 'true'
-
-    const { actor } = await issueGrant('u1')
-    const style = await createStyle(actor, { id: crypto.randomUUID(), brandId: 'b1', title: 'Warm Notes', instructions: 'Serif headings.' })
-    if (!style.ok) throw new Error('style failed')
-
-    // Seed a blank carousel + conversion so every tool receives realistic valid arguments.
-    sqlite.exec(`
-      INSERT INTO post (id, platform, platform_post_id, permalink, media_type) VALUES ('po_ai', 'tiktok', 'tt_ai', 'https://tiktok.com/ai', 'video');
-      INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('vc_ai', 'b1', 'po_ai', 'u1', 'ready');
-    `)
-
-    const callRpc = async (id: number, name: string, args: Record<string, unknown>) => {
-      const res = await handleMcpMessage(actor, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
-      return (res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
-    }
-    const freeUsed = () =>
-      Number((sqlite.prepare(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage`).get() as { n: number }).n)
-
-    // Blank create_carousel works and consumes 1 free weekly call.
-    testEnv.GLENDY_AGENT_ENABLED = 'false'
-    const blank = await callRpc(1, 'create_carousel', { brandId: 'b1', title: 'External Agent Deck' })
-    expect(blank.isError).toBe(false)
-    const carouselId = (blank.structuredContent.carousel as { id: string }).id
-    expect(freeUsed()).toBe(1)
-
-    const blockedCases: Array<[string, Record<string, unknown>]> = [
-      ['generate_carousel', { conversionId: 'vc_ai' }],
-      ['retry_carousel', { carouselId }],
-      ['draft_caption', { carouselId }],
-      ['remove_captions', { carouselId, slideId: 'sl_1', layerId: 'ly_1' }],
-      ['create_carousel', { brandId: 'b1', styleId: style.style.id, topic: '5 habits' }],
-    ]
-
-    for (const [billing, agent] of [
-      ['false', 'false'],
-      ['true', 'false'],
-      ['true', 'true'],
-    ] as const) {
-      testEnv.BILLING_ENABLED = billing
-      testEnv.GLENDY_AGENT_ENABLED = agent
-      let id = 10
-      for (const [toolName, args] of blockedCases) {
-        const res = await callRpc(id++, toolName, args)
-        expect(res.isError, `${toolName} (${billing}/${agent})`).toBe(true)
-        expect(res.structuredContent, `${toolName} (${billing}/${agent})`).toMatchObject({
-          ok: false,
-          error: 'hosted_ai_disabled',
-          tool: toolName,
-          message: expect.any(String),
-        })
-      }
-    }
-
-    // Zero additional free calls were spent and zero extra carousels or asks were created.
-    expect(freeUsed()).toBe(1)
-    expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel`).get() as { n: number }).n).toBe(1)
-    expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel_ask`).get() as { n: number }).n).toBe(0)
-
-    // With GLENDY_AGENT_ENABLED true and billing off, styled create_carousel and pure-AI tools are no longer blocked by hosted_ai_disabled.
-    testEnv.GLENDY_AGENT_ENABLED = 'true'
-    testEnv.BILLING_ENABLED = 'false'
-    const startedAsks: string[] = []
-    testEnv.CAROUSEL_ASK = {
-      get: async () => ({ status: async () => ({ status: 'running' }) }),
-      create: async ({ id }: { id: string }) => void startedAsks.push(id),
-    }
-
-    const styledEnabled = await callRpc(100, 'create_carousel', { brandId: 'b1', styleId: style.style.id, topic: 'Enabled' })
-    expect(styledEnabled.isError).toBe(false)
-    expect(startedAsks).toHaveLength(1)
-
-    // Pure-AI tool passes the gate when enabled (returns underlying domain error for missing layer, not hosted_ai_disabled).
-    const removeEnabled = await callRpc(101, 'remove_captions', { carouselId, slideId: 'sl_missing', layerId: 'ly_missing' })
-    expect(removeEnabled.structuredContent.error).not.toBe('hosted_ai_disabled')
-  })
-})
-
-describe('brand kit and styled create_carousel tools', () => {
+describe('brand kit tools', () => {
   const run = async (who: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) => {
     const r = await executeMcpTool(who, name, args)
     if (r.kind !== 'result') throw new Error('unknown tool')
     return r
   }
 
-  it('is on both surfaces, reads and replaces the kit by carouselId or brandId, shows it in get_carousel, and keeps it private', async () => {
+  it('reads and replaces the kit by carouselId or brandId, shows it in get_carousel, and keeps it private', async () => {
     expect(listMcpTools().map((t) => t.name)).toEqual(expect.arrayContaining(['get_brand_kit', 'update_brand_kit']))
-    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(expect.arrayContaining(['get_brand_kit', 'update_brand_kit']))
-    const chatKit = CHAT_TOOLS.find((t) => t.name === 'update_brand_kit')
-    expect(Object.keys((chatKit?.inputSchema as { properties: object }).properties).sort()).toEqual(['colors', 'fonts'])
 
     const { actor } = await issueGrant('u1')
     const { actor: other } = await issueGrant('u2')
@@ -1084,29 +889,6 @@ describe('brand kit and styled create_carousel tools', () => {
     expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ colors: ['#000000'] })
   })
 
-  it('create_carousel with styleId starts a styled carousel and Glendy ask, at model cost; without, it is free', async () => {
-    const started: string[] = []
-    Object.assign(env, {
-      GLENDY_AGENT_ENABLED: 'true',
-      CAROUSEL_ASK: { get: async () => ({ status: async () => ({ status: 'running' }) }), create: async ({ id }: { id: string }) => void started.push(id) },
-    })
-    const { actor } = await issueGrant('u1')
-    const { actor: other } = await issueGrant('u2')
-    const style = await createStyle(actor, { id: crypto.randomUUID(), brandId: 'b1', title: 'Warm Notes', instructions: 'Warm paper with serif headings.' })
-    if (!style.ok) throw new Error('style failed')
-
-    const plain = await run(actor, 'create_carousel', {})
-    expect(plain.cost).toBe('free')
-    expect(started).toEqual([])
-
-    const styled = await run(actor, 'create_carousel', { styleId: style.style.id, topic: '5 habits' })
-    expect(styled.cost).toBe('model')
-    expect(styled.result).toMatchObject({ ok: true, askId: expect.any(String), carousel: { title: '5 habits', status: 'draft' } })
-    expect(started).toEqual([styled.result.askId])
-
-    expect((await run(other, 'create_carousel', { styleId: style.style.id })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
-    expect(started).toHaveLength(1)
-  })
 })
 
 describe('style editing tools', () => {
@@ -1190,10 +972,8 @@ describe('style editing tools', () => {
 })
 
 describe('sync_posts tool', () => {
-  it('is MCP-only, and refreshes through the same operation as the /posts button', async () => {
-    expect(MCP_ONLY_TOOLS.map((t) => t.tool.name)).toContain('sync_posts')
+  it('refreshes through the same operation as the /posts button', async () => {
     expect(listMcpTools().map((t) => t.name)).toContain('sync_posts')
-    expect(CHAT_TOOLS.map((t) => t.name)).not.toContain('sync_posts')
 
     const batches: { id: string }[][] = []
     Object.assign(env, {
@@ -1215,15 +995,12 @@ describe('sync_posts tool', () => {
     }
 
     const started = await run(actor, {})
-    expect(started.cost).toBe('free')
     expect(started.result).toMatchObject({ ok: true, accounts: [{ accountId: 't1', outcome: 'started' }] })
     expect(batches).toHaveLength(1)
     expect((await run(other, { brandId: 'b1' })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     expect(batches).toHaveLength(1)
 
-    expect(MCP_ONLY_TOOLS.map((t) => t.tool.name)).toContain('list_post_syncs')
     expect(listMcpTools().map((t) => t.name)).toContain('list_post_syncs')
-    expect(CHAT_TOOLS.map((t) => t.name)).not.toContain('list_post_syncs')
     const syncIds = (started.result as { accounts: { syncId: string }[] }).accounts.map((a) => a.syncId)
     const poll = async (who: typeof actor) => {
       const r = await executeMcpTool(who, 'list_post_syncs', { syncIds })
@@ -1232,7 +1009,6 @@ describe('sync_posts tool', () => {
     }
     expect(batches[0]!.map((i) => i.id)).toEqual(syncIds)
     const polled = await poll(actor)
-    expect(polled.cost).toBe('free')
     expect(polled.result).toMatchObject({ ok: true, syncs: [{ syncId: syncIds[0], accountId: 't1', status: 'running', trigger: 'refresh', error: null }] })
     // The Workflow ends the ledger row; the poll reads it back from the ledger.
     sqlite.exec(`UPDATE account_sync SET status = 'failed', error = 'auth_invalid', finished_at = 1 WHERE id = '${syncIds[0]}'`)
@@ -1242,7 +1018,7 @@ describe('sync_posts tool', () => {
 })
 
 describe('convert_post tool', () => {
-  it('works with hosted AI off: starts the video and answers with the board and its url, the same ones on a retry', async () => {
+  it('starts the video and answers with the board and its url, the same ones on a retry', async () => {
     const started: string[] = []
     Object.assign(env, {
       BILLING_ENABLED: 'true',
@@ -1270,7 +1046,7 @@ describe('convert_post tool', () => {
     const requestId = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     const first = await run(actor, 'convert_post', { brandId: 'b1', postId: 'p1', requestId })
     const { conversionId } = first.result as { conversionId: string }
-    expect(first).toMatchObject({ cost: 'free', isError: false })
+    expect(first).toMatchObject({ isError: false })
     expect(first.result).toEqual({ ok: true, conversionId, carouselId: requestId, url: `http://localhost:3000/carousels/${conversionId}/${requestId}`, videoStatus: 'queued' })
     expect((await run(actor, 'convert_post', { brandId: 'b1', postId: 'p1', requestId })).result).toEqual(first.result)
     expect(started).toEqual([`${conversionId}-1`])

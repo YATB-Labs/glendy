@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SHAPE_RADIUS, DEFAULT_STROKE_WIDTH, DESIGN_WIDTH, type ShapeLayer } from '#/lib/carousel-doc'
-import { isLineShape, linePath, resolvedShapeStyle, shapeHtml, shapeRadiusPx, shapeStrokePx } from '#/lib/carousel-shape'
-import { sanitizeHtml } from '#/server/carousel/html'
+import { DEFAULT_SHAPE_RADIUS, DEFAULT_STROKE_WIDTH, type ShapeLayer } from '#/lib/carousel-doc'
+import { isLineShape, linePath, resolvedShapeStyle, shapeRadiusPx, shapeStrokePx } from '#/lib/carousel-shape'
 
 const legacyRect: ShapeLayer = {
   id: 'ly_rect0001',
@@ -40,21 +39,5 @@ describe('carousel-shape', () => {
   it('builds deterministic SVG paths for lines and arrows', () => {
     expect(linePath('line', 400, 40, 8)).toBe('M 4 20 L 396 20')
     expect(linePath('arrow', 400, 60, 8)).toBe('M 4 30 L 396 30 M 370 4 L 396 30 L 370 56')
-  })
-
-  it('produces shape HTML/SVG that survives sanitizeHtml intact', () => {
-    const outlined: ShapeLayer = { ...legacyRect, fill: null, stroke: '#ffffff', strokeWidth: 0.01, radius: 0.05 }
-    const rectMarkup = shapeHtml(outlined, DESIGN_WIDTH)
-    expect(rectMarkup).toContain('background:transparent')
-    expect(rectMarkup).toContain('border:10.8px solid #ffffff')
-    expect(rectMarkup).toContain('border-radius:54px')
-    expect(sanitizeHtml(rectMarkup)).toBe(rectMarkup)
-
-    const arrow: ShapeLayer = { ...legacyRect, shape: 'arrow', h: 0.06, fill: null, stroke: '#facc15', strokeWidth: 0.008 }
-    const arrowMarkup = shapeHtml(arrow, DESIGN_WIDTH)
-    expect(arrowMarkup).toContain('<svg ')
-    expect(arrowMarkup).toContain('stroke="#facc15"')
-    expect(sanitizeHtml(arrowMarkup)).toContain('<path ')
-    expect(sanitizeHtml(arrowMarkup)).toContain('stroke="#facc15"')
   })
 })

@@ -18,7 +18,6 @@ vi.mock('#/server/carousel/processor', () => ({
 
 const { clampCaption, draftCaption } = await import('./caption')
 const { createScratchCarousel } = await import('./carousels')
-const { runTool } = await import('./tools')
 
 const dana = { userId: 'u1' }
 const other = { userId: 'u2' }
@@ -225,25 +224,5 @@ describe('draftCaption', () => {
     } finally {
       spy.mockRestore()
     }
-  })
-})
-
-describe('the draft_caption tool', () => {
-  it('returns a caption for the slides the creator numbers, and a retried batch returns the same one', async () => {
-    seedCarousel()
-    const call = { carouselId: 'c1', batchId: crypto.randomUUID(), slides: [2, 3], platform: 'instagram', maxLength: 300 }
-
-    const first = await runTool(dana, 'draft_caption', call)
-    expect(first).toMatchObject({ ok: true, caption: expect.stringContaining('Steam the oven for the first 20 minutes') })
-
-    expect(await runTool(dana, 'draft_caption', call)).toEqual(first)
-  })
-
-  it('names typed errors: another creator and a slide that is not there', async () => {
-    seedCarousel()
-    expect(await runTool(other, 'draft_caption', { carouselId: 'c1' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
-    expect(await runTool(other, 'draft_caption', { carouselId: 'c1', slides: [1] })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
-    expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [0] })).toMatchObject({ ok: false, error: 'invalid_input' })
-    expect(await runTool(dana, 'draft_caption', { carouselId: 'c1', slides: [9] })).toEqual({ ok: false, error: 'bad_slides' })
   })
 })
