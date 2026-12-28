@@ -1,11 +1,11 @@
 # Frame import across carousels
 
-A creator copies slides or board frames from another carousel of the same brand into the open one ([design](../design/frame-reuse.md)): in the editor's **Carousels** rail panel, over MCP with `import_frames`, or by asking Glendy in the board chat.
+A creator copies slides or board frames from another carousel of the same brand into the open one ([design](../design/frame-reuse.md)): in the editor's **Carousels** rail panel, or over MCP with `import_frames`.
 
 ## Sub-features
 
 - `importFrames` in `src/server/carousel/import-frames.ts`: deep copies with fresh `sl_`/`ly_` ids in one revision (one undo), same-brand only (`source_not_found` otherwise), `batchId` retries import once. Photos: shared within one conversion, uploads picked again through `usePhotoForCarousel`, anything else copied once into an `import` row (`carousel_photo_import_unique`); photo layers and html `<img src="photo:…">` are rewritten. Coordinates are copied as-is across aspects.
-- Tools in the shared `TOOLS`: `import_frames`, and `list_carousels` (by `carouselId` or `brandId`, with a title `query`). In the board chat (`READS_ANY_CAROUSEL` in `ask-agent.ts`, `runChatCall` in `takes.ts`), `get_carousel` and `get_frame` may name another carousel of the same brand; every write is forced to the open carousel.
+- Tools in the shared `TOOLS`: `import_frames`, and `list_carousels` (by `carouselId` or `brandId`, with a title `query`).
 - `CarouselsPanel`: the brand's other draft carousels with three previews, slide count and last edit, a title search, a drill-down to pick slides in order (numbered badges), **Also add to the end of Final Carousel** (on by default), **Import N slides** with an Undo toast, and dragging a slide onto the board (`FRAME_DRAG`, `Workspace`'s `onDropFrame`). On phones it is a tall sheet in the dock.
 
 ## Verification

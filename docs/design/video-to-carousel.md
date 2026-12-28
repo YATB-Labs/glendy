@@ -68,23 +68,22 @@ Videos from your connected accounts.                 │  phone     │
 - **Phones (390px):** a 3-column grid. The preview collapses into a sticky bottom sheet with the selected post, the reason line and the Convert button.
 - **Empty states:** no connected accounts links to Manage accounts on `/posts`. Accounts still importing say "Glendy is still importing your posts" and poll. No videos at all says so and links to Publish.
 
-### 3. Converting (the first carousel's editor)
+### 3. Converting
 
-- Convert saves the conversion and its first carousel together, and opens that carousel's editor at `/carousels/$conversionId/$carouselId`. There is no separate prep screen: the editor's loading screen shows the whole job, video prep included (`carousel-editor.md`, "States and failures").
-- While the video is prepped, Glendy's panel holds the creator's request, the center shows the video's cover under a scan line once the cover is downloaded (a plain placeholder before), and the header chip and the line under the cover name the prep step: Grabbing the video and its cover, Listening for what you said, Watching it second by second. Once the video is ready the same screen goes on to the draft. The page polls `getDraftLive` every 800 ms.
-- `/carousels/$conversionId` redirects to the conversion's newest carousel whenever it has one and has not failed. With no carousel to open (a Convert that crashed before saving it) it falls back to a checklist page: the cover, the title, the steps, the current one bold with `aria-current="step"`, the mascot bobbing (`motion-safe:` only), and "You can leave this page. Glendy keeps going."
+- **Convert to carousel** opens a sheet with a prompt for the creator's own agent. The agent's `convert_post` saves the conversion and a blank board, and answers with the board's url. The board opens at once and gets the video when it is ready.
+- `/carousels/$conversionId` redirects to the conversion's newest carousel whenever it has one and has not failed. With no carousel to open it shows a checklist page: the cover, the title, the steps, the current one bold with `aria-current="step"`, the mascot bobbing (`motion-safe:` only), and "You can leave this page. Glendy keeps going."
 
 ### 4. Ready
 
-- The editor opens on the draft once it exists. The editor shows the video through **Original post**, and its frame timeline draws the storyboard.
+- The editor shows the video through **Original post**, and its frame timeline draws the storyboard.
 - A prepped video with no carousel (its last one was deleted) shows a small card: "Your video is prepped", **Make slides** and **Delete**. **Delete** removes the conversion after an inline confirmation.
 - No confetti. A first conversion is not yet a carousel, so it is not the milestone.
 
 ### 5. Couldn't convert
 
 - An alert states what went wrong and what to do, then **Try again** and **Pick another video**. Personality comes last and small: "Even beans have off days."
-- Copy per error code is in "Errors" below. Try again calls `convertPost` again, which retries the failed conversion.
-- The same card shows on `/carousels/$conversionId` and in the editor of the carousel waiting on the video, in place of Glendy at work. A retry keeps that carousel, and Glendy writes it once the video is ready.
+- Copy per error code is in "Errors" below. Try again calls `convertPostToBoard`, which retries the failed conversion.
+- The card shows on `/carousels/$conversionId`. A retry keeps the video's carousels.
 
 ## Architecture
 
@@ -181,7 +180,7 @@ Primary key `(asset_id, sheet)`. Frames get no rows: frame `i` of a sheet is at 
 | `attempt` | int | Starts at 1. The Workflow instance id is `${id}-${attempt}` |
 | `error_code` | text null | A `ConversionError`: the post's `PostError`, or `not_a_video` |
 | `error_detail` | text null | Provider message for support. Never shown as copy |
-| `message` | text null | The creator's message for the first draft, such as "Turn this video into an Instagram carousel in my style, Cozy.". Null is the default request. See [Carousel Styles](styles.md#handing-off-to-generation) |
+| `message` | text null | The creator's message for the first draft, such as "Turn this video into an Instagram carousel in my style, Cozy.". Null is the default request. Unused since the built-in agent was removed |
 | `created_at`, `updated_at`, `finished_at` | ms | |
 
 Unique `(brand_id, post_id)`. Index `(brand_id, created_at)`.
@@ -190,7 +189,7 @@ Unique `(brand_id, post_id)`. Index `(brand_id, created_at)`.
 
 ```
 queued ─(post ready and a video)─► ready
-   └──(post failed, or not a video)─► failed ─(convertPost)─► queued (attempt + 1)
+   └──(post failed, or not a video)─► failed ─(convertPostToBoard)─► queued (attempt + 1)
 ```
 
 - Stored, a conversion is `queued`, `ready` or `failed`. While it is `queued`, `ConversionView.status` shows the post's stage: `scraping` and `downloading` as `downloading`, then `transcribing` and `storyboarding` (a ready post whose conversion hasn't caught up shows `storyboarding`). Clients see the same statuses as before the post hub.
@@ -201,10 +200,10 @@ Enumerations (`asset_role`, `post_process_status`, `conversion_status`) are look
 
 ### Idempotency and dedupe
 
-- **Converting the same post twice** returns the brand's existing conversion: in progress, ready, or retried if it failed. The unique `(brand_id, post_id)` makes a double submit insert one row; the loser reads the winner's. Only the call that inserted the conversion saves its first carousel (`generating`, with its draft conversation opened on the request), so a double submit makes one carousel too, and every call returns the first carousel's id. A retry keeps that carousel. If a crash leaves a conversion with no carousel, the `carousel` step makes one.
+- **Converting the same post twice** returns the brand's existing conversion: in progress, ready, or retried if it failed. The unique `(brand_id, post_id)` makes a double submit insert one row; the loser reads the winner's. The board's id is the prompt's `requestId`, or the conversion's own id, so a double submit makes one carousel too. A retry keeps it.
 - **Processing once:** a post is processed once for everyone. `processPost` leaves a ready post alone, and each stage of a run first checks for its output (`post_asset` video row, `video_transcript` row, all `storyboard_sheet` rows) and skips if present. A second brand converting the post, a style linking it, or a retry after a storyboard failure reuses everything already done. A carousel is scraped again on a retry; slides already downloaded are kept.
 - **Converging writes:** R2 keys are deterministic and rows are upserts on their unique keys. Two Workflows racing on the same post write the same bytes to the same keys and end in the same state.
-- **Starting the Workflows:** the instance ids are `${conversionId}-${attempt}` and `${postId}-${process_attempt}`, so a retried `convertPost` call finds the running instance ("already exists") instead of starting a second one, as `createPublishJob` does.
+- **Starting the Workflows:** the instance ids are `${conversionId}-${attempt}` and `${postId}-${process_attempt}`, so a retried `convertPostToBoard` call finds the running instance ("already exists") instead of starting a second one, as `createPublishJob` does.
 
 ### Phase 2 tables
 
@@ -242,7 +241,6 @@ brands/{brandId}/carousels/{carouselId}/exports/…                           Ph
 | `post:{n}` + `step.sleep` every 10 seconds (`WORKFLOW_POLL_SECONDS`, 1 locally) | Reads the post's progress until it is `ready` or `failed`; up to 360 polls (an hour) |
 | `find-video` | A ready post must be a video with a video asset, else `not_a_video` |
 | `ready` / `finished` | Final status, `finished_at`; a failed post's code and detail are copied |
-| `carousel` | Starts writing the first carousel that `convertPost` saved, or makes one when none is left |
 
 ### `PROCESS`, `PostWorkflow`
 
@@ -311,8 +309,7 @@ Every operation takes `actor: { userId }`, parses a zod input, checks ownership 
 | `listConvertiblePosts` | `brandId?`, `accountId?`, `before?` (cursor), `limit` (≤ 48) | Posts with `kind`, `durationMs`, `hasCover`, `blocked: BlockReason \| null`, `conversionId \| null`, and `next` | `not_found` |
 | `listConversions` | `brandId?`, `status?`, `before?`, `limit` | `ConversionView[]` newest first, and `next` | `not_found` |
 | `getConversion` | `conversionId` | `ConversionView`, plus `assets`, `transcript`, `sheets` once ready | `not_found` |
-| `convertPost` | `brandId`, `postId`, `message?` | `ConversionView`, `created: boolean`, `carouselId: string \| null` (the first carousel) | `not_found`, `already_carousel`, `photo`, `no_video`, `too_long`, `no_access` |
-| `convertPostToBoard` (MCP `convert_post`) | `brandId?`, `postId`, `requestId?` (the board's id) | `ConversionView`, `carouselId`: a blank board for the creator's own agent, with no Glendy draft. Without `requestId`, the video's newest draft or its first board. The MCP tool adds the board's `url` | As `convertPost` |
+| `convertPostToBoard` (MCP `convert_post`) | `brandId?`, `postId`, `requestId?` (the board's id) | `ConversionView`, `carouselId`: a blank board for the creator's own agent. Without `requestId`, the video's newest draft or its first board. The MCP tool adds the board's `url` | `not_found`, `already_carousel`, `photo`, `no_video`, `too_long`, `no_access` |
 | `deleteConversion` | `conversionId` | `{ ok: true }` | none (idempotent) |
 | `getConversionAsset` | `conversionId`, `assetId` | The R2 object | `not_found` |
 

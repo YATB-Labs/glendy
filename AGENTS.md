@@ -106,7 +106,7 @@ How to write the code:
 
 ## Design
 
-Glendy's mascot is a whimsical Cornflower Blue bean with two dark eyes and a tilted smile. It is also the in-app agent avatar. The app should feel the same way: warm, playful, and a little surprising, without getting in the creator's way.
+Glendy's mascot is a whimsical Cornflower Blue bean with two dark eyes and a tilted smile. The app should feel the same way: warm, playful, and a little surprising, without getting in the creator's way.
 
 These guidelines will change. Thomas refines them as the app grows, so treat them as current direction, not final rules.
 

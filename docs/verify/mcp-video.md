@@ -1,6 +1,6 @@
 # MCP video upload and publishing
 
-An agent uploads a video from its own disk and posts it: `request_media_upload` -> the returned `uploadCommand` -> `finalize_media_upload` -> `schedule_post` with `mediaIds`. For a video at a public URL, it gives `videoUrls` in place of `files` and skips the `uploadCommand`. Images through the same two upload tools are in [mcp-local-uploads.md](mcp-local-uploads.md). The upload tools are MCP only. The board chat has the posting tools, with `mediaIds` hidden (`FILLED` in `src/server/carousel/ask-agent.ts`).
+An agent uploads a video from its own disk and posts it: `request_media_upload` -> the returned `uploadCommand` -> `finalize_media_upload` -> `schedule_post` with `mediaIds`. For a video at a public URL, it gives `videoUrls` in place of `files` and skips the `uploadCommand`. Images through the same two upload tools are in [mcp-local-uploads.md](mcp-local-uploads.md).
 
 ## Sub-features
 

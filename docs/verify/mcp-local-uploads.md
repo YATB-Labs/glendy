@@ -1,6 +1,6 @@
 # MCP local file uploads (signed Glendy PUT)
 
-An agent with an image on its own disk uploads it without base64 and without a public URL: `request_media_upload` -> `curl -X PUT --upload-file` to a signed Glendy URL -> `finalize_media_upload`. Videos go through the same tools in parts: [mcp-video.md](mcp-video.md). MCP clients only (`MCP_ONLY_TOOLS` in `src/server/mcp/tools.ts`): the board chat has no local disk. It needs no Cloudflare API token: the URL is signed with `signUntil` (`src/server/signing.ts`, a key derived from `TOKEN_ENCRYPTION_KEY`) and the bytes go through the `MEDIA` binding.
+An agent with an image on its own disk uploads it without base64 and without a public URL: `request_media_upload` -> `curl -X PUT --upload-file` to a signed Glendy URL -> `finalize_media_upload`. Videos go through the same tools in parts: [mcp-video.md](mcp-video.md). It needs no Cloudflare API token: the URL is signed with `signUntil` (`src/server/signing.ts`, a key derived from `TOKEN_ENCRYPTION_KEY`) and the bytes go through the `MEDIA` binding.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ An agent with an image on its own disk uploads it without base64 and without a p
 
 ## Automated verification
 
-`npx vitest run src/server/library/media-upload.test.ts src/server/mcp/protocol.test.ts`: the signed URL and curl command, a full 20-file request (the test database refuses queries over D1's 100 bound parameters, as D1 does), PUT checks (forged, expired, wrong type, too short, too long, closed after finalize, retry overwrites), per-file results, idempotent finalize, stored rejections (renamed non-image, corrupt, type mismatch), cross-user `not_found`, `expired`, `in_progress`, the rate limit, pruning, sort order by finalize time, that a pending upload stays out of the library, and that both tools are in `listMcpTools()` and not in `CHAT_TOOLS`.
+`npx vitest run src/server/library/media-upload.test.ts src/server/mcp/protocol.test.ts`: the signed URL and curl command, a full 20-file request (the test database refuses queries over D1's 100 bound parameters, as D1 does), PUT checks (forged, expired, wrong type, too short, too long, closed after finalize, retry overwrites), per-file results, idempotent finalize, stored rejections (renamed non-image, corrupt, type mismatch), cross-user `not_found`, `expired`, `in_progress`, the rate limit, pruning, sort order by finalize time, that a pending upload stays out of the library, and that both tools are in `listMcpTools()`.
 
 ## Live verification
 
