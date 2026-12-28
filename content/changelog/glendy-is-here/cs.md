@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy je tady
 summary: glendy je venku: vlastní ai agent, volný editor karuselů, plánování na instagram a facebook a kód, který můžete provozovat sami.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy je oficiálně venku. je to studio na karusely pro tvůrce, kteří chtějí z nápadů, videí a neupravených fotek dělat příspěvky, u kterých lidi přestanou scrollovat, a nestrávit přitom dvě hodiny posouváním textových polí. takhle to celé funguje:
 
@@ -21,5 +21,5 @@ glendy je oficiálně venku. je to studio na karusely pro tvůrce, kteří chtě
 
 ![Kalendář obsahu na prosinec se zveřejněnými a naplánovanými příspěvky na Instagram a Facebook](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **jednoduché ceny pro agenty:** začněte se 100 bezplatnými voláními mcp týdně dohromady pro všechny značky bez předplatného, nebo značku přepněte na 20 USD měsíčně za 1 000 000 volání, když váš agent maká bez přestávky.
+- **jednoduché ceny pro agenty:** začněte se 100 bezplatnými voláními mcp týdně dohromady pro všechny značky bez předplatného, nebo značku přepněte na 20 USD měsíčně za 100 000 volání, když váš agent maká bez přestávky.
 - **přečtěte si kód, provozujte ho sami:** kód glendy je veřejný na githubu a zdrojový kód je dostupný pod licencí MITNC-1.0, takže přesně vidíte, jak funguje, a můžete ho provozovat na vlastním účtu cloudflare. `SELF_HOSTING.md` vás provede od naklonování až po běžící nasazení a má i část, kterou můžete rovnou předat svému programovacímu agentovi.

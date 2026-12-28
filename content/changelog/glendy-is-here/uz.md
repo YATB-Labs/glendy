@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy shu yerda
 summary: glendy ishga tushdi: oʻz ai agentingiz, erkin shakldagi karusel muharriri, instagram va facebookka rejalashtirish hamda oʻzingiz ishga tushira oladigan kod.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy rasman ishga tushdi. bu gʻoyalar, videolar va xom fotolarni lentada toʻxtab qaraladigan postlarga aylantirmoqchi, lekin matn bloklarini ikki soat surib oʻtirishni istamaydigan mualliflar uchun yaratilgan karusel studiyasi. hammasi mana bunday ishlaydi:
 
@@ -21,5 +21,5 @@ glendy rasman ishga tushdi. bu gʻoyalar, videolar va xom fotolarni lentada toʻ
 
 ![Dekabr uchun kontent taqvimi: joylangan va rejalashtirilgan Instagram va Facebook postlari](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **agentlar uchun oddiy narx:** obunasiz brendlaringiz uchun umumiy boʻlgan haftasiga 100 ta bepul mcp chaqiruvidan boshlang yoki agentingiz tinmay ishlayotganda bitta brendni 1 000 000 ta chaqiruv uchun $20/oy tarifiga oʻtkazing.
+- **agentlar uchun oddiy narx:** obunasiz brendlaringiz uchun umumiy boʻlgan haftasiga 100 ta bepul mcp chaqiruvidan boshlang yoki agentingiz tinmay ishlayotganda bitta brendni 100 000 ta chaqiruv uchun $20/oy tarifiga oʻtkazing.
 - **kodni oʻqing, oʻzingiz ishga tushiring:** glendy kodi githubda ochiq va MITNC-1.0 litsenziyasi ostida mavjud, shuning uchun u qanday ishlashini aniq koʻrishingiz va uni oʻz cloudflare hisobingizda ishga tushirishingiz mumkin. `SELF_HOSTING.md` sizni klonlashdan ishlab turgan joylashtirishgacha olib boradi, unda dasturlash agentingizga toʻgʻridan-toʻgʻri topshirsa boʻladigan boʻlim ham bor.
