@@ -177,6 +177,24 @@ export async function pickOption(scope: Page | Locator, label: string, option: s
   await scope.getByRole('option', { name: startsWith(option) }).click()
 }
 
+/** The button of the app sidebar's account menu, whatever the app's language. */
+export const ACCOUNT = 'aside button[aria-haspopup=menu]:not([role])'
+
+/** Picks a language, named in itself, from the app sidebar's account menu. */
+export async function pickLanguage(page: Page, language: string) {
+  await page.locator(ACCOUNT).click()
+  await page.locator('aside [role=menuitem][aria-haspopup=menu]').click()
+  await page.getByRole('menuitemradio', { name: language, exact: true }).click()
+}
+
+/** Logs out from the app sidebar's account menu, and lands on the home page. */
+export async function logOutFromMenu(page: Page, base: string) {
+  await hydrated(page, ACCOUNT)
+  await page.locator(ACCOUNT).click()
+  await page.locator('aside [role=menuitem]').last().click()
+  await page.waitForURL(`${base}/`)
+}
+
 /** A new user's first screen is the welcome story (docs/onboarding-story.md). Waits for it and skips it, onto About you. */
 export async function skipWelcomeStory(page: Page, base: string) {
   await page.waitForURL(`${base}/onboarding/welcome`)
