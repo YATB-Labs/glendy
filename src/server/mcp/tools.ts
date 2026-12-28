@@ -59,6 +59,18 @@ import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
 import { finalizeVideoFileUpload, requestAssetUpload, requestAssetUploadInput, requestDraftUpload, requestDraftUploadInput } from '#/server/videos/agent-upload'
+import {
+  createVideoComment,
+  createVideoCommentInput,
+  deleteVideoComment,
+  deleteVideoCommentInput,
+  listVideoComments,
+  listVideoCommentsInput,
+  createVideoCommentReply,
+  createVideoCommentReplyInput,
+  setVideoCommentResolved,
+  setVideoCommentResolvedInput,
+} from '#/server/videos/comments'
 import { deleteAsset, deleteAssetInput, getVideoFileUrl, videoFileInput } from '#/server/videos/files'
 import {
   createVideo,
@@ -90,6 +102,7 @@ import {
   byUploadId,
   byUploadIds,
   byUploadTokens,
+  byVideoComment,
   byVideoFile,
   byVideoId,
   byVideoProjectId,
@@ -294,7 +307,7 @@ const withVideoUrl = <V extends { id: string }>(video: V) => ({ ...video, url: a
 
 /** Says where video ids come from. Not in refusals.ts, whose words reach creators without the flag. */
 const videoRefusal = <R extends { ok: boolean; error?: string }>(result: R) =>
-  result.error === 'not_found' ? { ...result, message: "Nothing in this account has that id. list_videos lists the videos, and get_video a video's assets and drafts." } : result
+  result.error === 'not_found' ? { ...result, message: "Nothing in this account has that id. list_videos lists the videos, get_video a video's assets and drafts, and list_video_comments the comments on them." } : result
 
 const UPLOAD_STEPS =
   'Then run the returned uploadCommand in a shell (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount), and call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt.'
@@ -333,7 +346,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'get_video',
-    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft has a versionNumber once its upload is finished. To read a file itself, call get_video_file_url.',
+    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft has a versionNumber once its upload is finished, and openComments counts its review comments still to handle: list_video_comments reads them. To read a file itself, call get_video_file_url.',
     videoIdInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => {
@@ -389,6 +402,41 @@ const VIDEO_TOOLS: readonly McpTool[] = [
     deleteAssetInput,
     { cost: 'free', annotations: { destructiveHint: true, openWorldHint: false }, brand: (actor, { assetId }) => byVideoFile(actor, { type: 'asset', fileId: assetId }) },
     async (actor, input) => videoRefusal(await deleteAsset(actor, input)),
+  ),
+  makeTool(
+    'list_video_comments',
+    "Reads the review comments on a video project's drafts, open ones only unless you change status. Each is a thread with the draft and versionNumber it's on, its replies, and timeMs, the moment in that version it's about (null: the whole video). agent names the AI app that wrote a comment, and null means the creator did. To act on them: edit on your own computer, upload the new cut with request_video_draft_upload, then reply with what you did and resolve each one you handled. timeMs belongs to its own version, so find the same moment again in a newer cut.",
+    listVideoCommentsInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => videoRefusal(await listVideoComments(actor, input)),
+  ),
+  makeTool(
+    'create_video_comment',
+    'Starts a review comment on a finished draft, at a moment of it (timeMs) or on the whole video. The creator sees it on the page under your AI app\'s name. past_end means timeMs is after the end of the video, which is at durationMs.',
+    createVideoCommentInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: (actor, { draftId }) => byVideoFile(actor, { type: 'draft', fileId: draftId }) },
+    async (actor, input) => videoRefusal(await createVideoComment(actor, input)),
+  ),
+  makeTool(
+    'create_video_comment_reply',
+    'Replies in the thread of a review comment, such as to say what you changed or to ask what the creator meant. Returns the thread.',
+    createVideoCommentReplyInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoComment },
+    async (actor, input) => videoRefusal(await createVideoCommentReply(actor, input)),
+  ),
+  makeTool(
+    'set_video_comment_resolved',
+    "Marks a review comment's thread as resolved, which takes it off the open ones, or opens it again with resolved false. Resolve one only after a draft that handles it is uploaded.",
+    setVideoCommentResolvedInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoComment },
+    async (actor, input) => videoRefusal(await setVideoCommentResolved(actor, input)),
+  ),
+  makeTool(
+    'delete_video_comment',
+    'Permanently deletes a review comment. One that starts a thread takes its replies with it. There is no undo, so confirm with the creator first, and to finish with a comment use set_video_comment_resolved instead.',
+    deleteVideoCommentInput,
+    { cost: 'free', annotations: { destructiveHint: true, openWorldHint: false }, brand: byVideoComment },
+    async (actor, input) => videoRefusal(await deleteVideoComment(actor, input)),
   ),
 ]
 

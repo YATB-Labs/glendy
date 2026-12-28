@@ -1,15 +1,17 @@
 // One video project: its finalized drafts in a player with a version switcher, and the files it is made from.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type RefObject } from 'react'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads } from '#/components/video-upload'
-import { VersionBadge, VideoDialog } from '#/components/videos'
+import { CommentForm, VideoComments } from '#/components/video-comments'
+import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { ago, clock, fileSize } from '#/lib/format'
 import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
+import type { VideoCommentThread } from '#/server/videos/comments'
 import type { VideoAssetView, VideoDraftView } from '#/server/videos/videos'
 
 type Version = VideoDraftView & { versionNumber: number }
@@ -21,7 +23,7 @@ function useRefresh() {
   return () => router.invalidate({ filter: (match) => match.routeId.startsWith('/_app/videos') })
 }
 
-export function VideoDetail({ video, assets, drafts, version, now }: { video: Video; assets: VideoAssetView[]; drafts: VideoDraftView[]; version?: number; now: number }) {
+export function VideoDetail({ video, assets, drafts, comments, version, now }: { video: Video; assets: VideoAssetView[]; drafts: VideoDraftView[]; comments: VideoCommentThread[]; version?: number; now: number }) {
   const { t } = useI18n()
   const refresh = useRefresh()
   const [editing, setEditing] = useState(false)
@@ -48,7 +50,7 @@ export function VideoDetail({ video, assets, drafts, version, now }: { video: Vi
           {t('common.edit')}
         </button>
       </div>
-      <Drafts video={video} drafts={drafts} version={version} now={now} />
+      <Drafts video={video} drafts={drafts} comments={comments} version={version} now={now} />
       <Assets videoId={video.id} assets={assets} />
       {editing && (
         <VideoDialog
@@ -64,16 +66,23 @@ export function VideoDetail({ video, assets, drafts, version, now }: { video: Vi
   )
 }
 
-function Drafts({ video, drafts, version, now }: { video: Video; drafts: VideoDraftView[]; version?: number; now: number }) {
+function Drafts({ video, drafts, comments, version, now }: { video: Video; drafts: VideoDraftView[]; comments: VideoCommentThread[]; version?: number; now: number }) {
   const { t, locale } = useI18n()
   const navigate = useNavigate()
   const refresh = useRefresh()
   const heading = useId()
+  const player = useRef<HTMLVideoElement>(null)
   const [adding, setAdding] = useState(false)
   const { draft: upload } = useVideoUploads(video.id)
   // One still uploading, or left unfinished, has no version to show.
   const versions = drafts.filter((d): d is Version => d.versionNumber !== null)
   const shown = versions.find((d) => d.versionNumber === version) ?? versions[0]
+  function show(ms: number) {
+    if (!player.current) return
+    player.current.pause()
+    player.current.currentTime = ms / 1000
+    player.current.scrollIntoView({ block: 'nearest' })
+  }
   const add = (
     <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass('primary', 'sm')}>
       {t('videos.uploadDraft')}
@@ -109,52 +118,59 @@ function Drafts({ video, drafts, version, now }: { video: Video; drafts: VideoDr
         </div>
       )}
       {shown ? (
-        <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <Player key={shown.id} title={video.title} draft={shown} />
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold">{t('videos.whatChanged')}</h3>
-              {shown.changeNote ? (
-                <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-700">
-                  {shown.changeNote}
-                </p>
-              ) : (
-                <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
-              )}
+        <div className="mt-3 grid gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="space-y-4">
+            <Player key={shown.id} title={video.title} draft={shown} player={player} />
+            <CommentForm key={`comment ${shown.id}`} draft={shown} player={player} onSaved={refresh} />
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold">{t('videos.whatChanged')}</h3>
+                {shown.changeNote ? (
+                  <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-700">
+                    {shown.changeNote}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
+                )}
+              </div>
+              <a href={`${videoFilePath({ type: 'draft', fileId: shown.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: shown.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
+                {t('videos.download')}
+              </a>
             </div>
-            <a href={`${videoFilePath({ type: 'draft', fileId: shown.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: shown.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
-              {t('videos.download')}
-            </a>
           </div>
-          <ol aria-label={t('videos.versions')} className="flex flex-col gap-1 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[32rem] lg:overflow-y-auto">
-            {versions.map((d) => (
-              <li key={d.id}>
-                <Link
-                  to="/videos/$videoId"
-                  params={{ videoId: video.id }}
-                  search={{ v: d === versions[0] ? undefined : d.versionNumber }}
-                  replace
-                  resetScroll={false}
-                  aria-current={d === shown ? 'true' : undefined}
-                  activeOptions={{ exact: true, explicitUndefined: true }}
-                  className={`flex min-h-14 items-start gap-3 rounded-2xl p-3 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${d === shown ? 'bg-zinc-100' : 'hover:bg-zinc-50'}`}
-                >
-                  <VersionBadge number={d.versionNumber} />
-                  <span className="min-w-0 text-sm">
-                    {(d.title ?? d.changeNote) && (
-                      <span dir="auto" className="line-clamp-2 break-words text-zinc-900">
-                        {d.title ?? d.changeNote}
+          <div className="min-w-0 space-y-6">
+            <ol aria-label={t('videos.versions')} className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+              {versions.map((d) => (
+                <li key={d.id}>
+                  <Link
+                    to="/videos/$videoId"
+                    params={{ videoId: video.id }}
+                    search={{ v: d === versions[0] ? undefined : d.versionNumber }}
+                    replace
+                    resetScroll={false}
+                    aria-current={d === shown ? 'true' : undefined}
+                    activeOptions={{ exact: true, explicitUndefined: true }}
+                    className={`flex min-h-14 items-start gap-3 rounded-2xl p-3 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${d === shown ? 'bg-zinc-100' : 'hover:bg-zinc-50'}`}
+                  >
+                    <VersionBadge number={d.versionNumber} />
+                    <span className="min-w-0 text-sm">
+                      {(d.title ?? d.changeNote) && (
+                        <span dir="auto" className="line-clamp-2 break-words text-zinc-900">
+                          {d.title ?? d.changeNote}
+                        </span>
+                      )}
+                      <span className="flex flex-wrap gap-x-2 leading-6 text-zinc-500">
+                        {d === versions[0] && <span className="font-medium text-brand-700">{t('videos.latest')}</span>}
+                        {ago(d.createdAt, locale, now)}
+                        {d.openComments > 0 && <span>{t('videos.openComments', { count: d.openComments })}</span>}
                       </span>
-                    )}
-                    <span className="flex gap-2 leading-6 text-zinc-500">
-                      {d === versions[0] && <span className="font-medium text-brand-700">{t('videos.latest')}</span>}
-                      {ago(d.createdAt, locale, now)}
                     </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+            <VideoComments key={shown.id} threads={comments.filter((c) => c.draftId === shown.id)} onShow={show} now={now} onChange={refresh} />
+          </div>
         </div>
       ) : (
         <div className="mt-3 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
@@ -178,12 +194,13 @@ function Drafts({ video, drafts, version, now }: { video: Video; drafts: VideoDr
   )
 }
 
-function Player({ title, draft }: { title: string; draft: Version }) {
+function Player({ title, draft, player }: { title: string; draft: Version; player: RefObject<HTMLVideoElement | null> }) {
   const { t } = useI18n()
   const [broken, setBroken] = useState(false)
   if (broken) return <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t('videos.cantPlay')}</p>
   return (
     <video
+      ref={player}
       dir="ltr"
       controls
       playsInline
@@ -320,7 +337,10 @@ function Assets({ videoId, assets }: { videoId: string; assets: VideoAssetView[]
       )}
       {deleting && (
         <DeleteDialog
-          asset={deleting}
+          title={t('videos.deleteTitle', { name: deleting.fileName })}
+          warning={t('videos.deleteWarning')}
+          confirm={t('videos.deleteConfirm')}
+          onDelete={() => deleteAssetFn({ data: { assetId: deleting.id } })}
           onClose={() => setDeleting(null)}
           onDeleted={async () => {
             await refresh()
@@ -400,37 +420,5 @@ function AssetRow({ asset, progress, onDelete }: { asset: VideoAssetView; progre
         </div>
       )}
     </li>
-  )
-}
-
-function DeleteDialog({ asset, onClose, onDeleted }: { asset: VideoAssetView; onClose: () => void; onDeleted: () => Promise<void> }) {
-  const { t } = useI18n()
-  const heading = useId()
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function remove() {
-    setDeleting(true)
-    setError(null)
-    const result = await deleteAssetFn({ data: { assetId: asset.id } }).catch(() => null)
-    // Already gone, from another tab, is gone.
-    if (result) return onDeleted()
-    setDeleting(false)
-    setError(t('videos.deleteFailed'))
-  }
-
-  return (
-    <Dialog labelledBy={heading} onClose={onClose}>
-      <h2 id={heading} className="pe-8 text-lg font-semibold tracking-tight break-words">
-        {t('videos.deleteTitle', { name: asset.fileName })}
-      </h2>
-      <p className="mt-2 text-sm text-zinc-700">{t('videos.deleteWarning')}</p>
-      <div className="mt-4">
-        <FormError message={error} />
-      </div>
-      <Button type="button" variant="danger" className="mt-4" onClick={() => void remove()} disabled={deleting}>
-        {t(deleting ? 'videos.deleting' : 'videos.deleteConfirm')}
-      </Button>
-    </Dialog>
   )
 }

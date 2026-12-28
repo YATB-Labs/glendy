@@ -20,6 +20,7 @@ import {
   replyRule,
   video,
   videoAsset,
+  videoComment,
   videoConversion,
   videoDraft,
 } from '#/server/db/schema'
@@ -266,4 +267,10 @@ export async function byVideoFile(actor: McpActor, { type, fileId }: VideoFileRe
     .where(and(eq(file.id, fileId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return found(row?.brandId)
+}
+
+/** A review comment -> its draft -> its video -> owned `video.brand_id`. */
+export async function byVideoComment(actor: McpActor, { commentId }: { commentId: string }): Promise<ResolvedToolBrand> {
+  const row = await db.select({ draftId: videoComment.draftId }).from(videoComment).where(eq(videoComment.id, commentId)).get()
+  return row ? byVideoFile(actor, { type: 'draft', fileId: row.draftId }) : { kind: 'unowned' }
 }

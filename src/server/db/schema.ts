@@ -1858,3 +1858,27 @@ export const videoDraft = sqliteTable(
   },
   (t) => [uniqueIndex('video_draft_version_unique').on(t.videoId, t.versionNumber)],
 )
+
+// A review note on a draft, or a reply to one. Replies hang off the note that started the thread, one level deep.
+export const videoComment = sqliteTable(
+  'video_comment',
+  {
+    id: text('id').primaryKey(),
+    draftId: text('draft_id')
+      .notNull()
+      .references(() => videoDraft.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id').references((): AnySQLiteColumn => videoComment.id, { onDelete: 'cascade' }),
+    authorUserId: text('author_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    // The AI app that wrote it for the author, such as "Claude". Null when they wrote it themselves.
+    agent: text('agent'),
+    body: text('body').notNull(),
+    // The moment it's about. Null for the whole video, and on a reply.
+    timeMs: integer('time_ms'),
+    // Set on the note that started the thread, never on a reply.
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('video_comment_draft_idx').on(t.draftId, t.createdAt), index('video_comment_parent_idx').on(t.parentId)],
+)

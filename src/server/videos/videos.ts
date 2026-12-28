@@ -143,6 +143,8 @@ export const DRAFT_VIEW = {
   height: videoDraft.height,
   hasPoster: sql<boolean>`${videoDraft.posterKey} IS NOT NULL`.mapWith(Boolean),
   status: videoDraft.status,
+  // Threads not resolved yet. The table is named by hand: a query on one table leaves it out of a column.
+  openComments: sql<number>`(SELECT count(*) FROM video_comment c WHERE c.draft_id = video_draft.id AND c.parent_id IS NULL AND c.resolved_at IS NULL)`,
   createdAt: videoDraft.createdAt,
 }
 

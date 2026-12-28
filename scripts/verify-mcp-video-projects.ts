@@ -1,7 +1,7 @@
 // The video project MCP tools over real JSON-RPC on a fresh local Worker (port 3190, VERIFY_PORT to change), with billing
 // on, the real ffmpeg container (Docker must run) and the video-editing flag decided per user by a local PostHog /flags
 // stand-in: user 1 has it, user 2 doesn't. As an agent, user 1 creates a video, uploads an asset and two drafts with the
-// returned uploadCommand (the first in two parts), reads it all back, downloads by URL and deletes. Then the creator opens
+// returned uploadCommand (the first in two parts), reads it all back, handles review comments, downloads by URL and deletes. Then the creator opens
 // the page in Chrome. Screenshots go to VERIFY_MEDIA. Needs ffmpeg, which makes the footage.
 import { execFile, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -16,7 +16,7 @@ import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'list_video_assets', 'list_video_drafts',
-  'request_video_asset_upload', 'request_video_draft_upload', 'finalize_video_upload', 'get_video_file_url', 'delete_video_asset',
+  'request_video_asset_upload', 'request_video_draft_upload', 'finalize_video_upload', 'get_video_file_url', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'set_video_comment_resolved', 'delete_video_comment',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-projects-${Date.now()}`)
@@ -137,6 +137,27 @@ try {
   expect(poster.headers.get('content-type') === 'image/jpeg' && (await poster.arrayBuffer()).byteLength > 1000, 'and posterUrl a JPEG')
   expect((await fetch(link.url.split('?')[0])).status === 404, 'without its signature: 404')
 
+  console.log('\nReview comments')
+  type Thread = { id: string; body: string; agent: string | null; timeMs: number | null; versionNumber: number; replies: { body: string; agent: string | null }[] }
+  const opened = async (args = {}) => (await w.call('list_video_comments', { videoId, ...args })).comments as Thread[]
+  // The creator's own comment, as the page saves it.
+  d1Rows(`INSERT INTO video_comment (id, draft_id, author_user_id, body, time_ms) VALUES ('vc_creator', '${second.fileId}', 'vp_u1', 'Hold this frame longer.', 2500)`)
+  const [note] = await opened()
+  expect(note.timeMs === 2500 && note.versionNumber === 2 && note.agent === null, "list_video_comments: the creator's comment, with its moment and version", note)
+  const past = await w.call('create_video_comment', { draftId: second.fileId, body: 'Too late', timeMs: 60_000 })
+  expect(past.error === 'past_end' && past.durationMs === 6000, 'a moment after the end: past_end, with the length', past)
+  const own = { draftId: second.fileId, body: 'The logo is cropped here.', timeMs: 4000, requestId: crypto.randomUUID() }
+  const [once, again] = [await w.call('create_video_comment', own), await w.call('create_video_comment', own)].map((r) => r.thread as Thread)
+  expect(once.agent !== null && again.id === once.id && (await opened()).length === 2, "create_video_comment signs as the AI app, once for a retried request", once)
+  const thread = (await w.call('create_video_comment_reply', { commentId: note.id, body: 'Held for two more seconds in v3.' })).thread as Thread
+  expect(thread.id === note.id && thread.replies.length === 1 && thread.replies[0].agent === once.agent, 'create_video_comment_reply answers in the thread', thread)
+  await w.call('set_video_comment_resolved', { commentId: note.id, resolved: true })
+  expect((await opened()).map((c) => c.id).join() === once.id && (await opened({ status: 'resolved' })).map((c) => c.id).join() === note.id, 'set_video_comment_resolved takes it off the open ones')
+  const counted = (await w.call('get_video', { videoId })).drafts as { versionNumber: number | null; openComments: number }[]
+  expect(counted.map((d) => d.openComments).join() === '1,0,0', 'get_video counts one open comment on v2', counted)
+  const foreign = await w.call('create_video_comment_reply', { commentId: note.id, body: 'Hi' }, 2).then(() => 'answered', String)
+  expect(foreign.includes('Unknown tool'), 'the user without the flag has no such tool', foreign)
+
   console.log('\nThe page')
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
@@ -153,12 +174,16 @@ try {
     await page.getByRole('button', { name: 'Log in', exact: true }).click()
     await page.waitForURL((url) => !url.pathname.startsWith('/login'))
     await page.goto(made.url)
+    await hydrated(page, 'main button')
     await page.getByLabel('Launch day vlog, version 2', { exact: true }).waitFor()
     await page.getByText('Vertical, with a tighter ending.').last().waitFor()
     await page.getByText('shot list.md').waitFor()
+    await page.getByRole('region', { name: 'Comments' }).getByText('The logo is cropped here.').waitFor()
+    await page.getByRole('button', { name: 'Show 1 resolved' }).click()
+    await page.getByText('Held for two more seconds in v3.').waitFor()
     await page.waitForFunction(() => (document.querySelector('section video') as HTMLVideoElement | null)?.readyState)
     await page.screenshot({ path: join(OUT, 'mcp-1-page.png'), fullPage: true })
-    expect(true, "the creator's page plays the agent's v2, with its note and the asset")
+    expect(true, "the creator's page plays the agent's v2, with its note, the asset, and the agent's comment and reply")
     await page.goto(`${w.base}/videos`)
     await page.waitForFunction(() => (document.querySelector('main a img') as HTMLImageElement | null)?.naturalWidth)
     await page.screenshot({ path: join(OUT, 'mcp-2-list.png') })

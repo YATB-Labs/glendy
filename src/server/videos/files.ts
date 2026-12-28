@@ -28,6 +28,7 @@ export function findFile({ type, fileId }: VideoFileRef) {
       brandId: video.brandId,
       fileName: file.fileName,
       sizeBytes: file.sizeBytes,
+      durationMs: file.durationMs,
       status: file.status,
       objectKey: file.objectKey,
       uploadId: file.uploadId,
@@ -144,7 +145,7 @@ export async function joinParts(file: StoredFile, sent: CompleteInput['parts']) 
   }
 }
 
-const touch = (videoId: string) => db.update(video).set({ updatedAt: new Date() }).where(eq(video.id, videoId))
+export const touch = (videoId: string) => db.update(video).set({ updatedAt: new Date() }).where(eq(video.id, videoId))
 const READY = { status: 'ready', uploadId: null } as const
 
 /** Finishes an asset's upload. Completing one that is already complete returns it again. */
