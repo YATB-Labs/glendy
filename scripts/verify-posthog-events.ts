@@ -13,7 +13,7 @@ import { importKeyring, seal } from '../src/server/social/seal.ts'
 import { FAKE_META_PORT, startFakeMeta } from './fake-meta.ts'
 import { startReceiver, type Event } from './posthog-receiver.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, d1Rows, finishWithAgent, hydrated, pickOption, shot, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { ACCOUNT, codeSentTo, d1Rows, finishWithAgent, hydrated, logOutFromMenu, pickOption, shot, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3154'}`
@@ -209,10 +209,8 @@ try {
   console.log(JSON.stringify(outcomes(), null, 2))
 
   await page.goto(`${BASE}/posts`)
-  await hydrated(page, 'main button')
-  await page.getByRole('button', { name: 'Log out' }).click()
-  await page.waitForURL(`${BASE}/`)
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'detached' })
+  await logOutFromMenu(page, BASE)
+  await page.locator(ACCOUNT).waitFor({ state: 'detached' })
   await shot(page, '4-logged-out')
   const anonymous = distinct(await visit('/privacy'))
   expect(anonymous !== userId && identifies().length === 3, 'Log out in the app resets the browser, and nothing identifies the user again', identifies())

@@ -2,6 +2,7 @@ import { siteConfig } from '#/lib/site'
 
 // Words used across the app, and the frame around every page (navigation, sign-out, the 404).
 export default {
+  accountOf: 'Account: {name}',
   add: 'Add',
   all: 'All',
   back: 'Back',

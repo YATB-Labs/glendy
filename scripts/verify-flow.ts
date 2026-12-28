@@ -18,7 +18,7 @@ import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, ok, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
+import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
@@ -141,12 +141,6 @@ async function landedOn(page: Page, path: string) {
 function serverFnUrl(file: string, exportName: string) {
   const id = Buffer.from(JSON.stringify({ file: `${file}?tss-serverfn-split`, export: exportName })).toString('base64url')
   return `/_serverFn/${id}`
-}
-
-async function logOut(page: Page) {
-  await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Log out' }).click()
-  await page.waitForURL(`${BASE}/`)
 }
 
 function d1Profile(email: string) {
@@ -1761,10 +1755,12 @@ async function main() {
         '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /brand idle, /mcp idle, /replies idle',
       )
       expectEqual('with no support address set, /support is not found', (await page.request.get(`${BASE}/support`)).status(), 404)
-      await page.getByRole('complementary').getByText(user.email).waitFor()
-      ok('the sidebar shows the signed-in account')
       // A click on server-rendered markup before hydration can be lost.
-      await hydrated(page, 'main button')
+      await hydrated(page, ACCOUNT)
+      await page.locator(ACCOUNT).click()
+      await page.getByRole('complementary').getByText(user.email).waitFor()
+      await page.keyboard.press('Escape')
+      ok("the sidebar's account menu shows the signed-in account")
       await nav.getByRole('link', { name: 'Auto replies' }).click()
       await page.getByRole('heading', { name: 'Auto replies', level: 1 }).waitFor()
       expectEqual('Auto replies opens /replies', new URL(page.url()).pathname, '/replies')
@@ -1772,12 +1768,12 @@ async function main() {
       await page.setViewportSize({ width: 390, height: 844 })
       await nav.getByRole('link', { name: 'Posts' }).waitFor()
       expectEqual(
-        'on a phone the top bar spans the width, the nav sits on its own row below Log out, and nothing scrolls sideways',
+        'on a phone the top bar spans the width, the nav sits on its own row below the account button, and nothing scrolls sideways',
         await page.evaluate(() => {
           const bar = document.querySelector('aside')!.getBoundingClientRect()
-          const logOut = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Log out')!.getBoundingClientRect()
+          const account = document.querySelector('aside button[aria-haspopup=menu]')!.getBoundingClientRect()
           const nav = document.querySelector('nav[aria-label=App]')!.getBoundingClientRect()
-          return `${bar.top === 0 && bar.width === innerWidth} ${logOut.bottom <= nav.top && nav.bottom <= bar.bottom} ${document.documentElement.scrollWidth <= innerWidth}`
+          return `${bar.top === 0 && bar.width === innerWidth} ${account.bottom <= nav.top && nav.bottom <= bar.bottom} ${document.documentElement.scrollWidth <= innerWidth}`
         }),
         'true true true',
       )
@@ -2394,7 +2390,7 @@ async function main() {
     }
 
     if (block('Returning user', ['login-guards', 'auth-onboarding'])) {
-      await logOut(page)
+      await logOutFromMenu(page, BASE)
       expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
 
       // A click on server-rendered markup before hydration is lost, and the form never switches to the code.
@@ -2410,7 +2406,7 @@ async function main() {
       await page.waitForURL(`${BASE}/posts`)
       ok('email-code login sends a finished user straight to /posts')
 
-      await logOut(page)
+      await logOutFromMenu(page, BASE)
       for (const legal of ['privacy', 'terms']) {
         await page.goto(`${BASE}/${legal}`)
         await shot(page, legal)
@@ -2422,7 +2418,7 @@ async function main() {
       await submitWhenTurnstileReady(page, 'Log in')
       await page.waitForURL(`${BASE}/posts`)
       ok('password login sends a finished user straight to /posts')
-      await logOut(page)
+      await logOutFromMenu(page, BASE)
 
       section('Signing up again cannot replace an existing password')
       await page.goto(`${BASE}/signup`)
@@ -2435,7 +2431,7 @@ async function main() {
       await page.getByRole('button', { name: 'Create account' }).click()
       await page.waitForURL(`${BASE}/posts`)
       ok('existing user who signs up again is just signed in (lands on /posts)')
-      await logOut(page)
+      await logOutFromMenu(page, BASE)
       await page.goto(`${BASE}/login`)
       await page.getByLabel('Email').fill(user.email)
       await page.getByLabel('Password').fill('a-different-password-456')
@@ -2446,12 +2442,12 @@ async function main() {
       await submitWhenTurnstileReady(page, 'Log in')
       await page.waitForURL(`${BASE}/posts`)
       ok('the original password still works')
-      await logOut(page)
+      await logOutFromMenu(page, BASE)
     }
 
     if (block('No account needed: skip the connect step, then disconnect the last account', ['auth-onboarding', 'calendar'])) {
       // Returning user logs out first; --features calendar skips it.
-      if (!wants('login-guards') && !wants('auth-onboarding')) await logOut(page)
+      if (!wants('login-guards') && !wants('auth-onboarding')) await logOutFromMenu(page, BASE)
       const skipper = `verify+skip-${run}@example.com`
       await page.goto(`${BASE}/signup`)
       await page.getByLabel('Email').fill(skipper)

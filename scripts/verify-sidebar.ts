@@ -1,6 +1,6 @@
 // Drives the app sidebar in installed Chrome as a new user (docs/design/app-sidebar.md): open by default, collapsed to the
 // icon rail with a click and with the keyboard, on every signed-in page, after a reload and after leaving the app, with
-// tooltips on hover and focus, What's new and its unread dot, Log out, Spanish, a phone, and the width the carousel board
+// tooltips on hover and focus, What's new and its unread dot, the account menu, Spanish, a phone, and the width the carousel board
 // gets back at 1024, 1280 and 1440 px. With an output dir it saves screenshots and a recording as mp4 and GIF (needs ffmpeg).
 // Usage: `npm run verify:sidebar [-- <out-dir>]` starts its own `vite dev` on port 3187 (VERIFY_PORT) on a fresh state and
 // the fake .dev.vars.
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { hydrated, pickOption, signUpAndOnboard, until } from './verify-harness.ts'
+import { ACCOUNT, hydrated, logOutFromMenu, pickLanguage, signUpAndOnboard, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3187'}`
@@ -111,7 +111,7 @@ try {
     for (const width of [1280, 390]) {
       await h.setViewportSize({ width, height: width === 390 ? 844 : 720 })
       await h.goto(`${BASE}/support`)
-      await hydrated(h, 'aside [role=combobox]')
+      await hydrated(h, ACCOUNT)
       const main = h.locator('main')
       const mail = main.locator('a[href^="mailto:"]')
       const book = main.locator('a[target=_blank]')
@@ -158,9 +158,9 @@ try {
   await linger(page)
   await shot(page, 'sidebar-expanded')
   await page.setViewportSize({ width: 1280, height: 560 })
-  const logOut = (await aside.getByRole('button', { name: 'Log out' }).boundingBox())!
+  const account = (await page.locator(ACCOUNT).boundingBox())!
   await links.last().focus()
-  check(logOut.y + logOut.height <= 560 && (await links.last().evaluate((el) => el.getBoundingClientRect().bottom <= el.closest('nav')!.getBoundingClientRect().bottom)), 'on a short window the sections scroll, and Log out stays in view')
+  check(account.y + account.height <= 560 && (await links.last().evaluate((el) => el.getBoundingClientRect().bottom <= el.closest('nav')!.getBoundingClientRect().bottom)), 'on a short window the sections scroll, and the account button stays in view')
   await shot(page, 'sidebar-short')
   await page.setViewportSize(viewport)
   await toggle(page).click()
@@ -224,7 +224,7 @@ try {
   await aside.waitFor()
   check((await widthOf(aside)) === 64, 'leaving for a page outside the app and coming back keeps the rail')
 
-  // Keyboard only: from the logo, Tab reaches the toggle, every section, What's new and Log out.
+  // Keyboard only: from the logo, Tab reaches the toggle, every section, What's new and the account.
   await aside.getByRole('link').first().focus()
   const stops: string[] = []
   for (let i = 0; i < names.length + 3; i++) {
@@ -232,23 +232,79 @@ try {
     stops.push(
       await page.evaluate(() => {
         const el = document.activeElement!
-        const tip = el.querySelector('span')
-        return `${el.getAttribute('aria-label') ?? el.textContent}:${tip && getComputedStyle(tip).opacity}`
+        const tip = el.querySelector('span:not([aria-hidden])')
+        return `${(el.getAttribute('aria-label') ?? el.textContent!).replace(/[\u2068\u2069]/g, '')}:${tip && getComputedStyle(tip).opacity}`
       }),
     )
     if (OUT) await page.waitForTimeout(250)
   }
-  check(stops.join() === ['Expand sidebar', ...names, "What's new", 'Log out'].map((n) => `${n}:1`).join(), `Tab reaches everything on the rail, each with its tooltip (${stops.map((x) => x.split(':')[0]).join(', ')})`)
+  check(stops.join() === ['Expand sidebar', ...names, "What's new", 'Account: Sidebar Check'].map((n) => `${n}:1`).join(), `Tab reaches everything on the rail, each with its tooltip (${stops.map((x) => x.split(':')[0]).join(', ')})`)
   await shot(page, 'rail-keyboard')
   await toggle(page).focus()
   const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/_serverFn/'))
   await page.keyboard.press('Enter')
   await until('the open sidebar', async () => ((await widthOf(aside)) === 240 ? true : null), 5_000)
-  check((await toggle(page).evaluate((el) => el === document.activeElement)) && (await aside.getByRole('combobox', { name: /^Language/ }).isVisible()), 'Enter expands it, focus stays on the toggle, and the language picker is back')
+  check((await toggle(page).evaluate((el) => el === document.activeElement)) && (await page.locator(ACCOUNT).getByText('Sidebar Check').isVisible()), 'Enter expands it, focus stays on the toggle, and the account shows its name')
   await linger(page)
 
   // Leaving before the choice is saved would bring the rail back.
   await saved
+
+  // The account menu, by keyboard, on the open sidebar, the rail and a phone.
+  const button = page.locator(ACCOUNT)
+  const focused = () => page.evaluate(() => (document.activeElement as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+  const press = async (...keys: string[]) => {
+    for (const key of keys) await page.keyboard.press(key)
+    return focused()
+  }
+  const inView = () =>
+    aside.locator('div:has(> [role=menu])').evaluate((el) => {
+      const b = el.getBoundingClientRect()
+      return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && el.contains(document.elementFromPoint(b.right - 20, b.top + b.height / 2))
+    })
+  await button.focus()
+  const walked = [await press('Enter'), await press('ArrowDown'), await press('ArrowDown'), await press('End'), await press('Home')]
+  check(walked.join() === 'Language English,Log out,Language English,Log out,Language English', `Enter opens the account menu, and the arrows, Home and End move in it (${walked.join(', ')})`)
+  const address = aside.locator('p[title]')
+  await address.evaluate((el) => (el.textContent = `${'a.very.long.address'.repeat(4)}@example.com`))
+  check((await inView()) && (await address.evaluate((el) => el.scrollWidth > el.clientWidth && el.clientHeight <= 24)), 'a long email is cut off on one line')
+  await linger(page)
+  await shot(page, 'account-menu')
+  check((await press('ArrowRight')) === 'English' && (await aside.getByRole('menuitemradio', { checked: true }).innerText()) === 'English', 'the right arrow opens the languages, on the current one')
+  check((await press('f')) === 'Filipino' && (await press('f')) === 'Français', 'a letter goes to the next language that starts with it')
+  await linger(page)
+  await shot(page, 'account-languages')
+  await page.route('**/_serverFn/**', (route) => route.abort())
+  await page.keyboard.press('Enter')
+  await aside.getByRole('alert').waitFor()
+  check((await inView()) && (await focused()) === 'Français', 'a language that fails to save says so, and keeps the menu and the focus')
+  await shot(page, 'account-failed')
+  await page.unroute('**/_serverFn/**')
+  check((await press('ArrowLeft')) === 'Language English', 'the left arrow goes back')
+  await page.keyboard.press('Escape')
+  check((await aside.getByRole('menu').count()) === 0 && (await button.evaluate((el) => el === document.activeElement)), 'Escape closes it and gives the focus back')
+  await press('ArrowDown')
+  await page.keyboard.press('Tab')
+  check((await aside.getByRole('menu').count()) === 0 && !(await aside.evaluate((el) => el.contains(document.activeElement))), 'Tab closes it and goes on to the page')
+  await button.click()
+  await page.mouse.click(900, 300)
+  check((await aside.getByRole('menu').count()) === 0, 'a click elsewhere closes it')
+  for (const [name, size] of [['rail', viewport], ['short', { width: 1280, height: 560 }], ['phone', { width: 390, height: 844 }], ['small-phone', { width: 320, height: 640 }]] as const) {
+    if (name === 'rail') await toggle(page).click()
+    await page.setViewportSize(size)
+    await button.click()
+    const menu = await inView()
+    await linger(page)
+    await shot(page, `account-menu-${name}`)
+    await aside.getByRole('menuitem', { name: 'Language' }).click()
+    check(menu && (await inView()) && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), `${name}: the menu and its languages open over the page, whole`)
+    await shot(page, `account-languages-${name}`)
+    await page.keyboard.press('Escape')
+  }
+  await page.setViewportSize(viewport)
+  const expanded = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/_serverFn/'))
+  await toggle(page).click()
+  await expanded
 
   // The board, with the Text tool open.
   await open('/carousels')
@@ -278,7 +334,7 @@ try {
   await page.setViewportSize(viewport)
 
   // Spanish has the longest labels.
-  await pickOption(aside, 'Language', 'Español')
+  await pickLanguage(page, 'Español')
   await page.waitForFunction(() => document.documentElement.lang === 'es')
   await open('/calendar')
   check(await labelsFit(), 'in Spanish every label fits on one line of the open sidebar')
@@ -295,13 +351,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   const phone = await aside.evaluate((el) => `${el.getBoundingClientRect().width} ${document.documentElement.scrollWidth <= innerWidth} ${[...el.querySelectorAll('nav svg')].some((svg) => svg.checkVisibility())}`)
   check(
-    phone === '390 true false' && (await labelsFit()) && (await nav.getByRole('link', { name: 'Publicaciones' }).isVisible()) && (await aside.getByRole('combobox').isVisible()) && !(await aside.getByRole('button', { name: 'Expandir la barra lateral' }).isVisible()),
-    'on a phone the top bar is as before: text sections, the language picker, no toggle',
+    phone === '390 true false' && (await labelsFit()) && (await nav.getByRole('link', { name: 'Publicaciones' }).isVisible()) && (await page.locator(ACCOUNT).isVisible()) && !(await aside.getByRole('button', { name: 'Expandir la barra lateral' }).isVisible()),
+    'on a phone the top bar is as before: text sections, the account button, no toggle',
   )
   await shot(page, 'phone')
   await page.setViewportSize(viewport)
-  await aside.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await page.waitForURL(`${BASE}/`)
+  await logOutFromMenu(page, BASE)
   check(true, 'Log out works from the rail')
   check(errors.length === 0, `no page or hydration error${errors.length ? `, but ${JSON.stringify(errors.slice(0, 3))}` : ''}`)
   await context.close()

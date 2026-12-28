@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
-import { codeSentTo, finishWithAgent, hydrated, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { ACCOUNT, codeSentTo, finishWithAgent, hydrated, pickLanguage, pickOption, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
@@ -65,11 +65,15 @@ const words = (page: Page) =>
 const htmlTag = async (path: string, headers: Record<string, string>) => /<html[^>]*>/.exec(await (await fetch(BASE + path, { headers })).text())?.[0]
 const toggle = (page: Page) => page.getByRole('combobox', { name: /^(Language|Idioma)/ })
 async function switchTo(page: Page, language: string, code: string) {
-  await toggle(page).click()
-  await linger(page)
-  await page.getByRole('option', { name: language }).click()
+  const inApp = (await page.locator(ACCOUNT).count()) > 0
+  if (inApp) await pickLanguage(page, language)
+  else {
+    await toggle(page).click()
+    await linger(page)
+    await page.getByRole('option', { name: language }).click()
+  }
   await page.waitForFunction((lang) => document.documentElement.lang === lang, code)
-  await hydrated(page, '[role=combobox]')
+  await hydrated(page, inApp ? ACCOUNT : '[role=combobox]')
 }
 
 const leftIn = await englishLeftIn()
@@ -209,7 +213,7 @@ try {
   await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
   await finishWithAgent(page, BASE)
   await page.goto(`${BASE}/calendar`)
-  await hydrated(page, 'aside [role=combobox]')
+  await hydrated(page, ACCOUNT)
   errors.splice(0)
   await linger(page)
   await shot(page, 'calendar-en')
@@ -218,7 +222,7 @@ try {
   await shot(page, 'calendar-es')
   for (const path of APP_PAGES) {
     await page.goto(BASE + path)
-    await hydrated(page, 'aside [role=combobox]')
+    await hydrated(page, ACCOUNT)
     await page.waitForTimeout(700)
     await allSpanish(path)
     noErrors(path)
@@ -233,10 +237,12 @@ try {
   // What opens over a page, and the editor. The page stays right to left from here, as a language like Arabic sets it.
   const turn = () => page.evaluate(() => void (document.documentElement.dir = 'rtl'))
   await page.goto(`${BASE}/calendar`)
-  await hydrated(page, 'aside [role=combobox]')
+  await hydrated(page, ACCOUNT)
   await turn()
-  await toggle(page).click()
-  await mirrors(page, 'the open language list')
+  await page.locator(ACCOUNT).click()
+  await mirrors(page, 'the account menu')
+  await page.getByRole('menuitem', { name: 'Idioma' }).click()
+  await mirrors(page, 'its language list')
   await page.keyboard.press('Escape')
   // "+ New", in whichever language it has so far.
   await page.getByRole('button', { name: /^\+ / }).first().click()
@@ -249,7 +255,7 @@ try {
   await mirrors(page, 'the accounts sheet')
 
   await page.goto(`${BASE}/carousels`)
-  await hydrated(page, 'aside [role=combobox]')
+  await hydrated(page, ACCOUNT)
   await page.getByRole('button', { name: 'Crear desde cero' }).first().click()
   const blank = page.getByRole('button', { name: 'Empezar en blanco' })
   await Promise.race([page.waitForURL(/carousels\/sc_/), blank.waitFor()])
@@ -294,7 +300,7 @@ try {
           await on.setViewportSize({ width, height: 800 })
           for (const path of LOCALES[code].dir === 'rtl' ? ['/', `/${code}/blog`, `/${code}/blog/instagram-carousel-size-specs-2026`, `/${code}/changelog`, `/${code}/open`, ...APP_PAGES, editor] : ['/', `/${code}/open`, '/calendar']) {
             await on.goto(BASE + path)
-            await hydrated(on, path === '/' || path.startsWith(`/${code}/`) ? '[role=combobox]' : path === editor ? '[data-workspace]' : 'aside [role=combobox]')
+            await hydrated(on, path === '/' || path.startsWith(`/${code}/`) ? '[role=combobox]' : path === editor ? '[data-workspace]' : ACCOUNT)
             const at = `${path} at ${width} px`
             const root = await on.evaluate(() => ({ tag: `${document.documentElement.lang} ${document.documentElement.dir}`, over: document.documentElement.scrollWidth - innerWidth }))
             if (root.tag !== `${code} ${LOCALES[code].dir}`) problems.push(`${at} is ${root.tag}`)

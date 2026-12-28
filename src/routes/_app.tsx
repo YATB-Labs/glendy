@@ -1,13 +1,11 @@
-import { Link, Outlet, createFileRoute, useNavigate, useRouter, type LinkProps } from '@tanstack/react-router'
+import { Link, Outlet, createFileRoute, useRouter, type LinkProps } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
+import { AccountMenu } from '#/components/account-menu'
 import { WhatsNew } from '#/components/changelog'
-import { LanguagePicker } from '#/components/language-picker'
-import { Button, GlendyLogo, RAIL_LABEL } from '#/components/ui'
+import { GlendyLogo, RAIL_LABEL } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
-import { authClient } from '#/lib/auth-client'
 import { guard } from '#/lib/guard'
-import { resetPostHogIdentity } from '#/lib/posthog'
 import { siteConfig } from '#/lib/site'
 import { fetchWhatsNew } from '#/server/changelog-functions'
 import { getAppNav } from '#/server/replies/functions'
@@ -60,9 +58,7 @@ function AppShell() {
     ...(billingNav ? [BILLING] : []),
     ...(siteConfig.support ? [SUPPORT] : []),
   ]
-  const navigate = useNavigate()
   const router = useRouter()
-  const [pending, setPending] = useState(false)
   const [picked, setPicked] = useState<boolean>()
   const collapsed = picked ?? sidebarCollapsed
   const toggleLabel = t(collapsed ? 'common.sidebarExpand' : 'common.sidebarCollapse')
@@ -78,18 +74,12 @@ function AppShell() {
     }
   }
 
-  async function signOut() {
-    setPending(true)
-    await authClient.signOut({ fetchOptions: { onSuccess: resetPostHogIdentity } })
-    await navigate({ to: '/' })
-  }
-
   return (
     <div className="min-h-dvh md:flex">
-      {/* Above the page while in use, so the rail's tooltips clear the editor's panels. */}
+      {/* Above the page while in use, so the rail's tooltips and the account menu clear the editor's panels. */}
       <aside
         data-rail={collapsed || undefined}
-        className="sticky top-0 z-10 flex flex-wrap items-center gap-y-2 border-b border-zinc-200 bg-white px-4 pt-3 pb-2 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-e md:border-b-0 md:px-3 md:py-4 rail:w-16 rail:items-center rail:px-0 rail:hover:z-40 rail:has-[:focus-visible]:z-40"
+        className="sticky top-0 z-10 flex flex-wrap items-center gap-y-2 border-b border-zinc-200 bg-white px-4 pt-3 pb-2 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-e md:border-b-0 md:px-3 md:py-4 rail:w-16 rail:items-center rail:px-0 rail:hover:z-40 rail:has-[:focus-visible]:z-40 has-[[role=menu]]:z-40"
       >
         <div className="md:flex md:items-center md:justify-between md:ps-3 md:pb-4 rail:flex-col rail:gap-3 rail:ps-0">
           <GlendyLogo />
@@ -135,26 +125,8 @@ function AppShell() {
         <div className="me-3 ms-auto md:mt-auto md:me-0 md:ms-0 md:pb-3">
           {releases.length > 0 && <WhatsNew releases={releases} unread={unread} />}
         </div>
-        <div className="flex items-center gap-3 md:flex-col md:items-stretch md:border-t md:border-zinc-200 md:px-3 md:pt-4">
-          {viewer.status === 'ready' && (
-            <div className="hidden min-w-0 text-sm md:block rail:hidden">
-              <p className="truncate font-medium">{viewer.displayName}</p>
-              <div className="rtl:text-end">
-                <p className="truncate text-zinc-500" dir="ltr">{viewer.email}</p>
-              </div>
-            </div>
-          )}
-          <div className="rail:hidden">
-            <LanguagePicker />
-          </div>
-          <Button variant="secondary" size="sm" className="group/item relative w-auto! md:w-full! rail:size-10! rail:px-0" onClick={signOut} disabled={pending}>
-            <Icon className="hidden rail:block rtl:-scale-x-100">
-              <path d="M9 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h3" />
-              <path d="m16 17 5-5-5-5" />
-              <path d="M21 12H9" />
-            </Icon>
-            <span className={RAIL_LABEL}>{t('common.logOut')}</span>
-          </Button>
+        <div className="md:border-t md:border-zinc-200 md:pt-3">
+          {viewer.status === 'ready' && <AccountMenu name={viewer.displayName} email={viewer.email} />}
         </div>
       </aside>
       <div className="min-w-0 flex-1">
