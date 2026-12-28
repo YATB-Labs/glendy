@@ -30,6 +30,8 @@ import {
   listSlideCommentsInput,
   replyToSlideComments,
   replyToSlideCommentsInput,
+  requestCommentAttachments,
+  requestCommentAttachmentsInput,
   resolveSlideComment,
   resolveSlideCommentInput,
 } from '#/server/carousel/comments'
@@ -44,8 +46,8 @@ import {
   listConvertiblePostsInput,
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
-import { getAttachment, getAttachmentInput, requestAttachments, requestAttachmentsInput } from '#/server/carousel/comment-files'
 import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, withImages, type CarouselTool } from '#/server/carousel/tools'
+import { openUpload, openUploadInput } from '#/server/library/files'
 import { generateImage, generateImageInput, getImageGeneration, getImageGenerationInput } from '#/server/library/generate-image'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
 import { flagEnabledForUser, type PostHogFlag } from '#/server/feature-flags'
@@ -297,7 +299,7 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
 const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_slide_comments',
-    "Lists the comments on a carousel, each with its whole thread: those pinned to a slide, and those on the board as a whole, which have slideId null. These are the creator's notes to you about the design, not comments on Instagram posts (the auto-reply tools are about those). waiting true means the creator spoke last, so it is your turn: make the change, then answer with reply_to_slide_comments. For a pinned comment, slideId works as the frameId of get_frame and update_frame, x and y are where it points, as fractions of the slide's width and height, and layerId is the layer it was placed on, if any. A comment on the board has none of these: decide from its words which slides to change. A message can have attachments, files that show what the creator means: open each one with get_slide_comment_attachment before you change anything.",
+    "Lists the comments on a carousel, each with its whole thread: those pinned to a slide, and those on the board as a whole, which have slideId null. These are the creator's notes to you about the design, not comments on Instagram posts (the auto-reply tools are about those). waiting true means the creator spoke last, so it is your turn: make the change, then answer with reply_to_slide_comments. For a pinned comment, slideId works as the frameId of get_frame and update_frame, x and y are where it points, as fractions of the slide's width and height, and layerId is the layer it was placed on, if any. A comment on the board has none of these: decide from its words which slides to change. A message can have attachments, files that show what the creator means: open each one with get_upload_file before you change anything.",
     listSlideCommentsInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId },
     async (actor, input) => {
@@ -320,23 +322,23 @@ const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
     (actor, input) => replyToSlideComments(actor, input),
   ),
   makeTool(
-    'get_slide_comment_attachment',
-    "Opens a file attached to a comment or reply. A picture comes back as an image. For every file, url downloads the original for one hour, to anyone who has it, so don't publish it: download a video, a PDF or any other file from there to read it. To use a picture on a slide, download it, then send it with request_media_upload.",
-    getAttachmentInput,
-    { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId },
+    'get_upload_file',
+    "Opens an upload of any type, such as a file attached to a comment. A picture comes back as an image. A video comes with its transcript and its storyboard: images of 16 frames each, one a second, with the time on each frame. fromSheet asks for later ones. While processing is true, more of these are on the way. For every file, url downloads the original for one hour, to anyone who has it, so don't publish it: download a PDF or any other file from there to read it. To use a picture on a slide, give its uploadId as a photoId.",
+    openUploadInput,
+    { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byUploadId },
     async (actor, input) => {
-      const result = await getAttachment(actor, input)
+      const result = await openUpload(actor, input)
       if (!result.ok) return result
-      const { image, ...rest } = result
-      return image ? withImages(rest, [image]) : rest
+      const { images, ...rest } = result
+      return images.length ? withImages(rest, images) : rest
     },
   ),
   makeTool(
     'request_slide_comment_attachments',
-    'Starts uploads of local files, of any type and size, to attach to your comments and replies: up to 50 a call, and as many calls as you need. Run the uploadCommand of each one in a shell. Then send add_slide_comment or reply_to_slide_comments with their attachmentIds. Nothing else is needed to finish an upload. A part can be sent again until expiresAt. A file never sent on a comment is removed after a week.',
-    requestAttachmentsInput,
+    "Starts uploads of local files, of any type and size, to attach to your comments and replies: up to 50 a call, and as many calls as you need. Run the uploadCommand of each one in a shell. Then send add_slide_comment or reply_to_slide_comments with their uploadIds. That also puts them in the brand's Uploads, and nothing else is needed to finish an upload. A part can be sent again until expiresAt. A file never sent on a comment is removed after a week.",
+    requestCommentAttachmentsInput,
     { annotations: { destructiveHint: false, openWorldHint: false }, brand: byCarouselId },
-    (actor, input) => requestAttachments(actor, input),
+    (actor, input) => requestCommentAttachments(actor, input),
   ),
   makeTool(
     'edit_slide_comment',
@@ -347,7 +349,7 @@ const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'delete_slide_comment',
-    'Permanently deletes a comment or reply that an agent wrote, with its attachments. Deleting the first message deletes its whole thread. What the creator wrote, or a thread they replied in, is refused with not_yours.',
+    'Permanently deletes a comment or reply that an agent wrote. Its attachments stay in Uploads. Deleting the first message deletes its whole thread. What the creator wrote, or a thread they replied in, is refused with not_yours.',
     deleteSlideCommentInput,
     { annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => deleteSlideComment(actor, input),

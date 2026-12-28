@@ -89,7 +89,7 @@ export function commentsPrompt(carouselId: string): string {
 
 Use the ${name} tools:
 1. get_carousel ${id}. If you can open a browser and the board isn't open yet, open its url there, so I can watch you work.
-2. list_slide_comments ${id}. Address each comment with waiting true. Read its whole thread. slideId and layerId say what it is on, and x and y where on the slide it points. slideId null means it is about the board as a whole: decide which slides it affects. If a message has attachments, open each with get_slide_comment_attachment.
+2. list_slide_comments ${id}. Address each comment with waiting true. Read its whole thread. slideId and layerId say what it is on, and x and y where on the slide it points. slideId null means it is about the board as a whole: decide which slides it affects. If a message has attachments, open each with get_upload_file.
 3. get_frame each slide you will change, then make the changes with update_frame. Change only what the comments ask for.
 4. get_frame each slide again and fix anything that looks wrong.
 5. reply_to_slide_comments with one short reply on each comment: what you changed, or your question if you can't tell what I want.

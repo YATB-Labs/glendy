@@ -4,15 +4,13 @@ import type { LiveActor } from './agent-actor'
 
 export const MAX_COMMENT = 2000
 
-/** Any file on a message, for context from the creator or to show the agent's work. */
-export type SlideCommentAttachment = { id: string; fileName: string; contentType: string; sizeBytes: number }
-
-export const attachmentPath = (id: string) => `/api/comment-attachments/${id}`
+/** An upload of the brand on a message, of any type, for context from the creator or to show the agent's work. */
+export type SlideCommentAttachment = { uploadId: string; fileName: string; contentType: string; sizeBytes: number }
 
 export type SlideCommentMessage = {
   /** The first message has its comment's id. */
   id: string
-  /** Empty when the message is files alone. */
+  /** Empty when the message is files alone, which may be deleted since. */
   text: string
   author: { kind: 'user'; name: string } | Exclude<LiveActor, { kind: 'web' }>
   createdAt: Date

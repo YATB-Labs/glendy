@@ -26,7 +26,7 @@ type Words = { id: string; text: string; files?: PendingFile[]; retry?: boolean 
 const hasContent = (words: Words | undefined) => Boolean(words?.text.trim() || words?.files?.length)
 /** Whether there is something to send and every file of it is up. */
 export const canSend = (words: Words | undefined) => hasContent(words) && !words?.files?.some((f) => f.status !== 'ready')
-const idsOf = (message: SlideCommentMessage) => message.attachments.map((a) => a.id)
+const idsOf = (message: SlideCommentMessage) => message.attachments.map((a) => a.uploadId)
 
 const PROBLEMS: Partial<Record<string, PlainKey>> = {
   comment_not_found: 'comments.gone',
@@ -41,6 +41,7 @@ export const editKey = (messageId: string) => `edit:${messageId}`
 
 type Options = {
   carouselId: string
+  brandId: string
   doc: CarouselDoc
   /** The signed-in user's name. */
   me: string
@@ -50,7 +51,7 @@ type Options = {
   onProblem: (text: string) => void
 }
 
-export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onProblem }: Options) {
+export function useSlideComments({ carouselId, brandId, doc, me, desktop, whenSaved, onProblem }: Options) {
   const { t } = useI18n()
   const [saved, setSaved] = useState<SlideComment[]>([])
   const [changes, setChanges] = useState<Change[]>([])
@@ -89,12 +90,12 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
       case 'add': {
         const { id, slideId, x, y, layerId, messages } = change.comment
         await whenSaved()
-        const result = await saveSlideComment({ data: { carouselId, commentId: id, slideId, x, y, layerId, text: messages[0].text, attachmentIds: idsOf(messages[0]) } })
+        const result = await saveSlideComment({ data: { carouselId, commentId: id, slideId, x, y, layerId, text: messages[0].text, uploadIds: idsOf(messages[0]) } })
         return result.ok && change.retry && messages[0].text ? changeSlideComment({ data: { carouselId, messageId: id, text: messages[0].text } }) : result
       }
       case 'reply': {
         const { id: messageId, text } = change.message
-        const result = await replySlideComments({ data: { carouselId, replies: [{ commentId: change.commentId, messageId, text, attachmentIds: idsOf(change.message) }] } })
+        const result = await replySlideComments({ data: { carouselId, replies: [{ commentId: change.commentId, messageId, text, uploadIds: idsOf(change.message) }] } })
         return result.ok && change.retry && text ? changeSlideComment({ data: { carouselId, messageId, text } }) : result
       }
       case 'edit':
@@ -189,9 +190,9 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
   const changeFiles = (key: string, next: (files: PendingFile[]) => PendingFile[]) =>
     setWords((all) => ({ ...all, [key]: { ...(all[key] ?? { id: crypto.randomUUID(), text: '' }), files: next(all[key]?.files ?? []) } }))
   function upload(key: string, file: PendingFile) {
-    const change = (now: Partial<PendingFile>) => changeFiles(key, (files) => files.map((f) => (f.id === file.id ? { ...f, ...now } : f)))
+    const change = (now: Partial<PendingFile>) => changeFiles(key, (files) => files.map((f) => (f.uploadId === file.uploadId ? { ...f, ...now } : f)))
     change({ progress: 0, status: 'uploading' })
-    uploadFile(carouselId, file, change)
+    uploadFile(brandId, file, change)
   }
 
   function startDraft(spot: CommentSpot) {
@@ -206,6 +207,7 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
   }
 
   return {
+    brandId,
     places,
     list,
     view,
@@ -247,7 +249,7 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
     escape() {
       if (view.kind === 'closed') return false
       if (view.kind !== 'draft') return (close(), true)
-      for (const file of words[draftKey(view.commentId)]?.files ?? []) stopUpload(file.id)
+      for (const file of words[draftKey(view.commentId)]?.files ?? []) stopUpload(file.uploadId)
       dropWords(draftKey(view.commentId))
       dropDraft(view.commentId)
       setOpen({ kind: desktop ? 'placing' : 'closed' })
@@ -263,9 +265,9 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
       changeFiles(key, (now) => [...now, ...pending])
       for (const file of pending) upload(key, file)
     },
-    detach(key: string, id: string) {
-      stopUpload(id)
-      changeFiles(key, (files) => files.filter((f) => f.id !== id))
+    detach(key: string, uploadId: string) {
+      stopUpload(uploadId)
+      changeFiles(key, (files) => files.filter((f) => f.uploadId !== uploadId))
     },
     retryFile: upload,
     sendDraft() {

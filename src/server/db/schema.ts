@@ -195,8 +195,9 @@ export const photoOrigin = lookupTable('photo_origin', PHOTO_ORIGINS)
 export const MESSAGE_ROLES = ['user', 'assistant'] as const
 export const messageRole = lookupTable('message_role', MESSAGE_ROLES)
 
-// The brand media library: pictures a brand keeps to put on slides. `upload` is the only origin so far.
-export const BRAND_ASSET_KINDS = ['photo'] as const
+// The brand media library: pictures a brand keeps to put on slides, and the videos and other files it put on comments.
+// `upload` is the only origin so far.
+export const BRAND_ASSET_KINDS = ['photo', 'video', 'file'] as const
 export const brandAssetKind = lookupTable('brand_asset_kind', BRAND_ASSET_KINDS)
 export const BRAND_ASSET_ORIGINS = ['upload'] as const
 export const brandAssetOrigin = lookupTable('brand_asset_origin', BRAND_ASSET_ORIGINS)
@@ -819,10 +820,7 @@ export type TranscriptSegment = {
 
 // What was said in a video asset, from Workers AI Whisper. One JSON column for the segments: every reader loads the
 // whole transcript, and a 10-minute video stays far below D1's row limit.
-export const videoTranscript = sqliteTable('video_transcript', {
-  assetId: text('asset_id')
-    .primaryKey()
-    .references(() => postAsset.id, { onDelete: 'cascade' }),
+const transcriptColumns = () => ({
   model: text('model').notNull(),
   language: text('language'),
   // False when Whisper heard no words. Not an error.
@@ -834,24 +832,35 @@ export const videoTranscript = sqliteTable('video_transcript', {
   createdAt: timestamps.createdAt,
 })
 
+export const videoTranscript = sqliteTable('video_transcript', {
+  assetId: text('asset_id')
+    .primaryKey()
+    .references(() => postAsset.id, { onDelete: 'cascade' }),
+  ...transcriptColumns(),
+})
+
 // One storyboard image: up to `columns × rows` frames, one every `interval_ms` from `start_ms`, row by row.
 // Frame i is at start_ms + i × interval_ms in cell (i mod columns, i div columns), so frames need no rows.
+const storyboardColumns = () => ({
+  sheet: integer('sheet').notNull(),
+  r2Key: text('r2_key').notNull().unique(),
+  startMs: integer('start_ms').notNull(),
+  intervalMs: integer('interval_ms').notNull(),
+  columns: integer('columns').notNull(),
+  rows: integer('rows').notNull(),
+  frameCount: integer('frame_count').notNull(),
+  tileWidth: integer('tile_width').notNull(),
+  tileHeight: integer('tile_height').notNull(),
+  createdAt: timestamps.createdAt,
+})
+
 export const storyboardSheet = sqliteTable(
   'storyboard_sheet',
   {
     assetId: text('asset_id')
       .notNull()
       .references(() => postAsset.id, { onDelete: 'cascade' }),
-    sheet: integer('sheet').notNull(),
-    r2Key: text('r2_key').notNull().unique(),
-    startMs: integer('start_ms').notNull(),
-    intervalMs: integer('interval_ms').notNull(),
-    columns: integer('columns').notNull(),
-    rows: integer('rows').notNull(),
-    frameCount: integer('frame_count').notNull(),
-    tileWidth: integer('tile_width').notNull(),
-    tileHeight: integer('tile_height').notNull(),
-    createdAt: timestamps.createdAt,
+    ...storyboardColumns(),
   },
   (t) => [primaryKey({ columns: [t.assetId, t.sheet] })],
 )
@@ -1013,25 +1022,19 @@ export const carouselCommentMessage = sqliteTable(
   (t) => [index('carousel_comment_message_comment_idx').on(t.commentId, t.createdAt)],
 )
 
-// A file on a comment's message, in the MEDIA bucket under object_key. It is uploaded before its message is sent.
+// The uploads on a comment's message, in the order they were attached.
 export const carouselCommentAttachment = sqliteTable(
   'carousel_comment_attachment',
   {
-    id: text('id').primaryKey(),
-    carouselId: text('carousel_id')
+    messageId: text('message_id')
       .notNull()
-      .references(() => carousel.id, { onDelete: 'cascade' }),
-    // Null until the message is sent. One never sent is removed after a week.
-    messageId: text('message_id').references(() => carouselCommentMessage.id, { onDelete: 'cascade' }),
-    fileName: text('file_name').notNull(),
-    contentType: text('content_type').notNull(),
-    sizeBytes: integer('size_bytes').notNull(),
-    objectKey: text('object_key').notNull(),
-    // The R2 multipart upload, until its parts are joined.
-    uploadId: text('upload_id'),
-    createdAt: timestamps.createdAt,
+      .references(() => carouselCommentMessage.id, { onDelete: 'cascade' }),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => brandAsset.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
   },
-  (t) => [index('carousel_comment_attachment_carousel_idx').on(t.carouselId, t.createdAt), index('carousel_comment_attachment_message_idx').on(t.messageId, t.createdAt)],
+  (t) => [primaryKey({ columns: [t.messageId, t.assetId] }), index('carousel_comment_attachment_asset_idx').on(t.assetId)],
 )
 
 // A slide photo: a frame cut from the video, an edit of another photo, or a copy of a photo from the brand's Uploads.
@@ -1140,6 +1143,25 @@ export const brandAssetAnalysis = sqliteTable('brand_asset_analysis', {
   indexedAt: ms('indexed_at'),
   ...timestamps,
 })
+
+// What is said in a library video, and its storyboard, as video_transcript and storyboard_sheet hold them for a post's.
+export const brandAssetTranscript = sqliteTable('brand_asset_transcript', {
+  assetId: text('asset_id')
+    .primaryKey()
+    .references(() => brandAsset.id, { onDelete: 'cascade' }),
+  ...transcriptColumns(),
+})
+
+export const brandAssetStoryboard = sqliteTable(
+  'brand_asset_storyboard',
+  {
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => brandAsset.id, { onDelete: 'cascade' }),
+    ...storyboardColumns(),
+  },
+  (t) => [primaryKey({ columns: [t.assetId, t.sheet] })],
+)
 
 // A background edit of one slide's photo, such as Remove captions. The PHOTO_EDIT Workflow instance id is `${id}-${attempt}`.
 export const photoEdit = sqliteTable(

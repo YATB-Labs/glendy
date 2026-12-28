@@ -1,14 +1,14 @@
 // Comments on a carousel (src/lib/slide-comments.ts), pinned to a slide or on the board as a whole: a thread each,
 // between the creator in the web app and the creator's agent over MCP. Clients choose the ids, so a retried write lands
 // once.
-import { and, asc, eq, getTableColumns, inArray, isNotNull, notExists, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
 import { MAX_COMMENT, WHOLE_BOARD, type CommentSpot, type SlideComment, type SlideCommentAttachment, type SlideCommentMessage } from '#/lib/slide-comments'
 import { db } from '#/server/db/client'
-import { carouselComment, carouselCommentAttachment, carouselCommentMessage, user } from '#/server/db/schema'
+import { brandAsset, carouselComment, carouselCommentAttachment, carouselCommentMessage, user } from '#/server/db/schema'
+import { finishUploads, localFiles, requestUploads } from '#/server/library/files'
 import { liveActorOf, owned, ownedDraft, type Actor } from './carousels'
-import { attachTo, filesOf, prepareAttachments, removeObjects } from './comment-files'
 import { notifyCarousel } from './live-room'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
@@ -24,10 +24,10 @@ const text = z.string().trim().min(1).max(MAX_COMMENT)
 /** What a new message says. It may be files alone. */
 const content = {
   text: z.string().trim().max(MAX_COMMENT).default('').describe('The words. May be left out when there are attachments.'),
-  attachmentIds: z.array(z.string().min(1)).optional().describe('Files to put on it, by the attachmentId from request_slide_comment_attachments, once each is uploaded.'),
+  uploadIds: z.array(z.string().min(1)).optional().describe("Uploads of the brand to attach to it: from request_slide_comment_attachments, once each one's uploadCommand has run, or any other from list_uploads."),
 }
-const says = ({ text, attachmentIds }: { text: string; attachmentIds?: string[] }) => text !== '' || Boolean(attachmentIds?.length)
-const SAYS = { message: 'Give text, attachmentIds or both.', path: ['text'] }
+const says = ({ text, uploadIds }: { text: string; uploadIds?: string[] }) => text !== '' || Boolean(uploadIds?.length)
+const SAYS = { message: 'Give text, uploadIds or both.', path: ['text'] }
 
 /** The slides a comment can be pinned to: the carousel's and the board's, but not the loose board itself. */
 const slidesOf = (doc: CarouselDoc | null) => (doc ? [...doc.slides, ...(doc.board?.pool ?? [])] : [])
@@ -68,17 +68,20 @@ export async function listSlideComments(
       .orderBy(asc(carouselCommentMessage.createdAt), sql`${carouselCommentMessage}.rowid`),
     db
       .select({
-        id: carouselCommentAttachment.id,
         messageId: carouselCommentAttachment.messageId,
-        fileName: carouselCommentAttachment.fileName,
-        contentType: carouselCommentAttachment.contentType,
-        sizeBytes: carouselCommentAttachment.sizeBytes,
+        uploadId: brandAsset.id,
+        fileName: brandAsset.fileName,
+        contentType: brandAsset.contentType,
+        sizeBytes: brandAsset.sizeBytes,
       })
       .from(carouselCommentAttachment)
-      .where(and(eq(carouselCommentAttachment.carouselId, input.carouselId), isNotNull(carouselCommentAttachment.messageId)))
-      .orderBy(asc(carouselCommentAttachment.createdAt), sql`${carouselCommentAttachment}.rowid`),
+      .innerJoin(brandAsset, eq(brandAsset.id, carouselCommentAttachment.assetId))
+      .innerJoin(carouselCommentMessage, eq(carouselCommentMessage.id, carouselCommentAttachment.messageId))
+      .innerJoin(carouselComment, eq(carouselComment.id, carouselCommentMessage.commentId))
+      .where(eq(carouselComment.carouselId, input.carouselId))
+      .orderBy(asc(carouselCommentAttachment.position)),
   ])
-  const attached = new Map<string | null, SlideCommentAttachment[]>()
+  const attached = new Map<string, SlideCommentAttachment[]>()
   for (const { messageId, ...file } of files) attached.set(messageId, [...(attached.get(messageId) ?? []), file])
   const threads = new Map<string, typeof messages>()
   for (const m of messages) threads.set(m.commentId, [...(threads.get(m.commentId) ?? []), m])
@@ -124,14 +127,14 @@ export const addSlideCommentInput = z
 
 /** Pins a comment to a slide, or puts it on the board as a whole. A retry with the same `commentId` changes nothing, even with other words. */
 export async function addSlideComment(actor: Actor, input: z.input<typeof addSlideCommentInput>) {
-  const { carouselId, commentId, slideId, x, y, layerId, text, attachmentIds = [] } = addSlideCommentInput.parse(input)
+  const { carouselId, commentId, slideId, x, y, layerId, text, uploadIds = [] } = addSlideCommentInput.parse(input)
   const draft = await ownedDraft(actor, carouselId)
   if (!draft.ok) return draft
   const slide = slidesOf(draft.row.doc).find((s) => s.id === slideId)
   if (slideId != null && !slide) return { ok: false, error: 'slide_not_found' } as const
   if (await messageIdsTaken([{ messageId: commentId, commentId }])) return ID_TAKEN
-  const prepared = await prepareAttachments(carouselId, [{ messageId: commentId, attachmentIds }])
-  if (!prepared.ok) return prepared
+  const uploaded = await finishUploads(draft.row.brandId, uploadIds)
+  if (!uploaded.ok) return uploaded
   const at = new Date()
   await db.batch([
     db
@@ -139,11 +142,34 @@ export async function addSlideComment(actor: Actor, input: z.input<typeof addSli
       .values({ id: commentId, carouselId, slideId, x, y, layerId: slide?.layers.some((l) => l.id === layerId) ? layerId : null, createdAt: at, updatedAt: at })
       .onConflictDoNothing(),
     db.insert(carouselCommentMessage).values({ id: commentId, commentId, body: text, ...messageRow(actor, at) }).onConflictDoNothing(),
-    ...(attachmentIds.length ? [attachTo(commentId, attachmentIds)] : []),
+    ...attach(carouselId, commentId, uploadIds),
   ])
   if (!(await commentsIn(carouselId, [commentId])).length) return ID_TAKEN
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true, commentId } as const
+}
+
+/** Puts uploads on a message, in the batch that saves it. A message id of another carousel gets none. */
+const attach = (carouselId: string, messageId: string, uploadIds: string[] = []) =>
+  uploadIds.length
+    ? [
+        db
+          .insert(carouselCommentAttachment)
+          .select(
+            sql`SELECT m.id, f.value, f.key
+              FROM ${carouselCommentMessage} m JOIN ${carouselComment} c ON c.id = m.comment_id, json_each(${JSON.stringify([...new Set(uploadIds)])}) f
+              WHERE m.id = ${messageId} AND c.carousel_id = ${carouselId}`,
+          )
+          .onConflictDoNothing(),
+      ]
+    : []
+
+export const requestCommentAttachmentsInput = z.object({ carouselId, files: localFiles })
+
+/** Opens an upload to the brand's library for each of an agent's local files, to attach once they are sent. */
+export async function requestCommentAttachments(actor: Actor, input: z.input<typeof requestCommentAttachmentsInput>) {
+  const row = await owned(actor, input.carouselId)
+  return row ? requestUploads(actor, row.brandId, input.files) : NOT_FOUND
 }
 
 const commentsIn = (carouselId: string, ids: string[]) =>
@@ -178,19 +204,20 @@ export const replyToSlideCommentsInput = z.object({
 /** Adds one message to each comment's thread, or none when a comment is not on this carousel or an id is taken. Resolved threads stay resolved. */
 export async function replyToSlideComments(actor: Actor, input: z.input<typeof replyToSlideCommentsInput>) {
   const { carouselId, replies } = replyToSlideCommentsInput.parse(input)
-  if (!(await owned(actor, carouselId))) return NOT_FOUND
+  const row = await owned(actor, carouselId)
+  if (!row) return NOT_FOUND
   const wanted = [...new Set(replies.map((r) => r.commentId))]
   const found = new Set((await commentsIn(carouselId, wanted)).map((c) => c.id))
   const missing = wanted.filter((id) => !found.has(id))
   if (missing.length) return { ...COMMENT_NOT_FOUND, commentIds: missing }
   // A comment's first message has the comment's own id.
   if (replies.some((r) => r.messageId === r.commentId) || (await messageIdsTaken(replies))) return ID_TAKEN
-  const prepared = await prepareAttachments(carouselId, replies)
-  if (!prepared.ok) return prepared
+  const uploaded = await finishUploads(row.brandId, replies.flatMap((r) => r.uploadIds ?? []))
+  if (!uploaded.ok) return uploaded
   const author = messageRow(actor, new Date())
   // One insert each: together they can pass D1's 100 parameters.
   const [first, ...rest] = replies.map((r) => db.insert(carouselCommentMessage).values({ id: r.messageId, commentId: r.commentId, body: r.text, ...author }).onConflictDoNothing())
-  await db.batch([first, ...rest, ...replies.flatMap((r) => (r.attachmentIds?.length ? [attachTo(r.messageId, r.attachmentIds)] : []))])
+  await db.batch([first, ...rest, ...replies.flatMap((r) => attach(carouselId, r.messageId, r.uploadIds))])
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true, messageIds: replies.map((r) => r.messageId) } as const
 }
@@ -224,8 +251,8 @@ export async function editSlideComment(actor: Actor, input: z.input<typeof editS
 export const deleteSlideCommentInput = z.object({ carouselId, messageId })
 
 /**
- * Deletes a message with its files, or the whole thread when it is the first one. Each side deletes only its own words,
- * and an agent never a thread the creator replied in. Deleting it again is fine.
+ * Deletes a message, or the whole thread when it is the first one. Its files stay in Uploads. Each side deletes only its
+ * own words, and an agent never a thread the creator replied in. Deleting it again is fine.
  */
 export async function deleteSlideComment(actor: Actor, input: z.input<typeof deleteSlideCommentInput>) {
   const { carouselId, messageId } = input
@@ -234,7 +261,6 @@ export async function deleteSlideComment(actor: Actor, input: z.input<typeof del
   const message = thread.find((m) => m.id === messageId)
   if (!message) return { ok: true } as const
   if (message.actorVia !== via(actor)) return NOT_YOURS
-  const files = await filesOf(message.id === message.commentId ? thread.map((m) => m.id) : [message.id])
   if (message.id === message.commentId) {
     // Checked in the delete itself, or a reply the creator sends meanwhile would go with the thread.
     const creators = db
@@ -247,7 +273,6 @@ export async function deleteSlideComment(actor: Actor, input: z.input<typeof del
       .returning({ id: carouselComment.id })
     if (!deleted.length && via(actor) !== 'web') return NOT_YOURS
   } else await db.delete(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId))
-  await removeObjects(files)
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true } as const
 }

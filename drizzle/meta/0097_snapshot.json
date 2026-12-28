@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "efbb6108-7d34-4f26-8c01-dd3d3bf387fb",
+  "id": "ddd4b734-fde6-4293-a61f-31237d8e0bf4",
   "prevId": "966c510d-7363-466e-b278-19559ffc5cc5",
   "tables": {
     "account": {
@@ -1550,6 +1550,206 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "brand_asset_storyboard": {
+      "name": "brand_asset_storyboard",
+      "columns": {
+        "asset_id": {
+          "name": "asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sheet": {
+          "name": "sheet",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "r2_key": {
+          "name": "r2_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_ms": {
+          "name": "start_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "interval_ms": {
+          "name": "interval_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "columns": {
+          "name": "columns",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rows": {
+          "name": "rows",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "frame_count": {
+          "name": "frame_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tile_width": {
+          "name": "tile_width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tile_height": {
+          "name": "tile_height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "brand_asset_storyboard_r2_key_unique": {
+          "name": "brand_asset_storyboard_r2_key_unique",
+          "columns": [
+            "r2_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "brand_asset_storyboard_asset_id_brand_asset_id_fk": {
+          "name": "brand_asset_storyboard_asset_id_brand_asset_id_fk",
+          "tableFrom": "brand_asset_storyboard",
+          "tableTo": "brand_asset",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "brand_asset_storyboard_asset_id_sheet_pk": {
+          "columns": [
+            "asset_id",
+            "sheet"
+          ],
+          "name": "brand_asset_storyboard_asset_id_sheet_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "brand_asset_transcript": {
+      "name": "brand_asset_transcript",
+      "columns": {
+        "asset_id": {
+          "name": "asset_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "has_speech": {
+          "name": "has_speech",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "srt": {
+          "name": "srt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "segments": {
+          "name": "segments",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "brand_asset_transcript_asset_id_brand_asset_id_fk": {
+          "name": "brand_asset_transcript_asset_id_brand_asset_id_fk",
+          "tableFrom": "brand_asset_transcript",
+          "tableTo": "brand_asset",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "byom_subscription_status": {
       "name": "byom_subscription_status",
       "columns": {
@@ -2024,103 +2224,38 @@
     "carousel_comment_attachment": {
       "name": "carousel_comment_attachment",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "carousel_id": {
-          "name": "carousel_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "message_id": {
           "name": "message_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
-        "file_name": {
-          "name": "file_name",
+        "asset_id": {
+          "name": "asset_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "content_type": {
-          "name": "content_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
+        "position": {
+          "name": "position",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "object_key": {
-          "name": "object_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "upload_id": {
-          "name": "upload_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
         }
       },
       "indexes": {
-        "carousel_comment_attachment_carousel_idx": {
-          "name": "carousel_comment_attachment_carousel_idx",
+        "carousel_comment_attachment_asset_idx": {
+          "name": "carousel_comment_attachment_asset_idx",
           "columns": [
-            "carousel_id",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "carousel_comment_attachment_message_idx": {
-          "name": "carousel_comment_attachment_message_idx",
-          "columns": [
-            "message_id",
-            "created_at"
+            "asset_id"
           ],
           "isUnique": false
         }
       },
       "foreignKeys": {
-        "carousel_comment_attachment_carousel_id_carousel_id_fk": {
-          "name": "carousel_comment_attachment_carousel_id_carousel_id_fk",
-          "tableFrom": "carousel_comment_attachment",
-          "tableTo": "carousel",
-          "columnsFrom": [
-            "carousel_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "carousel_comment_attachment_message_id_carousel_comment_message_id_fk": {
           "name": "carousel_comment_attachment_message_id_carousel_comment_message_id_fk",
           "tableFrom": "carousel_comment_attachment",
@@ -2133,9 +2268,30 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "carousel_comment_attachment_asset_id_brand_asset_id_fk": {
+          "name": "carousel_comment_attachment_asset_id_brand_asset_id_fk",
+          "tableFrom": "carousel_comment_attachment",
+          "tableTo": "brand_asset",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "carousel_comment_attachment_message_id_asset_id_pk": {
+          "columns": [
+            "message_id",
+            "asset_id"
+          ],
+          "name": "carousel_comment_attachment_message_id_asset_id_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

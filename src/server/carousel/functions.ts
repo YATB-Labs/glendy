@@ -27,7 +27,6 @@ import {
   undoCarouselInput,
 } from './carousels'
 import { draftCaption, draftCaptionInput } from './caption'
-import { startAttachment, startAttachmentInput } from './comment-files'
 import {
   addSlideComment,
   addSlideCommentInput,
@@ -183,10 +182,6 @@ export const draftPostCaption = createServerFn({ method: 'POST' })
 export const fetchSlideComments = createServerFn({ method: 'GET' })
   .validator(listSlideCommentsInput)
   .handler(async ({ data }) => listSlideComments(await actor(), data))
-
-export const startCommentAttachment = createServerFn({ method: 'POST' })
-  .validator(startAttachmentInput)
-  .handler(async ({ data }) => startAttachment(await actor(), data))
 
 export const saveSlideComment = createServerFn({ method: 'POST' })
   .validator(addSlideCommentInput)

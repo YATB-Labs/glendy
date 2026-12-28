@@ -317,7 +317,7 @@ function Composer({ comments, box, label, onSend, focus = false }: { comments: S
           field.current?.focus({ preventScroll: true })
         }}
       />
-      <PendingFiles files={words?.files ?? []} onRemove={(id) => comments.detach(box, id)} onRetry={(file) => comments.retryFile(box, file)} />
+      <PendingFiles brandId={comments.brandId} files={words?.files ?? []} onRemove={(id) => comments.detach(box, id)} onRetry={(file) => comments.retryFile(box, file)} />
     </form>
   )
 }
@@ -396,7 +396,8 @@ function Message({ comments, comment, message }: { comments: SlideComments; comm
         ) : (
           text && <p dir="auto" className="break-words whitespace-pre-wrap text-zinc-800">{text}</p>
         )}
-        <Attachments files={message.attachments} />
+        {!text && !editing && !message.attachments.length && <p className="text-zinc-500">{t('comments.filesDeleted')}</p>}
+        <Attachments brandId={comments.brandId} files={message.attachments} />
       </div>
     </div>
   )

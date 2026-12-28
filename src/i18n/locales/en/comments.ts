@@ -39,6 +39,8 @@ export default {
   replyDeleted: 'Reply deleted',
   saveFailed: 'That didn’t save. Check your connection and try again.',
   gone: 'That comment was deleted.',
+  /** In place of a message that was files alone. */
+  filesDeleted: 'The attached files were deleted from Uploads.',
   address: { one: 'Address {count} comment with AI', other: 'Address {count} comments with AI' },
   addressTitle: 'Address comments with AI',
 } as const

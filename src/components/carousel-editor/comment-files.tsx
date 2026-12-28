@@ -5,23 +5,25 @@ import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer
 import { sendParts } from '#/components/composer/upload'
 import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
+import { newId } from '#/lib/carousel-doc'
 import { fileKind } from '#/lib/file-kind'
 import { fileSize } from '#/lib/format'
-import { attachmentPath, type SlideCommentAttachment } from '#/lib/slide-comments'
-import { startCommentAttachment } from '#/server/carousel/functions'
+import type { SlideCommentAttachment } from '#/lib/slide-comments'
+import { uploadPartsPath, uploadPath } from '#/lib/uploads'
+import { startUploadFn } from '#/server/library/functions'
 
 /** A file on a message that is not sent yet. `progress` goes from 0 to 1. */
 export type PendingFile = SlideCommentAttachment & { progress: number; status: 'uploading' | 'ready' | 'failed' }
 
-// The files picked in this tab, by attachment id. They show from here, also once sent, so nothing is downloaded again.
+// The files picked in this tab, by upload id. They show from here, also once sent, so nothing is downloaded again.
 const picked = new Map<string, { file: File; url: string; stop: AbortController }>()
 
 export function pickFile(file: File): PendingFile {
-  const id = crypto.randomUUID()
-  picked.set(id, { file, url: URL.createObjectURL(file), stop: new AbortController() })
+  const uploadId = newId('as')
+  picked.set(uploadId, { file, url: URL.createObjectURL(file), stop: new AbortController() })
   // A type the browser gives with parameters, or none, is no use to the server.
   const contentType = /^[\w.+-]+\/[\w.+-]+$/.exec(file.type)?.[0] ?? 'application/octet-stream'
-  return { id, fileName: file.name, contentType, sizeBytes: file.size, progress: 0, status: 'uploading' }
+  return { uploadId, fileName: file.name, contentType, sizeBytes: file.size, progress: 0, status: 'uploading' }
 }
 
 export const stopUpload = (id: string) => picked.get(id)?.stop.abort()
@@ -29,15 +31,15 @@ export const stopUpload = (id: string) => picked.get(id)?.stop.abort()
 // One at a time, as a project's files go up, whichever box they are in.
 let uploading: Promise<unknown> = Promise.resolve()
 
-/** Sends a picked file's bytes. `change` hears how far it is, and how it ends unless it was stopped. */
-export function uploadFile(carouselId: string, { id, fileName, contentType, sizeBytes }: PendingFile, change: (now: Partial<PendingFile>) => void) {
-  const { file, stop } = picked.get(id)!
+/** Sends a picked file's bytes to the brand's Uploads, which show it once the message is sent. `change` hears how far it is, and how it ends unless it was stopped. */
+export function uploadFile(brandId: string, { uploadId, fileName, contentType, sizeBytes }: PendingFile, change: (now: Partial<PendingFile>) => void) {
+  const { file, stop } = picked.get(uploadId)!
   uploading = uploading.then(async () => {
     if (stop.signal.aborted) return
     try {
-      const opened = await startCommentAttachment({ data: { carouselId, attachmentId: id, fileName, contentType, sizeBytes } })
+      const opened = await startUploadFn({ data: { brandId, uploadId, fileName, contentType, sizeBytes } })
       if (!opened.ok) throw new Error(opened.error)
-      await sendParts(attachmentPath(id), file, opened, stop.signal, (progress) => change({ progress }))
+      await sendParts(uploadPartsPath(uploadId), file, opened, stop.signal, (progress) => change({ progress }))
       change({ progress: 1, status: 'ready' })
     } catch {
       if (!stop.signal.aborted) change({ status: 'failed' })
@@ -45,9 +47,9 @@ export function uploadFile(carouselId: string, { id, fileName, contentType, size
   })
 }
 
-const viewerFile = ({ id, fileName: name, contentType, sizeBytes }: SlideCommentAttachment, locale: string): ViewerFile => {
+const viewerFile = (brandId: string, { uploadId: id, fileName: name, contentType, sizeBytes }: SlideCommentAttachment, locale: string): ViewerFile => {
   const local = picked.get(id)?.url
-  const src = local ?? attachmentPath(id)
+  const src = local ?? uploadPath(brandId, id)
   return { id, name, kind: fileKind(name, contentType), sizeBytes, src, download: local ?? `${src}?download=1`, saveAs: name, detail: fileSize(sizeBytes, locale) }
 }
 
@@ -55,15 +57,15 @@ const percent = (locale: I18n['locale'], value: number) => new Intl.NumberFormat
 const RING = 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500'
 
 /** The files of a message being written, each with its progress. */
-export function PendingFiles({ files, onRemove, onRetry }: { files: PendingFile[]; onRemove: (id: string) => void; onRetry: (file: PendingFile) => void }) {
+export function PendingFiles({ brandId, files, onRemove, onRetry }: { brandId: string; files: PendingFile[]; onRemove: (id: string) => void; onRetry: (file: PendingFile) => void }) {
   const { t, locale } = useI18n()
   if (!files.length) return null
   return (
     <ul className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
       {files.map((file) => (
-        <li key={file.id} className="flex items-center gap-2 text-xs">
+        <li key={file.uploadId} className="flex items-center gap-2 text-xs">
           <span aria-hidden className="size-9 flex-none overflow-hidden rounded-lg [&_svg]:size-5 [&_svg+span]:hidden">
-            <FileThumb file={viewerFile(file, locale)} />
+            <FileThumb file={viewerFile(brandId, file, locale)} />
           </span>
           <span className="min-w-0 flex-1">
             <bdi className="block truncate font-medium text-zinc-900">{file.fileName}</bdi>
@@ -82,7 +84,7 @@ export function PendingFiles({ files, onRemove, onRetry }: { files: PendingFile[
             type="button"
             aria-label={t('comments.removeFile', { name: file.fileName })}
             title={t('comments.removeFile', { name: file.fileName })}
-            onClick={() => onRemove(file.id)}
+            onClick={() => onRemove(file.uploadId)}
             className={`flex size-10 flex-none items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 lg:size-7 ${RING}`}
           >
             <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round]">
@@ -98,11 +100,11 @@ export function PendingFiles({ files, onRemove, onRetry }: { files: PendingFile[
 const SHOWN = 4
 
 /** The files on a sent message. Each opens full screen, where the arrows go through all of them. */
-export function Attachments({ files }: { files: SlideCommentAttachment[] }) {
+export function Attachments({ brandId, files }: { brandId: string; files: SlideCommentAttachment[] }) {
   const { t, locale } = useI18n()
   const [opened, setOpened] = useState<string | null>(null)
   if (!files.length) return null
-  const all = files.map((file) => viewerFile(file, locale))
+  const all = files.map((file) => viewerFile(brandId, file, locale))
   const more = all.length - SHOWN
   return (
     <>

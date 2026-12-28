@@ -171,6 +171,7 @@ function DraftEditor({ carousel, doc: initial, photos: known = [] }: CarouselEdi
   const { viewer } = useRouteContext({ from: '/_app' })
   const comments = useSlideComments({
     carouselId: carousel.id,
+    brandId: carousel.brandId,
     doc,
     me: viewer.status === 'ready' ? viewer.displayName : '',
     desktop,

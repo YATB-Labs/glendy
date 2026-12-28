@@ -1,13 +1,13 @@
 // PostWorkflow (docs/design/video-to-carousel.md): scrapes a post, downloads its files into R2 and, for a video,
 // transcribes it and draws its storyboard sheets, saving each stage on the post. One step per external call, so a
 // resumed run skips finished work, and each stage first checks for its output, so a retry reuses it.
-import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { MAX_VIDEO_MS, type PostError } from '#/lib/carousel'
 import { getRun, runFinished, startRun, type ApifyRun } from '#/server/carousel/apify'
-import { hasSheet, hasTranscript, saveProbe, saveSheet, saveTranscript } from '#/server/carousel/analysis'
+import { POST_VIDEO, saveProbe, storyboardVideo, transcribeVideo } from '#/server/carousel/analysis'
 import { downloadItem, findAsset } from '#/server/carousel/download'
 import { ProcessFailure } from '#/server/carousel/failure'
-import { AUDIO_CHUNK_S, framesInSheet, probe, sheetCount, storyboardKey, storyboardSheet, transcribeChunk, type TranscriptChunk } from '#/server/carousel/media'
+import { probe, storyboardKey } from '#/server/carousel/media'
 import { APIFY_ACTORS, apifyResult, graphInstagramMedia, graphPageVideo, usesApify, type ScrapedPost, type ScrapeSource } from '#/server/carousel/scrape'
 import { captureServerException } from '#/server/posthog'
 import { outcome, pollSchedule, RETRY, unwrap } from '#/server/workflows'
@@ -55,26 +55,11 @@ export class PostWorkflow extends WorkflowEntrypoint<Env, ProcessParams> {
 
       stage.error = 'transcribe_failed'
       await status('transcribing')
-      if (!(await step.do('has-transcript', () => hasTranscript(assetId)))) {
-        const chunks: TranscriptChunk[] = []
-        for (let n = 0; hasAudio && n * AUDIO_CHUNK_S * 1000 < durationMs; n++) {
-          chunks.push(await step.do(`transcribe:${n}`, RETRY, () => transcribeChunk(r2Key, n)))
-        }
-        await step.do('transcript', () => saveTranscript(assetId, chunks))
-      }
+      await transcribeVideo(step, { assetId, r2Key, durationMs, hasAudio }, POST_VIDEO)
 
       stage.error = 'storyboard_failed'
       await status('storyboarding')
-      for (let sheet = 0; sheet < sheetCount(durationMs); sheet++) {
-        await step.do(`storyboard:${sheet}`, RETRY, async () => {
-          if (await hasSheet(assetId, sheet)) return
-          const key = storyboardKey(postId, assetId, sheet)
-          const frames = framesInSheet(durationMs, sheet)
-          const drawn = await storyboardSheet(r2Key, sheet, frames)
-          await env.MEDIA.put(key, drawn.jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
-          await saveSheet({ assetId, sheet, r2Key: key, frameCount: frames, tileWidth: drawn.tileWidth, tileHeight: drawn.tileHeight })
-        })
-      }
+      await storyboardVideo(step, { assetId, r2Key, durationMs }, POST_VIDEO, (sheet) => storyboardKey(postId, assetId, sheet))
 
       await step.do('ready', () => updatePost(postId, attempt, { processStatus: 'ready' }))
       return { status: 'ready' }
