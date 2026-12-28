@@ -21,7 +21,8 @@ import {
   resolvePreviewCaption,
   type PreviewPlatform,
 } from '#/lib/safe-zones'
-import { useSize, useSource } from './shared'
+import { FullSizePreview } from './full-size-preview'
+import { Chevron, useSize, useSource } from './shared'
 
 export type PreviewAccount = {
   platform: string
@@ -30,14 +31,6 @@ export type PreviewAccount = {
 }
 
 const MAX_DOTS = 10
-
-function Chevron({ flip }: { flip?: boolean }) {
-  return (
-    <svg aria-hidden viewBox="0 0 16 16" className={`size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] ${flip ? 'rotate-180' : ''}`}>
-      <path d="m6 3 5 5-5 5" />
-    </svg>
-  )
-}
 
 export function FeedPreview({
   slides,
@@ -99,6 +92,7 @@ export function FeedPreview({
           caption={resolvePreviewCaption(platform, caption, accounts).trim()}
           safeZones={safeZones}
           photoSrc={(id) => photoUrl(conversionId, id)}
+          expandable
           className="w-[min(256px,calc(56dvh*0.5))]"
         />
       </div>
@@ -123,6 +117,7 @@ export function PhoneCarousel({
   safeZones = false,
   photoSrc,
   arrows = true,
+  expandable = false,
   className,
 }: {
   slides: Slide[]
@@ -135,11 +130,14 @@ export function PhoneCarousel({
   safeZones?: boolean
   photoSrc: (photoId: string) => string
   arrows?: boolean
+  /** Whether a slide opens at full size, from a click on it or the button in its corner. */
+  expandable?: boolean
   className: string
 }) {
   const { t } = useI18n()
   const still = useReducedMotion()
   const [index, setIndex] = useState(initialIndex)
+  const [expanded, setExpanded] = useState(false)
   const pager = useRef<HTMLDivElement>(null)
   // The slide a button or key is scrolling to, so the slides passed on the way don't count as current.
   const target = useRef<number | null>(null)
@@ -170,6 +168,8 @@ export function PhoneCarousel({
     target.current = null
   }
 
+  const expand = expandable ? () => setExpanded(true) : undefined
+
   return (
     <>
       <div dir="ltr" className="flex items-center justify-center gap-3">
@@ -199,8 +199,11 @@ export function PhoneCarousel({
                   onScroll={onScroll}
                   onTouch={release}
                   onGo={go}
+                  onExpand={expand}
                 />
                 {safeZones && <TikTokSafeZones account={account} caption={caption} />}
+                {/* Above the caption band and clear of the action rail. */}
+                {expand && <ExpandButton onClick={expand} className="start-2 bottom-[24%]" />}
               </div>
             ) : (
               <div className="flex size-full flex-col justify-center bg-white text-zinc-900">
@@ -224,6 +227,7 @@ export function PhoneCarousel({
                     onScroll={onScroll}
                     onTouch={release}
                     onGo={go}
+                    onExpand={expand}
                   />
                   {count > 1 && (
                     <span
@@ -245,6 +249,7 @@ export function PhoneCarousel({
                       />
                     </div>
                   )}
+                  {expand && <ExpandButton onClick={expand} className="end-2 bottom-2" />}
                 </div>
 
                 <div aria-hidden className="flex-none px-3 pt-2.5 pb-4">
@@ -303,7 +308,26 @@ export function PhoneCarousel({
           </span>
         </div>
       )}
+
+      {expanded && <FullSizePreview slides={slides} index={current} aspect={aspect} photoSrc={photoSrc} onGo={go} onClose={() => setExpanded(false)} />}
     </>
+  )
+}
+
+function ExpandButton({ onClick, className }: { onClick: () => void; className: string }) {
+  const { t } = useI18n()
+  return (
+    <button
+      type="button"
+      aria-label={t('editorPanels.previewExpand')}
+      title={t('editorPanels.previewExpand')}
+      onClick={onClick}
+      className={`absolute flex size-9 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-md transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-brand-500 ${className}`}
+    >
+      <svg aria-hidden viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+      </svg>
+    </button>
   )
 }
 
@@ -316,6 +340,7 @@ function SlidePager({
   onScroll,
   onTouch,
   onGo,
+  onExpand,
 }: {
   pagerRef: RefObject<HTMLDivElement | null>
   slides: Slide[]
@@ -325,6 +350,7 @@ function SlidePager({
   onScroll: () => void
   onTouch: () => void
   onGo: (to: number) => void
+  onExpand?: () => void
 }) {
   const { t } = useI18n()
   const [viewportRef, viewport] = useSize<HTMLDivElement>()
@@ -367,7 +393,8 @@ function SlidePager({
             role="group"
             aria-roledescription={t('editorPanels.previewRoleSlide')}
             aria-label={t('editorPanels.nOfTotal', { number: i + 1, total: count })}
-            className="flex size-full flex-none snap-center items-center justify-center"
+            onClick={onExpand}
+            className={`flex size-full flex-none snap-center items-center justify-center ${onExpand ? 'cursor-zoom-in' : ''}`}
           >
             {slideSize.width > 0 && (
               <CarouselSlide slide={s} aspect={aspect} width={slideSize.width} photoSrc={photoSrc} />

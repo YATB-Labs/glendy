@@ -22,6 +22,7 @@ paths:
   - 'src/lib/carousel*.ts'
   - 'src/lib/html-layer.ts'
   - 'src/lib/safe-zones.ts'
+  - 'src/lib/pan-zoom.ts'
   - 'src/lib/layer-clipboard*.ts'
   - 'src/lib/slide-layouts.ts'
   - 'src/lib/questions.ts'
