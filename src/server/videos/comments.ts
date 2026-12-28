@@ -1,13 +1,14 @@
 // Review notes on a video's drafts: pinned to a moment or about the whole cut, answered in one level of replies, and
 // resolved. Each operation takes the actor and refuses as `not_found` while the video-editing flag is off for them.
 import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { actorPresentation, type McpClientInfo } from '#/lib/agent-actor'
 import { db } from '#/server/db/client'
-import { brand, video, videoComment, videoDraft } from '#/server/db/schema'
+import { brand, video, videoAsset, videoComment, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
-import { ownedFile, touch } from './files'
-import { mayOpen, ownedVideo, videoIdInput, type VideoActor } from './videos'
+import { ownedFile, removeObjects, touch } from './files'
+import { ASSET_VIEW, mayOpen, ownedVideo, videoIdInput, type VideoActor } from './videos'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 type CommentActor = VideoActor & { client?: McpClientInfo }
@@ -18,13 +19,16 @@ const commentId = z.string().min(1).describe('Comment id from list_video_comment
 
 /** The threads a condition finds, the newest version first, then by moment, with notes on the whole video before them. */
 async function threads(where: SQL | undefined) {
-  const rows = await db
+  const momentDraft = alias(videoDraft, 'moment_draft')
+  const comments = db
     .select({
       id: videoComment.id,
       parentId: videoComment.parentId,
       draftId: videoComment.draftId,
       versionNumber: videoDraft.versionNumber,
       timeMs: videoComment.timeMs,
+      momentDraftId: videoComment.momentDraftId,
+      momentVersion: momentDraft.versionNumber,
       body: videoComment.body,
       agent: videoComment.agent,
       resolvedAt: videoComment.resolvedAt,
@@ -32,16 +36,47 @@ async function threads(where: SQL | undefined) {
     })
     .from(videoComment)
     .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
+    .leftJoin(momentDraft, eq(momentDraft.id, videoComment.momentDraftId))
     .where(where)
     .orderBy(asc(videoComment.createdAt), asc(videoComment.id))
+  const attached = db
+    .select({ ...ASSET_VIEW, commentId: videoComment.id })
+    .from(videoAsset)
+    .innerJoin(videoComment, eq(videoComment.id, videoAsset.commentId))
+    .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
+    .where(where)
+    // In the order they were attached, also within one second.
+    .orderBy(asc(videoAsset.createdAt), sql`video_asset.rowid`)
+  // Not db.batch: D1 returns its rows by column name, and both queries read two columns of the same name.
+  const [rows, files] = await Promise.all([comments, attached])
+  const attachments = (id: string) => files.filter((file) => file.commentId === id).map(({ commentId: _, ...file }) => file)
   return rows
     .filter((row) => row.parentId === null)
-    .map(({ parentId: _, ...thread }) => ({
-      ...thread,
-      replies: rows.filter((row) => row.parentId === thread.id).map(({ id, body, agent, createdAt }) => ({ id, body, agent, createdAt })),
+    .map(({ id, draftId, versionNumber, timeMs, body, agent, resolvedAt, createdAt }) => ({
+      id,
+      draftId,
+      versionNumber,
+      timeMs,
+      body,
+      agent,
+      resolvedAt,
+      createdAt,
+      attachments: attachments(id),
+      replies: rows
+        .filter((row) => row.parentId === id)
+        .map(({ id, body, agent, createdAt, momentDraftId, momentVersion, timeMs }) => ({
+          id,
+          body,
+          agent,
+          createdAt,
+          moment: momentDraftId && momentVersion !== null && timeMs !== null ? { draftId: momentDraftId, versionNumber: momentVersion, timeMs } : null,
+          attachments: attachments(id),
+        })),
     }))
     .sort((a, b) => (b.versionNumber ?? 0) - (a.versionNumber ?? 0) || (a.timeMs ?? -1) - (b.timeMs ?? -1))
 }
+/** The files attached to the threads' comments and replies. */
+export const attachmentsOf = (found: VideoCommentThread[]) => found.flatMap((thread) => [...thread.attachments, ...thread.replies.flatMap((reply) => reply.attachments)])
 export type VideoCommentThread = Awaited<ReturnType<typeof threads>>[number]
 
 async function threadResult(rootId: string) {
@@ -63,11 +98,11 @@ async function ownedComment(actor: VideoActor, id: string) {
   return found && mayOpen(actor, found.videoId) ? found : undefined
 }
 
-/** Saves it once per `requestId`, a retry with other words as an edit, and returns its thread. */
+/** Saves it once per `requestId`, a retry with other words as an edit, and returns its id and its thread. */
 async function post(
   actor: CommentActor,
   videoId: string,
-  { requestId: id = crypto.randomUUID(), ...row }: { requestId?: string; draftId: string; parentId: string | null; body: string; timeMs?: number | null },
+  { requestId: id = crypto.randomUUID(), ...row }: { requestId?: string; draftId: string; parentId: string | null; body: string; timeMs?: number | null; momentDraftId?: string },
 ) {
   const agent = actor.via === 'mcp' ? actorPresentation({ kind: 'mcp', clientName: actor.client?.name ?? '' }).label : null
   const [saved] = await db.batch([
@@ -76,15 +111,26 @@ async function post(
       .values({ id, ...row, authorUserId: actor.userId, agent, createdAt: new Date() })
       .onConflictDoUpdate({
         target: videoComment.id,
-        set: { body: sql`excluded.body`, timeMs: sql`excluded.time_ms` },
+        set: { body: sql`excluded.body`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
         // An id already used for something else is not this comment.
         setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.agent} is excluded.agent`,
       })
       .returning({ id: videoComment.id }),
     touch(videoId),
   ])
-  return saved.length > 0 ? threadResult(row.parentId ?? id) : NOT_FOUND
+  if (saved.length === 0) return NOT_FOUND
+  const result = await threadResult(row.parentId ?? id)
+  return result.ok ? { ...result, commentId: id } : result
 }
+
+/** The draft, if it is a version of a video of the actor's, whether or not its file is here yet. */
+async function ownedVersion(actor: VideoActor, draftId: string) {
+  const draft = await ownedFile(actor, { type: 'draft', fileId: draftId })
+  const version = draft && (await db.select({ number: videoDraft.versionNumber }).from(videoDraft).where(eq(videoDraft.id, draft.id)).get())
+  return version?.number ? draft : undefined
+}
+const pastEnd = (draft: { durationMs: number | null }, timeMs: number | null) =>
+  timeMs !== null && draft.durationMs !== null && timeMs > draft.durationMs ? ({ ok: false, error: 'past_end', durationMs: draft.durationMs } as const) : undefined
 
 export const listVideoCommentsInput = videoIdInput.extend({
   draftId: z.string().min(1).optional().describe('Only the notes on this draft. Omit for every version.'),
@@ -106,19 +152,32 @@ export const createVideoCommentInput = z.object({
 
 /** Starts a thread on a version, whether or not its file is here yet. */
 export async function createVideoComment(actor: CommentActor, input: z.infer<typeof createVideoCommentInput>) {
-  const draft = await ownedFile(actor, { type: 'draft', fileId: input.draftId })
-  const version = draft && (await db.select({ number: videoDraft.versionNumber }).from(videoDraft).where(eq(videoDraft.id, draft.id)).get())
-  if (!draft || !version?.number) return NOT_FOUND
-  if (input.timeMs !== null && draft.durationMs !== null && input.timeMs > draft.durationMs) return { ok: false, error: 'past_end', durationMs: draft.durationMs } as const
-  return post(actor, draft.videoId, { ...input, parentId: null })
+  const draft = await ownedVersion(actor, input.draftId)
+  if (!draft) return NOT_FOUND
+  return pastEnd(draft, input.timeMs) ?? post(actor, draft.videoId, { ...input, parentId: null })
 }
 
-export const createVideoCommentReplyInput = z.object({ commentId, body, requestId })
+export const createVideoCommentReplyInput = z.object({
+  commentId,
+  body,
+  moment: z
+    .object({ draftId: z.string().min(1).describe('Draft id of the version it is in.'), timeMs: z.number().int().nonnegative().describe('Milliseconds from the start of that version.') })
+    .optional()
+    .describe('Where the change shows, most often in the new version. The creator opens it there with one click.'),
+  requestId,
+})
 
 /** Adds to the thread `commentId` is in. */
-export async function createVideoCommentReply(actor: CommentActor, { commentId, ...input }: z.infer<typeof createVideoCommentReplyInput>) {
+export async function createVideoCommentReply(actor: CommentActor, { commentId, moment, ...input }: z.infer<typeof createVideoCommentReplyInput>) {
   const found = await ownedComment(actor, commentId)
-  return found ? post(actor, found.videoId, { ...input, draftId: found.draftId, parentId: found.rootId }) : NOT_FOUND
+  if (!found) return NOT_FOUND
+  if (moment) {
+    const draft = await ownedVersion(actor, moment.draftId)
+    if (draft?.videoId !== found.videoId) return NOT_FOUND
+    const refused = pastEnd(draft, moment.timeMs)
+    if (refused) return refused
+  }
+  return post(actor, found.videoId, { ...input, draftId: found.draftId, parentId: found.rootId, timeMs: moment?.timeMs, momentDraftId: moment?.draftId })
 }
 
 export const setVideoCommentResolvedInput = z.object({ commentId, resolved: z.boolean().describe('true resolves the thread, false opens it again.') })
@@ -136,9 +195,15 @@ export async function setVideoCommentResolved(actor: VideoActor, { commentId, re
 
 export const deleteVideoCommentInput = z.object({ commentId })
 
-/** Removes a comment for good. The note that starts a thread takes its replies with it. */
+/** Removes a comment for good, with the files attached to it. The note that starts a thread takes its replies with it. */
 export async function deleteVideoComment(actor: VideoActor, { commentId }: z.infer<typeof deleteVideoCommentInput>) {
   if (!(await ownedComment(actor, commentId))) return NOT_FOUND
+  const attached = await db
+    .select({ objectKey: videoAsset.objectKey, sizeBytes: videoAsset.sizeBytes, uploadId: videoAsset.uploadId })
+    .from(videoAsset)
+    .innerJoin(videoComment, eq(videoComment.id, videoAsset.commentId))
+    .where(or(eq(videoComment.id, commentId), eq(videoComment.parentId, commentId)))
+  await removeObjects(attached)
   await db.delete(videoComment).where(eq(videoComment.id, commentId))
   return { ok: true } as const
 }

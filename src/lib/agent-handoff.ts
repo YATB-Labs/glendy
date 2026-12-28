@@ -95,3 +95,19 @@ Use the ${name} tools:
 5. reply_to_slide_comments with one short reply on each comment: what you changed, or your question if you can't tell what I want.
 Don't resolve or delete my comments. I resolve them myself once I have checked your changes.`
 }
+
+/** Has the agent address the review comments on a video and answer each with proof. */
+export function videoCommentsPrompt(videoId: string): string {
+  const id = JSON.stringify({ videoId })
+  return `Address my comments on my video in ${name}.
+
+Use the ${name} tools:
+1. list_video_comments ${id}. Address every open comment, except where the last word in the thread is already yours. Read its whole thread and look at its attachments. timeMs is the moment it is about, in the version it is on.
+2. Edit the video on this computer. Change only what the comments ask for, then watch the new cut at each change to check it.
+3. request_video_draft_upload adds the cut as a new version. Say what changed in changeNote.
+4. create_video_comment_reply on each comment: what you changed, with the moment in the new version where I can see it. If you can't tell what I want, ask me there.
+5. Attach proof to each of those replies with request_video_asset_upload and the reply's commentId: a still, a short clip, or whatever shows it best.
+6. request_video_review with the new cut and the proof files, and open its page, so I can check everything before it is uploaded.
+Run the uploads in the background, and call finalize_video_upload as each one ends.
+Don't resolve or delete my comments. I resolve them myself once I have checked your proof.`
+}

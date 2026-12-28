@@ -673,6 +673,13 @@
       "when": 1798482556151,
       "tag": "0095_carousel_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "6",
+      "when": 1798494325800,
+      "tag": "0096_comment_proof",
+      "breakpoints": true
     }
   ]
 }

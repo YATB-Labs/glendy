@@ -4,8 +4,8 @@ import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { shellQuote } from '#/lib/format'
 import { signUntil, verifyUntil } from '#/server/signing'
-import { listVideoComments } from './comments'
-import { getVideo, videoIdInput, type VideoActor } from './videos'
+import { attachmentsOf, listVideoComments } from './comments'
+import { getVideo, videoIdInput, type VideoActor, type VideoAssetView } from './videos'
 
 const PURPOSE = 'glendy video review v1'
 const KEY_TTL_S = 24 * 60 * 60
@@ -21,8 +21,8 @@ export const requestVideoReviewInput = videoIdInput.extend({
 
 /** The command that serves the video's review page on localhost, and prints its URL. The paths are only in the command: nothing here keeps them. */
 export async function requestVideoReview(actor: VideoActor, { videoId, files }: z.infer<typeof requestVideoReviewInput>, now = Date.now()) {
-  const found = await getVideo(actor, { videoId })
-  const ids = found.ok && new Set([...found.assets, ...found.drafts].map((file) => file.id))
+  const found = await getVideoReview(actor, { videoId, onDisk: [] })
+  const ids = found.ok && new Set([...found.assets, ...found.drafts, ...attachmentsOf(found.comments)].map((file) => file.id))
   if (!ids || files.some((file) => !ids.has(file.fileId))) return { ok: false, error: 'not_found' } as const
   const { expires, sig } = await signUntil(PURPOSE, signedText(actor.userId, videoId), KEY_TTL_S, now)
   const args = [new URL(env.BETTER_AUTH_URL).origin, videoId, [actor.userId, videoId, expires, sig].join('.'), ...files.flatMap((file) => [file.fileId, file.path])]
@@ -48,5 +48,7 @@ export async function getVideoReview(actor: VideoActor, { videoId, onDisk }: { v
   const [found, reviewed] = await Promise.all([getVideo(actor, { videoId }), listVideoComments(actor, { videoId, status: 'all' })])
   if (!found.ok || !reviewed.ok) return { ok: false, error: 'not_found' } as const
   const here = <F extends { id: string; status: 'uploading' | 'ready' }>(file: F) => (file.status === 'uploading' && onDisk.includes(file.id) ? { ...file, status: 'ready' as const, onDisk: true } : file)
-  return { ...found, assets: found.assets.map(here), drafts: found.drafts.map(here), comments: reviewed.comments }
+  const withFiles = <C extends { attachments: VideoAssetView[] }>(comment: C) => ({ ...comment, attachments: comment.attachments.map(here) })
+  const comments = reviewed.comments.map((thread) => ({ ...withFiles(thread), replies: thread.replies.map(withFiles) }))
+  return { ...found, assets: found.assets.map(here), drafts: found.drafts.map(here), comments }
 }

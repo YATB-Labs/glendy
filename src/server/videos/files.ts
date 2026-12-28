@@ -5,7 +5,7 @@ import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetKindOf, VIDEO_FILE_TYPES, videoFilePath, videoPosterPath, type VideoFileRef } from '#/lib/videos'
 import { db } from '#/server/db/client'
-import { brand, video, VIDEO_ASSET_KINDS, videoAsset, videoDraft } from '#/server/db/schema'
+import { brand, video, VIDEO_ASSET_KINDS, videoAsset, videoComment, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import { completeUploadInput, isPosterJpeg, PART_BYTES, partCount, partSize, uploadPartInput, type UploadPartResult } from '#/server/publish/media'
 import { r2FileResponse } from '#/server/r2-file'
@@ -78,6 +78,7 @@ export const startAssetUploadInput = fileInput.extend({
   contentType: contentType.default('application/octet-stream').describe('MIME type, such as video/quicktime or audio/wav.'),
   kind: z.enum(VIDEO_ASSET_KINDS).optional().describe('What the file is to the video. Omit to read it from contentType.'),
   notes: text(2000).describe('A note about the file.'),
+  commentId: z.string().min(1).optional().describe("Attaches the file to this review comment or reply, in place of the project's files. Any number of files can go on one."),
 })
 export const startDraftUploadInput = fileInput.extend({
   contentType: contentType.startsWith('video/').describe('MIME type of the video, such as video/mp4.'),
@@ -100,8 +101,17 @@ async function openUpload(actor: VideoActor, type: VideoFileRef['type'], input: 
   }
 }
 
+const isCommentOn = async (videoId: string, commentId: string) =>
+  (await db
+    .select({ id: videoComment.id })
+    .from(videoComment)
+    .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
+    .where(and(eq(videoComment.id, commentId), eq(videoDraft.videoId, videoId)))
+    .get()) !== undefined
+
 /** Opens an asset's upload. The client sends each part to `uploadVideoPart`, then calls `completeAssetUpload`. */
 export async function startAssetUpload(actor: VideoActor, input: z.infer<typeof startAssetUploadInput>) {
+  if (input.commentId && !(await isCommentOn(input.videoId, input.commentId))) return NOT_FOUND
   const upload = await openUpload(actor, 'asset', input)
   if (!upload) return NOT_FOUND
   await db.insert(videoAsset).values({ ...input, ...upload.row, kind: input.kind ?? assetKindOf(input.contentType) })
@@ -261,14 +271,21 @@ export async function completeDraftUpload(actor: VideoActor, { fileId, parts }: 
 
 export const deleteAssetInput = z.object({ assetId: z.string().min(1).describe('Asset id from get_video or list_video_assets.') })
 
+/** Deletes the stored files, and the unfinished uploads. */
+export async function removeObjects(files: { objectKey: string; sizeBytes: number; uploadId: string | null }[]) {
+  for (const file of files) {
+    // R2 drops an unfinished upload by itself after 7 days, so a failed abort is not worth keeping the row for.
+    if (file.uploadId) await env.MEDIA.resumeMultipartUpload(file.objectKey, file.uploadId).abort().catch(() => {})
+    await env.MEDIA.delete(file.objectKey)
+    await dropParts(file)
+  }
+}
+
 /** Removes an asset for good: its file, or its unfinished upload, then its row. */
 export async function deleteAsset(actor: VideoActor, { assetId }: z.infer<typeof deleteAssetInput>) {
   const file = await ownedFile(actor, { type: 'asset', fileId: assetId })
   if (!file) return NOT_FOUND
-  // R2 drops an unfinished upload by itself after 7 days, so a failed abort is not worth keeping the row for.
-  if (file.uploadId) await env.MEDIA.resumeMultipartUpload(file.objectKey, file.uploadId).abort().catch(() => {})
-  await env.MEDIA.delete(file.objectKey)
-  await dropParts(file)
+  await removeObjects([file])
   await db.batch([db.delete(videoAsset).where(eq(videoAsset.id, assetId)), touch(file.videoId)])
   return { ok: true } as const
 }

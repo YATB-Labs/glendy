@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carouselPrompt, commentsPrompt, previewOf, scratchPrompt, setupPrompt } from './agent-handoff'
+import { carouselPrompt, commentsPrompt, previewOf, scratchPrompt, setupPrompt, videoCommentsPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -50,6 +50,16 @@ describe('commentsPrompt', () => {
   it('has the agent read the comments, change the slides, check them, then reply, and leaves resolving to the creator', () => {
     const prompt = commentsPrompt('c1')
     const at = ['get_carousel {"carouselId":"c1"}', 'list_slide_comments {"carouselId":"c1"}', 'update_frame', 'get_frame each slide again', 'reply_to_slide_comments'].map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(prompt).toContain("Don't resolve or delete my comments")
+  })
+})
+
+describe('videoCommentsPrompt', () => {
+  it('has the agent read the comments, add a new version, reply, attach proof and open the review, and leaves resolving to the creator', () => {
+    const prompt = videoCommentsPrompt('v1')
+    const at = ['list_video_comments {"videoId":"v1"}', 'request_video_draft_upload', 'create_video_comment_reply', 'request_video_asset_upload', 'request_video_review', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
     expect(prompt).toContain("Don't resolve or delete my comments")

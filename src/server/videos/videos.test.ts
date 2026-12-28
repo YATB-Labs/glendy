@@ -114,7 +114,7 @@ async function openDraft(videoId: string, changeNote = '', file = new Uint8Array
   const input = files.startDraftUploadInput.parse({ videoId, fileName: 'cut.mp4', contentType: 'video/mp4', sizeBytes: file.length, changeNote })
   return sent('draft', must(await files.startDraftUpload(dana, input)), file)
 }
-async function addAsset(videoId: string, fields: { fileName: string; contentType?: string }, file = new Uint8Array(100)) {
+async function addAsset(videoId: string, fields: { fileName: string; contentType?: string; commentId?: string }, file = new Uint8Array(100)) {
   const input = files.startAssetUploadInput.parse({ videoId, sizeBytes: file.length, ...fields })
   const upload = await sent('asset', must(await files.startAssetUpload(dana, input)), file)
   return must(await files.completeAssetUpload(dana, upload)).asset
@@ -571,6 +571,63 @@ describe('review comments', () => {
     expect(await add(v2, { body: 'X', timeMs: 6001 })).toEqual({ ok: false, error: 'past_end', durationMs: 6000 })
     const unfinished = await openDraft(videoId)
     expect(await add(unfinished.fileId, { body: 'X' })).toEqual(NOT_FOUND)
+  })
+
+  it('takes a reply with the moment its change shows, in any version of the same video', async () => {
+    const { videoId, v1, v2 } = await reviewed()
+    const { thread } = must(await add(v1, { body: 'Too long', timeMs: 100 }))
+    const answer = (draftId: string, timeMs: number, requestId?: string) => comments.createVideoCommentReply(claude, { commentId: thread.id, body: 'Shorter now', moment: { draftId, timeMs }, requestId })
+    const requestId = crypto.randomUUID()
+    const first = must(await answer(v2, 1200, requestId))
+    expect(first.commentId).toBe(requestId)
+    expect(first.thread).toMatchObject({ timeMs: 100, replies: [{ id: requestId, moment: { draftId: v2, versionNumber: 2, timeMs: 1200 } }] })
+    expect(must(await answer(v2, 1500, requestId)).thread.replies.map((r) => r.moment?.timeMs)).toEqual([1500])
+    expect(await answer(v2, 6001)).toEqual({ ok: false, error: 'past_end', durationMs: 6000 })
+    // Another video's draft, and one of this video that is no version yet.
+    const other = must(await files.completeDraftUpload(dana, await openDraft((await make('Other')).id))).draft.id
+    for (const draftId of [other, (await openDraft(videoId)).fileId, 'nope']) expect(await answer(draftId, 0)).toEqual(NOT_FOUND)
+  })
+
+  it('attaches any number of files to a comment or a reply, apart from the files of the project', async () => {
+    const { videoId, v2 } = await reviewed()
+    const { thread } = must(await add(v2, { body: 'Like this photo' }))
+    const { commentId } = must(await comments.createVideoCommentReply(claude, { commentId: thread.id, body: 'Done' }))
+    await addAsset(videoId, { fileName: 'footage.mov' })
+    await addAsset(videoId, { fileName: 'like-this.jpg', contentType: 'image/jpeg', commentId: thread.id })
+    for (const fileName of ['after.png', 'clip.mp4', 'grade.cube']) await addAsset(videoId, { fileName, commentId })
+    // Listed while its file is on its way, and played from the creator's disk.
+    const sending = must(await files.startAssetUpload(dana, files.startAssetUploadInput.parse({ videoId, fileName: 'before.png', sizeBytes: 100, commentId })))
+
+    const [read] = must(await comments.listVideoComments(dana, { videoId, status: 'open' })).comments
+    expect(read.attachments.map((f) => f.fileName)).toEqual(['like-this.jpg'])
+    expect(read.replies[0].attachments.map((f) => f.fileName)).toEqual(['after.png', 'clip.mp4', 'grade.cube', 'before.png'])
+    expect(must(await getVideo(dana, { videoId })).assets.map((f) => f.fileName)).toEqual(['footage.mov'])
+    expect(must(await list()).videos[0].assetCount).toBe(1)
+    must(await review.requestVideoReview(dana, { videoId, files: [{ fileId: sending.fileId, path: '/before.png' }] }))
+    const shown = must(await review.getVideoReview(dana, { videoId, onDisk: [sending.fileId] })).comments[0].replies[0].attachments
+    expect(shown.find((f) => f.id === sending.fileId)).toMatchObject({ status: 'ready', onDisk: true })
+
+    // Only on a comment of the same video, and only by its owner.
+    const other = await make('Other')
+    const start = (actor: typeof dana, on: string, to: string) => files.startAssetUpload(actor, files.startAssetUploadInput.parse({ videoId: on, fileName: 'x', sizeBytes: 1, commentId: to }))
+    for (const refused of [start(dana, other.id, thread.id), start(dana, videoId, 'nope'), start(eve, videoId, thread.id)]) expect(await refused).toEqual(NOT_FOUND)
+  })
+
+  it('deletes the files attached to a comment, and to its replies, with it', async () => {
+    const { videoId, v2 } = await reviewed()
+    const { thread } = must(await add(v2, { body: 'Too long' }))
+    const { commentId } = must(await comments.createVideoCommentReply(claude, { commentId: thread.id, body: 'Done' }))
+    const stored = () => [...objects.keys(), ...pending.keys()].filter((key) => key.includes('/assets/')).length
+    await addAsset(videoId, { fileName: 'footage.mov' })
+    await addAsset(videoId, { fileName: 'like-this.jpg', commentId: thread.id })
+    await addAsset(videoId, { fileName: 'after.png', commentId })
+    must(await files.startAssetUpload(dana, files.startAssetUploadInput.parse({ videoId, fileName: 'x', sizeBytes: 100, commentId })))
+    expect(stored()).toBe(4)
+    expect(await comments.deleteVideoComment(eve, { commentId: thread.id })).toEqual(NOT_FOUND)
+    expect(stored()).toBe(4)
+    must(await comments.deleteVideoComment(dana, { commentId: thread.id }))
+    expect(stored()).toBe(1)
+    expect(harness.current.sqlite.prepare('SELECT file_name FROM video_asset').all()).toEqual([{ file_name: 'footage.mov' }])
   })
 
   it('deletes a reply alone, and a thread with its replies', async () => {
