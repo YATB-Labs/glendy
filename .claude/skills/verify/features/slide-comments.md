@@ -1,0 +1,28 @@
+---
+paths:
+  - 'src/lib/slide-comments.ts'
+  - 'src/lib/agent-handoff.ts'
+  - 'src/server/carousel/comments.ts'
+  - 'src/components/agent-handoff.tsx'
+  - 'src/components/carousel-editor/slide-comments.tsx'
+  - 'src/components/carousel-editor/use-slide-comments.ts'
+  - 'src/components/carousel-editor/comment-threads.ts'
+  - 'src/components/carousel-editor/use-carousel-live.ts'
+  - 'src/components/carousel-editor/workspace.tsx'
+  - 'src/components/carousel-editor/workspace-fit.ts'
+  - 'scripts/verify-slide-comments.ts'
+  - 'scripts/verify-mcp-slide-comments.ts'
+run:
+  - npm run verify:slide-comments
+  - npm run verify:mcp-slide-comments
+---
+
+# Slide comments
+
+Comments pinned to slides in the carousel editor, which the creator and their AI agent answer in threads.
+
+Proof: `verify:slide-comments` drives the board at 1440px, 1100px, in Arabic and on a 390px phone. It adds comments by mouse, keyboard and touch, replies, edits, deletes with Undo, resolves and reopens, deletes a commented slide and brings it back, fails a save, shows an agent's reply without a reload, and opens the prompt for the agent.
+
+`verify:mcp-slide-comments` does the agent's side over MCP: it lists the comments and replies to them.
+
+Details: [docs/verify/slide-comments.md](../../../../docs/verify/slide-comments.md)

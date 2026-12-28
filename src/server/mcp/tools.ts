@@ -8,6 +8,7 @@ import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, form
 import { MAX_REQUEST_CHARS } from '#/lib/carousel'
 import { WATERMARK_HOST } from '#/lib/replies'
 import { siteConfig } from '#/lib/site'
+import { isWaiting } from '#/lib/slide-comments'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
 import { billingEnabled, hostedAiEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
@@ -21,6 +22,20 @@ import {
   planCarousel,
   planCarouselInput,
 } from '#/server/carousel/carousels'
+import {
+  addSlideComment,
+  addSlideCommentInput,
+  deleteSlideComment,
+  deleteSlideCommentInput,
+  editSlideComment,
+  editSlideCommentInput,
+  listSlideComments,
+  listSlideCommentsInput,
+  replyToSlideComments,
+  replyToSlideCommentsInput,
+  resolveSlideComment,
+  resolveSlideCommentInput,
+} from '#/server/carousel/comments'
 import {
   convertPostToBoard,
   convertPostToBoardInput,
@@ -299,6 +314,54 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
     publicReplyInput,
     { cost: 'free', annotations: { destructiveHint: true, openWorldHint: true }, brand: byReplyEventId },
     (actor, input) => deletePublicReply(actor, input),
+  ),
+]
+
+const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
+  makeTool(
+    'list_slide_comments',
+    "Lists the comments pinned to a carousel's slides, each with its whole thread. These are the creator's notes to you about the design, not comments on Instagram posts (the auto-reply tools are about those). waiting true means the creator spoke last, so it is your turn: make the change, then answer with reply_to_slide_comments. slideId works as the frameId of get_frame and update_frame. x and y are where the comment points, as fractions of the slide's width and height, and layerId is the layer it was placed on, if any.",
+    listSlideCommentsInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId },
+    async (actor, input) => {
+      const result = await listSlideComments(actor, input)
+      return result.ok ? { ...result, comments: result.comments.map((comment) => ({ ...comment, waiting: isWaiting(comment) })) } : result
+    },
+  ),
+  makeTool(
+    'add_slide_comment',
+    'Pins a new comment to a slide, such as a question for the creator about that spot. To answer a comment that is there, use reply_to_slide_comments.',
+    addSlideCommentInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => addSlideComment(actor, input),
+  ),
+  makeTool(
+    'reply_to_slide_comments',
+    'Replies to one or more slide comments. Send all your replies in one call. After a change, say what you changed in one short sentence. Leave the comment open: the creator resolves it. If a commentId is not on the carousel, no reply is sent, and commentIds names the missing ones.',
+    replyToSlideCommentsInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => replyToSlideComments(actor, input),
+  ),
+  makeTool(
+    'edit_slide_comment',
+    'Changes the text of a comment or reply that an agent wrote. What the creator wrote is refused with not_yours.',
+    editSlideCommentInput,
+    { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => editSlideComment(actor, input),
+  ),
+  makeTool(
+    'delete_slide_comment',
+    'Permanently deletes a comment or reply that an agent wrote. Deleting the first message deletes its whole thread. What the creator wrote, or a thread they replied in, is refused with not_yours.',
+    deleteSlideCommentInput,
+    { cost: 'free', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => deleteSlideComment(actor, input),
+  ),
+  makeTool(
+    'resolve_slide_comment',
+    'Resolves a slide comment, or reopens it. Call it only when the creator asks for it in so many words. After you address a comment, reply and leave it open, so that they can check your work.',
+    resolveSlideCommentInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => resolveSlideComment(actor, input),
   ),
 ]
 
@@ -670,6 +733,7 @@ export const MCP_ONLY_TOOLS: readonly McpTool[] = [
     { cost: 'free', annotations: { idempotentHint: true, openWorldHint: false }, brand: byUploadTokens },
     (actor, input) => finalizeMediaUpload(actor, input),
   ),
+  ...SLIDE_COMMENT_TOOLS,
   ...WALLET_TOOLS,
   ...AUTO_REPLY_TOOLS,
   ...VIDEO_TOOLS,

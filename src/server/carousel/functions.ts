@@ -30,6 +30,20 @@ import {
   undoCarouselInput,
 } from './carousels'
 import { draftCaption, draftCaptionInput } from './caption'
+import {
+  addSlideComment,
+  addSlideCommentInput,
+  deleteSlideComment,
+  deleteSlideCommentInput,
+  editSlideComment,
+  editSlideCommentInput,
+  listSlideComments,
+  listSlideCommentsInput,
+  replyToSlideComments,
+  replyToSlideCommentsInput,
+  resolveSlideComment,
+  resolveSlideCommentInput,
+} from './comments'
 import { importFrames, importFramesInput } from './import-frames'
 import { createStyledScratchCarousel, createStyledScratchCarouselInput } from './scratch'
 import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
@@ -220,6 +234,30 @@ export const applyTake = createServerFn({ method: 'POST' })
 export const draftPostCaption = createServerFn({ method: 'POST' })
   .validator(draftCaptionInput)
   .handler(async ({ data }) => draftCaption(await actor(), data))
+
+export const fetchSlideComments = createServerFn({ method: 'GET' })
+  .validator(listSlideCommentsInput)
+  .handler(async ({ data }) => listSlideComments(await actor(), data))
+
+export const saveSlideComment = createServerFn({ method: 'POST' })
+  .validator(addSlideCommentInput)
+  .handler(async ({ data }) => addSlideComment(await actor(), data))
+
+export const replySlideComments = createServerFn({ method: 'POST' })
+  .validator(replyToSlideCommentsInput)
+  .handler(async ({ data }) => replyToSlideComments(await actor(), data))
+
+export const changeSlideComment = createServerFn({ method: 'POST' })
+  .validator(editSlideCommentInput)
+  .handler(async ({ data }) => editSlideComment(await actor(), data))
+
+export const removeSlideComment = createServerFn({ method: 'POST' })
+  .validator(deleteSlideCommentInput)
+  .handler(async ({ data }) => deleteSlideComment(await actor(), data))
+
+export const setSlideCommentResolved = createServerFn({ method: 'POST' })
+  .validator(resolveSlideCommentInput)
+  .handler(async ({ data }) => resolveSlideComment(await actor(), data))
 
 // The render route has no session: Browser Run opens it with a render token, which renderSlide, renderSheet and
 // renderTake check.

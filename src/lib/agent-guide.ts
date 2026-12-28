@@ -82,8 +82,9 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Explore designs',
-    brief: 'Explore on the board you share: create_frame with many variants, one row each, using placeholder text. Design like a professional graphic designer. More variants make it easier for the creator to see what they like.',
-    detail: `- In a first session, start from the built-in styles and ask afterwards. Later, ask for constraints first: brand colors (get_brand_kit, update_brand_kit), light or dark, fonts, how few words, how minimal.
+    brief: 'Explore on the board you share: create_frame with many variants, one row each, using placeholder text. Design like a professional graphic designer.',
+    detail: `- More variants make it easier for the creator to see what they like.
+- In a first session, start from the built-in styles and ask afterwards. Later, ask for constraints first: brand colors (get_brand_kit, update_brand_kit), light or dark, fonts, how few words, how minimal.
 - Make the variants really different in layout, type scale, photo treatment and color, not one design in six tints. Use modern web and editorial design: a clear grid, strong hierarchy, generous space, one accent color, and text that reads on a phone.
 - Mix the built-in styles, the creator's own styles and new ideas of yours. Build them as frames in ${name}, not as images made elsewhere, so every layer stays editable.
 - Give each variant its own row, with a small card to its left that holds its letter and name (Variant A, Variant B), so all of them can be compared at once. A new row takes the next letter. Use the letters in chat and ask what works in each. The card is an html layer on the board itself (frameId "bd_board000"), at a negative x.
@@ -123,6 +124,13 @@ const SECTIONS: Section[] = [
 - Convert one video at a time. Follow the order of its story, and go back to get_transcript to fill gaps.
 - For a series, put the series title and the episode's subtitle on the opener, and consider a slide that recaps earlier episodes.
 - cut_frame takes stills from the video: pass every moment you need in timesMs, in one call. Stills often look weak on a slide, so prefer the creator's uploaded photos and graphics you design.`,
+  },
+  {
+    title: 'Slide comments',
+    brief: 'list_slide_comments, change the slides, then reply_to_slide_comments.',
+    detail: `- They are the creator's notes to you. waiting true means it is your turn. Leave the comments open: the creator resolves them.
+- Read the whole thread first. slideId is the frameId for get_frame and update_frame. Change only what the comment asks for, and look at the slide again before you reply.
+- Send all replies in one call, each one short sentence: what you changed, or your question.`,
   },
   {
     title: 'Export and post',
