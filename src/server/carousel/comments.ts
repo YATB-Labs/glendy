@@ -1,6 +1,6 @@
 // Comments pinned to a carousel's slides (src/lib/slide-comments.ts): a thread each, between the creator in the web app
 // and the creator's agent over MCP. Clients choose the ids, so a retried write lands once.
-import { and, asc, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
 import { MAX_COMMENT, type SlideComment, type SlideCommentMessage } from '#/lib/slide-comments'
@@ -198,12 +198,19 @@ export async function deleteSlideComment(actor: Actor, input: z.input<typeof del
   if (!thread) return NOT_FOUND
   const message = thread.find((m) => m.id === messageId)
   if (!message) return { ok: true } as const
-  const first = message.id === message.commentId
-  const mine = (m: MessageRow) => m.actorVia === via(actor)
-  if (!mine(message) || (first && via(actor) !== 'web' && !thread.every(mine))) return NOT_YOURS
-  await (first
-    ? db.delete(carouselComment).where(eq(carouselComment.id, message.commentId))
-    : db.delete(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId)))
+  if (message.actorVia !== via(actor)) return NOT_YOURS
+  if (message.id === message.commentId) {
+    // Checked in the delete itself, or a reply the creator sends meanwhile would go with the thread.
+    const creators = db
+      .select({ id: carouselCommentMessage.id })
+      .from(carouselCommentMessage)
+      .where(and(eq(carouselCommentMessage.commentId, messageId), eq(carouselCommentMessage.actorVia, 'web')))
+    const deleted = await db
+      .delete(carouselComment)
+      .where(and(eq(carouselComment.id, messageId), via(actor) === 'web' ? undefined : notExists(creators)))
+      .returning({ id: carouselComment.id })
+    if (!deleted.length) return NOT_YOURS
+  } else await db.delete(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId))
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true } as const
 }

@@ -32,7 +32,8 @@ const PROBLEMS: Partial<Record<string, PlainKey>> = {
   not_draft: 'editor.problemNotDraft',
 }
 
-/** The key in `words` for a message being edited. A reply has its comment's id, and so does a new comment. */
+/** The keys in `words` for a new comment and for a message being edited. A reply has its comment's id. */
+export const draftKey = (commentId: string) => `new:${commentId}`
 export const editKey = (messageId: string) => `edit:${messageId}`
 
 type Options = {
@@ -102,8 +103,9 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
     }
   }
 
-  // The id of the next new comment. It outlives a closed composer, so its words are there when the tool comes back.
-  const draftId = useRef('')
+  // New comments that are not sent, by id. They outlive a closed composer, so the tool brings back the last one's words.
+  const drafts = useRef<string[]>([])
+  const dropDraft = (id: string) => (drafts.current = drafts.current.filter((d) => d !== id))
   const giveBack = (key: string, id: string, text: string) =>
     setWords((all) => ({ ...all, [key]: { id, text: all[key]?.text ? `${text}\n${all[key].text}` : text, retry: true } }))
 
@@ -122,8 +124,8 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
       if (change.kind === 'edit') giveBack(editKey(change.messageId), change.messageId, change.text)
       if (change.kind === 'add') {
         const { id, slideId, x, y, layerId, messages } = change.comment
-        draftId.current = id
-        giveBack(id, id, messages[0].text)
+        drafts.current.push(id)
+        giveBack(draftKey(id), id, messages[0].text)
         setOpen((now) => (now.kind === 'closed' || (now.kind === 'thread' && now.id === id) ? { kind: 'draft', commentId: id, spot: { slideId, x, y, layerId } } : now))
       }
       void refresh()
@@ -152,6 +154,15 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
   }, [toast])
   const onLeave = useEffectEvent(flushDelete)
   useEffect(() => () => onLeave(), [])
+  // Leaving the page with a change still unsent would lose it, as for the slides.
+  const onUnload = useEffectEvent((e: BeforeUnloadEvent) => {
+    flushDelete()
+    if (changes.some((c) => !landed.current.includes(c))) e.preventDefault()
+  })
+  useEffect(() => {
+    window.addEventListener('beforeunload', onUnload)
+    return () => window.removeEventListener('beforeunload', onUnload)
+  }, [])
 
   const dropWords = (key: string) => setWords(({ [key]: _, ...rest }) => rest)
   /** Takes the words out to send them, or null when there are none. */
@@ -202,9 +213,9 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
     /** A click with the tool on: at a spot on a slide, or beside the slides. */
     place(spot: CommentSpot | null) {
       if (!spot) return setMisses((n) => n + 1)
-      if (view.kind === 'draft' && words[view.commentId]?.text.trim()) return
-      draftId.current ||= crypto.randomUUID()
-      setOpen({ kind: 'draft', commentId: draftId.current, spot })
+      if (view.kind === 'draft' && words[draftKey(view.commentId)]?.text.trim()) return
+      if (!drafts.current.length) drafts.current.push(crypto.randomUUID())
+      setOpen({ kind: 'draft', commentId: drafts.current.at(-1)!, spot })
     },
     openList: () => setOpen({ kind: 'list' }),
     openThread: (id: string, reply = false) => setOpen({ kind: 'thread', id, reply }),
@@ -212,8 +223,8 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
     escape() {
       if (view.kind === 'closed') return false
       if (view.kind !== 'draft') return (close(), true)
-      dropWords(view.commentId)
-      draftId.current = ''
+      dropWords(draftKey(view.commentId))
+      dropDraft(view.commentId)
       setOpen({ kind: desktop ? 'placing' : 'closed' })
       return true
     },
@@ -222,9 +233,9 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
     sendDraft() {
       if (view.kind !== 'draft') return
       const { commentId, spot } = view
-      const typed = takeWords(commentId)
+      const typed = takeWords(draftKey(commentId))
       if (!typed) return
-      if (draftId.current === commentId) draftId.current = ''
+      dropDraft(commentId)
       const first = message(commentId, typed.text)
       save({ kind: 'add', comment: { id: commentId, ...spot, number: 0, resolvedAt: null, createdAt: first.createdAt, messages: [first] }, retry: Boolean(typed.retry) })
       setOpen(desktop ? { kind: 'thread', id: commentId, reply: true } : { kind: 'closed' })

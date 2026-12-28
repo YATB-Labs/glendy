@@ -65,14 +65,17 @@ export function revealSpot(
   const left = (origin.x - v.cx) * v.zoom + size.width / 2
   const pinX = left + spot.x * width
   const pinY = (origin.y + spot.y * slideHeight - v.cy) * v.zoom + size.height / 2
+  const past = (from: number, to: number, min: number, max: number) => (to > max ? to - max : from < min ? from - min : 0)
   if (drawer !== null) {
     const above = Math.max(60, (size.height - drawer) * 0.55)
-    return { ...v, cx: origin.x + SLIDE_W / 2, cy: v.cy + (pinY - above) / v.zoom }
+    // Zoomed in, a pin near the slide's edge would be past the screen's.
+    const aside = (spot.x - 0.5) * width
+    const off = past(aside, aside, REVEAL_GAP - size.width / 2, size.width / 2 - 40)
+    return { ...v, cx: origin.x + SLIDE_W / 2 + off / v.zoom, cy: v.cy + (pinY - above) / v.zoom }
   }
   // Zoomed in past the board's width, the pin is what has to show.
   const fits = width + 2 * REVEAL_GAP <= size.width
   const [start, end] = fits ? [left, left + width] : [pinX - 40, pinX + 40]
-  const past = (from: number, to: number, min: number, max: number) => (to > max ? to - max : from < min ? from - min : 0)
   return {
     ...v,
     cx: v.cx + past(start, end, REVEAL_GAP, size.width - REVEAL_GAP) / v.zoom,

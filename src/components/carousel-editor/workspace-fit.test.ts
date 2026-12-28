@@ -78,5 +78,8 @@ describe('revealSpot', () => {
     const next = revealSpot(view, { x: 480, y: 0 }, 500, { x: 0.1, y: 0.95 }, phone, 400)
     expect(place(next, phone, 480 + SLIDE_W / 2, 0).x).toBe(195)
     expect(place(next, phone, 0, 0.95 * 500).y).toBeCloseTo(165)
+    // Zoomed in, the slide moves over as far as the pin needs.
+    const close = revealSpot({ ...view, zoom: 2 }, { x: 480, y: 0 }, 500, { x: 0.9, y: 0.5 }, phone, 400)
+    expect(place(close, phone, 480 + 0.9 * SLIDE_W, 0).x).toBeCloseTo(350)
   })
 })

@@ -20,8 +20,8 @@
 - A reload, and the threads in the order of the slides.
 - The panel and the inspector replace each other, the slide stays where it was, and Delete on a pin doesn't delete the slide.
 - Resolve, Undo, Show resolved and Reopen. A deleted slide takes its pin, and undo brings both back.
-- With the network cut, a reply goes back into its box, and sending it again saves it once.
-- An agent's reply shows without a reload and leaves unsent words alone. The script writes the reply to D1 and has a second tab comment, which nudges the board.
+- With the network cut, a reply goes back into its box, and sending it again saves it once. Two new comments that fail together both keep their words.
+- An agent's reply shows without a reload and leaves unsent words alone. The agent sends it with `reply_to_slide_comments`.
 - The prompt dialog without and with a connected agent.
 - At 1100px the panel covers the tool panel. In Arabic it is on the left.
 - On a phone, a pin shows above the drawer, sending closes it and puts the board back, and Resolve offers Undo.

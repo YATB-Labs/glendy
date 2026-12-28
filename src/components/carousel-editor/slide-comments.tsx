@@ -12,7 +12,7 @@ import { actorPresentation } from '#/lib/agent-actor'
 import { commentsPrompt } from '#/lib/agent-handoff'
 import { MAX_COMMENT, isWaiting, type SlideComment, type SlideCommentMessage } from '#/lib/slide-comments'
 import { useSize } from './shared'
-import { editKey, type SlideComments } from './use-slide-comments'
+import { draftKey, editKey, type SlideComments } from './use-slide-comments'
 
 const ICONS = {
   comment: 'M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.6-3A7.5 7.5 0 1 1 20 11.5Z',
@@ -72,15 +72,24 @@ export function CommentTool({ on, onToggle }: { on: boolean; onToggle: () => voi
 /** What to do while the tool is on, and a way out. */
 export function CommentHint({ comments }: { comments: SlideComments }) {
   const { t } = useI18n()
-  const { misses, desktop } = comments
+  const { misses, desktop, list } = comments
+  const button = 'rounded-full px-2.5 py-1 font-semibold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white'
   if (comments.view.kind !== 'placing') return null
   return (
     <div className="pointer-events-none absolute inset-x-4 top-4 z-10 flex justify-center">
-      <p key={misses} role="status" className={`pointer-events-auto flex items-center gap-2.5 rounded-full bg-zinc-900 py-1.5 pe-1.5 ps-4 text-[13px] whitespace-nowrap text-white shadow-soft ${misses ? 'motion-safe:animate-nudge' : ''}`}>
+      <p key={misses} role="status" className={`pointer-events-auto flex items-center gap-2.5 rounded-full bg-zinc-900 py-1.5 pe-1.5 ps-4 text-[13px] text-white shadow-soft ${misses ? 'motion-safe:animate-nudge' : ''}`}>
         {t(misses ? 'comments.hintSlidesOnly' : desktop ? 'comments.hintClick' : 'comments.hintTap')}
-        <button type="button" onClick={comments.close} className="rounded-full px-2.5 py-1 font-semibold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white">
-          {t('common.cancel')}
-        </button>
+        <span className="flex flex-none whitespace-nowrap">
+          {/* A phone's only way to the resolved comments once no pin is left. */}
+          {!desktop && list.length > 0 && (
+            <button type="button" onClick={comments.openList} className={button}>
+              {t('comments.back')}
+            </button>
+          )}
+          <button type="button" onClick={comments.close} className={button}>
+            {t('common.cancel')}
+          </button>
+        </span>
       </p>
     </div>
   )
@@ -148,6 +157,7 @@ export function CommentCount({ comments, slideId }: { comments: SlideComments; s
   return (
     <button
       type="button"
+      data-comments
       aria-label={t('comments.onSlide', { count: on.length, slide: slideName(t, comments, slideId) })}
       onClick={() => (on.length === 1 || comments.desktop ? comments.openThread(on[0].id) : comments.openList())}
       className={`absolute end-3 bottom-[7px] flex h-[22px] items-center gap-[3px] rounded-full bg-brand-600 px-[7px] text-[11px] font-bold tabular-nums text-white hover:bg-brand-700 max-lg:before:absolute max-lg:before:-inset-2 max-lg:before:content-[''] ${RING}`}
@@ -394,8 +404,8 @@ function Draft({ comments, alone = false }: { comments: SlideComments; alone?: b
           // A pin dropped somewhere else takes the focus back to the box.
           key={`${slideId}:${x}:${y}`}
           label={t('comments.add')}
-          value={comments.words[view.commentId]?.text ?? ''}
-          onType={(text) => comments.type(view.commentId, text)}
+          value={comments.words[draftKey(view.commentId)]?.text ?? ''}
+          onType={(text) => comments.type(draftKey(view.commentId), text)}
           onSend={comments.sendDraft}
           focus
         />
@@ -420,7 +430,7 @@ export function CommentPanel({ comments, covering }: { comments: SlideComments; 
   // The end of the open thread, with its reply box and Resolve, stays in view.
   const scroller = useRef<HTMLDivElement>(null)
   const openKey = view.kind === 'thread' ? view.id : view.kind === 'draft' ? view.commentId : view.kind
-  const typed = comments.words[openKey]?.text
+  const typed = comments.words[view.kind === 'draft' ? draftKey(openKey) : openKey]?.text
   useLayoutEffect(() => {
     const box = scroller.current
     const open = box?.querySelector('[data-open]')?.getBoundingClientRect()
