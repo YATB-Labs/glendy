@@ -18,6 +18,7 @@ const { createVideo, getVideo, listVideoAssets, listVideoDrafts, listVideos, lis
 const files = await import('./files')
 const agent = await import('./agent-upload')
 const comments = await import('./comments')
+const review = await import('./review')
 const { PART_BYTES } = await import('#/server/publish/media')
 
 /** An in-memory stand-in for the parts of the R2 binding that files.ts uses. */
@@ -152,6 +153,8 @@ describe('the video-editing flag', () => {
         () => files.saveDraftPoster(actor, upload.fileId, new Uint8Array([0xff, 0xd8]).buffer),
         () => files.getVideoFileUrl(actor, draft),
         () => files.deleteAsset(actor, { assetId: asset.id }),
+        () => review.requestVideoReview(actor, { videoId, files: [] }),
+        () => review.getVideoReview(actor, { videoId, onDisk: [] }),
         () => comments.listVideoComments(actor, { videoId, status: 'all' }),
         () => comments.createVideoComment(actor, comments.createVideoCommentInput.parse({ draftId: upload.fileId, body: 'X' })),
         () => comments.createVideoCommentReply(actor, { commentId: thread.id, body: 'X' }),
@@ -190,10 +193,58 @@ describe('the video-editing flag', () => {
     expect(evaluateFlags).toHaveBeenCalledWith('u1', { flagKeys: ['video-editing'], personProperties: { glendy_user_id: 'u1', email: 'd@x.co' } })
   })
 
+  it('refuses a review key for another video everywhere, the same user’s own', async () => {
+    const as = await everything()
+    const { operations, pages } = as({ ...dana, onlyVideoId: (await make('Other')).id } as typeof dana)
+    for (const run of operations) expect(await run(), String(run)).toEqual(NOT_FOUND)
+    for (const run of pages) expect((await run()).status, String(run)).toBe(404)
+  })
+
   it('refuses another user everywhere while it is on', async () => {
     const { operations, pages } = (await everything())(eve)
     for (const run of operations) expect(await run(), String(run)).toEqual(NOT_FOUND)
     for (const run of pages) expect((await run()).status, String(run)).toBe(404)
+  })
+})
+
+describe('a review key', () => {
+  const keyIn = (command: string) => /'(u1\.[^']+)'/.exec(command)![1]
+  const HOUR = 3_600_000
+
+  it('opens its own video for a day, for watching and commenting', async () => {
+    const { id: videoId } = await make()
+    const { fileId } = await openDraft(videoId)
+    const { draft } = must(await files.createDraft(dana, files.createDraftInput.parse({ videoId, fileName: 'c.mp4', contentType: 'video/mp4', sizeBytes: 100 })))
+    const now = Date.now()
+    const { command, expiresAt } = must(await review.requestVideoReview(dana, { videoId, files: [{ fileId, path: "/cuts/it's $(1).mp4" }] }, now))
+    expect(command).toContain(`'https://glendy.test/video-review.mjs' && mv`)
+    expect(command.endsWith(` '${fileId}' '/cuts/it'\\''s $(1).mp4'`)).toBe(true)
+    expect(Date.parse(expiresAt) - now).toBeGreaterThan(23.9 * HOUR)
+
+    const holder = await review.reviewKeyActor(keyIn(command), now + 23 * HOUR)
+    expect(holder).toEqual({ userId: 'u1', onlyVideoId: videoId })
+    must(await comments.createVideoComment(holder!, comments.createVideoCommentInput.parse({ draftId: draft.id, body: 'Tighter' })))
+    // The page asks every few seconds, so that asks PostHog nothing.
+    Object.assign(env, { VIDEO_EDITING_ENABLED: undefined })
+    const shown = must(await review.getVideoReview(holder!, { videoId, onDisk: [draft.id] }))
+    expect(getServerPostHog).not.toHaveBeenCalled()
+    expect(shown.comments.map((c) => c.body)).toEqual(['Tighter'])
+    expect(shown.drafts.map((d) => [d.id, d.status, 'onDisk' in d])).toEqual([[draft.id, 'ready', true], [fileId, 'uploading', false]])
+  })
+
+  it('is refused once it ends, when changed, and when made by nobody', async () => {
+    const { id: videoId } = await make()
+    const { id: other } = await make('Other')
+    const now = Date.now()
+    const key = keyIn(must(await review.requestVideoReview(dana, { videoId, files: [] }, now)).command)
+    expect(await review.reviewKeyActor(key, now + 25 * HOUR)).toBeNull()
+    for (const forged of [key.replace(videoId, other), key.replace('u1', 'u2'), `${key}x`, `${key}.x`, 'u1', '', null]) expect(await review.reviewKeyActor(forged, now), String(forged)).toBeNull()
+  })
+
+  it('names only files of the video', async () => {
+    const [{ id: videoId }, { id: other }] = [await make(), await make('Other')]
+    const { fileId } = await openDraft(other)
+    expect(await review.requestVideoReview(dana, { videoId, files: [{ fileId, path: '/a.mp4' }] })).toEqual(NOT_FOUND)
   })
 })
 

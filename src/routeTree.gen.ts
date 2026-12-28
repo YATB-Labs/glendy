@@ -75,6 +75,7 @@ import { Route as ApiPublishPostsPostIdRouteImport } from './routes/api/publish-
 import { Route as ApiWebhooksInstagramRouteImport } from './routes/api/webhooks/instagram'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
+import { Route as ReviewVideosVideoIdRouteImport } from './routes/review.videos.$videoId'
 import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known/oauth-protected-resource_.api.mcp'
 import { Route as AppCarouselsConversionIdCarouselIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId'
 import { Route as ApiAccountsAccountIdAvatarRouteImport } from './routes/api/accounts/$accountId.avatar'
@@ -436,6 +437,11 @@ const RenderCarouselsCarouselIdRoute =
     path: '/render/carousels/$carouselId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ReviewVideosVideoIdRoute = ReviewVideosVideoIdRouteImport.update({
+  id: '/review/videos/$videoId',
+  path: '/review/videos/$videoId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DotwellKnownOauthProtectedResourceApiMcpRoute =
   DotwellKnownOauthProtectedResourceApiMcpRouteImport.update({
     id: '/.well-known/oauth-protected-resource_/api/mcp',
@@ -656,6 +662,7 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
+  '/review/videos/$videoId': typeof ReviewVideosVideoIdRoute
   '/carousels/': typeof AppCarouselsIndexRoute
   '/replies/': typeof AppRepliesIndexRoute
   '/styles/': typeof AppStylesIndexRoute
@@ -748,6 +755,7 @@ export interface FileRoutesByTo {
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
+  '/review/videos/$videoId': typeof ReviewVideosVideoIdRoute
   '/carousels': typeof AppCarouselsIndexRoute
   '/replies': typeof AppRepliesIndexRoute
   '/styles': typeof AppStylesIndexRoute
@@ -845,6 +853,7 @@ export interface FileRoutesById {
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
+  '/review/videos/$videoId': typeof ReviewVideosVideoIdRoute
   '/_app/carousels/': typeof AppCarouselsIndexRoute
   '/_app/replies/': typeof AppRepliesIndexRoute
   '/_app/styles/': typeof AppStylesIndexRoute
@@ -941,6 +950,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
+    | '/review/videos/$videoId'
     | '/carousels/'
     | '/replies/'
     | '/styles/'
@@ -1033,6 +1043,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
+    | '/review/videos/$videoId'
     | '/carousels'
     | '/replies'
     | '/styles'
@@ -1129,6 +1140,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
+    | '/review/videos/$videoId'
     | '/_app/carousels/'
     | '/_app/replies/'
     | '/_app/styles/'
@@ -1200,6 +1212,7 @@ export interface RootRouteChildren {
   ApiWebhooksInstagramRoute: typeof ApiWebhooksInstagramRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
+  ReviewVideosVideoIdRoute: typeof ReviewVideosVideoIdRoute
   DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   ApiAccountsAccountIdAvatarRoute: typeof ApiAccountsAccountIdAvatarRoute
   ApiBrandsBrandIdAssetsRoute: typeof ApiBrandsBrandIdAssetsRouteWithChildren
@@ -1685,6 +1698,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RenderCarouselsCarouselIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/review/videos/$videoId': {
+      id: '/review/videos/$videoId'
+      path: '/review/videos/$videoId'
+      fullPath: '/review/videos/$videoId'
+      preLoaderRoute: typeof ReviewVideosVideoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/.well-known/oauth-protected-resource_/api/mcp': {
       id: '/.well-known/oauth-protected-resource_/api/mcp'
       path: '/.well-known/oauth-protected-resource/api/mcp'
@@ -2115,6 +2135,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWebhooksInstagramRoute: ApiWebhooksInstagramRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,
+  ReviewVideosVideoIdRoute: ReviewVideosVideoIdRoute,
   DotwellKnownOauthProtectedResourceApiMcpRoute:
     DotwellKnownOauthProtectedResourceApiMcpRoute,
   ApiAccountsAccountIdAvatarRoute: ApiAccountsAccountIdAvatarRoute,

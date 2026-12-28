@@ -10,12 +10,18 @@ import type { Actor } from '#/server/social/connect'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 
-const videoBrand = async (actor: Actor, brandId?: string) =>
-  (await flagEnabledForUser('videoEditing', actor.userId)) ? ownedBrand(actor.userId, brandId) : undefined
+/** `onlyVideoId` is the one video a review key opens (./review.ts). To its holder, no other video or file exists. */
+export type VideoActor = Actor & { onlyVideoId?: string }
+export const mayOpen = (actor: VideoActor, videoId: string) => !actor.onlyVideoId || actor.onlyVideoId === videoId
+
+const videoBrand = async (actor: VideoActor, brandId?: string) =>
+  !actor.onlyVideoId && (await flagEnabledForUser('videoEditing', actor.userId)) ? ownedBrand(actor.userId, brandId) : undefined
 
 /** The video, if the actor owns its brand and the feature is on for them. */
-export async function ownedVideo(actor: Actor, videoId: string) {
-  if (!(await flagEnabledForUser('videoEditing', actor.userId))) return undefined
+export async function ownedVideo(actor: VideoActor, videoId: string) {
+  if (!mayOpen(actor, videoId)) return undefined
+  // A review key was made with the flag on, and its page asks every few seconds: a PostHog request each time is too many.
+  if (!actor.onlyVideoId && !(await flagEnabledForUser('videoEditing', actor.userId))) return undefined
   return db
     .select(getTableColumns(video))
     .from(video)
@@ -51,7 +57,7 @@ export const createVideoInput = z.object({
   requestId: z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so no second video is made.'),
 })
 
-export async function createVideo(actor: Actor, input: z.infer<typeof createVideoInput>) {
+export async function createVideo(actor: VideoActor, input: z.infer<typeof createVideoInput>) {
   const owned = await videoBrand(actor, input.brandId)
   if (!owned) return NOT_FOUND
   const id = input.requestId ?? crypto.randomUUID()
@@ -79,7 +85,7 @@ export const updateVideoInput = videoIdInput.extend({
 })
 
 /** Changes the fields given. The slug stays, so links keep working. */
-export async function updateVideo(actor: Actor, { videoId, ...changes }: z.infer<typeof updateVideoInput>) {
+export async function updateVideo(actor: VideoActor, { videoId, ...changes }: z.infer<typeof updateVideoInput>) {
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
   const [updated] = await db.update(video).set({ ...changes, updatedAt: new Date() }).where(eq(video.id, videoId)).returning()
   return { ok: true, video: updated } as const
@@ -88,7 +94,7 @@ export async function updateVideo(actor: Actor, { videoId, ...changes }: z.infer
 export const listVideosInput = z.object({ brandId, status: z.enum(VIDEO_STATUSES).default('active') })
 
 /** The brand's videos, the last one worked on first, each with its latest version and how many files it has. */
-export async function listVideos(actor: Actor, input: z.infer<typeof listVideosInput>) {
+export async function listVideos(actor: VideoActor, input: z.infer<typeof listVideosInput>) {
   const owned = await videoBrand(actor, input.brandId)
   if (!owned) return NOT_FOUND
   const rows = await db
@@ -157,18 +163,18 @@ const draftsOf = (videoId: string) =>
 export type VideoAssetView = Awaited<ReturnType<typeof assetsOf>>[number]
 export type VideoDraftView = Awaited<ReturnType<typeof draftsOf>>[number]
 
-export async function listVideoAssets(actor: Actor, { videoId }: z.infer<typeof videoIdInput>) {
+export async function listVideoAssets(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
   return { ok: true, assets: await assetsOf(videoId) } as const
 }
 
-export async function listVideoDrafts(actor: Actor, { videoId }: z.infer<typeof videoIdInput>) {
+export async function listVideoDrafts(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
   return { ok: true, drafts: await draftsOf(videoId) } as const
 }
 
 /** A video with its files and its drafts. */
-export async function getVideo(actor: Actor, { videoId }: z.infer<typeof videoIdInput>) {
+export async function getVideo(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
   const [assets, drafts] = await Promise.all([assetsOf(videoId), draftsOf(videoId)])

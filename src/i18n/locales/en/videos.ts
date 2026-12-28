@@ -29,6 +29,8 @@ export default {
   downloadLabel: 'Download {name}',
 
   notUploaded: 'Not uploaded yet',
+  onDisk: 'On this computer',
+  disconnected: 'This page lost its connection. Check your internet, or ask your AI agent to open the review again.',
   notUploadedPlayer: 'This version’s video isn’t uploaded yet. You can still comment on it.',
 
   comments: 'Comments',

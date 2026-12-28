@@ -6,12 +6,11 @@ import { actorPresentation, type McpClientInfo } from '#/lib/agent-actor'
 import { db } from '#/server/db/client'
 import { brand, video, videoComment, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
-import type { Actor } from '#/server/social/connect'
 import { ownedFile, touch } from './files'
-import { ownedVideo, videoIdInput } from './videos'
+import { mayOpen, ownedVideo, videoIdInput, type VideoActor } from './videos'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
-type CommentActor = Actor & { client?: McpClientInfo }
+type CommentActor = VideoActor & { client?: McpClientInfo }
 
 const body = z.string().trim().min(1).max(5000)
 const requestId = z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so it is not posted twice.')
@@ -51,9 +50,9 @@ async function threadResult(rootId: string) {
 }
 
 /** A comment on the actor's video, with the note that starts its thread, if the feature is on for them. */
-async function ownedComment(actor: Actor, id: string) {
+async function ownedComment(actor: VideoActor, id: string) {
   if (!(await flagEnabledForUser('videoEditing', actor.userId))) return undefined
-  return db
+  const found = await db
     .select({ rootId: sql<string>`coalesce(${videoComment.parentId}, ${videoComment.id})`, draftId: videoComment.draftId, videoId: videoDraft.videoId })
     .from(videoComment)
     .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
@@ -61,6 +60,7 @@ async function ownedComment(actor: Actor, id: string) {
     .innerJoin(brand, eq(brand.id, video.brandId))
     .where(and(eq(videoComment.id, id), eq(brand.ownerUserId, actor.userId)))
     .get()
+  return found && mayOpen(actor, found.videoId) ? found : undefined
 }
 
 /** Saves it once per `requestId`, a retry with other words as an edit, and returns its thread. */
@@ -91,7 +91,7 @@ export const listVideoCommentsInput = videoIdInput.extend({
   status: z.enum(['open', 'resolved', 'all']).default('open'),
 })
 
-export async function listVideoComments(actor: Actor, { videoId, draftId, status }: z.infer<typeof listVideoCommentsInput>) {
+export async function listVideoComments(actor: VideoActor, { videoId, draftId, status }: z.infer<typeof listVideoCommentsInput>) {
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
   const found = await threads(and(eq(videoDraft.videoId, videoId), draftId ? eq(videoDraft.id, draftId) : undefined))
   return { ok: true, comments: found.filter((thread) => status === 'all' || (thread.resolvedAt === null) === (status === 'open')) } as const
@@ -124,7 +124,7 @@ export async function createVideoCommentReply(actor: CommentActor, { commentId, 
 export const setVideoCommentResolvedInput = z.object({ commentId, resolved: z.boolean().describe('true resolves the thread, false opens it again.') })
 
 /** Resolves the thread `commentId` is in, or opens it again. One already resolved keeps its time. */
-export async function setVideoCommentResolved(actor: Actor, { commentId, resolved }: z.infer<typeof setVideoCommentResolvedInput>) {
+export async function setVideoCommentResolved(actor: VideoActor, { commentId, resolved }: z.infer<typeof setVideoCommentResolvedInput>) {
   const found = await ownedComment(actor, commentId)
   if (!found) return NOT_FOUND
   await db
@@ -137,7 +137,7 @@ export async function setVideoCommentResolved(actor: Actor, { commentId, resolve
 export const deleteVideoCommentInput = z.object({ commentId })
 
 /** Removes a comment for good. The note that starts a thread takes its replies with it. */
-export async function deleteVideoComment(actor: Actor, { commentId }: z.infer<typeof deleteVideoCommentInput>) {
+export async function deleteVideoComment(actor: VideoActor, { commentId }: z.infer<typeof deleteVideoCommentInput>) {
   if (!(await ownedComment(actor, commentId))) return NOT_FOUND
   await db.delete(videoComment).where(eq(videoComment.id, commentId))
   return { ok: true } as const

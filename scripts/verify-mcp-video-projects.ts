@@ -2,10 +2,10 @@
 // on, the real ffmpeg container (Docker must run) and the video-editing flag decided per user by a local PostHog /flags
 // stand-in: user 1 has it, user 2 doesn't. As an agent, user 1 creates a video, uploads an asset and two drafts with the
 // returned uploadCommand (the first in two parts, stopped between them), comments on a cut that isn't uploaded yet, reads it all back, handles review comments, downloads by URL and deletes. Then the creator opens
-// the page in Chrome. Screenshots go to VERIFY_MEDIA. Needs ffmpeg, which makes the footage.
+// the page in Chrome, and the review page that request_video_review serves on localhost. Screenshots go to VERIFY_MEDIA. Needs ffmpeg, which makes the footage.
 import { execFile, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'list_video_assets', 'list_video_drafts',
-  'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'set_video_comment_resolved', 'delete_video_comment',
+  'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'set_video_comment_resolved', 'delete_video_comment',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-projects-${Date.now()}`)
@@ -71,8 +71,16 @@ const w = await startMcpWorker(PORT, 'vp')
 type Opened = { type: 'asset' | 'draft'; fileId: string; partUrl: string; partCount: number; uploadCommand: string }
 /** Not spawnSync: the /flags stand-in answers from this process while the command runs. Resolves to '' or what went wrong. */
 const shell = (command: string) => new Promise<string>((resolve) => execFile('sh', ['-c', command], (error, _out, stderr) => resolve(error ? `${error.message} ${stderr}` : '')))
+/** The home folder of the agent's computer, where the review page's server keeps its files. */
+const HOME = mkdtempSync(join(tmpdir(), 'glendy-review-'))
+const run = (command: string) => new Promise<string>((resolve, reject) => execFile('sh', ['-c', command], { env: { ...process.env, HOME } }, (error, out) => (error ? reject(error) : resolve(out.trim()))))
 const put = async (url: string, body: Buffer) => (await fetch(url, { method: 'PUT', body: new Uint8Array(body) })).status
 const finalize = ({ type, fileId }: Opened) => w.call('finalize_video_upload', { type, fileId })
+/** Stops the review servers this script started. */
+function stopReviews() {
+  const dir = join(HOME, '.glendy', 'reviews')
+  if (existsSync(dir)) for (const id of readdirSync(dir)) try { process.kill((JSON.parse(readFileSync(join(dir, id, 'server'), 'utf8')) as { pid: number }).pid) } catch { /* already stopped */ }
+}
 const usedCalls = (user: 1 | 2) => Number(d1Rows(`SELECT coalesce(sum(call_count), 0) AS n FROM agent_call_free_weekly_usage WHERE user_id = 'vp_u${user}'`)[0].n)
 
 try {
@@ -216,6 +224,88 @@ try {
     await page.waitForFunction(() => (document.querySelector('section video') as HTMLVideoElement | null)?.readyState)
     await page.getByRole('button', { name: 'Show 0:01 in the player' }).waitFor()
     expect(true, 'the page plays v3 now')
+
+    console.log("\nThe review page on the creator's computer")
+    const v4 = await requestDraft(v2, 'Vertical again, brighter.')
+    const footage = (await w.call('request_video_asset_upload', { videoId, fileName: v1, contentType: 'video/mp4', sizeBytes: sizeOf(v1) })) as unknown as Opened
+    const reviewOf = async (id: string, files: { fileId: string; path: string }[]) => (await w.call('request_video_review', { videoId: id, files })) as unknown as { command: string; expiresAt: string }
+    const { command } = await reviewOf(videoId, [{ fileId: v4.fileId, path: v2 }, { fileId: footage.fileId, path: v1 }])
+    const url = await run(command)
+    expect(/^http:\/\/localhost:\d+\/review\/videos\//.test(url), 'request_video_review: its command prints a localhost URL', url)
+    // No login: another browser, which has never been to the site.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', recordVideo: { dir: OUT, size: { width: 1280, height: 900 } } })
+    const review = await context.newPage()
+    review.setDefaultTimeout(15_000)
+    const requests: string[] = []
+    review.on('request', (r) => requests.push(`${r.url()} ${JSON.stringify(r.headers())}`))
+    await review.goto(url)
+    await hydrated(review, 'main button')
+    const playing = () => review.waitForFunction(() => (document.querySelector('section video') as HTMLVideoElement | null)?.readyState)
+    await playing()
+    await review.getByLabel('Launch day vlog, version 4', { exact: true }).waitFor()
+    const cloud = r2Keys(`brands/vp_b1/videos/${videoId}/drafts/${v4.fileId}`)
+    expect(cloud.length === 0 && (await review.getByText('On this computer').count()) === 2, 'the page plays v4 with nothing of it in the cloud, and says that v4 and the footage are on this computer')
+    const names = await review.locator('a, button').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label') ?? el.textContent ?? ''))
+    expect((await review.locator('nav, aside').count()) === 0 && !names.some((n) => /All videos|Edit|Upload|^Delete (?!comment|reply)|Log|Settings/.test(n)), 'nothing leads out of it, and nothing changes the video', names)
+    await review.screenshot({ path: join(OUT, 'review-1-page.png'), fullPage: true })
+
+    await review.evaluate(() => void ((document.querySelector('section video') as HTMLVideoElement).currentTime = 2.5))
+    await review.getByLabel('At 0:02').waitFor()
+    await review.getByLabel('Add a comment').fill('Hold this one longer.')
+    await review.getByRole('button', { name: 'Comment', exact: true }).click()
+    const notes2 = review.getByRole('region', { name: 'Comments' })
+    await notes2.getByText('Hold this one longer.').waitFor()
+    const [mine] = (await opened()).filter((c) => c.versionNumber === 4)
+    expect(mine.body === 'Hold this one longer.' && mine.timeMs === 2500 && mine.agent === null, 'a comment at 0:02 is in the cloud at once, and the agent reads it', mine)
+    await w.call('create_video_comment_reply', { commentId: mine.id, body: 'Two seconds more in v5.' })
+    await notes2.getByText('Two seconds more in v5.').waitFor()
+    expect(true, "the agent's reply shows on the open page by itself")
+
+    const v5 = await requestDraft(v1, 'Held for two more seconds.')
+    const again = await run((await reviewOf(videoId, [{ fileId: v5.fileId, path: v1 }])).command)
+    await review.getByText('Held for two more seconds.').waitFor()
+    expect(again === url && (await review.getByLabel('Launch day vlog, version 4', { exact: true }).count()) === 1, 'the next cut has the same URL. It joins the open page, which goes on playing v4')
+    await review.getByRole('link', { name: 'Held for two more seconds.' }).click()
+    await review.getByLabel('Launch day vlog, version 5', { exact: true }).waitFor()
+    await playing()
+    await notes2.getByText('No comments on this version.').waitFor()
+    await review.screenshot({ path: join(OUT, 'review-2-next-cut.png'), fullPage: true })
+    await review.setViewportSize({ width: 390, height: 844 })
+    await review.waitForTimeout(500)
+    await review.screenshot({ path: join(OUT, 'review-3-phone.png') })
+    await review.setViewportSize({ width: 1280, height: 900 })
+    expect(true, 'v5 plays from disk too')
+
+    const at = new URL(url)
+    for (const path of ['/', '/calendar', '/videos', `/videos/${videoId}`, '/review/videos/another']) {
+      await review.goto(`${at.origin}${path}`)
+      if (review.url() !== url) throw new Error(`FAIL ${path} went to ${review.url()}`)
+    }
+    expect(true, 'every other address on it, such as /calendar, comes back to the review')
+    const key = /'(vp_u1\.[^']+)'/.exec(command)![1]
+    const html = await review.content()
+    const cookies = (await context.cookies()).map((c) => c.name)
+    expect(!requests.some((r) => r.includes(key)) && !html.includes(key) && cookies.every((name) => name.startsWith('ph_')), "the browser never gets the key, or a cookie but PostHog's own", { cookies, inRequests: requests.some((r) => r.includes(key)), inHtml: html.includes(key) })
+    // The key itself, taken from the command and used on the site.
+    const secret = (await w.call('create_video', { title: 'Another video' })).video as { id: string }
+    const withKey = (path: string) => fetch(`${w.base}${path}`, { headers: { 'x-glendy-review-key': key, accept: 'text/html' }, redirect: 'manual' })
+    const statuses = await Promise.all([withKey(`/review/videos/${videoId}`), withKey(`/review/videos/${secret.id}`), withKey(`/videos/${videoId}`), withKey('/calendar')]).then((all) => all.map((r) => r.status))
+    expect(statuses[0] === 200 && statuses[1] === 404 && statuses.slice(2).every((s) => s === 307), 'its key opens this video, not the other one of the same creator, and logs in nowhere', statuses)
+    expect((await fetch(url.replace(at.origin, w.base))).status === 404, 'without a key the site has no such page')
+
+    await review.goto(url)
+    await hydrated(review, 'main button')
+    await review.getByLabel('Add a comment').fill('Still here')
+    stopReviews()
+    await review.getByText('This page lost its connection.').waitFor()
+    await review.getByRole('link', { name: 'Held for two more seconds.' }).click()
+    await review.waitForTimeout(500)
+    expect((await review.getByLabel('Add a comment').inputValue()) === 'Still here', 'with its server gone, the page says so and keeps the text, also when the version is clicked')
+    await review.screenshot({ path: join(OUT, 'review-4-disconnected.png') })
+    const back = await run((await reviewOf(videoId, [])).command)
+    await review.getByText('This page lost its connection.').waitFor({ state: 'detached' })
+    expect(back === url, 'opened again it has the same URL, and the open page goes on')
+    await context.close()
   } finally {
     await browser.close()
   }
@@ -228,7 +318,7 @@ try {
   expect(gone.error === 'not_found' && String(gone.message).includes('list_videos'), 'again: not_found, saying where ids come from', gone)
   expect(used > 0 && usedCalls(1) === used, `${used} calls count against the free calls of the week, and that refused one doesn't`)
   await w.call('update_video', { videoId, status: 'archived' })
-  expect(((await w.call('list_videos', {})).videos as object[]).length === 0 && ((await w.call('list_videos', { status: 'archived' })).videos as object[]).length === 1, 'update_video archives it, and list_videos finds it only as archived')
+  expect(((await w.call('list_videos', {})).videos as object[]).length === 1 && ((await w.call('list_videos', { status: 'archived' })).videos as object[]).length === 1, 'update_video archives it, and list_videos finds it only as archived')
 
   console.log(`\nALL PASS: ${checks} checks. Screenshots in ${OUT}`)
 } catch (error) {
@@ -236,6 +326,7 @@ try {
   console.error(`${String(error)}\nserver log: ${join(OUT, 'server.log')}`)
   process.exitCode = 1
 } finally {
+  stopReviews()
   w.stop()
   posthog.close()
 }
