@@ -4,7 +4,6 @@ import { parseLiveActor, type LiveActor } from './agent-actor'
 
 export type CarouselLiveEvent =
   | { type: 'doc'; revision: number; batchId: string; actor?: LiveActor; frameIds?: string[] }
-  | { type: 'chat' }
   | { type: 'comments' }
   | { type: 'deleted' }
 
@@ -28,7 +27,6 @@ export function parseCarouselLiveEvent(raw: string): CarouselLiveEvent | null {
         ...(frameIds && { frameIds }),
       }
     }
-    if (typed.type === 'chat') return { type: 'chat' }
     if (typed.type === 'comments') return { type: 'comments' }
     if (typed.type === 'deleted') return { type: 'deleted' }
     return null

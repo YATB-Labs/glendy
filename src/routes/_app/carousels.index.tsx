@@ -1,5 +1,4 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { ERROR_KEY, STEP_KEYS, STEP_OF, StartScratchButton, StatusPill, Cover, ago, dayFormat, duration, isScratchPost, sourceLabel, useRefreshWhile } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -37,7 +36,6 @@ function ConvertLink({ variant = 'secondary' }: { variant?: 'primary' | 'seconda
 
 function ConversionsPage() {
   const { t } = useI18n()
-  const glendyAgent = useGlendyAgentEnabled()
   const { brandId, conversions, carousels } = Route.useLoaderData()
   const byConversion = new Map<string, CarouselListItem[]>()
   for (const item of carousels) {
@@ -65,9 +63,7 @@ function ConversionsPage() {
         <div className="mt-10 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
           <GlendyMark size={72} className="mx-auto" />
           <h2 className="mt-4 text-lg font-semibold tracking-tight">{t('carousels.listEmptyTitle')}</h2>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            {t(glendyAgent ? 'carousels.listEmptyAgent' : 'carousels.listEmptyHandoff')}
-          </p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">{t('carousels.listEmptyHandoff')}</p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <StartScratchButton brandId={brandId} />
             <ConvertLink />

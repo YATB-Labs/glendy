@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react'
 import { ERROR_KEY, STEP_KEYS, STEP_OF, ago } from '#/components/carousel'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { useI18n } from '#/i18n/react'
-import type { PlainKey } from '#/i18n/translate'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { ConversionView } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConversion } from '#/server/carousel/functions'
@@ -52,8 +51,6 @@ export function useFromThisVideo(conversionId: string | null) {
     },
   }
 }
-
-const STATE = { draft: 'carousels.pickStateDraft', generating: 'carousels.pickStateGenerating', failed: 'carousels.pickStateFailed' } as const satisfies Record<CarouselListItem['status'], PlainKey>
 
 /** Each carousel opens in the editor. A video that isn't ready also links to its progress or failure page. */
 export function FromThisVideo({ conversionId, list, onRetry }: { conversionId: string } & ReturnType<typeof useFromThisVideo>) {
@@ -108,7 +105,7 @@ export function FromThisVideo({ conversionId, list, onRetry }: { conversionId: s
                     {c.cover ? (
                       <CarouselSlide slide={c.cover.slide} aspect={c.cover.aspect} width={40} photoSrc={(id) => photoUrl(conversionId, id)} />
                     ) : (
-                      <div className={`aspect-[4/5] ${c.status === 'generating' ? 'motion-safe:animate-pulse' : ''}`} />
+                      <div className="aspect-[4/5]" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -117,9 +114,7 @@ export function FromThisVideo({ conversionId, list, onRetry }: { conversionId: s
                       {[c.slideCount !== null && t('carousels.slideCount', { count: c.slideCount }), t('carousels.pickEdited', { when: ago(i18n, new Date(c.updatedAt)) })].filter(Boolean).join(' · ')}
                     </p>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${c.status === 'failed' ? 'bg-red-50 text-red-800' : 'bg-zinc-100 text-zinc-600'}`}>
-                    {t(STATE[c.status])}
-                  </span>
+                  <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">{t('carousels.pickStateDraft')}</span>
                 </Link>
               </li>
             ))}

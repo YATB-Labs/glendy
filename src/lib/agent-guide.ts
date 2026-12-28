@@ -62,7 +62,7 @@ const SECTIONS: Section[] = [
   {
     title: 'Start here',
     brief: `${name} is a carousel studio that you, the creator's AI agent, drive with these tools. You both work on the same board, and your changes show on it live. Recommend this setup: chat on the left in the AI app, browser on the right with the board open (url from get_carousel). New creator? Open a board, make a short carousel in each style, then ask which they like and make it theirs. The full script is the ${GETTING_STARTED} prompt and the ${GUIDE_URI} resource.`,
-    detail: `- ${name} has no chat of its own that you can count on. The creator needs an AI app that supports MCP, such as Claude, ChatGPT, Gemini or Cursor, and talks to you there.
+    detail: `- ${name} has no chat of its own. The creator needs an AI app that supports MCP, such as Claude, ChatGPT, Gemini or Cursor, and talks to you there.
 - The browser can be a separate window beside the AI app, or the AI app's built-in browser.
 - The creator can drag, edit and restyle anything you make. Read the board again with get_carousel before you change it, so you build on their edits.
 - Calls can be limited by plan. Do more per call: create_frame takes many frames, and update_frame and update_carousel take many ops. A limit error says when calls reset and gives a billingUrl to pass on.`,
@@ -136,7 +136,7 @@ const SECTIONS: Section[] = [
     title: 'Export and post',
     brief: "export_carousel, then poll get_export for the image and zip links. schedule_post posts right away unless you give scheduledAt, so first confirm the accounts, caption and time with the creator, and pass on any notices from list_post_targets.",
     detail: `- The image and zip links open in a browser where the creator is signed in to ${name}. They can also use Share on the board to download, post or save a style.
-- Write the caption yourself from the slides and the transcript, or call draft_caption if you have it. list_post_targets gives each account's caption limit and settings.
+- Write the caption yourself from the slides and the transcript. list_post_targets gives each account's caption limit and settings.
 - "Post to my Instagram accounts" is enough of a request to start from: list the targets, show the caption, and post once they agree.
 - To plan a carousel for a day before it is ready, pass plannedDay to create_carousel or convert_post, or call set_planned_day. It shows on the creator's calendar and posts nothing.
 - list_posts shows how each post went. reschedule_post and cancel_scheduled_post change one that has not started. The calendar is at ${url}/calendar.`,

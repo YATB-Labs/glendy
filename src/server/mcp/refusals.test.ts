@@ -217,7 +217,7 @@ it('tells the agent to try a failed render again', async () => {
   log.mockRestore()
 })
 
-it('explains the same way in the board chat', async () => {
+it('explains the same way through runTool', async () => {
   expect(await runTool(dana, 'get_transcript', { videoId: 'c1' })).toMatchObject({ error: 'not_found', message: expect.stringContaining('not a carouselId') })
   expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '3:4' }] })).toMatchObject({ issues: [{ message: expect.stringContaining('closest to 3:4') }] })
 })

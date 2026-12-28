@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { ACCOUNT, hydrated, logOutFromMenu, pickLanguage, signUpAndOnboard, until } from './verify-harness.ts'
+import { ACCOUNT, hydrated, logOutFromMenu, pickLanguage, signInAgent, signUpAndOnboard, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3187'}`
@@ -307,11 +307,8 @@ try {
   await expanded
 
   // The board, with the Text tool open.
-  await open('/carousels')
-  await page.locator('main').getByRole('button', { name: 'Create from scratch' }).first().click()
-  // With the built-in agent on, a dialog offers a style first.
-  await page.getByRole('dialog').getByRole('button', { name: 'Start blank' }).click()
-  await page.waitForURL(/\/carousels\/(?!new)[^/]+\/[^/]+$/)
+  const { url } = await (await signInAgent(page, BASE))('create_carousel')
+  await open(new URL(String(url)).pathname)
   const board = page.locator('[data-workspace]')
   await board.waitFor()
   const rail = page.getByRole('navigation', { name: 'Editor tools' })

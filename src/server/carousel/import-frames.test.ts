@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CROP, defaultTextLayer, slidePhotos, type CarouselDoc, type Layer, type Slide } from '#/lib/carousel-doc'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -11,7 +11,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
-const { writeDraft, undoCarousel, redoCarousel, getCarousel } = await import('./carousels')
+const { undoCarousel, redoCarousel, getCarousel } = await import('./carousels')
 const { importFrames } = await import('./import-frames')
 const { runTool } = await import('./tools')
 
@@ -67,11 +67,11 @@ beforeEach(async () => {
       ('c1', 'vc1', 'b1', 'u1', 'generating'), ('c2', 'vc2', 'b1', 'u1', 'generating'), ('c3', 'vc1', 'b1', 'u1', 'generating'),
       ('c4', 'vc3', 'b2', 'u2', 'generating'), ('c5', 'vc4', 'b3', 'u1', 'generating');
   `)
-  await writeDraft('c1', 1, { doc: part1, model: 'm' })
-  await writeDraft('c2', 1, { doc: part2, model: 'm' })
-  await writeDraft('c3', 1, { doc: part2, model: 'm' })
-  await writeDraft('c4', 1, { doc: part2, model: 'm' })
-  await writeDraft('c5', 1, { doc: part2, model: 'm' })
+  saveDraft(harness.current.sqlite, 'c1', part1)
+  saveDraft(harness.current.sqlite, 'c2', part2)
+  saveDraft(harness.current.sqlite, 'c3', part2)
+  saveDraft(harness.current.sqlite, 'c4', part2)
+  saveDraft(harness.current.sqlite, 'c5', part2)
 })
 
 const batch = () => crypto.randomUUID()

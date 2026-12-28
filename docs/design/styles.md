@@ -2,7 +2,7 @@
 
 A **style** is a saved look a creator wants their carousels to have. It has a name, free-form **instructions** that describe the style in the creator's own words, and up to 20 **reference slides**: screenshots of carousels or single slides they love. A creator can keep several styles. This round covers create, update and delete; nothing else.
 
-This round designs creating and managing styles, and the data they are stored as. A follow-up passes the chosen style into [carousel generation](carousel-editor.md#how-the-draft-is-written) for the first draft. Nothing here changes generation.
+This round designs creating and managing styles, and the data they are stored as.
 
 - Routes: `/styles` (`src/routes/_app/styles.index.tsx`), `/styles/new` (`styles.new.tsx`) and `/styles/$styleId` (`styles.$styleId.tsx`), with the components in `src/components/styles.tsx`. `node scripts/verify-styles.ts` drives every flow below in Chrome and checks D1 and R2 after each step.
 - Screenshots: [`docs/design/styles/`](styles/), every screen at 1280px (`desktop-*`) and 390px (`phone-*`).
@@ -52,7 +52,7 @@ Routes are files under `src/routes/_app/`: `styles.index.tsx` (`/styles`), `styl
 
 The mascot (happy), "What's your style?", one sentence, and **New style**. Same dashed panel as the Video to carousel empty state.
 
-> Show Glendy the slides you wish you'd made and say what you love about them. Your first drafts start out looking like you.
+> Show Glendy the slides you wish you'd made and say what you love about them. Your carousels start out looking like you.
 
 ### 2. Library (`/styles`)
 
@@ -117,16 +117,11 @@ When the brand lacks a starter, because the creator deleted it or the brand pred
 
 ### 6. Picking a style during carousel creation
 
-On `/carousels/new`, the selection panel has a **Style** picker right above **Convert to carousel** (`ConvertWithStyle` in `src/components/style-picker.tsx`). A post card's **Convert to carousel** on `/posts` opens this page with the account filter and the post selected (`?account=…&post=…`), so both entry points pick a style the same way.
+The hand-off sheet that **Convert to carousel** and **Create from scratch** open has a **Style** picker above the prompt for the creator's own agent (`StylePicker` in `src/components/style-picker.tsx`).
 
-- It's the house `Picker` (`src/components/ui.tsx`), not a native select. The options are **None**, then every style with its cover thumbnail and a detail line (counts and the start of its instructions; empty ones disabled with "Empty. Add a slide or instructions first."), then **New style…** as an action row. The list opens upward when there's no room below, as in the phone's bottom bar. The creator's first usable style is picked for them. With none, the picker reads "Pick a style" and Convert stays disabled until they pick None or make one.
-- On desktop the hint under the picker reads "Glendy writes the draft in your "Cozy explainer" style." or, for None, "No style. Glendy picks a look that fits the video."
+- It's the house `Picker` (`src/components/ui.tsx`), not a native select. The options are **None**, then every style with its cover thumbnail and a detail line (counts and the start of its instructions; empty ones disabled with "Empty. Add a slide or instructions first."), then **New style…** as an action row. The list opens upward when there's no room below, as in the phone's bottom bar. The creator's first usable style is picked for them. With none, the picker is on None.
 - **New style…** opens the full style editor (`StyleEditor` with `onUse`) in a dialog: name, inspiration carousels, inspiration images and instructions, all autosaved as on `/styles`. Its footer button stays disabled until the style exists, then **Use this style** waits for the saves and uploads to finish, closes the dialog and picks the style. Closing with × or Escape keeps the style in the library but leaves the pick as it was. A style that's still empty when used is refused with what to add.
-- The pick only words the creator's message: "Turn this video into an Instagram carousel in my style, {title}." or, for None, "Turn this video into an Instagram carousel." (`carouselRequest` in `src/lib/carousel.ts`). `convertPost` takes that `message`, not a style id.
-
-An earlier version opened a separate Pick a style sheet from the Convert button. The picker beside the button replaced it, so choosing a style is not an extra step.
-
-Generation starts by itself when the conversion is ready, so the style has to be chosen at convert time. The message naming it is stored on the conversion (see "Handing off to generation").
+- The pick only words the prompt, which names the style by its title and id. The agent reads it with `get_style`.
 
 ## Reference slide upload
 
@@ -180,8 +175,8 @@ The brand comes from `siteConfig.name` ("Glendy"). The rest is sentence case, li
 | Where | Copy |
 | --- | --- |
 | Sidebar | Styles |
-| Page subtitle | Styles Glendy follows when it writes your first draft. |
-| Empty state | **What's your style?** Show Glendy the slides you wish you'd made and say what you love about them. Your first drafts start out looking like you. |
+| Page subtitle | Styles your agent follows when it designs your carousels. |
+| Empty state | **What's your style?** Show Glendy the slides you wish you'd made and say what you love about them. Your carousels start out looking like you. |
 | Primary button | New style |
 | Empty style card | Empty so far. Add a slide or some instructions. |
 | Title placeholder | Name this style |
@@ -194,8 +189,6 @@ The brand comes from `siteConfig.name` ("Glendy"). The rest is sentence case, li
 | Instructions help | In your own words: tone, layout, type, color, do's and don'ts, anything Glendy should know. |
 | Instructions placeholder | The example brief under "Instructions: one free-form field" |
 | Picker label | Style |
-| Picker without styles | Pick a style (Convert disabled until None or a new style is picked) |
-| Picker hint | Glendy writes the draft in your "{title}" style. |
 | Delete | Delete "{title}"? Its {n} reference slides and instructions go with it. Carousels you already made with this style keep their look. · Keep it · Delete style |
 
 ## Data model (D1)
@@ -304,20 +297,9 @@ Every operation lives in `src/server/styles/styles.ts`, takes `actor: { userId }
 
 `StyleView` is `{ id, brandId, title, instructions, starter, images: { id, width, height, ordinal }[], inspirationCarousels, madeCarousels, isEmpty, createdAt, updatedAt }`. `StyleListItem` counts the made carousels in `carouselCount`, lists their ids in `madeCarouselIds`, and its fan can show the first picked slide of a ready one (`{ kind: 'made', id: exportId, ordinal }`).
 
-## Handing off to generation
+## Handing off to the agent
 
-Built. No style is linked to a conversion or a carousel. The creator's message names it, and Glendy fetches it with tools ([carousel editor](carousel-editor.md#how-the-draft-is-written)):
-
-- `video_conversion.message` is the message composed at convert time, or null for the default request. `convertPost` takes `message` and sets it on insert and on the retry of a failed conversion that sends one. A conversion already in progress or ready keeps its message.
-- `generateCarousel` takes `message` too, and it defaults to the conversion's, so the first draft and every later **Make slides** ask the same thing. Message 0 of the draft's conversation is that text, and a retry keeps it.
-- Glendy calls `list_styles`, picks the style whose title the message names, and calls `get_style`. `styleSnapshot(brandId, styleId)` in `styles.ts` reads the title, the instructions and the R2 keys of the references for the run's brand only. The references are the style's uploaded images by ordinal, then the picked slides of its ready carousels made in Glendy (their export JPEGs), then every image slide of its ready inspiration carousels, each in link order, at most 20, stored in the tool result as keys, not copies.
-- A style renamed or deleted after convert time is not found by its old name, and Glendy goes on with a clean look. The R2 prefix of a deleted style goes with it, so a reference that is gone mid-run goes out as a line of text. No image model sees the references: slide photos are video frames, and Remove captions edits one photo with nothing else changed.
-
-Shortcuts, named in `analysis.ts` and `styles.ts`:
-
-- A reference over 3.5 MB is skipped, because Anthropic caps an image at 5 MB of base64. References stop when the total passes 15 MB, to stay under the request limit. Nothing is resized, so a style of large screenshots can lose its later references. Resize on upload or at draft time if that happens.
-- Skipped and missing references are not reported to the creator.
-- Two styles read in one run can pass 15 MB together; nothing caps the run's total yet.
+No style is linked to a conversion. The prompt the creator copies names it, and the agent reads it with `get_style`: the title, the instructions and the references (`styleReferencePage` in `src/server/styles/styles.ts`).
 
 ## Verification plan for the build
 

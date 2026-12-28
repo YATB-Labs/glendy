@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BrandColor, BrandKitSchema, brandKitPromptLine, EMPTY_BRAND_KIT, MAX_BRAND_COLORS, MAX_BRAND_FONTS, mergeSwatches, orderFonts } from './brand-kit'
+import { BrandColor, BrandKitSchema, MAX_BRAND_COLORS, MAX_BRAND_FONTS, mergeSwatches, orderFonts } from './brand-kit'
 import { FONTS } from './fonts'
 
 describe('brand kit helpers', () => {
@@ -35,11 +35,5 @@ describe('brand kit helpers', () => {
     ])
     expect(ordered).toHaveLength(FONTS.length)
     expect(ordered.slice(2).every((entry) => !entry.brand)).toBe(true)
-  })
-
-  it('formats drafting prompt line only when brand kit is non-empty', () => {
-    expect(brandKitPromptLine(EMPTY_BRAND_KIT)).toBeNull()
-    expect(brandKitPromptLine({ colors: ['#112233'], fonts: [] })).toContain('colors #112233')
-    expect(brandKitPromptLine({ colors: ['#112233'], fonts: ['Playfair Display'] })).toContain('colors #112233; fonts Playfair Display')
   })
 })

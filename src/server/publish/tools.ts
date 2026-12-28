@@ -1,13 +1,13 @@
-// Scheduling tools, shared by Glendy's board chat and the MCP server (spread into TOOLS in ../carousel/tools.ts). Each
+// Scheduling tools for the MCP server (spread into TOOLS in ../carousel/tools.ts). Each
 // is a thin adapter over the publish operations: what the Share sheet, the composer and the calendar do by hand. A post
-// is made of a carousel's slides or of uploaded files (mediaIds); the board chat only ever sees its own carousel.
+// is made of a carousel's slides or of uploaded files (mediaIds).
 import { z } from 'zod'
 import { EXPORT_SIZE, finalSlots } from '#/lib/carousel-doc'
 import { POST_STATUSES } from '#/lib/publish'
 import { formatOfJob, noticesFor, whatAccountGets, type MediaFacts, type PostFormat, type PostNotice } from '#/lib/publish-rules'
-import { uuidFrom } from '#/lib/takes'
+import { uuidFrom } from '#/lib/uuid'
 import { ownedDraft } from '#/server/carousel/carousels'
-import type { CarouselTool, ToolContext } from '#/server/carousel/tools'
+import type { CarouselTool } from '#/server/carousel/tools'
 import { ownedBrand } from '#/server/brands'
 import { invalidInput, notBoth, oneOf } from '#/server/input-issues'
 import { PageArgs, pageLimit } from '#/server/paging'
@@ -21,7 +21,7 @@ import { createPost, createPostInput, listPosts, listPostsInput, MAX_POST_PAGE, 
 import { PUBLISHERS } from './publishers'
 import { cancelScheduledPost, reschedulePost } from './schedule'
 
-const tool = <const Name extends string, I extends z.ZodObject>(name: Name, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run })
+const tool = <const Name extends string, I extends z.ZodObject>(name: Name, description: string, input: I, run: (actor: Actor, input: z.infer<I>) => Promise<unknown>) => ({ name, description, input, run })
 
 const carouselId = z.string().min(1).optional().describe('The carousel to post, by id. Give this or mediaIds, not both.')
 const mediaIds = createPostInput.shape.mediaIds

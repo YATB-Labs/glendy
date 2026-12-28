@@ -1,7 +1,6 @@
 // The web app's adapter for video to carousel: server functions that resolve the signed-in user and call the
 // operations. A headless client calls the same operations.
 import { createServerFn } from '@tanstack/react-start'
-import { hostedAiEnabled } from '#/server/billing/flags'
 import { requireVerifiedUser } from '#/server/session'
 import {
   applyCarouselOps,
@@ -14,8 +13,6 @@ import {
   deleteCarouselInput,
   duplicateCarousel,
   duplicateCarouselInput,
-  generateCarousel,
-  generateCarouselInput,
   getCarousel,
   getCarouselInput,
   listCarouselRevisions,
@@ -45,12 +42,10 @@ import {
   resolveSlideCommentInput,
 } from './comments'
 import { importFrames, importFramesInput } from './import-frames'
-import { createStyledScratchCarousel, createStyledScratchCarouselInput } from './scratch'
-import { getCarouselConversation, getCarouselConversationInput, listCarouselConversations, listCarouselConversationsInput } from './conversations'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel, usePhotoForCarouselInput } from './library-photos'
-import { getCarouselEditor, getCarouselEditorInput, getDraftLive, getDraftLiveInput } from './editor'
+import { getCarouselEditor, getCarouselEditorInput } from './editor'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput } from './exports'
-import { renderFrame, renderFrameInput, renderSheet, renderSheetInput, renderSlide, renderSlideInput, renderTake, renderTakeInput } from './render'
+import { renderFrame, renderFrameInput, renderSlide, renderSlideInput } from './render'
 import {
   cancelPhotoEdit,
   cancelPhotoEditInput,
@@ -61,12 +56,9 @@ import {
   removeCaptions,
   removeCaptionsInput,
 } from './photo-edits'
-import { askForTakes, askForTakesInput, askGlendy, askGlendyInput, getCarouselChat, getCarouselChatInput, getSlideTakes, getSlideTakesInput, retryTake, retryTakeInput } from './takes'
-import { answerQuestions, answerQuestionsInput } from './questions'
-import { useTake, useTakeInput } from './versions'
 import {
-  convertPost,
-  convertPostInput,
+  convertPostToBoard,
+  convertPostToBoardInput,
   deleteConversion,
   deleteConversionInput,
   getConversion,
@@ -92,8 +84,8 @@ export const fetchConversion = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => getConversion(await actor(), data))
 
 export const startConversion = createServerFn({ method: 'POST' })
-  .validator(convertPostInput)
-  .handler(async ({ data }) => convertPost(await actor(), data))
+  .validator(convertPostToBoardInput)
+  .handler(async ({ data }) => convertPostToBoard(await actor(), data))
 
 export const removeConversion = createServerFn({ method: 'POST' })
   .validator(deleteConversionInput)
@@ -111,21 +103,9 @@ export const fetchCarouselEditor = createServerFn({ method: 'GET' })
   .validator(getCarouselEditorInput)
   .handler(async ({ data }) => getCarouselEditor(await actor(), data))
 
-export const fetchDraftLive = createServerFn({ method: 'GET' })
-  .validator(getDraftLiveInput)
-  .handler(async ({ data }) => getDraftLive(await actor(), data))
-
 export const fetchCarouselRevisions = createServerFn({ method: 'GET' })
   .validator(listCarouselRevisionsInput)
   .handler(async ({ data }) => listCarouselRevisions(await actor(), data))
-
-export const fetchCarouselConversations = createServerFn({ method: 'GET' })
-  .validator(listCarouselConversationsInput)
-  .handler(async ({ data }) => listCarouselConversations(await actor(), data))
-
-export const fetchCarouselConversation = createServerFn({ method: 'GET' })
-  .validator(getCarouselConversationInput)
-  .handler(async ({ data }) => getCarouselConversation(await actor(), data))
 
 export const editCarousel = createServerFn({ method: 'POST' })
   .validator(applyCarouselOpsInput)
@@ -154,14 +134,6 @@ export const removeCarousel = createServerFn({ method: 'POST' })
 export const startScratchCarousel = createServerFn({ method: 'POST' })
   .validator(createScratchCarouselInput)
   .handler(async ({ data }) => createScratchCarousel(await actor(), data))
-
-export const startStyledScratchCarousel = createServerFn({ method: 'POST' })
-  .validator(createStyledScratchCarouselInput)
-  .handler(async ({ data }) => createStyledScratchCarousel(await actor(), data))
-
-export const startCarousel = createServerFn({ method: 'POST' })
-  .validator(generateCarouselInput)
-  .handler(async ({ data }) => generateCarousel(await actor(), data))
 
 export const cutMoment = createServerFn({ method: 'POST' })
   .validator(cutFrameInput)
@@ -203,34 +175,6 @@ export const fetchExport = createServerFn({ method: 'GET' })
   .validator(getExportInput)
   .handler(async ({ data }) => getExport(await actor(), data))
 
-export const fetchSlideTakes = createServerFn({ method: 'GET' })
-  .validator(getSlideTakesInput)
-  .handler(async ({ data }) => getSlideTakes(await actor(), data))
-
-export const fetchCarouselChat = createServerFn({ method: 'GET' })
-  .validator(getCarouselChatInput)
-  .handler(async ({ data }) => (hostedAiEnabled() ? getCarouselChat(await actor(), data) : { ok: false as const, error: 'hosted_ai_disabled' as const }))
-
-export const askGlendyInChat = createServerFn({ method: 'POST' })
-  .validator(askGlendyInput)
-  .handler(async ({ data }) => askGlendy(await actor(), data))
-
-export const answerGlendyQuestions = createServerFn({ method: 'POST' })
-  .validator(answerQuestionsInput)
-  .handler(async ({ data }) => answerQuestions(await actor(), data))
-
-export const askTakes = createServerFn({ method: 'POST' })
-  .validator(askForTakesInput)
-  .handler(async ({ data }) => askForTakes(await actor(), data))
-
-export const retrySlideTake = createServerFn({ method: 'POST' })
-  .validator(retryTakeInput)
-  .handler(async ({ data }) => retryTake(await actor(), data))
-
-export const applyTake = createServerFn({ method: 'POST' })
-  .validator(useTakeInput)
-  .handler(async ({ data }) => useTake(await actor(), data))
-
 export const draftPostCaption = createServerFn({ method: 'POST' })
   .validator(draftCaptionInput)
   .handler(async ({ data }) => draftCaption(await actor(), data))
@@ -259,19 +203,11 @@ export const setSlideCommentResolved = createServerFn({ method: 'POST' })
   .validator(resolveSlideCommentInput)
   .handler(async ({ data }) => resolveSlideComment(await actor(), data))
 
-// The render route has no session: Browser Run opens it with a render token, which renderSlide, renderSheet and
-// renderTake check.
+// The render route has no session: Browser Run opens it with a render token, which renderSlide and
+// renderFrame check.
 export const fetchRenderSlide = createServerFn({ method: 'GET' })
   .validator(renderSlideInput)
   .handler(async ({ data }) => renderSlide(data))
-
-export const fetchRenderSheet = createServerFn({ method: 'GET' })
-  .validator(renderSheetInput)
-  .handler(async ({ data }) => renderSheet(data))
-
-export const fetchRenderTake = createServerFn({ method: 'GET' })
-  .validator(renderTakeInput)
-  .handler(async ({ data }) => renderTake(data))
 
 export const fetchRenderFrame = createServerFn({ method: 'GET' })
   .validator(renderFrameInput)

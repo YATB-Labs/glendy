@@ -13,7 +13,6 @@ import {
   carouselStyle,
   imageGeneration,
   media,
-  photoEdit,
   postAsset,
   publishPost,
   replyEvent,
@@ -109,18 +108,6 @@ export async function byExportId(actor: McpActor, input: { exportId: string }): 
     .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(and(eq(carouselExport.id, input.exportId), eq(brand.ownerUserId, actor.userId)))
-    .get()
-  return found(row?.brandId)
-}
-
-/** `editId` -> `photo_edit` -> owned `carousel.brand_id`. */
-export async function byPhotoEditId(actor: McpActor, input: { editId: string }): Promise<ResolvedToolBrand> {
-  const row = await db
-    .select({ brandId: carousel.brandId })
-    .from(photoEdit)
-    .innerJoin(carousel, eq(carousel.id, photoEdit.carouselId))
-    .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(photoEdit.id, input.editId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return found(row?.brandId)
 }

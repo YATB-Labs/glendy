@@ -114,7 +114,7 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{t('common.navStyles')}</h1>
-          <p className="mt-1 text-sm text-zinc-600">{t('styles.librarySubtitle')}</p>
+          <p className="mt-1 text-sm text-zinc-600">{t('styles.libraryIntro')}</p>
         </div>
         {styles.length > 0 && <NewStyleLink count={styles.length} />}
       </div>
@@ -123,7 +123,7 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
           <GlendyMark size={72} mood="happy" className="mx-auto" />
           <h2 className="mt-4 text-lg font-semibold tracking-tight">{t('styles.libraryEmptyTitle')}</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            {t('styles.libraryEmptyBody')}
+            {t('styles.libraryEmptyPitch')}
             {starters.length > 0 && t('styles.libraryEmptyStarters')}
           </p>
           <div className="mt-6">

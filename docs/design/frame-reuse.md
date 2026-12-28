@@ -8,6 +8,8 @@ A creator can reference another carousel in the same brand and import one or mor
 2. Save that carousel into the **"YATB"** style (and optionally pin slide 8 as an always-append CTA).
 3. When converting Episode 2 via `convert_post` or starting a styled draft via `create_carousel({ styleId })` — or when building Episode 2 on the board manually / via MCP / via board chat — reuse that exact CTA slide verbatim instead of asking an LLM to recreate it.
 
+> Glendy's built-in agent was removed on 2026-12-28. What this document says about the board chat, `askGlendy` and styled drafts is history. The import works in the editor and over MCP.
+
 ## Status and decisions
 
 Phase 1 (cross-carousel frame import) is built. Phases 2 and 3 below are future work and not built.

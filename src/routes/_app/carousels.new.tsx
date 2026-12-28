@@ -1,12 +1,11 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type ReactNode } from 'react'
-import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
+import { HandoffSheet } from '#/components/agent-handoff'
 import { BLOCK_KEY, Cover, StartScratchButton, dayFormat, duration, kindKey, sourceLabel } from '#/components/carousel'
 import { FromThisVideo, useFromThisVideo } from '#/components/from-this-video'
 import { PhonePreview, PostCard } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { ConvertWithStyle } from '#/components/style-picker'
 import { Button, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { daySearch, shortDay, type Day } from '#/lib/calendar'
@@ -160,7 +159,6 @@ function Picker({
 function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost | null }) {
   const { t, locale } = useI18n()
   const made = useFromThisVideo(post?.conversionId ?? null)
-  const glendyAgent = useGlendyAgentEnabled()
   const { day } = Route.useSearch()
   const [handoff, setHandoff] = useState(false)
   const meta = post && [t(kindKey(post)), post.postedAt && dayFormat(locale).format(new Date(post.postedAt)), post.mediaType === 'video' ? duration(post.durationMs) : null].filter(Boolean).join(' · ')
@@ -187,9 +185,7 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
         </p>
       )}
       {post?.conversionId && <FromThisVideo conversionId={post.conversionId} {...made} />}
-      {post && !post.blocked && glendyAgent ? (
-        <ConvertWithStyle brandId={brandId} postId={post.id} conversionId={post.conversionId} day={day} />
-      ) : post && !post.blocked ? (
+      {post && !post.blocked ? (
         <>
           <Button type="button" onClick={() => setHandoff(true)}>
             {t('carousels.pickConvert')}
@@ -200,9 +196,6 @@ function Selection({ brandId, post }: { brandId: string; post: ConvertiblePost |
         <Button type="button" disabled aria-describedby={post?.blocked ? 'convert-reason' : undefined}>
           {t('carousels.pickConvert')}
         </Button>
-      )}
-      {post && !post.blocked && !post.conversionId && glendyAgent && (
-        <p className="hidden text-center text-xs text-zinc-500 lg:block">{t('carousels.pickDownloadNote')}</p>
       )}
     </aside>
   )

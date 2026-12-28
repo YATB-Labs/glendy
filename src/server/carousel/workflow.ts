@@ -1,11 +1,9 @@
 // ConversionWorkflow (docs/design/video-to-carousel.md): a spoke of the post. It has the post processed (PostWorkflow
-// downloads, transcribes and draws the storyboard, once for every brand), waits for that, checks the post is a video,
-// and writes the first carousel.
+// downloads, transcribes and draws the storyboard, once for every brand), waits for that, and checks the post is a video.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { ConversionError } from '#/lib/carousel'
 import { postProgress, processPost } from '#/server/posts/process'
 import { pollSchedule, RETRY } from '#/server/workflows'
-import { startFirstCarousel } from './carousels'
 import { conversionForRun, updateConversion } from './conversions'
 import { findAsset } from './download'
 
@@ -38,11 +36,6 @@ export class ConversionWorkflow extends WorkflowEntrypoint<Env, ConversionParams
     if (post.mediaType !== 'video' || !video) return fail('not_a_video', `the post is a ${post.mediaType}`)
 
     await step.do('ready', () => updateConversion(conversionId, attempt, { status: 'ready' }))
-    // The creator picked this video to get a carousel, so Glendy writes the first one now. Its own failures show on
-    // the carousel; the conversion stays ready.
-    await step.do('carousel', RETRY, () => startFirstCarousel(conversionId)).catch((error: unknown) =>
-      console.error('Could not start the first carousel', { conversionId, error: String(error) }),
-    )
     return { status: 'ready' }
   }
 }

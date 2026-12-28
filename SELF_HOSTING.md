@@ -225,7 +225,7 @@ Until Meta approves the permissions in App Review, only people with a role on yo
 
 Transcripts run on Workers AI and need no key. Upload search needs the gateway and its token.
 
-By default your own agent (Claude, ChatGPT, Cursor and others) designs carousels through the MCP server at `<origin>/api/mcp`, and its own subscription pays for it. `GLENDY_AGENT_ENABLED=true` adds a built-in agent, which spends your gateway credits.
+Your own agent (Claude, ChatGPT, Cursor and others) designs carousels through the MCP server at `<origin>/api/mcp`, and its own subscription pays for it. Glendy no longer has a built-in agent: `GLENDY_AGENT_ENABLED` does nothing, so remove it from your deployment if you set it. A deployment from before the removal keeps the agent's four Workflows until you delete them, with `npx wrangler workflows delete <name>` for `glendy-carousel`, `glendy-carousel-ask`, `glendy-take-request` and `glendy-take`.
 
 **These services bill you per use, and Glendy sets no budget.** Set a spend limit in Apify and in AI Gateway before you open sign-up to others.
 
@@ -351,7 +351,7 @@ Bindings are declared in `wrangler.jsonc`. "Deploy" means `npm run deploy` creat
 | Images (`IMAGES`) | Small copies of uploads | Nothing |
 | KV (`KV`) | The snapshot of [open metrics](#open-metrics) | Deploy, or `KV_NAMESPACE_ID` for one you made |
 | Workers Cache (`SharedPage`) | The edge copy of [open metrics](#open-metrics), and of nothing else | Deploy |
-| Workflows (14) | Imports, publishing, conversion, exports, image generation and replies | Deploy |
+| Workflows (10) | Imports, publishing, conversion, exports, image generation and replies | Deploy |
 | Durable Objects (`MEDIA_PROCESSOR`, `CAROUSEL_LIVE`) | The container's host, and live editing | Deploy |
 | Containers | ffmpeg | Deploy, with Docker running |
 | Browser Rendering (`BROWSER`) | Draws exported slides | Nothing |

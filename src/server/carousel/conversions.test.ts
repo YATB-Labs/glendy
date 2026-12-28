@@ -30,7 +30,7 @@ vi.mock('./media', async (original) => ({
   },
 }))
 
-const { convertPost, convertPostToBoard, deleteConversion, getConversion, listConversions, listConvertiblePosts } = await import('./conversions')
+const { convertPostToBoard, deleteConversion, getConversion, listConversions, listConvertiblePosts } = await import('./conversions')
 const { ConversionWorkflow } = await import('./workflow')
 const { PostWorkflow } = await import('#/server/posts/workflow')
 const { processPost } = await import('#/server/posts/process')
@@ -44,7 +44,6 @@ const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 const created: string[] = []
 const processed: string[] = []
 const terminated: string[] = []
-const carouselRuns: string[] = []
 const bucket = new Map<string, number>()
 Object.assign(env, {
   APIFY_API_ORIGIN: 'https://apify.test',
@@ -64,13 +63,6 @@ Object.assign(env, {
       processed.push(id)
       await new PostWorkflow({} as never, {} as never).run({ payload: params } as never, inlineStep() as never)
     },
-  },
-  CAROUSEL: {
-    create: async ({ id }: { id: string }) => {
-      if (carouselRuns.includes(id)) throw new Error('instance.already_exists')
-      carouselRuns.push(id)
-    },
-    get: async (id: string) => ({ terminate: async () => void terminated.push(id) }),
   },
   PHOTO_EDIT: { get: async (id: string) => ({ terminate: async () => void terminated.push(id) }) },
   MEDIA: {
@@ -115,34 +107,29 @@ const tiktokVideo = {
 
 const sleeps: (string | number)[] = []
 
-/** A Workflow step runner: each step once (twice for `rerun`), sleeps return at once, retries not simulated. */
-function inlineStep(rerun?: string) {
+/** A Workflow step runner: each step once, sleeps return at once, retries not simulated. */
+function inlineStep() {
   return {
-    do: async (name: string, ...args: unknown[]) => {
-      const fn = args.at(-1) as () => Promise<unknown>
-      if (name === rerun) await fn()
-      return fn()
-    },
+    do: async (_name: string, ...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)(),
     sleep: async (_name: string, duration: string | number) => void sleeps.push(duration),
   }
 }
 
 /** Runs the conversion's Workflow inline, and with it the post's. */
-async function runWorkflow(conversionId: string, attempt = 1, rerun?: string) {
-  return new ConversionWorkflow({} as never, {} as never).run({ payload: { conversionId, attempt } } as never, inlineStep(rerun) as never)
+async function runWorkflow(conversionId: string, attempt = 1) {
+  return new ConversionWorkflow({} as never, {} as never).run({ payload: { conversionId, attempt } } as never, inlineStep() as never)
 }
 
 const conversionRow = () => rows(`SELECT status, attempt, error_code FROM video_conversion`)[0]
 const postRow = (id = 'p1') => rows(`SELECT process_status, process_attempt, process_error_code, media_type, scrape_run_id, scrape_cost_usd FROM post WHERE id = '${id}'`)[0]
 
 beforeEach(() => {
-  Object.assign(env, { GLENDY_AGENT_ENABLED: 'true', BILLING_ENABLED: 'false' })
+  Object.assign(env, { BILLING_ENABLED: 'false' })
   Object.assign(media, { transcribe: [], sheets: [], failTranscribe: false, durationMs: 48_000, hasAudio: true })
   sleeps.length = 0
   created.length = 0
   processed.length = 0
   terminated.length = 0
-  carouselRuns.length = 0
   bucket.clear()
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
@@ -188,73 +175,15 @@ describe('listConvertiblePosts', () => {
   })
 })
 
-describe('convertPost', () => {
-  it('saves a queued conversion and its first carousel, and starts one Workflow instance for a doubled submit', async () => {
-    const first = await convertPost(dana, { postId: 'p1' })
-    const second = await convertPost(dana, { postId: 'p1' })
-    expect(first).toMatchObject({ ok: true, created: true, conversion: { status: 'queued', attempt: 1, post: { id: 'p1' } } })
-    expect(second).toMatchObject({ ok: true, created: false })
-    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
-    expect(created).toHaveLength(1)
-    // The carousel waits for the video: its draft starts once the conversion is ready.
-    expect(rows(`SELECT id, status, progress FROM carousel`)).toEqual([{ id: first.ok && first.carouselId, status: 'generating', progress: null }])
-    expect(second.ok && second.carouselId).toBe(first.ok && first.carouselId)
-    expect(carouselRuns).toEqual([])
-  })
-
-  it.each([
-    ['a carousel', dana, 'p2', 'already_carousel'],
-    ['a video over 10 minutes', dana, 'p3', 'too_long'],
-    ['a post of an account the brand has not connected', eve, 'p1', 'not_found'],
-  ])('refuses %s', async (_, actor, postId, error) => {
-    expect(await convertPost(actor, { postId })).toEqual({ ok: false, error })
-    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
-  })
-
-  it("keeps the creator's message for the first draft, and leaves a conversion already in progress alone", async () => {
-    expect(await convertPost(dana, { postId: 'p1', message: 'In my style, Cozy.' })).toMatchObject({ ok: true, created: true })
-    await convertPost(dana, { postId: 'p1', message: 'In my style, Loud.' })
-    expect(rows(`SELECT message FROM video_conversion`)).toEqual([{ message: 'In my style, Cozy.' }])
-  })
-
-  it('retries a failed conversion with the message sent this time, or the one it had', async () => {
-    stubNetwork({ dataset: [] })
-    const first = await convertPost(dana, { postId: 'p1', message: 'In my style, Cozy.' })
-    if (!first.ok) throw new Error('expected ok')
-    await runWorkflow(first.conversion.id)
-    await convertPost(dana, { postId: 'p1', message: 'In my style, Loud.' })
-    expect(rows(`SELECT status, attempt, message FROM video_conversion`)).toEqual([{ status: 'queued', attempt: 2, message: 'In my style, Loud.' }])
-    await runWorkflow(first.conversion.id, 2)
-    await convertPost(dana, { postId: 'p1' })
-    expect(rows(`SELECT attempt, message FROM video_conversion`)).toEqual([{ attempt: 3, message: 'In my style, Loud.' }])
-  })
-
-  it('retries a failed conversion under a new attempt and a new instance', async () => {
-    stubNetwork({ dataset: [] })
-    const first = await convertPost(dana, { postId: 'p1' })
-    if (!first.ok) throw new Error('expected ok')
-    await runWorkflow(first.conversion.id)
-    expect(conversionRow()).toMatchObject({ status: 'failed', error_code: 'post_unavailable' })
-    expect(await convertPost(dana, { postId: 'p1' })).toMatchObject({ ok: true, created: false, carouselId: first.carouselId, conversion: { status: 'queued', attempt: 2, errorCode: null } })
-    expect(created).toEqual([`${first.conversion.id}-1`, `${first.conversion.id}-2`])
-    // The retry reuses the first carousel, and writes it once the video is ready.
-    stubNetwork()
-    expect(await runWorkflow(first.conversion.id, 2)).toEqual({ status: 'ready' })
-    expect(rows(`SELECT id, status FROM carousel`)).toEqual([{ id: first.carouselId, status: 'generating' }])
-    expect(carouselRuns).toEqual([`${first.carouselId}-1`])
-  })
-})
-
 describe('convertPostToBoard', () => {
   const board = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
 
-  it('saves one blank draft board named for the post and no Glendy draft, however often it is called', async () => {
+  it('saves one blank draft board named for the post, however often it is called', async () => {
     const [first] = await Promise.all([convertPostToBoard(dana, { postId: 'p1' }), convertPostToBoard(dana, { postId: 'p1' })])
     if (!first.ok) throw new Error('expected ok')
     expect(await convertPostToBoard(dana, { postId: 'p1' })).toMatchObject({ ok: true, carouselId: first.carouselId, conversion: { id: first.conversion.id, status: 'queued' } })
     expect(rows(`SELECT id, status, title, revision FROM carousel`)).toEqual([{ id: first.carouselId, status: 'draft', title: 'Week in the Bay', revision: 1 }])
     expect(rows(`SELECT count(*) AS n FROM carousel_revision`)).toEqual([{ n: 1 }])
-    expect(rows(`SELECT count(*) AS n FROM carousel_conversation`)).toEqual([{ n: 1 }])
     expect(created).toEqual([`${first.conversion.id}-1`])
   })
 
@@ -277,6 +206,9 @@ describe('convertPostToBoard', () => {
     await convertPostToBoard(dana, { postId: 'p1', requestId: board })
     harness.current.sqlite.exec(`UPDATE carousel SET created_at = created_at + 1000 WHERE id = '${board}'`)
     expect(await convertPostToBoard(dana, { postId: 'p1' })).toMatchObject({ ok: true, carouselId: board, conversion: { status: 'ready' } })
+    // A newer carousel whose old draft never finished is not a board to design on.
+    harness.current.sqlite.exec(`UPDATE carousel SET status = 'failed' WHERE id = '${board}'`)
+    expect(await convertPostToBoard(dana, { postId: 'p1' })).toMatchObject({ ok: true, carouselId: first.carouselId })
     expect(created).toHaveLength(1)
   })
 
@@ -289,24 +221,13 @@ describe('convertPostToBoard', () => {
     expect(created).toEqual([`${first.conversion.id}-1`, `${first.conversion.id}-2`])
   })
 
-  it('with hosted AI off, the Workflow drafts nothing even when the board is gone', async () => {
-    Object.assign(env, { GLENDY_AGENT_ENABLED: 'false' })
-    stubNetwork()
-    const first = await convertPostToBoard(dana, { postId: 'p1' })
-    if (!first.ok) throw new Error('expected ok')
-    harness.current.sqlite.exec(`DELETE FROM carousel`)
-    expect(await runWorkflow(first.conversion.id)).toEqual({ status: 'ready' })
-    expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 0 }])
-    expect(carouselRuns).toEqual([])
-  })
-
-  it('lets the Workflow finish without a Glendy draft', async () => {
-    stubNetwork()
-    const first = await convertPostToBoard(dana, { postId: 'p1', requestId: board })
-    if (!first.ok) throw new Error('expected ok')
-    expect(await runWorkflow(first.conversion.id)).toEqual({ status: 'ready' })
-    expect(rows(`SELECT id, status FROM carousel`)).toEqual([{ id: board, status: 'draft' }])
-    expect(carouselRuns).toEqual([])
+  it.each([
+    ['a carousel', dana, 'p2', 'already_carousel'],
+    ['a video over the length limit', dana, 'p3', 'too_long'],
+    ['a post of an account the brand has not connected', eve, 'p1', 'not_found'],
+  ])('refuses %s', async (_, actor, postId, error) => {
+    expect(await convertPostToBoard(actor, { postId })).toEqual({ ok: false, error })
+    expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 0 }])
   })
 
   it("refuses a post it can't convert, and a board id that is another conversion's", async () => {
@@ -321,7 +242,7 @@ describe('convertPostToBoard', () => {
 
 describe('ConversionWorkflow', () => {
   async function converted() {
-    const result = await convertPost(dana, { postId: 'p1' })
+    const result = await convertPostToBoard(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     return result.conversion.id
   }
@@ -389,7 +310,7 @@ describe('ConversionWorkflow', () => {
     expect(await runWorkflow(id)).toEqual({ status: 'failed', errorCode: 'transcribe_failed' })
     media.failTranscribe = false
     const calls = stubNetwork()
-    await convertPost(dana, { postId: 'p1' })
+    await convertPostToBoard(dana, { postId: 'p1' })
     expect(await runWorkflow(id, 2)).toEqual({ status: 'ready' })
     expect(calls).toEqual([])
   })
@@ -467,42 +388,11 @@ describe('ConversionWorkflow', () => {
     expect(rows(`SELECT error_detail FROM video_conversion`)).toEqual([{ error_detail: 'Apify refused the token (401)' }])
   })
 
-  it("starts writing one carousel as the conversion's creator once ready, even when that step reruns", async () => {
-    stubNetwork()
-    const id = await converted()
-    expect(await runWorkflow(id, 1, 'carousel')).toEqual({ status: 'ready' })
-    const carousels = rows(`SELECT id, conversion_id, created_by_user_id, status, attempt FROM carousel`) as { id: string }[]
-    expect(carousels).toEqual([{ id: expect.any(String), conversion_id: id, created_by_user_id: 'u1', status: 'generating', attempt: 1 }])
-    expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
-  })
-
-  it('makes the first carousel when Convert saved none, as after a crash before that save', async () => {
-    stubNetwork()
-    const id = await converted()
-    harness.current.sqlite.exec(`DELETE FROM carousel`)
-    expect(await runWorkflow(id)).toEqual({ status: 'ready' })
-    const carousels = rows(`SELECT id, status FROM carousel`) as { id: string }[]
-    expect(carousels).toEqual([{ id: expect.any(String), status: 'generating' }])
-    expect(carouselRuns).toEqual([`${carousels[0].id}-1`])
-  })
-
-  it("opens the first carousel's conversation with the conversion's message, or the default request", async () => {
-    stubNetwork()
-    const result = await convertPost(dana, { postId: 'p1', message: 'Turn this video into an Instagram carousel in my style, Cozy.' })
-    if (!result.ok) throw new Error('expected ok')
-    await runWorkflow(result.conversion.id)
-    const request = () => rows(`SELECT m.content FROM carousel_message m JOIN carousel_conversation c ON c.id = m.conversation_id WHERE m.seq = 0`).map((r) => JSON.stringify(r))
-    expect(request()).toEqual([expect.stringContaining('in my style, Cozy.')])
-    harness.current.sqlite.exec(`DELETE FROM video_conversion`)
-    await runWorkflow(await converted())
-    expect(request()).toEqual([expect.stringContaining('Turn this video into an Instagram carousel.')])
-  })
-
   it('skips a stale attempt', async () => {
     stubNetwork({ dataset: [] })
     const id = await converted()
     await runWorkflow(id)
-    await convertPost(dana, { postId: 'p1' })
+    await convertPostToBoard(dana, { postId: 'p1' })
     expect(await runWorkflow(id, 1)).toEqual({ status: 'skipped' })
     expect(conversionRow()).toMatchObject({ status: 'queued', attempt: 2 })
   })
@@ -531,7 +421,7 @@ describe('Instagram downloads', () => {
         VALUES ('c3', 'b1', 'a2', 'instagram', 'active', 'instagram_basic instagram_manage_insights', 'u1', 0);
       INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, surface, caption, posted_at)
         VALUES ('p9', 'instagram', 'a2', 'ig-media-1', 'https://www.instagram.com/reel/abc/', 'video', 'reel', 'A reel', 4000);`)
-    const result = await convertPost(dana, { postId: 'p9' })
+    const result = await convertPostToBoard(dana, { postId: 'p9' })
     if (!result.ok) throw new Error('expected ok')
     return runWorkflow(result.conversion.id)
   }
@@ -588,7 +478,7 @@ describe('post processing', () => {
   })
 
   it("shows a waiting conversion its post's stage", async () => {
-    const result = await convertPost(dana, { postId: 'p1' })
+    const result = await convertPostToBoard(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     for (const [stage, shown] of [['scraping', 'downloading'], ['transcribing', 'transcribing'], ['ready', 'storyboarding'], ['failed', 'queued']]) {
       harness.current.sqlite.exec(`UPDATE post SET process_status = '${stage}' WHERE id = 'p1'`)
@@ -599,16 +489,17 @@ describe('post processing', () => {
 
 describe('listConversions and deleteConversion', () => {
   it('lists the brand conversions and hides them from others', async () => {
-    await convertPost(dana, { postId: 'p1' })
+    await convertPostToBoard(dana, { postId: 'p1' })
     expect(await listConversions(dana, {})).toMatchObject({ ok: true, conversions: [{ status: 'queued', post: { id: 'p1', caption: 'Week in the Bay' } }] })
     expect(await listConversions(eve, {})).toMatchObject({ ok: true, conversions: [] })
   })
 
   it('counts each conversion carousels and covers it with the first slide of the newest draft', async () => {
-    const result = await convertPost(dana, { postId: 'p1' })
+    const result = await convertPostToBoard(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     const id = result.conversion.id
-    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 1, cover: null }] })
+    expect(await listConversions(dana, {})).toMatchObject({ conversions: [{ carouselCount: 1 }] })
+    harness.current.sqlite.exec(`UPDATE carousel SET created_at = 500`)
     const slide = (photoId: string) => ({ id: `sl_${photoId.slice(3)}`, layers: [{ id: `ly_${photoId.slice(3)}`, type: 'photo', x: 0, y: 0, w: 1, h: 1, rotation: 0, opacity: 1, photoId, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }] })
     const doc = (aspect: string, photoId: string) => JSON.stringify({ v: 1, title: 'T', aspect, slides: [slide(photoId), slide(`${photoId}x`)] })
     harness.current.sqlite.exec(`
@@ -623,12 +514,12 @@ describe('listConversions and deleteConversion', () => {
 
   it("deletes the conversion with its carousels and photos, keeps the post's files, and is idempotent", async () => {
     stubNetwork()
-    const result = await convertPost(dana, { postId: 'p1' })
+    const result = await convertPostToBoard(dana, { postId: 'p1' })
     if (!result.ok) throw new Error('expected ok')
     await runWorkflow(result.conversion.id)
     expect(bucket.size).toBe(5)
-    // The first carousel is still being written, Remove captions works on a slide, and an earlier export left files.
-    const [first] = rows(`SELECT id, attempt FROM carousel`) as { id: string; attempt: number }[]
+    // Remove captions works on a slide, and an earlier export left files.
+    const [first] = rows(`SELECT id FROM carousel`) as { id: string }[]
     harness.current.sqlite.exec(`
       INSERT INTO carousel_photo (id, conversion_id, brand_id, origin, time_ms, r2_key, width, height)
         VALUES ('ph_frame0001', '${result.conversion.id}', 'b1', 'frame', 0, 'k', 1, 1);
@@ -645,7 +536,7 @@ describe('listConversions and deleteConversion', () => {
     expect(rows(`SELECT count(*) AS n FROM post_asset`)).toEqual([{ n: 2 }])
     expect([...bucket.keys()].every((k) => k.startsWith('posts/p1/'))).toBe(true)
     expect(bucket.size).toBe(5)
-    expect(terminated.sort()).toEqual([`${result.conversion.id}-1`, `${first.id}-${first.attempt}`, 'e1-1'].sort())
+    expect(terminated.sort()).toEqual([`${result.conversion.id}-1`, 'e1-1'].sort())
     expect(await deleteConversion(dana, { conversionId: result.conversion.id })).toEqual({ ok: true })
   })
 })

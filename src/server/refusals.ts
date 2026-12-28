@@ -1,4 +1,4 @@
-// What a refused tool call tells the agent, over MCP and in the board chat. Codes are the contract; the words are for a model.
+// What a refused tool call tells the agent, over MCP. Codes are the contract; the words are for a model.
 // An `invalid_input` explains itself: see input-issues.ts.
 import { MAX_LAYERS, type InvalidOpReason } from '#/lib/carousel-doc'
 import { isOwnDeploymentUrl } from '#/server/remote-file'
@@ -15,7 +15,6 @@ const ID_SOURCES: Record<string, string> = {
   layerId: 'layers in get_carousel',
   styleId: 'list_styles',
   exportId: 'export_carousel',
-  editId: 'remove_captions',
   generationId: 'generate_image',
   postId: 'list_posts, or list_convertible_posts for a post to convert',
   ruleId: 'get_auto_replies',
@@ -41,6 +40,7 @@ const MESSAGES: Record<string, string> = {
   fetch_failed: `The site did not give Glendy the file: many sites refuse downloads by a server. ${FILE_URL}`,
   blocked_url: `Glendy only fetches public https:// URLs. ${FILE_URL}`,
   comment_not_found: 'No comment or message with that id on this carousel. The creator may have deleted it. list_slide_comments shows what is there.',
+  not_draft: 'This carousel was never finished. Call get_carousel once, which opens it as a draft, then try again.',
   id_taken: 'An id you sent is used by another comment or reply. Send a new UUID for each one.',
   not_yours: 'You can edit or delete only what an agent wrote, and not a thread the creator replied in. Answer with reply_to_slide_comments instead.',
   render_failed: 'The picture could not be drawn this time. Call get_frame again, for fewer frames at once.',

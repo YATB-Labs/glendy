@@ -1,5 +1,5 @@
 // Drives the hand-off of a posted video to the creator's own agent against a fresh local Worker (port 3160, VERIFY_PORT
-// to change) with Glendy's own agent off, as in wrangler.jsonc. First the browser: with no agent connected, Convert shows how
+// to change). First the browser: with no agent connected, Convert shows how
 // to connect one and no prompt; once a grant lands, a style and Copy prompt on /posts and /carousels/new must start
 // nothing. Create from scratch on /carousels and the calendar's + menu do the same with a prompt for create_carousel,
 // which carries the calendar's day. Then it plays the agent: it runs the copied prompt's
@@ -25,7 +25,7 @@ const BASE = `http://localhost:${PORT}`
 installFakeDevVarsForVerify(BASE)
 // Every fake origin, or startMcpWorker takes the file for a real one and writes it again.
 const [tiktok, meta, apify] = [FAKE_TIKTOK_PORT, FAKE_META_PORT, FAKE_APIFY_PORT].map((port) => `http://localhost:${port}`)
-const vars = { GLENDY_AGENT_ENABLED: 'false', TIKTOK_AUTH_ORIGIN: tiktok, TIKTOK_API_ORIGIN: tiktok, META_AUTH_ORIGIN: meta, META_GRAPH_ORIGIN: meta, APIFY_API_ORIGIN: apify }
+const vars = { TIKTOK_AUTH_ORIGIN: tiktok, TIKTOK_API_ORIGIN: tiktok, META_AUTH_ORIGIN: meta, META_GRAPH_ORIGIN: meta, APIFY_API_ORIGIN: apify }
 writeFileSync('.dev.vars', Object.entries(vars).reduce((s, [k, v]) => s.replace(new RegExp(`^${k}=.*$`, 'm'), `${k}=${v}`), readFileSync('.dev.vars', 'utf8')), { mode: 0o600 })
 const fakeApify = await startFakeApify()
 const w = await startMcpWorker(PORT, 'vh')
@@ -209,8 +209,6 @@ try {
   expectEqual('none of it starts anything', JSON.stringify([calls.filter((c) => /start|create|convertPost/i.test(c)), started()]), JSON.stringify([[], NOTHING]))
 
   section('The agent, with the prompt')
-  const tools = ((await w.rpc(1, 'tools/list')).result as { tools: { name: string }[] }).tools.map((t) => t.name)
-  expectEqual("the tools it lists have convert_post, and none that runs Glendy's model", JSON.stringify(['convert_post', 'generate_carousel'].map((t) => tools.includes(t))), '[true,false]')
   const args = promptCall(prompt)
   // The creator left the sheet open on /posts to go to their agent.
   const left = await context.newPage()
@@ -267,7 +265,7 @@ try {
   expectEqual('the Final Carousel holds the three slides, in order', JSON.stringify(final.slots), JSON.stringify(frameIds))
   await page.waitForTimeout(2500)
   await page.screenshot({ path: join(OUT, '5-final-carousel.png') })
-  expectEqual('Glendy drafted nothing', JSON.stringify(d1Rows('SELECT status, count(*) AS n FROM carousel GROUP BY status')), '[{"status":"draft","n":1}]')
+  expectEqual('the video has that one carousel', JSON.stringify(d1Rows('SELECT status, count(*) AS n FROM carousel GROUP BY status')), '[{"status":"draft","n":1}]')
 
   section('The agent, with the from-scratch prompt')
   const blank = scratchCall(fromScratch)

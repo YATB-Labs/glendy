@@ -1,4 +1,4 @@
-// One paging contract for every agent tool that returns a list, over MCP and in the board chat: `limit` and `cursor`
+// One paging contract for every agent tool that returns a list, over MCP: `limit` and `cursor`
 // in, `nextCursor` out. Omitting `limit` asks for everything. A page still ends where the tool's response budget does
 // (image bytes, a store's page size), and `nextCursor` then says where the rest starts, so nothing is dropped unsaid.
 import { z } from 'zod'

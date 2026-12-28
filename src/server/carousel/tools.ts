@@ -1,6 +1,5 @@
-// Glendy's board tools: what a creator or agent can do to a carousel, as named tools with zod inputs over the same
-// operations the editor calls. Both Glendy's board chat (./ask-agent.ts) and the MCP server (../mcp/tools.ts) derive
-// their carousel editing tools directly from TOOLS. Every tool takes the actor and checks ownership through the
+// Glendy's board tools: what an agent can do to a carousel, as named tools with zod inputs over the same operations the
+// editor calls. The MCP server (../mcp/tools.ts) serves them. Every tool takes the actor and checks ownership through the
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -10,8 +9,7 @@ import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { getBrandKit, ownedBrand, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { LONGEST_CAPTION } from '#/lib/publish-rules'
-import { brand, PLATFORMS, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
+import { brand, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
 import type { ImageReadError, ModelImage } from '#/server/images'
 import { deleteBrandAssets, deleteBrandAssetsInput, getUploadImage, listBrandAssets, listBrandAssetsInput, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, renameUpload, renameUploadInput, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
@@ -23,14 +21,11 @@ import { explained } from '#/server/refusals'
 import { getStyle, styleReferencePage, styleReferencePageInput } from '#/server/styles/styles'
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
 import { cursor as keysetCursor } from './cursor'
-import { canvasHeight, parseSource, pxBox, sourceKey, type PhotoSource } from './agent-edits'
-import type { PhotoLookup } from './draft-agent'
-import { draftCaption } from './caption'
-import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrames, cutFramesInput, duplicateCarousel, MAX_FRAME_CUTS, frameAt, landedFrames, listCarouselRevisions, listCarouselRevisionsInput, listCarousels, listCarouselsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { canvasHeight, pxBox } from './agent-edits'
+import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrames, cutFramesInput, duplicateCarousel, MAX_FRAME_CUTS, getCarousel, landedFrames, listCarouselRevisions, listCarouselRevisionsInput, listCarousels, listCarouselsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { conversionStatus } from './conversions'
 import { importFrames, importFramesInput } from './import-frames'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
-import { getPhotoEdit, removeCaptions } from './photo-edits'
 import { conversionPhotos, getCarouselPhotoImage, sourceVideo } from './photos'
 import { previewFrame, previewFrameInput } from './preview'
 
@@ -117,48 +112,20 @@ export async function agentView(c: Carousel, doc: CarouselDoc) {
   }
 }
 
-/**
- * The photo each source names, as a carousel photo: a frame of the video (cut once, then reused), a copy of an upload,
- * or a photo the carousel's video already has. A source that fails is left out.
- */
-export async function resolvePhotos(actor: Actor, c: Carousel, sources: PhotoSource[]): Promise<PhotoLookup> {
-  const unique = new Map(sources.flatMap((s) => (sourceKey(s) ? [[sourceKey(s) as string, parseSource(s)] as const] : [])))
-  const ids = new Map<string, string>()
-  await Promise.all(
-    [...unique].map(async ([key, s]) => {
-      if (!s) return
-      const found = s.kind === 'frame' ? await frameAt(c, s.ms) : s.kind === 'upload' ? await importUploadPhoto(actor, { carouselId: c.id, assetId: s.id }) : { ok: true as const, photoId: s.id }
-      if (found.ok) ids.set(key, found.photoId)
-    }),
-  )
-  const rows = await conversionPhotos(c.conversionId, ids.values())
-  const sizes = new Map(rows.map((r) => [r.id, r.width > 0 && r.height > 0 ? r.width / r.height : 1]))
-  const found = new Map([...ids].flatMap(([key, id]) => (sizes.has(id) ? [[key, { photoId: id, aspect: sizes.get(id) as number }] as const] : [])))
-  return (s) => found.get(sourceKey(s) ?? '')
+/** A tool with its zod input. The MCP server calls `run` with the actor. */
+export type CarouselTool = { name: string; description: string; input: z.ZodObject; run: (actor: Actor, input: never) => Promise<unknown> }
+
+/** A tool's input schema as every agent reads it: the input shape, so a field with a default is optional. */
+export function toolInputSchema(input: z.ZodObject): Record<string, unknown> {
+  const { $schema: _s, ...schema } = z.toJSONSchema(input, { io: 'input', target: 'draft-2020-12' })
+  return schema
 }
 
-/** What the caller knows that the tool's input does not say: the chat ask a version answers, and its words. */
-export type ToolContext = { askId?: string; text?: string }
-
-/** A tool with its zod input: Glendy's chat and the MCP server call `run` with the actor. */
-export type CarouselTool = { name: string; description: string; input: z.ZodObject; run: (actor: Actor, input: never, ctx: ToolContext) => Promise<unknown> }
-
-/**
- * A tool's input schema as every agent reads it, over MCP and in the board chat: the input shape, so a field with a
- * default is optional. `hidden` drops the fields a surface fills in itself.
- */
-export function toolInputSchema(input: z.ZodObject, hidden: ReadonlySet<string> = new Set()): Record<string, unknown> {
-  const { $schema: _s, ...schema } = z.toJSONSchema(input, { io: 'input', target: 'draft-2020-12' }) as { $schema?: string; properties?: Record<string, unknown>; required?: string[] }
-  if (!hidden.size) return schema
-  const shown = (key: string) => !hidden.has(key)
-  return { ...schema, properties: Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => shown(key))), required: (schema.required ?? []).filter(shown) }
-}
-
-const tool = <const Name extends string, I extends z.ZodObject>(name: Name, description: string, input: I, run: (actor: Actor, input: z.infer<I>, ctx: ToolContext) => Promise<unknown>) => ({ name, description, input, run })
+const tool = <const Name extends string, I extends z.ZodObject>(name: Name, description: string, input: I, run: (actor: Actor, input: z.infer<I>) => Promise<unknown>) => ({ name, description, input, run })
 
 const IMAGES = Symbol('glendy.tool.images')
 
-/** A tool result that also shows the model images. Each surface turns the images into its own parts: MCP into `image` content blocks, the board chat into stored images the next turn replays. */
+/** A tool result that also shows the model images. MCP turns them into `image` content blocks. */
 export type ImageResult = { readonly [IMAGES]: true; readonly result: Record<string, unknown>; readonly images: readonly ModelImage[] }
 export const withImages = (result: Record<string, unknown>, images: readonly ModelImage[]): ImageResult => ({ [IMAGES]: true, result, images })
 export const isImageResult = (value: unknown): value is ImageResult => typeof value === 'object' && value !== null && IMAGES in value
@@ -468,27 +435,26 @@ export const carouselUrl = (conversionId: string, id: string) => `${mcpOrigin()}
 export const TOOLS = [
   tool(
     'get_carousel',
-    'Reads the carousel: its status ("generating", "draft" or "failed"; poll while generating), its source videoId (for get_transcript), its videoStatus ("ready" once the video is downloaded and transcribed; until then wait a few seconds and read again; "failed" comes with videoErrorCode), its editor url (give it to the creator early, so they can watch), and once it is a draft its slides, board frames and loose elements with their layers, back to front, each box in px. An html layer gives its full markup (photos in it are <img src="photo:ph_…">). A photo layer says its video moment and the words said then.',
+    'Reads the carousel: its status, its source videoId (for get_transcript), its videoStatus ("ready" once the video is downloaded and transcribed; until then wait a few seconds and read again; "failed" comes with videoErrorCode), its editor url (give it to the creator early, so they can watch), and its slides, board frames and loose elements with their layers, back to front, each box in px. An html layer gives its full markup (photos in it are <img src="photo:ph_…">). A photo layer says its video moment and the words said then.',
     z.object({ carouselId }),
     async (actor, { carouselId: id }) => {
-      const row = await owned(actor, id)
-      if (!row) return { ok: false, error: 'not_found' }
+      const found = await getCarousel(actor, { carouselId: id })
+      if (!found.ok) return found
+      const { carousel: row, doc } = found
       const video = await sourceVideo(row.conversionId)
       const conversion = await conversionStatus(actor, row.conversionId)
-      const head = {
+      const kit = await getBrandKit(actor, { brandId: row.brandId })
+      return {
         ok: true,
         status: row.status,
-        errorCode: row.errorCode,
-        progress: row.progress,
         revision: row.revision,
         videoId: video?.assetId ?? null,
         videoStatus: conversion?.status ?? null,
         videoErrorCode: conversion?.errorCode ?? null,
         url: carouselUrl(row.conversionId, row.id),
+        ...(await agentView(row, doc)),
+        brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : { colors: [], fonts: [] },
       }
-      if (!row.doc) return { ...head, title: row.title }
-      const kit = await getBrandKit(actor, { brandId: row.brandId })
-      return { ...head, ...(await agentView(row, row.doc)), brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : { colors: [], fonts: [] } }
     },
   ),
   tool(
@@ -563,7 +529,7 @@ export const TOOLS = [
   ),
   tool(
     'get_photo',
-    `Reads photos whole, by id, and returns each resized image with its details. Prefer photoIds with every photo you want to check (up to ${MAX_BATCH_READS}) in one call: it returns photos, one { photo } or { error } per id in the order given, and the images of the photos found, in that order. photoId reads one photo. Give one of the two. An upload ("as_…", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo ("ph_…", from get_carousel, list_carousel_photos, cut_frame or remove_captions) gives its video moment and size. It shows the photo uncropped, as no frame does. An error names the photoId asked for, with a message on how to recover: bad_format (not an "as_…" or "ph_…" id), not_found, not_ready (an upload to finalize first), unsupported_type, too_large or image_processing_failed.`,
+    `Reads photos whole, by id, and returns each resized image with its details. Prefer photoIds with every photo you want to check (up to ${MAX_BATCH_READS}) in one call: it returns photos, one { photo } or { error } per id in the order given, and the images of the photos found, in that order. photoId reads one photo. Give one of the two. An upload ("as_…", from list_uploads) gives its name, size, what it shows and the carousels that use it. A carousel photo ("ph_…", from get_carousel, list_carousel_photos or cut_frame) gives its video moment and size. It shows the photo uncropped, as no frame does. An error names the photoId asked for, with a message on how to recover: bad_format (not an "as_…" or "ph_…" id), not_found, not_ready (an upload to finalize first), unsupported_type, too_large or image_processing_failed.`,
     getPhotoInput,
     async (actor, { photoIds, photoId }) => {
       if (photoIds && photoId !== undefined) return invalidInput([notBoth({ photoIds, photoId }, 'photoIds', 'photoId')])
@@ -707,7 +673,7 @@ export const TOOLS = [
         if (!resolved.ok) return resolved
         const row = await owned(actor, id)
         if (!row) return { ok: false, error: 'not_found' }
-        if (!row.doc) return { ok: false, error: 'not_draft', status: row.status, progress: row.progress }
+        if (!row.doc) return { ok: false, error: 'not_draft' }
         const current = findContainer(row.doc, frameId)
         if (frameId === BOARD_ID) {
           nextOps.push(
@@ -724,7 +690,7 @@ export const TOOLS = [
         if (!resolved.ok) return resolved
         const row = await owned(actor, id)
         if (!row) return { ok: false, error: 'not_found' }
-        if (!row.doc) return { ok: false, error: 'not_draft', status: row.status, progress: row.progress }
+        if (!row.doc) return { ok: false, error: 'not_draft' }
         const expanded = expandBoardOps(row.doc, resolved.ops)
         if (!expanded.ok) return expanded
         nextOps.push(...expanded.ops)
@@ -753,7 +719,7 @@ export const TOOLS = [
       }
       const row = await owned(actor, id)
       if (!row) return { ok: false, error: 'not_found' }
-      if (!row.doc) return { ok: false, error: 'not_draft', status: row.status }
+      if (!row.doc) return { ok: false, error: 'not_draft' }
       const expanded = expandCarouselOps(row.doc, ops)
       if (!expanded.ok) return expanded
       const resolved = await resolveCarouselHtml(actor, id, expanded.ops)
@@ -791,13 +757,6 @@ export const TOOLS = [
     (actor, input) => undoCarousel(actor, input),
   ),
   tool('redo_carousel', 'Redoes your newest undo.', z.object({ carouselId }), (actor, input) => redoCarousel(actor, input)),
-  tool(
-    'remove_captions',
-    "Makes a copy of a photo layer's photo with the burned-in captions taken out. It runs in the background: poll get_photo_edit until it is ready (it automatically updates the layer if it still shows the original photo, or you can apply its resultPhotoId with update_frame).",
-    z.object({ carouselId, slideId: z.string().min(1), layerId: z.string().min(1) }),
-    (actor, input) => removeCaptions(actor, input),
-  ),
-  tool('get_photo_edit', 'Reads a photo edit started by remove_captions.', z.object({ editId: z.string().min(1) }), (actor, input) => getPhotoEdit(actor, input)),
   tool('list_carousel_photos', "Lists the carousel's photos: frames of its video, edits of them, and photos imported from Uploads. Each photoId goes in a photo layer.", listCarouselPhotosInput, (actor, input) => listCarouselPhotos(actor, input)),
   tool(
     'cut_frame',
@@ -826,39 +785,14 @@ export const TOOLS = [
     uploadMediaInput.extend({ carouselId: uploadCarouselId }),
     (actor, input) => inUploadBrand(actor, input, (target) => uploadMedia(actor, target)),
   ),
-  tool(
-    'draft_caption',
-    "Drafts a post caption for the carousel from its slides, its video's transcript and its brand style, and returns it as text. It costs a model call. schedule_post takes the caption.",
-    z.object({
-      carouselId,
-      batchId,
-      slides: z.array(z.number().int().min(1)).min(1).max(35).optional().describe('Slide numbers as get_carousel shows them. Omit for every slide.'),
-      platform: z.enum(PLATFORMS).optional().describe('The platform the caption is for. Omit for a caption that suits any.'),
-      maxLength: z.number().int().min(1).max(LONGEST_CAPTION).optional().describe('The most characters the caption may have. Default 2200.'),
-    }),
-    async (actor, { carouselId: id, slides, platform, maxLength }) => {
-      let ordinals: number[] | undefined
-      if (slides) {
-        const row = await owned(actor, id)
-        if (!row) return { ok: false, error: 'not_found' }
-        if (!row.doc) return { ok: false, error: 'not_draft' }
-        const { doc } = row
-        const slots = finalSlots(doc)
-        // The number get_carousel gives each slide (agentView).
-        ordinals = slides.map((n) => doc.slides.findIndex((s, i) => (slots.indexOf(s.id) >= 0 ? slots.indexOf(s.id) : i) + 1 === n))
-      }
-      if (ordinals?.includes(-1)) return { ok: false, error: 'bad_slides' }
-      return draftCaption(actor, { carouselId: id, ordinals, platform, maxLength })
-    },
-  ),
   ...PUBLISH_TOOLS,
 ] as const satisfies readonly CarouselTool[]
 
 /** Runs a tool by name with raw input, as an adapter receives it. */
-export async function runTool(actor: Actor, name: string, raw: unknown, ctx: ToolContext = {}, tools: readonly CarouselTool[] = TOOLS) {
-  const found = tools.find((t) => t.name === name)
+export async function runTool(actor: Actor, name: string, raw: unknown) {
+  const found = TOOLS.find((t) => t.name === name)
   if (!found) return { ok: false, error: 'unknown_tool' } as const
   const parsed = found.input.safeParse(raw)
   if (!parsed.success) return invalidInput(zodIssues(parsed.error, raw))
-  return explained(parsed.data, await found.run(actor, parsed.data as never, ctx))
+  return explained(parsed.data, await found.run(actor, parsed.data as never))
 }

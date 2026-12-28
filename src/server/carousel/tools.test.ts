@@ -4,7 +4,7 @@ import { GLENDY_ACTOR } from '#/lib/agent-actor'
 import { BOARD_ID, DEFAULT_CROP, defaultTextLayer, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselLiveEvent } from '#/lib/carousel-live'
 import { addLayoutOps } from '#/lib/slide-layouts'
-import { migratedDrizzle } from '#/server/db/test-db'
+import { migratedDrizzle, saveDraft } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/db/client', () => ({
@@ -14,7 +14,6 @@ vi.mock('#/server/db/client', () => ({
 }))
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
-const { writeDraft } = await import('./carousels')
 const { runTool, TOOLS } = await import('./tools')
 
 const dana = { userId: 'u1' }
@@ -51,7 +50,7 @@ beforeEach(async () => {
       ('ph_frame0001', 'vc1', 'b1', 'frame', 1000, 'k1', 1080, 1920);
     INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status) VALUES ('c1', 'vc1', 'b1', 'u1', 'generating');
   `)
-  await writeDraft('c1', 1, { doc: draft, model: 'claude-haiku-5-5' })
+  saveDraft(harness.current.sqlite, 'c1', draft)
 })
 
 const revision = () => (harness.current.sqlite.prepare("SELECT revision FROM carousel WHERE id = 'c1'").get() as { revision: number }).revision
@@ -79,13 +78,10 @@ describe('the tool registry', () => {
       'duplicate_carousel',
       'undo_carousel',
       'redo_carousel',
-      'remove_captions',
-      'get_photo_edit',
       'list_carousel_photos',
       'cut_frame',
       'list_carousel_revisions',
       'upload_media',
-      'draft_caption',
       'list_post_targets',
       'schedule_post',
       'list_posts',
@@ -112,9 +108,7 @@ describe('the tool registry', () => {
     expect(await runTool(dana, 'get_transcript', { videoId: 'v1' })).toEqual({ ok: true, videoId: 'v1', language: null, hasSpeech: true, lines: [{ startMs: 0, endMs: 1200, text: 'Salt it.' }] })
     expect(await runTool(eve, 'get_transcript', { videoId: 'v1' })).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
     harness.current.sqlite.exec(`INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title) VALUES ('c2', 'vc1', 'b1', 'u1', 'generating', 'Soon')`)
-    const generating = await runTool(dana, 'get_carousel', { carouselId: 'c2' })
-    expect(generating).toMatchObject({ ok: true, status: 'generating', videoId: 'v1', title: 'Soon' })
-    expect(generating).not.toHaveProperty('slides')
+    expect(await runTool(dana, 'get_carousel', { carouselId: 'c2' })).toMatchObject({ ok: true, status: 'draft', videoId: 'v1', title: 'Soon', slides: [{ layers: [] }] })
   })
 
   it("tells the agent whether the video is ready, and gives the editor's url", async () => {
@@ -444,19 +438,16 @@ describe('the tool registry', () => {
       expect(await edit([{ op: 'layer.repeat', slideId: 'sl_slide0001', layerId: 'ly_nope0001' }])).toEqual({ ok: false, error: 'layer_not_found', index: 0 })
     })
 
-    it('answers a retried batch from its landed revision, and lists the ops on both surfaces', async () => {
+    it('answers a retried batch from its landed revision, and lists the ops', async () => {
       const call = [{ op: 'layer.copy', slideId: 'sl_slide0001', layerId: 'ly_boxa0001', cut: true }]
       const batchId = crypto.randomUUID()
       const first = await edit(call, { batchId })
       expect(first).toMatchObject({ ok: true, layerIds: [expect.any(String)] })
       expect(await edit(call, { batchId })).toEqual(first)
-      const { CHAT_TOOLS } = await import('./ask-agent')
       const { listMcpTools } = await import('#/server/mcp/tools')
       const names = ['layer.copy', 'layer.repeat', 'layers.align', 'layers.distribute', 'html.setText', 'html.setColor']
-      for (const schema of [CHAT_TOOLS.find((t) => t.name === 'update_frame')!.inputSchema, listMcpTools().find((t) => t.name === 'update_frame')!.inputSchema]) {
-        const text = JSON.stringify(schema)
-        for (const name of names) expect(text).toContain(name)
-      }
+      const schema = JSON.stringify(listMcpTools().find((t) => t.name === 'update_frame')!.inputSchema)
+      for (const name of names) expect(schema).toContain(name)
     })
   })
 

@@ -1,4 +1,4 @@
-// One shape for every `invalid_input` an agent tool returns, over MCP and in the board chat: each issue names the
+// One shape for every `invalid_input` an agent tool returns, over MCP: each issue names the
 // field, what the agent sent, and what the tool expected, so the agent can fix its call and retry on its own.
 import type { z } from 'zod'
 
