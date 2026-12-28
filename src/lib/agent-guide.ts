@@ -130,6 +130,7 @@ const SECTIONS: Section[] = [
     brief: 'list_slide_comments, change the slides, then reply_to_slide_comments.',
     detail: `- They are the creator's notes to you. waiting true means it is your turn. Leave the comments open: the creator resolves them.
 - Read the whole thread first. slideId is the frameId for get_frame and update_frame. slideId null means the comment is about the board as a whole, so decide which slides it affects. Change only what the comment asks for, and look at the slide again before you reply.
+- A message can have attachments. Open each with get_slide_comment_attachment. To attach files to your reply, use request_slide_comment_attachments.
 - Send all replies in one call, each one short sentence: what you changed, or your question.`,
   },
   {
