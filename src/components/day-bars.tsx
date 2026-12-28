@@ -60,8 +60,9 @@ export function DayBars({ label, bars, daysPerBar, from, height = 'h-16' }: { la
             </li>
           ))}
         </ul>
+        {/* Both of its values sit between isolate marks, where `plaintext` (styles.css) finds no direction. */}
         {active !== null && (
-          <span aria-hidden className="pointer-events-none absolute bottom-full z-10 rounded-xl bg-zinc-900 px-2.5 py-1 text-xs whitespace-nowrap text-white" style={over(active)}>
+          <span aria-hidden dir="auto" className="pointer-events-none absolute [unicode-bidi:isolate] bottom-full z-10 rounded-xl bg-zinc-900 px-2.5 py-1 text-xs whitespace-nowrap text-white" style={over(active)}>
             {words(bars[active]!)}
           </span>
         )}

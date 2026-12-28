@@ -56,9 +56,14 @@ export const misread = (page: Page) =>
       const el = words.currentNode.parentElement!
       if (!el.closest('[dir=ltr]:not(html)') || !el.checkVisibility({ visibilityProperty: true })) continue
       if (!/^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text) || /^[\p{Script=Arabic}\p{Script=Hebrew}\p{M}\s]+$/u.test(text)) continue
-      let ownWay = getComputedStyle(el).direction === 'rtl'
-      for (let up: HTMLElement | null = el; up && !ownWay; up = up.parentElement) ownWay = getComputedStyle(up).unicodeBidi === 'plaintext'
-      if (!ownWay) wrong.add(text.slice(0, 60))
+      // Nobody sees these.
+      if (el.closest('.sr-only')) continue
+      let up = el
+      while (getComputedStyle(up).unicodeBidi === 'normal') up = up.parentElement!
+      // `plaintext` finds a direction only in letters outside isolate marks. Without one it is left to right.
+      const outside = up.textContent!.replace(/[\u2066-\u2068][^\u2069]*\u2069/g, '')
+      const { direction, unicodeBidi } = getComputedStyle(up)
+      if (unicodeBidi === 'plaintext' ? !/\p{L}/u.test(outside) : direction !== 'rtl') wrong.add(text.slice(0, 60))
     }
     return [...wrong]
   })

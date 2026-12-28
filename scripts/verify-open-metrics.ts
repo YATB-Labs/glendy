@@ -10,10 +10,11 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { chromium, type Page } from 'playwright-core'
-import { LOCALE_COOKIE } from '../src/i18n/config.ts'
+import { DEFAULT_LOCALE, LOCALE_CODES, LOCALE_COOKIE, LOCALES } from '../src/i18n/config.ts'
 import { RANGES, changeText, type RangeId } from '../src/lib/open-metrics.ts'
 import { checksPassed, d1Rows, expectEqual, hydrated, ok, signUpAndOnboard, until } from './verify-harness.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
+import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
@@ -368,9 +369,53 @@ try {
     await phone.context().close()
   }
 
+  console.log('\nIn every other language')
+  const queue = LOCALE_CODES.filter((code) => code !== DEFAULT_LOCALE)
+  await Promise.all(
+    [1, 2, 3, 4].map(async () => {
+      const abroad = await open({ width: 360, height: 844 })
+      for (let code = queue.shift(); code; code = queue.shift()) {
+        await abroad.goto(`${BASE}/${code}/open`)
+        await hydrated(abroad, CHART)
+        const { dir } = LOCALES[code]
+        const problems = (await abroad.evaluate(() => `${document.documentElement.lang} ${document.documentElement.dir}`)) === `${code} ${dir}` ? [] : ['the wrong language or direction']
+        if (await abroad.locator('meta[name=robots]').count()) problems.push('noindex')
+        for (const id of RANGES) {
+          await abroad.locator('fieldset label').nth(RANGES.indexOf(id)).click()
+          const over = await abroad.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+          if (over > 0) problems.push(`${id} scrolls ${over} px sideways`)
+          const cut = await abroad.locator('fieldset label').evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent))
+          if (cut.length) problems.push(`${cut.join(', ')} sticks out of the range picker`)
+          if (/NaN|Infinity|undefined|null|[{}]/.test(await abroad.locator('main').innerText())) problems.push(`${id} has a broken text`)
+        }
+        if (dir === 'rtl') {
+          await abroad.locator(CHART).first().focus()
+          problems.push(...(await misread(abroad)).map((text) => `reads in the wrong order: ${text}`), ...(await unmirrored(abroad)).map((box) => `does not mirror ${box}`))
+        }
+        expectEqual(`/${code}/open fits a 360 px phone in every range${dir === 'rtl' ? ' and reads right to left' : ''}`, problems.join('; '), '')
+      }
+      await abroad.context().close()
+    }),
+  )
+  for (const code of ['es', 'ja', 'ar'] as const) {
+    for (const [name, size] of [['desktop', { width: 1280, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
+      const local = await open(size)
+      await local.goto(`${BASE}/${code}/open`)
+      await hydrated(local, CHART)
+      await local.locator('fieldset label').nth(RANGES.indexOf('30d')).click()
+      await shot(local, `${code}-30d-${name}`)
+      await local.locator('fieldset label').nth(RANGES.indexOf('all')).click()
+      await local.locator(CHART).first().focus()
+      await shot(local, `${code}-all-${name}`)
+      await local.context().close()
+    }
+  }
+
   console.log('\nFor machines')
   expectEqual('/api/open answers the snapshot', JSON.stringify(await api()), JSON.stringify(snapshot()))
   expectEqual('/sitemap.xml lists /open', (await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('/open</loc>'), true)
+  const spanish = await (await fetch(`${BASE}/es/open`)).text()
+  expectEqual('/es/open is its own canonical page, and names every language', `${/<link rel="canonical" href="https:\/\/[^"]+\/es\/open"/.test(spanish)} ${spanish.match(/hreflang="/gi)?.length}`, `true ${LOCALE_CODES.length + 1}`)
   expectEqual('/open names its canonical URL', /<link rel="canonical" href="https:\/\/[^"]+\/open"/.test(await (await fetch(`${BASE}/open`)).text()), true)
   expectEqual('no page errors', errors.join('; '), '')
 

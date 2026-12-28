@@ -13,6 +13,7 @@
 - The page, in every range: each card's number, change and base, no `NaN` or `Infinity`, a painted bar per period, and no sideways scroll at 1280, 390 and 360 px. A tapped bar's tooltip stays on the screen.
 - Switching ranges sends no request and leaves the URL alone. The arrow keys move between ranges and along a chart.
 - The "Updated" line, also on a copy three hours old.
+- Every other language at `/<lang>/open` on a 360 px phone, in every range: no sideways scroll, no range label cut off, no `noindex`, and right to left the page mirrors and the charts' words read in order. `/es/open` is its own canonical page and links every language.
 - Links from the landing page and the footer, the canonical URL and the sitemap.
 - One copy for every visitor: for a request with a real session cookie, a Spanish language cookie, a French `Accept-Language` and a query, `/open` is byte for byte what an anonymous visitor gets, apart from the time it was rendered. `/changelog` carries the user's id for the same request, so the check can fail. `/open`, `/es/open` and `/api/open` answer `GET` and `HEAD` with the cache headers of `src/server/shared-page.ts`, no `Set-Cookie`, and no `Vary` on a cookie or a language.
 - With `VITE_PUBLIC_OPEN_METRICS_SINCE` empty: `/open` and `/api/open` are 404 and `no-store`, nothing links to them, and the job writes nothing.
@@ -33,4 +34,4 @@ The unit tests in `src/server/open-metrics.test.ts` cover what a run on one date
 
 ## Evidence
 
-With an out dir: `empty-desktop.png`, `landing-link.png`, and for desktop and mobile `early-*.png`, `early-day-*.png`, `open-*.png` (all time), `range-<id>-*.png` and `tooltip-*.png`, then `off-404.png`, `headers.txt`, and the recordings `desktop.mp4`, `phone.mp4`, `early-desktop.mp4` and `early-mobile.mp4`, each with a GIF.
+With an out dir: `empty-desktop.png`, `landing-link.png`, and for desktop and mobile `early-*.png`, `early-day-*.png`, `open-*.png` (all time), `range-<id>-*.png` and `tooltip-*.png`, `<lang>-30d-*.png` and `<lang>-all-*.png` in Spanish, Japanese and Arabic, then `off-404.png`, `headers.txt`, and the recordings `desktop.mp4`, `phone.mp4`, `early-desktop.mp4` and `early-mobile.mp4`, each with a GIF.
