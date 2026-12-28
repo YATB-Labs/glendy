@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'होम पर जाएँ',
   notFoundTitle: 'पेज नहीं मिला',
   ogImageAlt: `${siteConfig.name}: नाम के बगल में नीला मैस्कॉट`,
+  openMetrics: 'सार्वजनिक आँकड़े',
   pickOne: 'एक चुनें',
   preview: 'प्रीव्यू',
   previewHint: 'प्रीव्यू (→)',

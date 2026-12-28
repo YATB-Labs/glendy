@@ -21,6 +21,7 @@ export default {
   notFoundHome: '回首頁',
   notFoundTitle: '找不到這個頁面',
   ogImageAlt: `${siteConfig.name}：藍色吉祥物與旁邊的文字標誌`,
+  openMetrics: '公開指標',
   pickOne: '請選擇',
   preview: '預覽',
   previewHint: '預覽（→）',

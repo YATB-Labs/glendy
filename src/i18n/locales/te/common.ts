@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'హోమ్‌కు వెళ్లండి',
   notFoundTitle: 'పేజీ కనబడలేదు',
   ogImageAlt: `${siteConfig.name}: పేరు పక్కన నీలి రంగు మస్కట్`,
+  openMetrics: 'ఓపెన్ మెట్రిక్స్',
   pickOne: 'ఒకటి ఎంచుకోండి',
   preview: 'ప్రివ్యూ',
   previewHint: 'ప్రివ్యూ (→)',

@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'હોમ પર જાઓ',
   notFoundTitle: 'પેજ મળ્યું નહીં',
   ogImageAlt: `${siteConfig.name}: નામની બાજુમાં વાદળી મેસ્કોટ`,
+  openMetrics: 'સાર્વજનિક આંકડા',
   pickOne: 'એક પસંદ કરો',
   preview: 'પ્રીવ્યૂ',
   previewHint: 'પ્રીવ્યૂ (→)',

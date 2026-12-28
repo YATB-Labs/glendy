@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ہوم پر جائیں',
   notFoundTitle: 'صفحہ نہیں ملا',
   ogImageAlt: `${siteConfig.name}: نام کے ساتھ نیلا میسکوٹ`,
+  openMetrics: 'عوامی اعداد و شمار',
   pickOne: 'ایک منتخب کریں',
   preview: 'پیش نظارہ',
   previewHint: 'پیش نظارہ (←)',

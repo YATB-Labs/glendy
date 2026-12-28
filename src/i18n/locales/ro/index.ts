@@ -11,6 +11,7 @@ import editorPanels from './editorPanels'
 import landing from './landing'
 import mcp from './mcp'
 import onboarding from './onboarding'
+import openMetrics from './openMetrics'
 import publishing from './publishing'
 import replies from './replies'
 import styles from './styles'
@@ -32,6 +33,7 @@ export default {
   landing,
   mcp,
   onboarding,
+  openMetrics,
   publishing,
   replies,
   styles,

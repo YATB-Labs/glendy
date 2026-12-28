@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'לדף הבית',
   notFoundTitle: 'הדף לא נמצא',
   ogImageAlt: `${siteConfig.name}: הדמות הכחולה לצד שם המותג`,
+  openMetrics: 'נתונים בשקיפות',
   pickOne: 'בחירה',
   preview: 'תצוגה מקדימה',
   previewHint: 'תצוגה מקדימה (←)',

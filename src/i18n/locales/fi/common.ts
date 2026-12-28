@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Siirry etusivulle',
   notFoundTitle: 'Sivua ei löytynyt',
   ogImageAlt: `${siteConfig.name}: sininen maskotti sananmerkin vieressä`,
+  openMetrics: 'Avoimet luvut',
   pickOne: 'Valitse',
   preview: 'Esikatsele',
   previewHint: 'Esikatsele (→)',

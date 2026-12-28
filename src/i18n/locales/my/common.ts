@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ပင်မစာမျက်နှာသို့',
   notFoundTitle: 'စာမျက်နှာကို ရှာမတွေ့ပါ',
   ogImageAlt: `${siteConfig.name}: စာလုံးလိုဂိုဘေးက အပြာရောင် ရုပ်သွင်လေး`,
+  openMetrics: 'အများမြင် ကိန်းဂဏန်းများ',
   pickOne: 'တစ်ခုရွေးပါ',
   preview: 'အစမ်းကြည့်ရန်',
   previewHint: 'အစမ်းကြည့်ရန် (→)',

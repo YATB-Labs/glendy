@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Ke laman utama',
   notFoundTitle: 'Halaman tidak ditemui',
   ogImageAlt: `${siteConfig.name}: maskot biru di sebelah logo perkataan`,
+  openMetrics: 'Metrik terbuka',
   pickOne: 'Pilih satu',
   preview: 'Pratonton',
   previewHint: 'Pratonton (→)',

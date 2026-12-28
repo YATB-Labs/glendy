@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'முகப்புக்குச் செல்',
   notFoundTitle: 'பக்கம் கிடைக்கவில்லை',
   ogImageAlt: `${siteConfig.name}: பெயருக்கு அருகில் நீல நிறச் சின்னம்`,
+  openMetrics: 'வெளிப்படையான புள்ளிவிவரங்கள்',
   pickOne: 'ஒன்றைத் தேர்வுசெய்க',
   preview: 'முன்னோட்டம்',
   previewHint: 'முன்னோட்டம் (→)',

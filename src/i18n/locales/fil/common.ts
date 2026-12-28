@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Pumunta sa home',
   notFoundTitle: 'Hindi nahanap ang page',
   ogImageAlt: `${siteConfig.name}: ang asul na mascot sa tabi ng pangalan ng brand`,
+  openMetrics: 'Mga pampublikong metric',
   pickOne: 'Pumili ng isa',
   preview: 'I-preview',
   previewHint: 'I-preview (→)',

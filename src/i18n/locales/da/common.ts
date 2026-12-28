@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Gå til forsiden',
   notFoundTitle: 'Siden blev ikke fundet',
   ogImageAlt: `${siteConfig.name}: den blå maskot ved siden af navnetrækket`,
+  openMetrics: 'Offentlige nøgletal',
   pickOne: 'Vælg en',
   preview: 'Forhåndsvisning',
   previewHint: 'Forhåndsvisning (→)',

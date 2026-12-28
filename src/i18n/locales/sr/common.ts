@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Иди на почетну',
   notFoundTitle: 'Страница није пронађена',
   ogImageAlt: `${siteConfig.name}: плава маскота поред назива`,
+  openMetrics: 'Јавна статистика',
   pickOne: 'Изаберите',
   preview: 'Преглед',
   previewHint: 'Преглед (→)',

@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ਹੋਮ ’ਤੇ ਜਾਓ',
   notFoundTitle: 'ਪੇਜ ਨਹੀਂ ਮਿਲਿਆ',
   ogImageAlt: `${siteConfig.name}: ਨਾਂ ਦੇ ਨਾਲ ਨੀਲਾ ਮੈਸਕਟ`,
+  openMetrics: 'ਜਨਤਕ ਅੰਕੜੇ',
   pickOne: 'ਇੱਕ ਚੁਣੋ',
   preview: 'ਪ੍ਰੀਵਿਊ',
   previewHint: 'ਪ੍ਰੀਵਿਊ (→)',

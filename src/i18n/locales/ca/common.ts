@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Ves a l’inici',
   notFoundTitle: 'No s’ha trobat la pàgina',
   ogImageAlt: `${siteConfig.name}: la mascota blava al costat del logotip`,
+  openMetrics: 'Mètriques públiques',
   pickOne: 'Tria’n un',
   preview: 'Previsualitza',
   previewHint: 'Previsualitza (→)',

@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ไปหน้าแรก',
   notFoundTitle: 'ไม่พบหน้านี้',
   ogImageAlt: `${siteConfig.name}: มาสคอตสีฟ้าข้างชื่อแบรนด์`,
+  openMetrics: 'สถิติแบบเปิดเผย',
   pickOne: 'เลือกหนึ่งรายการ',
   preview: 'ดูตัวอย่าง',
   previewHint: 'ดูตัวอย่าง (→)',

@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Về trang chủ',
   notFoundTitle: 'Không tìm thấy trang',
   ogImageAlt: `${siteConfig.name}: linh vật màu xanh bên cạnh tên thương hiệu`,
+  openMetrics: 'Số liệu công khai',
   pickOne: 'Chọn một mục',
   preview: 'Xem trước',
   previewHint: 'Xem trước (→)',

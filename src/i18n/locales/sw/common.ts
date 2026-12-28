@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Nenda mwanzo',
   notFoundTitle: 'Ukurasa haujapatikana',
   ogImageAlt: `${siteConfig.name}: kikaragosi cha bluu kando ya jina la ${siteConfig.name}`,
+  openMetrics: 'Takwimu za wazi',
   pickOne: 'Chagua moja',
   preview: 'Hakiki',
   previewHint: 'Hakiki (→)',

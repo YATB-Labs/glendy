@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ホームに戻る',
   notFoundTitle: 'ページが見つかりません',
   ogImageAlt: `${siteConfig.name}：青いマスコットとロゴ`,
+  openMetrics: '公開指標',
   pickOne: '選択してください',
   preview: 'プレビュー',
   previewHint: 'プレビュー（→）',

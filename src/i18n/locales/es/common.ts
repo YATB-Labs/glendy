@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Ir al inicio',
   notFoundTitle: 'Página no encontrada',
   ogImageAlt: `${siteConfig.name}: la mascota azul junto al logotipo`,
+  openMetrics: 'Métricas públicas',
   pickOne: 'Elige una opción',
   preview: 'Vista previa',
   previewHint: 'Vista previa (→)',
