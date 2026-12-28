@@ -42,7 +42,7 @@ const DAY_MS = 86_400_000
 const FUTURE_S = Math.floor((Date.now() + 20 * DAY_MS) / 1000)
 const PERIOD_START_S = Math.floor((Date.now() - 10 * DAY_MS) / 1000)
 const PERIOD_START_MS = PERIOD_START_S * 1000
-const UNIT = 1_000_000
+const UNIT = 100_000
 const PRICE_ID = 'price_test_call_plan'
 const ADDON_PRICE_ID = 'price_test_addon'
 const testEnv = env as unknown as Record<string, unknown>
@@ -556,7 +556,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
           remaining: 0,
           resetsAt: mcpWeekWindow().resetsAt,
           billingUrl: `https://glendy.ai/billing?brand=${brandId}`,
-          message: expect.stringMatching(/100 \/ 100 free MCP calls used this week.*Monday 00:00 UTC.*\/billing\?brand=.*\$20\/mo for 1,000,000 MCP calls/),
+          message: expect.stringMatching(/100 \/ 100 free MCP calls used this week.*Monday 00:00 UTC.*\/billing\?brand=.*\$20\/mo for 100,000 MCP calls/),
         },
       })
     }
@@ -576,7 +576,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     await settle(4)
   })
 
-  it('admits calls up to exactly quantity x 1M, then blocks with monthly_limit_reached and emails the owner once', async () => {
+  it('admits calls up to exactly quantity x 100k, then blocks with monthly_limit_reached and emails the owner once', async () => {
     const send = email()
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
     setUsed(UNIT - 2)
@@ -600,7 +600,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
           limit: UNIT,
           remaining: 0,
           billingUrl: 'https://glendy.ai/billing?brand=b1',
-          message: expect.stringMatching(/1,000,000 \/ 1,000,000.*Add a unit \(\+\$20\/mo per 1,000,000 calls\)/),
+          message: expect.stringMatching(/100,000 \/ 100,000.*Add a unit \(\+\$20\/mo per 100,000 calls\)/),
         },
       })
     }
@@ -763,7 +763,7 @@ describe('Limit reached alert', () => {
       expect.objectContaining({
         to: 'dana@example.com',
         subject: 'Dana Studio reached its monthly MCP call limit',
-        text: expect.stringMatching(/add a unit \(\+\$20\/mo per 1,000,000 calls\).*https:\/\/glendy\.ai\/billing\?brand=b1/),
+        text: expect.stringMatching(/add a unit \(\+\$20\/mo per 100,000 calls\).*https:\/\/glendy\.ai\/billing\?brand=b1/),
       }),
     )
     expect(alertRows()).toEqual([{ brand_id: 'b1', period_start_ms: PERIOD_START_MS, limit_calls: UNIT, sent_at: expect.any(Number) }])

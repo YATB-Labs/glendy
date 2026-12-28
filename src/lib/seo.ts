@@ -17,7 +17,7 @@ export const FAQ = [
   ['landing.faq7Q', 'landing.faq7Answer'],
   ['landing.faq8Q', 'landing.faq8Answer'],
   ['landing.faq9Q', 'landing.faq9A'],
-  ['landing.faq10Q', 'landing.faq10A'],
+  ['landing.faq10Q', 'landing.faq10Answer'],
   ['landing.faq11Q', 'landing.faq11A'],
   ['landing.faq12Q', 'landing.faq12A'],
   ['landing.faq13Q', 'landing.faq13A'],

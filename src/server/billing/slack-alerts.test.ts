@@ -126,7 +126,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const PLAN = 'Plan: 2 × 1M calls/mo ($40.00/mo before discounts)'
+const PLAN = 'Plan: 2 × 100,000 calls/mo ($40.00/mo before discounts)'
 const SUB_LINK = 'Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>'
 const INVOICE_LINK = 'Stripe: <https://dashboard.stripe.com/test/invoices/in_1|in_1>'
 type Case = {
@@ -174,7 +174,7 @@ const CASES: Case[] = [
     type: 'customer.subscription.updated',
     object: makeSub({ items: items(3) }),
     previous: { items: items(1) },
-    lines: ['*:arrow_up: Subscription upgraded*', 'Brand: Dana Studio (b1)', 'Units: 1 → 3', 'Plan: 3 × 1M calls/mo ($60.00/mo before discounts)', SUB_LINK],
+    lines: ['*:arrow_up: Subscription upgraded*', 'Brand: Dana Studio (b1)', 'Units: 1 → 3', 'Plan: 3 × 100,000 calls/mo ($60.00/mo before discounts)', SUB_LINK],
   },
   {
     name: 'a downgrade',
@@ -224,7 +224,7 @@ const CASES: Case[] = [
     object: makeSub({ items: withAddon(2) }),
     sub: makeSub({ items: withAddon(2) }),
     previous: { items: items(2) },
-    lines: ['*:arrow_up: Auto-reply add-on added*', 'Brand: Dana Studio (b1)', 'Its replies can go out without the watermark', 'Plan: 2 × 1M calls/mo + no-watermark auto-replies ($60.00/mo before discounts)', SUB_LINK],
+    lines: ['*:arrow_up: Auto-reply add-on added*', 'Brand: Dana Studio (b1)', 'Its replies can go out without the watermark', 'Plan: 2 × 100,000 calls/mo + no-watermark auto-replies ($60.00/mo before discounts)', SUB_LINK],
   },
   {
     name: 'the auto-reply add-on removed',
@@ -385,7 +385,7 @@ describe('Billing alerts from Stripe webhooks', () => {
 })
 
 describe('Monthly call limit alert', () => {
-  const input = { brandId: 'b1', periodStartMs: PERIOD_START * 1000, limit: 2_000_000 }
+  const input = { brandId: 'b1', periodStartMs: PERIOD_START * 1000, limit: 200_000 }
 
   it('posts once per period and limit to the billing channel, with or without an email binding', async () => {
     const posts = stubFetch()
@@ -397,14 +397,14 @@ describe('Monthly call limit alert', () => {
         text: [
           '*:no_entry: Monthly call limit reached*',
           'Brand: Dana Studio (b1)',
-          'Limit: 2,000,000 calls',
+          'Limit: 200,000 calls',
           'Billing period started: 2027-01-01',
           'MCP calls are refused until the owner adds a unit or the plan renews',
         ].join('\n'),
       },
     ])
     if (process.env.PRINT_SLACK) process.stdout.write(`${posts[0].text}\n\n`)
-    await sendCallLimitAlert({ ...input, limit: 3_000_000 })
+    await sendCallLimitAlert({ ...input, limit: 300_000 })
     await settle()
     expect(posts).toHaveLength(2)
   })

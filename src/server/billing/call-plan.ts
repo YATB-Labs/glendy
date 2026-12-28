@@ -54,7 +54,6 @@ export type CallPlanView = {
   quantity: number
   /** Whether the subscription holds the auto-reply add-on, which works while `entitled`. */
   autoReplyAddon: boolean
-  /** Calls allowed in the current billing period: `quantity` million. */
   limit: number
   /** Calls admitted so far in the current billing period. */
   used: number

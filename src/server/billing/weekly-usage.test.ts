@@ -122,7 +122,7 @@ describe('recordAgentCall', () => {
     expect(posts[0]).toContain('Brand: Dana Studio (b1)')
     expect(posts[0]).toContain('Week (UTC): Mon 2026-12-14 – Sun 2026-12-20')
     expect(posts[0]).toContain('Calls this week: 100,000')
-    expect(posts[0]).toContain('Plan: subscription (1 × 1M/mo)')
+    expect(posts[0]).toContain('Plan: subscription (1 × 100,000/mo)')
     expect(posts[0]).toContain('Alert: milestone')
     expect(alerts()).toEqual([{ threshold: 100_000, kind: 'milestone', sent_at: expect.any(Number) }])
   })

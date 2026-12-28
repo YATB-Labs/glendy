@@ -120,7 +120,7 @@ export default {
   pricingMonthlyName: 'Monthly',
   pricingMonthlyPer: '/ mo',
   pricingMonthlyCalls: 'external agent calls a month',
-  pricingMonthlyNote: 'Enough to create 10,000 to 20,000 carousels',
+  pricingMonthlyEstimate: 'Enough to create 1,000 to 2,000 carousels',
   // The quoted words are the watermark itself, which is sent in English.
   pricingFreeReplies: `Unlimited auto-replies, with “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Unlimited auto-replies, with no watermark for {price} / mo more',
@@ -152,7 +152,7 @@ export default {
   faq9Q: 'What happens when I run out?',
   faq9A: 'Your agent’s calls are refused until the Monday reset. Upgrade to Monthly to keep going.',
   faq10Q: 'How does the Monthly plan work?',
-  faq10A: '$20 a month buys 1,000,000 calls, enough for 10,000 to 20,000 carousels. Each extra $20 adds another 1,000,000 calls.',
+  faq10Answer: '$20 a month buys 100,000 calls, enough for 1,000 to 2,000 carousels. Each extra $20 adds another 100,000 calls.',
   faq11Q: 'Can I cancel anytime?',
   faq11A: 'Yes. Cancel the Monthly plan at any time, and it runs until the end of the month you paid for.',
   faq12Q: 'Where can I post?',

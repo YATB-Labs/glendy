@@ -15,7 +15,7 @@ export default {
   planCallsOnHold: 'calls on hold',
   planUsageLabel: 'Calls used this period',
   planUsage: '{used} / {limit} calls',
-  planUnits: '{quantity} × 1M calls',
+  planUnitCalls: '{quantity} × {calls} calls',
   planPerMonth: '${amount}/mo',
   planEnds: 'Ends {date}',
   planRenews: 'Renews {date}',
@@ -23,7 +23,7 @@ export default {
   planAddCalls: 'Add calls',
   planManage: 'Manage subscription',
   // Charges the saved card at once, with no page in between.
-  planAddUnit: 'Add 1M calls · {price}/mo',
+  planAddUnitCalls: 'Add {calls} calls · {price}/mo',
 
   changePaymentFailed: "The payment didn't go through, so nothing changed. Update your card on the Billing page, then try again.",
   changeScheduled: 'Your calls are already set to change next period. Undo that on the Billing page, or try again after it takes effect.',
@@ -52,8 +52,8 @@ export default {
   repliesCancel: 'Cancel add-on',
   repliesCancelHint: 'The watermark comes back now. Unused days become credit on your next bill.',
 
-  cardPrice: '{price}/mo per 1M MCP calls',
-  cardSubscribe: 'Subscribe · {price}/mo per 1M calls',
+  cardUnitPrice: '{price}/mo per {calls} MCP calls',
+  cardSubscribeUnit: 'Subscribe · {price}/mo per {calls} calls',
   cardOpening: 'Opening checkout…',
   cardUnavailable: "Monthly plans aren't available right now. Try again later.",
   cardCheckoutFailed: "Checkout didn't open. Try again in a moment.",
@@ -65,7 +65,7 @@ export default {
 
   freeTitle: 'Free',
   freeAllowance: '{limit} MCP calls / week',
-  freeExhausted: "All {limit} free MCP calls used this week. Subscribe below for 1M calls/mo, or wait for Monday's reset.",
+  freeUsedUp: "All {limit} free MCP calls used this week. Subscribe below for {calls} calls/mo, or wait for Monday's reset.",
   freeUsage: '{used} / {limit} free MCP calls this week',
   freeUsageLabel: 'Free MCP calls used this week',
   freeResets: 'Resets {date} · 00:00 UTC',
