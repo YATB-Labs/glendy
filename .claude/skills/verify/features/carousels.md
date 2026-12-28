@@ -38,6 +38,7 @@ paths:
   - 'src/components/carousel.tsx'
   - 'src/components/from-this-video.tsx'
   - 'src/components/agent-handoff.tsx'
+  - 'src/components/size-picker.tsx'
   - 'src/lib/agent-handoff.ts'
   - 'src/lib/format.ts'
   - 'src/lib/brand-kit.ts'

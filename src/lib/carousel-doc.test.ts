@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   apply,
   applyAll,
-  ASPECT_RATIO,
+  aspectRatio,
+  Aspect,
   ASPECTS,
   BOARD_ID,
   defaultBoard,
@@ -15,7 +16,7 @@ import {
   DEFAULT_TEXT_LINE_HEIGHT,
   defaultShapeLayer,
   defaultTextLayer,
-  EXPORT_SIZE,
+  exportSize,
   Layer,
   LayerPatch,
   MAX_DOC_BYTES,
@@ -427,8 +428,20 @@ describe('schemas', () => {
   })
 
   it('exports 1080 pixels on the short side at every aspect, in its exact shape', () => {
-    expect(EXPORT_SIZE).toEqual({ '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920], '16:9': [1920, 1080] })
-    for (const aspect of ASPECTS) expect(EXPORT_SIZE[aspect][0] / EXPORT_SIZE[aspect][1]).toBe(ASPECT_RATIO[aspect])
+    expect(ASPECTS.map(exportSize)).toEqual([[1080, 1350], [1080, 1080], [1080, 1920], [1920, 1080]])
+    expect(ASPECTS.map(aspectRatio)).toEqual([4 / 5, 1, 9 / 16, 16 / 9])
+  })
+
+  it('takes a custom size in px and exports exactly that', () => {
+    expect(Aspect.parse('1200x1500')).toBe('1200x1500')
+    expect(exportSize('1201x1503')).toEqual([1201, 1503])
+    expect(aspectRatio('1200x1500')).toBe(0.8)
+    expect(['320x960', '2160x720', '2160x2160'].every((a) => Aspect.safeParse(a).success)).toBe(true)
+  })
+
+  it.each(['319x400', '2161x2160', '320x961', '0500x0500', '1200X1500', '1200 x 1500', '1200.5x1500', '1200x', '3:4', '', null])('refuses the size %j, and says what to use', (aspect) => {
+    const refused = Aspect.safeParse(aspect)
+    expect(refused.error?.issues.map((i) => i.message)).toEqual([expect.stringMatching(/4:5, 1:1, 9:16, 16:9, or a custom size in px as WIDTHxHEIGHT.*320 to 2160/)])
   })
 
   it('accepts every slide font and spacing field, keeps patches partial, and undoes spacing edits on legacy text layers after JSON round-trip', () => {

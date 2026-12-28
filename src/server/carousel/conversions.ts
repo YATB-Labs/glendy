@@ -7,7 +7,7 @@ import { Day } from '#/lib/calendar'
 import { blockReason, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import type { Aspect, Slide } from '#/lib/carousel-doc'
+import { Aspect, type Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
@@ -292,6 +292,8 @@ export async function getConversion(
 export const convertPostToBoardInput = z.object({
   brandId: z.string().min(1).optional(),
   postId: z.string().min(1),
+  /** The new board's size. Absent, 4:5. */
+  aspect: Aspect.optional(),
   /** The calendar day the new carousel is planned for. */
   plannedDay: Day.optional(),
   /** The new board's id. The same one again returns the same board. Absent, the video's newest board, or its first. */
@@ -348,7 +350,7 @@ export async function convertPostToBoard(
   // The conversion's own id names its first board, so two calls at once save one.
   const carouselId = input.requestId ?? (await newestDraft(row.id))?.id ?? row.id
   const title = target.title?.trim() || target.caption?.trim().split('\n')[0]?.slice(0, 80) || 'Untitled carousel'
-  await db.batch(blankCarouselWrites({ id: carouselId, conversionId: row.id, brandId: row.brandId, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect: '4:5', plannedDay: input.plannedDay }))
+  await db.batch(blankCarouselWrites({ id: carouselId, conversionId: row.id, brandId: row.brandId, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect: input.aspect ?? '4:5', plannedDay: input.plannedDay }))
   await startWorkflow(row)
   return { ok: true, conversion: toView(row), carouselId }
 }

@@ -1,4 +1,4 @@
-import { ASPECT_RATIO, BOARD_ID, newId, round, type Aspect, type Layer } from '#/lib/carousel-doc'
+import { aspectRatio, BOARD_ID, newId, round, type Aspect, type Layer } from '#/lib/carousel-doc'
 
 export const PASTE_OFFSET = 0.03
 
@@ -16,7 +16,7 @@ export function toClipboard(layer: Layer, sourceSlideId: string, mode: LayerClip
 
 export function centerLayer(layer: Layer, at: { x: number; y: number }, aspect: Aspect): Layer {
   const height = layer.type === 'text' ? layer.size : layer.h
-  return { ...layer, x: round(at.x - layer.w / 2), y: round(at.y - (height * ASPECT_RATIO[aspect]) / 2) }
+  return { ...layer, x: round(at.x - layer.w / 2), y: round(at.y - (height * aspectRatio(aspect)) / 2) }
 }
 
 export function pasteLayerFromClipboard(

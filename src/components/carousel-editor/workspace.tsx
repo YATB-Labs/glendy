@@ -7,7 +7,7 @@ import { useI18n } from '#/i18n/react'
 import { ASSET_DRAG } from './uploads'
 import { FRAME_DRAG } from './carousels-panel'
 import type { FrameMenuAt } from './frame-menu'
-import { ASPECT_RATIO, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { aspectRatio, BOARD_ID, DEFAULT_TEXT_LINE_HEIGHT, MAX_TEXT, finalSlots, framePos, round, type Aspect, type CarouselDoc, type Layer, type LayerPatch, type Op, type PhotoLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { cropFor, cropFrame, frameIntersectsRect, frameLines, photoLookStyle, photoRadius, placePhoto, resizeFrame, rotate, snapAxis, turn, unionLines, type Frame, type Vec } from '#/lib/carousel-geometry'
 import { isLineShape } from '#/lib/carousel-shape'
 import { hasHtmlText } from '#/lib/html-layer'
@@ -76,7 +76,7 @@ export function Workspace({
   const [ref, size] = useSize<HTMLDivElement>()
   // With the Comment tool on, a click on a slide is only ever a comment, and a drag anywhere pans.
   const commenting = comments.tool
-  const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
+  const height = SLIDE_W / aspectRatio(doc.aspect)
   const pool = doc.board?.pool ?? []
   const frames = [...doc.slides, ...pool]
   const currentFrame = frames.find((frame) => frame.id === current)?.id
@@ -630,7 +630,7 @@ export function measureLayerFrames(layers: readonly Layer[], aspect: Aspect): { 
   }
   if (!canvas) return null
   const width = canvas.offsetWidth
-  const height = canvas.offsetHeight || width / ASPECT_RATIO[aspect]
+  const height = canvas.offsetHeight || width / aspectRatio(aspect)
   if (!width || !height) return null
   const heights = new Map<string, number>()
   for (const node of canvas.querySelectorAll<HTMLElement>('[data-layer]')) {
@@ -696,7 +696,7 @@ export function Canvas({ slide, aspect, width, previewMs, previewLayer, selectio
   const editing = selection.kind === 'layer' && selection.editing ? selection.id : null
   const selectedLayers = slide.layers.filter((l) => isLayerSelected(selection, l.id))
   const multiSelected = selectedLayers.length > 1
-  const height = width / ASPECT_RATIO[aspect]
+  const height = width / aspectRatio(aspect)
   const root = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [moved, setMoved] = useState<{ id: string; patch: LayerPatch; detached?: boolean } | null>(null)

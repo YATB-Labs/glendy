@@ -40,6 +40,10 @@ describe('scratchPrompt', () => {
     expect(prompt).not.toContain('convert_post')
   })
 
+  it('creates the board at the size picked', () => {
+    expect(scratchPrompt({ ...base, aspect: '1200x1500' })).toContain('create_carousel {"brandId":"b1","requestId":"c1b2","aspect":"1200x1500"}')
+  })
+
   it('names the style, or leaves the look to the agent', () => {
     expect(scratchPrompt({ ...base, style: { id: 'st_1', title: 'Verify voice' } })).toContain('in my style “Verify voice”. get_style {"styleId":"st_1"}')
     expect(scratchPrompt(base)).toContain('in a look that fits the topic. list_styles')

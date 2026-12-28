@@ -2,7 +2,7 @@
 // is a thin adapter over the publish operations: what the Share sheet, the composer and the calendar do by hand. A post
 // is made of a carousel's slides or of uploaded files (mediaIds).
 import { z } from 'zod'
-import { EXPORT_SIZE, finalSlots } from '#/lib/carousel-doc'
+import { exportSize, finalSlots } from '#/lib/carousel-doc'
 import { POST_STATUSES } from '#/lib/publish'
 import { formatOfJob, noticesFor, whatAccountGets, type MediaFacts, type PostFormat, type PostNotice } from '#/lib/publish-rules'
 import { uuidFrom } from '#/lib/uuid'
@@ -44,7 +44,7 @@ async function postSource(actor: Actor, input: { carouselId?: string; mediaIds?:
   const draft = await ownedDraft(actor, input.carouselId as string)
   if (!draft.ok) return draft
   const { brandId, doc } = draft.row
-  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const [width, height] = exportSize(doc.aspect)
   return { ok: true, brandId, files: doc.slides.map((): MediaFacts => ({ kind: 'image', sizeBytes: 0, durationMs: null, width, height })) } as const
 }
 

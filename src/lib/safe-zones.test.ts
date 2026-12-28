@@ -80,6 +80,8 @@ describe('safe-zones', () => {
     expect(instagramSupportsAspect('9:16')).toBe(false)
     expect(instagramCropFraction('4:5')).toBe(0)
     expect(instagramCropFraction('16:9')).toBe(0)
+    expect(instagramSupportsAspect('2000x1000')).toBe(false)
+    expect(instagramCropFraction('2000x1000')).toBe(0)
     expect(instagramCropFraction('9:16')).toBeCloseTo((1 - (9 / 16) / (4 / 5)) / 2)
   })
 })

@@ -125,9 +125,9 @@ describe('values', () => {
     ['create_carousel', { aspect: '3:4' }],
     ['duplicate_carousel', { carouselId: 'c1', aspect: '3:4' }],
     ['update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '3:4' }] }],
-  ])('%s answers a 3:4 aspect with the supported ones and the closest', async (name, args) => {
+  ])('%s answers a 3:4 aspect with the supported ones and the size to use', async (name, args) => {
     const refused = await call(name, args)
-    expect(words(refused)).toEqual([expect.stringMatching(/aspect: .*1:1, 9:16.*closest to 3:4 is 4:5/)])
+    expect(words(refused)).toEqual([expect.stringMatching(/aspect: .*1:1, 9:16.*WIDTHxHEIGHT.*For 3:4, use 1080x1440/)])
   })
 
   it('says an unknown op is named in `op`, and lists the ops', async () => {
@@ -219,5 +219,5 @@ it('tells the agent to try a failed render again', async () => {
 
 it('explains the same way through runTool', async () => {
   expect(await runTool(dana, 'get_transcript', { videoId: 'c1' })).toMatchObject({ error: 'not_found', message: expect.stringContaining('not a carouselId') })
-  expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '3:4' }] })).toMatchObject({ issues: [{ message: expect.stringContaining('closest to 3:4') }] })
+  expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '3:4' }] })).toMatchObject({ issues: [{ message: expect.stringContaining('For 3:4, use 1080x1440') }] })
 })

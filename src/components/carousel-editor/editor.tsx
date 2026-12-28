@@ -8,7 +8,7 @@ import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { isRtl } from '#/lib/direction'
 import {
-  ASPECT_RATIO,
+  aspectRatio,
   BOARD_ID,
   duplicateFrameOps,
   defaultBoard,
@@ -156,7 +156,7 @@ function useSync(carouselId: string, doc: CarouselDoc, revision: number) {
 
 /** The topmost photo layer under a point of the slide, in fractions of its width and height. */
 const photoLayerAt = (slide: Slide, aspect: Aspect, at: { x: number; y: number }) =>
-  [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * ASPECT_RATIO[aspect])
+  [...slide.layers].reverse().find((l) => l.type === 'photo' && at.x >= l.x && at.x <= l.x + l.w && at.y >= l.y && at.y <= l.y + l.h * aspectRatio(aspect))
 
 function DraftEditor({ carousel, doc: initial, photos: known = [] }: CarouselEditorProps) {
   const { t } = useI18n()

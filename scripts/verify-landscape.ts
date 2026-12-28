@@ -24,7 +24,7 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   await shape.click()
   const options = await page.getByRole('option').allTextContents()
   await page.keyboard.press('Escape')
-  expectEqual('the shape control lists the four shapes', options.map((o) => o.trim()).join(', '), '4:5 Portrait, 1:1 Square, 9:16 Tall, 16:9 Landscape')
+  expectEqual('the shape control lists the four shapes and a custom size', options.map((o) => o.trim()).join(', '), '4:5 Portrait, 1:1 Square, 9:16 Tall, 16:9 Landscape, Custom size…')
   await page.getByRole('button', { name: 'Carousel menu' }).click()
   await page.getByRole('menuitem', { name: 'Copy as 16:9 Landscape' }).click()
   await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(carouselId))
@@ -53,6 +53,15 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   await until('Undo to put the 16:9 copy back', () => (docText(copyId) === landscape ? true : null))
   await until('the canvas to be 16:9 again', () => canvasIs(16 / 9))
   ok('the shape control turns the copy 4:5 and 16:9, the canvas follows, and Undo puts it back exactly')
+
+  await verifyCustomSize(page, async (aspect) => {
+    await until(`the shape to save as ${aspect}`, () => (docOf(copyId).aspect === aspect ? true : null))
+    const [w, h] = aspect.split('x').map(Number)
+    await until(`the canvas to be ${aspect}`, () => canvasIs(w / h))
+  })
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await until('Undo to put the 16:9 copy back', () => (docText(copyId) === landscape ? true : null))
+  await until('the canvas to be 16:9 again', () => canvasIs(16 / 9))
 
   const strip = page.getByRole('region', { name: 'Final Carousel' })
   await strip.getByRole('button', { name: '+ Add slide' }).click()
@@ -163,6 +172,32 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   expectEqual('the copy is deleted', d1Rows(`select id from carousel where id = '${copyId}'`).length, 0)
   await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
   await canvas.waitFor()
+}
+
+/** A custom size from the header's shape control, and Share saying which accounts can't take it. `saved` waits for the size to save. */
+async function verifyCustomSize(page: Page, saved: (aspect: string) => Promise<void>) {
+  await pickOption(page, 'Slide shape', 'Custom size')
+  const dialog = page.getByRole('dialog', { name: 'Custom size' })
+  await dialog.getByLabel('Width (px)').fill('1200')
+  await dialog.getByLabel('Height (px)').fill('3000')
+  await dialog.getByRole('button', { name: 'Use this size' }).click()
+  await dialog.getByRole('alert').waitFor()
+  await dialog.getByLabel('Height (px)').fill('2100')
+  await dialog.getByText('Not accepted by Instagram and TikTok.').waitFor()
+  await shots(page, 'custom-size')
+  await dialog.getByRole('button', { name: 'Use this size' }).click()
+  await saved('1200x2100')
+  expectEqual('the shape control shows the custom size', (await page.getByRole('combobox', { name: /^Slide shape/ }).textContent())?.trim(), '1200 × 2100')
+  await shots(page, 'custom-size-editor')
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('tab', { name: 'Post' }).click()
+  await sheet.getByText("Instagram carousels can't be 1200 × 2100.").first().waitFor()
+  await sheet.getByText('TikTok takes slides up to 1080 × 1920, and these are 1200 × 2100.').first().waitFor()
+  await shots(page, 'custom-size-share')
+  ok('Share says why Instagram and TikTok refuse the custom size')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await sheet.waitFor({ state: 'detached' })
 }
 
 /** From Preview on slide 1: a slide at full size, its zoom by click, wheel, pinch, buttons and keys, its paging, and the way back. */

@@ -16,7 +16,7 @@ import { Button, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
 import { addDays, byDay, dayOf } from '#/lib/calendar'
-import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { aspectRatio, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { coverSrc, demoPhotoSrc } from '#/lib/landing-demo'
 import { YATB_HANDLE, YATB_TAKES, YATB_VIDEO } from '#/lib/landing-yatb'
 import { AgentBrowser, AgentChat, AgentSwitcher, skinVars, useAgentJob } from '#/components/welcome-agent'
@@ -48,7 +48,7 @@ export const stagger = (i: number, ms = 80) => ({ transitionDelay: `${i * ms}ms`
 
 /** A slide drawn by the app's slide renderer, `width` wide at 4:5 and no taller than that for a taller aspect. */
 export const StorySlide = memo(function StorySlide({ slide, aspect, width, className = '' }: { slide: Slide; aspect: Aspect; width: number; className?: string }) {
-  const fit = Math.min(width, (width / ASPECT_RATIO['4:5']) * ASPECT_RATIO[aspect])
+  const fit = Math.min(width, (width / aspectRatio('4:5')) * aspectRatio(aspect))
   return (
     <div className={`overflow-hidden rounded-xl shadow-soft ring-1 ring-zinc-900/5 ${className}`} style={{ width: fit }}>
       <CarouselSlide slide={slide} aspect={aspect} width={fit} photoSrc={demoPhotoSrc} />

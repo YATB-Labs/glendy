@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
-import { EXPORT_SIZE } from '../src/lib/carousel-doc.ts'
+import { exportSize } from '../src/lib/carousel-doc.ts'
 import { jpegSize } from '../src/lib/jpeg.ts'
 import { FAKE_AI_PORT } from './fake-ai.ts'
 import { type Doc, clock, d1Rows, expectEqual, ok, r2Object, shots, sleep, until } from './verify-harness.ts'
@@ -32,7 +32,7 @@ export async function verifyExportAndCaptions(check: Ids) {
 async function verifyExport({ page, conversionId, carouselId }: Ids) {
   const carousel = d1Rows(`select revision, doc, brand_id as brandId from carousel where id = '${carouselId}'`)[0]
   const doc = JSON.parse(String(carousel.doc)) as Doc
-  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const [width, height] = exportSize(doc.aspect)
   const exports = () => d1Rows(`select id, revision, aspect, status from carousel_export where carousel_id = '${carouselId}' order by rowid`)
   const dir = mkdtempSync(join(tmpdir(), 'glendy-export-'))
 

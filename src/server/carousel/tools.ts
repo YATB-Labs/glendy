@@ -3,7 +3,7 @@
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { applyAll, Aspect, ASPECTS, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PHOTO_REF, photoRefs, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { applyAll, Aspect, ASPECT_HINT, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PHOTO_REF, photoRefs, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { BrandKitSchema } from '#/lib/brand-kit'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
@@ -228,7 +228,7 @@ const CAROUSEL_OPS: Partial<Record<Op['op'] | 'frame.duplicate' | 'slide.addLayo
   'slide.setBackground': '',
   'frame.place': '(move a frame on the board)',
   'doc.setTitle': '{title}',
-  'doc.setAspect': `{aspect: ${ASPECTS.join(', ')}}`,
+  'doc.setAspect': `{aspect: ${ASPECT_HINT}} (layers keep their fractions, so check each slide after)`,
 }
 const opError = (tool: string, ops: readonly string[]) => (issue: { code?: string }) => (issue.code === 'invalid_union' ? `Not an op of ${tool}. Name it in "op", one of: ${ops.join(', ')}.` : undefined)
 /** Layers use `type`. When an op omits `op` and `type` is one of this tool's ops, treat that as `op`. Conflicting names stay refused. */
@@ -741,11 +741,11 @@ export const TOOLS = [
   ),
   tool(
     'duplicate_carousel',
-    `Makes a copy of a draft carousel under the same source, optionally at a different aspect ratio (${ASPECTS.join(', ')}) or with a new title. Returns the new carousel.`,
+    `Makes a copy of a draft carousel under the same source, optionally at a different size or with a new title. Returns the new carousel.`,
     z.object({
       carouselId,
       batchId,
-      aspect: Aspect.optional().describe(`Optional aspect ratio for the copy: ${ASPECTS.join(', ')}.`),
+      aspect: Aspect.optional().describe(`Optional size for the copy: ${ASPECT_HINT}. Layers keep their fractions, so check each slide after.`),
       title: z.string().trim().min(1).max(120).optional().describe('Optional title for the copy.'),
     }),
     (actor, { carouselId: id, batchId: batch, aspect, title }) => duplicateCarousel(actor, { carouselId: id, aspect, title, requestId: batch }),

@@ -144,6 +144,34 @@ try {
   expect(wideSize?.width === 960 && wideSize.height === 540, `get_frame of a 16:9 slide is a 960 × 540 JPEG (${wideSize?.width} × ${wideSize?.height})`)
   writeFileSync(join(OUT_DIR, 'preview-landscape.jpg'), wideJpeg)
 
+  // Custom sizes over MCP, odd ones and the largest: created, previewed at half size, and exported at exactly the size asked for.
+  const labelled = (words: string) => ({ background: '#548cff', layers: [{ type: 'text', text: words, x: 0.1, y: 0.4, w: 0.8, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.12, weight: 800, color: '#ffffff', align: 'center', outline: null }] })
+  await Promise.all(
+    ['1200x1500', '1081x1351', '320x960', '2160x2160'].map(async (aspect) => {
+      const id = ((await call('create_carousel', { brandId: 'fr_b1', title: aspect, aspect })) as { carousel: { id: string } }).carousel.id
+      const { frameIds } = (await call('create_frame', { carouselId: id, frames: [labelled(aspect)] })) as { frameIds: string[] }
+      await call('update_carousel', { carouselId: id, ops: [{ op: 'slide.link', slideId: frameIds[0], toIndex: 0, swap: true }] })
+      const seen = (await rpc('tools/call', { name: 'get_frame', arguments: { carouselId: id, slide: 1 } })) as unknown as { content: Block[]; structuredContent: { width: number; height: number } }
+      const small = jpegSize(Buffer.from(seen.content[1]?.data ?? '', 'base64'))
+      expect(small?.width === seen.structuredContent.width && small.height === seen.structuredContent.height, `get_frame at ${aspect} says the size of its JPEG (${small?.width} × ${small?.height})`)
+      type Exported = { export: { id: string; status: string; aspect: string; images: { url: string; width: number; height: number }[] } }
+      let made = (await call('export_carousel', { carouselId: id })) as Exported
+      for (let i = 0; i < 90 && made.export.status === 'rendering'; i++) {
+        await new Promise((r) => setTimeout(r, 1000))
+        made = (await call('get_export', { exportId: made.export.id })) as Exported
+      }
+      const [image] = made.export.images
+      const jpeg = Buffer.from(await (await fetch(image.url, { headers: { authorization: `Bearer ${token}` } })).arrayBuffer())
+      const size = jpegSize(jpeg)
+      expect(`${size?.width}x${size?.height}` === aspect && `${image.width}x${image.height}` === aspect && made.export.aspect === aspect, `export_carousel at ${aspect} is a ${size?.width} × ${size?.height} JPEG`)
+      writeFileSync(join(OUT_DIR, `export-${aspect}.jpg`), jpeg)
+    }),
+  )
+  for (const aspect of ['3:4', '319x400', '320x961', '4000x4000']) {
+    const refused = await call('create_carousel', { brandId: 'fr_b1', aspect })
+    expect(refused.error === 'invalid_input' && JSON.stringify(refused).includes('WIDTHxHEIGHT'), `create_carousel refuses ${aspect} and says what to use`)
+  }
+
   // No cap on frames: 7 linked slides and 40 board frames in rows, past the old 20 a side, then 30 Final Carousel slots.
   const big = ((await call('create_carousel', { brandId: 'fr_b1', title: 'Style comparison' })) as { carousel: { id: string } }).carousel.id
   const frame = (x: number, y: number, label: string) => ({ x, y, background: '#ffffff', layers: [{ type: 'text', text: label, x: 0.1, y: 0.4, w: 0.8, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.12, weight: 800, color: '#18181b', align: 'center', outline: null }] })

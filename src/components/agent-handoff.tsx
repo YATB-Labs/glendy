@@ -7,11 +7,13 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { Cover } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
+import { SizePicker } from '#/components/size-picker'
 import { StylePicker } from '#/components/style-picker'
 import { Button } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { carouselPrompt, previewOf, scratchPrompt, setupPrompt } from '#/lib/agent-handoff'
 import type { Day } from '#/lib/calendar'
+import type { Aspect } from '#/lib/carousel-doc'
 import type { PostSummary } from '#/server/carousel/conversions'
 import { fetchConnectedAgents } from '#/server/mcp/functions'
 import type { StyleListItem } from '#/server/styles/styles'
@@ -114,10 +116,11 @@ function StyledPrompt({ brandId, post, day }: { brandId: string; post: HandoffPo
   const [styles, setStyles] = useState<StyleListItem[]>([])
   // A style id, STYLE_NONE for none, or '' until the styles are read.
   const [chosen, setChosen] = useState('')
+  const [aspect, setAspect] = useState<Aspect>('4:5')
   const [styleError, setStyleError] = useState<string | null>(null)
   const { t } = useI18n()
   const picked = styles.find((s) => s.id === chosen)
-  const handoff = { brandId, requestId, day, style: picked ? { id: picked.id, title: picked.title } : null }
+  const handoff = { brandId, requestId, aspect, day, style: picked ? { id: picked.id, title: picked.title } : null }
 
   return (
     <>
@@ -132,6 +135,7 @@ function StyledPrompt({ brandId, post, day }: { brandId: string; post: HandoffPo
         />
         {styleError && <p className="text-xs text-red-700">{styleError}</p>}
       </div>
+      <SizePicker value={aspect} onChange={setAspect} />
       <PromptToPaste prompt={post ? carouselPrompt({ ...handoff, post }) : scratchPrompt(handoff)} />
     </>
   )

@@ -10,7 +10,7 @@ import { Button, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import { dayOf, defaultScheduleAt, type Day } from '#/lib/calendar'
-import { EXPORT_SIZE, type CarouselDoc } from '#/lib/carousel-doc'
+import { aspectLabel, exportSize, type CarouselDoc } from '#/lib/carousel-doc'
 import type { CarouselSync } from '#/lib/carousel-sync'
 import { rowStep } from '#/lib/direction'
 import { MAX_TITLE } from '#/lib/styles'
@@ -115,7 +115,7 @@ export function ShareSheet({
   const all = doc.slides.map((_, i) => i)
   const total = all.length
   const [picked, setPicked] = useState(all)
-  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const [width, height] = exportSize(doc.aspect)
   const rendering = step.at === 'rendering'
   // Not for today or a day gone by, which would put Post now one click away.
   const [planned] = useState(() => (plannedDay && plannedDay > dayOf(new Date()) ? defaultScheduleAt(plannedDay) : null))
@@ -336,7 +336,10 @@ export function ShareSheet({
                   onDraftCaption={handleDraftCaption}
                   draftCaptionDisabled={picked.length === 0}
                   onDownload={() => setTab('download')}
-                  reasons={{ bad_aspect_ratio: t('editorPanels.shareBadAspect', { aspect: doc.aspect }) }}
+                  reasons={{
+                    bad_aspect_ratio: t('editorPanels.shareBadAspect', { aspect: aspectLabel(doc.aspect) }),
+                    photo_too_large: t('editorPanels.shareTooLarge', { size: aspectLabel(doc.aspect) }),
+                  }}
                 >
                   {post.at === 'failed' && (
                     <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">

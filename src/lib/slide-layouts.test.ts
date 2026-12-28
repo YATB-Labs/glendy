@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ASPECTS,
-  ASPECT_RATIO,
+  aspectRatio,
   DEFAULT_TEXT_LINE_HEIGHT,
   Op,
   Slide,
@@ -26,7 +26,7 @@ function makeDoc(overrides: Partial<CarouselDoc> = {}): CarouselDoc {
 function estimatedBottomY(layer: TextLayer, aspect: (typeof ASPECTS)[number]): number {
   const lines = layer.text.split('\n').length
   const hW = lines * layer.size * (layer.lineHeight ?? DEFAULT_TEXT_LINE_HEIGHT)
-  return layer.y + hW * ASPECT_RATIO[aspect]
+  return layer.y + hW * aspectRatio(aspect)
 }
 
 describe('slide-layouts', () => {

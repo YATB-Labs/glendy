@@ -3,7 +3,7 @@
 // Every MCP tools/call flows through executeMcpTool so metering and gating stay in one place.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
-import { Aspect, ASPECTS } from '#/lib/carousel-doc'
+import { Aspect, ASPECT_HINT } from '#/lib/carousel-doc'
 import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { WATERMARK_HOST } from '#/lib/replies'
 import { siteConfig } from '#/lib/site'
@@ -201,10 +201,12 @@ function withAbsoluteExportUrls(exp: ExportView): ExportView {
   }
 }
 
+const SIZE_HINT = `Slide size: ${ASPECT_HINT}. Instagram posts only ratios from 4:5 to 1.91:1, and TikTok only up to 1080x1920.`
+
 const createCarouselMcpInput = z.object({
   brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
   title: z.string().trim().max(120).optional().describe('Carousel title. Defaults to "Untitled carousel".'),
-  aspect: Aspect.default('4:5').describe(`Aspect ratio: ${ASPECTS.join(', ')}.`),
+  aspect: Aspect.default('4:5').describe(SIZE_HINT),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
   uploadIds: createScratchCarouselInput.shape.uploadIds.describe('Uploads (ids from list_uploads) to start from: one slide per upload in this order, each filled with its photo.'),
   plannedDay: createScratchCarouselInput.shape.plannedDay.describe('The day the creator plans to post it, YYYY-MM-DD in their time zone. It shows on their calendar until it is posted or scheduled. It posts nothing.'),
@@ -661,6 +663,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
       brandId: convertPostToBoardInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
       postId: convertPostToBoardInput.shape.postId.describe('The post, by id (from list_convertible_posts).'),
       requestId: convertPostToBoardInput.shape.requestId.describe('A UUID that names the board: the same one returns the same board, and a new one adds another board for the same video. Omit to get the newest board the video has, or its first.'),
+      aspect: convertPostToBoardInput.shape.aspect.describe(`${SIZE_HINT} For a new board only: for one that exists, use update_carousel's doc.setAspect.`),
       plannedDay: convertPostToBoardInput.shape.plannedDay.describe('The day the creator plans to post a new board, YYYY-MM-DD in their time zone. For a board that exists, use set_planned_day.'),
     }),
     { annotations: { idempotentHint: true, openWorldHint: true }, brand: byOptionalBrand },
@@ -673,7 +676,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'export_carousel',
-    'Starts rendering finalized carousel slides to JPEGs, 1080 px on the short side (16:9 is 1920 × 1080), and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
+    'Starts rendering finalized carousel slides to JPEGs, at the custom size or 1080 px on the short side (16:9 is 1920 × 1080), and a zip archive. Poll get_export until status leaves "rendering". Download URLs accept the same Bearer token.',
     exportCarouselInput,
     { annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     async (actor, input) => {

@@ -3,7 +3,7 @@
 // width: geometry is stored as fractions of the slide, so a 48px cover and a 1080px export are the same picture.
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ASPECT_RATIO, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { aspectRatio, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { coverBox, photoLookStyle, photoRadius, turnedSpan, type PhotoLook } from '#/lib/carousel-geometry'
 import { isLineShape, linePath, resolvedShapeStyle, shapeRadiusPx, shapeStrokePx } from '#/lib/carousel-shape'
 
@@ -205,7 +205,7 @@ type CarouselSlideProps = {
 
 /** A document slide at any width: its layers back to front. */
 export function CarouselSlide({ slide, aspect, width, photoSrc, under }: CarouselSlideProps) {
-  const height = width / ASPECT_RATIO[aspect]
+  const height = width / aspectRatio(aspect)
   return (
     <div dir="ltr" className="relative overflow-hidden bg-zinc-900" style={{ width, height, ...(slide.background && { backgroundColor: slide.background }) }}>
       {under}
