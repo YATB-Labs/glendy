@@ -161,6 +161,32 @@ function putPart(url: string, body: Blob, signal: AbortSignal, onProgress: (load
   })
 }
 
+/** Runs `work`, and twice more a moment later when it fails, so a dropped connection doesn't end a long upload. */
+export async function persist<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (const wait of [1000, 3000]) {
+    try {
+      return await work()
+    } catch (error) {
+      if (signal?.aborted) throw error
+      await new Promise((r) => setTimeout(r, wait))
+      signal?.throwIfAborted()
+    }
+  }
+  return work()
+}
+
+/** Sends an opened upload's parts in order, each to `<path>/parts/<number>`, and returns their receipts. */
+export async function sendParts(path: string, blob: Blob, opened: { partBytes: number; partCount: number }, signal: AbortSignal, onProgress: (progress: number) => void) {
+  const parts = []
+  for (let n = 1; n <= opened.partCount; n++) {
+    signal.throwIfAborted()
+    const offset = (n - 1) * opened.partBytes
+    const end = n === opened.partCount ? blob.size : offset + opened.partBytes
+    parts.push(await persist(() => putPart(`${path}/parts/${n}`, blob.slice(offset, end), signal, (loaded) => onProgress((offset + loaded) / blob.size)), signal))
+  }
+  return parts
+}
+
 /** Sends a file to glendy in parts and returns its media id. */
 export async function uploadBlob(
   brandId: string,
@@ -171,13 +197,7 @@ export async function uploadBlob(
 ) {
   const opened = await startMediaUpload({ data: { brandId, sizeBytes: blob.size, ...meta } })
   if (!opened.ok) throw new Error(opened.error)
-  const parts = []
-  for (let n = 1; n <= opened.partCount; n++) {
-    signal.throwIfAborted()
-    const offset = (n - 1) * opened.partBytes
-    const end = n === opened.partCount ? blob.size : offset + opened.partBytes
-    parts.push(await putPart(`/api/media/${opened.mediaId}/parts/${n}`, blob.slice(offset, end), signal, (loaded) => onProgress((offset + loaded) / blob.size)))
-  }
+  const parts = await sendParts(`/api/media/${opened.mediaId}`, blob, opened, signal, onProgress)
   const done = await completeMediaUpload({ data: { mediaId: opened.mediaId, parts } })
   if (!done.ok) throw new Error(done.error)
   return opened.mediaId

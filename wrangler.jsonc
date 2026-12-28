@@ -65,8 +65,8 @@
 		"SLACK_API_BASE_URL": "",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
-		// "true" offers YouTube on the connect screens. Only once the Google project behind GOOGLE_CLIENT_ID has the
-		// YouTube APIs, scopes and redirect URI (SELF_HOSTING.md): without them Google refuses the connect.
+		// "true" offers YouTube to everyone on the connect screens; else the PostHog flag `youtube-connect` decides per user.
+		// Only once the Google project behind GOOGLE_CLIENT_ID has the YouTube APIs, scopes and redirect URI (SELF_HOSTING.md).
 		"YOUTUBE_CONNECT_ENABLED": "false",
 		// Replaces Google's hosts for YouTube (.dev.vars points it at scripts/fake-youtube.ts). Empty uses Google.
 		"YOUTUBE_API_BASE_URL": "",

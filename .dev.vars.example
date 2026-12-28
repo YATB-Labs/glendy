@@ -55,6 +55,9 @@ META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID=fake-instagram-view-publish-comme
 # Comment auto-replies (the /replies page, the Instagram webhook and its sends). "false" in wrangler.jsonc until Meta
 # approves the comment and message permissions; "true" here so dev and verify:flow cover the feature.
 COMMENT_AUTO_REPLY_ENABLED=true
+# Video projects (the /videos pages), still being built. Off by default; "true" turns them on for every user. Leave it out
+# of production, where the PostHog flag `video-editing` decides who sees them.
+# VIDEO_EDITING_ENABLED=true
 # Glendy's built-in agent (the first draft at Convert, the editor chat). "false" in wrangler.jsonc: Convert hands the video
 # to the creator's own agent. "true" here so dev and verify:flow cover the built-in flow.
 GLENDY_AGENT_ENABLED=true

@@ -8,6 +8,7 @@ import type { ActorVia } from '#/server/carousel/carousels'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { accountSync, OAUTH_RETURN_TOS } from '#/server/db/schema'
+import { flagEnabledForUser, flagOverride } from '#/server/feature-flags'
 import { storeAvatar } from '#/server/sync/avatars'
 import { consumeOAuthState, createOAuthState, finishConnect, listLiveConnections, type ReturnTo } from './connections'
 import { captureServerException, captureUserEvent } from '#/server/posthog'
@@ -70,16 +71,20 @@ export const CODE_FLOW = {
 export const CODE_FLOW_PLATFORMS = Object.keys(CODE_FLOW) as [CodeFlowPlatform, ...CodeFlowPlatform[]]
 export type CodeFlowPlatform = keyof typeof CODE_FLOW
 
+/** Whether the user may connect a YouTube channel: the Google client may be there only for sign-in, so its keys don't say. */
+export const youtubeEnabledForUser = (userId: string) => flagEnabledForUser('youtubeConnect', userId)
+
 /** The platforms whose app credentials are set. A platform without them has no connect card. */
-export const connectablePlatforms = () => CODE_FLOW_PLATFORMS.filter((p) => CODE_FLOW[p].configured())
+const connectablePlatforms = (youtubeEnabled: boolean) =>
+  CODE_FLOW_PLATFORMS.filter((p) => CODE_FLOW[p].configured() && (p !== 'youtube' || youtubeEnabled))
 
 /**
  * Each connectable platform with the selections a connect to it can ask for now, for the picker. The picker ships with
  * comment auto-replies: while COMMENT_AUTO_REPLY_ENABLED is off, each platform offers only its default selection, so a
  * card is the one "+ Add …" button it was and an account row has no Change access.
  */
-export const connectOptions = (repliesEnabled = commentAutoReplyEnabled()) =>
-  connectablePlatforms().map((platform) => {
+export const connectOptions = (repliesEnabled = commentAutoReplyEnabled(), youtubeEnabled = flagOverride('youtubeConnect')) =>
+  connectablePlatforms(youtubeEnabled).map((platform) => {
     const initial = defaultCombo(platform)
     return { platform, combos: repliesEnabled ? availableCombos(platform, true) : initial ? [initial] : [], initial }
   })
@@ -89,11 +94,15 @@ export const connectOptions = (repliesEnabled = commentAutoReplyEnabled()) =>
 export async function connectStep(actor: Actor) {
   const brand = await ownedBrand(actor.userId)
   if (!brand) return { ok: false as const, error: 'no_brand' as const }
-  const [repliesEnabled, connections] = await Promise.all([commentAutoReplyEnabledForUser(actor.userId), listLiveConnections(brand.id)])
+  const [repliesEnabled, youtubeEnabled, connections] = await Promise.all([
+    commentAutoReplyEnabledForUser(actor.userId),
+    youtubeEnabledForUser(actor.userId),
+    listLiveConnections(brand.id),
+  ])
   return {
     ok: true as const,
     brand: { id: brand.id, name: brand.name },
-    options: connectOptions(repliesEnabled),
+    options: connectOptions(repliesEnabled, youtubeEnabled),
     connections,
     /** TikTok hasn't audited this deployment's app, so it can post only to private accounts. */
     tiktokPrivateOnly: !tiktokDirectPostAudited(),
@@ -119,7 +128,7 @@ export const startConnectInput = z.object({
 /** Opens a connect attempt that asks for exactly the features picked, never more. The client sends the user to
  *  `authorizeUrl`; the platform returns them to the callback with the attempt's `state`, which `completeConnect` takes.
  *  A selection the platform can't ask for now (an Instagram one without its configuration, posting with
- *  TIKTOK_PUBLISH_ENABLED off, replies with COMMENT_AUTO_REPLY_ENABLED off) is `not_found`, as if it didn't exist. */
+ *  TIKTOK_PUBLISH_ENABLED off, replies with COMMENT_AUTO_REPLY_ENABLED off), or YouTube with its flag off, is `not_found`, as if it didn't exist. */
 export async function startConnect(
   actor: Actor,
   input: z.input<typeof startConnectInput>,
@@ -127,6 +136,7 @@ export async function startConnect(
   const { features: picked, ...attempt } = startConnectInput.parse(input)
   const client: CodeFlowClient = CODE_FLOW[attempt.platform]
   if (!client.configured()) return { ok: false, error: 'not_found' }
+  if (attempt.platform === 'youtube' && !(await youtubeEnabledForUser(actor.userId))) return { ok: false, error: 'not_found' }
   const repliesEnabled = await commentAutoReplyEnabledForUser(actor.userId)
   // The callback would land on /replies, which doesn't exist while the flag is off.
   if (attempt.returnTo === 'replies' && !repliesEnabled) return { ok: false, error: 'not_found' }

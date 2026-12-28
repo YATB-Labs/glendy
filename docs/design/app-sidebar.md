@@ -11,6 +11,7 @@ The signed-in app has one shell: a sidebar on wide screens and a top bar on phon
 | Carousels, Carousel Styles | `/carousels`, `/styles` | Live. |
 | Uploads | `/uploads` | Live. The brand's photo library. See [media-library.md](media-library.md). |
 | Auto replies | `/replies` | Only while `COMMENT_AUTO_REPLY_ENABLED` is `"true"`. Rules that answer Instagram comments, and their activity. See [auto-replies.md](auto-replies.md). |
+| Videos | `/videos` | Only while the `video-editing` flag is on for the user. Video projects: their files and finished cuts. |
 | Support | `/support` | Only when the deployment sets `VITE_PUBLIC_SUPPORT_EMAIL` and `VITE_PUBLIC_SUPPORT_BOOKING_URL`. Email the founder or book a call. |
 
 - The entries come from one list, `NAV` in `src/routes/_app.tsx`. A new page is one line in that list.

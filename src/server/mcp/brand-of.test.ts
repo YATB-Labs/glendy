@@ -32,7 +32,9 @@ const {
   byUploadIds,
   byPostSource,
   byUploadTokens,
+  byVideoFile,
   byVideoId,
+  byVideoProjectId,
 } = await import('./brand-of')
 
 const ada: McpActor = { userId: 'u1', grantId: 'g1', via: 'mcp', runId: 'g1' }
@@ -75,6 +77,9 @@ beforeEach(() => {
       ('cig', 'b2', 'ig1', 'instagram', 'active', 'instagram_basic', 'u1', 0);
     INSERT INTO reply_rule (id, brand_id, connection_id, target, trigger, status, created_by_user_id) VALUES
       ('rr1', 'b2', 'cig', 'all_posts', 'any_comment', 'active', 'u1');
+    INSERT INTO video (id, brand_id, slug, title) VALUES ('v1', 'b2', 'launch', 'Launch');
+    INSERT INTO video_asset (id, video_id, file_name, content_type, kind, size_bytes, object_key, status) VALUES ('va1', 'v1', 'a.mov', 'video/quicktime', 'raw_footage', 1, 'k/a', 'ready');
+    INSERT INTO video_draft (id, video_id, file_name, content_type, size_bytes, object_key, status) VALUES ('vd1', 'v1', 'b.mp4', 'video/mp4', 1, 'k/b', 'ready');
   `)
 })
 
@@ -112,6 +117,12 @@ describe('MCP tool brand resolution coverage', () => {
     expect(await byExportId(ada, { exportId: 'ex1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byPhotoEditId(ada, { editId: 'pe1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byVideoId(ada, { videoId: 'pa1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byVideoProjectId(ada, { videoId: 'v1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byVideoProjectId(ben, { videoId: 'v1' })).toEqual({ kind: 'unowned' })
+    expect(await byVideoFile(ada, { type: 'asset', fileId: 'va1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byVideoFile(ada, { type: 'draft', fileId: 'vd1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byVideoFile(ada, { type: 'draft', fileId: 'va1' })).toEqual({ kind: 'unowned' })
+    expect(await byVideoFile(ben, { type: 'draft', fileId: 'vd1' })).toEqual({ kind: 'unowned' })
     expect(await byGetPhoto(ada, { photoId: 'ph_1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byGetPhoto(ada, { photoId: 'as_b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
     expect(await byGetPhoto(ada, { photoIds: ['ph_1', 'as_b2'] })).toEqual({ kind: 'brand', brandId: 'b2' })

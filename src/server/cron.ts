@@ -10,10 +10,11 @@ import { captureServerException } from '#/server/posthog'
 import { refreshOpenMetrics } from '#/server/open-metrics'
 import { pruneYoutubeData } from '#/server/social/youtube-data'
 import { syncConnectedAccounts } from '#/server/sync/refresh'
+import { pruneVideoFiles } from '#/server/videos/files'
 
 export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
   // Every five minutes: due posts, comment auto-replies' recovery sweep, refunds of abandoned images, and the prunes.
-  '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), refundAbandonedImages, () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads()],
+  '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), refundAbandonedImages, () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads(), () => pruneVideoFiles()],
   // 13, 18 and 23 UTC: 8 AM, 1 PM and 6 PM EST (9 AM, 2 PM and 7 PM EDT). Refreshes every connected account's posts.
   '0 13,18,23 * * *': [syncConnectedAccounts],
   // Midnight UTC: the public metrics, over the day that just ended, and the YouTube data glendy may no longer keep.

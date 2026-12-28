@@ -5,7 +5,6 @@
 // https://developers.google.com/youtube/v3/docs and https://developers.google.com/youtube/analytics
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
-import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { PlatformError, type Grant, type PlatformPost, type PlatformProfile, type PostPage, type TokenSet } from './types'
 
 /** Reads the channel, its public videos and their counts. Google shows it as "View your YouTube account". */
@@ -13,10 +12,7 @@ export const YOUTUBE_READ_SCOPE = 'https://www.googleapis.com/auth/youtube.reado
 /** Reads YouTube Analytics reports: the only place YouTube gives a video's shares. */
 export const YOUTUBE_ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly'
 
-/** Off until the deployment's Google project has the YouTube APIs, scopes and redirect URI (SELF_HOSTING.md), since the
- *  Google client alone may be there only for sign-in. wrangler types the value as the literal in wrangler.jsonc. */
-export const youtubeConfigured = () =>
-  String(env[FEATURE_FLAGS.youtubeConnect.workerVar]) === 'true' && Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+export const youtubeConfigured = () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
 const client = () => ({ client_id: env.GOOGLE_CLIENT_ID ?? '', client_secret: env.GOOGLE_CLIENT_SECRET ?? '' })
 
 const GOOGLE = {

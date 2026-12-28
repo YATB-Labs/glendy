@@ -23,8 +23,7 @@ const KEEP_UNFINISHED_MS = 7 * 86_400_000
 /** One sweep's share: D1 binds at most 100 parameters in a query. */
 const PRUNE_BATCH = 90
 
-export type VideoSlot = {
-  uploadToken: string
+export type SignedParts = {
   method: 'PUT'
   /** Where part {partNumber} goes, from 1. */
   partUrl: string
@@ -34,6 +33,7 @@ export type VideoSlot = {
   uploadCommand: string
   expiresAt: string
 }
+export type VideoSlot = { uploadToken: string } & SignedParts
 
 /** Opens a video's upload and signs the URL its parts go to. One signature covers the file's parts, and nothing else. */
 export async function requestVideoUpload(
@@ -45,10 +45,14 @@ export async function requestVideoUpload(
   // finalizeVideoUpload fills in the length and the size, read from the file.
   const opened = await startUpload(actor, { ...input, durationMs: null, width: null, height: null })
   if (!opened.ok) throw new Error(`video upload not opened: ${opened.error}`)
-  const { expires, sig } = await signUntil(PART_PURPOSE, opened.mediaId, PART_URL_SECONDS, now.getTime())
-  const url = (part: string) => `${new URL(`/api/media/${opened.mediaId}/parts/`, env.BETTER_AUTH_URL)}${part}?${new URLSearchParams({ expires: String(expires), sig })}`
+  return { uploadToken: opened.mediaId, ...(await signedParts(PART_PURPOSE, opened.mediaId, `/api/media/${opened.mediaId}/parts/`, path, opened, now.getTime())) }
+}
+
+/** The signed URL that takes a file's parts at `partsPath`, and the command that sends the file at the local `path` there. */
+export async function signedParts(purpose: string, message: string, partsPath: string, path: string, opened: { partBytes: number; partCount: number }, now = Date.now()): Promise<SignedParts> {
+  const { expires, sig } = await signUntil(purpose, message, PART_URL_SECONDS, now)
+  const url = (part: string) => `${new URL(partsPath, env.BETTER_AUTH_URL)}${part}?${new URLSearchParams({ expires: String(expires), sig })}`
   return {
-    uploadToken: opened.mediaId,
     method: 'PUT',
     partUrl: url('{partNumber}'),
     partBytes: opened.partBytes,
@@ -60,7 +64,24 @@ export async function requestVideoUpload(
 }
 
 /** Each part's etag, as an empty object's metadata: a key per part, so parts sent at the same time never overwrite each other's. */
-const etagPrefix = (brandId: string, mediaId: string) => `staging/${brandId}/${mediaId}/`
+export const etagPrefix = (brandId: string, fileId: string) => `staging/${brandId}/${fileId}/`
+
+export const saveEtag = (prefix: string, part: SentPart) => env.MEDIA.put(`${prefix}${part.partNumber}`, '', { customMetadata: { etag: part.etag } })
+
+/** The parts of a file that have arrived, in order, and the numbers of those that haven't. */
+export async function sentParts(prefix: string, count: number) {
+  const etags = new Map<number, string>()
+  let cursor: string | undefined
+  do {
+    const page = await env.MEDIA.list({ prefix, include: ['customMetadata'], cursor })
+    for (const o of page.objects) etags.set(Number(o.key.slice(prefix.length)), o.customMetadata?.etag ?? '')
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor)
+  const numbers = Array.from({ length: count }, (_, i) => i + 1)
+  const parts: SentPart[] = numbers.flatMap((partNumber) => (etags.has(partNumber) ? [{ partNumber, etag: etags.get(partNumber) as string }] : []))
+  return { parts, missingParts: numbers.filter((n) => !etags.has(n)) }
+}
+type SentPart = { partNumber: number; etag: string }
 
 /** Stores one part PUT to a signed part URL, for the user who asked for the URL. */
 export async function receiveVideoPart(mediaId: string, partNumber: string, request: Request, now = Date.now()): Promise<UploadPartResult | { ok: false; error: 'forbidden' }> {
@@ -71,7 +92,7 @@ export async function receiveVideoPart(mediaId: string, partNumber: string, requ
   if (!row) return { ok: false, error: 'not_found' }
   if (!input.success || !request.body) return { ok: false, error: 'bad_part' }
   const stored = await uploadPart({ userId: row.userId }, { mediaId, ...input.data }, request.body)
-  if (stored.ok) await env.MEDIA.put(`${etagPrefix(row.brandId, mediaId)}${stored.part.partNumber}`, '', { customMetadata: { etag: stored.part.etag } })
+  if (stored.ok) await saveEtag(etagPrefix(row.brandId, mediaId), stored.part)
   return stored
 }
 const partInput = z.object({ partNumber: z.coerce.number(), contentLength: z.coerce.number() })
@@ -104,14 +125,11 @@ export async function finalizeVideoUpload(actor: Actor, mediaId: string, deadlin
     if (!download.ok) return download
     ;({ sizeBytes, contentType } = download)
   } else if (!(await env.MEDIA.head(key))) {
-    const { objects } = await env.MEDIA.list({ prefix: etags, include: ['customMetadata'] })
-    const sent = new Map(objects.map((o) => [Number(o.key.slice(etags.length)), o.customMetadata?.etag ?? '']))
-    const numbers = Array.from({ length: partCount(sizeBytes) }, (_, i) => i + 1)
-    const missingParts = numbers.filter((n) => !sent.has(n))
+    const { parts, missingParts } = await sentParts(etags, partCount(sizeBytes))
     const joined =
       !missingParts.length &&
       (await env.MEDIA.resumeMultipartUpload(key, row.uploadId)
-        .complete(numbers.map((n) => ({ partNumber: n, etag: sent.get(n) as string })))
+        .complete(parts)
         .catch((error: unknown) => console.error('video parts did not join', { mediaId, error: String(error) })))
     // Another finalize may have joined them, and removed their etags, since the first look.
     if (!joined && !(await env.MEDIA.head(key))) return missingParts.length ? { ok: false, error: 'not_uploaded', missingParts } : { ok: false, error: 'bad_part' }
@@ -119,7 +137,7 @@ export async function finalizeVideoUpload(actor: Actor, mediaId: string, deadlin
 
   let facts: Awaited<ReturnType<typeof readVideo>>
   try {
-    facts = await readVideo(brandId, mediaId)
+    facts = sniffVideoType(new Uint8Array(await readMedia(brandId, mediaId, { offset: 0, length: 12 }))) && (await readVideo(key))
   } catch (error) {
     console.error('video not read', { mediaId, error: String(error) })
     captureServerException(error, 'mcp_tool')
@@ -135,9 +153,7 @@ export async function finalizeVideoUpload(actor: Actor, mediaId: string, deadlin
 }
 
 /** The video's length, and its first frame, whose size is the video's as shown (ffprobe gives a phone video's unrotated). Null when it isn't a video ffmpeg can read. */
-async function readVideo(brandId: string, mediaId: string) {
-  if (!sniffVideoType(new Uint8Array(await readMedia(brandId, mediaId, { offset: 0, length: 12 })))) return null
-  const key = mediaKey(brandId, mediaId)
+export async function readVideo(key: string) {
   try {
     const { durationMs } = await probe(key)
     const [frame] = await cutFrames(key, [Math.min(100, Math.floor(durationMs / 2))])
@@ -149,7 +165,7 @@ async function readVideo(brandId: string, mediaId: string) {
   }
 }
 
-const toJpeg = async (bytes: Uint8Array<ArrayBuffer>, width: number) =>
+export const toJpeg = async (bytes: Uint8Array<ArrayBuffer>, width: number) =>
   (await env.IMAGES.input(new Blob([bytes]).stream()).transform({ width, fit: 'scale-down' }).output({ format: 'image/jpeg', quality: 85, anim: false })).response().arrayBuffer()
 
 /**

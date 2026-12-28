@@ -10,7 +10,7 @@ import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { brand, OAUTH_RETURN_TOS, publishJob, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
 import { captureUserEvent } from '#/server/posthog'
 import { accountAvatarUrl } from '#/server/sync/avatars'
-import { connectOptions, startConnect, startSync, type Actor } from './connect'
+import { connectOptions, startConnect, startSync, youtubeEnabledForUser, type Actor } from './connect'
 import { accessOf, availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
 import { commentAutoReplyEnabled, commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import { confirmRepliesSubscription } from '#/server/replies/subscription'
@@ -71,7 +71,11 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(and(eq(socialConnection.brandId, brand.id), ne(socialConnection.status, 'disconnected')))
     .orderBy(asc(socialConnection.createdAt))
-  const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
+  const [featuresOf, repliesEnabled, youtubeEnabled] = await Promise.all([
+    connectionFeatures(rows),
+    commentAutoReplyEnabledForUser(actor.userId),
+    youtubeEnabledForUser(actor.userId),
+  ])
   const accounts = rows.map(({ scopes, avatarKey, avatarUpdatedAt, ...row }) => {
     const granted = scopes.split(' ')
     const features = featuresOf.get(row.connectionId) ?? ['view']
@@ -96,7 +100,7 @@ export async function listAccounts(actor: Actor, input: z.input<typeof listAccou
       missingScopes,
     }
   })
-  const options = connectOptions(repliesEnabled)
+  const options = connectOptions(repliesEnabled, youtubeEnabled)
   return { ok: true as const, brand: { id: brand.id, name: brand.name }, platforms: options.map((o) => o.platform), options, accounts }
 }
 

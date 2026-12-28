@@ -168,7 +168,7 @@ Creators connect a YouTube channel to see its videos and their views, likes, com
 2. Add the redirect URI `<origin>/api/auth/youtube/callback` to the client.
 3. Under **Data Access**, add the scopes `https://www.googleapis.com/auth/youtube.readonly` and `https://www.googleapis.com/auth/yt-analytics.readonly`. Both are sensitive scopes.
 4. Under **Branding**, link your `<origin>/privacy` and `<origin>/terms`. Then submit the app for verification. Until Google verifies it, people see an "unverified app" warning, and only 100 of them can connect. In Testing mode, a connection also stops working after 7 days.
-5. Set `YOUTUBE_CONNECT_ENABLED=true` in `.env.production.local` and deploy. Any earlier, and Google refuses the connection.
+5. Set `YOUTUBE_CONNECT_ENABLED=true` in `.env.production.local` and deploy. This offers YouTube to every user. To choose users instead, leave it out and create the PostHog flag `youtube-connect`, released by the person property `email` or `glendy_user_id`. Any earlier, and Google refuses the connection.
 
 All channels share the project's quota of 10,000 units a day. A sync costs 2 units for each 50 videos and 2 more, runs three times a day, and stops at a channel's newest 500 videos. Asking for more quota starts an audit by YouTube.
 
@@ -250,6 +250,15 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 - **PostHog:** set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` in `.env.production.local`. Both are public values. Empty sends nothing. For readable stack traces, also set the two build variables in the README's [Source maps](README.md#source-maps) section.
 - **Cloudflare Web Analytics:** set `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` in `.env.production.local`. The README's [Cloudflare Web Analytics](README.md#cloudflare-web-analytics) section says where to find it.
 - **Slack:** the secret `SLACK_BOT_TOKEN` with `SLACK_ALERTS_CHANNEL_ID` posts usage alerts, and with `SLACK_BILLING_ALERTS_CHANNEL_ID` posts billing events. Each channel is optional. They matter only with billing on.
+
+### Video projects
+
+`/videos` keeps a video's footage and its finished cuts. It's still being built, so it's off: the page, its sidebar entry and its API answer as if they didn't exist.
+
+- To choose who sees it, create the PostHog flag `video-editing` and release it to users by the person property `glendy_user_id` or `email`. The server sends both with each check, and sends an unverified email as empty.
+- To turn it on for every user, set `VIDEO_EDITING_ENABLED` to `true`: `npx wrangler secret put VIDEO_EDITING_ENABLED --name glendy`. For a local run, put `VIDEO_EDITING_ENABLED=true` in `.dev.vars`.
+
+Files go to the `glendy-media` bucket, and footage is large, so check R2's storage prices first.
 
 ### Open metrics
 

@@ -4,7 +4,7 @@ A user connects a YouTube channel from the Connect step or the Accounts sheet on
 
 ## Sub-features
 
-- OAuth start `/api/auth/youtube` and callback `/api/auth/youtube/callback`, through the shared `src/server/social/connect-flow.ts`. The platform client is `src/server/social/youtube.ts`. It uses the Google sign-in client and needs `YOUTUBE_CONNECT_ENABLED=true`.
+- OAuth start `/api/auth/youtube` and callback `/api/auth/youtube/callback`, through the shared `src/server/social/connect-flow.ts`. The platform client is `src/server/social/youtube.ts`. It uses the Google sign-in client and is offered per user by the PostHog flag `youtube-connect`, or to everyone with `YOUTUBE_CONNECT_ENABLED=true`, as in `.dev.vars.example`.
 - Results shown on the card: connected, cancelled, the YouTube scope unticked, and a Google account without a channel. Unticking only the analytics scope still connects, without shares.
 - The `ACCOUNT_SYNC` Workflow reads 50 uploads a page, up to the newest 500. It skips private and unlisted videos, live streams and premieres that haven't ended, and videos still processing.
 - Views, likes and comments come from the Data API. Shares come from the Analytics API, which runs 2 to 3 days behind. A count YouTube withholds shows as a dash.

@@ -7,7 +7,7 @@ the link after the tap. Instagram only.
 ## Flag
 
 Glendy evaluates the server-only PostHog flag `comment-auto-reply` using the signed-in user's internal ID as
-`glendy_user_id`. The Meta App Review account is the only initial match. Set `COMMENT_AUTO_REPLY_ENABLED=true` in
+`glendy_user_id` and their verified email as `email`. The Meta App Review account is the only initial match. Set `COMMENT_AUTO_REPLY_ENABLED=true` in
 `.dev.vars` to enable replies for all local test users. For a user whose flag is off or unavailable:
 
 - The sidebar has no "Auto replies" entry, and `/replies` is not found for a signed-in user. Signed out, it redirects

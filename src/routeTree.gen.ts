@@ -60,6 +60,8 @@ import { Route as AppRepliesNewRouteImport } from './routes/_app/replies.new'
 import { Route as AppStylesIndexRouteImport } from './routes/_app/styles.index'
 import { Route as AppStylesStyleIdRouteImport } from './routes/_app/styles.$styleId'
 import { Route as AppStylesNewRouteImport } from './routes/_app/styles.new'
+import { Route as AppVideosIndexRouteImport } from './routes/_app/videos.index'
+import { Route as AppVideosVideoIdRouteImport } from './routes/_app/videos.$videoId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
@@ -87,6 +89,7 @@ import { Route as ApiMediaMediaIdFileRouteImport } from './routes/api/media/$med
 import { Route as ApiMediaMediaIdPosterRouteImport } from './routes/api/media/$mediaId.poster'
 import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$postId.cover'
 import { Route as ApiShowcasePostIdCoverRouteImport } from './routes/api/showcase/$postId.cover'
+import { Route as ApiVideoFilesTypeFileIdRouteImport } from './routes/api/video-files/$type.$fileId'
 import { Route as ApiBrandsBrandIdAssetsAssetIdRouteImport } from './routes/api/brands/$brandId.assets.$assetId'
 import { Route as ApiConversionsConversionIdAssetsAssetIdRouteImport } from './routes/api/conversions/$conversionId.assets.$assetId'
 import { Route as ApiConversionsConversionIdPhotosPhotoIdRouteImport } from './routes/api/conversions/$conversionId.photos.$photoId'
@@ -96,8 +99,10 @@ import { Route as ApiMediaMediaIdPartsPartNumberRouteImport } from './routes/api
 import { Route as ApiRenderCarouselIdPhotosPhotoIdRouteImport } from './routes/api/render/$carouselId.photos.$photoId'
 import { Route as ApiStylesStyleIdImagesImageIdRouteImport } from './routes/api/styles/$styleId.images.$imageId'
 import { Route as ApiStylesStyleIdSlidesAssetIdRouteImport } from './routes/api/styles/$styleId.slides.$assetId'
+import { Route as ApiVideoFilesDraftDraftIdPosterRouteImport } from './routes/api/video-files/draft.$draftId.poster'
 import { Route as AppCarouselsConversionIdCarouselIdSlidesSlideIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId_.slides.$slideId'
 import { Route as ApiBrandsBrandIdAssetsAssetIdFileRouteImport } from './routes/api/brands/$brandId.assets.$assetId.file'
+import { Route as ApiVideoFilesTypeFileIdPartsPartNumberRouteImport } from './routes/api/video-files/$type.$fileId.parts.$partNumber'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -355,6 +360,16 @@ const AppStylesNewRoute = AppStylesNewRouteImport.update({
   path: '/styles/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppVideosIndexRoute = AppVideosIndexRouteImport.update({
+  id: '/videos/',
+  path: '/videos/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppVideosVideoIdRoute = AppVideosVideoIdRouteImport.update({
+  id: '/videos/$videoId',
+  path: '/videos/$videoId',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -496,6 +511,11 @@ const ApiShowcasePostIdCoverRoute = ApiShowcasePostIdCoverRouteImport.update({
   path: '/api/showcase/$postId/cover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVideoFilesTypeFileIdRoute = ApiVideoFilesTypeFileIdRouteImport.update({
+  id: '/api/video-files/$type/$fileId',
+  path: '/api/video-files/$type/$fileId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBrandsBrandIdAssetsAssetIdRoute =
   ApiBrandsBrandIdAssetsAssetIdRouteImport.update({
     id: '/$assetId',
@@ -550,6 +570,12 @@ const ApiStylesStyleIdSlidesAssetIdRoute =
     path: '/api/styles/$styleId/slides/$assetId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiVideoFilesDraftDraftIdPosterRoute =
+  ApiVideoFilesDraftDraftIdPosterRouteImport.update({
+    id: '/api/video-files/draft/$draftId/poster',
+    path: '/api/video-files/draft/$draftId/poster',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute =
   AppCarouselsConversionIdCarouselIdSlidesSlideIdRouteImport.update({
     id: '/carousels/$conversionId_/$carouselId_/slides/$slideId',
@@ -561,6 +587,12 @@ const ApiBrandsBrandIdAssetsAssetIdFileRoute =
     id: '/file',
     path: '/file',
     getParentRoute: () => ApiBrandsBrandIdAssetsAssetIdRoute,
+  } as any)
+const ApiVideoFilesTypeFileIdPartsPartNumberRoute =
+  ApiVideoFilesTypeFileIdPartsPartNumberRouteImport.update({
+    id: '/parts/$partNumber',
+    path: '/parts/$partNumber',
+    getParentRoute: () => ApiVideoFilesTypeFileIdRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -610,6 +642,7 @@ export interface FileRoutesByFullPath {
   '/replies/new': typeof AppRepliesNewRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
+  '/videos/$videoId': typeof AppVideosVideoIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
@@ -626,6 +659,7 @@ export interface FileRoutesByFullPath {
   '/carousels/': typeof AppCarouselsIndexRoute
   '/replies/': typeof AppRepliesIndexRoute
   '/styles/': typeof AppStylesIndexRoute
+  '/videos/': typeof AppVideosIndexRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/accounts/$accountId/avatar': typeof ApiAccountsAccountIdAvatarRoute
@@ -640,6 +674,7 @@ export interface FileRoutesByFullPath {
   '/api/media/$mediaId/poster': typeof ApiMediaMediaIdPosterRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
+  '/api/video-files/$type/$fileId': typeof ApiVideoFilesTypeFileIdRouteWithChildren
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
@@ -649,8 +684,10 @@ export interface FileRoutesByFullPath {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/video-files/draft/$draftId/poster': typeof ApiVideoFilesDraftDraftIdPosterRoute
   '/carousels/$conversionId/$carouselId/slides/$slideId': typeof AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute
   '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
+  '/api/video-files/$type/$fileId/parts/$partNumber': typeof ApiVideoFilesTypeFileIdPartsPartNumberRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -697,6 +734,7 @@ export interface FileRoutesByTo {
   '/replies/new': typeof AppRepliesNewRoute
   '/styles/$styleId': typeof AppStylesStyleIdRoute
   '/styles/new': typeof AppStylesNewRoute
+  '/videos/$videoId': typeof AppVideosVideoIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
@@ -713,6 +751,7 @@ export interface FileRoutesByTo {
   '/carousels': typeof AppCarouselsIndexRoute
   '/replies': typeof AppRepliesIndexRoute
   '/styles': typeof AppStylesIndexRoute
+  '/videos': typeof AppVideosIndexRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/carousels/$conversionId/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/accounts/$accountId/avatar': typeof ApiAccountsAccountIdAvatarRoute
@@ -727,6 +766,7 @@ export interface FileRoutesByTo {
   '/api/media/$mediaId/poster': typeof ApiMediaMediaIdPosterRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
+  '/api/video-files/$type/$fileId': typeof ApiVideoFilesTypeFileIdRouteWithChildren
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
@@ -736,8 +776,10 @@ export interface FileRoutesByTo {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/video-files/draft/$draftId/poster': typeof ApiVideoFilesDraftDraftIdPosterRoute
   '/carousels/$conversionId/$carouselId/slides/$slideId': typeof AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute
   '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
+  '/api/video-files/$type/$fileId/parts/$partNumber': typeof ApiVideoFilesTypeFileIdPartsPartNumberRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -789,6 +831,7 @@ export interface FileRoutesById {
   '/_app/replies/new': typeof AppRepliesNewRoute
   '/_app/styles/$styleId': typeof AppStylesStyleIdRoute
   '/_app/styles/new': typeof AppStylesNewRoute
+  '/_app/videos/$videoId': typeof AppVideosVideoIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/facebook': typeof ApiAuthFacebookRouteWithChildren
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
@@ -805,6 +848,7 @@ export interface FileRoutesById {
   '/_app/carousels/': typeof AppCarouselsIndexRoute
   '/_app/replies/': typeof AppRepliesIndexRoute
   '/_app/styles/': typeof AppStylesIndexRoute
+  '/_app/videos/': typeof AppVideosIndexRoute
   '/.well-known/oauth-protected-resource_/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/_app/carousels/$conversionId_/$carouselId': typeof AppCarouselsConversionIdCarouselIdRoute
   '/api/accounts/$accountId/avatar': typeof ApiAccountsAccountIdAvatarRoute
@@ -819,6 +863,7 @@ export interface FileRoutesById {
   '/api/media/$mediaId/poster': typeof ApiMediaMediaIdPosterRoute
   '/api/posts/$postId/cover': typeof ApiPostsPostIdCoverRoute
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
+  '/api/video-files/$type/$fileId': typeof ApiVideoFilesTypeFileIdRouteWithChildren
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
@@ -828,8 +873,10 @@ export interface FileRoutesById {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/video-files/draft/$draftId/poster': typeof ApiVideoFilesDraftDraftIdPosterRoute
   '/_app/carousels/$conversionId_/$carouselId_/slides/$slideId': typeof AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute
   '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
+  '/api/video-files/$type/$fileId/parts/$partNumber': typeof ApiVideoFilesTypeFileIdPartsPartNumberRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -880,6 +927,7 @@ export interface FileRouteTypes {
     | '/replies/new'
     | '/styles/$styleId'
     | '/styles/new'
+    | '/videos/$videoId'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
@@ -896,6 +944,7 @@ export interface FileRouteTypes {
     | '/carousels/'
     | '/replies/'
     | '/styles/'
+    | '/videos/'
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/carousels/$conversionId/$carouselId'
     | '/api/accounts/$accountId/avatar'
@@ -910,6 +959,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/poster'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
+    | '/api/video-files/$type/$fileId'
     | '/api/brands/$brandId/assets/$assetId'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
@@ -919,8 +969,10 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/video-files/draft/$draftId/poster'
     | '/carousels/$conversionId/$carouselId/slides/$slideId'
     | '/api/brands/$brandId/assets/$assetId/file'
+    | '/api/video-files/$type/$fileId/parts/$partNumber'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -967,6 +1019,7 @@ export interface FileRouteTypes {
     | '/replies/new'
     | '/styles/$styleId'
     | '/styles/new'
+    | '/videos/$videoId'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
@@ -983,6 +1036,7 @@ export interface FileRouteTypes {
     | '/carousels'
     | '/replies'
     | '/styles'
+    | '/videos'
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/carousels/$conversionId/$carouselId'
     | '/api/accounts/$accountId/avatar'
@@ -997,6 +1051,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/poster'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
+    | '/api/video-files/$type/$fileId'
     | '/api/brands/$brandId/assets/$assetId'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
@@ -1006,8 +1061,10 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/video-files/draft/$draftId/poster'
     | '/carousels/$conversionId/$carouselId/slides/$slideId'
     | '/api/brands/$brandId/assets/$assetId/file'
+    | '/api/video-files/$type/$fileId/parts/$partNumber'
   id:
     | '__root__'
     | '/'
@@ -1058,6 +1115,7 @@ export interface FileRouteTypes {
     | '/_app/replies/new'
     | '/_app/styles/$styleId'
     | '/_app/styles/new'
+    | '/_app/videos/$videoId'
     | '/api/auth/$'
     | '/api/auth/facebook'
     | '/api/auth/instagram'
@@ -1074,6 +1132,7 @@ export interface FileRouteTypes {
     | '/_app/carousels/'
     | '/_app/replies/'
     | '/_app/styles/'
+    | '/_app/videos/'
     | '/.well-known/oauth-protected-resource_/api/mcp'
     | '/_app/carousels/$conversionId_/$carouselId'
     | '/api/accounts/$accountId/avatar'
@@ -1088,6 +1147,7 @@ export interface FileRouteTypes {
     | '/api/media/$mediaId/poster'
     | '/api/posts/$postId/cover'
     | '/api/showcase/$postId/cover'
+    | '/api/video-files/$type/$fileId'
     | '/api/brands/$brandId/assets/$assetId'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
@@ -1097,8 +1157,10 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/video-files/draft/$draftId/poster'
     | '/_app/carousels/$conversionId_/$carouselId_/slides/$slideId'
     | '/api/brands/$brandId/assets/$assetId/file'
+    | '/api/video-files/$type/$fileId/parts/$partNumber'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1147,6 +1209,7 @@ export interface RootRouteChildren {
   ApiMediaMediaIdPosterRoute: typeof ApiMediaMediaIdPosterRoute
   ApiPostsPostIdCoverRoute: typeof ApiPostsPostIdCoverRoute
   ApiShowcasePostIdCoverRoute: typeof ApiShowcasePostIdCoverRoute
+  ApiVideoFilesTypeFileIdRoute: typeof ApiVideoFilesTypeFileIdRouteWithChildren
   ApiConversionsConversionIdAssetsAssetIdRoute: typeof ApiConversionsConversionIdAssetsAssetIdRoute
   ApiConversionsConversionIdPhotosPhotoIdRoute: typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   ApiConversionsConversionIdStoryboardsSheetRoute: typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -1155,6 +1218,7 @@ export interface RootRouteChildren {
   ApiRenderCarouselIdPhotosPhotoIdRoute: typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   ApiStylesStyleIdImagesImageIdRoute: typeof ApiStylesStyleIdImagesImageIdRoute
   ApiStylesStyleIdSlidesAssetIdRoute: typeof ApiStylesStyleIdSlidesAssetIdRoute
+  ApiVideoFilesDraftDraftIdPosterRoute: typeof ApiVideoFilesDraftDraftIdPosterRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1516,6 +1580,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStylesNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/videos/': {
+      id: '/_app/videos/'
+      path: '/videos'
+      fullPath: '/videos/'
+      preLoaderRoute: typeof AppVideosIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/videos/$videoId': {
+      id: '/_app/videos/$videoId'
+      path: '/videos/$videoId'
+      fullPath: '/videos/$videoId'
+      preLoaderRoute: typeof AppVideosVideoIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -1705,6 +1783,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShowcasePostIdCoverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/video-files/$type/$fileId': {
+      id: '/api/video-files/$type/$fileId'
+      path: '/api/video-files/$type/$fileId'
+      fullPath: '/api/video-files/$type/$fileId'
+      preLoaderRoute: typeof ApiVideoFilesTypeFileIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/brands/$brandId/assets/$assetId': {
       id: '/api/brands/$brandId/assets/$assetId'
       path: '/$assetId'
@@ -1768,6 +1853,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStylesStyleIdSlidesAssetIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/video-files/draft/$draftId/poster': {
+      id: '/api/video-files/draft/$draftId/poster'
+      path: '/api/video-files/draft/$draftId/poster'
+      fullPath: '/api/video-files/draft/$draftId/poster'
+      preLoaderRoute: typeof ApiVideoFilesDraftDraftIdPosterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/carousels/$conversionId_/$carouselId_/slides/$slideId': {
       id: '/_app/carousels/$conversionId_/$carouselId_/slides/$slideId'
       path: '/carousels/$conversionId/$carouselId/slides/$slideId'
@@ -1781,6 +1873,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/brands/$brandId/assets/$assetId/file'
       preLoaderRoute: typeof ApiBrandsBrandIdAssetsAssetIdFileRouteImport
       parentRoute: typeof ApiBrandsBrandIdAssetsAssetIdRoute
+    }
+    '/api/video-files/$type/$fileId/parts/$partNumber': {
+      id: '/api/video-files/$type/$fileId/parts/$partNumber'
+      path: '/parts/$partNumber'
+      fullPath: '/api/video-files/$type/$fileId/parts/$partNumber'
+      preLoaderRoute: typeof ApiVideoFilesTypeFileIdPartsPartNumberRouteImport
+      parentRoute: typeof ApiVideoFilesTypeFileIdRoute
     }
   }
 }
@@ -1823,9 +1922,11 @@ interface AppRouteChildren {
   AppRepliesNewRoute: typeof AppRepliesNewRoute
   AppStylesStyleIdRoute: typeof AppStylesStyleIdRoute
   AppStylesNewRoute: typeof AppStylesNewRoute
+  AppVideosVideoIdRoute: typeof AppVideosVideoIdRoute
   AppCarouselsIndexRoute: typeof AppCarouselsIndexRoute
   AppRepliesIndexRoute: typeof AppRepliesIndexRoute
   AppStylesIndexRoute: typeof AppStylesIndexRoute
+  AppVideosIndexRoute: typeof AppVideosIndexRoute
   AppCarouselsConversionIdCarouselIdRoute: typeof AppCarouselsConversionIdCarouselIdRoute
   AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute: typeof AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute
 }
@@ -1846,9 +1947,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppRepliesNewRoute: AppRepliesNewRoute,
   AppStylesStyleIdRoute: AppStylesStyleIdRoute,
   AppStylesNewRoute: AppStylesNewRoute,
+  AppVideosVideoIdRoute: AppVideosVideoIdRoute,
   AppCarouselsIndexRoute: AppCarouselsIndexRoute,
   AppRepliesIndexRoute: AppRepliesIndexRoute,
   AppStylesIndexRoute: AppStylesIndexRoute,
+  AppVideosIndexRoute: AppVideosIndexRoute,
   AppCarouselsConversionIdCarouselIdRoute:
     AppCarouselsConversionIdCarouselIdRoute,
   AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute:
@@ -1958,6 +2061,21 @@ const ApiBrandsBrandIdAssetsRouteWithChildren =
     ApiBrandsBrandIdAssetsRouteChildren,
   )
 
+interface ApiVideoFilesTypeFileIdRouteChildren {
+  ApiVideoFilesTypeFileIdPartsPartNumberRoute: typeof ApiVideoFilesTypeFileIdPartsPartNumberRoute
+}
+
+const ApiVideoFilesTypeFileIdRouteChildren: ApiVideoFilesTypeFileIdRouteChildren =
+  {
+    ApiVideoFilesTypeFileIdPartsPartNumberRoute:
+      ApiVideoFilesTypeFileIdPartsPartNumberRoute,
+  }
+
+const ApiVideoFilesTypeFileIdRouteWithChildren =
+  ApiVideoFilesTypeFileIdRoute._addFileChildren(
+    ApiVideoFilesTypeFileIdRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OnboardingRouteRoute: OnboardingRouteRouteWithChildren,
@@ -2007,6 +2125,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMediaMediaIdPosterRoute: ApiMediaMediaIdPosterRoute,
   ApiPostsPostIdCoverRoute: ApiPostsPostIdCoverRoute,
   ApiShowcasePostIdCoverRoute: ApiShowcasePostIdCoverRoute,
+  ApiVideoFilesTypeFileIdRoute: ApiVideoFilesTypeFileIdRouteWithChildren,
   ApiConversionsConversionIdAssetsAssetIdRoute:
     ApiConversionsConversionIdAssetsAssetIdRoute,
   ApiConversionsConversionIdPhotosPhotoIdRoute:
@@ -2018,6 +2137,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRenderCarouselIdPhotosPhotoIdRoute: ApiRenderCarouselIdPhotosPhotoIdRoute,
   ApiStylesStyleIdImagesImageIdRoute: ApiStylesStyleIdImagesImageIdRoute,
   ApiStylesStyleIdSlidesAssetIdRoute: ApiStylesStyleIdSlidesAssetIdRoute,
+  ApiVideoFilesDraftDraftIdPosterRoute: ApiVideoFilesDraftDraftIdPosterRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -17,6 +17,7 @@ import replies from './replies'
 import styles from './styles'
 import support from './support'
 import uploads from './uploads'
+import videos from './videos'
 import welcome from './welcome'
 
 export default {
@@ -39,5 +40,6 @@ export default {
   styles,
   support,
   uploads,
+  videos,
   welcome,
 }
