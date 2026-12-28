@@ -187,6 +187,7 @@ export function FileThumb({ file: { kind, src, poster, name, sizeBytes } }: { fi
   )
 }
 
+const WRITTEN = <path d="M6 3h8l5 5v13H6ZM14 3v5h5M9 13h7M9 17h5" />
 const ICONS: Record<FileKind, ReactNode> = {
   video: (
     <>
@@ -202,8 +203,8 @@ const ICONS: Record<FileKind, ReactNode> = {
     </>
   ),
   audio: <path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4" />,
-  pdf: <path d="M6 3h8l5 5v13H6ZM14 3v5h5M9 13h7M9 17h5" />,
-  text: <path d="M6 3h8l5 5v13H6ZM14 3v5h5M9 13h7M9 17h5" />,
+  pdf: WRITTEN,
+  text: WRITTEN,
   other: <path d="M6 3h8l5 5v13H6ZM14 3v5h5" />,
 }
 

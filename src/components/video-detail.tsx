@@ -222,8 +222,12 @@ function Tabs({ tabs, tab, counts, onTab }: { tabs: Tab[]; tab: Tab; counts: Rec
           className="h-11 min-w-0 flex-auto cursor-pointer truncate rounded-full px-3 text-sm font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm sm:h-9"
         >
           {t(TAB[id])}
-          {counts[id] > 0 && ' '}
-          {counts[id] > 0 && <span className="ms-0.5 font-normal text-zinc-500 tabular-nums">{counts[id].toLocaleString(locale)}</span>}
+          {counts[id] > 0 && (
+            <>
+              {' '}
+              <span className="ms-0.5 font-normal text-zinc-500 tabular-nums">{counts[id].toLocaleString(locale)}</span>
+            </>
+          )}
         </button>
       ))}
     </div>
@@ -477,11 +481,17 @@ function Assets({ videoId, assets, review, onOpen }: { videoId: string; assets: 
           onClose={() => setOpened(null)}
           actions={
             !review && (
-              <button type="button" aria-label={t('common.delete')} title={t('common.delete')} onClick={(e) => {
+              <button
+                type="button"
+                aria-label={t('common.delete')}
+                title={t('common.delete')}
+                onClick={(e) => {
                   // Closed first, so that the focus goes back to the file in the list, and there again after Cancel.
                   e.currentTarget.closest('dialog')?.close()
                   remove(opened)
-                }} className={VIEWER_BUTTON}>
+                }}
+                className={VIEWER_BUTTON}
+              >
                 <Trash />
               </button>
             )
