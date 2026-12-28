@@ -6,8 +6,6 @@ export default {
   blockPhoto: `This is a photo. ${siteConfig.name} converts videos.`,
   blockNoVideo: 'This post has no video.',
   blockTooLong: `This video is longer than ${MAX_VIDEO_MINUTES} minutes. ${siteConfig.name} handles up to ${MAX_VIDEO_MINUTES} for now.`,
-  blockShortAlreadyCarousel: 'Already a carousel',
-  blockShortPhoto: 'Photos are already slides',
   blockShortNoVideo: 'No video to convert',
   blockShortTooLong: `Over ${MAX_VIDEO_MINUTES} minutes`,
 

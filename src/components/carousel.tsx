@@ -2,7 +2,7 @@
 // the cover, pill and label helpers. Design: docs/design/video-to-carousel.md.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { HandoffSheet } from '#/components/agent-handoff'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -28,11 +28,25 @@ export const BLOCK_KEY = {
 
 /** The reason in a word or two, for a disabled Convert button on a small card. */
 export const BLOCK_SHORT_KEY = {
-  already_carousel: 'carousels.blockShortAlreadyCarousel',
-  photo: 'carousels.blockShortPhoto',
   no_video: 'carousels.blockShortNoVideo',
   too_long: 'carousels.blockShortTooLong',
-} as const satisfies Record<BlockReason, PlainKey>
+} as const satisfies Record<Exclude<BlockReason, 'already_carousel' | 'photo'>, PlainKey>
+
+const SLIDES_MARK = {
+  already_carousel: ['carousels.kindCarousel', <><rect x="7" y="4" width="10" height="16" rx="2" /><path d="M4 7v10M20 7v10" /></>],
+  photo: ['carousels.kindPhoto', <><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="9" cy="9" r="1.5" /><path d="m21 15-4.5-4.5L6 21" /></>],
+} as const satisfies Partial<Record<BlockReason, [PlainKey, ReactNode]>>
+
+/** The corner icon on the cover of a post that is slides already, in place of a Convert button. It sizes to the cover, its `@container`. */
+export function SlidesMark({ reason }: { reason: keyof typeof SLIDES_MARK }) {
+  const { t } = useI18n()
+  const [label, icon] = SLIDES_MARK[reason]
+  return (
+    <span role="img" aria-label={t(label)} title={t(label)} className="absolute end-1.5 top-1.5 flex size-5 items-center justify-center rounded-full bg-zinc-900/75 text-white @min-[14rem]:end-2.5 @min-[14rem]:top-2.5 @min-[14rem]:size-7">
+      <svg aria-hidden viewBox="0 0 24 24" className="size-3 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] @min-[14rem]:size-4">{icon}</svg>
+    </span>
+  )
+}
 
 export const ERROR_KEY = {
   post_unavailable: 'carousels.errorPostUnavailable',
