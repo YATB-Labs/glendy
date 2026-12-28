@@ -21,6 +21,7 @@ export default {
   notFoundHome: '返回首页',
   notFoundTitle: '找不到页面',
   ogImageAlt: `${siteConfig.name}：蓝色吉祥物与文字标志并排`,
+  openMetrics: '公开指标',
   pickOne: '请选择',
   preview: '预览',
   previewHint: '预览 (→)',

@@ -21,6 +21,7 @@ export default {
   notFoundHome: '홈으로 가기',
   notFoundTitle: '페이지를 찾을 수 없어요',
   ogImageAlt: `${siteConfig.name}: 워드마크 옆에 있는 파란색 마스코트`,
+  openMetrics: '공개 지표',
   pickOne: '하나 선택',
   preview: '미리보기',
   previewHint: '미리보기 (→)',

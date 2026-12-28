@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'На главную',
   notFoundTitle: 'Страница не найдена',
   ogImageAlt: `${siteConfig.name}: синий маскот рядом с логотипом`,
+  openMetrics: 'Открытая статистика',
   pickOne: 'Выберите',
   preview: 'Предпросмотр',
   previewHint: 'Предпросмотр (→)',

@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Pagina principală',
   notFoundTitle: 'Pagina nu a fost găsită',
   ogImageAlt: `${siteConfig.name}: mascota albastră lângă logotip`,
+  openMetrics: 'Metrici publice',
   pickOne: 'Alege o opțiune',
   preview: 'Previzualizare',
   previewHint: 'Previzualizare (→)',

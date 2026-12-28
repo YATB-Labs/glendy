@@ -82,7 +82,7 @@ try {
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    env: { ...process.env, VITE_PUBLIC_SUPPORT_EMAIL: 'help@example.com', VITE_PUBLIC_SUPPORT_BOOKING_URL: 'https://example.com/book', GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) },
+    env: { ...process.env, VITE_PUBLIC_OPEN_METRICS_SINCE: '2026-12-22', VITE_PUBLIC_SUPPORT_EMAIL: 'help@example.com', VITE_PUBLIC_SUPPORT_BOOKING_URL: 'https://example.com/book', GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: process.env.VERIFY_STATE ?? freshState(Date.now()) },
   })
   server.stdout!.on('data', (d: Buffer) => (log += d.toString()))
   server.stderr!.on('data', (d: Buffer) => (log += d.toString()))
@@ -144,8 +144,8 @@ try {
   await mirrors(page, '/')
   noErrors('/')
   // The blog's and the changelog's URL picks the language, not the cookie.
-  for (const path of ['/blog', '/changelog']) check(Boolean((await htmlTag(path, { cookie: 'glendy_locale=es', 'accept-language': 'es' }))?.startsWith('<html lang="en" dir="ltr"')), `${path} is English with the cookie es`)
-  for (const path of ['/es/blog', '/es/blog/instagram-carousel-size-specs-2026', '/es/changelog', '/login', '/signup', '/oauth/authorize', '/nope']) {
+  for (const path of ['/blog', '/changelog', '/open']) check(Boolean((await htmlTag(path, { cookie: 'glendy_locale=es', 'accept-language': 'es' }))?.startsWith('<html lang="en" dir="ltr"')), `${path} is English with the cookie es`)
+  for (const path of ['/es/blog', '/es/blog/instagram-carousel-size-specs-2026', '/es/changelog', '/es/open', '/login', '/signup', '/oauth/authorize', '/nope']) {
     await page.goto(BASE + path)
     await page.waitForTimeout(700)
     await allSpanish(path)
@@ -292,7 +292,7 @@ try {
         await each.addCookies([{ name: 'glendy_locale', value: code, url: BASE }])
         for (const width of [1280, 390]) {
           await on.setViewportSize({ width, height: 800 })
-          for (const path of LOCALES[code].dir === 'rtl' ? ['/', `/${code}/blog`, `/${code}/blog/instagram-carousel-size-specs-2026`, `/${code}/changelog`, ...APP_PAGES, editor] : ['/', '/calendar']) {
+          for (const path of LOCALES[code].dir === 'rtl' ? ['/', `/${code}/blog`, `/${code}/blog/instagram-carousel-size-specs-2026`, `/${code}/changelog`, `/${code}/open`, ...APP_PAGES, editor] : ['/', `/${code}/open`, '/calendar']) {
             await on.goto(BASE + path)
             await hydrated(on, path === '/' || path.startsWith(`/${code}/`) ? '[role=combobox]' : path === editor ? '[data-workspace]' : 'aside [role=combobox]')
             const at = `${path} at ${width} px`
@@ -309,7 +309,7 @@ try {
             await shot(on, `${code}-${path === '/' ? 'landing' : path === editor ? 'editor' : path.slice(1).replaceAll('/', '-')}-${width}`)
           }
         }
-        check(problems.length === 0, `${code}: ${LOCALES[code].dir === 'rtl' ? 'every page fits' : 'the landing page and the calendar fit'}, with no English and no error${problems.splice(0).map((p) => `\n    ${p}`).join('')}`)
+        check(problems.length === 0, `${code}: ${LOCALES[code].dir === 'rtl' ? 'every page fits' : 'the landing page, the open metrics and the calendar fit'}, with no English and no error${problems.splice(0).map((p) => `\n    ${p}`).join('')}`)
       }
       await each.close()
     }),

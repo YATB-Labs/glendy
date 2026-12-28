@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'صفحه اصلی',
   notFoundTitle: 'صفحه پیدا نشد',
   ogImageAlt: `${siteConfig.name}: شخصیت آبی در کنار نام برند`,
+  openMetrics: 'آمار شفاف',
   pickOne: 'انتخاب کنید',
   preview: 'پیش‌نمایش',
   previewHint: 'پیش‌نمایش (→)',

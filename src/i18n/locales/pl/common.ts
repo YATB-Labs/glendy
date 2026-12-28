@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Strona główna',
   notFoundTitle: 'Nie znaleziono strony',
   ogImageAlt: `${siteConfig.name}: niebieska maskotka obok logotypu`,
+  openMetrics: 'Jawne statystyki',
   pickOne: 'Wybierz',
   preview: 'Podgląd',
   previewHint: 'Podgląd (→)',

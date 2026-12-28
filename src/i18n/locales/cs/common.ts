@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Přejít domů',
   notFoundTitle: 'Stránka nenalezena',
   ogImageAlt: `${siteConfig.name}: modrý maskot vedle názvu`,
+  openMetrics: 'Veřejné statistiky',
   pickOne: 'Vyberte možnost',
   preview: 'Náhled',
   previewHint: 'Náhled (→)',

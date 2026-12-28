@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Към началото',
   notFoundTitle: 'Страницата не е намерена',
   ogImageAlt: `${siteConfig.name}: синият талисман до името на марката`,
+  openMetrics: 'Публична статистика',
   pickOne: 'Изберете',
   preview: 'Преглед',
   previewHint: 'Преглед (→)',

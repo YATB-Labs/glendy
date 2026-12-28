@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Na početnu',
   notFoundTitle: 'Stranica nije pronađena',
   ogImageAlt: `${siteConfig.name}: plava maskota pokraj logotipa`,
+  openMetrics: 'Javna statistika',
   pickOne: 'Odaberi',
   preview: 'Pregled',
   previewHint: 'Pregled (→)',

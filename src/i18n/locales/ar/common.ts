@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'الصفحة الرئيسية',
   notFoundTitle: 'الصفحة غير موجودة',
   ogImageAlt: `${siteConfig.name}: الشخصية الزرقاء بجانب الاسم`,
+  openMetrics: 'المؤشرات المعلنة',
   pickOne: 'اختر',
   preview: 'معاينة',
   previewHint: 'معاينة (←)',

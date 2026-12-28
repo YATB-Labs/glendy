@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Főoldal',
   notFoundTitle: 'Az oldal nem található',
   ogImageAlt: `${siteConfig.name}: a kék kabala a név mellett`,
+  openMetrics: 'Nyilvános mutatók',
   pickOne: 'Válassz egyet',
   preview: 'Előnézet',
   previewHint: 'Előnézet (→)',

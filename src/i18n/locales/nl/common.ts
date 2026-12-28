@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Naar de startpagina',
   notFoundTitle: 'Pagina niet gevonden',
   ogImageAlt: `${siteConfig.name}: de blauwe mascotte naast het woordmerk`,
+  openMetrics: 'Openbare cijfers',
   pickOne: 'Maak een keuze',
   preview: 'Voorbeeld',
   previewHint: 'Voorbeeld (→)',

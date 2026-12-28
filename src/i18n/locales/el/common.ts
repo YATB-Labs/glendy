@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Αρχική σελίδα',
   notFoundTitle: 'Η σελίδα δεν βρέθηκε',
   ogImageAlt: `${siteConfig.name}: η μπλε μασκότ δίπλα στο λογότυπο`,
+  openMetrics: 'Ανοιχτά στατιστικά',
   pickOne: 'Επιλέξτε',
   preview: 'Προεπισκόπηση',
   previewHint: 'Προεπισκόπηση (→)',

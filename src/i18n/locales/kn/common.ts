@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ಮುಖಪುಟಕ್ಕೆ ಹೋಗಿ',
   notFoundTitle: 'ಪುಟ ಸಿಗಲಿಲ್ಲ',
   ogImageAlt: `${siteConfig.name}: ಹೆಸರಿನ ಲೋಗೋ ಪಕ್ಕದಲ್ಲಿ ನೀಲಿ ಮ್ಯಾಸ್ಕಾಟ್`,
+  openMetrics: 'ಮುಕ್ತ ಅಂಕಿಅಂಶಗಳು',
   pickOne: 'ಒಂದನ್ನು ಆರಿಸಿ',
   preview: 'ಮುನ್ನೋಟ',
   previewHint: 'ಮುನ್ನೋಟ (→)',

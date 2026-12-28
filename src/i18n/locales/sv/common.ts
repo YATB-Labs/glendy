@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Till startsidan',
   notFoundTitle: 'Sidan hittades inte',
   ogImageAlt: `${siteConfig.name}: den blå maskoten bredvid ordmärket`,
+  openMetrics: 'Offentliga nyckeltal',
   pickOne: 'Välj',
   preview: 'Förhandsvisa',
   previewHint: 'Förhandsvisa (→)',

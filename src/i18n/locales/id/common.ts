@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Ke beranda',
   notFoundTitle: 'Halaman tidak ditemukan',
   ogImageAlt: `${siteConfig.name}: maskot biru di samping logo tulisan`,
+  openMetrics: 'Metrik terbuka',
   pickOne: 'Pilih satu',
   preview: 'Pratinjau',
   previewHint: 'Pratinjau (→)',

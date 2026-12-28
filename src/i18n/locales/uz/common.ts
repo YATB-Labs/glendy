@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Bosh sahifaga',
   notFoundTitle: 'Sahifa topilmadi',
   ogImageAlt: `${siteConfig.name}: soʻz-logotip yonidagi moviy maskot`,
+  openMetrics: 'Ochiq koʻrsatkichlar',
   pickOne: 'Birini tanlang',
   preview: 'Koʻrib chiqish',
   previewHint: 'Koʻrib chiqish (→)',

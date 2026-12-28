@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ወደ መነሻ ሂድ',
   notFoundTitle: 'ገጹ አልተገኘም',
   ogImageAlt: `${siteConfig.name}፦ ሰማያዊው ማስኮት ከስሙ አጠገብ`,
+  openMetrics: 'ይፋ የሆኑ አሃዞች',
   pickOne: 'አንድ ይምረጡ',
   preview: 'ቅድመ እይታ',
   previewHint: 'ቅድመ እይታ (→)',

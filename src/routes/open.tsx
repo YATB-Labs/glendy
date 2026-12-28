@@ -1,9 +1,10 @@
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DayBars } from '#/components/day-bars'
+import { OgLocales } from '#/components/og-locales'
 import { SiteFooter } from '#/components/site-footer'
 import { CARD, GlendyLogo, buttonClass } from '#/components/ui'
-import { DEFAULT_LOCALE } from '#/i18n/config'
+import { LOCALE_CODES } from '#/i18n/config'
 import type { PlainKey } from '#/i18n/translate'
 import { useI18n } from '#/i18n/react'
 import { ago } from '#/lib/format'
@@ -18,7 +19,7 @@ export const Route = createFileRoute('/open')({
     return { metrics: result.metrics, now: Date.now() }
   },
   head: ({ match: { context: { i18n: { t, lang } } } }) => {
-    const page = languageHead('/open', lang, [DEFAULT_LOCALE])
+    const page = languageHead('/open', lang, LOCALE_CODES)
     const title = t('openMetrics.heading')
     const description = t('openMetrics.description')
     return {
@@ -112,6 +113,7 @@ function Open() {
 
   return (
     <div className="min-h-dvh bg-white text-zinc-900">
+      <OgLocales langs={LOCALE_CODES} />
       <header className="border-b border-zinc-100">
         <div className="mx-auto flex h-16 max-w-[1040px] items-center gap-2 px-5 sm:px-10">
           <GlendyLogo reloadDocument />

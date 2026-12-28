@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Zur Startseite',
   notFoundTitle: 'Seite nicht gefunden',
   ogImageAlt: `${siteConfig.name}: das blaue Maskottchen neben dem Schriftzug`,
+  openMetrics: 'Offene Kennzahlen',
   pickOne: 'Auswählen',
   preview: 'Vorschau',
   previewHint: 'Vorschau (→)',

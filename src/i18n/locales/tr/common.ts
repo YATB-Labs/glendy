@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'Ana sayfaya git',
   notFoundTitle: 'Sayfa bulunamadı',
   ogImageAlt: `${siteConfig.name}: logo yazısının yanında mavi maskot`,
+  openMetrics: 'Açık metrikler',
   pickOne: 'Birini seç',
   preview: 'Önizleme',
   previewHint: 'Önizleme (→)',

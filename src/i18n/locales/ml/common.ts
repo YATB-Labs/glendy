@@ -21,6 +21,7 @@ export default {
   notFoundHome: 'ഹോമിലേക്ക് പോകുക',
   notFoundTitle: 'പേജ് കണ്ടെത്തിയില്ല',
   ogImageAlt: `${siteConfig.name}: പേരിന്റെ ലോഗോയ്ക്ക് അരികിൽ നീല നിറത്തിലുള്ള ഭാഗ്യചിഹ്നം`,
+  openMetrics: 'സുതാര്യമായ കണക്കുകൾ',
   pickOne: 'ഒരെണ്ണം തിരഞ്ഞെടുക്കുക',
   preview: 'പ്രിവ്യൂ',
   previewHint: 'പ്രിവ്യൂ (→)',
