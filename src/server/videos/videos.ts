@@ -24,6 +24,7 @@ export async function ownedVideo(actor: Actor, videoId: string) {
     .get()
 }
 
+const brandId = z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand.")
 const title = z.string().trim().min(1).max(120)
 const description = z
   .string()
@@ -43,7 +44,12 @@ const slugOf = (text: string) =>
     .replace(/^-|-$/g, '') || 'video'
 
 /** Omit `brandId` for the actor's first brand. A retry with the same `requestId` makes no second video: it saves its title and description to the first. */
-export const createVideoInput = z.object({ brandId: z.string().min(1).optional(), title, description: description.optional(), requestId: z.uuid().optional() })
+export const createVideoInput = z.object({
+  brandId,
+  title,
+  description: description.optional(),
+  requestId: z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so no second video is made.'),
+})
 
 export async function createVideo(actor: Actor, input: z.infer<typeof createVideoInput>) {
   const owned = await videoBrand(actor, input.brandId)
@@ -64,11 +70,12 @@ export async function createVideo(actor: Actor, input: z.infer<typeof createVide
   throw new Error('No free slug for the video')
 }
 
-export const updateVideoInput = z.object({
-  videoId: z.string().min(1),
+export const videoIdInput = z.object({ videoId: z.string().min(1).describe('Video id from list_videos.') })
+
+export const updateVideoInput = videoIdInput.extend({
   title: title.optional(),
   description: description.optional(),
-  status: z.enum(VIDEO_STATUSES).optional(),
+  status: z.enum(VIDEO_STATUSES).optional().describe('archived takes the video off the main list, and active brings it back.'),
 })
 
 /** Changes the fields given. The slug stays, so links keep working. */
@@ -78,7 +85,7 @@ export async function updateVideo(actor: Actor, { videoId, ...changes }: z.infer
   return { ok: true, video: updated } as const
 }
 
-export const listVideosInput = z.object({ brandId: z.string().min(1).optional(), status: z.enum(VIDEO_STATUSES).default('active') })
+export const listVideosInput = z.object({ brandId, status: z.enum(VIDEO_STATUSES).default('active') })
 
 /** The brand's videos, the last one worked on first, each with its latest finished draft and how many files it has. */
 export async function listVideos(actor: Actor, input: z.infer<typeof listVideosInput>) {
@@ -106,8 +113,6 @@ export async function listVideos(actor: Actor, input: z.infer<typeof listVideosI
   return { ok: true, brandId: owned.id, videos } as const
 }
 export type VideoListItem = Extract<Awaited<ReturnType<typeof listVideos>>, { ok: true }>['videos'][number]
-
-export const videoIdInput = z.object({ videoId: z.string().min(1) })
 
 export const ASSET_VIEW = {
   id: videoAsset.id,

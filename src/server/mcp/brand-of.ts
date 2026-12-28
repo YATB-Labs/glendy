@@ -18,9 +18,13 @@ import {
   publishPost,
   replyEvent,
   replyRule,
+  video,
+  videoAsset,
   videoConversion,
+  videoDraft,
 } from '#/server/db/schema'
 import { invalidInput } from '#/server/input-issues'
+import type { VideoFileRef } from '#/lib/videos'
 import type { McpActor } from './oauth'
 
 export type ResolvedToolBrand =
@@ -236,6 +240,30 @@ export async function byReplyRuleId(actor: McpActor, input: { ruleId: string }):
     .from(replyRule)
     .innerJoin(brand, eq(brand.id, replyRule.brandId))
     .where(and(eq(replyRule.id, input.ruleId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** `videoId` of a video project -> owned `video.brand_id`. (`byVideoId` takes the source video of a conversion.) */
+export async function byVideoProjectId(actor: McpActor, input: { videoId: string }): Promise<ResolvedToolBrand> {
+  const row = await db
+    .select({ brandId: video.brandId })
+    .from(video)
+    .innerJoin(brand, eq(brand.id, video.brandId))
+    .where(and(eq(video.id, input.videoId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(row?.brandId)
+}
+
+/** An asset or a draft -> its video -> owned `video.brand_id`. */
+export async function byVideoFile(actor: McpActor, { type, fileId }: VideoFileRef): Promise<ResolvedToolBrand> {
+  const file = (type === 'asset' ? videoAsset : videoDraft) as typeof videoAsset
+  const row = await db
+    .select({ brandId: video.brandId })
+    .from(file)
+    .innerJoin(video, eq(video.id, file.videoId))
+    .innerJoin(brand, eq(brand.id, video.brandId))
+    .where(and(eq(file.id, fileId), eq(brand.ownerUserId, actor.userId)))
     .get()
   return found(row?.brandId)
 }

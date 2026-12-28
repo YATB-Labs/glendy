@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { getServerPostHog } from '#/server/posthog'
 
-type PostHogFlag = { [K in keyof typeof FEATURE_FLAGS]: (typeof FEATURE_FLAGS)[K] extends { posthogKey: string } ? K : never }[keyof typeof FEATURE_FLAGS]
+export type PostHogFlag = { [K in keyof typeof FEATURE_FLAGS]: (typeof FEATURE_FLAGS)[K] extends { posthogKey: string } ? K : never }[keyof typeof FEATURE_FLAGS]
 
 /** The flag's Worker variable, which turns it on for everyone. */
 export const flagOverride = (flag: PostHogFlag) => String(env[FEATURE_FLAGS[flag].workerVar]) === 'true'

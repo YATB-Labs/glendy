@@ -15,7 +15,7 @@ import { brandAsset } from '#/server/db/schema'
 import { startAnalysis } from './analysis'
 import { brandAssetRow, MAX_BRAND_ASSET_BYTES } from './assets'
 import { signUntil, verifyUntil } from '#/server/signing'
-import { shellQuote } from '#/lib/format'
+import { baseName, shellQuote } from '#/lib/format'
 import { MEDIA_TYPES } from '#/lib/publish'
 import { finalizeVideoUpload, requestVideoUpload, type FinalizeVideoResult, type VideoSlot } from '#/server/publish/agent-upload'
 import { startVideoImports, type VideoContentType } from '#/server/publish/import-video'
@@ -80,7 +80,6 @@ type Rejection = 'size_mismatch' | 'invalid_image'
 const PUT_PURPOSE = 'glendy media upload put v1'
 
 const stagingKey = (brandId: string, token: string) => `staging/${brandId}/${token}`
-const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
 /**
  * Mints one signed PUT URL per file, to receiveMediaUpload. Each URL accepts only the file's declared content type and

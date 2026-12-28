@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { assetKindOf, VIDEO_FILE_TYPES, videoFilePath, type VideoFileRef } from '#/lib/videos'
+import { assetKindOf, VIDEO_FILE_TYPES, videoFilePath, videoPosterPath, type VideoFileRef } from '#/lib/videos'
 import { db } from '#/server/db/client'
 import { brand, video, VIDEO_ASSET_KINDS, videoAsset, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
@@ -12,19 +12,20 @@ import { r2FileResponse } from '#/server/r2-file'
 import { attachment, INERT_FILE } from '#/server/r2-response'
 import { signUntil, verifyUntil } from '#/server/signing'
 import type { Actor } from '#/server/social/connect'
-import { ASSET_VIEW, DRAFT_VIEW, ownedVideo } from './videos'
+import { ASSET_VIEW, DRAFT_VIEW, ownedVideo, videoIdInput } from './videos'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 /** R2 takes at most 10,000 parts. */
 const MAX_BYTES = PART_BYTES * 10_000
 
 /** An asset or a draft with its owner. The columns read here are the same in both tables (videoFile in the schema). */
-function findFile({ type, fileId }: VideoFileRef) {
+export function findFile({ type, fileId }: VideoFileRef) {
   const file = (type === 'asset' ? videoAsset : videoDraft) as typeof videoAsset
   return db
     .select({
       id: file.id,
       videoId: file.videoId,
+      brandId: video.brandId,
       fileName: file.fileName,
       sizeBytes: file.sizeBytes,
       status: file.status,
@@ -41,7 +42,7 @@ function findFile({ type, fileId }: VideoFileRef) {
 type StoredFile = NonNullable<Awaited<ReturnType<typeof findFile>>>
 
 /** The file, if the actor owns it and the feature is on for them. */
-async function ownedFile(actor: Actor, ref: VideoFileRef) {
+export async function ownedFile(actor: Actor, ref: VideoFileRef) {
   const file = await findFile(ref)
   return file?.ownerUserId === actor.userId && (await flagEnabledForUser('videoEditing', actor.userId)) ? file : undefined
 }
@@ -56,13 +57,12 @@ const text = (max: number) =>
     .default(null)
     .transform((value) => value || null)
 
-const fileInput = z.object({
-  videoId: z.string().min(1),
+const fileInput = videoIdInput.extend({
   fileName: z.string().trim().min(1).max(255),
-  sizeBytes: z.number().int().positive().max(MAX_BYTES),
-  durationMs: fact(Number.MAX_SAFE_INTEGER),
-  width: fact(100_000),
-  height: fact(100_000),
+  sizeBytes: z.number().int().positive().max(MAX_BYTES).describe("The file's exact size in bytes."),
+  durationMs: fact(Number.MAX_SAFE_INTEGER).describe('Length in milliseconds, if you know it.'),
+  width: fact(100_000).describe('Width in pixels, if you know it.'),
+  height: fact(100_000).describe('Height in pixels, if you know it.'),
 })
 const contentType = z
   .string()
@@ -71,11 +71,15 @@ const contentType = z
 
 /** `kind` follows from the content type when omitted. */
 export const startAssetUploadInput = fileInput.extend({
-  contentType: contentType.default('application/octet-stream'),
-  kind: z.enum(VIDEO_ASSET_KINDS).optional(),
-  notes: text(2000),
+  contentType: contentType.default('application/octet-stream').describe('MIME type, such as video/quicktime or audio/wav.'),
+  kind: z.enum(VIDEO_ASSET_KINDS).optional().describe('What the file is to the video. Omit to read it from contentType.'),
+  notes: text(2000).describe('A note about the file.'),
 })
-export const startDraftUploadInput = fileInput.extend({ contentType: contentType.startsWith('video/'), title: text(120), changeNote: text(5000) })
+export const startDraftUploadInput = fileInput.extend({
+  contentType: contentType.startsWith('video/').describe('MIME type of the video, such as video/mp4.'),
+  title: text(120).describe('A name for this version.'),
+  changeNote: text(5000).describe('What changed since the version before.'),
+})
 
 async function openUpload(actor: Actor, type: VideoFileRef['type'], input: { videoId: string; contentType: string; sizeBytes: number }) {
   const owned = await ownedVideo(actor, input.videoId)
@@ -106,7 +110,10 @@ export async function startDraftUpload(actor: Actor, input: z.infer<typeof start
   return upload.result
 }
 
-export const videoFileInput = z.object({ type: z.enum(VIDEO_FILE_TYPES), fileId: z.string().min(1) })
+export const videoFileInput = z.object({
+  type: z.enum(VIDEO_FILE_TYPES).describe('asset for a project file, draft for a finished cut.'),
+  fileId: z.string().min(1).describe("The asset's or draft's id from get_video, or the fileId its upload request returned."),
+})
 export const uploadVideoPartInput = uploadPartInput.omit({ mediaId: true }).extend(videoFileInput.shape)
 
 /** Stores one part. Sending a part again replaces it, so a retried request is safe. */
@@ -123,7 +130,7 @@ export const completeVideoUploadInput = completeUploadInput.omit({ mediaId: true
 type CompleteInput = z.infer<typeof completeVideoUploadInput>
 
 /** Joins the parts in R2. True as well when an earlier call joined them and stopped before it saved the row. */
-async function joinParts(file: StoredFile, sent: CompleteInput['parts']) {
+export async function joinParts(file: StoredFile, sent: CompleteInput['parts']) {
   if (!file.uploadId) return true
   const parts = [...sent].sort((a, b) => a.partNumber - b.partNumber)
   if (parts.length !== partCount(file.sizeBytes) || parts.some((p, i) => p.partNumber !== i + 1)) return false
@@ -171,7 +178,7 @@ export async function completeDraftUpload(actor: Actor, { fileId, parts }: Compl
   return draft ? ({ ok: true, draft } as const) : NOT_FOUND
 }
 
-export const deleteAssetInput = z.object({ assetId: z.string().min(1) })
+export const deleteAssetInput = z.object({ assetId: z.string().min(1).describe('Asset id from get_video or list_video_assets.') })
 
 /** Removes an asset for good: its file, or its unfinished upload, then its row. */
 export async function deleteAsset(actor: Actor, { assetId }: z.infer<typeof deleteAssetInput>) {
@@ -199,39 +206,44 @@ const URL_PURPOSE = 'glendy video file url v1'
 const URL_TTL_S = 60 * 60
 const signedText = ({ type, fileId }: VideoFileRef) => `${type}/${fileId}`
 
-/** A URL that serves the file to anyone holding it, for an hour. For a client without the owner's session. */
+/** A URL that serves the file to anyone holding it, for an hour, and one for a draft's poster. For a client without the owner's session. */
 export async function getVideoFileUrl(actor: Actor, ref: z.infer<typeof videoFileInput>) {
   const file = await ownedFile(actor, ref)
   if (file?.status !== 'ready') return NOT_FOUND
   const { expires, sig } = await signUntil(URL_PURPOSE, signedText(ref), URL_TTL_S)
-  const url = new URL(videoFilePath(ref), env.BETTER_AUTH_URL)
-  url.search = new URLSearchParams({ expires: String(expires), sig }).toString()
-  return { ok: true, url: url.toString(), expiresAt: new Date(expires * 1000) } as const
+  const signed = (path: string) => `${new URL(path, env.BETTER_AUTH_URL)}?${new URLSearchParams({ expires: String(expires), sig })}`
+  return { ok: true, url: signed(videoFilePath(ref)), posterUrl: ref.type === 'draft' ? signed(videoPosterPath(ref.fileId)) : null, expiresAt: new Date(expires * 1000) } as const
+}
+
+/** The file and whether the URL is signed, if its owner has the feature and is the actor or signed the URL. */
+async function servedFile(actor: Actor | null, ref: VideoFileRef, request: Request, now?: number) {
+  const query = new URL(request.url).searchParams
+  const signed = await verifyUntil(URL_PURPOSE, signedText(ref), query.get('expires') ?? '', query.get('sig') ?? '', now)
+  const file = await findFile(ref)
+  if (!file || !(signed || file.ownerUserId === actor?.userId) || !(await flagEnabledForUser('videoEditing', file.ownerUserId))) return undefined
+  return { ...file, signed }
 }
 
 const notFound = () => new Response('Not found', { status: 404 })
 
 /** Serves a file to its owner or to a signed URL, with Range so a player can seek. `?download=1` sends it under its file name. */
-export async function serveVideoFile(actor: Actor | null, ref: VideoFileRef, request: Request, now = Date.now()) {
-  const query = new URL(request.url).searchParams
-  const signed = await verifyUntil(URL_PURPOSE, signedText(ref), query.get('expires') ?? '', query.get('sig') ?? '', now)
-  const file = await findFile(ref)
-  if (file?.status !== 'ready' || !(signed || file.ownerUserId === actor?.userId)) return notFound()
-  if (!(await flagEnabledForUser('videoEditing', file.ownerUserId))) return notFound()
+export async function serveVideoFile(actor: Actor | null, ref: VideoFileRef, request: Request, now?: number) {
+  const file = await servedFile(actor, ref, request, now)
+  if (file?.status !== 'ready') return notFound()
   const headers = new Headers({
     ...INERT_FILE,
     // A file never changes. A signed URL ends, so nothing may keep a copy.
-    'cache-control': signed ? 'private, no-store' : 'private, max-age=31536000, immutable',
-    ...(query.get('download') === '1' ? { 'content-disposition': attachment(file.fileName) } : {}),
+    'cache-control': file.signed ? 'private, no-store' : 'private, max-age=31536000, immutable',
+    ...(new URL(request.url).searchParams.get('download') === '1' ? { 'content-disposition': attachment(file.fileName) } : {}),
   })
   return (await r2FileResponse(env.MEDIA, file.objectKey, request.headers.get('range'), headers)) ?? notFound()
 }
 
-/** Serves a draft's poster to its owner. */
-export async function serveDraftPoster(actor: Actor | null, draftId: string) {
-  const file = actor && (await ownedFile(actor, { type: 'draft', fileId: draftId }))
+/** Serves a draft's poster to its owner or to a signed URL. */
+export async function serveDraftPoster(actor: Actor | null, draftId: string, request: Request) {
+  const file = await servedFile(actor, { type: 'draft', fileId: draftId }, request)
   if (!file) return notFound()
-  const headers = new Headers({ ...INERT_FILE, 'cache-control': 'private, max-age=3600' })
+  const headers = new Headers({ ...INERT_FILE, 'cache-control': file.signed ? 'private, no-store' : 'private, max-age=3600' })
   return (await r2FileResponse(env.MEDIA, `${file.objectKey}.poster.jpg`, null, headers)) ?? notFound()
 }
 

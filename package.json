@@ -55,6 +55,7 @@
     "verify:reply-queue": "node scripts/verify-reply-queue.ts",
     "verify:mcp-local-uploads": "node scripts/verify-mcp-local-uploads.ts",
     "verify:mcp-video": "node scripts/verify-mcp-video.ts",
+    "verify:mcp-video-projects": "node scripts/verify-mcp-video-projects.ts",
     "verify:handoff": "node scripts/verify-handoff.ts",
     "verify:billing": "node scripts/verify-billing.ts",
     "verify:billing-wallet": "node scripts/verify-billing.ts wallet",

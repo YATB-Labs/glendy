@@ -19,6 +19,9 @@ export function fileSize(bytes: number, locale: string) {
 /** One shell word, safe to paste into a terminal: `it's` becomes `'it'\''s'`. */
 export const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
+/** The file name at the end of a local path, on any system. */
+export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
+
 /** `now` is the loader's instant, so the server HTML and the hydrating client format the same relative time. */
 export function ago(date: Date, locale: string, now: number) {
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
