@@ -34,6 +34,7 @@ const FIXTURES = [
 const ENTRIES = FIXTURES.length
 const IMAGE_ALT = 'The social card'
 const IMAGE = '/site/changelog/v0-6/card.png'
+const LINKS = '- our [**numbers**](https://glendy.ai/open), a [guide](https://example.com/guide) and [not a link](javascript:alert(1)).\n'
 const drafts = mkdtempSync(join(tmpdir(), 'glendy-changelog-'))
 mkdirSync(join(drafts, 'v0-6'))
 copyFileSync('public/og-image.png', join(drafts, 'v0-6/card.png'))
@@ -41,8 +42,8 @@ const publish = (summary: string, fixtures = FIXTURES) => {
   const files = fixtures.map(({ slug, category, inApp, short = '', long = '' }) => {
     const n = ENTRIES - FIXTURES.findIndex((f) => f.slug === slug)
     const file = join(drafts, `2026-01-0${n}-${slug}.md`)
-    const image = slug === 'verify-videos' ? `\n![${IMAGE_ALT}](${IMAGE} =1200x630)\n` : ''
-    writeFileSync(file, `---\ntitle: ${slug}\ndate: 2026-01-0${n}\nversion: v0.${n}\ncategory: [${category}]\nsummary: ${summary}\nshortVideoUrl: ${short}\nlongVideoUrl: ${long}\nprNumbers: [1]\ninApp: ${inApp}\n---\n- it's a bullet; with \`code\` and **bold**.\n${image}`)
+    const extras = slug === 'verify-videos' ? `${LINKS}\n![${IMAGE_ALT}](${IMAGE} =1200x630)\n` : ''
+    writeFileSync(file, `---\ntitle: ${slug}\ndate: 2026-01-0${n}\nversion: v0.${n}\ncategory: [${category}]\nsummary: ${summary}\nshortVideoUrl: ${short}\nlongVideoUrl: ${long}\nprNumbers: [1]\ninApp: ${inApp}\n---\n- it's a bullet; with \`code\` and **bold**.\n${extras}`)
     return file
   })
   execFileSync('npm', ['run', '-s', 'changelog:publish', '--', ...files, '--persist-to', STATE], { stdio: 'inherit' })
@@ -59,6 +60,8 @@ const shot = async (target: Page | Locator, name: string) => {
 }
 
 const imageIn = (scope: Locator) => scope.getByRole('img', { name: IMAGE_ALT })
+const linksIn = (scope: Locator) => scope.locator('ul a').evaluateAll((as) => as.map((a) => [a.textContent, ...['href', 'target', 'rel'].map((name) => a.getAttribute(name))].join(' ').trim()).join(' | '))
+const LINKED = 'numbers https://glendy.ai/open | guide https://example.com/guide _blank noopener noreferrer'
 // Lazy images load only once scrolled to.
 const imageLoads = async (img: Locator) => {
   await img.scrollIntoViewIfNeeded()
@@ -134,6 +137,7 @@ try {
   check(links.length === ENTRIES, `the feed has an item per entry (${links.length} of ${ENTRIES})`)
   check(links[0] === 'https://glendy.ai/changelog#verify-videos' && links.every((l) => l.startsWith('https://glendy.ai/changelog#')), 'items link to https://glendy.ai/changelog#<slug>, newest first')
   check(feed.includes(`<img src="https://glendy.ai${IMAGE}" alt="${IMAGE_ALT}"`), 'the feed gives an image its absolute URL')
+  check(feed.includes('<a href="https://glendy.ai/open"><strong>numbers</strong></a>, a <a href="https://example.com/guide">guide</a> and [not a link](javascript:alert(1)).'), 'the feed links what the page links, and keeps an unsafe URL as text')
   const image = await fetch(BASE + IMAGE)
   check(image.ok && image.headers.get('content-type') === 'image/png', `publishing puts the entry's image in R2, served at ${IMAGE}`)
   check((await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('<loc>https://glendy.ai/changelog</loc>'), 'sitemap.xml lists /changelog')
@@ -157,6 +161,8 @@ try {
   await linger(page)
   await shot(withVideos, 'video-long')
   check(await imageLoads(imageIn(withVideos)), '/changelog loads an entry\'s image, with its alt text')
+  const linked = await linksIn(withVideos)
+  check(linked === LINKED && (await withVideos.innerText()).includes('[not a link](javascript:alert(1))'), `/changelog shows its links, only the one to another site in a new tab, and an unsafe URL as text (${linked})`)
   await withVideos.getByRole('button', { name: 'Short-form · 9:16' }).click()
   await page.waitForTimeout(800)
   check((await withVideos.locator('video[controls]').count()) === 1, 'Short-form plays the mp4 in a 9:16 <video controls>')
@@ -201,6 +207,7 @@ try {
   await shot(page, 'drawer-open')
   check(await imageLoads(imageIn(drawer)), 'the drawer loads the image too')
   await shot(page, 'drawer-image')
+  check((await linksIn(drawer)) === LINKED, 'and the same links')
   const second = drawer.locator('ol > li').nth(1).getByRole('button')
   await second.click()
   await page.waitForTimeout(800)
@@ -438,6 +445,7 @@ try {
     await hydrated(l, 'footer [role=combobox]')
     await linger(l)
     await shot(l, `${lang}-changelog-desktop`)
+    check((await linksIn(l.locator('li#verify-videos'))) === LINKED, `/${lang}/changelog shows an entry's links`)
     const entry = l.locator(`li#${SLUG}`)
     const pictures = await entry.locator('img').all()
     let loaded = 0

@@ -88,6 +88,15 @@ describe('entryProblems', () => {
     expect(entryProblems(english, entry('hola\n\n![b](/a.webp =1x2)\n\n- mira https://a.test/x, luego `npm`.\n- dos'))).toEqual([])
   })
 
+  const linked = entry('read [the **docs**](/docs) now')
+
+  it('accepts a translated link label', () => expect(entryProblems(linked, entry('ahora lee [la **guía**](/docs)'))).toEqual([]))
+
+  it.each([
+    ['a changed Markdown link', '(/docs)', '(/other)'],
+    ['a dropped Markdown link', '(/docs)', ''],
+  ])('finds %s', (_, from, to) => expect(entryProblems(linked, entry(linked.body.replace(from, to)))).not.toEqual([]))
+
   it.each([
     ['another image', '/a.webp', '/b.webp'],
     ['changed code', '`npm`', '`yarn`'],

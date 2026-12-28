@@ -37,7 +37,7 @@ export type Entry = { title: string; summary: string; body: string }
 export const entryHash = ({ title, summary, body }: Entry) => hashOf([title, summary, body].join('\n'))
 
 const unescape = (text: string) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&')
-const markdown = (html: string) => unescape(html.replace(/<\/?code>/g, '`').replace(/<\/?strong>/g, '**'))
+const markdown = (html: string) => unescape(html.replace(/<a href="([^"]*)">(.*?)<\/a>/g, '[$2]($1)').replace(/<\/?code>/g, '`').replace(/<\/?strong>/g, '**'))
 
 /** The English entries by slug, read back into Markdown from the feed, since they live in D1 (src/routes/changelog_.rss[.]xml.ts). */
 export function entriesIn(feed: string): Map<string, Entry> {
@@ -120,7 +120,13 @@ export function blogProblems(english: string, translated: string): string[] {
   ]
 }
 
-const keptSpans = (spans: Span[]) => spans.flatMap((s) => (s.style === 'code' ? [`\`${s.text}\``] : (s.text.match(/https?:\/\/[\w./?=&%#~-]*[\w/]/g) ?? []))).sort()
+const keptSpans = (spans: Span[]): string[] =>
+  spans
+    .flatMap((s) => {
+      if ('href' in s) return [s.href, ...keptSpans(s.label)]
+      return s.style === 'code' ? [`\`${s.text}\``] : (s.text.match(/https?:\/\/[\w./?=&%#~-]*[\w/]/g) ?? [])
+    })
+    .sort()
 const entryOutline = (body: string) =>
   parseBody(body).map((block) => {
     if (block.kind === 'image') return `image ${block.src} ${block.width}x${block.height}`

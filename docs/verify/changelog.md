@@ -10,6 +10,7 @@
 - `/sitemap.xml` lists `/changelog`. Signed out, `/changelog` renders with its canonical link and `og:url`.
 - Publishing puts an entry's image in R2, and `/site/changelog/` serves it.
 - An image in an entry loads with its alt text on `/changelog` and in the drawer, fits a phone's screen, and has an absolute URL in the feed.
+- A link in an entry is an `<a>` on `/changelog`, `/es/changelog` and `/ar/changelog`, in the drawer and in the feed. Only one to another site opens a new tab. A `javascript:` URL stays text.
 - A category filter shows only that category's entries, and All shows every entry again.
 - An entry with both videos gets Long-form and Short-form tabs: a lazy YouTube embed by default, an mp4 `<video>` on Short-form. An entry with no videos shows neither tabs nor a player.
 - Read state (`profile.whats_new_seen_at`): for a user with an unread release, `/`, `/blog`, `/terms` and `/changelog` don't open the drawer and leave the release unread. The first app page then opens it by itself, with the 4 newest in-app releases, the newest expanded and focus on its close button. That saves the release as read and clears the dot. The drawer stays closed after a reload, on another device, and after leaving for `/changelog` and going back. A newer release opens it again. The same on a phone, where the drawer is full width.
@@ -23,7 +24,7 @@
 
 ## Fixtures
 
-The run's D1 starts with no entries. The script checks that empty state, then writes six drafts to a temporary folder and publishes them with `npm run changelog:publish -- --persist-to <state>`. One draft has a YouTube long-form, an mp4 short-form and an image, and one is not in the app. The translated entry comes from its `en.md`. Its pictures are the ones beside your draft in `content/changelog/`, or the social card when there are none. A second draft, `verify-newer` (v1.1, one day later), is published with it for the version check. It never reads or writes your local or production changelog.
+The run's D1 starts with no entries. The script checks that empty state, then writes six drafts to a temporary folder and publishes them with `npm run changelog:publish -- --persist-to <state>`. One draft has a YouTube long-form, an mp4 short-form, links and an image, and one is not in the app. The translated entry comes from its `en.md`. Its pictures are the ones beside your draft in `content/changelog/`, or the social card when there are none. A second draft, `verify-newer` (v1.1, one day later), is published with it for the version check. It never reads or writes your local or production changelog.
 
 ## Evidence
 

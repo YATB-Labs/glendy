@@ -1,6 +1,7 @@
 // The changelog's entry format: a Markdown file with frontmatter, which `npm run changelog:publish` checks and stores in D1.
 import { z } from 'zod'
 import type { Locale } from '#/i18n/config'
+import { siteConfig } from './site.ts'
 
 export const CATEGORIES = ['MCP & Agents', 'Editor', 'Publishing', 'Performance'] as const
 export type Category = (typeof CATEGORIES)[number]
@@ -19,8 +20,8 @@ const frontmatter = z.object({
   inApp: z.boolean(),
 })
 
-/** A run of text in a bullet or paragraph: plain, `code` or **bold**. */
-export type Span = { text: string; style?: 'code' | 'bold' }
+/** A run in a bullet or paragraph: plain, `code` or **bold** text, or a link, whose label is runs too. */
+export type Span = { text: string; style?: 'code' | 'bold' } | { href: string; label: Span[] }
 export type Block =
   | { kind: 'list'; items: Span[][] }
   | { kind: 'paragraph'; spans: Span[] }
@@ -53,15 +54,26 @@ function parseValue(value: string): unknown {
   return value
 }
 
+// `code`, **bold** or a `[label](url)`. A URL that isn't https://, http:// or a path on this site never matches, so it stays text.
+const TOKEN = /(`[^`]+`|\*\*[^*]+\*\*|(?<!!)\[[^[\]]+\]\((?:https?:\/\/[^\s()]+|\/(?![/\\])[^\s()]*)\))/
+
 function spans(text: string): Span[] {
-  return text
-    .split(/(`[^`]+`|\*\*[^*]+\*\*)/)
-    .filter(Boolean)
-    .map((part): Span => {
-      if (part.startsWith('`')) return { text: part.slice(1, -1), style: 'code' }
-      if (part.startsWith('**')) return { text: part.slice(2, -2), style: 'bold' }
-      return { text: part }
-    })
+  return text.split(TOKEN).flatMap((part, i): Span[] => {
+    if (!part) return []
+    // split puts the tokens at the odd places; plain text that looks like one stays text.
+    if (i % 2 === 0) return [{ text: part }]
+    if (part.startsWith('`')) return [{ text: part.slice(1, -1), style: 'code' }]
+    if (part.startsWith('**')) return [{ text: part.slice(2, -2), style: 'bold' }]
+    const [label, href] = part.slice(1, -1).split('](')
+    return [{ href, label: spans(label) }]
+  })
+}
+
+/** `new URL` would throw on a bad host and take the page down. */
+export function isExternal(href: string) {
+  if (href.startsWith('/')) return false
+  const host = href.split(/[/?#]/)[2]
+  return host !== siteConfig.host && host !== `www.${siteConfig.host}`
 }
 
 // `![alt](/path)` or `![alt](/path =WIDTHxHEIGHT)`. The path must be on this site, so `//host` and full URLs stay text.

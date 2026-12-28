@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseBody, parseRelease, videoEmbed } from './changelog'
+import { isExternal, parseBody, parseRelease, videoEmbed, type Span } from './changelog'
+import { siteConfig } from './site'
 
 const file = (fields: string, body = '- one') => `---\n${fields}\n---\n${body}\n`
 const FIELDS = `title: a title: with a colon
@@ -54,6 +55,75 @@ describe('parseBody images', () => {
     '![x](/a b.png)',
     'see ![x](/a.webp) here',
   ])('keeps %s as text', (body) => expect(parseBody(body)).toMatchObject([{ kind: 'paragraph' }]))
+})
+
+describe('parseBody links', () => {
+  const t = (text: string): Span => ({ text })
+  const code = (text: string): Span => ({ text, style: 'code' })
+  const bold = (text: string): Span => ({ text, style: 'bold' })
+  const link = (href: string, ...label: Span[]): Span => ({ href, label: label.length ? label : [{ text: 'x' }] })
+  const paragraph = (...spans: Span[]) => ({ kind: 'paragraph', spans })
+
+  it.each(['https://a.test/p?q=1&r=2#s', 'http://a.test', '/pricing', '/'])('links %s', (href) => expect(parseBody(`[x](${href})`)).toEqual([paragraph(link(href))]))
+
+  it.each<[string, Span[]]>([
+    ['see [x](/a) and [x](/b).', [t('see '), link('/a'), t(' and '), link('/b'), t('.')]],
+    ['[**bold** and `code`](/a)', [link('/a', bold('bold'), t(' and '), code('code'))]],
+    ['**b**[x](/a)`c`', [bold('b'), link('/a'), code('c')]],
+    ['`[x](/a)`', [code('[x](/a)')]],
+    ['[x](/a) then `open', [link('/a'), t(' then `open')]],
+    ['[x](/a) then **open', [link('/a'), t(' then **open')]],
+    ['![a](/a.webp)[x](/a)', [t('![a](/a.webp)'), link('/a')]],
+    ['see ![a](https://a.test/a.png) here', [t('see ![a](https://a.test/a.png) here')]],
+    ['[![a](/a.webp)](https://a.test)', [t('[![a](/a.webp)](https://a.test)')]],
+  ])('reads %s', (body, spans) => expect(parseBody(body)).toEqual([paragraph(...spans)]))
+
+  it('links inside a list item', () => {
+    expect(parseBody('- see [x](/a)')).toEqual([{ kind: 'list', items: [[t('see '), link('/a')]] }])
+  })
+
+  it('keeps an image block, then links the next block', () => {
+    expect(parseBody('![a](/a.webp)\n\n[x](/a)')).toEqual([{ kind: 'image', src: '/a.webp', alt: 'a' }, paragraph(link('/a'))])
+  })
+
+  it.each([
+    '[x](javascript:alert(1))',
+    '[x](javascript:void)',
+    '[x](JaVaScRiPt:void)',
+    '[x]( javascript:void)',
+    '[x](java\tscript:void)',
+    '[x](data:text/html,hi)',
+    '[x](vbscript:msgbox)',
+    '[x](mailto:a@a.test)',
+    '[x](//evil.com)',
+    '[x](/\\evil.com)',
+    '[x](/\t/evil.com)',
+    '[x](javascript%3Avoid)',
+    '[x](&#106;avascript:void)',
+    '[x](javascript://%0aalert(1))',
+    '[x](ftp://a.test)',
+    '[x](HTTPS://a.test)',
+    '[x](evil.com)',
+    '[x]',
+    '[x](',
+    '[x]()',
+    '[](https://a.test)',
+    '[x] (https://a.test)',
+    '[x](https://a.test',
+    '[x](https://a.test "title")',
+  ])('keeps %j as text', (body) => expect(parseBody(body)).toEqual([paragraph(t(body))]))
+})
+
+describe('isExternal', () => {
+  it.each([
+    [`${siteConfig.url}/pricing`, false],
+    [`https://www.${siteConfig.host}`, false],
+    ['/pricing', false],
+    ['https://a.test/x', true],
+    [`https://${siteConfig.host}.evil.com`, true],
+    [`https://${siteConfig.host}@evil.com`, true],
+    ['https://%', true],
+  ])('%s is %s', (href, external) => expect(isExternal(href)).toBe(external))
 })
 
 describe('videoEmbed', () => {
