@@ -1,5 +1,5 @@
-// Drives video projects (/videos) in installed Chrome as a new user: start a video, upload files of any type, preview,
-// download and delete one, upload two drafts, switch versions, seek, and comment on a moment. Then the same user with the video-editing flag
+// Drives video projects (/videos) in installed Chrome as a new user: start a video, upload files of any type, open each full
+// screen, download and delete one, upload two drafts, switch versions, use the player and its wide view, and comment on a moment. Then the same user with the video-editing flag
 // off. With an output dir it saves screenshots and a recording as mp4 and GIF.
 // Usage: `npm run verify:videos [-- <out-dir>]` starts its own `vite dev` on port 3189 (VERIFY_PORT) on a fresh state and
 // the fake .dev.vars. Needs ffmpeg, which makes the footage.
@@ -31,7 +31,19 @@ const v2 = cut('launch-cut-2.mp4', 'testsrc2')
 ffmpeg('-f', 'lavfi', '-i', 'sine=f=440:d=3', join(media, 'voiceover.wav'))
 const project = join(media, 'launch-day.prproj')
 writeFileSync(project, randomBytes(26 * 1024 ** 2)) // Over PART_BYTES, so it goes up in two parts.
-const FILES = [v1, join(media, 'voiceover.wav'), 'public/brand/glendy-1024.png', project]
+const captions = join(media, 'captions.srt')
+writeFileSync(captions, '1\n00:00:00,000 --> 00:00:02,000\nIt’s launch day.\n')
+/** One page with a line of text, its offsets counted so that a strict reader takes it. */
+const brief = join(media, 'brief.pdf')
+const objects = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', '<</Length 48>>stream\nBT /F1 36 Tf 72 700 Td (Launch day brief) Tj ET \nendstream', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+let pdf = '%PDF-1.4\n'
+const offsets = objects.map((object, i) => {
+  const at = pdf.length
+  pdf += `${i + 1} 0 obj${object}endobj\n`
+  return at
+})
+writeFileSync(brief, `${pdf}xref\n0 6\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${pdf.length}\n%%EOF`)
+const FILES = [v1, join(media, 'voiceover.wav'), 'public/brand/glendy-1024.png', project, captions, brief]
 
 let log = ''
 let server: ReturnType<typeof spawn> | undefined
@@ -51,6 +63,10 @@ async function stop() {
 
 const shot = async (page: Page, name: string) => {
   if (OUT) await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true })
+}
+/** The window as it is: a full-page shot changes its size, and what is full screen with it. */
+const shotView = async (page: Page, name: string) => {
+  if (OUT) await page.screenshot({ path: `${OUT}/${name}.png` })
 }
 // Lets the recording show each state; a plain run doesn't wait.
 const linger = (page: Page, ms = 900) => (OUT ? page.waitForTimeout(ms) : Promise.resolve())
@@ -96,45 +112,87 @@ try {
 
   section('Project files')
   await page.getByLabel('Upload files').setInputFiles(FILES)
-  const row = (name: string) => page!.getByRole('listitem').filter({ hasText: name })
-  await until('all four files to be ready', async () => ((await page!.getByRole('listitem').filter({ hasText: 'Ready' }).count()) === 4 ? true : null), 60_000)
+  const open = (name: string) => page!.getByRole('button', { name: `Open ${name}`, exact: true })
+  await until('all six files to be ready', async () => ((await page!.getByRole('button', { name: /^Open / }).count()) === 6 ? true : null), 60_000)
   await linger(page)
   const assets = d1Rows(`select file_name as name, kind, status, object_key as key, duration_ms as ms, width from video_asset where video_id = '${videoId}'`)
   const saved = (path: string) => assets.find((a) => path.endsWith(String(a.name)))!
-  expectEqual('each file is sorted by its type', FILES.map((f) => saved(f).kind).join(), 'raw_footage,audio,image,other')
-  expectEqual('the footage, audio and picture say their length or width', FILES.map((f) => [saved(f).ms !== null, saved(f).width].join(':')).join(), 'true:1280,true:,false:1024,false:')
+  expectEqual('each file is sorted by its type', FILES.map((f) => saved(f).kind).join(), 'raw_footage,audio,image,other,other,document')
+  expectEqual('the footage, audio and picture say their length or width', FILES.map((f) => [saved(f).ms !== null, saved(f).width].join(':')).join(), 'true:1280,true:,false:1024,false:,false:,false:')
   for (const f of FILES) expectEqual(`${saved(f).name} is in R2 byte for byte`, Buffer.compare(r2Object(String(saved(f).key)), readFileSync(f)), 0)
 
-  await row('launch-cut-1.mp4').getByRole('button', { name: 'Preview' }).click()
-  await until('the footage to load', () => page!.locator('li video').evaluate((v: HTMLVideoElement) => (v.readyState > 0 && v.duration > 5 ? true : null)))
-  ok('a video previews in its row')
+  await until('a frame of the footage', () => open('launch-cut-1.mp4').locator('img').evaluate((i: HTMLImageElement) => (i.naturalWidth === 1080 ? true : null)).catch(() => null))
+  expectEqual('the footage and the picture show themselves in the list, and the rest an icon', await page.locator('main li img').count(), 2)
   await linger(page)
-  await shot(page, '3-files-preview')
-  await row('launch-cut-1.mp4').getByRole('button', { name: 'Preview' }).click()
-  await row('voiceover.wav').getByRole('button', { name: 'Preview' }).click()
-  await until('the audio to load', () => page!.locator('li audio').evaluate((a: HTMLAudioElement) => (a.readyState > 0 && a.duration > 2 ? true : null)))
-  await row('glendy-1024.png').getByRole('button', { name: 'Preview' }).click()
-  await until('the picture to load', () => page!.locator('li img').evaluate((i: HTMLImageElement) => (i.naturalWidth === 1024 ? true : null)))
-  ok('audio and a picture preview too')
-  expectEqual('a project file has no preview', await row('launch-day.prproj').getByRole('button', { name: 'Preview' }).count(), 0)
-  await linger(page)
-  await shot(page, '4-files-audio-picture')
+  await shot(page, '3-files')
 
+  const viewer = (name: string) => page!.getByRole('dialog', { name, exact: true })
+  await open('launch-cut-1.mp4').click()
+  await until('the footage to load', () => viewer('launch-cut-1.mp4').locator('video').evaluate((v: HTMLVideoElement) => (v.readyState > 0 && v.duration > 5 ? true : null)))
+  await viewer('launch-cut-1.mp4').getByRole('button', { name: 'Play', exact: true }).click()
+  await until('it to play', () => viewer('launch-cut-1.mp4').locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime > 0.2 ? true : null)))
+  const box0 = (await viewer('launch-cut-1.mp4').boundingBox())!
+  expectEqual('a video opens over the whole window and plays', `${box0.width}x${box0.height}`, '1280x800')
+  await linger(page)
+  await shotView(page, '4-viewer-video')
+  // The buttons at the bottom go straight to a file; the arrow keys go to the next one.
+  const go = (name: string) => page!.locator('dialog[open]').getByRole('button', { name, exact: true }).click()
+  await go('glendy-1024.png')
+  const picture = viewer('glendy-1024.png').getByRole('img', { name: 'glendy-1024.png' })
+  await until('the picture to load', () => picture.evaluate((i: HTMLImageElement) => (i.naturalWidth === 1024 ? true : null)))
+  const fitted = (await picture.boundingBox())!.width
+  await page.mouse.click(640, 400)
+  await until('the click to zoom', async () => ((await picture.boundingBox())!.width > fitted * 2.4 ? true : null))
+  ok('a picture zooms to a click')
+  await linger(page)
+  await page.keyboard.press('0')
+  await shotView(page, '4b-viewer-picture')
+  await go('voiceover.wav')
+  await until('the audio to load', () => viewer('voiceover.wav').locator('audio').evaluate((a: HTMLAudioElement) => (a.readyState > 0 && a.duration > 2 ? true : null)))
+  await go('captions.srt')
+  await viewer('captions.srt').getByText('It’s launch day.').waitFor()
+  ok('audio has a player, and captions show their words')
+  await linger(page)
+  await shotView(page, '4c-viewer-text')
+  await go('brief.pdf')
+  if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
+    await until('the PDF reader', async () => (page!.frames().some((f) => f.url().startsWith('blob:')) ? true : null))
+    await page.waitForTimeout(1500)
+    ok('a PDF goes to the browser’s own reader')
+  } else {
+    await viewer('brief.pdf').getByText('This file can’t be shown here.').waitFor()
+    ok('this browser has no PDF reader, so the PDF says to download it')
+  }
+  await shotView(page, '4d-viewer-pdf')
+  await go('launch-day.prproj')
+  await viewer('launch-day.prproj').getByText('This file can’t be shown here.').waitFor()
+  await linger(page)
+  await shotView(page, '4e-viewer-no-preview')
   const downloading = page.waitForEvent('download')
-  await row('launch-day.prproj').getByRole('link', { name: 'Download' }).click()
+  await viewer('launch-day.prproj').getByRole('link', { name: 'Download' }).last().click()
   const download = await downloading
-  expectEqual('Download keeps the file name', download.suggestedFilename(), 'launch-day.prproj')
+  expectEqual('a project file can only be downloaded, under its name', download.suggestedFilename(), 'launch-day.prproj')
   expectEqual('and gives back the original bytes', Buffer.compare(readFileSync(await download.path()), readFileSync(project)), 0)
+  const place = async () => (await page!.locator('dialog[open]').getByText(/^File \d of 6$/).textContent())!
+  const before = Number((await place()).slice(5, 6))
+  // The Download link has the focus, and leaves with its file.
+  const [key, by] = before <= 2 ? ['ArrowRight', 2] : ['ArrowLeft', -2]
+  await page.keyboard.press(key)
+  await page.keyboard.press(key)
+  expectEqual('the arrow keys go from file to file', await place(), `File ${before + by} of 6`)
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({ state: 'detached' })
 
-  await row('glendy-1024.png').getByRole('button', { name: 'Delete' }).click()
+  await open('glendy-1024.png').click()
+  await viewer('glendy-1024.png').getByRole('button', { name: 'Delete' }).click()
   const confirm = page.getByRole('dialog', { name: 'Delete glendy-1024.png?' })
   await confirm.waitFor()
-  expectEqual('Delete asks first', d1Rows(`select 1 from video_asset where video_id = '${videoId}'`).length, 4)
+  expectEqual('Delete asks first', d1Rows(`select 1 from video_asset where video_id = '${videoId}'`).length, 6)
   await linger(page)
   await shot(page, '5-delete')
   await confirm.getByRole('button', { name: 'Delete file' }).click()
   await confirm.waitFor({ state: 'detached' })
-  await row('glendy-1024.png').waitFor({ state: 'detached' })
+  await open('glendy-1024.png').waitFor({ state: 'detached' })
   expectEqual('then the row and its object are gone', r2Keys(String(saved(FILES[2]).key)).length, 0)
 
   section('Drafts')
@@ -172,13 +230,15 @@ try {
   await linger(page)
   await page.getByRole('button', { name: 'Try again' }).click()
   await showing(2)
-  await page.getByText('Swapped the intro for the test pattern', { exact: false }).last().waitFor()
+  await page.getByText('Swapped the intro for the test pattern', { exact: false }).first().waitFor()
   ok('a dropped upload says so, and Try again makes it v2 with its note, now in the player')
   expectEqual(
     'versions are 1 and 2, the second follows the first, and the dropped one has no number',
     JSON.stringify(d1Rows(`select d.version_number as n, p.version_number as after, d.status from video_draft d left join video_draft p on p.id = d.parent_draft_id where d.video_id = '${videoId}' order by d.version_number`)),
     JSON.stringify([{ n: null, after: null, status: 'uploading' }, { n: 1, after: null, status: 'ready' }, { n: 2, after: 1, status: 'ready' }]),
   )
+  const tab = (name: string) => page!.getByRole('tab', { name: new RegExp(`^${name}`) }).click()
+  await tab('Versions')
   const versions = page.getByRole('list', { name: 'Versions' }).getByRole('link')
   expectEqual('newest first', (await versions.locator('.sr-only').allTextContents()).map((text) => text.replace(/[\u2068\u2069]/g, '')).join(), 'Version 2,Version 1')
   await linger(page)
@@ -192,6 +252,49 @@ try {
   const ranged = await context.request.get(BASE + src, { headers: { range: 'bytes=1000-1999' } })
   expectEqual('a range of the draft answers 206', `${ranged.status()} ${ranged.headers()['content-range']}`, `206 bytes 1000-1999/${readFileSync(v2).length}`)
   expectEqual('with those bytes', Buffer.compare(await ranged.body(), readFileSync(v2).subarray(1000, 2000)), 0)
+
+  section('The player')
+  const state = () => player.evaluate((v: HTMLVideoElement) => `${v.paused ? 'paused' : 'playing'} ${v.playbackRate}x ${v.muted ? 'muted' : 'sound'}`)
+  await player.evaluate((v: HTMLVideoElement) => (v.currentTime = 1))
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Speed 1×' }).click()
+  await page.keyboard.press('m')
+  expectEqual('Play, the speed button and M do what they say', await state(), 'playing 1.25x muted')
+  const narrow = (await player.boundingBox())!.width
+  await page.getByRole('button', { name: 'Wide view' }).click()
+  const whole = (await page.getByRole('main').boundingBox())!.width
+  await until('the wide view', async () => ((await player.boundingBox())!.width === whole ? true : null))
+  expectEqual('the wide view fills the width, with the panel underneath, and doesn’t stop the video', `${narrow < whole * 0.7} ${(await page.getByRole('tablist').boundingBox())!.y > (await player.boundingBox())!.y + (await player.boundingBox())!.height} ${await state()}`, 'true true playing 1.25x muted')
+  await page.keyboard.press('k')
+  expectEqual('K pauses it', (await state()).split(' ')[0], 'paused')
+  await tab('Comments')
+  await linger(page)
+  await shot(page, '7a-wide')
+  await page.getByRole('button', { name: 'Compact view' }).focus()
+  await player.evaluate((v: HTMLVideoElement) => (v.currentTime = 5.5))
+  await page.keyboard.press('ArrowLeft')
+  expectEqual('the left arrow goes back 5 seconds', await player.evaluate((v: HTMLVideoElement) => v.currentTime), 0.5)
+  await page.getByLabel('Volume').focus()
+  await page.keyboard.press('Home')
+  const silent = await state()
+  await page.getByRole('button', { name: 'Unmute' }).click()
+  expectEqual('the volume at 0 mutes, and Unmute brings the sound back', `${silent}, ${await state()} ${await player.evaluate((v: HTMLVideoElement) => v.volume)}`, 'paused 1.25x muted, paused 1.25x sound 1')
+  // The pointer rests on a control for longer than the controls stay by themselves.
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Speed 1.25×' }).hover()
+  await page.waitForTimeout(3000)
+  await page.mouse.down()
+  await page.mouse.up()
+  expectEqual('a control under the pointer stays while the video plays', (await state()).split(' ').slice(0, 2).join(' '), 'playing 1.5x')
+  await player.evaluate((v: HTMLVideoElement) => v.pause())
+  await page.getByRole('button', { name: 'Compact view' }).click()
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await page.getByRole('button', { name: 'Exit full screen' }).waitFor()
+  await linger(page)
+  await page.keyboard.press('f')
+  await page.getByRole('button', { name: 'Full screen', exact: true }).waitFor()
+  ok('Full screen and F go in and out of it')
+  await player.evaluate((v: HTMLVideoElement) => ((v.playbackRate = 1), (v.muted = false)))
 
   section('Review comments')
   const box = page.getByLabel('Add a comment')
@@ -217,16 +320,30 @@ try {
   await until('the box to clear', async () => ((await box.inputValue()) === '' ? true : null))
   await page.getByLabel('At 0:04').uncheck()
   await box.fill('Love the pace overall.')
+  await tab('Files')
+  await tab('Comments')
+  expectEqual('a look at another tab changes nothing about it', `${await box.inputValue()} ${await page.getByLabel('At 0:04').isChecked()}`, 'Love the pace overall. false')
   await page.getByRole('button', { name: 'Comment', exact: true }).click()
   await comment('Love the pace overall.').waitFor()
   expectEqual('after a note on the whole video, the next one has a time again', await page.getByLabel('At 0:04').isChecked(), true)
   const stored = () => JSON.stringify(d1Rows(`select c.body, c.time_ms as ms, d.version_number as v from video_comment c join video_draft d on d.id = c.draft_id where d.video_id = '${videoId}' order by c.created_at`))
   expectEqual('and is saved once, at its moment; the other is on the whole video', stored(), JSON.stringify([{ body: 'This shot runs too long.', ms: 4600, v: 2 }, { body: 'Love the pace overall.', ms: null, v: 2 }]))
-  await versions.first().getByText('2 open comments').waitFor()
+  await page.getByRole('tab', { name: 'Comments 2' }).waitFor()
   await seek(1)
   await comment('This shot runs too long.').getByRole('button', { name: 'Show 0:04 in the player' }).click()
   await until('the player to move', async () => ((await at()) === '4.6 paused' ? true : null))
   ok('its time moves the player there')
+  await seek(1)
+  await tab('Files')
+  await player.evaluate((v: HTMLVideoElement) => ((v.muted = true), v.play()))
+  await open('captions.srt').click()
+  await viewer('captions.srt').waitFor()
+  expectEqual('opening a file pauses the cut', (await at()).split(' ')[1], 'paused')
+  await page.keyboard.press('Escape')
+  await page.locator('button[title="This shot runs too long."]').click()
+  await until('the mark to move the player', async () => ((await at()) === '4.6 paused' ? true : null))
+  await comment('This shot runs too long.').waitFor()
+  ok('so does its mark on the timeline, which brings the comments back')
   await comment('This shot runs too long.').getByRole('button', { name: 'Reply' }).click()
   await page.getByLabel('Your reply').fill('Cut it to two seconds.')
   await page.getByRole('button', { name: 'Send reply' }).click()
@@ -235,22 +352,27 @@ try {
   await linger(page)
   await shot(page, '7b-comments')
   await box.fill('Half a thought')
+  await tab('Versions')
+  await versions.first().getByText('2 open comments').waitFor()
   await versions.filter({ hasText: 'v1' }).click()
   await showing(1)
+  await tab('Comments')
   await list.getByText('No comments on this version.').waitFor()
   expectEqual('a comment not posted yet stays with its version', await box.inputValue(), '')
+  await tab('Versions')
   await versions.first().click()
   await showing(2)
+  await tab('Comments')
   expectEqual('and is there again on the way back', await box.inputValue(), 'Half a thought')
   await box.fill('')
   ok('a reply joins its thread, and another version has comments of its own')
   await comment('This shot runs too long.').getByRole('button', { name: 'Resolve' }).click()
   await comment('This shot runs too long.').waitFor({ state: 'detached' })
-  await versions.first().getByText('1 open comment').waitFor()
+  await page.getByRole('tab', { name: 'Comments 1' }).waitFor()
   await list.getByRole('button', { name: 'Show 1 resolved' }).click()
   await linger(page)
   await comment('This shot runs too long.').getByRole('button', { name: 'Reopen' }).click()
-  await versions.first().getByText('2 open comments').waitFor()
+  await page.getByRole('tab', { name: 'Comments 2' }).waitFor()
   ok('Resolve takes it off the open ones, and Reopen puts it back')
   await comment('This shot runs too long.').getByRole('button', { name: 'Delete comment' }).click()
   const remove = page.getByRole('dialog', { name: 'Delete this comment?' })
@@ -278,6 +400,7 @@ try {
   await page.unroute('**/_serverFn/**', losing)
   await page.getByRole('button', { name: 'Try again' }).click()
   await showing(3)
+  await tab('Versions')
   expectEqual('a draft whose answers were lost, tried again from the page reopened, is one version', `${lost} lost, ${await versions.count()} versions`, '3 lost, 3 versions')
 
   await versions.filter({ hasText: 'v1' }).click()
@@ -296,13 +419,18 @@ try {
   await hydrated(small, 'section video')
   expectEqual('the page fits a phone', await small.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await shot(small, '9-phone')
+  await small.getByRole('tab', { name: /^Files/ }).click()
+  await small.getByRole('button', { name: 'Open launch-cut-1.mp4' }).click()
+  await small.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).waitFor()
+  await small.waitForTimeout(500)
+  await shotView(small, '9b-phone-viewer')
   await phone.close()
 
   await page.getByRole('link', { name: 'All videos' }).click()
   const card = page.getByRole('main').getByRole('link', { name: 'Launch day vlog' })
   await card.waitFor()
   await until('the poster', () => card.locator('img').evaluate((i: HTMLImageElement) => (i.naturalWidth === 480 ? true : null)))
-  expectEqual('the list shows v3, 3 files and the poster', /v3.*3 files.*Updated/s.test((await card.innerText()).replace(/[\u2068\u2069]/g, '')), true)
+  expectEqual('the list shows v3, 5 files and the poster', /v3.*5 files.*Updated/s.test((await card.innerText()).replace(/[\u2068\u2069]/g, '')), true)
   await linger(page)
   await shot(page, '10-list')
   expectEqual('no page or console error but the dropped requests', JSON.stringify(errors.filter((e) => !e.includes('ERR_FAILED'))), '[]')

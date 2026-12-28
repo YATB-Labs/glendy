@@ -19,6 +19,8 @@ paths:
   - 'src/lib/html-layer.ts'
   - 'src/lib/safe-zones.ts'
   - 'src/lib/pan-zoom.ts'
+  - 'src/components/full-screen-viewer.tsx'
+  - 'src/components/video-player.tsx'
   - 'src/lib/layer-clipboard*.ts'
   - 'src/lib/slide-layouts.ts'
   - 'src/lib/live-work.ts'

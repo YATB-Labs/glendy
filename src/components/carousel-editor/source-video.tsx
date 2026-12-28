@@ -3,6 +3,7 @@
 // changes a slide; picking a slide's moment stays with the frame timeline.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CARD, buttonClass } from '#/components/ui'
+import { VideoPlayer } from '#/components/video-player'
 import { useI18n } from '#/i18n/react'
 import { useSource } from './shared'
 
@@ -90,7 +91,7 @@ export function SourceVideo() {
             ×
           </button>
         </div>
-        <video ref={video} src={videoUrl} controls playsInline preload="metadata" className="max-h-[60dvh] w-full rounded-2xl bg-zinc-900" />
+        <VideoPlayer player={video} src={videoUrl} label={t('editor.sourceTitle')} className="max-h-[60dvh] rounded-2xl" />
         {canPop && <p className="mt-2 px-1 text-xs text-zinc-500">{t('editor.sourcePopHint')}</p>}
       </section>
     </div>

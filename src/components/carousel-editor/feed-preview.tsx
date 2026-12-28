@@ -2,13 +2,14 @@
 // safe-zone bands, so the creator can spot text covered by captions or action rails before exporting or posting.
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
+import { FullScreenViewer, THUMB_HEIGHT } from '#/components/full-screen-viewer'
 import { useReducedMotion } from '#/components/glendy-mark'
 import { PhoneFrame } from '#/components/post-card'
 import { PLATFORM_LABEL } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
 import { Picker, SWITCH } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import type { Aspect, Slide } from '#/lib/carousel-doc'
+import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
 import {
   PREVIEW_PLATFORMS,
   TIKTOK_SAFE_ZONES,
@@ -21,7 +22,6 @@ import {
   resolvePreviewCaption,
   type PreviewPlatform,
 } from '#/lib/safe-zones'
-import { FullSizePreview } from './full-size-preview'
 import { Chevron, useSize, useSource } from './shared'
 
 export type PreviewAccount = {
@@ -309,7 +309,23 @@ export function PhoneCarousel({
         </div>
       )}
 
-      {expanded && <FullSizePreview slides={slides} index={current} aspect={aspect} photoSrc={photoSrc} onGo={go} onClose={() => setExpanded(false)} />}
+      {expanded && (
+        <FullScreenViewer
+          label={t('editorPanels.previewFullSize')}
+          items={slides.map((slide, i) => ({
+            id: slide.id,
+            label: t('editorPanels.nOfTotal', { number: i + 1, total: count }),
+            goLabel: t('editorPanels.previewGoTo', { number: i + 1 }),
+            thumb: <CarouselSlide slide={slide} aspect={aspect} width={THUMB_HEIGHT * ASPECT_RATIO[aspect]} photoSrc={photoSrc} />,
+            fit: ({ width, height }) => fitSlideSize(width, height, aspect),
+            draw: ({ width }) => <CarouselSlide slide={slide} aspect={aspect} width={width} photoSrc={photoSrc} />,
+          }))}
+          index={current}
+          words={{ previous: t('editorPanels.previewPrevious'), next: t('editorPanels.previewNext'), position: t('editorPanels.previewPosition', { number: current + 1, total: count }), role: t('editorPanels.previewRoleSlide') }}
+          onGo={go}
+          onClose={() => setExpanded(false)}
+        />
+      )}
     </>
   )
 }

@@ -87,7 +87,7 @@ export function readVideo(file: Blob): Promise<{ durationMs: number; width: numb
   }).finally(done)
 }
 
-/** A muted, hidden video of `src` with its metadata loaded; rejects when the browser can't play it. Call `close` after. */
+/** A muted, hidden video of `src` with its metadata loaded; rejects when the browser can't play it, or after 30 seconds without an answer. Call `close` after. */
 export function openVideo(src: string) {
   const video = document.createElement('video')
   video.muted = true
@@ -98,8 +98,19 @@ export function openVideo(src: string) {
     video.load()
   }
   return new Promise<{ video: HTMLVideoElement; close: () => void }>((resolve, reject) => {
-    video.onerror = () => reject(new Error('Could not read the video'))
-    video.onloadedmetadata = () => (video.videoWidth ? resolve({ video, close }) : reject(new Error('No picture')))
+    // Closed, or it holds one of the few connections a browser opens to a site.
+    const fail = (reason: string) => {
+      clearTimeout(timer)
+      close()
+      reject(new Error(reason))
+    }
+    const timer = setTimeout(() => fail('The video did not load'), 30_000)
+    video.onerror = () => fail('Could not read the video')
+    video.onloadedmetadata = () => {
+      if (!video.videoWidth) return fail('No picture')
+      clearTimeout(timer)
+      resolve({ video, close })
+    }
     video.src = src
   })
 }

@@ -1,14 +1,12 @@
 // Review comments on the version in the player: a form that pins one to the moment on screen, and the threads.
-import { useEffect, useId, useState, type RefObject } from 'react'
+import { useId, useState, type RefObject } from 'react'
 import { buttonClass, CHECKBOX, FormError, TEXTAREA } from '#/components/ui'
+import { moment, useVideo } from '#/components/video-player'
 import { DeleteDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
-import { ago, clock } from '#/lib/format'
+import { ago } from '#/lib/format'
 import type { VideoCommentThread } from '#/server/videos/comments'
 import { createVideoCommentFn, deleteVideoCommentFn, createVideoCommentReplyFn, setVideoCommentResolvedFn } from '#/server/videos/functions'
-
-/** "0:04" from 4.0 to 4.99 seconds, as the player's own clock counts. */
-const moment = (ms: number) => clock(Math.floor(ms / 1000) * 1000)
 
 /** Text not posted yet, by the draft or thread it's for: a finished upload shows the new version in place of its form. */
 const unsent = new Map<string, string>()
@@ -41,25 +39,12 @@ function useSend(to: string, send: (body: string, requestId: string) => Promise<
 export function CommentForm({ draft, player, onSaved }: { draft: { id: string; status: string; durationMs: number | null }; player: RefObject<HTMLVideoElement | null>; onSaved: () => Promise<void> }) {
   const { t } = useI18n()
   // Null while the file isn't here, or once the browser can't play it: there is no moment on screen to pin to.
-  const [now, setNow] = useState<number | null>(draft.status === 'ready' ? 0 : null)
+  const second = useVideo(player, (video) => (video.error ? null : Math.floor(video.currentTime)), draft.status === 'ready' ? 0 : null)
   const [pinned, setPinned] = useState(true)
-  useEffect(() => {
-    const video = player.current
-    if (!video) return
-    const update = () => setNow(Math.min(Math.round(video.currentTime * 1000), draft.durationMs ?? Infinity))
-    const broken = () => setNow(null)
-    video.addEventListener('timeupdate', update)
-    video.addEventListener('seeking', update)
-    video.addEventListener('error', broken)
-    return () => {
-      video.removeEventListener('timeupdate', update)
-      video.removeEventListener('seeking', update)
-      video.removeEventListener('error', broken)
-    }
-  }, [player, draft.durationMs])
+  const onScreen = () => (player.current && second !== null ? Math.min(Math.round(player.current.currentTime * 1000), draft.durationMs ?? Infinity) : null)
   const { text, setText, sending, error, submit, ready } = useSend(
     draft.id,
-    (body, requestId) => createVideoCommentFn({ data: { draftId: draft.id, body, timeMs: pinned ? now : null, requestId } }),
+    (body, requestId) => createVideoCommentFn({ data: { draftId: draft.id, body, timeMs: pinned ? onScreen() : null, requestId } }),
     () => {
       setPinned(true)
       return onSaved()
@@ -89,10 +74,10 @@ export function CommentForm({ draft, player, onSaved }: { draft: { id: string; s
       />
       <FormError message={error} />
       <div className="flex min-h-11 items-center gap-4">
-        {now !== null && (
+        {second !== null && (
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-zinc-700 tabular-nums">
             <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className={CHECKBOX} />
-            {t('videos.commentAt', { time: moment(now) })}
+            {t('videos.commentAt', { time: moment(second * 1000) })}
           </label>
         )}
         <button type="submit" disabled={!ready} className={`ms-auto ${buttonClass('primary', 'sm')}`}>
@@ -114,20 +99,18 @@ export function VideoComments({ threads, onShow, now, onChange }: { threads: Vid
 
   return (
     <section aria-labelledby={heading}>
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <h3 id={heading} className="text-sm font-semibold">
-          {t('videos.comments')}
-        </h3>
-        {resolved > 0 && (
-          <button type="button" aria-pressed={showResolved} onClick={() => setShowResolved(!showResolved)} className={LINK}>
-            {showResolved ? t('videos.hideResolved') : t('videos.showResolved', { count: resolved })}
-          </button>
-        )}
-      </div>
+      <h2 id={heading} className="sr-only">
+        {t('videos.comments')}
+      </h2>
+      {resolved > 0 && (
+        <button type="button" aria-pressed={showResolved} onClick={() => setShowResolved(!showResolved)} className={LINK}>
+          {showResolved ? t('videos.hideResolved') : t('videos.showResolved', { count: resolved })}
+        </button>
+      )}
       {listed.length === 0 ? (
         <p className="text-sm text-zinc-500">{t(resolved > 0 ? 'videos.allResolved' : 'videos.noComments')}</p>
       ) : (
-        <ul aria-labelledby={heading} className="divide-y divide-zinc-100 lg:max-h-[36rem] lg:overflow-y-auto">
+        <ul aria-labelledby={heading} className="grid gap-x-10 @3xl:grid-cols-2">
           {listed.map((thread) => (
             <Thread key={thread.id} thread={thread} onShow={onShow} now={now} onChange={onChange} onDelete={setDeleting} />
           ))}
@@ -172,7 +155,7 @@ function Thread({ thread, onShow, now, onChange, onDelete }: { thread: VideoComm
   }
 
   return (
-    <li className="py-3">
+    <li className="border-t border-zinc-100 py-3">
       <div className="flex items-start gap-3">
         {timeMs !== null &&
           (onShow ? (

@@ -1,13 +1,19 @@
-// One video project: its finalized drafts in a player with a version switcher, and the files it is made from.
+// One video project: a version of the cut in the player, with its comments, the project's files and the versions as tabs in a
+// panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useId, useRef, useState } from 'react'
+import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
+import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
-import { uploadAssets, uploadDraft, useVideoUploads } from '#/components/video-upload'
+import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
 import { CommentForm, VideoComments } from '#/components/video-comments'
+import { VideoPlayer } from '#/components/video-player'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
+import { rowStep } from '#/lib/direction'
+import { fileKind } from '#/lib/file-kind'
 import { ago, clock, fileSize } from '#/lib/format'
 import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
@@ -27,65 +33,34 @@ function useRefresh() {
   return () => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) })
 }
 
+type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean }
+type Tab = 'comments' | 'files' | 'versions'
+const TAB = { comments: 'videos.comments', files: 'videos.assets', versions: 'videos.versions' } as const satisfies Record<Tab, PlainKey>
+/** The page's column. In the wide view the player leaves it for the full width. */
+const COLUMN = 'mx-auto w-full max-w-7xl px-4'
+
 /** `review` leaves only what a review key may do: watch, download and comment. */
-export function VideoDetail({ video, assets, drafts, comments, version, now, review = false }: { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean }) {
+export function VideoDetail({ video, assets, drafts, comments, version, now, review = false }: Props) {
   const { t } = useI18n()
   const refresh = useRefresh()
-  const [editing, setEditing] = useState(false)
-  return (
-    <main className="mx-auto max-w-6xl px-4 pt-8 pb-20">
-      {!review && (
-        <Link to="/videos" className="inline-flex h-11 items-center gap-1.5 rounded-full text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9">
-          <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] rtl:-scale-x-100">
-            <path d="M10 3 5 8l5 5" />
-          </svg>
-          {t('videos.back')}
-        </Link>
-      )}
-      <div className="mt-2 flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 dir="auto" className="text-2xl font-semibold tracking-tight break-words">
-            {video.title}
-          </h1>
-          {video.description && (
-            <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-600">
-              {video.description}
-            </p>
-          )}
-        </div>
-        {!review && (
-          <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
-            {t('common.edit')}
-          </button>
-        )}
-      </div>
-      <Drafts video={video} drafts={drafts} comments={comments} version={version} now={now} review={review} />
-      {!(review && assets.length === 0) && <Assets videoId={video.id} assets={assets} review={review} />}
-      {editing && (
-        <VideoDialog
-          video={video}
-          onClose={() => setEditing(false)}
-          onSaved={async () => {
-            await refresh()
-            setEditing(false)
-          }}
-        />
-      )}
-    </main>
-  )
-}
-
-function Drafts({ video, drafts, comments, version, now, review }: { video: Video; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review: boolean }) {
-  const { t, locale } = useI18n()
   const navigate = useNavigate()
-  const refresh = useRefresh()
   const heading = useId()
   const player = useRef<HTMLVideoElement>(null)
+  const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [wide, setWide] = useState(false)
+  const [picked, setPicked] = useState<Tab>('comments')
   const { draft: upload } = useVideoUploads(video.id)
   // One still uploading, or left unfinished, has no version to show.
   const versions = drafts.filter((d): d is Version => d.versionNumber !== null)
   const shown = versions.find((d) => d.versionNumber === version) ?? versions[0]
+  const threads = comments.filter((c) => c.draftId === shown?.id)
+  const open = threads.filter((thread) => !thread.resolvedAt)
+  const files = !(review && assets.length === 0)
+  const tabs = [...(shown ? (['comments'] as const) : []), ...(files ? (['files'] as const) : []), ...(shown ? (['versions'] as const) : [])]
+  const tab = tabs.includes(picked) ? picked : tabs[0]
+  const counts = { comments: open.length, files: assets.length, versions: versions.length }
+
   function show(ms: number) {
     if (!player.current) return
     player.current.pause()
@@ -99,96 +74,111 @@ function Drafts({ video, drafts, comments, version, now, review }: { video: Vide
   )
 
   return (
-    <section aria-labelledby={heading} className="mt-8">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-        <h2 id={heading} className="text-lg font-semibold tracking-tight">
-          {t('videos.drafts')}
-        </h2>
-        {shown && add}
-      </div>
-      {upload && (
-        <div role="group" aria-label={upload.file.name} className={`mt-3 p-4 ${CARD}`}>
-          {upload.failed ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <FormError message={t('videos.uploadFailed', { name: upload.file.name })} />
-              <button type="button" onClick={() => void uploadDraft(video.id, upload.file, upload.note, refresh)} className={buttonClass('secondary', 'sm')}>
-                {t('common.retry')}
-              </button>
-            </div>
-          ) : (
-            <>
-              <p className="mb-2 flex justify-between gap-4 text-sm">
-                <bdi className="truncate font-medium text-zinc-900">{upload.file.name}</bdi>
-                <span className="flex-none text-zinc-500">{percent(locale, upload.progress)}</span>
+    <main className="pt-8 pb-20">
+      <div className={COLUMN}>
+        {!review && (
+          <Link to="/videos" className="inline-flex h-11 items-center gap-1.5 rounded-full text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9">
+            <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] rtl:-scale-x-100">
+              <path d="M10 3 5 8l5 5" />
+            </svg>
+            {t('videos.back')}
+          </Link>
+        )}
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <h1 id={heading} dir="auto" className="text-2xl font-semibold tracking-tight break-words">
+              {video.title}
+            </h1>
+            {video.description && (
+              <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-600">
+                {video.description}
               </p>
-              <Progress name={upload.file.name} value={upload.progress} />
+            )}
+          </div>
+          <div className="flex flex-none items-center gap-2">
+            {shown && <VersionBadge number={shown.versionNumber} />}
+            {!review && (
+              <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={buttonClass('secondary', 'sm')}>
+                {t('common.edit')}
+              </button>
+            )}
+            {shown && add}
+          </div>
+        </div>
+        {upload && <Upload videoId={video.id} upload={upload} />}
+      </div>
+      {/* The same elements in both views, so that changing it doesn't stop the video. */}
+      <section aria-labelledby={heading} className={`mt-5 ${wide ? '' : `grid gap-x-6 gap-y-5 ${COLUMN} ${tab ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}`}>
+        <div className="min-w-0">
+          {shown ? (
+            <>
+              {shown.status === 'ready' ? (
+                <VideoPlayer
+                  key={shown.id}
+                  player={player}
+                  src={videoFilePath({ type: 'draft', fileId: shown.id })}
+                  poster={shown.hasPoster ? videoPosterPath(shown.id) : undefined}
+                  label={t('videos.player', { title: video.title, number: shown.versionNumber })}
+                  durationMs={shown.durationMs}
+                  marks={open.flatMap(({ id, timeMs, body }) => (timeMs === null ? [] : { id, timeMs, label: body }))}
+                  onMark={({ timeMs }) => {
+                    show(timeMs)
+                    setPicked('comments')
+                  }}
+                  wide={wide}
+                  onWide={() => setWide(!wide)}
+                  className={wide ? 'aspect-video max-h-[calc(100dvh-11rem)] w-full' : 'aspect-video rounded-3xl'}
+                />
+              ) : (
+                <p className={`flex aspect-video items-center justify-center bg-zinc-100 px-6 text-center text-sm text-zinc-600 ${wide ? 'max-h-[calc(100dvh-11rem)] w-full' : 'rounded-3xl'}`}>{t('videos.notUploadedPlayer')}</p>
+              )}
+              <Note draft={shown} className={wide ? `mt-4 ${COLUMN}` : 'mt-4'} />
             </>
+          ) : (
+            <div className="flex aspect-video flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed border-zinc-200 px-6 text-center">
+              <p className="max-w-sm text-sm text-zinc-600">{t(review ? 'videos.noDrafts' : 'videos.draftsEmpty')}</p>
+              {add}
+            </div>
           )}
         </div>
-      )}
-      {shown ? (
-        <div className="mt-3 grid gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="space-y-4">
-            <Player key={shown.id} title={video.title} draft={shown} player={player} />
-            <CommentForm key={`comment ${shown.id} ${shown.status}`} draft={shown} player={player} onSaved={refresh} />
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold">{t('videos.whatChanged')}</h3>
-                {shown.changeNote ? (
-                  <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-700">
-                    {shown.changeNote}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
-                )}
-              </div>
-              {shown.status === 'ready' && (
-                <a href={`${videoFilePath({ type: 'draft', fileId: shown.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: shown.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
-                  {t('videos.download')}
-                </a>
+        {tab && (
+          <div className={`@container min-w-0 ${wide ? `mt-6 ${COLUMN}` : 'lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:self-start'}`}>
+            <Tabs tabs={tabs} tab={tab} counts={counts} onTab={setPicked} />
+            {/* Room for the focus rings, which scrolling would cut off. */}
+            <div {...(tabs.length > 1 && { role: 'tabpanel', id: 'video-panel', 'aria-labelledby': `video-tab-${tab}` })} className={wide ? 'pt-4' : 'pt-4 lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pb-1'}>
+              {/* Kept while another tab shows: a comment being written or sent goes on. */}
+              {shown && (
+                <div hidden={tab !== 'comments'} className="space-y-3">
+                  <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} onSaved={refresh} />
+                  <VideoComments key={shown.id} threads={threads} onShow={shown.status === 'ready' ? show : undefined} now={now} onChange={refresh} />
+                </div>
               )}
+              {tab === 'files' && (
+                <Assets
+                  videoId={video.id}
+                  assets={assets}
+                  review={review}
+                  onOpen={() => {
+                    player.current?.pause()
+                    // A first draft that arrives now doesn't take the file away.
+                    setPicked('files')
+                  }}
+                />
+              )}
+              {tab === 'versions' && <Versions versions={versions} shown={shown} now={now} />}
             </div>
           </div>
-          <div className="min-w-0 space-y-6">
-            <ol aria-label={t('videos.versions')} className="flex max-h-60 flex-col gap-1 overflow-y-auto">
-              {versions.map((d) => (
-                <li key={d.id}>
-                  <Link
-                    to="."
-                    search={{ v: d === versions[0] ? undefined : d.versionNumber }}
-                    replace
-                    resetScroll={false}
-                    aria-current={d === shown ? 'true' : undefined}
-                    activeOptions={{ exact: true, explicitUndefined: true }}
-                    className={`flex min-h-14 items-start gap-3 rounded-2xl p-3 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${d === shown ? 'bg-zinc-100' : 'hover:bg-zinc-50'}`}
-                  >
-                    <VersionBadge number={d.versionNumber} />
-                    <span className="min-w-0 text-sm">
-                      {(d.title ?? d.changeNote) && (
-                        <span dir="auto" className="line-clamp-2 break-words text-zinc-900">
-                          {d.title ?? d.changeNote}
-                        </span>
-                      )}
-                      <span className="flex flex-wrap gap-x-2 leading-6 text-zinc-500">
-                        {d === versions[0] && <span className="font-medium text-brand-700">{t('videos.latest')}</span>}
-                        {ago(d.createdAt, locale, now)}
-                        {d.status === 'uploading' && <span>{t('videos.notUploaded')}</span>}
-                        {d.onDisk && <span>{t('videos.onDisk')}</span>}
-                        {d.openComments > 0 && <span>{t('videos.openComments', { count: d.openComments })}</span>}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-            <VideoComments key={shown.id} threads={comments.filter((c) => c.draftId === shown.id)} onShow={shown.status === 'ready' ? show : undefined} now={now} onChange={refresh} />
-          </div>
-        </div>
-      ) : (
-        <div className="mt-3 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
-          <p className="mx-auto max-w-sm text-sm text-zinc-600">{t(review ? 'videos.noDrafts' : 'videos.draftsEmpty')}</p>
-          {add && <div className="mt-5">{add}</div>}
-        </div>
+        )}
+      </section>
+      {editing && (
+        <VideoDialog
+          video={video}
+          onClose={() => setEditing(false)}
+          onSaved={async () => {
+            await refresh()
+            setEditing(false)
+          }}
+        />
       )}
       {adding && (
         <DraftDialog
@@ -202,28 +192,133 @@ function Drafts({ video, drafts, comments, version, now, review }: { video: Vide
           }}
         />
       )}
-    </section>
+    </main>
   )
 }
 
-function Player({ title, draft, player }: { title: string; draft: Version; player: RefObject<HTMLVideoElement | null> }) {
-  const { t } = useI18n()
-  const [broken, setBroken] = useState(false)
-  const uploaded = draft.status === 'ready'
-  if (broken || !uploaded) return <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t(uploaded ? 'videos.cantPlay' : 'videos.notUploadedPlayer')}</p>
+/** A WAI-ARIA tab list: the arrow keys move between them. One alone, before the first draft, is only named. */
+function Tabs({ tabs, tab, counts, onTab }: { tabs: Tab[]; tab: Tab; counts: Record<Tab, number>; onTab: (tab: Tab) => void }) {
+  const { t, locale } = useI18n()
+  if (tabs.length === 1) return <p className="text-lg font-semibold tracking-tight">{t(TAB[tab])}</p>
   return (
-    <video
-      ref={player}
-      dir="ltr"
-      controls
-      playsInline
-      preload="metadata"
-      src={videoFilePath({ type: 'draft', fileId: draft.id })}
-      poster={draft.hasPoster ? videoPosterPath(draft.id) : undefined}
-      aria-label={t('videos.player', { title, number: draft.versionNumber })}
-      onError={() => setBroken(true)}
-      className="aspect-video w-full rounded-3xl bg-zinc-950 object-contain focus-visible:outline-2 focus-visible:outline-brand-500"
-    />
+    <div role="tablist" className="flex w-full max-w-md flex-none gap-1 rounded-full bg-zinc-100 p-1">
+      {tabs.map((id, at) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          id={`video-tab-${id}`}
+          aria-selected={tab === id}
+          aria-controls="video-panel"
+          tabIndex={tab === id ? 0 : -1}
+          onClick={() => onTab(id)}
+          onKeyDown={(e) => {
+            const by = rowStep(e.key, e.currentTarget)
+            if (!by) return
+            const other = tabs[(at + by + tabs.length) % tabs.length]
+            onTab(other)
+            document.getElementById(`video-tab-${other}`)?.focus()
+          }}
+          className="h-11 min-w-0 flex-auto cursor-pointer truncate rounded-full px-3 text-sm font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm sm:h-9"
+        >
+          {t(TAB[id])}
+          {counts[id] > 0 && (
+            <>
+              {' '}
+              <span className="ms-0.5 font-normal text-zinc-500 tabular-nums">{counts[id].toLocaleString(locale)}</span>
+            </>
+          )}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The new draft on its way up, or the one that failed. */
+function Upload({ videoId, upload }: { videoId: string; upload: NonNullable<VideoUploads['draft']> }) {
+  const { t, locale } = useI18n()
+  const refresh = useRefresh()
+  const { file, note, progress, failed } = upload
+  return (
+    <div role="group" aria-label={file.name} className={`mt-5 p-4 ${CARD}`}>
+      {failed ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <FormError message={t('videos.uploadFailed', { name: file.name })} />
+          <button type="button" onClick={() => void uploadDraft(videoId, file, note, refresh)} className={buttonClass('secondary', 'sm')}>
+            {t('common.retry')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="mb-2 flex justify-between gap-4 text-sm">
+            <bdi className="truncate font-medium text-zinc-900">{file.name}</bdi>
+            <span className="flex-none text-zinc-500">{percent(locale, progress)}</span>
+          </p>
+          <Progress name={file.name} value={progress} />
+        </>
+      )}
+    </div>
+  )
+}
+
+/** What changed in the version in the player, and its file. */
+function Note({ draft, className }: { draft: Version; className: string }) {
+  const { t } = useI18n()
+  return (
+    <div className={`flex items-start justify-between gap-4 ${className}`}>
+      <div className="min-w-0">
+        <h2 className="text-sm font-semibold">{t('videos.whatChanged')}</h2>
+        {draft.changeNote ? (
+          <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-700">
+            {draft.changeNote}
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
+        )}
+      </div>
+      {draft.status === 'ready' && (
+        <a href={`${videoFilePath({ type: 'draft', fileId: draft.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: draft.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
+          {t('videos.download')}
+        </a>
+      )}
+    </div>
+  )
+}
+
+function Versions({ versions, shown, now }: { versions: Version[]; shown: Version; now: number }) {
+  const { t, locale } = useI18n()
+  return (
+    <ol aria-label={t('videos.versions')} className="flex flex-col gap-1">
+      {versions.map((d) => (
+        <li key={d.id}>
+          <Link
+            to="."
+            search={{ v: d === versions[0] ? undefined : d.versionNumber }}
+            replace
+            resetScroll={false}
+            aria-current={d === shown ? 'true' : undefined}
+            activeOptions={{ exact: true, explicitUndefined: true }}
+            className={`flex min-h-14 items-start gap-3 rounded-2xl p-3 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${d === shown ? 'bg-zinc-100' : 'hover:bg-zinc-50'}`}
+          >
+            <VersionBadge number={d.versionNumber} />
+            <span className="min-w-0 text-sm">
+              {(d.title ?? d.changeNote) && (
+                <span dir="auto" className="line-clamp-2 break-words text-zinc-900">
+                  {d.title ?? d.changeNote}
+                </span>
+              )}
+              <span className="flex flex-wrap gap-x-2 leading-6 text-zinc-500">
+                {d === versions[0] && <span className="font-medium text-brand-700">{t('videos.latest')}</span>}
+                {ago(d.createdAt, locale, now)}
+                {d.status === 'uploading' && <span>{t('videos.notUploaded')}</span>}
+                {d.onDisk && <span>{t('videos.onDisk')}</span>}
+                {d.openComments > 0 && <span>{t('videos.openComments', { count: d.openComments })}</span>}
+              </span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -301,41 +396,54 @@ const KIND = {
   other: 'videos.kindOther',
 } as const satisfies Record<VideoAssetKind, PlainKey>
 
-function Assets({ videoId, assets, review }: { videoId: string; assets: Asset[]; review: boolean }) {
-  const { t } = useI18n()
+function Assets({ videoId, assets, review, onOpen }: { videoId: string; assets: Asset[]; review: boolean; onOpen: () => void }) {
+  const { t, locale } = useI18n()
   const refresh = useRefresh()
   const heading = useId()
   const input = useRef<HTMLInputElement>(null)
   const { assets: progress, sending, problems } = useVideoUploads(videoId)
+  const [opened, setOpened] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Asset | null>(null)
+  const ready = assets
+    .filter((asset) => asset.status === 'ready')
+    .map((asset): ViewerFile => {
+      const src = videoFilePath({ type: 'asset', fileId: asset.id })
+      return { id: asset.id, name: asset.fileName, kind: fileKind(asset.fileName, asset.contentType), sizeBytes: asset.sizeBytes, src, download: `${src}?download=1`, detail: `${t(KIND[asset.kind])} · ${fileSize(asset.sizeBytes, locale)}` }
+    })
+  function open(id: string) {
+    onOpen()
+    setOpened(id)
+  }
+  function remove(id: string) {
+    onOpen()
+    setDeleting(assets.find((asset) => asset.id === id) ?? null)
+  }
 
   return (
-    <section aria-labelledby={heading} className="mt-12">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-        <h2 id={heading} className="text-lg font-semibold tracking-tight">
-          {t('videos.assets')}
-        </h2>
-        {!review && (
-          <>
-            <input
-              ref={input}
-              type="file"
-              multiple
-              hidden
-              aria-label={t('videos.uploadFiles')}
-              onChange={(e) => {
-                const files = [...(e.target.files ?? [])]
-                // The same file can be chosen again after it failed.
-                e.target.value = ''
-                if (files.length) void uploadAssets(videoId, files, refresh)
-              }}
-            />
-            <button type="button" disabled={sending} onClick={() => input.current?.click()} className={buttonClass('secondary', 'sm')}>
-              {t(sending ? 'videos.uploading' : 'videos.uploadFiles')}
-            </button>
-          </>
-        )}
-      </div>
+    <section aria-labelledby={heading}>
+      <h2 id={heading} className="sr-only">
+        {t('videos.assets')}
+      </h2>
+      {!review && (
+        <>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            hidden
+            aria-label={t('videos.uploadFiles')}
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])]
+              // The same file can be chosen again after it failed.
+              e.target.value = ''
+              if (files.length) void uploadAssets(videoId, files, refresh)
+            }}
+          />
+          <button type="button" disabled={sending} onClick={() => input.current?.click()} className={buttonClass('secondary', 'sm')}>
+            {t(sending ? 'videos.uploading' : 'videos.uploadFiles')}
+          </button>
+        </>
+      )}
       {problems.length > 0 && (
         <div className="mt-3 space-y-2">
           {problems.map(({ name, reason }, i) => (
@@ -344,13 +452,51 @@ function Assets({ videoId, assets, review }: { videoId: string; assets: Asset[];
         </div>
       )}
       {assets.length === 0 ? (
-        <p className="mt-3 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-10 text-center text-sm text-zinc-600">{t('videos.assetsEmpty')}</p>
+        <p className="mt-4 text-sm text-zinc-600">{t('videos.assetsEmpty')}</p>
       ) : (
-        <ul aria-labelledby={heading} className={`mt-3 divide-y divide-zinc-100 ${CARD}`}>
-          {assets.map((asset) => (
-            <AssetRow key={asset.id} asset={asset} progress={progress[asset.id]} onDelete={review ? undefined : () => setDeleting(asset)} />
-          ))}
+        <ul aria-labelledby={heading} className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 @xl:grid-cols-3 @3xl:grid-cols-4">
+          {assets.map((asset) => {
+            const file = ready.find((f) => f.id === asset.id)
+            return file ? (
+              <li key={asset.id}>
+                <button type="button" aria-label={t('media.open', { name: file.name })} title={file.name} onClick={() => open(file.id)} className="group block w-full cursor-pointer rounded-2xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                  <span className="relative block aspect-video overflow-hidden rounded-2xl transition-opacity group-hover:opacity-85">
+                    <FileThumb file={file} />
+                    {asset.durationMs !== null && <span className="absolute end-1.5 bottom-1.5 rounded-md bg-black/75 px-1.5 text-xs leading-5 font-medium text-white tabular-nums">{clock(asset.durationMs)}</span>}
+                  </span>
+                  <Facts name={file.name} detail={file.detail!} status={asset.onDisk ? t('videos.onDisk') : undefined} />
+                </button>
+              </li>
+            ) : (
+              <Unfinished key={asset.id} asset={asset} progress={progress[asset.id]} onDelete={review ? undefined : () => remove(asset.id)} />
+            )
+          })}
         </ul>
+      )}
+      {opened && (
+        <FileViewer
+          files={ready}
+          id={opened}
+          onGo={setOpened}
+          onClose={() => setOpened(null)}
+          actions={
+            !review && (
+              <button
+                type="button"
+                aria-label={t('common.delete')}
+                title={t('common.delete')}
+                onClick={(e) => {
+                  // Closed first, so that the focus goes back to the file in the list, and there again after Cancel.
+                  e.currentTarget.closest('dialog')?.close()
+                  remove(opened)
+                }}
+                className={VIEWER_BUTTON}
+              >
+                <Trash />
+              </button>
+            )
+          }
+        />
       )}
       {deleting && (
         <DeleteDialog
@@ -369,73 +515,39 @@ function Assets({ videoId, assets, review }: { videoId: string; assets: Asset[];
   )
 }
 
-const ICON_BUTTON =
-  'grid size-11 flex-none cursor-pointer place-items-center rounded-full text-zinc-600 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 aria-expanded:bg-brand-50 aria-expanded:text-brand-700 sm:size-9'
-const GLYPH = 'size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
-
-function AssetRow({ asset, progress, onDelete }: { asset: Asset; progress?: number; onDelete?: () => void }) {
-  const { t, locale } = useI18n()
-  const panel = useId()
-  const [open, setOpen] = useState(false)
-  const src = videoFilePath({ type: 'asset', fileId: asset.id })
-  const ready = asset.status === 'ready'
-  const media = /^(video|image|audio)\//.exec(asset.contentType)?.[1]
-  const name = asset.fileName
-  const status = ready
-    ? t(asset.onDisk ? 'videos.onDisk' : 'videos.ready')
-    : progress === undefined
-      ? t('videos.unfinished')
-      : t('videos.uploadPercent', { percent: percent(locale, progress) })
-
+function Facts({ name, detail, status }: { name: string; detail: string; status?: string }) {
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-center gap-1">
-        <div className="min-w-0 flex-1 pe-2">
-          <p className="truncate text-sm font-medium text-zinc-900" title={name}>
-            <bdi>{name}</bdi>
-          </p>
-          <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-zinc-500">
-            <span>{t(KIND[asset.kind])}</span>
-            <span>{fileSize(asset.sizeBytes, locale)}</span>
-            {asset.durationMs !== null && <span>{clock(asset.durationMs)}</span>}
-            <span className={ready ? 'text-green-700' : 'text-brand-700'}>{status}</span>
-          </p>
-        </div>
-        {ready && media && (
-          <button type="button" aria-expanded={open} aria-controls={panel} aria-label={t('videos.previewLabel', { name })} title={t('common.preview')} onClick={() => setOpen(!open)} className={ICON_BUTTON}>
-            <svg aria-hidden viewBox="0 0 24 24" className={GLYPH}>
-              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          </button>
-        )}
-        {ready && (
-          <a href={`${src}?download=1`} download aria-label={t('videos.downloadLabel', { name })} title={t('videos.download')} className={ICON_BUTTON}>
-            <svg aria-hidden viewBox="0 0 24 24" className={GLYPH}>
-              <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" />
-            </svg>
-          </a>
-        )}
-        {onDelete && (ready || progress === undefined) && (
-          <button type="button" aria-label={t('videos.deleteLabel', { name })} title={t('common.delete')} onClick={onDelete} className={`${ICON_BUTTON} hover:text-red-700`}>
-            <svg aria-hidden viewBox="0 0 24 24" className={GLYPH}>
-              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
-            </svg>
+    <span className="mt-1.5 block min-w-0 text-sm">
+      <bdi className="block truncate font-medium text-zinc-900">{name}</bdi>
+      <span className="block truncate text-zinc-500">{detail}</span>
+      {status && <span className="block truncate text-brand-700">{status}</span>}
+    </span>
+  )
+}
+
+/** A file on its way up, or one whose upload stopped. */
+function Unfinished({ asset, progress, onDelete }: { asset: Asset; progress?: number; onDelete?: () => void }) {
+  const { t, locale } = useI18n()
+  const name = asset.fileName
+  return (
+    <li>
+      <div className="relative flex aspect-video flex-col justify-end rounded-2xl bg-zinc-100 p-3">
+        {progress !== undefined && <Progress name={name} value={progress} />}
+        {onDelete && progress === undefined && (
+          <button type="button" aria-label={t('videos.deleteLabel', { name })} title={t('common.delete')} onClick={onDelete} className="absolute inset-0 m-auto grid size-11 cursor-pointer place-items-center rounded-full bg-white text-zinc-600 shadow-sm transition-colors hover:text-red-700 focus-visible:outline-2 focus-visible:outline-brand-500">
+            <Trash />
           </button>
         )}
       </div>
-      {!ready && progress !== undefined && (
-        <div className="mt-2">
-          <Progress name={name} value={progress} />
-        </div>
-      )}
-      {open && (
-        <div id={panel} className="mt-3 flex justify-center overflow-hidden rounded-2xl bg-zinc-100">
-          {media === 'image' && <img src={src} alt={name} className="max-h-96 max-w-full object-contain" />}
-          {media === 'video' && <video dir="ltr" controls playsInline preload="metadata" src={src} aria-label={name} className="max-h-96 w-full bg-zinc-950" />}
-          {media === 'audio' && <audio dir="ltr" controls preload="metadata" src={src} aria-label={name} className="m-3 w-full" />}
-        </div>
-      )}
+      <Facts name={name} detail={`${t(KIND[asset.kind])} · ${fileSize(asset.sizeBytes, locale)}`} status={progress === undefined ? t('videos.unfinished') : t('videos.uploadPercent', { percent: percent(locale, progress) })} />
     </li>
+  )
+}
+
+function Trash() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+    </svg>
   )
 }
