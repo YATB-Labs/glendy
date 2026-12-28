@@ -62,6 +62,39 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   await page.keyboard.press('Escape')
   await layouts.waitFor({ state: 'detached' })
 
+  // Preview opens on the slide selected in the strip, or on slide 1 with none selected. Read from the pager's own scroll.
+  const slideCount = copy.slides.length
+  const previewOpensOn = async () => {
+    await strip.getByRole('button', { name: 'Preview' }).click()
+    const feed = page.getByRole('dialog', { name: 'Preview' })
+    const pager = feed.getByRole('group', { name: `${slideCount} slides`, exact: true })
+    await pager.getByRole('group').first().locator('*').first().waitFor()
+    const shown = await pager.evaluate((el) => Math.round(el.scrollLeft / el.clientWidth) + 1)
+    const said = (await feed.getByText(`of ${slideCount}`).last().textContent())?.trim()
+    await shots(page, `preview-opens-on-${shown}`)
+    // By ×: without a click in between, Chrome lets one Escape close Preview and Share together.
+    await feed.getByRole('button', { name: 'Close' }).click()
+    await feed.waitFor({ state: 'detached' })
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    return `${shown} (${said})`
+  }
+  // The last filled slot: an empty one has no "Remove … from carousel".
+  await strip.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Remove Slide \d+ from carousel$/ }) }).last().getByRole('button').first().click()
+  const onSelected = await previewOpensOn()
+  // Each Escape backs out one level: a sheet, a layer, then the slide.
+  await until('no slide to be selected', async () => {
+    if ((await strip.locator('[aria-current="true"]').count()) === 0) return true
+    await page.keyboard.press('Escape')
+    return null
+  })
+  const onNone = await previewOpensOn()
+  expectEqual(
+    'Preview opens on the selected slide, and on slide 1 when none is selected',
+    `${slideCount > 1} ${onSelected}, ${onNone}`,
+    `true ${slideCount} (Slide ${slideCount} of ${slideCount}), 1 (Slide 1 of ${slideCount})`,
+  )
+
   // Preview opens over the Share dialog, which stays when the preview closes.
   await strip.getByRole('button', { name: 'Preview' }).click()
   const preview = page.getByRole('dialog', { name: 'Preview' })
