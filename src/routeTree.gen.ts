@@ -67,6 +67,7 @@ import { Route as ApiAuthFacebookRouteImport } from './routes/api/auth/facebook'
 import { Route as ApiAuthInstagramRouteImport } from './routes/api/auth/instagram'
 import { Route as ApiAuthTiktokRouteImport } from './routes/api/auth/tiktok'
 import { Route as ApiAuthYoutubeRouteImport } from './routes/api/auth/youtube'
+import { Route as ApiCommentAttachmentsAttachmentIdRouteImport } from './routes/api/comment-attachments/$attachmentId'
 import { Route as ApiMediaUploadsTokenRouteImport } from './routes/api/media-uploads/$token'
 import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
 import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
@@ -92,6 +93,7 @@ import { Route as ApiPostsPostIdCoverRouteImport } from './routes/api/posts/$pos
 import { Route as ApiShowcasePostIdCoverRouteImport } from './routes/api/showcase/$postId.cover'
 import { Route as ApiVideoFilesTypeFileIdRouteImport } from './routes/api/video-files/$type.$fileId'
 import { Route as ApiBrandsBrandIdAssetsAssetIdRouteImport } from './routes/api/brands/$brandId.assets.$assetId'
+import { Route as ApiCommentAttachmentsAttachmentIdPartsPartNumberRouteImport } from './routes/api/comment-attachments/$attachmentId.parts.$partNumber'
 import { Route as ApiConversionsConversionIdAssetsAssetIdRouteImport } from './routes/api/conversions/$conversionId.assets.$assetId'
 import { Route as ApiConversionsConversionIdPhotosPhotoIdRouteImport } from './routes/api/conversions/$conversionId.photos.$photoId'
 import { Route as ApiConversionsConversionIdStoryboardsSheetRouteImport } from './routes/api/conversions/$conversionId.storyboards.$sheet'
@@ -396,6 +398,12 @@ const ApiAuthYoutubeRoute = ApiAuthYoutubeRouteImport.update({
   path: '/api/auth/youtube',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCommentAttachmentsAttachmentIdRoute =
+  ApiCommentAttachmentsAttachmentIdRouteImport.update({
+    id: '/api/comment-attachments/$attachmentId',
+    path: '/api/comment-attachments/$attachmentId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMediaUploadsTokenRoute = ApiMediaUploadsTokenRouteImport.update({
   id: '/api/media-uploads/$token',
   path: '/api/media-uploads/$token',
@@ -528,6 +536,12 @@ const ApiBrandsBrandIdAssetsAssetIdRoute =
     path: '/$assetId',
     getParentRoute: () => ApiBrandsBrandIdAssetsRoute,
   } as any)
+const ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute =
+  ApiCommentAttachmentsAttachmentIdPartsPartNumberRouteImport.update({
+    id: '/parts/$partNumber',
+    path: '/parts/$partNumber',
+    getParentRoute: () => ApiCommentAttachmentsAttachmentIdRoute,
+  } as any)
 const ApiConversionsConversionIdAssetsAssetIdRoute =
   ApiConversionsConversionIdAssetsAssetIdRouteImport.update({
     id: '/api/conversions/$conversionId/assets/$assetId',
@@ -654,6 +668,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/api/auth/youtube': typeof ApiAuthYoutubeRouteWithChildren
+  '/api/comment-attachments/$attachmentId': typeof ApiCommentAttachmentsAttachmentIdRouteWithChildren
   '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
@@ -683,6 +698,7 @@ export interface FileRoutesByFullPath {
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/video-files/$type/$fileId': typeof ApiVideoFilesTypeFileIdRouteWithChildren
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
+  '/api/comment-attachments/$attachmentId/parts/$partNumber': typeof ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -747,6 +763,7 @@ export interface FileRoutesByTo {
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/api/auth/youtube': typeof ApiAuthYoutubeRouteWithChildren
+  '/api/comment-attachments/$attachmentId': typeof ApiCommentAttachmentsAttachmentIdRouteWithChildren
   '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
@@ -776,6 +793,7 @@ export interface FileRoutesByTo {
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/video-files/$type/$fileId': typeof ApiVideoFilesTypeFileIdRouteWithChildren
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
+  '/api/comment-attachments/$attachmentId/parts/$partNumber': typeof ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -845,6 +863,7 @@ export interface FileRoutesById {
   '/api/auth/instagram': typeof ApiAuthInstagramRouteWithChildren
   '/api/auth/tiktok': typeof ApiAuthTiktokRouteWithChildren
   '/api/auth/youtube': typeof ApiAuthYoutubeRouteWithChildren
+  '/api/comment-attachments/$attachmentId': typeof ApiCommentAttachmentsAttachmentIdRouteWithChildren
   '/api/media-uploads/$token': typeof ApiMediaUploadsTokenRoute
   '/api/oauth/register': typeof ApiOauthRegisterRoute
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
@@ -874,6 +893,7 @@ export interface FileRoutesById {
   '/api/showcase/$postId/cover': typeof ApiShowcasePostIdCoverRoute
   '/api/video-files/$type/$fileId': typeof ApiVideoFilesTypeFileIdRouteWithChildren
   '/api/brands/$brandId/assets/$assetId': typeof ApiBrandsBrandIdAssetsAssetIdRouteWithChildren
+  '/api/comment-attachments/$attachmentId/parts/$partNumber': typeof ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute
   '/api/conversions/$conversionId/assets/$assetId': typeof ApiConversionsConversionIdAssetsAssetIdRoute
   '/api/conversions/$conversionId/photos/$photoId': typeof ApiConversionsConversionIdPhotosPhotoIdRoute
   '/api/conversions/$conversionId/storyboards/$sheet': typeof ApiConversionsConversionIdStoryboardsSheetRoute
@@ -942,6 +962,7 @@ export interface FileRouteTypes {
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
     | '/api/auth/youtube'
+    | '/api/comment-attachments/$attachmentId'
     | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
@@ -971,6 +992,7 @@ export interface FileRouteTypes {
     | '/api/showcase/$postId/cover'
     | '/api/video-files/$type/$fileId'
     | '/api/brands/$brandId/assets/$assetId'
+    | '/api/comment-attachments/$attachmentId/parts/$partNumber'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -1035,6 +1057,7 @@ export interface FileRouteTypes {
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
     | '/api/auth/youtube'
+    | '/api/comment-attachments/$attachmentId'
     | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
@@ -1064,6 +1087,7 @@ export interface FileRouteTypes {
     | '/api/showcase/$postId/cover'
     | '/api/video-files/$type/$fileId'
     | '/api/brands/$brandId/assets/$assetId'
+    | '/api/comment-attachments/$attachmentId/parts/$partNumber'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -1132,6 +1156,7 @@ export interface FileRouteTypes {
     | '/api/auth/instagram'
     | '/api/auth/tiktok'
     | '/api/auth/youtube'
+    | '/api/comment-attachments/$attachmentId'
     | '/api/media-uploads/$token'
     | '/api/oauth/register'
     | '/api/oauth/revoke'
@@ -1161,6 +1186,7 @@ export interface FileRouteTypes {
     | '/api/showcase/$postId/cover'
     | '/api/video-files/$type/$fileId'
     | '/api/brands/$brandId/assets/$assetId'
+    | '/api/comment-attachments/$attachmentId/parts/$partNumber'
     | '/api/conversions/$conversionId/assets/$assetId'
     | '/api/conversions/$conversionId/photos/$photoId'
     | '/api/conversions/$conversionId/storyboards/$sheet'
@@ -1204,6 +1230,7 @@ export interface RootRouteChildren {
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
   ApiAuthTiktokRoute: typeof ApiAuthTiktokRouteWithChildren
   ApiAuthYoutubeRoute: typeof ApiAuthYoutubeRouteWithChildren
+  ApiCommentAttachmentsAttachmentIdRoute: typeof ApiCommentAttachmentsAttachmentIdRouteWithChildren
   ApiMediaUploadsTokenRoute: typeof ApiMediaUploadsTokenRoute
   ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
   ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
@@ -1642,6 +1669,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthYoutubeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/comment-attachments/$attachmentId': {
+      id: '/api/comment-attachments/$attachmentId'
+      path: '/api/comment-attachments/$attachmentId'
+      fullPath: '/api/comment-attachments/$attachmentId'
+      preLoaderRoute: typeof ApiCommentAttachmentsAttachmentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media-uploads/$token': {
       id: '/api/media-uploads/$token'
       path: '/api/media-uploads/$token'
@@ -1816,6 +1850,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/brands/$brandId/assets/$assetId'
       preLoaderRoute: typeof ApiBrandsBrandIdAssetsAssetIdRouteImport
       parentRoute: typeof ApiBrandsBrandIdAssetsRoute
+    }
+    '/api/comment-attachments/$attachmentId/parts/$partNumber': {
+      id: '/api/comment-attachments/$attachmentId/parts/$partNumber'
+      path: '/parts/$partNumber'
+      fullPath: '/api/comment-attachments/$attachmentId/parts/$partNumber'
+      preLoaderRoute: typeof ApiCommentAttachmentsAttachmentIdPartsPartNumberRouteImport
+      parentRoute: typeof ApiCommentAttachmentsAttachmentIdRoute
     }
     '/api/conversions/$conversionId/assets/$assetId': {
       id: '/api/conversions/$conversionId/assets/$assetId'
@@ -2051,6 +2092,21 @@ const ApiAuthYoutubeRouteWithChildren = ApiAuthYoutubeRoute._addFileChildren(
   ApiAuthYoutubeRouteChildren,
 )
 
+interface ApiCommentAttachmentsAttachmentIdRouteChildren {
+  ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute: typeof ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute
+}
+
+const ApiCommentAttachmentsAttachmentIdRouteChildren: ApiCommentAttachmentsAttachmentIdRouteChildren =
+  {
+    ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute:
+      ApiCommentAttachmentsAttachmentIdPartsPartNumberRoute,
+  }
+
+const ApiCommentAttachmentsAttachmentIdRouteWithChildren =
+  ApiCommentAttachmentsAttachmentIdRoute._addFileChildren(
+    ApiCommentAttachmentsAttachmentIdRouteChildren,
+  )
+
 interface ApiBrandsBrandIdAssetsAssetIdRouteChildren {
   ApiBrandsBrandIdAssetsAssetIdFileRoute: typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
 }
@@ -2127,6 +2183,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,
   ApiAuthTiktokRoute: ApiAuthTiktokRouteWithChildren,
   ApiAuthYoutubeRoute: ApiAuthYoutubeRouteWithChildren,
+  ApiCommentAttachmentsAttachmentIdRoute:
+    ApiCommentAttachmentsAttachmentIdRouteWithChildren,
   ApiMediaUploadsTokenRoute: ApiMediaUploadsTokenRoute,
   ApiOauthRegisterRoute: ApiOauthRegisterRoute,
   ApiOauthRevokeRoute: ApiOauthRevokeRoute,

@@ -1,13 +1,14 @@
 // Comments on a carousel (src/lib/slide-comments.ts), pinned to a slide or on the board as a whole: a thread each,
 // between the creator in the web app and the creator's agent over MCP. Clients choose the ids, so a retried write lands
 // once.
-import { and, asc, eq, getTableColumns, inArray, notExists, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, isNotNull, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
-import { MAX_COMMENT, WHOLE_BOARD, type CommentSpot, type SlideComment, type SlideCommentMessage } from '#/lib/slide-comments'
+import { MAX_COMMENT, WHOLE_BOARD, type CommentSpot, type SlideComment, type SlideCommentAttachment, type SlideCommentMessage } from '#/lib/slide-comments'
 import { db } from '#/server/db/client'
-import { carouselComment, carouselCommentMessage, user } from '#/server/db/schema'
+import { carouselComment, carouselCommentAttachment, carouselCommentMessage, user } from '#/server/db/schema'
 import { liveActorOf, owned, ownedDraft, type Actor } from './carousels'
+import { attachTo, filesOf, prepareAttachments, removeObjects } from './comment-files'
 import { notifyCarousel } from './live-room'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
@@ -19,6 +20,14 @@ const carouselId = z.string().min(1)
 const commentId = z.string().min(1).describe('Comment id from list_slide_comments.')
 const messageId = z.string().min(1).describe('Message id from list_slide_comments.')
 const text = z.string().trim().min(1).max(MAX_COMMENT)
+
+/** What a new message says. It may be files alone. */
+const content = {
+  text: z.string().trim().max(MAX_COMMENT).default('').describe('The words. May be left out when there are attachments.'),
+  attachmentIds: z.array(z.string().min(1)).optional().describe('Files to put on it, by the attachmentId from request_slide_comment_attachments, once each is uploaded.'),
+}
+const says = ({ text, attachmentIds }: { text: string; attachmentIds?: string[] }) => text !== '' || Boolean(attachmentIds?.length)
+const SAYS = { message: 'Give text, attachmentIds or both.', path: ['text'] }
 
 /** The slides a comment can be pinned to: the carousel's and the board's, but not the loose board itself. */
 const slidesOf = (doc: CarouselDoc | null) => (doc ? [...doc.slides, ...(doc.board?.pool ?? [])] : [])
@@ -48,7 +57,7 @@ export async function listSlideComments(
 ): Promise<{ ok: true; comments: (SlideComment & { slideNumber: number | null })[] } | typeof NOT_FOUND> {
   const row = await owned(actor, input.carouselId)
   if (!row) return NOT_FOUND
-  const [comments, messages] = await db.batch([
+  const [comments, messages, files] = await db.batch([
     db.select().from(carouselComment).where(eq(carouselComment.carouselId, input.carouselId)).orderBy(asc(carouselComment.createdAt), sql`${carouselComment}.rowid`),
     db
       .select({ ...getTableColumns(carouselCommentMessage), userName: user.name })
@@ -57,7 +66,20 @@ export async function listSlideComments(
       .innerJoin(user, eq(user.id, carouselCommentMessage.actorUserId))
       .where(eq(carouselComment.carouselId, input.carouselId))
       .orderBy(asc(carouselCommentMessage.createdAt), sql`${carouselCommentMessage}.rowid`),
+    db
+      .select({
+        id: carouselCommentAttachment.id,
+        messageId: carouselCommentAttachment.messageId,
+        fileName: carouselCommentAttachment.fileName,
+        contentType: carouselCommentAttachment.contentType,
+        sizeBytes: carouselCommentAttachment.sizeBytes,
+      })
+      .from(carouselCommentAttachment)
+      .where(and(eq(carouselCommentAttachment.carouselId, input.carouselId), isNotNull(carouselCommentAttachment.messageId)))
+      .orderBy(asc(carouselCommentAttachment.createdAt), sql`${carouselCommentAttachment}.rowid`),
   ])
+  const attached = new Map<string | null, SlideCommentAttachment[]>()
+  for (const { messageId, ...file } of files) attached.set(messageId, [...(attached.get(messageId) ?? []), file])
   const threads = new Map<string, typeof messages>()
   for (const m of messages) threads.set(m.commentId, [...(threads.get(m.commentId) ?? []), m])
   const slides = new Set(slidesOf(row.doc).map((s) => s.id))
@@ -76,7 +98,7 @@ export async function listSlideComments(
       number,
       resolvedAt,
       createdAt,
-      messages: (threads.get(id) ?? []).map((m) => ({ id: m.id, text: m.body, author: authorOf(m, m.userName), createdAt: m.createdAt })),
+      messages: (threads.get(id) ?? []).map((m) => ({ id: m.id, text: m.body, author: authorOf(m, m.userName), createdAt: m.createdAt, attachments: attached.get(m.id) ?? [] })),
     }
   })
   return {
@@ -93,20 +115,23 @@ export const addSlideCommentInput = z
     x: z.number().min(0).max(1).nullish().describe("Where it points, as a fraction of the slide's width."),
     y: z.number().min(0).max(1).nullish().describe("Where it points, as a fraction of the slide's height."),
     layerId: z.string().min(1).nullish().describe('The layer of that slide it is about, if any.'),
-    text,
+    ...content,
   })
   .refine(({ slideId, x, y, layerId }) => (slideId == null ? (x ?? y ?? layerId) == null : x != null && y != null), {
     message: 'Give slideId, x and y to pin the comment to a slide, or none of them, and no layerId, to comment on the board as a whole.',
   })
+  .refine(says, SAYS)
 
 /** Pins a comment to a slide, or puts it on the board as a whole. A retry with the same `commentId` changes nothing, even with other words. */
 export async function addSlideComment(actor: Actor, input: z.input<typeof addSlideCommentInput>) {
-  const { carouselId, commentId, slideId, x, y, layerId, text } = addSlideCommentInput.parse(input)
+  const { carouselId, commentId, slideId, x, y, layerId, text, attachmentIds = [] } = addSlideCommentInput.parse(input)
   const draft = await ownedDraft(actor, carouselId)
   if (!draft.ok) return draft
   const slide = slidesOf(draft.row.doc).find((s) => s.id === slideId)
   if (slideId != null && !slide) return { ok: false, error: 'slide_not_found' } as const
   if (await messageIdsTaken([{ messageId: commentId, commentId }])) return ID_TAKEN
+  const prepared = await prepareAttachments(carouselId, [{ messageId: commentId, attachmentIds }])
+  if (!prepared.ok) return prepared
   const at = new Date()
   await db.batch([
     db
@@ -114,6 +139,7 @@ export async function addSlideComment(actor: Actor, input: z.input<typeof addSli
       .values({ id: commentId, carouselId, slideId, x, y, layerId: slide?.layers.some((l) => l.id === layerId) ? layerId : null, createdAt: at, updatedAt: at })
       .onConflictDoNothing(),
     db.insert(carouselCommentMessage).values({ id: commentId, commentId, body: text, ...messageRow(actor, at) }).onConflictDoNothing(),
+    ...(attachmentIds.length ? [attachTo(commentId, attachmentIds)] : []),
   ])
   if (!(await commentsIn(carouselId, [commentId])).length) return ID_TAKEN
   await notifyCarousel(carouselId, { type: 'comments' })
@@ -137,11 +163,13 @@ export const replyToSlideCommentsInput = z.object({
   carouselId,
   replies: z
     .array(
-      z.object({
-        commentId,
-        messageId: z.uuid().describe('A new UUID for the reply. Send the same one when you retry, so no second reply is made.'),
-        text,
-      }),
+      z
+        .object({
+          commentId,
+          messageId: z.uuid().describe('A new UUID for the reply. Send the same one when you retry, so no second reply is made.'),
+          ...content,
+        })
+        .refine(says, SAYS),
     )
     .min(1)
     .max(20),
@@ -157,10 +185,12 @@ export async function replyToSlideComments(actor: Actor, input: z.input<typeof r
   if (missing.length) return { ...COMMENT_NOT_FOUND, commentIds: missing }
   // A comment's first message has the comment's own id.
   if (replies.some((r) => r.messageId === r.commentId) || (await messageIdsTaken(replies))) return ID_TAKEN
+  const prepared = await prepareAttachments(carouselId, replies)
+  if (!prepared.ok) return prepared
   const author = messageRow(actor, new Date())
   // One insert each: together they can pass D1's 100 parameters.
   const [first, ...rest] = replies.map((r) => db.insert(carouselCommentMessage).values({ id: r.messageId, commentId: r.commentId, body: r.text, ...author }).onConflictDoNothing())
-  await db.batch([first, ...rest])
+  await db.batch([first, ...rest, ...replies.flatMap((r) => (r.attachmentIds?.length ? [attachTo(r.messageId, r.attachmentIds)] : []))])
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true, messageIds: replies.map((r) => r.messageId) } as const
 }
@@ -194,8 +224,8 @@ export async function editSlideComment(actor: Actor, input: z.input<typeof editS
 export const deleteSlideCommentInput = z.object({ carouselId, messageId })
 
 /**
- * Deletes a message, or the whole thread when it is the first one. Each side deletes only its own words, and an agent
- * never a thread the creator replied in. Deleting it again is fine.
+ * Deletes a message with its files, or the whole thread when it is the first one. Each side deletes only its own words,
+ * and an agent never a thread the creator replied in. Deleting it again is fine.
  */
 export async function deleteSlideComment(actor: Actor, input: z.input<typeof deleteSlideCommentInput>) {
   const { carouselId, messageId } = input
@@ -204,6 +234,7 @@ export async function deleteSlideComment(actor: Actor, input: z.input<typeof del
   const message = thread.find((m) => m.id === messageId)
   if (!message) return { ok: true } as const
   if (message.actorVia !== via(actor)) return NOT_YOURS
+  const files = await filesOf(message.id === message.commentId ? thread.map((m) => m.id) : [message.id])
   if (message.id === message.commentId) {
     // Checked in the delete itself, or a reply the creator sends meanwhile would go with the thread.
     const creators = db
@@ -216,6 +247,7 @@ export async function deleteSlideComment(actor: Actor, input: z.input<typeof del
       .returning({ id: carouselComment.id })
     if (!deleted.length && via(actor) !== 'web') return NOT_YOURS
   } else await db.delete(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId))
+  await removeObjects(files)
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true } as const
 }
