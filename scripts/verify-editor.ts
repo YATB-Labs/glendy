@@ -175,15 +175,47 @@ export async function verifyEditor({ page, conversionId }: { page: Page; convers
   )
   await zoom.getByRole('button', { name: 'Fit' }).click()
   const inspector = page.getByRole('region', { name: 'Inspector' })
-  await inspector.getByRole('button', { name: 'Duplicate frame', exact: true }).click()
+  // The ⋯ in the slide panel opens the frame's menu.
+  const panelMenu = async (item: string) => {
+    await inspector.getByRole('button', { name: 'Frame options' }).click()
+    await page.getByRole('menu').getByRole('menuitem', { name: item }).click()
+  }
+  await panelMenu('Duplicate frame')
   edit = await landed(++revision)
   const copy = edit.doc.slides.at(-1)!
   expectEqual('Duplicate frame puts a copy with new ids after it', `${slideOps(edit.ops)} ${edit.doc.slides.length} ${copy.id !== fresh.id} ${copy.layers[0]?.text}`, `slide.add ${start.slides.length + 2} true ${fresh.layers[0].text}`)
+  // The id for an AI agent, and the frame's right-click menu. Neither copy writes a revision, or the next one would be off.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  await shot(page, 'frame-id-panel')
+  await panelMenu('Copy frame ID')
+  await page.getByRole('status').filter({ hasText: 'Frame ID copied' }).waitFor()
+  expectEqual("the panel's Copy frame ID copies the selected frame's id", await clipboard(), copy.id)
+  const frameMenu = async (id: string, item: string) => {
+    await page.locator(`[data-board-frame="${id}"]`).click({ button: 'right' })
+    await shot(page, 'frame-menu')
+    await page.getByRole('menu').getByRole('menuitem', { name: item }).click()
+  }
+  for (let i = 0; i < 5; i++) await zoom.getByRole('button', { name: 'Zoom out' }).click()
+  await frameMenu(fresh.id, 'Copy frame ID')
+  await until("the other frame's id on the clipboard", async () => ((await clipboard()) === fresh.id ? true : null))
+  await panelMenu('Copy frame ID')
+  await until("the selected frame's id on the clipboard", async () => ((await clipboard()) === copy.id ? true : null))
+  ok("right-click, Copy frame ID copies another frame's id and leaves the selection alone")
+  await frameMenu(fresh.id, 'Duplicate frame')
+  edit = await landed(++revision)
+  const second = edit.doc.slides[edit.doc.slides.findIndex((s) => s.id === fresh.id) + 1]
+  expectEqual('right-click, Duplicate frame puts a copy right after that frame', `${slideOps(edit.ops)} ${edit.doc.slides.length} ${second.id !== copy.id} ${second.layers[0]?.text}`, `slide.add ${start.slides.length + 3} true ${fresh.layers[0].text}`)
+  await frameMenu(second.id, 'Delete frame')
+  edit = await landed(++revision)
+  expectEqual('right-click, Delete frame takes it out', `${slideOps(edit.ops)} ${edit.doc.slides.slice(-2).map((s) => s.id).join()}`, `slide.unlink,slide.remove ${[fresh.id, copy.id].join()}`)
+  await page.locator(`[data-board-frame="${copy.id}"]`).click()
+  await zoom.getByRole('button', { name: 'Fit' }).click()
   await page.keyboard.press('Alt+ArrowLeft')
   edit = await landed(++revision)
   expectEqual('⌥← moves the slide left', `${slideOps(edit.ops)} ${edit.doc.slides.slice(-2).map((s) => s.id).join()}`, `slide.move ${[copy.id, fresh.id].join()}`)
   if (process.env.VERIFY_SHOTS) await inspector.screenshot({ path: `${process.env.VERIFY_SHOTS}/editor-inspector.png` })
-  await inspector.getByRole('button', { name: 'Delete frame', exact: true }).click()
+  await panelMenu('Delete frame')
   edit = await landed(++revision)
   expectEqual('Delete frame takes it out of the carousel and off the board', `${slideOps(edit.ops)} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.unlink,slide.remove ${[...start.slides.map((s) => s.id), fresh.id].join()}`)
 
