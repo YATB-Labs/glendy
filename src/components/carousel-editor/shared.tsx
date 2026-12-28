@@ -103,3 +103,12 @@ export function MiniButton({ label, onClick, disabled, children }: { label: stri
     </button>
   )
 }
+
+/** Points right, or left with `flip`, in every language: slides run left to right. */
+export function Chevron({ flip }: { flip?: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className={`size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] ${flip ? 'rotate-180' : ''}`}>
+      <path d="m6 3 5 5-5 5" />
+    </svg>
+  )
+}

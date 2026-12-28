@@ -106,6 +106,8 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   await pickOption(preview, 'Platform', 'TikTok')
   expectEqual('Preview opens on Instagram with no warning about the shape, and TikTok has none either', `${opensOn} ${await warnings.count()}`, 'Instagram 0 0')
   await shots(page, 'landscape-preview-tiktok')
+  await verifyFullSize(page, slideCount)
+  // The full-size view gave its focus back, so this Escape is Preview's.
   await page.keyboard.press('Escape')
   await preview.waitFor({ state: 'detached' })
 
@@ -161,4 +163,94 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   expectEqual('the copy is deleted', d1Rows(`select id from carousel where id = '${copyId}'`).length, 0)
   await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
   await canvas.waitFor()
+}
+
+/** From Preview on slide 1: a slide at full size, its zoom by click, wheel, pinch, buttons and keys, its paging, and the way back. */
+async function verifyFullSize(page: Page, slideCount: number) {
+  const feed = page.getByRole('dialog', { name: 'Preview', exact: true })
+  const full = page.getByRole('dialog', { name: 'Full-size preview' })
+  const view = full.getByRole('group', { name: new RegExp(`of ${slideCount}$`) })
+  const slide = view.locator('div > div').first()
+  const level = async () => (await full.getByRole('status', { name: 'Zoom level' }).textContent())?.trim()
+  const levelIs = (want: string) => until(`the zoom to be ${want}`, async () => ((await level()) === want ? true : null))
+  const position = async () => (await full.getByText(new RegExp(`^Slide \\d+ of ${slideCount}$`)).textContent())?.trim()
+
+  // Screenshots flip the window to a phone's size and back; a pointer must wait for the slide to have its size again.
+  const shotsThenBack = async (name: string) => {
+    const before = (await slide.boundingBox())!.width
+    await shots(page, name)
+    await until('the slide to have its size back', async () => ((await slide.boundingBox())!.width === before ? true : null))
+  }
+
+  const small = (await feed.getByRole('group', { name: `1 of ${slideCount}` }).locator('div').first().boundingBox())!
+  await feed.getByRole('button', { name: 'View full size' }).click()
+  await full.waitFor()
+  await levelIs('100%')
+  const fit = (await slide.boundingBox())!
+  await shotsThenBack('preview-full-size')
+
+  // A point a quarter into the slide stays under the pointer.
+  const at = { x: fit.x + fit.width / 4, y: fit.y + fit.height / 4 }
+  await page.mouse.click(at.x, at.y)
+  await levelIs('250%')
+  const big = (await slide.boundingBox())!
+  const under = `${Math.round(((at.x - big.x) / big.width) * 100)} ${Math.round(((at.y - big.y) / big.height) * 100)}`
+  await shotsThenBack('preview-full-size-zoomed')
+  await page.mouse.down()
+  await page.mouse.move(at.x - 60, at.y - 40, { steps: 4 })
+  await page.mouse.up()
+  const dragged = (await slide.boundingBox())!
+  expectEqual(
+    'View full size draws the slide larger than Preview, a click zooms to that point, and a drag moves it',
+    `${fit.width > small.width * 1.5} ${under} ${Math.round(dragged.x - big.x)} ${Math.round(dragged.y - big.y)} ${await level()}`,
+    'true 25 25 -60 -40 250%',
+  )
+
+  await page.keyboard.press('Escape')
+  await levelIs('100%')
+  await page.keyboard.press('+')
+  await levelIs('150%')
+  await full.getByRole('button', { name: 'Fit' }).click()
+  await levelIs('100%')
+  await page.mouse.move(at.x, at.y)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -50)
+  await page.keyboard.up('Control')
+  await levelIs('165%')
+  await page.keyboard.press('0')
+  await levelIs('100%')
+
+  // Two fingers moving from 100px to 200px apart double the size.
+  const cdp = await page.context().newCDPSession(page)
+  const mid = { x: fit.x + fit.width / 2, y: fit.y + fit.height / 2 }
+  const fingers = (apart: number) => [
+    { x: mid.x - apart / 2, y: mid.y, id: 1 },
+    { x: mid.x + apart / 2, y: mid.y, id: 2 },
+  ]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(100) })
+  for (const apart of [125, 150, 175, 200]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(apart) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await levelIs('200%')
+  await cdp.detach()
+  ok('Escape, +, Fit, a trackpad pinch, 0 and a two-finger pinch each set the zoom')
+
+  // Paging starts the next slide at its fitted size.
+  await full.getByRole('button', { name: 'Next slide' }).click()
+  await levelIs('100%')
+  const next = await position()
+  await full.getByRole('button', { name: `Go to slide ${slideCount}` }).click()
+  const last = await position()
+  await page.keyboard.press('ArrowRight')
+  const past = await position()
+  await page.keyboard.press('ArrowLeft')
+  const back = await position()
+  await page.keyboard.press('Escape')
+  // By its label: a role locator already misses a closed dialog that is still in the page.
+  await page.getByLabel('Full-size preview').waitFor({ state: 'detached' })
+  await feed.getByText(`Slide ${slideCount - 1} of ${slideCount}`, { exact: true }).waitFor({ state: 'attached' })
+  expectEqual(
+    'its buttons, filmstrip and arrow keys change slides, and one Escape goes back to Preview on the same slide',
+    `${next}, ${last}, ${past}, ${back}, ${await feed.count()}`,
+    `Slide 2 of ${slideCount}, Slide ${slideCount} of ${slideCount}, Slide ${slideCount} of ${slideCount}, Slide ${slideCount - 1} of ${slideCount}, 1`,
+  )
 }

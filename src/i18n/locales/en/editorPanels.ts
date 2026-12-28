@@ -130,6 +130,8 @@ export default {
   previewBadAspect: "Instagram carousels can't be {aspect}.",
   previewRoleCarousel: 'carousel',
   previewRoleSlide: 'slide',
+  previewExpand: 'View full size',
+  previewFullSize: 'Full-size preview',
 
   // Remove captions (captions.tsx)
   captionsRemove: 'Remove captions',
