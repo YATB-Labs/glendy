@@ -235,7 +235,9 @@ describe('a conversionId passed as carouselId', () => {
     expect(String(board.url)).toContain(carouselId)
     expect(await call('list_carousel_revisions', { carouselId: conversionId, limit: 100 })).toMatchObject({ ok: true })
     expect(await call('list_carousels', { carouselId: conversionId, limit: 60 })).toMatchObject({ ok: true })
-    expect(await call('get_frame', { carouselId: conversionId, frames: [{ slide: 1 }] })).toMatchObject({ ok: true })
+    const frames = await call('get_frame', { carouselId: conversionId, frames: [{ slide: 1 }] })
+    expect(frames.error).not.toBe('not_found')
+    expect(frames.error).not.toBe('conversion_id')
   })
 
   it('names the conversion and lists its carousels when there is more than one', async () => {

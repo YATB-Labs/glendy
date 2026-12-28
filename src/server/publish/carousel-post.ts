@@ -57,7 +57,7 @@ export type PostCarouselResult =
       /** The export is the brand's first: the milestone the done state celebrates. */
       first: boolean
     }
-  | { ok: false; error: 'not_found' | 'not_draft' | 'bad_slides' | 'invalid_schedule' }
+  | { ok: false; error: 'not_found' | 'conversion_id' | 'not_draft' | 'bad_slides' | 'invalid_schedule' }
 
 /**
  * Checks each account against the slides as the export will draw them, starts (or reuses) the export of the revision,
@@ -92,7 +92,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
   )
   let exportId: string | null = null
   if (checked.some((c) => c.ok)) {
-    const exported = await exportCarousel(actor, { carouselId: input.carouselId, revision: input.revision })
+    const exported = await exportCarousel(actor, { carouselId: draft.row.id, revision: input.revision })
     if (!exported.ok) return exported
     exportId = exported.export.id
     const fresh = input.targets.flatMap((target, i) => {
