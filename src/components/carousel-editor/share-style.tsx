@@ -25,7 +25,7 @@ export type StyleStep =
   | { at: 'form' }
   | { at: 'saving' }
   | { at: 'result'; results: StyleOutcome[]; adds: number }
-  | { at: 'failed'; error: StyleError | 'unreachable' }
+  | { at: 'failed'; error: StyleError | 'conversion_id' | 'unreachable' }
 
 export type Styles = { at: 'loading' } | { at: 'failed' } | { at: 'ready'; styles: StyleListItem[]; links: CarouselStyleLink[] }
 
@@ -53,7 +53,8 @@ const FORM_ERROR_KEYS = {
   ...STYLE_ERROR_KEY,
   not_found: 'editorPanels.shareErrorGone',
   unreachable: 'editorPanels.shareErrorUnreachable',
-} as const satisfies Record<StyleError | 'unreachable', PlainKey>
+  conversion_id: 'editorPanels.shareErrorGone',
+} as const satisfies Record<StyleError | 'conversion_id' | 'unreachable', PlainKey>
 
 const isFull = (style: StyleListItem, held: boolean) => style.madeCarouselIds.length >= MAX_CAROUSELS && !held
 
@@ -148,7 +149,7 @@ export function StyleForm({
   total: number
   /** The carousel's first slide at the given width, for the cover that overlaps a saved style's. */
   cover: (width: number) => ReactNode
-  failure: StyleError | 'unreachable' | null
+  failure: StyleError | 'conversion_id' | 'unreachable' | null
   onChoice: (choice: StyleChoice) => void
   onReload: () => void
 }) {

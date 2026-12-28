@@ -8,7 +8,7 @@ import { newId } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { brandAsset, carouselPhoto } from '#/server/db/schema'
 import { displayName } from '#/server/library/analysis'
-import { owned } from './carousels'
+import { missingCarousel, owned, type CarouselMiss } from './carousels'
 import { photoKey } from './keys'
 import { orphaned } from './photos'
 
@@ -30,9 +30,9 @@ export const usePhotoForCarouselInput = z.object({ carouselId: z.string().min(1)
 export async function usePhotoForCarousel(
   actor: Actor,
   input: z.infer<typeof usePhotoForCarouselInput>,
-): Promise<{ ok: true; photoId: string } | { ok: false; error: 'not_found' | 'not_ready' }> {
+): Promise<{ ok: true; photoId: string } | { ok: false; error: 'not_ready' } | CarouselMiss> {
   const row = await owned(actor, input.carouselId)
-  if (!row) return { ok: false, error: 'not_found' }
+  if (!row) return missingCarousel(actor, input.carouselId)
   const asset = await db
     .select({ key: brandAsset.r2Key, kind: brandAsset.kind, status: brandAsset.status, contentType: brandAsset.contentType, width: brandAsset.width, height: brandAsset.height })
     .from(brandAsset)
@@ -76,9 +76,9 @@ export type CarouselPhotoView = {
 export async function listCarouselPhotos(
   actor: Actor,
   input: z.infer<typeof listCarouselPhotosInput>,
-): Promise<{ ok: true; photos: CarouselPhotoView[] } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; photos: CarouselPhotoView[] } | CarouselMiss> {
   const row = await owned(actor, input.carouselId)
-  if (!row) return { ok: false, error: 'not_found' }
+  if (!row) return missingCarousel(actor, input.carouselId)
   const photos = await db
     .select({ photoId: carouselPhoto.id, timeMs: carouselPhoto.timeMs, name: brandAsset.name, fileName: brandAsset.fileName })
     .from(carouselPhoto)

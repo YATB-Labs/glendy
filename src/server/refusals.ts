@@ -56,6 +56,9 @@ function blockedUrlMessage(input: Record<string, unknown>, refusal: Record<strin
 function messageFor(input: Record<string, unknown>, refusal: Record<string, unknown>) {
   if (refusal.error === 'invalid_op') return OP_REASONS[refusal.reason as InvalidOpReason]
   if (refusal.error === 'blocked_url') return blockedUrlMessage(input, refusal)
+  if (refusal.error === 'not_ready' && typeof refusal.photoId === 'string') {
+    return `${JSON.stringify(refusal.photoId)} is an upload that is not finished yet. Call finalize_media_upload with that upload token, then try again. If it is still processing, wait a few seconds and try again.`
+  }
   if (refusal.error !== 'not_found') return MESSAGES[String(refusal.error)]
   const failedIds = Object.keys(ID_SOURCES).filter((key) => refusal[key] !== undefined)
   const ids = failedIds.length ? failedIds : Object.keys(ID_SOURCES).filter((key) => input[key] !== undefined)

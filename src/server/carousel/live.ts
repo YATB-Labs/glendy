@@ -59,5 +59,5 @@ export async function handleCarouselLiveRequest(request: Request, carouselId: st
 
   const ns = env.CAROUSEL_LIVE as DurableObjectNamespace | undefined
   if (!ns) return new Response('Live updates unavailable', { status: 503 })
-  return ns.getByName(carouselId).fetch(request)
+  return ns.getByName(row.id).fetch(request)
 }

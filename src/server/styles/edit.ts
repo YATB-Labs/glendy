@@ -32,7 +32,7 @@ export const editStyleInput = z.object({
 })
 
 /** A step that did not apply. The rest of the call still did. */
-export type EditFailure = { field: 'addUploadIds' | 'imageOrder' | 'addInspirationUrls' | 'retryInspirationPostIds' | 'addCarousels'; id: string | null; error: StyleError }
+export type EditFailure = { field: 'addUploadIds' | 'imageOrder' | 'addInspirationUrls' | 'retryInspirationPostIds' | 'addCarousels'; id: string | null; error: StyleError | 'conversion_id' }
 
 export async function editStyle(
   actor: Actor,

@@ -6,12 +6,13 @@ import type { CarouselSync } from '#/lib/carousel-sync'
 import type { ExportView } from '#/server/carousel/exports'
 import { fetchExport, startExport } from '#/server/carousel/functions'
 
-export type Failure = ExportError | 'not_found' | 'not_draft' | 'bad_slides' | 'invalid_schedule' | 'unreachable'
+export type Failure = ExportError | 'not_found' | 'conversion_id' | 'not_draft' | 'bad_slides' | 'invalid_schedule' | 'unreachable'
 
 export const FAILURE_KEYS = {
   render_failed: 'editorPanels.shareErrorRender',
   unknown: 'editorPanels.shareErrorUnknown',
   not_found: 'editorPanels.shareErrorGone',
+  conversion_id: 'editorPanels.shareErrorGone',
   not_draft: 'editorPanels.shareErrorNotDraft',
   bad_slides: 'editorPanels.shareErrorBadSlides',
   invalid_schedule: 'editorPanels.shareErrorSchedule',

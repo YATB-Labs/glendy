@@ -37,7 +37,10 @@ export type PreviewFrameResult =
     }
   | {
       ok: false
-      error: 'not_found' | 'not_draft' | 'empty_slot' | 'render_failed'
+      error: 'not_found' | 'not_draft' | 'empty_slot' | 'render_failed' | 'conversion_id'
+      conversionId?: string
+      carouselIds?: string[]
+      message?: string
     }
 
 /** Renders one saved board frame or Final Carousel slide at half export resolution as a JPEG. */

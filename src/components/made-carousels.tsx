@@ -180,7 +180,7 @@ function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: 
   const { t } = useI18n()
   const [choices, setChoices] = useState<Choices>({ at: 'loading' })
   const [pending, setPending] = useState<string | null>(null)
-  const [error, setError] = useState<StyleError | 'unreachable' | null>(null)
+  const [error, setError] = useState<StyleError | 'conversion_id' | 'unreachable' | null>(null)
 
   useEffect(() => {
     let ignore = false
@@ -254,7 +254,7 @@ function PickCarousel({ styleId, brandId, added, onClose, onSaved }: { styleId: 
       )}
       {error && (
         <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          {t(error === 'unreachable' ? 'styles.madeUnreachable' : STYLE_ERROR_KEY[error])}
+          {t(error === 'unreachable' ? 'styles.madeUnreachable' : STYLE_ERROR_KEY[error === 'conversion_id' ? 'not_found' : error])}
         </p>
       )}
     </Dialog>

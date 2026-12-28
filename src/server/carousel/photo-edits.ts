@@ -81,7 +81,7 @@ export const removeCaptionsInput = photoLayerInput
 export async function removeCaptions(
   actor: Actor,
   input: z.infer<typeof removeCaptionsInput>,
-): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'not_draft' }> {
+): Promise<{ ok: true; edit: PhotoEditView } | { ok: false; error: 'not_found' | 'conversion_id' | 'not_draft' }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
