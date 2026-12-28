@@ -20,8 +20,8 @@ run:
 
 # Media library (Uploads)
 
-Uploads: upload, naming, rename, download, the tray, and uploads on slides.
+Uploads: upload, naming, rename, copy name and ID, download, the tray, and uploads on slides.
 
-Proof: Glendy names camera-named uploads through the fake AI, rename and Download work, and the tray makes a carousel of full-bleed slides. Search and Delete need Vectorize, which runs only remotely.
+Proof: Glendy names camera-named uploads through the fake AI, rename and Download work, Copy name and Copy ID reach the clipboard from the page and the editor panel, and the tray makes a carousel of full-bleed slides. Search and Delete need Vectorize, which runs only remotely.
 
 Details: [docs/verify/media-library.md](../../../../docs/verify/media-library.md)

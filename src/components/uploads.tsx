@@ -227,24 +227,29 @@ export function useAssetActions(asset: BrandAssetView, { onRenamed, onDeleted }:
 }
 
 const MENU_WIDTH = 272
+// Room for the menu at its tallest, with an error showing.
+const MENU_HEIGHT = 360
 const ITEM = 'flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-start text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500'
 
 /**
- * A tile's ⋯ menu, like Canva's: the name (edit it to rename), when it was uploaded, Download, and Delete, confirmed in
- * place. It hides until its tile is hovered, unless `shown`, which a touch screen with no hover needs.
+ * A tile's ⋯ menu, like Canva's: the name (edit it to rename), when it was uploaded, Copy name, Copy ID, Download,
+ * and Delete, confirmed in place. It hides until its tile is hovered, unless `shown` or on a touch screen, which can't hover.
  */
 export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asset: BrandAssetView; shown?: boolean; onRenamed: (name: string) => void; onDeleted: () => void }) {
   const { t } = useI18n()
   const uploaded = useUploadedAgo(asset)
   // Where the popover sits, beside the button, in the viewport: the panel scrolls and would clip it.
-  const [at, setAt] = useState<{ left: number; top?: number; bottom?: number } | null>(null)
+  const [at, setAt] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null)
   const [step, setStep] = useState<'menu' | 'confirm' | 'deleting'>('menu')
+  // The text last copied, so a rename turns Copied back into Copy name.
+  const [copied, setCopied] = useState<string | null>(null)
   const actions = useAssetActions(asset, { onRenamed, onDeleted })
   const nameInput = useRef<HTMLInputElement>(null)
   const close = () => {
     if (step === 'deleting') return
     setAt(null)
     setStep('menu')
+    setCopied(null)
     actions.setError(null)
   }
 
@@ -252,7 +257,19 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
     if (at) return close()
     const r = e.currentTarget.getBoundingClientRect()
     const left = Math.max(8, Math.min(isRtl(e.currentTarget) ? r.right - MENU_WIDTH : r.left, innerWidth - MENU_WIDTH - 8))
-    setAt(r.bottom + 280 < innerHeight ? { left, top: r.bottom + 6 } : { left, bottom: innerHeight - r.top + 6 })
+    const below = innerHeight - r.bottom
+    setAt(below > MENU_HEIGHT || below > r.top ? { left, top: r.bottom + 6, maxHeight: below - 14 } : { left, bottom: innerHeight - r.top + 6, maxHeight: r.top - 14 })
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(text)
+      actions.setError(null)
+    } catch {
+      setCopied(null)
+      actions.setError(t('uploads.copyFailed'))
+    }
   }
 
   async function remove() {
@@ -282,7 +299,7 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
         aria-expanded={at !== null}
         aria-haspopup="true"
         onClick={toggle}
-        className={`absolute top-1.5 end-1.5 flex size-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm transition-opacity hover:bg-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${at || shown ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+        className={`absolute top-1.5 end-1.5 flex size-8 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm transition-opacity hover:bg-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${at || shown ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'}`}
       >
         <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden>
           <circle cx="4" cy="10" r="1.75" />
@@ -295,7 +312,7 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
         createPortal(
           <>
             <div aria-hidden className="fixed inset-0 z-40" onClick={close} />
-            <div role="menu" aria-label={asset.name} style={{ ...at, width: MENU_WIDTH }} className={`fixed z-50 p-2 ${CARD}`}>
+            <div role="menu" aria-label={asset.name} style={{ ...at, width: MENU_WIDTH }} className={`fixed z-50 overflow-y-auto p-2 ${CARD}`}>
               <div className="border-b border-zinc-100 px-2 pt-1 pb-3">
                 <input
                   ref={nameInput}
@@ -320,6 +337,15 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
                     <MenuIcon d="M4 16h3l9-9-3-3-9 9v3Z" />
                     {t('uploads.menuRename')}
                   </button>
+                  {([['uploads.menuCopyName', asset.name], ['uploads.menuCopyId', asset.id]] as const).map(([label, text]) => (
+                    <button key={label} type="button" role="menuitem" className={ITEM} onClick={() => void copy(text)}>
+                      <MenuIcon d={copied === text ? 'm4 10 4 4 8-8' : 'M8 8h9v9H8zM5 12H3V3h9v2'} />
+                      {t(copied === text ? 'common.copied' : label)}
+                    </button>
+                  ))}
+                  <span role="status" className="sr-only">
+                    {copied && t('uploads.menuCopied', { text: copied })}
+                  </span>
                   <a role="menuitem" href={asset.url} download={asset.fileName} className={ITEM} onClick={close}>
                     <MenuIcon d="M10 3v10m0 0-4-4m4 4 4-4M4 17h12" />
                     {t('uploads.menuDownload')}

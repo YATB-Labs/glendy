@@ -6,6 +6,7 @@ import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
+import { isRtl } from '#/lib/direction'
 import {
   ASPECT_RATIO,
   BOARD_ID,
@@ -51,6 +52,7 @@ import { ShareSheet } from './share-sheet'
 import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
 import { CarouselSlotPicker, FinalStrip } from './final-strip'
+import { FRAME_MENU_WIDTH, FrameMenu, type FrameMenuAt } from './frame-menu'
 import { useGlendyAgentEnabled } from '#/components/agent-handoff'
 import { GlendyChat } from './glendy-chat'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -247,7 +249,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   // No slide is focused, so a photo to add asks which slide; `outlined` is the one a number points at.
   const [placing, setPlacing] = useState(false)
   const [outlined, setOutlined] = useState<string | null>(null)
-  const [added, setAdded] = useState<{ text: string } | null>(null)
+  const [added, setAdded] = useState<{ text: string; undo: boolean } | null>(null)
+  const [frameMenu, setFrameMenu] = useState<FrameMenuAt | null>(null)
 
   const selectedLayerId = selectedIds(selection)[0] ?? null
   const selectedContainer = slideId ? findContainer(doc, slideId) : undefined
@@ -268,6 +271,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const selectedLayers = slide.layers.filter((l) => activeIds.includes(l.id))
   // Narrower than roomy, the comments or a selected layer's inspector cover the open tool panel, so the board never moves mid-drag.
   const covering = desktop && !roomy && rail !== null && (comments.panel || selectedLayers.length > 0)
+  // Gone when an agent deletes the frame while its menu is open.
+  const menuFrame = frameMenu && findContainer(doc, frameMenu.id)
   const effectiveSelection: Selection = selection.kind === 'layers' ? layersSelection(selectedLayers.map((l) => l.id)) : selection
   const layer = effectiveSelection.kind === 'layer' ? (slide.layers.find((l) => l.id === effectiveSelection.id) ?? null) : null
   const multiSelected = selectedLayers.length > 1
@@ -344,6 +349,16 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   function duplicateFrame(target: Slide) {
     const { slide: copy, ops } = duplicateFrameOps(doc, target)
     if (dispatch(...ops)) selectSlide(copy.id)
+  }
+  async function copyFrameId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id)
+    } catch {
+      return say(t('editor.copyFrameIdFailed'))
+    }
+    const text = t('editor.frameIdCopied')
+    setAdded({ text, undo: false })
+    setAnnouncement(text)
   }
   function addLayout(target: SlideLayoutTarget, layout: SlideLayoutId) {
     const { slide: fresh, ops } = addLayoutOps(doc, target, layout, focused && !loose ? slide.id : null)
@@ -489,7 +504,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     setSelection(layerSelection(next.id))
     // A frame docks its timeline where the toast would sit, and the timeline already shows what was added.
     const number = now.slides.findIndex((s) => s.id === slideId) + 1
-    setAdded(p.timeMs === null && number > 0 ? { text: t('editor.addedToSlide', { number }) } : null)
+    setAdded(p.timeMs === null && number > 0 ? { text: t('editor.addedToSlide', { number }), undo: true } : null)
   }
 
   /** Swaps what a photo layer shows, keeping its box and its place in the stack. */
@@ -549,7 +564,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       board.current?.focus(first)
     }
     const text = t('editor.imported', { count: result.frameIds.length })
-    setAdded({ text })
+    setAdded({ text, undo: true })
     setAnnouncement(text)
     return null
   }
@@ -588,7 +603,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     const ops = repeatLayerOps(sync.getState().doc, slide.id, target)
     if (!ops.length || !dispatch(...ops)) return
     const text = t(linked ? 'editor.addedToOthers' : 'editor.addedToCount', { count: ops.length })
-    setAdded({ text })
+    setAdded({ text, undo: true })
     setAnnouncement(text)
   }
 
@@ -738,8 +753,12 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       onDistribute={distributeSelectedLayers}
       onDuplicateLayer={duplicateLayer}
       onRepeatLayer={canRepeatLayer ? repeatLayer : undefined}
-      onDuplicate={!loose ? () => duplicateFrame(slide) : undefined}
-      onRemove={loose ? undefined : () => removeSlide(slide)}
+      onMenu={loose ? undefined : (e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        // Its far edge lines up with the button's.
+        setFrameMenu({ id: slide.id, x: isRtl(e.currentTarget) ? r.left + FRAME_MENU_WIDTH : r.right - FRAME_MENU_WIDTH, y: r.bottom + 6 })
+      }}
+      menuOpen={frameMenu?.id === slide.id}
       onBackground={!loose ? (background) => dispatch({ op: 'slide.setBackground', slideId: slide.id, background }) : undefined}
       frameActions={!loose && (
         <CarouselSlotPicker
@@ -874,10 +893,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               onBackground={() => selectSlide(null)}
               onFrameDrop={arrangeFrames}
               onSlotHover={setDropTargetIndex}
+              onFrameMenu={setFrameMenu}
               onAddBoardSlide={() => setLayoutTarget('board')}
               onReparent={reparent}
               overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
-              outlined={comments.view.kind === 'draft' ? comments.view.spot.slideId : outlined}
+              outlined={comments.view.kind === 'draft' ? comments.view.spot.slideId : menuFrame && menuFrame.id !== container?.id ? menuFrame.id : outlined}
               comments={comments}
               onCommentTool={toggleCommentTool}
               onDropAsset={dropTile}
@@ -954,11 +974,13 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               </div>
             )}
             {added && !notice && (
-              <p role="status" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex w-fit items-center gap-3 rounded-full bg-zinc-900 py-1.5 pe-1.5 ps-4 text-sm text-white shadow-soft">
+              <p role="status" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex min-h-10 w-fit items-center gap-3 rounded-full bg-zinc-900 px-4 text-sm text-white shadow-soft">
                 {added.text}
-                <button type="button" onClick={() => (setAdded(null), undo())} className="rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
-                  {t('editor.undo')}
-                </button>
+                {added.undo && (
+                  <button type="button" onClick={() => (setAdded(null), undo())} className="-me-2.5 rounded-full px-3 py-1 font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
+                    {t('editor.undo')}
+                  </button>
+                )}
               </p>
             )}
             {!notice && !added && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
@@ -1067,6 +1089,19 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             setShareMode(null)
             // A post takes the plan's place.
             void currentPlan()
+          }}
+        />
+      )}
+      {frameMenu && menuFrame && (
+        <FrameMenu
+          at={frameMenu}
+          onCopyId={() => void copyFrameId(menuFrame.id)}
+          onDuplicate={() => duplicateFrame(menuFrame)}
+          onDelete={() => removeSlide(menuFrame)}
+          onClose={() => {
+            setFrameMenu(null)
+            // The focus goes back to where it was, and a layer that takes it is selected.
+            setSelection(selection)
           }}
         />
       )}
