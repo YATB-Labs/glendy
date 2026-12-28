@@ -228,13 +228,15 @@ longVideoUrl:
 prNumbers: []
 inApp: true
 ---
-- a bullet with `code` and **bold**.
+- a bullet with `code`, **bold** and a [link](https://example.com).
 ```
 
 ```sh
 npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md            # local D1 and R2
 npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --remote   # production, live at once
 ```
+
+`[label](url)` shows a link. The URL must start with `https://` or `http://`, or be a path on this site such as `/blog`, with no spaces or parentheses. Anything else stays text. For a bold link, put the `**` inside the label.
 
 A line of its own, `![alt](/site/changelog/v1-1/editor.webp =1600x1000)`, shows an image. The `=WIDTHxHEIGHT` size is optional and keeps the page from jumping as it loads. Images live in R2, not in this repository: put this one at `v1-1/editor.webp` beside the Markdown file, and the script uploads it to `site/changelog/v1-1/editor.webp` in `glendy-media` before it writes the entry. Browsers keep an image for a year, so give a changed image a new file name.
 

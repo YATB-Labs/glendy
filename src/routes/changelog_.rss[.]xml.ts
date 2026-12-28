@@ -4,8 +4,14 @@ import { siteConfig } from '#/lib/site'
 import { listReleases } from '#/server/changelog'
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-const spansHtml = (spans: Span[]) => spans.map((s) => (s.style === 'code' ? `<code>${escape(s.text)}</code>` : s.style === 'bold' ? `<strong>${escape(s.text)}</strong>` : escape(s.text))).join('')
-// A feed reader has no base URL, so an image's path is made absolute.
+// A feed reader has no base URL, so a link's or an image's path is made absolute.
+const spansHtml = (spans: Span[]): string =>
+  spans
+    .map((s) => {
+      if ('href' in s) return `<a href="${escape(s.href.startsWith('/') ? siteConfig.url + s.href : s.href)}">${spansHtml(s.label)}</a>`
+      return s.style === 'code' ? `<code>${escape(s.text)}</code>` : s.style === 'bold' ? `<strong>${escape(s.text)}</strong>` : escape(s.text)
+    })
+    .join('')
 const imageHtml = ({ src, alt, width, height }: Extract<Block, { kind: 'image' }>) =>
   `<p><img src="${escape(siteConfig.url + src)}" alt="${escape(alt)}"${width ? ` width="${width}" height="${height}"` : ''}></p>`
 const blockHtml = (block: Block) => {

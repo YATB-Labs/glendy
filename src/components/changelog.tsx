@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'rea
 import { createPortal } from 'react-dom'
 import { useI18n } from '#/i18n/react'
 import { wordsIn } from '#/i18n/resolve'
-import { formatReleaseDate, LAUNCH_VERSION, parseBody, videoEmbed, type LocalizedRelease, type Release, type Span } from '#/lib/changelog'
+import { localizePath } from '#/i18n/urls'
+import { formatReleaseDate, isExternal, LAUNCH_VERSION, parseBody, videoEmbed, type LocalizedRelease, type Release, type Span } from '#/lib/changelog'
 import { markWhatsNewRead } from '#/server/changelog-functions'
 import { GlendyMark } from './glendy-mark'
 import { RAIL_LABEL } from './ui'
@@ -18,8 +19,18 @@ export const PILL = `${PILL_TOGGLE} h-8 text-[13px]`
 export const PILL_PRIMARY = `${PILL_SHAPE} h-8 border-transparent bg-zinc-950 text-[13px] text-white hover:bg-zinc-800`
 
 function Spans({ spans }: { spans: Span[] }) {
+  const { lang } = useI18n()
   return spans.map((span, i) =>
-    span.style === 'code' ? (
+    'href' in span ? (
+      <a
+        key={i}
+        href={localizePath(span.href, lang)}
+        {...(isExternal(span.href) && { target: '_blank', rel: 'noopener noreferrer' })}
+        className="rounded-sm font-medium text-brand-600 underline underline-offset-2 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 [&_strong]:text-inherit"
+      >
+        <Spans spans={span.label} />
+      </a>
+    ) : span.style === 'code' ? (
       <code key={i} className="rounded-md bg-zinc-100 px-1 py-0.5 font-mono text-[0.88em] text-zinc-800">
         {span.text}
       </code>

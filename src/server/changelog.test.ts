@@ -128,8 +128,25 @@ describe('the changelog feed', () => {
     )
   })
 
+  const feedOf = async (body: string) => {
+    harness.current.sqlite
+      .prepare(`INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES ('links', 't', '2026-12-01', 'v1.0', '["Editor"]', 's', '[]', 1, ?)`)
+      .run(body)
+    const { GET } = Route.options.server!.handlers as { GET: () => Promise<Response> }
+    return (await GET()).text()
+  }
+
+  it.each([
+    ['[a <b> & "c"](https://a.test/?q="1"&r=2)', '<p><a href="https://a.test/?q=&quot;1&quot;&amp;r=2">a &lt;b&gt; &amp; &quot;c&quot;</a></p>'],
+    ['[**b** `c`](/pricing)', '<p><a href="https://glendy.ai/pricing"><strong>b</strong> <code>c</code></a></p>'],
+  ])('writes the link %s', async (body, html) => expect(await feedOf(body)).toContain(html))
+
+  it('keeps a link to an unsafe URL as text', async () => {
+    expect(await feedOf('[x](javascript:alert(1))')).toContain('<p>[x](javascript:alert(1))</p>')
+  })
+
   it('holds the whole English entry, which the localization workflow reads back from it', async () => {
-    const body = 'it\'s "quoted" & <plain>.\n\n![a "b"](/site/a.webp =800x600)\n\n- **bold & code:** `a<b>`\n- two\n\nend'
+    const body = 'it\'s "quoted" & <plain>.\n\n![a "b"](/site/a.webp =800x600)\n\n- **bold & code:** `a<b>`\n- two, [**bold** `code`](https://a.test/?a=1&b=2)\n\nend'
     harness.current.sqlite
       .prepare(`INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES ('one', 'a & b', '2026-12-01', 'v1.0', '["Editor"]', 'short.', '[]', 1, ?)`)
       .run(body)
