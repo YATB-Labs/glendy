@@ -85,7 +85,7 @@ beforeEach(() => {
   Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
-    INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
+    INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'd@x.co', 1), ('u2', 'Eve', 'e@x.co', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');
   `)
 })
@@ -172,7 +172,7 @@ describe('the video-editing flag', () => {
     getServerPostHog.mockReturnValue({ evaluateFlags })
     expect(await list()).toMatchObject({ ok: true, videos: [] })
     expect(await listVideos(eve, listVideosInput.parse({}))).toEqual(NOT_FOUND)
-    expect(evaluateFlags).toHaveBeenCalledWith('u1', { flagKeys: ['video-editing'], personProperties: { glendy_user_id: 'u1' } })
+    expect(evaluateFlags).toHaveBeenCalledWith('u1', { flagKeys: ['video-editing'], personProperties: { glendy_user_id: 'u1', email: 'd@x.co' } })
   })
 
   it('refuses another user everywhere while it is on', async () => {

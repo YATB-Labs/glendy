@@ -241,7 +241,7 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 
 `/videos` keeps a video's footage and its finished cuts. It's still being built, so it's off: the page, its sidebar entry and its API answer as if they didn't exist.
 
-- To choose who sees it, create the PostHog flag `video-editing` and release it to users by the person property `glendy_user_id`.
+- To choose who sees it, create the PostHog flag `video-editing` and release it to users by the person property `glendy_user_id` or `email`. The server sends both with each check, and sends an unverified email as empty.
 - To turn it on for every user, set `VIDEO_EDITING_ENABLED` to `true`: `npx wrangler secret put VIDEO_EDITING_ENABLED --name glendy`. For a local run, put `VIDEO_EDITING_ENABLED=true` in `.dev.vars`.
 
 Files go to the `glendy-media` bucket, and footage is large, so check R2's storage prices first.

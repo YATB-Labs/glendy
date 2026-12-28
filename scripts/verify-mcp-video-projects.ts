@@ -53,7 +53,7 @@ const posthog = createServer((req, res) => {
     const body = Buffer.concat(chunks)
     const raw = (body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body) : body).toString('utf8')
     if (!req.url?.startsWith('/flags')) return res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
-    const enabled = raw.startsWith('{') && (JSON.parse(raw) as { distinct_id?: string }).distinct_id === 'vp_u1'
+    const enabled = raw.startsWith('{') && (JSON.parse(raw) as { person_properties?: { email?: string } }).person_properties?.email === 'vp-1@example.com'
     const flag = { key: 'video-editing', enabled, variant: null, reason: { code: 'condition_match', description: 'verify' }, metadata: { id: 1, version: 1, payload: null } }
     res
       .writeHead(200, { 'content-type': 'application/json' })
