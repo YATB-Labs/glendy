@@ -23,6 +23,7 @@ import {
 } from './rules'
 import { commentAutoReplyEnabledForUser } from './flag'
 import { getRepliesOverview, repliesOverviewInput } from './overview'
+import { flagEnabledForUser } from '#/server/feature-flags'
 
 export const getRepliesPage = createServerFn({ method: 'GET' })
   .validator(repliesOverviewInput)
@@ -34,9 +35,9 @@ export const getRepliesPage = createServerFn({ method: 'GET' })
 /** What the app shell shows for the signed-in user. */
 export const getAppNav = createServerFn({ method: 'GET' }).handler(async () => {
   const user = await verifiedUser()
-  const autoReplies = await commentAutoReplyEnabledForUser(user?.id)
+  const [autoReplies, videos] = await Promise.all([commentAutoReplyEnabledForUser(user?.id), flagEnabledForUser('videoEditing', user?.id)])
   // billingNav shows the Billing item. glendyAgent gates built-in board chat.
-  return { autoReplies, sidebarCollapsed: getCookie(SIDEBAR_COOKIE) === '1', billingNav: Boolean(user) && billingEnabled(), glendyAgent: hostedAiEnabled() }
+  return { autoReplies, videos, sidebarCollapsed: getCookie(SIDEBAR_COOKIE) === '1', billingNav: Boolean(user) && billingEnabled(), glendyAgent: hostedAiEnabled() }
 })
 
 export const retrySubscription = createServerFn({ method: 'POST' })

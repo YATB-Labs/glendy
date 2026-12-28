@@ -237,6 +237,15 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 - **Cloudflare Web Analytics:** set `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` in `.env.production.local`. The README's [Cloudflare Web Analytics](README.md#cloudflare-web-analytics) section says where to find it.
 - **Slack:** the secret `SLACK_BOT_TOKEN` with `SLACK_ALERTS_CHANNEL_ID` posts usage alerts, and with `SLACK_BILLING_ALERTS_CHANNEL_ID` posts billing events. Each channel is optional. They matter only with billing on.
 
+### Video projects
+
+`/videos` keeps a video's footage and its finished cuts. It's still being built, so it's off: the page, its sidebar entry and its API answer as if they didn't exist.
+
+- To choose who sees it, create the PostHog flag `video-editing` and release it to users by the person property `glendy_user_id`.
+- To turn it on for every user, set `VIDEO_EDITING_ENABLED` to `true`: `npx wrangler secret put VIDEO_EDITING_ENABLED --name glendy`. For a local run, put `VIDEO_EDITING_ENABLED=true` in `.dev.vars`.
+
+Files go to the `glendy-media` bucket, and footage is large, so check R2's storage prices first.
+
 ### Open metrics
 
 A public page at `/open` with your deployment's numbers: sign-ups, paying customers, revenue, MCP calls, posts, carousels, active creators and auto-replies. They count every account, your own too. `GET /api/open` answers the same as JSON.

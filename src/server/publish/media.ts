@@ -29,7 +29,7 @@ export const POSTER_MAX_BYTES = 1024 ** 2
 export const exportMediaId = (exportId: string, ordinal: number) => `${exportId}-${ordinal}`
 
 export const partCount = (size: number) => Math.max(1, Math.ceil(size / PART_BYTES))
-const partSize = (size: number, partNumber: number) =>
+export const partSize = (size: number, partNumber: number) =>
   partNumber < partCount(size) ? PART_BYTES : size - PART_BYTES * (partCount(size) - 1)
 
 export type MediaView = Pick<
@@ -201,14 +201,19 @@ export async function serveOwnedMedia(actor: Actor | null, mediaId: string, requ
   })
 }
 
+/** Whether these bytes are a poster: a JPEG up to POSTER_MAX_BYTES. */
+export function isPosterJpeg(jpeg: ArrayBuffer) {
+  const head = new Uint8Array(jpeg, 0, Math.min(2, jpeg.byteLength))
+  return jpeg.byteLength <= POSTER_MAX_BYTES && head[0] === 0xff && head[1] === 0xd8
+}
+
 export type SavePosterResult = { ok: true } | { ok: false; error: 'not_found' | 'bad_poster' }
 
 /** Saves a video's poster, a JPEG up to POSTER_MAX_BYTES. Saving it again replaces it. */
 export async function savePoster(actor: Actor, mediaId: string, jpeg: ArrayBuffer): Promise<SavePosterResult> {
   const row = await ownedMedia(actor.userId, mediaId)
   if (row?.kind !== 'video') return { ok: false, error: 'not_found' }
-  const head = new Uint8Array(jpeg, 0, Math.min(2, jpeg.byteLength))
-  if (jpeg.byteLength > POSTER_MAX_BYTES || head[0] !== 0xff || head[1] !== 0xd8) return { ok: false, error: 'bad_poster' }
+  if (!isPosterJpeg(jpeg)) return { ok: false, error: 'bad_poster' }
   await env.MEDIA.put(posterKey(row.brandId, mediaId), jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
   return { ok: true }
 }

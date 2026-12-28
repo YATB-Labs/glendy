@@ -1,0 +1,169 @@
+// Video projects: the operations on a project itself. Its files are in ./files.ts. Each operation takes the actor and
+// goes through ownedVideo or videoBrand, which refuse as `not_found` while the video-editing flag is off for them.
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { ownedBrand } from '#/server/brands'
+import { db } from '#/server/db/client'
+import { brand, video, VIDEO_STATUSES, videoAsset, videoDraft } from '#/server/db/schema'
+import { flagEnabledForUser } from '#/server/feature-flags'
+import type { Actor } from '#/server/social/connect'
+
+const NOT_FOUND = { ok: false, error: 'not_found' } as const
+
+const videoBrand = async (actor: Actor, brandId?: string) =>
+  (await flagEnabledForUser('videoEditing', actor.userId)) ? ownedBrand(actor.userId, brandId) : undefined
+
+/** The video, if the actor owns its brand and the feature is on for them. */
+export async function ownedVideo(actor: Actor, videoId: string) {
+  if (!(await flagEnabledForUser('videoEditing', actor.userId))) return undefined
+  return db
+    .select(getTableColumns(video))
+    .from(video)
+    .innerJoin(brand, eq(brand.id, video.brandId))
+    .where(and(eq(video.id, videoId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+}
+
+const title = z.string().trim().min(1).max(120)
+const description = z
+  .string()
+  .trim()
+  .max(2000)
+  .nullable()
+  .transform((text) => text || null)
+
+/** The title in a URL: lowercase ASCII words joined by dashes. A title with none of those is "video". */
+const slugOf = (text: string) =>
+  text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 60)
+    .replace(/^-|-$/g, '') || 'video'
+
+/** Omit `brandId` for the actor's first brand. A retry with the same `requestId` makes no second video: it saves its title and description to the first. */
+export const createVideoInput = z.object({ brandId: z.string().min(1).optional(), title, description: description.optional(), requestId: z.uuid().optional() })
+
+export async function createVideo(actor: Actor, input: z.infer<typeof createVideoInput>) {
+  const owned = await videoBrand(actor, input.brandId)
+  if (!owned) return NOT_FOUND
+  const id = input.requestId ?? crypto.randomUUID()
+  const made = input.requestId && (await db.select({ id: video.id }).from(video).where(and(eq(video.id, id), eq(video.brandId, owned.id))).get())
+  if (made) return updateVideo(actor, { videoId: id, title: input.title, description: input.description })
+  const base = slugOf(input.title)
+  // The brand's second "Launch day" gets a few characters of its id.
+  for (const slug of [base, `${base}-${id.slice(0, 8)}`]) {
+    const [created] = await db
+      .insert(video)
+      .values({ id, brandId: owned.id, slug, title: input.title, description: input.description ?? null })
+      .onConflictDoNothing({ target: [video.brandId, video.slug] })
+      .returning()
+    if (created) return { ok: true, video: created } as const
+  }
+  throw new Error('No free slug for the video')
+}
+
+export const updateVideoInput = z.object({
+  videoId: z.string().min(1),
+  title: title.optional(),
+  description: description.optional(),
+  status: z.enum(VIDEO_STATUSES).optional(),
+})
+
+/** Changes the fields given. The slug stays, so links keep working. */
+export async function updateVideo(actor: Actor, { videoId, ...changes }: z.infer<typeof updateVideoInput>) {
+  if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
+  const [updated] = await db.update(video).set({ ...changes, updatedAt: new Date() }).where(eq(video.id, videoId)).returning()
+  return { ok: true, video: updated } as const
+}
+
+export const listVideosInput = z.object({ brandId: z.string().min(1).optional(), status: z.enum(VIDEO_STATUSES).default('active') })
+
+/** The brand's videos, the last one worked on first, each with its latest finished draft and how many files it has. */
+export async function listVideos(actor: Actor, input: z.infer<typeof listVideosInput>) {
+  const owned = await videoBrand(actor, input.brandId)
+  if (!owned) return NOT_FOUND
+  const rows = await db
+    .select({
+      ...getTableColumns(video),
+      assetCount: sql<number>`(SELECT count(*) FROM video_asset a WHERE a.video_id = ${video.id} AND a.status = 'ready')`,
+      draftId: videoDraft.id,
+      versionNumber: videoDraft.versionNumber,
+      posterKey: videoDraft.posterKey,
+    })
+    .from(video)
+    .leftJoin(
+      videoDraft,
+      and(eq(videoDraft.videoId, video.id), eq(videoDraft.versionNumber, sql`(SELECT max(d.version_number) FROM video_draft d WHERE d.video_id = ${video.id})`)),
+    )
+    .where(and(eq(video.brandId, owned.id), eq(video.status, input.status)))
+    .orderBy(desc(video.updatedAt), desc(video.id))
+  const videos = rows.map(({ draftId, versionNumber, posterKey, ...row }) => ({
+    ...row,
+    latestDraft: draftId && versionNumber ? { id: draftId, versionNumber, hasPoster: posterKey !== null } : null,
+  }))
+  return { ok: true, brandId: owned.id, videos } as const
+}
+export type VideoListItem = Extract<Awaited<ReturnType<typeof listVideos>>, { ok: true }>['videos'][number]
+
+export const videoIdInput = z.object({ videoId: z.string().min(1) })
+
+export const ASSET_VIEW = {
+  id: videoAsset.id,
+  fileName: videoAsset.fileName,
+  kind: videoAsset.kind,
+  contentType: videoAsset.contentType,
+  sizeBytes: videoAsset.sizeBytes,
+  durationMs: videoAsset.durationMs,
+  width: videoAsset.width,
+  height: videoAsset.height,
+  notes: videoAsset.notes,
+  status: videoAsset.status,
+  createdAt: videoAsset.createdAt,
+}
+
+export const DRAFT_VIEW = {
+  id: videoDraft.id,
+  versionNumber: videoDraft.versionNumber,
+  title: videoDraft.title,
+  changeNote: videoDraft.changeNote,
+  parentDraftId: videoDraft.parentDraftId,
+  branchName: videoDraft.branchName,
+  fileName: videoDraft.fileName,
+  contentType: videoDraft.contentType,
+  sizeBytes: videoDraft.sizeBytes,
+  durationMs: videoDraft.durationMs,
+  width: videoDraft.width,
+  height: videoDraft.height,
+  hasPoster: sql<boolean>`${videoDraft.posterKey} IS NOT NULL`.mapWith(Boolean),
+  status: videoDraft.status,
+  createdAt: videoDraft.createdAt,
+}
+
+const assetsOf = (videoId: string) =>
+  db.select(ASSET_VIEW).from(videoAsset).where(eq(videoAsset.videoId, videoId)).orderBy(desc(videoAsset.createdAt), desc(videoAsset.id))
+/** Newest version first. One still uploading has no version yet, and sorts last. */
+const draftsOf = (videoId: string) =>
+  db.select(DRAFT_VIEW).from(videoDraft).where(eq(videoDraft.videoId, videoId)).orderBy(desc(videoDraft.versionNumber), desc(videoDraft.createdAt))
+
+export type VideoAssetView = Awaited<ReturnType<typeof assetsOf>>[number]
+export type VideoDraftView = Awaited<ReturnType<typeof draftsOf>>[number]
+
+export async function listVideoAssets(actor: Actor, { videoId }: z.infer<typeof videoIdInput>) {
+  if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
+  return { ok: true, assets: await assetsOf(videoId) } as const
+}
+
+export async function listVideoDrafts(actor: Actor, { videoId }: z.infer<typeof videoIdInput>) {
+  if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
+  return { ok: true, drafts: await draftsOf(videoId) } as const
+}
+
+/** A video with its files and its drafts. */
+export async function getVideo(actor: Actor, { videoId }: z.infer<typeof videoIdInput>) {
+  const owned = await ownedVideo(actor, videoId)
+  if (!owned) return NOT_FOUND
+  const [assets, drafts] = await Promise.all([assetsOf(videoId), draftsOf(videoId)])
+  return { ok: true, video: owned, assets, drafts } as const
+}

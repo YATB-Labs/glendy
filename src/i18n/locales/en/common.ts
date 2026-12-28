@@ -44,6 +44,7 @@ export default {
   navStyles: 'Carousel Styles',
   navSupport: 'Support',
   navUploads: 'Uploads',
+  navVideos: 'Videos',
   sidebarCollapse: 'Collapse sidebar',
   sidebarExpand: 'Expand sidebar',
 } as const

@@ -9,6 +9,13 @@ export function clock(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** A file's size: "12 KB", "4.5 MB", "1.2 GB". */
+export function fileSize(bytes: number, locale: string) {
+  if (bytes < 1024 ** 2) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  const [value, unit] = bytes < 1024 ** 3 ? [bytes / 1024 ** 2, 'MB'] : [bytes / 1024 ** 3, 'GB']
+  return `${value.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} ${unit}`
+}
+
 /** One shell word, safe to paste into a terminal: `it's` becomes `'it'\''s'`. */
 export const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
