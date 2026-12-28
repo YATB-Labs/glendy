@@ -3,7 +3,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { AllowButton } from '#/components/access'
 import { HandoffSheet, useGlendyAgentEnabled } from '#/components/agent-handoff'
 import { AccountsHeaderButton, AccountsSheet } from '#/components/accounts-sheet'
-import { BLOCK_SHORT_KEY, Cover } from '#/components/carousel'
+import { BLOCK_SHORT_KEY, Cover, SlidesMark } from '#/components/carousel'
 import { parseConnectReturn } from '#/components/connect-card'
 import { FromThisVideo, useFromThisVideo } from '#/components/from-this-video'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -273,6 +273,8 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
   const compact = compactFormat(locale)
   const day = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
   const { platform } = account
+  const blocked = post.conversionId ? null : post.blocked
+  const isSlides = blocked === 'already_carousel' || blocked === 'photo'
   const metrics = [
     ['publishing.postsViews', post.views],
     ['publishing.postsLikes', post.likes],
@@ -281,7 +283,7 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
   ] as const
   return (
     <li className={`overflow-hidden ${CARD}`}>
-      <a href={post.permalink} target="_blank" rel="noreferrer" className="block">
+      <a href={post.permalink} target="_blank" rel="noreferrer" className="@container relative block">
         {post.hasCover ? (
           <img src={`/api/posts/${post.id}/cover`} alt="" loading="lazy" className="aspect-[4/5] w-full bg-zinc-100 object-cover" />
         ) : (
@@ -289,9 +291,10 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
             {PLATFORM[platform]}
           </div>
         )}
+        {isSlides && <SlidesMark reason={blocked} />}
       </a>
       <div className="space-y-2 p-3">
-        <p className="line-clamp-2 min-h-10 text-sm text-zinc-700">{post.caption ?? t('publishing.noCaption')}</p>
+        <p className={`${isSlides ? 'line-clamp-4' : 'line-clamp-2'} min-h-10 text-sm text-zinc-700`}>{post.caption ?? t('publishing.noCaption')}</p>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           {metrics.map(([label, value]) => (
             <div key={label} className="flex justify-between gap-2">
@@ -301,7 +304,7 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
           ))}
         </dl>
         {post.postedAt && <p className="text-xs text-zinc-400">{day.format(post.postedAt)}</p>}
-        <ConvertAction accountId={account.id} post={post} brandId={brandId} />
+        {!isSlides && <ConvertAction accountId={account.id} post={post} brandId={brandId} blocked={blocked} />}
       </div>
     </li>
   )
@@ -312,14 +315,14 @@ function PostCard({ post, account, brandId }: { post: Post; account: Account; br
  * While Glendy's own agent is off, it opens the hand-off sheet right here instead. A video converted before first
  * shows the carousels made from it.
  */
-function ConvertAction({ accountId, post, brandId }: { accountId: string; post: Post; brandId: string }) {
+function ConvertAction({ accountId, post, brandId, blocked }: { accountId: string; post: Post; brandId: string; blocked: keyof typeof BLOCK_SHORT_KEY | null }) {
   const glendyAgent = useGlendyAgentEnabled()
   const router = useRouter()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<'made' | 'handoff' | null>(null)
   const { t } = useI18n()
 
-  if (post.blocked && !post.conversionId) {
+  if (blocked) {
     const reason = `convert-reason-${post.id}`
     return (
       <div className="space-y-1">
@@ -327,7 +330,7 @@ function ConvertAction({ accountId, post, brandId }: { accountId: string; post: 
           {t('publishing.postsConvert')}
         </Button>
         <p id={reason} className="text-center text-xs text-zinc-500">
-          {t(BLOCK_SHORT_KEY[post.blocked])}
+          {t(BLOCK_SHORT_KEY[blocked])}
         </p>
       </div>
     )

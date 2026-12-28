@@ -834,8 +834,9 @@ async function main() {
         page.getByRole('region', { name: region }).locator('li').evaluateAll((cards) =>
           cards.map((li) => {
             const button = li.querySelector<HTMLAnchorElement | HTMLButtonElement>('a[href^="/carousels/new"], button')
-            const reason = button?.getAttribute('aria-describedby')
-            return `${button?.textContent}${button instanceof HTMLButtonElement && button.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
+            if (!button) return li.querySelector('a [role="img"]')?.getAttribute('aria-label')
+            const reason = button.getAttribute('aria-describedby')
+            return `${button.textContent}${button instanceof HTMLButtonElement && button.disabled ? ' (disabled)' : ''}${reason ? `: ${document.getElementById(reason)?.textContent}` : ''}`
           }),
         )
       expectEqual(
@@ -844,9 +845,9 @@ async function main() {
         'Convert to carousel',
       )
       expectEqual(
-        'carousel, photo and text posts on /posts show Convert disabled with a short reason',
+        'carousel and photo posts on /posts show their icon and no Convert; a text post shows it disabled with a short reason',
         [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
-        'Convert to carousel (disabled): Already a carousel | Convert to carousel (disabled): No video to convert | Convert to carousel (disabled): Photos are already slides',
+        'Carousel | Convert to carousel (disabled): No video to convert | Photo',
       )
       // In its own tab, so this page stays on /posts for the next step.
       const convertHref = await page.getByRole('region', { name: 'TikTok @dana.kim' }).getByRole('link', { name: 'Convert to carousel' }).first().getAttribute('href')
