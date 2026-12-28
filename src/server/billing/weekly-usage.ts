@@ -5,7 +5,7 @@
 // SLACK_ALERTS_CHANNEL_ID is blank (src/server/slack.ts).
 import { env } from 'cloudflare:workers'
 import { and, eq, sql } from 'drizzle-orm'
-import { formatCalls, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
+import { CALLS_PER_PLAN_UNIT, formatCalls, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallWeeklyAlert, agentCallWeeklyUsage, brand, type AGENT_CALL_ALERT_KINDS } from '#/server/db/schema'
 import { postSlackMessage, slackReady } from '#/server/slack'
@@ -81,7 +81,7 @@ async function sendWeeklyAlert(input: { brandId: string; weekStartMs: number; ca
     `Brand: ${named?.name ?? '(deleted)'} (${brandId})`,
     `Week (UTC): Mon ${isoDay(weekStartMs)} – Sun ${isoDay(weekStartMs + WEEK_MS - 1)}`,
     `Calls this week: ${formatCalls(callCount)}`,
-    `Plan: ${plan.kind === 'free' ? 'free' : `subscription (${plan.units} × 1M/mo)`}`,
+    `Plan: ${plan.kind === 'free' ? 'free' : `subscription (${plan.units} × ${formatCalls(CALLS_PER_PLAN_UNIT)}/mo)`}`,
     `Alert: ${exceeded ? 'exceeded_1m (over 1M/week)' : 'milestone'}`,
   ].join('\n')
 

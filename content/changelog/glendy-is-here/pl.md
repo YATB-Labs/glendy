@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy już jest
 summary: glendy już działa: własny agent ai, swobodny edytor karuzel, planowanie postów na instagram i facebook oraz kod, który możesz uruchomić samodzielnie.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy oficjalnie ujrzało światło dzienne. to studio karuzel dla twórców, którzy chcą zamieniać pomysły, filmy i surowe zdjęcia w posty, przy których kciuk się zatrzymuje, bez dwóch godzin przesuwania pól tekstowych. oto jak to wszystko działa:
 
@@ -21,5 +21,5 @@ glendy oficjalnie ujrzało światło dzienne. to studio karuzel dla twórców, k
 
 ![Kalendarz treści na grudzień z opublikowanymi i zaplanowanymi postami na Instagramie i Facebooku](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **proste ceny dla agentów:** zacznij od 100 bezpłatnych wywołań mcp tygodniowo, łącznie dla wszystkich marek bez subskrypcji, albo przełącz markę na 20 USD miesięcznie za 1 000 000 wywołań, gdy twój agent haruje bez przerwy.
+- **proste ceny dla agentów:** zacznij od 100 bezpłatnych wywołań mcp tygodniowo, łącznie dla wszystkich marek bez subskrypcji, albo przełącz markę na 20 USD miesięcznie za 100 000 wywołań, gdy twój agent haruje bez przerwy.
 - **przeczytaj kod, uruchom go u siebie:** kod glendy jest publiczny na githubie, a kod źródłowy jest dostępny na licencji MITNC-1.0, więc możesz zobaczyć dokładnie, jak działa, i uruchomić go na własnym koncie cloudflare. `SELF_HOSTING.md` prowadzi od sklonowania repozytorium do działającego wdrożenia i ma sekcję, którą możesz od razu przekazać swojemu agentowi do kodowania.

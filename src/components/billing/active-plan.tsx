@@ -2,7 +2,7 @@ import { UsageBar } from '#/components/billing/usage-bar'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { AUTO_REPLY_ADDON_CENTS, CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_CENTS, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT } from '#/lib/billing'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
 const UNIT_DOLLARS = CALL_PLAN_UNIT_CENTS / 100
@@ -39,7 +39,7 @@ export function ActivePlan({
   const mood = plan.blocked || !plan.entitled ? 'error' : plan.used / plan.limit > 0.8 ? 'thinking' : 'happy'
   const addPrimary = plan.blocked
   const addCalls = addUnit ?? (() => portal.open('update'))
-  const addLabel = addUnit ? t('billing.planAddUnit', { price: `$${UNIT_DOLLARS}` }) : t('billing.planAddCalls')
+  const addLabel = addUnit ? t('billing.planAddUnitCalls', { price: `$${UNIT_DOLLARS}`, calls: formatCalls(CALLS_PER_PLAN_UNIT) }) : t('billing.planAddCalls')
   const monthly = plan.quantity * UNIT_DOLLARS + (plan.autoReplyAddon ? AUTO_REPLY_ADDON_CENTS / 100 : 0)
   const quietAdd = plan.entitled && !plan.blocked && !canceling
 
@@ -83,7 +83,7 @@ export function ActivePlan({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <span className={CHIP}>{t('billing.planUnits', { quantity: plan.quantity })}</span>
+          <span className={CHIP}>{t('billing.planUnitCalls', { quantity: plan.quantity, calls: formatCalls(CALLS_PER_PLAN_UNIT) })}</span>
           <span className={CHIP}>{t('billing.planPerMonth', { amount: monthly.toLocaleString(locale) })}</span>
           {plan.entitled && end && <span className={CHIP}>{t(canceling ? 'billing.planEnds' : 'billing.planRenews', { date: end })}</span>}
         </div>

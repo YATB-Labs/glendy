@@ -10,7 +10,7 @@ import { heroAgents, pricingTiers } from '#/lib/site'
 
 const WORDS = {
   free: { name: 'landing.pricingFreeName', per: 'landing.pricingFreePer', callsPer: 'landing.pricingFreeCalls', note: null, replies: 'landing.pricingFreeReplies' },
-  monthly: { name: 'landing.pricingMonthlyName', per: 'landing.pricingMonthlyPer', callsPer: 'landing.pricingMonthlyCalls', note: 'landing.pricingMonthlyNote', replies: 'landing.pricingMonthlyReplies' },
+  monthly: { name: 'landing.pricingMonthlyName', per: 'landing.pricingMonthlyPer', callsPer: 'landing.pricingMonthlyCalls', note: 'landing.pricingMonthlyEstimate', replies: 'landing.pricingMonthlyReplies' },
 } as const
 
 /** The agents that make the calls, as a row of circles that overlap up to, but not over, each logo. */

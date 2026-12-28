@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy đã có mặt
 summary: glendy đã ra mắt: dùng trợ lý ai của riêng bạn, trình chỉnh sửa carousel tự do, lên lịch đăng lên instagram và facebook, và mã nguồn bạn có thể tự chạy.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy đã chính thức ra mắt. đây là studio carousel dành cho những nhà sáng tạo muốn biến ý tưởng, video và ảnh thô thành những bài đăng khiến người ta phải dừng lướt, mà không mất hai tiếng ngồi nhích từng ô chữ. mọi thứ hoạt động thế này:
 
@@ -21,5 +21,5 @@ glendy đã chính thức ra mắt. đây là studio carousel dành cho những 
 
 ![Lịch nội dung tháng 12, với các bài đăng Instagram và Facebook đã đăng và đã lên lịch](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **giá đơn giản cho trợ lý:** bắt đầu với 100 lượt gọi mcp miễn phí mỗi tuần, dùng chung cho các thương hiệu chưa đăng ký gói, hoặc chuyển một thương hiệu sang gói $20/tháng để có 1.000.000 lượt gọi khi trợ lý của bạn chạy không ngừng nghỉ.
+- **giá đơn giản cho trợ lý:** bắt đầu với 100 lượt gọi mcp miễn phí mỗi tuần, dùng chung cho các thương hiệu chưa đăng ký gói, hoặc chuyển một thương hiệu sang gói $20/tháng để có 100.000 lượt gọi khi trợ lý của bạn chạy không ngừng nghỉ.
 - **đọc mã nguồn, tự chạy lấy:** mã nguồn của glendy được công khai trên github theo giấy phép MITNC-1.0, nên bạn có thể xem chính xác cách nó hoạt động và chạy trên tài khoản cloudflare của riêng mình. `SELF_HOSTING.md` dẫn bạn đi từ lúc clone đến khi triển khai xong, kèm một phần bạn có thể giao thẳng cho trợ lý lập trình của mình.

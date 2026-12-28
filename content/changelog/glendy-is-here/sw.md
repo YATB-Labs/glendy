@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy imefika
 summary: glendy imezinduliwa: tumia wakala wako mwenyewe wa ai, kihariri huru cha karuseli, kuratibu machapisho ya instagram na facebook, na msimbo unaoweza kuuendesha mwenyewe.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy imezinduliwa rasmi. ni studio ya karuseli iliyojengwa kwa ajili ya watayarishi wanaotaka kugeuza mawazo, video na picha ghafi kuwa machapisho yanayomfanya mtu aache kusogeza skrini, bila kupoteza saa mbili kusukumasukuma visanduku vya maandishi. hivi ndivyo yote yanavyofanya kazi:
 
@@ -21,5 +21,5 @@ glendy imezinduliwa rasmi. ni studio ya karuseli iliyojengwa kwa ajili ya wataya
 
 ![Kalenda ya maudhui ya Desemba, yenye machapisho ya Instagram na Facebook yaliyochapishwa na yaliyoratibiwa](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **bei rahisi kuelewa ya wakala:** anza na miito 100 ya mcp ya bila malipo kila wiki kwa chapa zako zote zisizo na usajili, au hamishia chapa moja kwenye $20/mwezi upate miito 1,000,000 wakati wakala wako anachapa kazi bila kupumzika.
+- **bei rahisi kuelewa ya wakala:** anza na miito 100 ya mcp ya bila malipo kila wiki kwa chapa zako zote zisizo na usajili, au hamishia chapa moja kwenye $20/mwezi upate miito 100,000 wakati wakala wako anachapa kazi bila kupumzika.
 - **soma msimbo, uendeshe mwenyewe:** msimbo wa glendy uko wazi kwa umma kwenye github na unapatikana chini ya leseni ya MITNC-1.0, kwa hivyo unaweza kuona hasa jinsi inavyofanya kazi na kuiendesha kwenye akaunti yako mwenyewe ya cloudflare. `SELF_HOSTING.md` hukuongoza kuanzia kunakili hifadhi hadi mfumo unaofanya kazi mtandaoni, ikiwa na sehemu unayoweza kumkabidhi moja kwa moja wakala wako wa kuandika msimbo.

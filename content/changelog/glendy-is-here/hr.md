@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy je stigao
 summary: glendy je vani: vlastiti ai agent, slobodni uređivač karusela, zakazivanje na instagramu i facebooku te kod koji možeš pokrenuti samostalno.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy je službeno vani. to je studio za karusele namijenjen kreatorima koji ideje, videozapise i neobrađene fotografije žele pretvoriti u objave koje zaustavljaju skrolanje, bez dva sata pomicanja tekstnih okvira. evo kako sve to radi:
 
@@ -21,5 +21,5 @@ glendy je službeno vani. to je studio za karusele namijenjen kreatorima koji id
 
 ![Kalendar sadržaja za prosinac s objavljenim i zakazanim objavama na Instagramu i Facebooku](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **jednostavne cijene za agente:** počni sa 100 besplatnih mcp poziva tjedno, ukupno za sve brendove bez pretplate, ili prebaci brend na 20 USD mjesečno za 1.000.000 poziva kad tvoj agent radi bez prestanka.
+- **jednostavne cijene za agente:** počni sa 100 besplatnih mcp poziva tjedno, ukupno za sve brendove bez pretplate, ili prebaci brend na 20 USD mjesečno za 100.000 poziva kad tvoj agent radi bez prestanka.
 - **pročitaj kod, pokreni ga samostalno:** kod aplikacije glendy javan je na githubu, a izvorni je kod dostupan pod licencom MITNC-1.0, pa možeš točno vidjeti kako radi i pokrenuti ga na vlastitom računu za cloudflare. `SELF_HOSTING.md` vodi te od kloniranja do aktivne implementacije, a ima i odjeljak koji možeš ravno predati svojem agentu za programiranje.
