@@ -6,7 +6,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
   const rows: [string, string][] = [
     ['T', t('editor.keyAddText')],
-    ['C', t('editor.keyCommentDoes')],
+    ['C', t('editor.keyCommentsDoes')],
     [t('editor.keyEnter'), t('editor.keyEnterDoes')],
     [t('editor.keyArrows'), t('editor.keyArrowsDoes')],
     ['⌘C / ⌘X / ⌘V', t('editor.keyClipboardDoes')],

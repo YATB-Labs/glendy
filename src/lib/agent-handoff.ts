@@ -82,15 +82,15 @@ Write the slides yourself.${plan(p.day)}
 When you're done, send me the url again.`
 }
 
-/** Has the agent address the comments on a carousel's slides and reply to each. */
+/** Has the agent address the comments on a carousel and reply to each. */
 export function commentsPrompt(carouselId: string): string {
   const id = JSON.stringify({ carouselId })
-  return `Address my comments on the slides of my carousel in ${name}.
+  return `Address my comments on my carousel in ${name}.
 
 Use the ${name} tools:
 1. get_carousel ${id}. If you can open a browser and the board isn't open yet, open its url there, so I can watch you work.
-2. list_slide_comments ${id}. Address each comment with waiting true. Read its whole thread. slideId and layerId say what it is on, and x and y where on the slide it points.
-3. get_frame each of those slides, then make the changes with update_frame. Change only what the comments ask for.
+2. list_slide_comments ${id}. Address each comment with waiting true. Read its whole thread. slideId and layerId say what it is on, and x and y where on the slide it points. slideId null means it is about the board as a whole: decide which slides it affects. If a message has attachments, open each with get_upload_file.
+3. get_frame each slide you will change, then make the changes with update_frame. Change only what the comments ask for.
 4. get_frame each slide again and fix anything that looks wrong.
 5. reply_to_slide_comments with one short reply on each comment: what you changed, or your question if you can't tell what I want.
 Don't resolve or delete my comments. I resolve them myself once I have checked your changes.`
@@ -106,7 +106,7 @@ Use the ${name} tools:
 2. Edit the video on this computer. Change only what the comments ask for, then watch the new cut at each change to check it.
 3. request_video_draft_upload adds the cut as a new version. Say what changed in changeNote.
 4. create_video_comment_reply on each comment: what you changed, with the moment in the new version where I can see it. If you can't tell what I want, ask me there.
-5. Attach proof to each of those replies with request_video_asset_upload and the reply's commentId: a still, a short clip, or whatever shows it best.
+5. Attach proof to each of those replies with request_video_comment_attachments and the reply's commentId: a still, a short clip, or whatever shows it best.
 6. request_video_review with the new cut and the proof files, and open its page, so I can check everything before it is uploaded.
 Run the uploads in the background, and call finalize_video_upload as each one ends.
 Don't resolve or delete my comments. I resolve them myself once I have checked your proof.`

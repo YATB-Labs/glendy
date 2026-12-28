@@ -1085,6 +1085,11 @@ describe('slide comment MCP tools', () => {
     expect(await reply('gone')).toEqual({ ok: false, error: 'comment_not_found', commentIds: ['gone'], message: expect.stringContaining('list_slide_comments') })
     expect(await reply(commentId)).toMatchObject({ ok: true })
     expect(await run('list_slide_comments', { carouselId })).toMatchObject({ comments: [{ waiting: false }] })
+
+    const add = (spot: object) => run('add_slide_comment', { carouselId, commentId: crypto.randomUUID(), text: 'Which palette?', ...spot })
+    expect(await add({})).toMatchObject({ ok: true })
+    expect(await add({ x: 0.5, y: 0.5 })).toMatchObject({ ok: false, error: 'invalid_input' })
+    expect(await run('list_slide_comments', { carouselId })).toMatchObject({ comments: [{ slideId }, { slideId: null, x: null, y: null, layerId: null }] })
   })
 })
 
@@ -1166,6 +1171,7 @@ describe('video project MCP tools', () => {
     'list_video_drafts',
     'request_video_asset_upload',
     'request_video_draft_upload',
+    'request_video_comment_attachments',
     'request_video_file_upload',
     'finalize_video_upload',
     'get_video_file_url',
@@ -1209,6 +1215,9 @@ describe('video project MCP tools', () => {
       ['delete_video_asset', { assetId: 'x' }],
       ['list_video_comments', { videoId }],
       ['create_video_comment', { draftId: 'x', body: 'Hi' }],
+      ['request_video_comment_attachments', { commentId: 'x', files: [{ fileName: 'a.png', contentType: 'image/png', sizeBytes: 1 }] }],
+      ['finalize_video_upload', { type: 'attachment', fileId: 'x' }],
+      ['request_video_file_upload', { type: 'attachment', fileId: 'x', fileName: 'a.png', sizeBytes: 1 }],
       ['set_video_comment_resolved', { commentId: 'x', resolved: true }],
     ] as const) {
       expect(await run(name, args, other)).toEqual({ ok: false, error: 'not_found', message: expect.stringContaining('list_videos') })

@@ -1,6 +1,6 @@
 // Video projects: the operations on a project itself. Its files are in ./files.ts. Each operation takes the actor and
 // goes through ownedVideo or videoBrand, which refuse as `not_found` while the video-editing flag is off for them.
-import { and, desc, eq, getTableColumns, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -100,7 +100,7 @@ export async function listVideos(actor: VideoActor, input: z.infer<typeof listVi
   const rows = await db
     .select({
       ...getTableColumns(video),
-      assetCount: sql<number>`(SELECT count(*) FROM video_asset a WHERE a.video_id = ${video.id} AND a.status = 'ready' AND a.comment_id IS NULL)`,
+      assetCount: sql<number>`(SELECT count(*) FROM video_asset a WHERE a.video_id = ${video.id} AND a.status = 'ready')`,
       draftId: videoDraft.id,
       versionNumber: videoDraft.versionNumber,
       posterKey: videoDraft.posterKey,
@@ -154,9 +154,8 @@ export const DRAFT_VIEW = {
   createdAt: videoDraft.createdAt,
 }
 
-/** Without the files attached to comments: those are read with the comments. */
 const assetsOf = (videoId: string) =>
-  db.select(ASSET_VIEW).from(videoAsset).where(and(eq(videoAsset.videoId, videoId), isNull(videoAsset.commentId))).orderBy(desc(videoAsset.createdAt), desc(videoAsset.id))
+  db.select(ASSET_VIEW).from(videoAsset).where(eq(videoAsset.videoId, videoId)).orderBy(desc(videoAsset.createdAt), desc(videoAsset.id))
 /** Newest version first. One the browser is still uploading has no version yet, and sorts last. */
 const draftsOf = (videoId: string) =>
   db.select(DRAFT_VIEW).from(videoDraft).where(eq(videoDraft.videoId, videoId)).orderBy(desc(videoDraft.versionNumber), desc(videoDraft.createdAt))

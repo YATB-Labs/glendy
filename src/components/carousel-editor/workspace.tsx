@@ -130,10 +130,10 @@ export function Workspace({
   }
   // An open comment comes into view once, and again when the room around it changes. After that the creator can pan away.
   const spot = comments.panel && (!touch || comments.drawerHeight > 0) ? comments.spot : null
-  const reveal = spot ? [spot.slideId, spot.x, spot.y, size.width, size.height, touch && comments.drawerHeight].join() : ''
+  const reveal = spot?.slideId ? [spot.slideId, spot.x, spot.y, size.width, size.height, touch && comments.drawerHeight].join() : ''
   if (view && size.width === fitted.width && size.height === fitted.height && reveal !== revealed) {
     setRevealed(reveal)
-    if (spot) setView(revealSpot(view, world(spot.slideId), height, spot, size, touch ? comments.drawerHeight : null))
+    if (spot?.slideId) setView(revealSpot(view, world(spot.slideId), height, spot, size, touch ? comments.drawerHeight : null))
   }
   // Follow newly started work only. Leaving a frame or panning away should not move the creator's viewport,
   // and fitting only newly started frames avoids pulling the viewport toward older active frames.

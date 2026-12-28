@@ -20,6 +20,7 @@ import { MEDIA_TYPES } from '#/lib/publish'
 import { finalizeVideoUpload, requestVideoUpload, type FinalizeVideoResult, type VideoSlot } from '#/server/publish/agent-upload'
 import { startVideoImports, type VideoContentType } from '#/server/publish/import-video'
 import { canFetchRemoteUrl } from '#/server/remote-file'
+import { dropParts } from '#/server/videos/files'
 import { MCP_IMAGE_TYPES, readStreamBounded, sniffImageType } from './upload-media'
 
 type Actor = { userId: string }
@@ -234,12 +235,14 @@ export async function finalizeMediaUpload(
   return { ok: true, results }
 }
 
-/** Removes signed uploads never finalized, or rejected, past their keep window (called from the scheduled Worker cron). */
+/** Removes uploads never finalized, never sent on a comment, or rejected, past their keep window (called from the scheduled Worker cron). */
 export async function pruneMediaUploads(now = new Date()) {
   const stale = await db
     .delete(brandAsset)
     .where(and(inArray(brandAsset.status, ['uploading', 'processing', 'failed']), lt(brandAsset.createdAt, new Date(now.getTime() - KEEP_UNFINISHED_MS))))
-    .returning({ r2Key: brandAsset.r2Key })
+    .returning({ r2Key: brandAsset.r2Key, uploadId: brandAsset.uploadId, sizeBytes: brandAsset.sizeBytes })
   // A finalize that stopped between storing the picture and marking it ready leaves it in R2.
   if (stale.length) await env.MEDIA.delete(stale.map((row) => row.r2Key))
+  // R2 drops the parts of an unfinished upload by itself, but not their etags.
+  for (const { r2Key: objectKey, uploadId, sizeBytes } of stale) if (uploadId) await dropParts({ objectKey, sizeBytes })
 }

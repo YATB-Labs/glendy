@@ -8,6 +8,7 @@ import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, form
 import { WATERMARK_HOST } from '#/lib/replies'
 import { siteConfig } from '#/lib/site'
 import { isWaiting } from '#/lib/slide-comments'
+import { VIDEO_FILE_TYPES } from '#/lib/videos'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
 import { billingEnabled } from '#/server/billing/flags'
 import { listBrands } from '#/server/brands'
@@ -30,6 +31,8 @@ import {
   listSlideCommentsInput,
   replyToSlideComments,
   replyToSlideCommentsInput,
+  requestCommentAttachments,
+  requestCommentAttachmentsInput,
   resolveSlideComment,
   resolveSlideCommentInput,
 } from '#/server/carousel/comments'
@@ -44,7 +47,8 @@ import {
   listConvertiblePostsInput,
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
-import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, type CarouselTool } from '#/server/carousel/tools'
+import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, withImages, type CarouselTool } from '#/server/carousel/tools'
+import { finishUpload, openUpload, openUploadInput, resumeUpload } from '#/server/library/files'
 import { generateImage, generateImageInput, getImageGeneration, getImageGenerationInput } from '#/server/library/generate-image'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
 import { flagEnabledForUser, type PostHogFlag } from '#/server/feature-flags'
@@ -81,6 +85,8 @@ import {
   createVideoCommentReply,
   createVideoCommentReplyInput,
   setVideoCommentResolved,
+  requestVideoCommentAttachments,
+  requestVideoCommentAttachmentsInput,
   setVideoCommentResolvedInput,
 } from '#/server/videos/comments'
 import { deleteAsset, deleteAssetInput, getVideoFileUrl, videoFileInput } from '#/server/videos/files'
@@ -118,6 +124,7 @@ import {
   byVideoFile,
   byVideoId,
   byVideoProjectId,
+  byVideoUpload,
   type ToolBrandResolver,
 } from './brand-of'
 import { verifyConnection, type McpActor } from './oauth'
@@ -296,7 +303,7 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
 const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_slide_comments',
-    "Lists the comments pinned to a carousel's slides, each with its whole thread. These are the creator's notes to you about the design, not comments on Instagram posts (the auto-reply tools are about those). waiting true means the creator spoke last, so it is your turn: make the change, then answer with reply_to_slide_comments. slideId works as the frameId of get_frame and update_frame. x and y are where the comment points, as fractions of the slide's width and height, and layerId is the layer it was placed on, if any.",
+    "Lists the comments on a carousel, each with its whole thread: those pinned to a slide, and those on the board as a whole, which have slideId null. These are the creator's notes to you about the design, not comments on Instagram posts (the auto-reply tools are about those). waiting true means the creator spoke last, so it is your turn: make the change, then answer with reply_to_slide_comments. For a pinned comment, slideId works as the frameId of get_frame and update_frame, x and y are where it points, as fractions of the slide's width and height, and layerId is the layer it was placed on, if any. A comment on the board has none of these: decide from its words which slides to change. A message can have attachments, files that show what the creator means: open each one with get_upload_file before you change anything.",
     listSlideCommentsInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId },
     async (actor, input) => {
@@ -306,17 +313,36 @@ const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'add_slide_comment',
-    'Pins a new comment to a slide, such as a question for the creator about that spot. To answer a comment that is there, use reply_to_slide_comments.',
+    'Adds a new comment, such as a question for the creator: pinned to a slide with slideId, x and y, or on the board as a whole without them. To answer a comment that is there, use reply_to_slide_comments.',
     addSlideCommentInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => addSlideComment(actor, input),
   ),
   makeTool(
     'reply_to_slide_comments',
-    'Replies to one or more slide comments. Send all your replies in one call. After a change, say what you changed in one short sentence. Leave the comment open: the creator resolves it. If a commentId is not on the carousel, no reply is sent, and commentIds names the missing ones.',
+    'Replies to one or more comments, on slides or on the board. Send all your replies in one call. After a change, say what you changed in one short sentence. Attach files only when they show something the board does not, such as options to choose from or a source. Leave the comment open: the creator resolves it. If a commentId is not on the carousel, no reply is sent, and commentIds names the missing ones.',
     replyToSlideCommentsInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => replyToSlideComments(actor, input),
+  ),
+  makeTool(
+    'get_upload_file',
+    "Opens an upload of any type, such as a file attached to a comment. A picture comes back as an image. A video comes with its transcript and its storyboard: images of 16 frames each, one a second, with the time on each frame. fromSheet asks for later ones. While processing is true, more of these are on the way. For every file, url downloads the original for one hour, to anyone who has it, so don't publish it: download a PDF or any other file from there to read it. To use a picture on a slide, give its uploadId as a photoId.",
+    openUploadInput,
+    { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byUploadId },
+    async (actor, input) => {
+      const result = await openUpload(actor, input)
+      if (!result.ok) return result
+      const { images, ...rest } = result
+      return images.length ? withImages(rest, images) : rest
+    },
+  ),
+  makeTool(
+    'request_slide_comment_attachments',
+    "Starts uploads of local files, of any type and size, to attach to your comments and replies: up to 50 a call, and as many calls as you need. Run the uploadCommand of each one in a shell. Then send add_slide_comment or reply_to_slide_comments with their uploadIds. That also puts them in the brand's Uploads, and nothing else is needed to finish an upload. A part can be sent again until expiresAt. A file never sent on a comment is removed after a week.",
+    requestCommentAttachmentsInput,
+    { annotations: { destructiveHint: false, openWorldHint: false }, brand: byCarouselId },
+    (actor, input) => requestCommentAttachments(actor, input),
   ),
   makeTool(
     'edit_slide_comment',
@@ -327,14 +353,14 @@ const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'delete_slide_comment',
-    'Permanently deletes a comment or reply that an agent wrote. Deleting the first message deletes its whole thread. What the creator wrote, or a thread they replied in, is refused with not_yours.',
+    'Permanently deletes a comment or reply that an agent wrote. Its attachments stay in Uploads. Deleting the first message deletes its whole thread. What the creator wrote, or a thread they replied in, is refused with not_yours.',
     deleteSlideCommentInput,
     { annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => deleteSlideComment(actor, input),
   ),
   makeTool(
     'resolve_slide_comment',
-    'Resolves a slide comment, or reopens it. Call it only when the creator asks for it in so many words. After you address a comment, reply and leave it open, so that they can check your work.',
+    'Resolves a comment, on a slide or on the board, or reopens it. Call it only when the creator asks for it in so many words. After you address a comment, reply and leave it open, so that they can check your work.',
     resolveSlideCommentInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => resolveSlideComment(actor, input),
@@ -347,6 +373,12 @@ const withVideoUrl = <V extends { id: string }>(video: V) => ({ ...video, url: a
 /** Says where video ids come from. Not in refusals.ts, whose words reach creators without the flag. */
 const videoRefusal = <R extends { ok: boolean; error?: string }>(result: R) =>
   result.error === 'not_found' ? { ...result, message: "Nothing in this account has that id. list_videos lists the videos, get_video a video's assets and drafts, and list_video_comments the comments on them." } : result
+
+/** An asset, a draft, or a file on a comment, which is an upload of the brand. */
+const videoUploadInput = z.object({
+  type: z.enum([...VIDEO_FILE_TYPES, 'attachment']).describe('asset for a project file, draft for a finished cut, attachment for a file on a comment.'),
+  fileId: z.string().min(1).describe("The asset's or draft's id from get_video, the fileId its upload request returned, or the uploadId of an attachment."),
+})
 
 const UPLOAD_STEPS =
   'Then run the returned uploadCommand in a shell, in the background if you can (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount). When it is done, call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt. If the upload stops or the URL expires, request_video_file_upload goes on with the parts still missing.'
@@ -409,7 +441,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_asset_upload',
-    `Opens the upload of one local file of any type to a video project's assets, or, with commentId, attaches it to a review comment or reply: a still, a short clip or anything else that shows what you changed. The file is listed at once, and request_video_review shows it from your disk while it uploads. ${UPLOAD_STEPS} The page shows durationMs, width and height if you give them (ffprobe).`,
+    `Opens the upload of one local file of any type to a video project's assets. The file is listed at once, and request_video_review shows it from your disk while it uploads. ${UPLOAD_STEPS} The page shows durationMs, width and height if you give them (ffprobe).`,
     requestAssetUploadInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await requestAssetUpload(actor, input)),
@@ -423,17 +455,17 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_file_upload',
-    "Opens the upload of an asset's or a draft's file again, to go on after it stopped, or to send a version's file for the first time. missingParts are the parts not here yet, and uploadCommand sends only those. Then call finalize_video_upload. Call it again whenever a part fails, partUrl expires, or a part answers 410 (upload_expired: parts are kept for 7 days, and then all of them are missing). Give the file's size now: a file of another size, such as a cut exported again, starts over, and a command still sending the old one stops. An asset unfinished for 7 days is removed, and needs request_video_asset_upload. already_uploaded means there is nothing to send.",
-    requestFileUploadInput,
-    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoFile },
-    async (actor, input) => videoRefusal(await requestFileUpload(actor, input)),
+    "Opens the upload of an asset's or a draft's file again, to go on after it stopped, or to send a version's file for the first time. missingParts are the parts not here yet, and uploadCommand sends only those. Then call finalize_video_upload. Call it again whenever a part fails, partUrl expires, or a part answers 410 (upload_expired: parts are kept for 7 days, and then all of them are missing). Give the file's size now: a file of another size, such as a cut exported again, starts over, and a command still sending the old one stops. An asset or an attachment unfinished for 7 days is removed, and needs a new request. An attachment keeps its size: other_size means the file on disk has changed, so remove it with delete_uploads and attach the new one. already_uploaded means there is nothing to send.",
+    requestFileUploadInput.extend(videoUploadInput.shape),
+    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoUpload },
+    async (actor, { type, fileId, ...file }) => videoRefusal(type === 'attachment' ? await resumeUpload(actor, { uploadId: fileId, ...file }) : await requestFileUpload(actor, { type, fileId, ...file })),
   ),
   makeTool(
     'finalize_video_upload',
-    `Finishes an upload from request_video_asset_upload, request_video_draft_upload or request_video_file_upload, and returns the asset, or the draft with its versionNumber. For a draft up to 1 GiB, ${siteConfig.name} also reads the length, size and poster from the file. Finalizing again returns the same, and never makes a second version. Errors: not_found, not_uploaded (call request_video_file_upload to send the missingParts, then finalize again), bad_part (the parts did not join this time: finalize again), invalid_video (the draft isn't a video that can be read: send the right file for this version with request_video_file_upload), processing_failed (the draft was not read this time: finalize again, nothing to send).`,
-    videoFileInput,
-    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoFile },
-    async (actor, input) => videoRefusal(await finalizeVideoFileUpload(actor, input)),
+    `Finishes an upload from request_video_asset_upload, request_video_draft_upload, request_video_comment_attachments or request_video_file_upload, and returns the asset, the draft with its versionNumber, or the attachment's uploadId. For a draft up to 1 GiB, ${siteConfig.name} also reads the length, size and poster from the file. Finalizing again returns the same, and never makes a second version. Errors: not_found, not_uploaded (call request_video_file_upload to send the missingParts, then finalize again), bad_part (the parts did not join this time: finalize again), invalid_video (the draft isn't a video that can be read: send the right file for this version with request_video_file_upload), processing_failed (the draft was not read this time: finalize again, nothing to send).`,
+    videoUploadInput,
+    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoUpload },
+    async (actor, { type, fileId }) => videoRefusal(type === 'attachment' ? await finishUpload(actor, fileId) : await finalizeVideoFileUpload(actor, { type, fileId })),
   ),
   makeTool(
     'get_video_file_url',
@@ -451,14 +483,14 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'delete_video_asset',
-    'Permanently deletes one asset and its file from a video project, or one file attached to a comment. There is no undo, so confirm with the creator first. Drafts cannot be deleted.',
+    'Permanently deletes one asset and its file from a video project. There is no undo, so confirm with the creator first. Drafts cannot be deleted.',
     deleteAssetInput,
     { annotations: { destructiveHint: true, openWorldHint: false }, brand: (actor, { assetId }) => byVideoFile(actor, { type: 'asset', fileId: assetId }) },
     async (actor, input) => videoRefusal(await deleteAsset(actor, input)),
   ),
   makeTool(
     'list_video_comments',
-    "Reads the review comments on a video project's drafts, open ones only unless you change status. Each is a thread with the draft and versionNumber it's on, its replies, the attachments of each (get_video_file_url with type asset reads one), and timeMs, the moment in that version it's about (null: the whole video). agent names the AI app that wrote a comment, and null means the creator did. To act on them: edit on your own computer, add the new cut with request_video_draft_upload, then answer each one with create_video_comment_reply and proof that it is done. Leave resolving to the creator, who checks the proof, unless they ask you to. timeMs belongs to its own version, so find the same moment again in a newer cut.",
+    "Reads the review comments on a video project's drafts, open ones only unless you change status. Each is a thread with the draft and versionNumber it's on, its replies, the attachments of each (get_upload_file reads one, with its id as uploadId: a video comes with its transcript and storyboard), and timeMs, the moment in that version it's about (null: the whole video). agent names the AI app that wrote a comment, and null means the creator did. To act on them: edit on your own computer, add the new cut with request_video_draft_upload, then answer each one with create_video_comment_reply and proof that it is done. Leave resolving to the creator, who checks the proof, unless they ask you to. timeMs belongs to its own version, so find the same moment again in a newer cut.",
     listVideoCommentsInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await listVideoComments(actor, input)),
@@ -472,10 +504,17 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_video_comment_reply',
-    'Replies in the thread of a review comment, such as to say what you changed or to ask what the creator meant. When you changed something, show it: moment opens the new version where the change is, and request_video_asset_upload with the returned commentId attaches stills, clips or any other files to the reply. Returns the commentId of the reply and its thread. past_end means the moment is after the end of that version, which is at durationMs.',
+    'Replies in the thread of a review comment, such as to say what you changed or to ask what the creator meant. When you changed something, show it: moment opens the new version where the change is, and request_video_comment_attachments with the returned commentId attaches stills, clips or any other files to the reply. Returns the commentId of the reply and its thread. past_end means the moment is after the end of that version, which is at durationMs.',
     createVideoCommentReplyInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoComment },
     async (actor, input) => videoRefusal(await createVideoCommentReply(actor, input)),
+  ),
+  makeTool(
+    'request_video_comment_attachments',
+    "Attaches local files, of any type and size, to a review comment or reply: stills, short clips or anything else that shows what you changed. Up to 50 a call, and as many calls as you need. They are on the comment at once, and request_video_review shows them from your disk while they upload. For each one, run its uploadCommand in a shell, in the background, then call finalize_video_upload with type attachment and its uploadId as fileId. That also puts it in the brand's Uploads, where a video is transcribed. If an upload stops, request_video_file_upload goes on with it.",
+    requestVideoCommentAttachmentsInput,
+    { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoComment },
+    async (actor, input) => videoRefusal(await requestVideoCommentAttachments(actor, input)),
   ),
   makeTool(
     'set_video_comment_resolved',
@@ -486,7 +525,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'delete_video_comment',
-    'Permanently deletes a review comment. Its attachments go with it, and one that starts a thread takes its replies too. There is no undo, so confirm with the creator first, and to finish with a comment use set_video_comment_resolved instead.',
+    'Permanently deletes a review comment. One that starts a thread takes its replies with it. Their attachments stay in Uploads. There is no undo, so confirm with the creator first, and to finish with a comment use set_video_comment_resolved instead.',
     deleteVideoCommentInput,
     { annotations: { destructiveHint: true, openWorldHint: false }, brand: byVideoComment },
     async (actor, input) => videoRefusal(await deleteVideoComment(actor, input)),

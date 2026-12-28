@@ -4,13 +4,16 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { ago } from '#/components/carousel'
-import { FileViewer } from '#/components/file-viewer'
+import { FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { Button, buttonClass, FormError } from '#/components/ui'
-import { useAssetActions } from '#/components/uploads'
+import { ANALYZING, UploadThumb, useAssetActions, VideoBadge, viewerFile } from '#/components/uploads'
 import { useI18n } from '#/i18n/react'
-import { fileSize } from '#/lib/format'
+import { clock, fileSize } from '#/lib/format'
 import type { BrandAssetDetail, BrandAssetView } from '#/server/library/assets'
 import { getBrandAssetFn } from '#/server/library/functions'
+
+/** How much of the video one storyboard image shows: 16 frames, a second apart. */
+const SHEET_MS = 16_000
 
 export function UploadDetail({
   asset,
@@ -34,6 +37,8 @@ export function UploadDetail({
   // Undefined while loading, null when it couldn't load.
   const [detail, setDetail] = useState<BrandAssetDetail | null | undefined>(undefined)
   const [enlarged, setEnlarged] = useState(false)
+  /** The storyboard image that is open. */
+  const [sheet, setSheet] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const actions = useAssetActions(asset, { onRenamed, onDeleted })
@@ -46,7 +51,8 @@ export function UploadDetail({
     return () => {
       live = false
     }
-  }, [asset.brandId, asset.id])
+    // Read again once the analysis ends, for a video's transcript and storyboard.
+  }, [asset.brandId, asset.id, asset.analysis])
 
   // Escape closes the sidebar, unless it is undoing an edit to the name or a modal on top takes it.
   useEffect(() => {
@@ -62,6 +68,12 @@ export function UploadDetail({
 
   const description = detail?.description ?? asset.description
   const tags = detail?.tags ?? asset.tags
+  const isPhoto = asset.kind === 'photo'
+  const processing = asset.kind === 'video' && ANALYZING.has(asset.analysis)
+  const sheets: ViewerFile[] = (detail?.storyboard ?? []).map((src, i) => {
+    const name = t('uploads.detailStoryboardImage', { time: clock(i * SHEET_MS) })
+    return { id: src, name, kind: 'image', sizeBytes: 0, src, download: src, saveAs: `${asset.name} ${i + 1}.jpg` }
+  })
   return (
     <aside
       aria-labelledby={titleId}
@@ -91,12 +103,19 @@ export function UploadDetail({
           ×
         </button>
       </div>
-      <button type="button" aria-label={t('media.open', { name: asset.name })} onClick={() => setEnlarged(true)} className="mt-3 block w-full cursor-zoom-in rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
-        <img src={asset.url} alt="" className="max-h-[40dvh] w-full rounded-2xl bg-zinc-100 object-contain" />
+      <button type="button" aria-label={t('media.open', { name: asset.name })} onClick={() => setEnlarged(true)} className="relative mt-3 block w-full cursor-zoom-in overflow-hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+        {isPhoto || asset.thumbnailUrl ? (
+          <img src={(!isPhoto && asset.thumbnailUrl) || asset.url} alt="" className="max-h-[40dvh] w-full rounded-2xl bg-zinc-100 object-contain" />
+        ) : (
+          <span className="block aspect-[4/3]">
+            <UploadThumb asset={asset} />
+          </span>
+        )}
+        <VideoBadge asset={asset} />
       </button>
       {enlarged && (
         <FileViewer
-          files={[{ id: asset.id, name: asset.name, kind: 'image', sizeBytes: asset.sizeBytes, src: asset.url, download: asset.url, saveAs: asset.fileName, detail: fileSize(asset.sizeBytes, locale) }]}
+          files={[viewerFile(asset, locale)]}
           id={asset.id}
           onGo={() => {}}
           onClose={() => setEnlarged(false)}
@@ -113,8 +132,14 @@ export function UploadDetail({
             </dd>
           </>
         )}
+        {asset.durationMs !== null && (
+          <>
+            <dt className="text-zinc-600">{t('uploads.detailLength')}</dt>
+            <dd>{clock(asset.durationMs)}</dd>
+          </>
+        )}
         <dt className="text-zinc-600">{t('uploads.detailType')}</dt>
-        <dd>{asset.contentType.replace('image/', '').toUpperCase()}</dd>
+        <dd>{((!isPhoto && /\.(\w{1,6})$/.exec(asset.fileName)?.[1]) || asset.contentType.replace(/^.*\//, '')).toUpperCase()}</dd>
         <dt className="text-zinc-600">{t('uploads.detailUploaded')}</dt>
         <dd>{ago(i18n, new Date(asset.createdAt))}</dd>
       </dl>
@@ -128,6 +153,77 @@ export function UploadDetail({
           ))}
         </ul>
       )}
+      {processing && <p className="mt-5 text-sm text-zinc-600">{t('uploads.detailProcessing')}</p>}
+      {detail?.transcript && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold text-zinc-700">{t('uploads.detailTranscript')}</h3>
+          {detail.transcript.length === 0 ? (
+            <p className="mt-1 text-sm text-zinc-600">{t('uploads.detailNoSpeech')}</p>
+          ) : (
+            <ol tabIndex={0} aria-label={t('uploads.detailTranscript')} className="mt-1 max-h-56 space-y-1 overflow-y-auto rounded-lg text-sm text-zinc-700 focus-visible:outline-2 focus-visible:outline-brand-500">
+              {detail.transcript.map((line) => (
+                <li key={line.startMs} className="flex gap-3">
+                  <span className="w-9 flex-none text-end text-zinc-500 tabular-nums">{clock(line.startMs)}</span>
+                  <p dir="auto" className="min-w-0 flex-1">
+                    {line.text}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
+      )}
+      {sheets.length > 0 && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold text-zinc-700">{t('uploads.detailStoryboard')}</h3>
+          <ul className="mt-2 grid max-h-72 grid-cols-3 gap-2 overflow-y-auto">
+            {sheets.map((s) => (
+              <li key={s.id}>
+                <button type="button" aria-label={s.name} onClick={() => setSheet(s.id)} className="block w-full cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
+                  <img src={s.src} alt="" loading="lazy" className="w-full bg-zinc-100" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {sheet && <FileViewer files={sheets} id={sheet} onGo={setSheet} onClose={() => setSheet(null)} />}
+      {isPhoto && <UsedIn detail={detail} />}
+      <div className="mt-6 flex flex-col gap-2">
+        <Button type="button" onClick={onToggle} variant={selectedAs ? 'secondary' : 'primary'}>
+          {selectedAs ? t('uploads.detailTrayRemove', { number: selectedAs }) : t('uploads.detailTrayAdd')}
+        </Button>
+        <a href={`${asset.url}?download=1`} download={asset.fileName} className={buttonClass('secondary')}>
+          {t('uploads.menuDownload')}
+        </a>
+        {confirming ? (
+          <div role="alertdialog" aria-label={t('uploads.menuDeleteLabel', { name: asset.name })} className="rounded-2xl bg-red-50 p-3">
+            <p className="text-sm text-red-800">{t(isPhoto ? 'uploads.deleteUsedWarning' : 'uploads.deleteWarning')}</p>
+            <div className="mt-3 flex gap-2">
+              <Button type="button" variant="danger" size="sm" onClick={() => void remove()} disabled={deleting}>
+                {deleting ? t('uploads.deleting') : t('uploads.detailDeleteForGood')}
+              </Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setConfirming(false)} disabled={deleting}>
+                {t('uploads.keep')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button type="button" variant="dangerSoft" onClick={() => setConfirming(true)}>
+            {t('uploads.menuDelete')}
+          </Button>
+        )}
+        <FormError message={actions.error} />
+      </div>
+    </aside>
+  )
+}
+
+/** The carousels with the photo on a slide. */
+function UsedIn({ detail }: { detail: BrandAssetDetail | null | undefined }) {
+  const { t } = useI18n()
+  return (
+    <>
       <h3 className="mt-5 text-sm font-semibold text-zinc-700">{t('uploads.detailUsedIn')}</h3>
       {!detail ? (
         <p className="mt-1 text-sm text-zinc-500">{t(detail === null ? 'uploads.detailCheckFailed' : 'uploads.detailChecking')}</p>
@@ -148,32 +244,6 @@ export function UploadDetail({
           ))}
         </ul>
       )}
-      <div className="mt-6 flex flex-col gap-2">
-        <Button type="button" onClick={onToggle} variant={selectedAs ? 'secondary' : 'primary'}>
-          {selectedAs ? t('uploads.detailTrayRemove', { number: selectedAs }) : t('uploads.detailTrayAdd')}
-        </Button>
-        <a href={asset.url} download={asset.fileName} className={buttonClass('secondary')}>
-          {t('uploads.menuDownload')}
-        </a>
-        {confirming ? (
-          <div role="alertdialog" aria-label={t('uploads.menuDeleteLabel', { name: asset.name })} className="rounded-2xl bg-red-50 p-3">
-            <p className="text-sm text-red-800">{t('uploads.detailDeleteWarning')}</p>
-            <div className="mt-3 flex gap-2">
-              <Button type="button" variant="danger" size="sm" onClick={() => void remove()} disabled={deleting}>
-                {deleting ? t('uploads.deleting') : t('uploads.detailDeleteForGood')}
-              </Button>
-              <Button type="button" variant="secondary" size="sm" onClick={() => setConfirming(false)} disabled={deleting}>
-                {t('uploads.keep')}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button type="button" variant="dangerSoft" onClick={() => setConfirming(true)}>
-            {t('uploads.menuDelete')}
-          </Button>
-        )}
-        <FormError message={actions.error} />
-      </div>
-    </aside>
+    </>
   )
 }

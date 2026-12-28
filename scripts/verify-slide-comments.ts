@@ -1,9 +1,14 @@
-// Drives slide comments in the carousel editor against a fresh local Worker (port 3195, VERIFY_PORT to change; the
+// Drives comments in the carousel editor against a fresh local Worker (port 3195, VERIFY_PORT to change; the
 // fake AI server listens on the port + 4). At 1440px: add, refuse beside the slides, reload, reply, edit, delete and undo,
 // resolve and reopen, a slide deleted and brought back, the panel and the inspector in one place, a failed save, an
-// agent's reply arriving live, and the prompt dialog. Then 1100px, Arabic, and a phone at 390px. VERIFY_SHOTS=<dir>
-// saves screenshots.
-import { mkdirSync } from 'node:fs'
+// agent's reply arriving live, the prompt dialog, a comment on the board as a whole, and files on comments: picked,
+// pasted, dropped, failed and sent by the agent, and all of them in Uploads, a video with its transcript and storyboard
+// from the real ffmpeg container (Docker must run). Then 1100px, Arabic, and a phone at 390px. VERIFY_SHOTS=<dir> saves
+// screenshots.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
 
 const PORT = process.env.VERIFY_PORT ?? '3195'
@@ -29,6 +34,19 @@ const text = (words: string, y: number, size: number, color: string) => ({
 })
 const messages = () => d1Rows('SELECT c.slide_id, c.resolved_at, m.id, m.body FROM carousel_comment_message m JOIN carousel_comment c ON c.id = m.comment_id ORDER BY m.created_at, m.rowid') as { slide_id: string; resolved_at: number | null; id: string; body: string }[]
 const saved = (body: string, gone = false) => until(`"${body}" ${gone ? 'gone from' : 'in'} D1`, () => (messages().some((m) => m.body === body) !== gone ? true : null), 8000)
+
+/** A plain picture, drawn by the browser. */
+const slidePicture = async (p: Page, color: string) =>
+  Buffer.from(
+    await p.evaluate((color) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 })
+      const context = canvas.getContext('2d')!
+      context.fillStyle = color
+      context.fillRect(0, 0, 640, 480)
+      return canvas.toDataURL('image/png').split(',')[1]
+    }, color),
+    'base64',
+  )
 
 try {
   d1Rows(`INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('sc_u1', 'Dana', 'creator', 1)`)
@@ -108,7 +126,7 @@ try {
   await screen(p, '01-comment-tool')
   const workspace = (await p.locator('[data-workspace]').boundingBox())!
   await p.mouse.click(workspace.x + 20, workspace.y + 200)
-  await p.getByText('Comments go on a slide').waitFor()
+  await p.getByText('Pins go on a slide').waitFor()
   expectEqual('a click beside the slides adds nothing', await p.locator('[data-draft-pin]').count(), 0)
   const before = await slide(p, one).boundingBox()
   await p.mouse.move(workspace.x + 10, workspace.y + 200)
@@ -315,6 +333,194 @@ try {
   await p.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
 
+  section('The board as a whole')
+  const marker = p.locator('[data-board-comments]')
+  expectEqual('no marker without a comment on the board', await marker.count(), 0)
+  await tool.click()
+  await p.getByRole('button', { name: 'Comment on the board' }).waitFor()
+  await screen(p, '16-board-hint')
+  const pinned = await pins(p).count()
+  await p.getByRole('button', { name: 'Comment on the board' }).click()
+  expectEqual('the box opens under Board, with the focus and no pin', JSON.stringify([await panel.locator('section', { has: p.getByRole('textbox', { name: 'Add a comment' }) }).locator('h3').textContent(), await box.evaluate((el) => el === document.activeElement), await p.locator('[data-draft-pin]').count()]), '["Board",true,0]')
+  await box.fill('Warmer colors everywhere')
+  await screen(p, '17-board-write')
+  await box.press('Enter')
+  await saved('Warmer colors everywhere')
+  const whole = d1Rows('SELECT id, x, y, layer_id FROM carousel_comment WHERE slide_id IS NULL')
+  expectEqual('it is saved with no slide, place or layer', JSON.stringify(whole.map(({ x, y, layer_id }) => [x, y, layer_id])), '[[null,null,null]]')
+  expectEqual('no pin is drawn, and the board has a marker', JSON.stringify([await pins(p).count() - pinned, await marker.getAttribute('aria-label')]), '[0,"1 comment on the board"]')
+  expectEqual('its thread comes first', (await panel.locator('h3').allTextContents())[0], 'Board')
+  await reply.fill('Start with slide 1')
+  await reply.press('Enter')
+  await saved('Start with slide 1')
+  await w.call('reply_to_slide_comments', { carouselId, replies: [{ commentId: whole[0].id, messageId: crypto.randomUUID(), text: 'All slides are warmer now.' }] })
+  await message('All slides are warmer now.').waitFor()
+  await panel.getByRole('article', { name: 'Comment 1 on the board, answered by your agent' }).waitFor()
+  ok('the creator and the agent go back and forth in it, live')
+  await screen(p, '18-board-thread')
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+  expectEqual('the focus goes to its marker when it closes', await marker.evaluate((el) => el === document.activeElement), true)
+  await screen(p, '19-board-marker')
+  await marker.click()
+  await panel.locator('[data-open]').getByRole('button', { name: 'Resolve' }).click()
+  await count('Resolve takes the marker away', marker, 0)
+  await until('resolved in D1', () => (messages().some((m) => m.id === whole[0].id && m.resolved_at) ? true : null))
+  await p.getByRole('button', { name: 'Undo', exact: true }).last().click()
+  await count('Undo brings it back', marker, 1)
+  await until('reopened in D1', () => (messages().some((m) => m.id === whole[0].id && m.resolved_at) ? null : true))
+  await tool.click()
+  await p.getByRole('button', { name: 'Comment on the board' }).click()
+  await box.fill('Never mind')
+  await box.press('Enter')
+  await saved('Never mind')
+  await message('Never mind').hover()
+  await message('Never mind').getByRole('button', { name: 'Delete' }).click()
+  await p.getByText('Comment deleted').waitFor()
+  await saved('Never mind', true)
+  expectEqual('a deleted one goes, and the other stays', await marker.getAttribute('aria-label'), '1 comment on the board')
+  await p.keyboard.press('Escape')
+
+  section('Files on a comment')
+  const picture = (color: string) => slidePicture(p, color)
+  const [red, green] = [await picture('#dc2626'), await picture('#16a34a')]
+  const named = (name: string, mimeType: string, buffer: Buffer) => ({ name, mimeType, buffer })
+  // Two parts of an upload.
+  const big = Buffer.alloc(26 * 1024 ** 2, 7)
+  const picker = panel.locator('[data-open] input[type=file]')
+  const sendFiles = panel.locator('[data-open]').getByRole('button', { name: 'Send' })
+  const rows = panel.locator('[data-open] form li')
+  const attached = (where: string) => d1Rows(`SELECT b.id, b.file_name, b.kind, b.status FROM carousel_comment_attachment a JOIN brand_asset b ON b.id = a.asset_id JOIN carousel_comment_message m ON m.id = a.message_id WHERE ${where} ORDER BY a.position`) as { id: string; file_name: string; kind: string; status: string }[]
+  await tool.click()
+  await p.getByRole('button', { name: 'Comment on the board' }).click()
+  // Held until the row was seen, so that a fast computer doesn't skip it.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await p.route('**/api/uploads/*/parts/*', async (route) => (await held, route.continue()))
+  await picker.setInputFiles([named('red.png', 'image/png', red), named('notes.txt', 'text/plain', Buffer.from('Use the logo from page 2')), named('brand.pdf', 'application/pdf', Buffer.from('%PDF-1.4')), named('source.sketch', '', big), named('green.png', 'image/png', green), named('clip.mp4', 'video/mp4', readFileSync('scripts/fixtures/talking.mp4')), named('wrong.png', 'image/png', green)])
+  await count('seven files of any type are in the box', rows, 7)
+  await rows.getByText('Uploading, 0%').first().waitFor()
+  await box.fill('Match these')
+  expectEqual('Send waits for the uploads', await sendFiles.isDisabled(), true)
+  await screen(p, '24-files-uploading')
+  release()
+  await panel.getByRole('button', { name: 'Remove wrong.png' }).click()
+  await until('uploaded', async () => ((await sendFiles.isEnabled()) ? true : null), 20_000)
+  await p.unroute('**/api/uploads/*/parts/*')
+  await screen(p, '25-files-ready')
+  await box.press('Enter')
+  await saved('Match these')
+  const sent = attached(`m.body = 'Match these'`)
+  expectEqual('they are saved on the comment in order, without the removed one', sent.map((a) => a.file_name).join(), 'red.png,notes.txt,brand.pdf,source.sketch,green.png,clip.mp4')
+  expectEqual('and in Uploads, each as its kind', sent.map((a) => `${a.kind} ${a.status}`).join(), 'photo ready,file ready,file ready,file ready,photo ready,video ready')
+  const served = (id: string) => `${w.base}/api/brands/sc_b1/assets/${id}/file`
+  const source = await p.request.get(served(sent[3].id))
+  expectEqual('a file of two parts comes back whole', (await source.body()).equals(big), true)
+  await message('Match these').getByRole('button', { name: 'Show 3 more files' }).waitFor()
+  await screen(p, '26-files-sent')
+  await message('Match these').getByRole('button', { name: 'Open red.png' }).click()
+  const viewer = p.locator('dialog[open]')
+  await viewer.getByText('red.png').first().waitFor()
+  await screen(p, '27-file-open')
+  await p.keyboard.press('ArrowRight')
+  await viewer.getByText('Use the logo from page 2').waitFor()
+  await p.keyboard.press('Escape')
+  await count('a file opens full screen, the arrows go through them, and Escape closes only that', viewer, 0)
+  expectEqual('the thread is still open', await panel.locator('article[data-open]').count(), 1)
+
+  const give = (target: Locator, type: 'paste' | 'drop', name: string) =>
+    target.evaluate(
+      (el, [type, name, data]) => {
+        const files = new DataTransfer()
+        files.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: 'image/png' }))
+        const init = { bubbles: true, cancelable: true }
+        el.dispatchEvent(type === 'paste' ? new ClipboardEvent('paste', { ...init, clipboardData: files }) : new DragEvent('drop', { ...init, dataTransfer: files }))
+      },
+      [type, name, green.toString('base64')] as const,
+    )
+  await p.route('**/api/uploads/*/parts/*', (route) => route.abort())
+  await give(reply, 'paste', 'pasted.png')
+  await rows.getByText('Didn’t upload.').waitFor({ timeout: 15_000 })
+  expectEqual('an upload that fails says so, and keeps Send off', await sendFiles.isDisabled(), true)
+  await screen(p, '28-file-failed')
+  await p.unroute('**/api/uploads/*/parts/*')
+  await rows.getByRole('button', { name: 'Try again' }).click()
+  await give(panel.locator('h2'), 'drop', 'dropped.png')
+  await until('both uploaded', async () => ((await rows.count()) === 2 && (await sendFiles.isEnabled()) ? true : null))
+  await sendFiles.click()
+  await until('the reply in D1', () => (attached(`m.body = ''`).map((a) => a.file_name).join() === 'pasted.png,dropped.png' ? true : null))
+  ok('pasted and dropped files make a reply without words')
+
+  const filesThread = messages().find((m) => m.body === 'Match these')!.id
+  const local = join(mkdtempSync(join(tmpdir(), 'glendy-verify-')), "it's done.png")
+  writeFileSync(local, red)
+  const asked = await w.call('request_slide_comment_attachments', { carouselId, files: [{ fileName: local, contentType: 'image/png', sizeBytes: red.length }] })
+  const [slot] = asked.uploads as { uploadId: string; uploadCommand: string }[]
+  execFileSync('sh', ['-c', slot.uploadCommand])
+  await w.call('reply_to_slide_comments', { carouselId, replies: [{ commentId: filesThread, messageId: crypto.randomUUID(), text: 'This is the new red.', uploadIds: [slot.uploadId] }] })
+  const answer = message('This is the new red.')
+  const drawn = (scope: Locator) => until('its picture', async () => ((await scope.locator('li img').first().evaluate((el: HTMLImageElement) => el.naturalWidth)) > 0 ? true : null))
+  await drawn(answer)
+  await screen(p, '29-agent-file')
+  ok('the agent’s file appears with its reply, live')
+  await p.reload()
+  await hydrated(p, '[data-workspace]')
+  await marker.click()
+  await panel.locator('article', { hasText: 'Match these' }).click({ position: { x: 150, y: 14 } })
+  await drawn(message('Match these'))
+  ok('after a reload the files come from the server')
+  await message('Match these').hover()
+  await message('Match these').getByRole('button', { name: 'Delete' }).click()
+  await saved('Match these', true)
+  expectEqual('deleting the comment leaves its files in Uploads', [attached('1 = 1').length, (await p.request.get(served(sent[0].id))).status()].join(), '0,200')
+  await p.keyboard.press('Escape')
+
+  section('The files in Uploads')
+  const clip = sent[5].id
+  const [{ sheets }] = await until('the transcript and storyboard of the video', () => {
+    const read = d1Rows(`SELECT (SELECT count(*) FROM brand_asset_storyboard s WHERE s.asset_id = t.asset_id) AS sheets FROM brand_asset_transcript t WHERE t.asset_id = '${clip}'`) as { sheets: number }[]
+    return read[0]?.sheets >= 1 && (d1Rows(`SELECT status FROM brand_asset_analysis WHERE asset_id = '${clip}'`) as { status: string }[])[0].status !== 'working' ? read : null
+  }, 120_000)
+  ok(`the video from the comment is transcribed, with ${sheets} storyboard image(s)`)
+  await p.getByRole('button', { name: 'Uploads', exact: true }).click()
+  const inPanel = p.getByRole('list', { name: 'Your uploads' })
+  await inPanel.locator('li').first().waitFor()
+  const tiles = await inPanel.locator('li').count()
+  expectEqual('the panel lists all nine files', tiles, 9)
+  await screen(p, '30-uploads-panel')
+  const slidesBefore = await p.locator('[data-board-frame]').count()
+  await inPanel.getByRole('button', { name: 'Open brand' }).click()
+  await viewer.getByText('brand').first().waitFor()
+  await p.keyboard.press('Escape')
+  await count('a click on a file that is no photo opens it', viewer, 0)
+  expectEqual('and puts nothing on the board', await p.locator('[data-board-frame]').count(), slidesBefore)
+  await p.goto(`${w.base}/uploads`)
+  await hydrated(p, 'main input[type=search]')
+  const page9 = p.getByRole('list', { name: 'Your uploads' })
+  await count('the Uploads page has them too', page9.locator('> li'), 9)
+  await screen(p, '31-uploads-page')
+  const { name } = (d1Rows(`SELECT coalesce(name, 'clip') AS name FROM brand_asset WHERE id = '${clip}'`) as { name: string }[])[0]
+  await page9.getByRole('button', { name: `Open ${name}`, exact: true }).click()
+  const detail = p.getByRole('complementary', { name })
+  await detail.getByRole('heading', { name: 'Transcript' }).waitFor()
+  await until('the storyboard is drawn', async () => ((await detail.getByRole('button', { name: /^Storyboard, from/ }).first().locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth)) > 0 ? true : null))
+  await screen(p, '32-video-detail')
+  await detail.getByRole('button', { name: 'Storyboard, from 0:00' }).click()
+  await viewer.locator('img').first().waitFor()
+  await screen(p, '33-storyboard')
+  await p.keyboard.press('Escape')
+  await detail.getByRole('button', { name: `Open ${name} full screen` }).or(detail.getByRole('button', { name: `Open ${name}`, exact: true })).click()
+  await until('the video plays', async () => ((await viewer.locator('video').evaluate((el: HTMLVideoElement) => el.readyState)) >= 2 ? true : null))
+  await screen(p, '34-video-open')
+  await p.keyboard.press('Escape')
+  await page9.getByRole('checkbox', { name: `Select ${name}` }).click()
+  const tray = p.getByRole('region', { name: 'Selected uploads' })
+  await tray.waitFor()
+  expectEqual('a video alone makes no carousel', await tray.getByRole('button', { name: /^Make a carousel/ }).count(), 0)
+  await p.goto(url)
+  await hydrated(p, '[data-workspace]')
+
   section('At 1100px')
   await p.setViewportSize({ width: 1100, height: 800 })
   await p.getByRole('button', { name: 'Text', exact: true }).click()
@@ -343,7 +549,7 @@ try {
   const side = p.locator('aside[data-comments]')
   await side.waitFor()
   await p.waitForTimeout(400)
-  const [send, words] = [await side.locator('[data-open] form button').boundingBox(), await side.locator('[data-open] textarea').evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))]
+  const [send, words] = [await side.locator('[data-open] form button[type=submit]').boundingBox(), await side.locator('[data-open] textarea').evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))]
   expectEqual('the send button has its own room at the end of the box', words > send!.width, true)
   expectEqual('the panel is on the left', (await side.boundingBox())!.x < (await p.locator('[data-workspace]').boundingBox())!.x, true)
   const shifted = (await slide(p, one).boundingBox())!.x
@@ -402,6 +608,46 @@ try {
   await m.getByRole('button', { name: 'All comments' }).tap()
   await drawer.getByRole('button', { name: 'Show resolved (1)' }).waitFor()
   ok('the resolved comments are reachable without a pin')
+
+  section('The board as a whole, on a phone')
+  await drawer.getByRole('button', { name: 'Close' }).tap()
+  const mark = m.locator('[data-board-comments]')
+  await mark.waitFor()
+  await m.getByRole('button', { name: 'Comment', exact: true }).tap()
+  await m.getByRole('button', { name: 'Comment on the board' }).waitFor()
+  const hint = m.locator('p[role=status]', { hasText: 'Tap a slide' })
+  expectEqual('the hint fits the screen', await onScreen(m, hint), true)
+  await screen(m, '20-phone-board-hint')
+  await m.getByRole('button', { name: 'Comment on the board' }).tap()
+  await drawer.getByRole('heading', { name: 'Board' }).waitFor()
+  await drawer.getByRole('textbox', { name: 'Add a comment' }).fill('Shorter overall')
+  await screen(m, '21-phone-board-write')
+  await drawer.getByRole('button', { name: 'Send' }).tap()
+  await saved('Shorter overall')
+  await count('sending closes the drawer', drawer, 0)
+  await until('two on the marker', async () => ((await mark.getAttribute('aria-label')) === '2 comments on the board' ? true : null))
+  await screen(m, '22-phone-board-marker')
+  await mark.tap()
+  await drawer.getByRole('article', { name: 'Comment 2 on the board' }).tap({ position: { x: 120, y: 20 } })
+  await drawer.getByRole('heading', { name: 'Board' }).waitFor()
+  await drawer.getByRole('textbox', { name: 'Reply' }).fill('Five slides at most')
+  await drawer.locator('input[type=file]').setInputFiles([{ name: 'IMG_0412.png', mimeType: 'image/png', buffer: await slidePicture(m, '#548cff') }])
+  await until('uploaded', async () => ((await drawer.getByRole('button', { name: 'Send' }).isEnabled()) ? true : null))
+  await screen(m, '30-phone-file')
+  await drawer.getByRole('button', { name: 'Send' }).tap()
+  await saved('Five slides at most')
+  await drawer.getByRole('button', { name: 'Open IMG_0412.png' }).tap()
+  await m.locator('dialog[open]').getByRole('button', { name: 'Close' }).tap()
+  await count('a file goes on a reply from a phone, and opens full screen', m.locator('dialog[open]'), 0)
+  await screen(m, '23-phone-board-thread')
+  await drawer.getByRole('button', { name: 'Resolve' }).tap()
+  await until('resolved in D1', () => (messages().some((c) => c.body === 'Shorter overall' && c.resolved_at) ? true : null))
+  expectEqual('its thread takes a reply, and Resolve leaves the other one', await mark.getAttribute('aria-label'), '1 comment on the board')
+  await mark.tap()
+  await drawer.locator('.group\\/message', { hasText: 'Warmer colors everywhere' }).getByRole('button', { name: 'Delete' }).tap()
+  await count('deleting the last one takes the marker away', mark, 0)
+  await saved('Warmer colors everywhere', true)
+  expectEqual('the pins on the slides are still there', (await pins(m).count()) > 0, true)
 
   console.log(`\n${timingTable()}`)
   console.log(`\nALL PASS: ${checksPassed()} checks.${SHOTS ? ` Screenshots in ${SHOTS}` : ''}`)

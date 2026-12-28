@@ -61,7 +61,7 @@ export default {
   deleteCommentTitle: 'Delete this comment?',
   deleteCommentWarning: 'The comment is gone for good.',
   deleteThreadWarning: 'The comment and its replies are gone for good.',
-  deleteWithFilesWarning: 'The comment, its attachments and any replies are gone for good.',
+  deleteKeepsFilesWarning: 'The comment and any replies are gone for good. Their attachments stay in Uploads.',
 
   draftFile: 'Video file',
   chooseVideo: 'Choose a video',

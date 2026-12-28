@@ -1,9 +1,10 @@
 // The Uploads panel on the editor's rail (docs/design/media-library.md): the brand's images, newest first, uploaded
 // from here and found by meaning. While Glendy names and indexes a new upload its tile says so; a search finds it once
 // that is done. A click on a photo puts it on a slide, a drag puts it where it is dropped, and Pick a moment takes a
-// frame from the video instead (docs/design/carousel-editor.md, "Photo layers").
+// frame from the video instead. A click on a video or another file, which can't go on a slide, opens it (docs/design/carousel-editor.md, "Photo layers").
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { AssetMenu, AssetTile, PendingTile, useUploads } from '#/components/uploads'
+import { FileViewer } from '#/components/file-viewer'
+import { AssetMenu, AssetTile, PendingTile, useUploads, viewerFile } from '#/components/uploads'
 import { Button, FormError, INPUT } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { BrandAssetView } from '#/server/library/assets'
@@ -29,9 +30,10 @@ type UploadsPanelProps = {
 }
 
 export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, incoming, onIncomingAccepted, onUploaded }: UploadsPanelProps) {
-  const { t } = useI18n()
-  const { shown, next, searching, query, setQuery, pending, error, upload, patch, more } = useUploads({ brandId })
+  const { t, locale } = useI18n()
+  const { shown, next, searching, query, setQuery, pending, error, upload, patch, more } = useUploads({ brandId, kind: swapping ? 'photo' : undefined })
   const [dragging, setDragging] = useState(false)
+  const [opened, setOpened] = useState<BrandAssetView | null>(null)
   const picker = useRef<HTMLInputElement>(null)
 
   const handed = useRef<Incoming | null>(null)
@@ -107,7 +109,7 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
               <span className="block text-xs text-zinc-600">{t('editorPanels.uploadsFrame')}</span>
             </span>
           </button>
-          <h3 className="mt-4 mb-2 text-sm font-semibold text-zinc-700">{t('editorPanels.uploadsYourPhotos')}</h3>
+          <h3 className="mt-4 mb-2 text-sm font-semibold text-zinc-700">{t('uploads.pageYourUploads')}</h3>
         </>
       )}
       {shown === null ? (
@@ -119,16 +121,16 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
           {!searching && pending.map((p) => <PendingTile key={p.key} item={p} />)}
           {shown.map((a) => (
             <AssetTile key={a.id} asset={a}>
-              {onPick && (
+              {(onPick || a.kind !== 'photo') && (
                 <button
                   type="button"
-                  aria-label={t(swapping ? 'editorPanels.uploadsUse' : 'editorPanels.uploadsAdd', { name: a.name })}
-                  draggable
+                  aria-label={t(a.kind !== 'photo' ? 'media.open' : swapping ? 'editorPanels.uploadsUse' : 'editorPanels.uploadsAdd', { name: a.name })}
+                  draggable={a.kind === 'photo'}
                   onDragStart={(e) => {
                     e.dataTransfer.setData(ASSET_DRAG, JSON.stringify(a))
                     e.dataTransfer.effectAllowed = 'copy'
                   }}
-                  onClick={() => onPick(a)}
+                  onClick={() => (a.kind === 'photo' ? onPick?.(a) : setOpened(a))}
                   className="absolute inset-0 cursor-pointer rounded-2xl hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"
                 />
               )}
@@ -137,6 +139,7 @@ export function UploadsPanel({ brandId, onPick, onMoment, swapping = false, inco
           ))}
         </ul>
       )}
+      {opened && <FileViewer files={[viewerFile(opened, locale)]} id={opened.id} onGo={() => {}} onClose={() => setOpened(null)} />}
       {!searching && next && (
         <Button type="button" variant="secondary" size="sm" className="mt-2" onClick={() => void more()}>
           {t('editorPanels.uploadsMore')}

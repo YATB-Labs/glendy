@@ -19,6 +19,8 @@ const files = await import('./files')
 const agent = await import('./agent-upload')
 const comments = await import('./comments')
 const review = await import('./review')
+const library = await import('#/server/library/files')
+const { deleteBrandAssets, listBrandAssets } = await import('#/server/library/assets')
 const { PART_BYTES } = await import('#/server/publish/media')
 
 /** An in-memory stand-in for the parts of the R2 binding that files.ts uses. */
@@ -49,6 +51,8 @@ const multipart = (key: string) => ({
 Object.assign(env, {
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
   BETTER_AUTH_URL: 'https://glendy.test',
+  ASSET_ANALYZE: { create: async () => ({}) },
+  ASSET_INDEX: { deleteByIds: async () => ({}) },
   IMAGES: { input: () => ({ transform: () => ({ output: async () => ({ response: () => new Response(new Uint8Array([0xff, 0xd8, 1])) }) }) }) },
   MEDIA: {
     createMultipartUpload: async (key: string) => (pending.set(key, new Map()), multipart(key)),
@@ -114,7 +118,7 @@ async function openDraft(videoId: string, changeNote = '', file = new Uint8Array
   const input = files.startDraftUploadInput.parse({ videoId, fileName: 'cut.mp4', contentType: 'video/mp4', sizeBytes: file.length, changeNote })
   return sent('draft', must(await files.startDraftUpload(dana, input)), file)
 }
-async function addAsset(videoId: string, fields: { fileName: string; contentType?: string; commentId?: string }, file = new Uint8Array(100)) {
+async function addAsset(videoId: string, fields: { fileName: string; contentType?: string }, file = new Uint8Array(100)) {
   const input = files.startAssetUploadInput.parse({ videoId, sizeBytes: file.length, ...fields })
   const upload = await sent('asset', must(await files.startAssetUpload(dana, input)), file)
   return must(await files.completeAssetUpload(dana, upload)).asset
@@ -158,6 +162,7 @@ describe('the video-editing flag', () => {
         () => comments.listVideoComments(actor, { videoId, status: 'all' }),
         () => comments.createVideoComment(actor, comments.createVideoCommentInput.parse({ draftId: upload.fileId, body: 'X' })),
         () => comments.createVideoCommentReply(actor, { commentId: thread.id, body: 'X' }),
+        () => comments.requestVideoCommentAttachments(actor, { commentId: thread.id, files: [{ fileName: 'a.png', contentType: 'image/png', sizeBytes: 1 }] }),
         () => comments.setVideoCommentResolved(actor, { commentId: thread.id, resolved: true }),
         () => comments.deleteVideoComment(actor, { commentId: thread.id }),
       ],
@@ -588,46 +593,91 @@ describe('review comments', () => {
     for (const draftId of [other, (await openDraft(videoId)).fileId, 'nope']) expect(await answer(draftId, 0)).toEqual(NOT_FOUND)
   })
 
-  it('attaches any number of files to a comment or a reply, apart from the files of the project', async () => {
+  const ask = (commentId: string, names: string[], actor: typeof dana = claude) =>
+    comments.requestVideoCommentAttachments(actor, { commentId, files: names.map((fileName) => ({ fileName, contentType: 'image/png', sizeBytes: 100 })) })
+  /** Sends a part to its signed URL, as uploadCommand does. */
+  const send = (uploadId: string, partUrl: string, partNumber: number, chunk: Uint8Array<ArrayBuffer>) =>
+    library.receiveUploadPart(null, { uploadId, partNumber, contentLength: chunk.length }, partUrl.replace('{partNumber}', String(partNumber)), new Response(chunk).body!)
+  const uploads = async () => must(await listBrandAssets(dana, { brandId: 'b1' })).assets.map((a) => a.fileName).sort()
+
+  it('attaches any number of files to a comment or a reply at once, and puts each in Uploads when it is here', async () => {
     const { videoId, v2 } = await reviewed()
     const { thread } = must(await add(v2, { body: 'Like this photo' }))
     const { commentId } = must(await comments.createVideoCommentReply(claude, { commentId: thread.id, body: 'Done' }))
-    await addAsset(videoId, { fileName: 'footage.mov' })
-    await addAsset(videoId, { fileName: 'like-this.jpg', contentType: 'image/jpeg', commentId: thread.id })
-    for (const fileName of ['after.png', 'clip.mp4', 'grade.cube']) await addAsset(videoId, { fileName, commentId })
-    // Listed while its file is on its way, and played from the creator's disk.
-    const sending = must(await files.startAssetUpload(dana, files.startAssetUploadInput.parse({ videoId, fileName: 'before.png', sizeBytes: 100, commentId })))
+    must(await ask(thread.id, ['/shots/like-this.png']))
+    const { uploads: opened } = must(await ask(commentId, ['c.png', 'a.png']))
+    must(await ask(commentId, ['b.png']))
+    const read = async () => must(await comments.listVideoComments(dana, { videoId, status: 'open' })).comments[0]
+    expect((await read()).attachments).toMatchObject([{ fileName: 'like-this.png', status: 'uploading' }])
+    expect((await read()).replies[0].attachments.map((f) => f.fileName)).toEqual(['c.png', 'a.png', 'b.png'])
+    expect(await uploads()).toEqual([])
+    expect(must(await getVideo(dana, { videoId })).assets).toEqual([])
 
-    const [read] = must(await comments.listVideoComments(dana, { videoId, status: 'open' })).comments
-    expect(read.attachments.map((f) => f.fileName)).toEqual(['like-this.jpg'])
-    expect(read.replies[0].attachments.map((f) => f.fileName)).toEqual(['after.png', 'clip.mp4', 'grade.cube', 'before.png'])
-    expect(must(await getVideo(dana, { videoId })).assets.map((f) => f.fileName)).toEqual(['footage.mov'])
-    expect(must(await list()).videos[0].assetCount).toBe(1)
-    must(await review.requestVideoReview(dana, { videoId, files: [{ fileId: sending.fileId, path: '/before.png' }] }))
-    const shown = must(await review.getVideoReview(dana, { videoId, onDisk: [sending.fileId] })).comments[0].replies[0].attachments
-    expect(shown.find((f) => f.id === sending.fileId)).toMatchObject({ status: 'ready', onDisk: true })
+    // The review page plays it from the creator's disk meanwhile.
+    const { uploadId, partUrl } = opened[0]
+    must(await review.requestVideoReview(dana, { videoId, files: [{ fileId: uploadId, path: '/c.png' }] }))
+    const [onPage] = must(await review.getVideoReview(dana, { videoId, onDisk: [uploadId] })).comments[0].replies[0].attachments
+    expect(onPage).toMatchObject({ id: uploadId, status: 'ready', onDisk: true })
 
-    // Only on a comment of the same video, and only by its owner.
-    const other = await make('Other')
-    const start = (actor: typeof dana, on: string, to: string) => files.startAssetUpload(actor, files.startAssetUploadInput.parse({ videoId: on, fileName: 'x', sizeBytes: 1, commentId: to }))
-    for (const refused of [start(dana, other.id, thread.id), start(dana, videoId, 'nope'), start(eve, videoId, thread.id)]) expect(await refused).toEqual(NOT_FOUND)
+    expect(await library.finishUpload(dana, uploadId)).toEqual({ ok: false, error: 'not_uploaded', missingParts: [1] })
+    must(await send(uploadId, partUrl, 1, new Uint8Array(100)))
+    for (let again = 0; again < 2; again++) must(await library.finishUpload(dana, uploadId))
+    expect((await read()).replies[0].attachments.map((f) => f.status)).toEqual(['ready', 'uploading', 'uploading'])
+    expect(await uploads()).toEqual(['c.png'])
+    for (const refused of [ask(thread.id, ['x'], eve), ask('nope', ['x']), library.finishUpload(eve, opened[1].uploadId)]) expect(await refused).toEqual(NOT_FOUND)
   })
 
-  it('deletes the files attached to a comment, and to its replies, with it', async () => {
+  it('goes on with an attachment that stopped, with the parts still missing', async () => {
+    const { v2 } = await reviewed()
+    const { thread } = must(await add(v2, { body: 'Show me' }))
+    const file = new Uint8Array(PART_BYTES + 1)
+    const { uploadId, partUrl } = must(await comments.requestVideoCommentAttachments(claude, { commentId: thread.id, files: [{ fileName: 'clip.mov', contentType: 'video/quicktime', sizeBytes: file.length }] })).uploads[0]
+    must(await send(uploadId, partUrl, 1, file.slice(0, PART_BYTES)))
+    const resume = (actor: typeof dana, sizeBytes = file.length) => library.resumeUpload(actor, { uploadId, fileName: 'clip.mov', sizeBytes })
+    const rest = must(await resume(dana))
+    expect(rest.missingParts).toEqual([2])
+    expect(rest.uploadCommand).toContain('for n in 2;')
+    expect(await resume(eve)).toEqual(NOT_FOUND)
+    expect(await resume(dana, 5)).toEqual({ ok: false, error: 'other_size', sizeBytes: file.length })
+    must(await send(uploadId, rest.partUrl, 2, file.slice(PART_BYTES)))
+    must(await library.finishUpload(dana, uploadId))
+    expect(await resume(dana)).toEqual({ ok: false, error: 'already_uploaded' })
+  })
+
+  it('serves a review key the files on its own video’s comments, and no other upload', async () => {
+    const [mine, other] = [await reviewed(), await reviewed()]
+    const attached = async (draftId: string) => {
+      const { uploadId, partUrl } = must(await ask(must(await add(draftId, { body: 'Look' })).thread.id, ['a.png'])).uploads[0]
+      must(await send(uploadId, partUrl, 1, new Uint8Array(100)))
+      must(await library.finishUpload(dana, uploadId))
+      return uploadId
+    }
+    const [here, there] = [await attached(mine.v2), await attached(other.v2)]
+    const loose = must(await library.requestUploads(dana, 'b1', [{ fileName: 'private.png', contentType: 'image/png', sizeBytes: 100 }])).uploads[0]
+    must(await send(loose.uploadId, loose.partUrl, 1, new Uint8Array(100)))
+    must(await library.finishUpload(dana, loose.uploadId))
+    const status = async (actor: Parameters<typeof comments.serveCommentFile>[0], id: string) => (await comments.serveCommentFile(actor, id, new Request('https://glendy.test/f'))).status
+    const key = { ...dana, onlyVideoId: mine.videoId }
+    expect(await Promise.all([here, there, loose.uploadId].map((id) => status(key, id)))).toEqual([200, 404, 404])
+    expect(await Promise.all([dana, eve, null].map((actor) => status(actor, here)))).toEqual([200, 404, 404])
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
+    expect(await status(dana, here)).toBe(404)
+  })
+
+  it('keeps a deleted comment’s files in Uploads, and takes a deleted upload off its comment', async () => {
     const { videoId, v2 } = await reviewed()
     const { thread } = must(await add(v2, { body: 'Too long' }))
     const { commentId } = must(await comments.createVideoCommentReply(claude, { commentId: thread.id, body: 'Done' }))
-    const stored = () => [...objects.keys(), ...pending.keys()].filter((key) => key.includes('/assets/')).length
-    await addAsset(videoId, { fileName: 'footage.mov' })
-    await addAsset(videoId, { fileName: 'like-this.jpg', commentId: thread.id })
-    await addAsset(videoId, { fileName: 'after.png', commentId })
-    must(await files.startAssetUpload(dana, files.startAssetUploadInput.parse({ videoId, fileName: 'x', sizeBytes: 100, commentId })))
-    expect(stored()).toBe(4)
-    expect(await comments.deleteVideoComment(eve, { commentId: thread.id })).toEqual(NOT_FOUND)
-    expect(stored()).toBe(4)
+    const { uploads: opened } = must(await ask(commentId, ['a.png', 'b.png']))
+    for (const { uploadId, partUrl } of opened) {
+      must(await send(uploadId, partUrl, 1, new Uint8Array(100)))
+      must(await library.finishUpload(dana, uploadId))
+    }
+    must(await deleteBrandAssets(dana, { assetIds: [opened[0].uploadId] }))
+    expect(must(await comments.listVideoComments(dana, { videoId, status: 'open' })).comments[0].replies[0].attachments.map((f) => f.fileName)).toEqual(['b.png'])
     must(await comments.deleteVideoComment(dana, { commentId: thread.id }))
-    expect(stored()).toBe(1)
-    expect(harness.current.sqlite.prepare('SELECT file_name FROM video_asset').all()).toEqual([{ file_name: 'footage.mov' }])
+    expect(await uploads()).toEqual(['b.png'])
+    expect(harness.current.sqlite.prepare('SELECT * FROM video_comment_attachment').all()).toEqual([])
   })
 
   it('deletes a reply alone, and a thread with its replies', async () => {

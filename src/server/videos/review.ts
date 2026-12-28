@@ -4,8 +4,8 @@ import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { shellQuote } from '#/lib/format'
 import { signUntil, verifyUntil } from '#/server/signing'
-import { attachmentsOf, listVideoComments } from './comments'
-import { getVideo, videoIdInput, type VideoActor, type VideoAssetView } from './videos'
+import { attachmentsOf, listVideoComments, type VideoCommentFile } from './comments'
+import { getVideo, videoIdInput, type VideoActor } from './videos'
 
 const PURPOSE = 'glendy video review v1'
 const KEY_TTL_S = 24 * 60 * 60
@@ -13,7 +13,7 @@ const signedText = (userId: string, videoId: string) => `${userId}/${videoId}`
 
 export const requestVideoReviewInput = videoIdInput.extend({
   files: z
-    .array(z.object({ fileId: z.string().min(1).describe("The asset's or draft's id from get_video, or the fileId its upload request returned."), path: z.string().min(1).max(1024).describe('Its absolute path on this computer.') }))
+    .array(z.object({ fileId: z.string().min(1).describe("The asset's or draft's id from get_video, the fileId its upload request returned, or the uploadId of a comment's attachment."), path: z.string().min(1).max(1024).describe('Its absolute path on this computer.') }))
     .max(100)
     .default([])
     .describe('The files the page plays from this computer. The others play from the cloud, once uploaded. Add more at any time by calling this again.'),
@@ -48,7 +48,7 @@ export async function getVideoReview(actor: VideoActor, { videoId, onDisk }: { v
   const [found, reviewed] = await Promise.all([getVideo(actor, { videoId }), listVideoComments(actor, { videoId, status: 'all' })])
   if (!found.ok || !reviewed.ok) return { ok: false, error: 'not_found' } as const
   const here = <F extends { id: string; status: 'uploading' | 'ready' }>(file: F) => (file.status === 'uploading' && onDisk.includes(file.id) ? { ...file, status: 'ready' as const, onDisk: true } : file)
-  const withFiles = <C extends { attachments: VideoAssetView[] }>(comment: C) => ({ ...comment, attachments: comment.attachments.map(here) })
+  const withFiles = <C extends { attachments: VideoCommentFile[] }>(comment: C) => ({ ...comment, attachments: comment.attachments.map(here) })
   const comments = reviewed.comments.map((thread) => ({ ...withFiles(thread), replies: thread.replies.map(withFiles) }))
   return { ...found, assets: found.assets.map(here), drafts: found.drafts.map(here), comments }
 }

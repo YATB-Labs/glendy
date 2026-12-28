@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8249b1a1-edd1-4bc7-ba4a-195283fe39cb",
+  "id": "966c510d-7363-466e-b278-19559ffc5cc5",
   "prevId": "bbb58fec-6475-4515-bdbb-e2ae400f64b4",
   "tables": {
     "account": {
@@ -1939,21 +1939,21 @@
           "name": "slide_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "x": {
           "name": "x",
           "type": "real",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "y": {
           "name": "y",
           "type": "real",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "layer_id": {
@@ -2017,7 +2017,7 @@
       "checkConstraints": {
         "carousel_comment_position": {
           "name": "carousel_comment_position",
-          "value": "\"carousel_comment\".\"x\" BETWEEN 0 AND 1 AND \"carousel_comment\".\"y\" BETWEEN 0 AND 1"
+          "value": "CASE WHEN \"carousel_comment\".\"slide_id\" IS NULL THEN coalesce(\"carousel_comment\".\"x\", \"carousel_comment\".\"y\", \"carousel_comment\".\"layer_id\") IS NULL ELSE \"carousel_comment\".\"x\" IS NOT NULL AND \"carousel_comment\".\"y\" IS NOT NULL AND \"carousel_comment\".\"x\" BETWEEN 0 AND 1 AND \"carousel_comment\".\"y\" BETWEEN 0 AND 1 END"
         }
       }
     },
@@ -8552,13 +8552,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "comment_id": {
-          "name": "comment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -8567,13 +8560,6 @@
           "columns": [
             "video_id",
             "created_at"
-          ],
-          "isUnique": false
-        },
-        "video_asset_comment_idx": {
-          "name": "video_asset_comment_idx",
-          "columns": [
-            "comment_id"
           ],
           "isUnique": false
         }
@@ -8616,19 +8602,6 @@
             "code"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "video_asset_comment_id_video_comment_id_fk": {
-          "name": "video_asset_comment_id_video_comment_id_fk",
-          "tableFrom": "video_asset",
-          "tableTo": "video_comment",
-          "columnsFrom": [
-            "comment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -8705,13 +8678,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "moment_draft_id": {
-          "name": "moment_draft_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "resolved_at": {
           "name": "resolved_at",
           "type": "integer",
@@ -8783,19 +8749,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "video_comment_moment_draft_id_video_draft_id_fk": {
-          "name": "video_comment_moment_draft_id_video_draft_id_fk",
-          "tableFrom": "video_comment",
-          "tableTo": "video_draft",
-          "columnsFrom": [
-            "moment_draft_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

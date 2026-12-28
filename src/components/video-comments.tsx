@@ -2,19 +2,19 @@
 // attached to them, those still open on earlier versions, and the prompt that has the creator's agent address them.
 import { useId, useState, type RefObject } from 'react'
 import { PromptToPaste, WhenConnected } from '#/components/agent-handoff'
-import { FileThumb, FileViewer } from '#/components/file-viewer'
+import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { buttonClass, CHECKBOX, FormError, TEXTAREA } from '#/components/ui'
-import { useAssetFile } from '#/components/video-asset-file'
 import { moment, useVideo } from '#/components/video-player'
 import { DeleteDialog, VersionBadge } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import { videoCommentsPrompt } from '#/lib/agent-handoff'
-import { ago } from '#/lib/format'
-import type { VideoCommentThread } from '#/server/videos/comments'
+import { fileKind } from '#/lib/file-kind'
+import { ago, fileSize } from '#/lib/format'
+import { commentFilePath } from '#/lib/videos'
+import type { VideoCommentFile, VideoCommentThread } from '#/server/videos/comments'
 import { createVideoCommentFn, deleteVideoCommentFn, createVideoCommentReplyFn, setVideoCommentResolvedFn } from '#/server/videos/functions'
-import type { VideoAssetView } from '#/server/videos/videos'
 
 export type MomentIn = { versionNumber: number; timeMs: number }
 
@@ -177,7 +177,7 @@ export function VideoComments({ threads, earlier, ...list }: ListProps & { threa
       {deleting && (
         <DeleteDialog
           title={t('videos.deleteCommentTitle')}
-          warning={t(goes.some((comment) => comment.attachments.length > 0) ? 'videos.deleteWithFilesWarning' : goes.length > 1 ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
+          warning={t(goes.some((comment) => comment.attachments.length > 0) ? 'videos.deleteKeepsFilesWarning' : goes.length > 1 ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
           confirm={t('videos.deleteComment')}
           onDelete={() => deleteVideoCommentFn({ data: { commentId: deleting } })}
           onClose={() => setDeleting(null)}
@@ -215,9 +215,12 @@ function Moment({ at, shown, onShow }: { at: MomentIn } & Pick<ListProps, 'shown
 }
 
 /** The files attached to a comment. One not here yet has its name only. */
-function Attachments({ files, onOpenFile }: { files: VideoAssetView[] } & Pick<ListProps, 'onOpenFile'>) {
-  const { t } = useI18n()
-  const toFile = useAssetFile()
+function Attachments({ files, onOpenFile }: { files: VideoCommentFile[] } & Pick<ListProps, 'onOpenFile'>) {
+  const { t, locale } = useI18n()
+  const toFile = ({ id, fileName: name, contentType, sizeBytes }: VideoCommentFile): ViewerFile => {
+    const src = commentFilePath(id)
+    return { id, name, kind: fileKind(name, contentType), sizeBytes, src, download: `${src}?download=1`, detail: fileSize(sizeBytes, locale) }
+  }
   const [opened, setOpened] = useState<string | null>(null)
   if (files.length === 0) return null
   return (

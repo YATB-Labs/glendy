@@ -2,11 +2,10 @@
 // panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { FileThumb, FileViewer } from '#/components/file-viewer'
+import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
-import { useAssetFile } from '#/components/video-asset-file'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
 import { AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
@@ -14,8 +13,9 @@ import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { rowStep } from '#/lib/direction'
+import { fileKind } from '#/lib/file-kind'
 import { ago, clock, fileSize } from '#/lib/format'
-import { videoFilePath, videoPosterPath } from '#/lib/videos'
+import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
 import type { VideoAssetView, VideoDraftView } from '#/server/videos/videos'
@@ -402,16 +402,28 @@ function DraftDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (fi
   )
 }
 
+const KIND = {
+  raw_footage: 'videos.kindRawFootage',
+  audio: 'videos.kindAudio',
+  image: 'videos.kindImage',
+  document: 'videos.kindDocument',
+  other: 'videos.kindOther',
+} as const satisfies Record<VideoAssetKind, PlainKey>
+
 function Assets({ videoId, assets, review, onOpen }: { videoId: string; assets: Asset[]; review: boolean; onOpen: () => void }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const refresh = useRefresh()
-  const toFile = useAssetFile()
   const heading = useId()
   const input = useRef<HTMLInputElement>(null)
   const { assets: progress, sending, problems } = useVideoUploads(videoId)
   const [opened, setOpened] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Asset | null>(null)
-  const ready = assets.filter((asset) => asset.status === 'ready').map(toFile)
+  const ready = assets
+    .filter((asset) => asset.status === 'ready')
+    .map((asset): ViewerFile => {
+      const src = videoFilePath({ type: 'asset', fileId: asset.id })
+      return { id: asset.id, name: asset.fileName, kind: fileKind(asset.fileName, asset.contentType), sizeBytes: asset.sizeBytes, src, download: `${src}?download=1`, detail: `${t(KIND[asset.kind])} · ${fileSize(asset.sizeBytes, locale)}` }
+    })
   function open(id: string) {
     onOpen()
     setOpened(id)
@@ -466,7 +478,7 @@ function Assets({ videoId, assets, review, onOpen }: { videoId: string; assets: 
                     <FileThumb file={file} />
                     {asset.durationMs !== null && <span className="absolute end-1.5 bottom-1.5 rounded-md bg-black/75 px-1.5 text-xs leading-5 font-medium text-white tabular-nums">{clock(asset.durationMs)}</span>}
                   </span>
-                  <Facts name={file.name} detail={file.detail} status={asset.onDisk ? t('videos.onDisk') : undefined} />
+                  <Facts name={file.name} detail={file.detail!} status={asset.onDisk ? t('videos.onDisk') : undefined} />
                 </button>
               </li>
             ) : (
@@ -530,7 +542,7 @@ function Facts({ name, detail, status }: { name: string; detail: string; status?
 /** A file on its way up, or one whose upload stopped. */
 function Unfinished({ asset, progress, onDelete }: { asset: Asset; progress?: number; onDelete?: () => void }) {
   const { t, locale } = useI18n()
-  const { name, detail } = useAssetFile()(asset)
+  const name = asset.fileName
   return (
     <li>
       <div className="relative flex aspect-video flex-col justify-end rounded-2xl bg-zinc-100 p-3">
@@ -541,7 +553,7 @@ function Unfinished({ asset, progress, onDelete }: { asset: Asset; progress?: nu
           </button>
         )}
       </div>
-      <Facts name={name} detail={detail} status={progress === undefined ? t('videos.unfinished') : t('videos.uploadPercent', { percent: percent(locale, progress) })} />
+      <Facts name={name} detail={`${t(KIND[asset.kind])} · ${fileSize(asset.sizeBytes, locale)}`} status={progress === undefined ? t('videos.unfinished') : t('videos.uploadPercent', { percent: percent(locale, progress) })} />
     </li>
   )
 }
