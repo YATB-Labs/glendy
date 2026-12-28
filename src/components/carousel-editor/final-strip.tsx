@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
@@ -15,9 +15,11 @@ type Props = {
   onRemoveSlot: (index: number) => void
   onAddSlot: () => void
   onPreview: () => void
+  /** Shown on a slide's thumbnail, such as how many comments it has. */
+  badge: (slideId: string) => ReactNode
 }
 
-export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, onPickEmptySlot, onRemoveSlot, onAddSlot, onPreview }: Props) {
+export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, onPickEmptySlot, onRemoveSlot, onAddSlot, onPreview, badge }: Props) {
   const { t } = useI18n()
   const { conversionId } = useSource()
   const [collapsed, setCollapsed] = useState(false)
@@ -138,6 +140,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                 >
                   ×
                 </button>
+                {badge(slide.id)}
               </li>
             )
           })}

@@ -3,7 +3,7 @@
 // starts nothing; the agent does, with convert_post or create_carousel. ConnectAgent, how to connect one, is also on the MCP page and in onboarding.
 // "Connected" means the same everywhere: the agent has called verify_connection.
 import { useServerFn } from '@tanstack/react-start'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useGlendyAgentEnabled } from '#/components/app-nav'
 import { Cover } from '#/components/carousel'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -70,7 +70,6 @@ type HandoffPost = Pick<PostSummary, 'id' | 'hasCover' | 'caption' | 'permalink'
 /** `post` is the video to convert, or null for a carousel from scratch. `day` is the calendar day it was started from. */
 export function HandoffSheet({ brandId, post, day, onClose }: { brandId: string; post: HandoffPost | null; day?: Day; onClose: () => void }) {
   const titleId = useId()
-  const { found, failed } = useConnections((now) => verified(now).length === 0)
   const { t } = useI18n()
 
   return (
@@ -91,18 +90,24 @@ export function HandoffSheet({ brandId, post, day, onClose }: { brandId: string;
         </h2>
       )}
       <div className="mt-5 space-y-5">
-        {found && verified(found).length > 0 ? (
+        <WhenConnected>
           <StyledPrompt brandId={brandId} post={post} day={day} />
-        ) : found ? (
-          <ConnectFirst connections={found} failed={failed} />
-        ) : (
-          <p role="status" className="flex items-center gap-2.5 text-sm text-zinc-600">
-            <GlendyMark size={32} mood={failed ? 'error' : 'thinking'} />
-            {t(failed ? 'mcp.handoffCheckFailed' : 'common.loading')}
-          </p>
-        )}
+        </WhenConnected>
       </div>
     </Dialog>
+  )
+}
+
+/** Shows `children` once an agent is connected, and how to connect one until then. */
+export function WhenConnected({ children }: { children: ReactNode }) {
+  const { found, failed } = useConnections((now) => verified(now).length === 0)
+  const { t } = useI18n()
+  if (found) return verified(found).length > 0 ? children : <ConnectFirst connections={found} failed={failed} />
+  return (
+    <p role="status" className="flex items-center gap-2.5 text-sm text-zinc-600">
+      <GlendyMark size={32} mood={failed ? 'error' : 'thinking'} />
+      {t(failed ? 'mcp.handoffCheckFailed' : 'common.loading')}
+    </p>
   )
 }
 

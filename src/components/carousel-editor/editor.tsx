@@ -1,6 +1,6 @@
 // The carousel editor (docs/design/carousel-editor.md, "The editor"). The document lives in a CarouselSync: every
 // gesture applies at once and is sent as one batch of ops, and undo and redo ask the server, which keeps the history.
-import { useRouter } from '@tanstack/react-router'
+import { useRouteContext, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { photoUrl, preloadPhoto } from '#/components/carousel-slide'
 import { CARD, buttonClass } from '#/components/ui'
@@ -55,6 +55,8 @@ import { useGlendyAgentEnabled } from '#/components/agent-handoff'
 import { GlendyChat } from './glendy-chat'
 import { GlendyMark } from '#/components/glendy-mark'
 import { useCarouselLive } from './use-carousel-live'
+import { AddressComments, AddressCommentsDialog, CommentCount, CommentHint, CommentPanel, CommentToast } from './slide-comments'
+import { useSlideComments } from './use-slide-comments'
 import { UploadsPanel, type Incoming } from './uploads'
 import { CarouselsPanel } from './carousels-panel'
 import { Pending } from './pending'
@@ -182,12 +184,23 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const hasVideo = videoUrl !== null
   const [flash, setFlash] = useState<{ text: string } | null>(null)
   const [sync, { doc, save, busy, problem, conflict }] = useSync(carousel.id, initial, carousel.revision)
+  const desktop = useMinWidth(DESKTOP)
+  const roomy = useMinWidth(ROOMY)
+  const { viewer } = useRouteContext({ from: '/_app' })
+  const comments = useSlideComments({
+    carouselId: carousel.id,
+    doc,
+    me: viewer.status === 'ready' ? viewer.displayName : '',
+    desktop,
+    whenSaved: sync.whenSaved,
+    onProblem: (text) => setFlash({ text }),
+  })
   const glendy = useCarouselLive(
     carousel.id,
     sync,
     chat ?? { messages, turns: [], writing: [], questions: [], busy: false },
     () => setFlash({ text: t(PROBLEM_COPY.not_found) }),
-    { chatEnabled: glendyAgent },
+    { chatEnabled: glendyAgent, onComments: () => void comments.refresh() },
   )
   const editBase = useRef<number | null>(null)
   const titleBase = useRef<number | null>(null)
@@ -235,8 +248,6 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const [placing, setPlacing] = useState(false)
   const [outlined, setOutlined] = useState<string | null>(null)
   const [added, setAdded] = useState<{ text: string } | null>(null)
-  const desktop = useMinWidth(DESKTOP)
-  const roomy = useMinWidth(ROOMY)
 
   const selectedLayerId = selectedIds(selection)[0] ?? null
   const selectedContainer = slideId ? findContainer(doc, slideId) : undefined
@@ -255,8 +266,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
   const frameLabel = loose ? t('editor.looseLayers') : linked ? t('editor.slideNumber', { number: (slotIndex >= 0 ? slotIndex : slideIndex) + 1 }) : t('editor.frame')
   const activeIds = selectedIds(selection)
   const selectedLayers = slide.layers.filter((l) => activeIds.includes(l.id))
-  // Narrower than roomy, a selected layer's inspector covers the open tool panel, so the board never moves mid-drag.
-  const covering = desktop && !roomy && rail !== null && selectedLayers.length > 0
+  // Narrower than roomy, the comments or a selected layer's inspector cover the open tool panel, so the board never moves mid-drag.
+  const covering = desktop && !roomy && rail !== null && (comments.panel || selectedLayers.length > 0)
   const effectiveSelection: Selection = selection.kind === 'layers' ? layersSelection(selectedLayers.map((l) => l.id)) : selection
   const layer = effectiveSelection.kind === 'layer' ? (slide.layers.find((l) => l.id === effectiveSelection.id) ?? null) : null
   const multiSelected = selectedLayers.length > 1
@@ -301,6 +312,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   const dispatch = (...ops: Op[]) => sync.dispatch(ops)
   const select = (next: Selection) => {
+    comments.dismiss()
     if (selectionKey(next) !== selectionKey(selection)) {
       setPreviewMs(null)
       setSwapTarget(null)
@@ -313,11 +325,20 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (!desktop && next.kind === 'layer' && next.editing && slide.layers.find((l) => l.id === next.id)?.type === 'html') setSheet('edit')
   }
   const selectSlide = (id: string | null) => {
+    comments.dismiss()
     setSlideId(id)
     setPreviewMs(null)
     setSelection(NONE)
     setSwapTarget(null)
     if (id === null) setSheet(null)
+  }
+
+  function toggleCommentTool() {
+    if (comments.tool) return comments.close()
+    selectSlide(null)
+    setPlacing(false)
+    setOutlined(null)
+    comments.startTool()
   }
 
   function duplicateFrame(target: Slide) {
@@ -590,10 +611,11 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
 
   // Keyboard shortcuts. Skipped while typing in a field or editing text on the canvas.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (shareMode !== null || layoutTarget || e.defaultPrevented) return
+    if (shareMode !== null || layoutTarget || comments.handoff || e.defaultPrevented || e.isComposing) return
     const target = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (showKeys) return setShowKeys(false)
+      if (comments.escape()) return
       if (placing) return (setPlacing(false), setOutlined(null))
       if (previewMs !== null && !capturing) return setPreviewMs(null)
       if (sheet) return (setSheet(null), setSwapTarget(null))
@@ -603,6 +625,13 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
     if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
     const mod = e.metaKey || e.ctrlKey
     const key = e.key.toLowerCase()
+    if (key === 'c' && !mod && !e.altKey && !e.shiftKey) {
+      e.preventDefault()
+      if (!e.repeat && !showKeys) toggleCommentTool()
+      return
+    }
+    // Delete on a pin or in the panel must not reach the slide behind it.
+    if (target.closest('[data-comments]')) return
     const editingLayer = selection.kind === 'layer' && selection.editing
     if (!showKeys && !editingLayer && mod && !e.altKey && !e.shiftKey) {
       const hasTextSelection = window.getSelection()?.isCollapsed === false
@@ -819,17 +848,21 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       </TopBar>
       <div className="flex min-h-0 flex-1">
         <section aria-label={t('editor.workspaceLabel')} className="flex min-w-0 flex-1 flex-col bg-zinc-50">
-          <FinalStrip
-            doc={doc}
-            current={focused ? slide.id : null}
-            dropTargetIndex={dropTargetIndex}
-            onFocus={(id) => { selectSlide(id); board.current?.focus(id) }}
-            onUnlink={unlinkSlide}
-            onPickEmptySlot={pickEmptySlot}
-            onRemoveSlot={removeSlot}
-            onAddSlot={() => setLayoutTarget('final')}
-            onPreview={() => void openShare('preview')}
-          />
+          {/* A phone's comment drawer needs the strip's room, and the strip keeps its state. */}
+          <div className={!desktop && comments.panel ? 'hidden' : 'contents'}>
+            <FinalStrip
+              doc={doc}
+              current={focused ? slide.id : null}
+              dropTargetIndex={dropTargetIndex}
+              onFocus={(id) => { selectSlide(id); board.current?.focus(id) }}
+              onUnlink={unlinkSlide}
+              onPickEmptySlot={pickEmptySlot}
+              onRemoveSlot={removeSlot}
+              onAddSlot={() => setLayoutTarget('final')}
+              onPreview={() => void openShare('preview')}
+              badge={(id) => <CommentCount comments={comments} slideId={id} />}
+            />
+          </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Workspace
               boardRef={board}
@@ -844,7 +877,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
               onAddBoardSlide={() => setLayoutTarget('board')}
               onReparent={reparent}
               overlay={(s) => <SlideOverlay edits={edits} slide={s} />}
-              outlined={outlined}
+              outlined={comments.view.kind === 'draft' ? comments.view.spot.slideId : outlined}
+              comments={comments}
+              onCommentTool={toggleCommentTool}
               onDropAsset={dropTile}
               onDropFrame={dropFrame}
               live={glendy.live}
@@ -882,6 +917,9 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
                 />
               )}
             />
+            <CommentHint comments={comments} />
+            {desktop && comments.view.kind === 'closed' && <AddressComments comments={comments} className="absolute end-3 top-3.5 z-10 shadow-soft" />}
+            <CommentToast comments={comments} className={!desktop && comments.panel ? 'top-20 z-40' : 'bottom-20 z-20'} />
             {!desktop && sheet !== 'frame' && previewMs !== null && (
               <div className="absolute inset-x-4 top-4 z-10 mx-auto w-fit rounded-full border border-zinc-100 bg-white py-1.5 pe-1.5 ps-4 shadow-soft">
                 <PreviewBar ms={previewMs} saving={capturing} onCancel={() => setPreviewMs(null)} onSave={saveMoment} oneLine />
@@ -925,7 +963,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
             )}
             {!notice && !added && <CaptionToast edits={edits} slides={doc.slides} dispatch={(op) => dispatch(op)} />}
             {notice && (
-              <p role="alert" className="absolute inset-x-4 bottom-6 z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft">
+              <p role="alert" className={`absolute inset-x-4 ${!desktop && comments.panel ? 'top-4 z-40' : 'bottom-6 z-20'} mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-800 shadow-soft`}>
                 <span className="flex-1">{notice}</span>
                 {activeConflict?.ops && (
                   <button
@@ -958,7 +996,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           </div>
           {desktop && fromVideo && <div className="flex justify-center px-6 pb-4">{timeline}</div>}
         </section>
-        {desktop && focused && (roomy || rail === null || covering) && (
+        {desktop && comments.panel && <CommentPanel comments={comments} covering={covering} />}
+        {desktop && !comments.panel && focused && (roomy || rail === null || covering) && (
           <aside className={`shrink-0 overflow-y-auto border-zinc-100 p-4 ${covering ? 'absolute inset-y-0 start-20 z-20 w-[320px] border-e bg-white' : 'w-[340px] border-s'}`}>
             <div role="region" aria-label={t('editor.inspector')}>
               {stack()}
@@ -967,7 +1006,8 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           </aside>
         )}
       </div>
-      {!desktop && (
+      {!desktop && comments.panel && <CommentPanel comments={comments} covering={false} />}
+      {!desktop && !comments.panel && (
         <PhoneDock
           sheet={sheet}
           disabled={!focused}
@@ -1012,6 +1052,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
+      {comments.handoff && <AddressCommentsDialog carouselId={carousel.id} onClose={comments.closeHandoff} />}
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
       {shareMode !== null && (
         <ShareSheet

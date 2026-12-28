@@ -1,7 +1,8 @@
 // The freeform board and editable canvas. Gestures preview locally and commit on release.
-import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
+import { use, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { CarouselSlide, LayerContent, TurnedCrop, layerBox, photoAspect, photoUrl, textStyles } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
+import { LOCALES } from '#/i18n/config'
 import { useI18n } from '#/i18n/react'
 import { ASSET_DRAG } from './uploads'
 import { FRAME_DRAG } from './carousels-panel'
@@ -12,11 +13,16 @@ import { hasHtmlText } from '#/lib/html-layer'
 import { actorPresentation } from '#/lib/agent-actor'
 import { liveSlotOf, type LiveSlots } from '#/lib/live-work'
 import { SlideSlot } from './live-slots'
+import { CommentPins, CommentTool, GhostPin } from './slide-comments'
+import type { SlideComments } from './use-slide-comments'
 import { MiniButton, NONE, Photos, clamp, isLayerSelected, layerLabel, layerSelection, layersSelection, selectedIds, toggleLayerSelection, useSize, useSource, type Selection } from './shared'
 import { PreviewVideo } from './timeline'
-import { HEADER, MAX_ZOOM, MIN_ZOOM, SLIDE_W, fitBoardBox, isSlideOnScreen, workspaceBottomClearance, type BoardViewState as View } from './workspace-fit'
+import { HEADER, MAX_ZOOM, MIN_ZOOM, SLIDE_W, fitBoardBox, isSlideOnScreen, revealSpot, workspaceBottomClearance, type BoardViewState as View } from './workspace-fit'
 
 const FRAME_ACTION = `${buttonClass('secondary', 'sm')} h-7 shrink-0 px-2 text-xs sm:h-7`
+
+/** On a pin or a button that floats over the board, which has a click of its own. */
+const overBoard = (target: EventTarget) => (target as Element).closest('[data-over]') !== null
 
 type MoveLayer = (layer: Layer, position: Vec, pointer: Vec) => boolean
 export type BoardView = { center: () => Vec; focus: (slideId: string) => void }
@@ -51,17 +57,21 @@ type WorkspaceProps = {
   onDrawn?: (key: string) => void
   /** Slide the creator is actively editing (inline text, crop, or live slider), so live draw never unmounts it. */
   editingSlideId?: string | null
+  comments: SlideComments
+  onCommentTool: () => void
 }
 
 /** Every slide on one surface, like Canva: scroll or drag the background to pan, pinch or ⌘-scroll to zoom. */
 export function Workspace({
   boardRef, doc, current, showZoom, touch, onPick, onBackground, onFrameDrop, onSlotHover,
   onAddBoardSlide, onReparent, overlay, renderCurrent, renderLoose, outlined,
-  onDropAsset, onDropFrame, live = {}, onDrawn, editingSlideId = null,
+  onDropAsset, onDropFrame, live = {}, onDrawn, editingSlideId = null, comments, onCommentTool,
 }: WorkspaceProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const { conversionId } = useSource()
   const [ref, size] = useSize<HTMLDivElement>()
+  // With the Comment tool on, a click on a slide is only ever a comment, and a drag anywhere pans.
+  const commenting = comments.tool
   const height = SLIDE_W / ASPECT_RATIO[doc.aspect]
   const pool = doc.board?.pool ?? []
   const frames = [...doc.slides, ...pool]
@@ -82,21 +92,44 @@ export function Workspace({
   const [view, setView] = useState<View | null>(null)
   const [focused, setFocused] = useState(current)
   const [fitted, setFitted] = useState({ width: 0, height: 0, aspect: doc.aspect })
+  // A phone's view from before the comment drawer opened, to go back to.
+  const [away, setAway] = useState<View | null>(null)
+  const [revealed, setRevealed] = useState('')
   useImperativeHandle(boardRef, () => ({
     center: () => ({ x: (view?.cx ?? 0) / SLIDE_W, y: (view?.cy ?? 0) / height }),
     focus: (id) => setView((value) => value ? follow(value, id) : fit(id)),
   }))
-  if (size.width > 0 && (fitted.width === 0 || doc.aspect !== fitted.aspect || (touch && size.height !== fitted.height))) {
-    setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
+  const drawer = touch && comments.panel
+  const fittedNow = { width: size.width, height: size.height, aspect: doc.aspect }
+  if (view && drawer && !away) setAway(view)
+  if (view && away && (size.width !== fitted.width || size.height !== fitted.height)) {
+    // The strip and the dock make room for the drawer, and their return is what brings the old view back.
+    setFitted(fittedNow)
+    if (!drawer) {
+      setView(away)
+      setAway(null)
+    }
+  } else if (size.width > 0 && (fitted.width === 0 || doc.aspect !== fitted.aspect || (touch && size.height !== fitted.height))) {
+    setFitted(fittedNow)
     const initialFrame = currentFrame ?? doc.slides[0]?.id ?? pool[0]?.id
     setView(initialFrame ? fit(initialFrame) : fitBox({ x: 0, y: 0, width: SLIDE_W, height }))
   } else if (view && (size.width !== fitted.width || size.height !== fitted.height)) {
-    setFitted({ width: size.width, height: size.height, aspect: doc.aspect })
-    setView(follow({ ...view, cx: view.cx + (size.width - fitted.width) / 2 / view.zoom, cy: view.cy + (size.height - fitted.height) / 2 / view.zoom }))
+    setFitted(fittedNow)
+    // The slides stay where they are on screen when the inspector or the comments open at the end edge. In a
+    // right-to-left language that is the board's left edge, which moves with them.
+    const side = LOCALES[lang].dir === 'rtl' ? -1 : 1
+    setView(follow({ ...view, cx: view.cx + (side * (size.width - fitted.width)) / 2 / view.zoom, cy: view.cy + (size.height - fitted.height) / 2 / view.zoom }))
   }
   if (view && focused !== current) {
     setFocused(current)
     setView(follow(view))
+  }
+  // An open comment comes into view once, and again when the room around it changes. After that the creator can pan away.
+  const spot = comments.panel && (!touch || comments.drawerHeight > 0) ? comments.spot : null
+  const reveal = spot ? [spot.slideId, spot.x, spot.y, size.width, size.height, touch && comments.drawerHeight].join() : ''
+  if (view && size.width === fitted.width && size.height === fitted.height && reveal !== revealed) {
+    setRevealed(reveal)
+    if (spot) setView(revealSpot(view, world(spot.slideId), height, spot, size, touch ? comments.drawerHeight : null))
   }
   // Follow newly started work only. Leaving a frame or panning away should not move the creator's viewport,
   // and fitting only newly started frames avoids pulling the viewport toward older active frames.
@@ -124,6 +157,8 @@ export function Workspace({
 
   // One pointer on the background (or on a slide outside crop mode) pans once it moves 4px. Two touches pinch.
   const pan = useRef<{ id: number; x: number; y: number; view: View; moved: boolean } | null>(null)
+  /** The last press ended where it began, without a pan. */
+  const aimed = useRef(false)
   const touches = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ dist: number; view: View; mx: number; my: number } | null>(null)
   const local = (e: { clientX: number; clientY: number }) => {
@@ -135,8 +170,11 @@ export function Workspace({
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }
   }
 
+  /** The pin under the mouse, and the outline of the layer it points at. */
+  const [ghost, setGhost] = useState<{ left: number; top: number; line: { left: number; top: number; width: number; height: number } | null } | null>(null)
   const onWheel = useEffectEvent((e: WheelEvent) => {
     e.preventDefault()
+    setGhost(null)
     const { x, y } = local(e)
     setView((v) => {
       if (!v) return v
@@ -161,13 +199,50 @@ export function Workspace({
   const frameDrag = useRef<{ id: string; pointerId: number; start: Vec; active: boolean } | null>(null)
   const suppressFrameClick = useRef(false)
   const [lifted, setLifted] = useState<{ id: string; dx: number; dy: number } | null>(null)
+  const at = (slideId: string) => {
+    const { x, y } = world(slideId)
+    const moved = lifted?.id === slideId ? lifted : null
+    return { left: sx(x) + (moved?.dx ?? 0), top: sy(y) + (moved?.dy ?? 0) }
+  }
+  /** Where a point of the board is on the slides, or null beside them. */
+  const spotAt = (x: number, y: number) => {
+    const slide = [...frames].reverse().find(({ id }) => {
+      const { left, top } = at(id)
+      return x >= left && x <= left + w && y >= top && y <= top + h
+    })
+    if (!slide) return null
+    const { left, top } = at(slide.id)
+    // Its layers as they are drawn, in the same order. A slide an agent is drawing now may not have them all yet.
+    const drawn = [...ref.current!.querySelectorAll(`[data-board-frame="${slide.id}"] [data-layer-box]`)]
+    const board = ref.current!.getBoundingClientRect()
+    const layers = drawn.length === slide.layers.length ? slide.layers.map((layer, i) => ({ id: layer.id, box: drawn[i].getBoundingClientRect() })) : []
+    const layer = layers.reverse().find(({ box }) => x >= box.left - board.left && x <= box.right - board.left && y >= box.top - board.top && y <= box.bottom - board.top)
+    return {
+      spot: { slideId: slide.id, x: (x - left) / w, y: (y - top) / h, layerId: layer?.id ?? null },
+      line: layer ? { left: layer.box.left - board.left - 4, top: layer.box.top - board.top - 4, width: layer.box.width + 8, height: layer.box.height + 8 } : null,
+    }
+  }
+  const aim = comments.view.kind === 'placing' ? ghost : null
+  /** A click on a slide, its handle or its badge. */
+  const pick = (event: MouseEvent<HTMLElement>) => {
+    const id = event.currentTarget.closest<HTMLElement>('[data-frame-handle]')?.dataset.frameHandle
+    if (!id) return
+    // With the tool on, the board's onClick has a mouse or finger, and this is a keyboard's Enter.
+    const keyboard = event.detail === 0
+    if (commenting) {
+      if (!keyboard) return
+      const { left, top } = at(id)
+      return comments.place(spotAt(left + w / 2, top + h / 2)?.spot ?? null)
+    }
+    if (keyboard || !suppressFrameClick.current) onPick(id)
+  }
   const slotAt = (x: number, y: number) => {
     const slot = document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('[data-final-slot]')).find(Boolean)
     return slot ? Number(slot.dataset.finalSlot) : null
   }
   function startFrame(e: ReactPointerEvent<HTMLElement>) {
     const id = e.currentTarget.dataset.frameHandle
-    if (e.button !== 0 || !id || (e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
+    if (commenting || e.button !== 0 || !id || (e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
     e.stopPropagation()
     suppressFrameClick.current = false
     frameDrag.current = { id, pointerId: e.pointerId, start: { x: e.clientX, y: e.clientY }, active: false }
@@ -224,7 +299,7 @@ export function Workspace({
       ref={ref}
       data-workspace
       dir="ltr"
-      className="relative min-h-0 flex-1 touch-none overflow-hidden overscroll-none bg-[radial-gradient(var(--color-zinc-300)_1px,transparent_1px)] bg-size-[18px_18px] select-none"
+      className={`relative min-h-0 flex-1 touch-none overflow-hidden overscroll-none bg-[radial-gradient(var(--color-zinc-300)_1px,transparent_1px)] bg-size-[18px_18px] select-none ${aim ? 'cursor-none **:cursor-none' : ''}`}
       onPointerDownCapture={(e) => {
         if (e.pointerType !== 'touch') return
         touches.current.set(e.pointerId, local(e))
@@ -273,8 +348,14 @@ export function Workspace({
         if (e.button !== 0 || !view || pinch.current) return
         pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, view, moved: false }
       }}
+      onPointerLeave={() => setGhost(null)}
       onPointerMove={(e) => {
         const p = pan.current
+        if (commenting) {
+          const { x, y } = local(e)
+          const under = e.pointerType === 'mouse' && !p?.moved && comments.view.kind === 'placing' && !overBoard(e.target) ? spotAt(x, y) : null
+          setGhost(under && { left: x, top: y, line: under.line })
+        } else if (ghost) setGhost(null)
         if (!p || p.id !== e.pointerId || pinch.current) return
         const dx = e.clientX - p.x
         const dy = e.clientY - p.y
@@ -283,17 +364,31 @@ export function Workspace({
         p.moved = true
         setView({ ...p.view, cx: p.view.cx - dx / p.view.zoom, cy: p.view.cy - dy / p.view.zoom })
       }}
+      onClick={(e) => {
+        // Not on pointerup: a phone's drawer opens under the finger, and the click that follows would close it again.
+        if (!commenting || !aimed.current || e.detail === 0 || overBoard(e.target)) return
+        const { x, y } = local(e)
+        setGhost(null)
+        comments.place(spotAt(x, y)?.spot ?? null)
+      }}
+      // Focus on a slide or a pin out of view scrolls the board, which has to pan instead.
+      onScroll={(e) => {
+        const { scrollLeft, scrollTop } = e.currentTarget
+        e.currentTarget.scrollTo(0, 0)
+        setView((v) => v && { ...v, cx: v.cx + scrollLeft / v.zoom, cy: v.cy + scrollTop / v.zoom })
+      }}
       onPointerUp={(e) => {
-        if (pan.current && !pan.current.moved && e.target === e.currentTarget) onBackground()
+        const clicked = pan.current && !pan.current.moved
         pan.current = null
+        aimed.current = clicked === true
+        if (clicked && !commenting && e.target === e.currentTarget) onBackground()
       }}
     >
+      {commenting && <div aria-hidden className="pointer-events-none absolute inset-0 bg-zinc-50/70" />}
       {v &&
         frames.map((s) => {
-          const position = world(s.id)
-          const preview = lifted?.id === s.id ? lifted : null
-          const left = sx(position.x) + (preview?.dx ?? 0)
-          const top = sy(position.y) + (preview?.dy ?? 0)
+          const preview = lifted?.id === s.id
+          const { left, top } = at(s.id)
           if (!preview && (left > size.width + w || left + w < -w || top > size.height + h || top + h < -h)) return null
           const slotIndex = finalSlots(doc).indexOf(s.id)
           const linked = slotIndex >= 0
@@ -308,10 +403,10 @@ export function Workspace({
               className={`group/frame absolute ${preview ? 'z-[3]' : isCurrent ? 'z-[1]' : ''}`}
               style={{ left, top: top - HEADER, width: w }}
             >
-              <div className="flex h-12 items-end pb-1.5 whitespace-nowrap" onPointerDown={(e) => e.stopPropagation()}>
+              <div className={`flex h-12 items-end pb-1.5 whitespace-nowrap ${commenting ? 'pointer-events-none' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
                 <button
                   type="button"
-                  onClick={(event) => (event.detail === 0 || !suppressFrameClick.current) && onPick(s.id)}
+                  onClick={pick}
                   data-frame-handle={s.id}
                   onPointerDown={startFrame}
                   onPointerMove={moveFrame}
@@ -376,7 +471,7 @@ export function Workspace({
                   <button
                     type="button"
                     aria-label={label}
-                    onClick={(event) => (event.detail === 0 || !suppressFrameClick.current) && onPick(s.id)}
+                    onClick={pick}
                     className="block cursor-grab overflow-hidden rounded-xl shadow-soft hover:ring-2 hover:ring-brand-500/40 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none active:cursor-grabbing"
                   >
                     <CarouselSlide slide={s} aspect={doc.aspect} width={w} photoSrc={(id) => photoUrl(conversionId, id)} />
@@ -389,7 +484,7 @@ export function Workspace({
                     data-frame-handle={s.id}
                     onClick={(event) => {
                       event.stopPropagation()
-                      if (event.detail === 0 || !suppressFrameClick.current) onPick(s.id)
+                      pick(event)
                     }}
                     onPointerDown={startFrame}
                     onPointerMove={moveFrame}
@@ -397,7 +492,7 @@ export function Workspace({
                     onPointerCancel={endFrame}
                     onLostPointerCapture={endFrame}
                     aria-label={t('editor.frameDrag', { label })}
-                    className="absolute -bottom-4 left-1/2 z-[2] inline-flex -translate-x-1/2 cursor-grab touch-none items-center gap-1.5 rounded-full bg-zinc-900 py-1 pe-3 ps-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-md shadow-zinc-900/25 ring-2 ring-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing"
+                    className={`${commenting ? 'pointer-events-none' : ''} absolute -bottom-4 left-1/2 z-[2] inline-flex -translate-x-1/2 cursor-grab touch-none items-center gap-1.5 rounded-full bg-zinc-900 py-1 pe-3 ps-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-md shadow-zinc-900/25 ring-2 ring-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing`}
                   >
                     <span className="flex size-5 items-center justify-center rounded-full bg-white text-[11px] font-bold tabular-nums text-zinc-900">
                       {slotIndex + 1}
@@ -410,12 +505,29 @@ export function Workspace({
           )
         })}
       {v && doc.board?.loose.layers.length ? (
-        <div className="pointer-events-none absolute z-[2]" style={{ left: sx(0), top: sy(0) }}>
+        <div inert={commenting} className={`pointer-events-none absolute z-[2] ${commenting ? 'opacity-30' : ''}`} style={{ left: sx(0), top: sy(0) }}>
           {renderLoose(w, moveLayer(BOARD_ID))}
         </div>
       ) : null}
+      {v && (
+        <div className="pointer-events-none absolute inset-0 z-[3]">
+          {aim?.line && <div aria-hidden style={aim.line} className="absolute rounded-md border-[1.5px] border-dashed border-brand-500" />}
+          {aim && <GhostPin left={aim.left} top={aim.top} />}
+          <CommentPins
+            comments={comments}
+            current={current}
+            place={(spot) => {
+              const slide = at(spot.slideId)
+              const left = slide.left + spot.x * w
+              const top = slide.top + spot.y * h
+              return left < -40 || left > size.width + 40 || top < -40 || top > size.height + 40 ? null : { left, top }
+            }}
+          />
+        </div>
+      )}
       {v && showZoom && (
-        <div className="pointer-events-none absolute start-1 end-3 bottom-4 z-[4] flex flex-wrap items-center justify-end gap-1.5 *:pointer-events-auto">
+        <div data-over className="pointer-events-none absolute start-1 end-3 bottom-4 z-[4] flex flex-wrap items-center justify-end gap-1.5 *:pointer-events-auto">
+          <CommentTool on={commenting} onToggle={onCommentTool} />
           <button
             type="button"
             onClick={onAddBoardSlide}

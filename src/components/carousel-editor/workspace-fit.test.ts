@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ASPECT_RATIO, ASPECTS, type Aspect } from '#/lib/carousel-doc'
-import { SLIDE_W, fitBoardBox, isSlideOnScreen, workspaceBottomClearance } from './workspace-fit'
+import { SLIDE_W, fitBoardBox, isSlideOnScreen, revealSpot, workspaceBottomClearance } from './workspace-fit'
 
 const BADGE_OVERHANG = 18
 const DESKTOP_CONTROLS_TOP_FROM_BOTTOM = 62
@@ -48,5 +48,35 @@ describe('workspace fit clearance', () => {
     // Old fit geometry at 74% zoom puts slide bottom at 443px (48px from bottom), under the 62px controls.
     const obscuredView = { zoom: 0.74, cx: SLIDE_W / 2, cy: height / 2 + (24 - 48) / 2 / 0.74 }
     expect(isSlideOnScreen(obscuredView, { x: 0, y: 0 }, height, size, clearance)).toBe(false)
+  })
+})
+
+describe('revealSpot', () => {
+  const size = { width: 800, height: 700 }
+  const view = { zoom: 1, cx: 200, cy: 250 }
+  const place = (v: typeof view, box: { width: number; height: number }, x: number, y: number) => ({ x: (x - v.cx) * v.zoom + box.width / 2, y: (y - v.cy) * v.zoom + box.height / 2 })
+
+  it('leaves the board alone when the commented slide already shows', () => {
+    expect(revealSpot(view, { x: 0, y: 0 }, 500, { x: 0.5, y: 0.5 }, size, null)).toEqual(view)
+  })
+
+  it('pans a slide past the edge just into view', () => {
+    const next = revealSpot(view, { x: 480, y: 0 }, 500, { x: 0.5, y: 0.5 }, size, null)
+    expect(place(next, size, 480 + SLIDE_W, 0).x).toBe(size.width - 16)
+    expect(next.cy).toBe(view.cy)
+  })
+
+  it('shows the pin when the slide is wider than the board', () => {
+    const next = revealSpot({ zoom: 4, cx: 0, cy: 0 }, { x: 0, y: 0 }, 500, { x: 0.9, y: 0.9 }, size, null)
+    const pin = place(next, size, 0.9 * SLIDE_W, 0.9 * 500)
+    expect(pin.x).toBeLessThan(size.width)
+    expect(pin.y).toBeLessThan(size.height)
+  })
+
+  it('puts the pin above a phone\'s drawer, with the slide in the middle', () => {
+    const phone = { width: 390, height: 700 }
+    const next = revealSpot(view, { x: 480, y: 0 }, 500, { x: 0.1, y: 0.95 }, phone, 400)
+    expect(place(next, phone, 480 + SLIDE_W / 2, 0).x).toBe(195)
+    expect(place(next, phone, 0, 0.95 * 500).y).toBeCloseTo(165)
   })
 })

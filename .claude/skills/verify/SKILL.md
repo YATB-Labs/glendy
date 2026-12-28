@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof, through `npm run verify` (one PASS or FAIL line per step, `--json` for summary.json) over local fakes, with no paid service. Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), styles (`/styles`, `src/server/styles/`), the media library (Uploads, `src/server/library/`), video projects (`/videos`, `src/server/videos/`), routing guards, TikTok, Meta or YouTube connect, account sync, publishing (the composer on `/calendar`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, `scripts/env.ts`, or the deploy config (`scripts/deploy-config.ts`).
+description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way a user does and capture proof, through `npm run verify` (one PASS or FAIL line per step, `--json` for summary.json) over local fakes, with no paid service. Use after changing auth, onboarding, video to carousel (`/carousels`, `src/server/carousel/`), slide comments (`src/server/carousel/comments.ts`), styles (`/styles`, `src/server/styles/`), the media library (Uploads, `src/server/library/`), video projects (`/videos`, `src/server/videos/`), routing guards, TikTok, Meta or YouTube connect, account sync, publishing (the composer on `/calendar`, `src/server/publish/`), brand assets or head tags, `.dev.vars` handling, `scripts/env.ts`, or the deploy config (`scripts/deploy-config.ts`).
 ---
 
 # Verify Glendy

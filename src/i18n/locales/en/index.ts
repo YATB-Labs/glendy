@@ -5,6 +5,7 @@ import blogPage from './blogPage'
 import brand from './brand'
 import carousels from './carousels'
 import changelogPage from './changelogPage'
+import comments from './comments'
 import common from './common'
 import editor from './editor'
 import editorPanels from './editorPanels'
@@ -28,6 +29,7 @@ export default {
   brand,
   carousels,
   changelogPage,
+  comments,
   common,
   editor,
   editorPanels,
