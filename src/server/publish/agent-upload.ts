@@ -48,8 +48,8 @@ export async function requestVideoUpload(
   return { uploadToken: opened.mediaId, ...(await signedParts(PART_PURPOSE, opened.mediaId, `/api/media/${opened.mediaId}/parts/`, path, opened, now.getTime())) }
 }
 
-/** The signed URL that takes a file's parts at `partsPath`, and the command that sends the file at the local `path` there. */
-export async function signedParts(purpose: string, message: string, partsPath: string, path: string, opened: { partBytes: number; partCount: number }, now = Date.now()): Promise<SignedParts> {
+/** The signed URL that takes a file's parts at `partsPath`, and the command that sends the file at the local `path` there, or only its `parts`. */
+export async function signedParts(purpose: string, message: string, partsPath: string, path: string, opened: { partBytes: number; partCount: number }, now = Date.now(), parts?: number[]): Promise<SignedParts> {
   const { expires, sig } = await signUntil(purpose, message, PART_URL_SECONDS, now)
   const url = (part: string) => `${new URL(partsPath, env.BETTER_AUTH_URL)}${part}?${new URLSearchParams({ expires: String(expires), sig })}`
   return {
@@ -58,7 +58,7 @@ export async function signedParts(purpose: string, message: string, partsPath: s
     partBytes: opened.partBytes,
     partCount: opened.partCount,
     // curl reads each part from stdin, so it knows the part's length and can retry it. The subshell keeps `exit` from closing the agent's shell.
-    uploadCommand: `(for n in $(seq 1 ${opened.partCount}); do dd if=${shellQuote(path)} bs=${opened.partBytes} skip=$((n-1)) count=1 2>/dev/null | curl -sS -f --retry 3 -o /dev/null -X PUT -H 'content-type: application/octet-stream' --data-binary @- "${url('${n}')}" || exit 1; done)`,
+    uploadCommand: `(for n in ${parts ? parts.join(' ') : `$(seq 1 ${opened.partCount})`}; do dd if=${shellQuote(path)} bs=${opened.partBytes} skip=$((n-1)) count=1 2>/dev/null | curl -sS -f --retry 3 -o /dev/null -X PUT -H 'content-type: application/octet-stream' --data-binary @- "${url('${n}')}" || exit 1; done)`,
     expiresAt: new Date(expires * 1000).toISOString(),
   }
 }

@@ -5,7 +5,7 @@ import { isSameOrigin, verifiedUser } from '#/server/session'
 
 // One part of an asset's or a draft's upload, as the raw request body. A route, not a server function, so the bytes
 // stream straight to R2. The browser sends its session; an agent's URL (request_video_draft_upload) is signed instead.
-const STATUS = { forbidden: 403, not_found: 404, bad_part: 400 } as const
+const STATUS = { forbidden: 403, not_found: 404, bad_part: 400, upload_expired: 410 } as const
 
 export const Route = createFileRoute('/api/video-files/$type/$fileId/parts/$partNumber')({
   server: {

@@ -28,6 +28,9 @@ export default {
   download: 'Download',
   downloadLabel: 'Download {name}',
 
+  notUploaded: 'Not uploaded yet',
+  notUploadedPlayer: 'This version’s video isn’t uploaded yet. You can still comment on it.',
+
   comments: 'Comments',
   openComments: { one: '{count} open comment', other: '{count} open comments' },
   noComments: 'No comments on this version.',

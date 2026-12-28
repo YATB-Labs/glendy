@@ -104,10 +104,11 @@ export const createVideoCommentInput = z.object({
   requestId,
 })
 
-/** Starts a thread on a finished draft. */
+/** Starts a thread on a version, whether or not its file is here yet. */
 export async function createVideoComment(actor: CommentActor, input: z.infer<typeof createVideoCommentInput>) {
   const draft = await ownedFile(actor, { type: 'draft', fileId: input.draftId })
-  if (draft?.status !== 'ready') return NOT_FOUND
+  const version = draft && (await db.select({ number: videoDraft.versionNumber }).from(videoDraft).where(eq(videoDraft.id, draft.id)).get())
+  if (!draft || !version?.number) return NOT_FOUND
   if (input.timeMs !== null && draft.durationMs !== null && input.timeMs > draft.durationMs) return { ok: false, error: 'past_end', durationMs: draft.durationMs } as const
   return post(actor, draft.videoId, { ...input, parentId: null })
 }

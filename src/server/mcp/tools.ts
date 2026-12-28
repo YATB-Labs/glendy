@@ -73,7 +73,7 @@ import { explained } from '#/server/refusals'
 import { listPostSyncs, listPostSyncsInput, syncPosts, syncPostsInput } from '#/server/sync/refresh'
 import { editStyle, editStyleInput } from '#/server/styles/edit'
 import { createStyle, deleteStyle, deleteStyleInput, listStyles, listStylesInput, restoreStarters, restoreStartersInput } from '#/server/styles/styles'
-import { finalizeVideoFileUpload, requestAssetUpload, requestAssetUploadInput, requestDraftUpload, requestDraftUploadInput } from '#/server/videos/agent-upload'
+import { finalizeVideoFileUpload, requestAssetUpload, requestAssetUploadInput, requestDraftUpload, requestDraftUploadInput, requestFileUpload, requestFileUploadInput } from '#/server/videos/agent-upload'
 import {
   createVideoComment,
   createVideoCommentInput,
@@ -373,7 +373,7 @@ const videoRefusal = <R extends { ok: boolean; error?: string }>(result: R) =>
   result.error === 'not_found' ? { ...result, message: "Nothing in this account has that id. list_videos lists the videos, get_video a video's assets and drafts, and list_video_comments the comments on them." } : result
 
 const UPLOAD_STEPS =
-  'Then run the returned uploadCommand in a shell (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount), and call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt.'
+  'Then run the returned uploadCommand in a shell (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount), and call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt. If the upload stops or the URL expires, request_video_file_upload goes on with the parts still missing.'
 
 /** Video project tools: listed and callable only for a user with the video-editing flag (executeMcpTool). */
 const VIDEO_TOOLS: readonly McpTool[] = [
@@ -409,7 +409,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'get_video',
-    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft has a versionNumber once its upload is finished, and openComments counts its review comments still to handle: list_video_comments reads them. To read a file itself, call get_video_file_url.',
+    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft whose status is uploading has no video here yet, and can be reviewed all the same once it has a versionNumber. openComments counts its review comments still to handle: list_video_comments reads them. To read a file itself, call get_video_file_url.',
     videoIdInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => {
@@ -440,21 +440,28 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_draft_upload',
-    `Opens the upload of a finished cut to a video project. It becomes the next version (v1, v2, …) when you finalize it, and versions are never replaced. Say what changed in changeNote. ${siteConfig.name} reads the length and size of a video up to 1 GiB itself, so give durationMs, width and height only for a larger one. ${UPLOAD_STEPS}`,
+    `Adds a finished cut to a video project as its next version (versionNumber: v1, v2, …) at once, and opens the upload of its file. The creator can comment on the version while the file is still on your computer, so send it in the background and don't make them wait. A version can't be deleted. Say what changed in changeNote, and give durationMs, width and height (ffprobe), which the page has only from you until the file is here. ${UPLOAD_STEPS}`,
     requestDraftUploadInput,
     { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await requestDraftUpload(actor, input)),
   ),
   makeTool(
+    'request_video_file_upload',
+    "Opens the upload of an asset's or a draft's file again, to go on after it stopped, or to send a version's file for the first time. missingParts are the parts not here yet, and uploadCommand sends only those. Then call finalize_video_upload. Call it again whenever a part fails, partUrl expires, or a part answers 410 (upload_expired: parts are kept for 7 days, and then all of them are missing). Give the file's size now: a file of another size, such as a cut exported again, starts over, and a command still sending the old one stops. An asset unfinished for 7 days is removed, and needs request_video_asset_upload. already_uploaded means there is nothing to send.",
+    requestFileUploadInput,
+    { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoFile },
+    async (actor, input) => videoRefusal(await requestFileUpload(actor, input)),
+  ),
+  makeTool(
     'finalize_video_upload',
-    `Finishes an upload from request_video_asset_upload or request_video_draft_upload, and returns the asset, or the draft with its versionNumber. For a draft up to 1 GiB, ${siteConfig.name} also reads the length, size and poster from the file. Finalizing again returns the same, and never makes a second version. Errors: not_found, not_uploaded (send the missingParts, then finalize again), bad_part (send every part again), invalid_video (the draft isn't a video that can be read: request a new upload), processing_failed (the draft was not read this time: finalize again, nothing to send).`,
+    `Finishes an upload from request_video_asset_upload, request_video_draft_upload or request_video_file_upload, and returns the asset, or the draft with its versionNumber. For a draft up to 1 GiB, ${siteConfig.name} also reads the length, size and poster from the file. Finalizing again returns the same, and never makes a second version. Errors: not_found, not_uploaded (call request_video_file_upload to send the missingParts, then finalize again), bad_part (the parts did not join this time: finalize again), invalid_video (the draft isn't a video that can be read: send the right file for this version with request_video_file_upload), processing_failed (the draft was not read this time: finalize again, nothing to send).`,
     videoFileInput,
     { cost: 'free', annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoFile },
     async (actor, input) => videoRefusal(await finalizeVideoFileUpload(actor, input)),
   ),
   makeTool(
     'get_video_file_url',
-    "Returns a url that downloads an asset or a draft for one hour, to anyone who has it, so don't publish it. It answers Range requests. For a draft, posterUrl is a small JPEG of one frame, when its hasPoster is true.",
+    "Returns a url that downloads an asset or a draft for one hour, to anyone who has it, so don't publish it. It answers Range requests. For a draft, posterUrl is a small JPEG of one frame, when its hasPoster is true. not_uploaded means the file isn't here yet.",
     videoFileInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoFile },
     async (actor, input) => videoRefusal(await getVideoFileUrl(actor, input)),
@@ -475,7 +482,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'create_video_comment',
-    'Starts a review comment on a finished draft, at a moment of it (timeMs) or on the whole video. The creator sees it on the page under your AI app\'s name. past_end means timeMs is after the end of the video, which is at durationMs.',
+    'Starts a review comment on a draft, at a moment of it (timeMs) or on the whole video. The creator sees it on the page under your AI app\'s name. past_end means timeMs is after the end of the video, which is at durationMs.',
     createVideoCommentInput,
     { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: (actor, { draftId }) => byVideoFile(actor, { type: 'draft', fileId: draftId }) },
     async (actor, input) => videoRefusal(await createVideoComment(actor, input)),
