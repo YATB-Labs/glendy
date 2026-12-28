@@ -1,13 +1,35 @@
 // The Uploads page (/uploads), as the creator drives it: upload three pictures, Glendy names the camera-named ones
 // through the fake AI server's describe_image and keeps a file name that says something, rename in the detail sidebar,
-// Download the original bytes, and the tray's Make a carousel with 3. Search and Delete use Vectorize, which has no local
-// simulation, so they stay out of a local run (features/media-library.md).
+// Copy name and Copy ID from the ⋯ menu here and in the editor's panel (on a touch phone too), Download the original
+// bytes, and the tray's Make a carousel with 3. Search and Delete use Vectorize, which has no local simulation, so they stay out of a local run (features/media-library.md).
 import { readFileSync } from 'node:fs'
-import type { Page } from 'playwright-core'
-import { d1Rows, expectEqual, hydrated, ok, shots, until } from './verify-harness.ts'
+import type { Locator, Page } from 'playwright-core'
+import { d1Rows, expectEqual, hydrated, ok, shot, shots, until } from './verify-harness.ts'
 
 const PICTURE = readFileSync('public/brand/glendy-1024.png')
 const asset = (brandSql: string, fileName: string) => d1Rows(`select id, name, name_source as source from brand_asset where brand_id in (${brandSql}) and file_name = '${fileName}'`)[0]
+
+/** Copies an upload's name and ID from its ⋯ menu in `list`, reads the clipboard back, and shows a refused copy as an error. */
+async function verifyCopy(page: Page, list: Locator, where: string, name: string, id: string) {
+  const more = list.getByRole('button', { name: `More for ${name}`, exact: true })
+  const menu = page.getByRole('menu', { name, exact: true })
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  await more.click()
+  await shot(page, `uploads-copy-menu-${where}`)
+  for (const [item, text] of [['Copy name', name], ['Copy ID', id]]) {
+    await menu.getByRole('menuitem', { name: item }).click()
+    await menu.getByRole('menuitem', { name: 'Copied' }).waitFor()
+    expectEqual(`${item} (${where}) puts it on the clipboard and says Copied`, await clipboard(), text)
+    await shot(page, `uploads-${item.toLowerCase().replace(' ', '-')}-${where}`)
+  }
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => Promise.reject(new Error('denied')) }))
+  await menu.getByRole('menuitem', { name: 'Copy name' }).click()
+  await menu.getByText('It didn’t copy.').waitFor()
+  ok(`a refused copy (${where}) says so instead of Copied`)
+  await shot(page, `uploads-copy-refused-${where}`)
+  await page.evaluate(() => Reflect.deleteProperty(navigator.clipboard, 'writeText'))
+  await page.keyboard.press('Escape')
+}
 
 export async function verifyUploadsPage({ page, base, brandSql }: { page: Page; base: string; brandSql: string }) {
   await page.goto(`${base}/uploads`)
@@ -35,6 +57,15 @@ export async function verifyUploadsPage({ page, base, brandSql }: { page: Page; 
   await name.press('Enter')
   await until('the rename to save', () => (d1Rows(`select name_source from brand_asset where brand_id in (${brandSql}) and name = 'Mascot hero'`)[0]?.name_source === 'user' ? true : null))
   ok('renaming in the detail sidebar saves the name as the creator\'s')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
+  const heroId = String(d1Rows(`select id from brand_asset where brand_id in (${brandSql}) and name = 'Mascot hero'`)[0]?.id)
+  await verifyCopy(page, grid, 'page', 'Mascot hero', heroId)
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await detail.getByRole('button', { name: 'Close' }).click()
+  await verifyCopy(page, grid, 'phone', 'Mascot hero', heroId)
+  await page.setViewportSize(size)
+  await grid.getByRole('button', { name: 'Open Mascot hero' }).click()
   const download = page.waitForEvent('download')
   await detail.getByRole('link', { name: 'Download' }).click()
   const saved = await (await download).path()
@@ -49,6 +80,17 @@ export async function verifyUploadsPage({ page, base, brandSql }: { page: Page; 
   const carouselId = page.url().split('/').at(-1)!
   const doc = JSON.parse(String(d1Rows(`select doc from carousel where id = '${carouselId}'`)[0]?.doc)) as { slides: { layers: { type: string; w: number; h: number }[] }[] }
   expectEqual('the tray makes a 4:5 carousel of 3 slides, each one full-bleed photo (h in widths)', JSON.stringify(doc.slides.map((s) => s.layers.map((l) => [l.type, l.w, l.h]))), JSON.stringify([[['photo', 1, 1.25]], [['photo', 1, 1.25]], [['photo', 1, 1.25]]]))
+  await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Uploads' }).click()
+  await verifyCopy(page, page.getByRole('list', { name: 'Your uploads' }), 'editor', 'Mascot hero', heroId)
+  const phone = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'], storageState: await page.context().storageState() })
+  const touch = await phone.newPage()
+  await touch.goto(page.url())
+  await touch.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Uploads' }).click()
+  const touchList = touch.getByRole('list', { name: 'Your uploads' })
+  const more = touchList.getByRole('button', { name: 'More for Mascot hero', exact: true })
+  expectEqual('a touch screen shows the ⋯ button without a hover', await more.evaluate((b) => getComputedStyle(b).opacity), '1')
+  await verifyCopy(touch, touchList, 'editor-phone', 'Mascot hero', heroId)
+  await phone.close()
   await page.goto(`${base}/uploads`)
   await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'In a carousel' }).click()
   const used = page.getByRole('list', { name: 'Your uploads' })
