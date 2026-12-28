@@ -1013,6 +1013,27 @@ export const carouselCommentMessage = sqliteTable(
   (t) => [index('carousel_comment_message_comment_idx').on(t.commentId, t.createdAt)],
 )
 
+// A file on a comment's message, in the MEDIA bucket under object_key. It is uploaded before its message is sent.
+export const carouselCommentAttachment = sqliteTable(
+  'carousel_comment_attachment',
+  {
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    // Null until the message is sent. One never sent is removed after a week.
+    messageId: text('message_id').references(() => carouselCommentMessage.id, { onDelete: 'cascade' }),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    objectKey: text('object_key').notNull(),
+    // The R2 multipart upload, until its parts are joined.
+    uploadId: text('upload_id'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('carousel_comment_attachment_carousel_idx').on(t.carouselId, t.createdAt), index('carousel_comment_attachment_message_idx').on(t.messageId, t.createdAt)],
+)
+
 // A slide photo: a frame cut from the video, an edit of another photo, or a copy of a photo from the brand's Uploads.
 // Belongs to the conversion, so every carousel of it, duplicates and undos included, shares one image per moment and
 // one copy per upload. A copy outlives its upload, so deleting the upload never breaks a slide.
