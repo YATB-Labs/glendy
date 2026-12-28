@@ -26,7 +26,7 @@ export function useCarouselLive(
   sync: CarouselSync,
   initial: ChatView,
   onDeleted?: () => void,
-  options?: { chatEnabled?: boolean },
+  options?: { chatEnabled?: boolean; /** Someone changed the slide comments, or may have while disconnected. */ onComments?: () => void },
 ) {
   const chatEnabled = options?.chatEnabled ?? true
   const still = useReducedMotion()
@@ -123,6 +123,7 @@ export function useCarouselLive(
   const onSocketOpen = useEffectEvent(() => {
     void readDoc()
     if (chatEnabled) void readChat()
+    options?.onComments?.()
   })
 
   const onSocketEvent = useEffectEvent((event: CarouselLiveEvent) => {
@@ -132,6 +133,10 @@ export function useCarouselLive(
     }
     if (event.type === 'chat') {
       if (chatEnabled) void readChat()
+      return
+    }
+    if (event.type === 'comments') {
+      options?.onComments?.()
       return
     }
     if (event.revision <= sync.getState().revision || sync.isOwnBatch(event.batchId)) return
@@ -163,6 +168,7 @@ export function useCarouselLive(
   const tick = useEffectEvent(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     void readDoc()
+    options?.onComments?.()
     if (chatEnabled && chat.busy) void readChat()
   })
   useEffect(() => {

@@ -1,0 +1,212 @@
+// Comments pinned to a carousel's slides (src/lib/slide-comments.ts): a thread each, between the creator in the web app
+// and the creator's agent over MCP. Clients choose the ids, so a retried write lands once.
+import { and, asc, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
+import { MAX_COMMENT, type SlideComment, type SlideCommentMessage } from '#/lib/slide-comments'
+import { db } from '#/server/db/client'
+import { carouselComment, carouselCommentMessage, user } from '#/server/db/schema'
+import { liveActorOf, owned, ownedDraft, type Actor } from './carousels'
+import { notifyCarousel } from './live-room'
+
+const NOT_FOUND = { ok: false, error: 'not_found' } as const
+const COMMENT_NOT_FOUND = { ok: false, error: 'comment_not_found' } as const
+const NOT_YOURS = { ok: false, error: 'not_yours' } as const
+
+const carouselId = z.string().min(1)
+const commentId = z.string().min(1).describe('Comment id from list_slide_comments.')
+const messageId = z.string().min(1).describe('Message id from list_slide_comments.')
+const text = z.string().trim().min(1).max(MAX_COMMENT)
+
+/** The slides a comment can be on: the carousel's and the board's, but not the loose board itself. */
+const slidesOf = (doc: CarouselDoc | null) => (doc ? [...doc.slides, ...(doc.board?.pool ?? [])] : [])
+
+const via = (actor: Actor) => actor.via ?? 'web'
+
+const messageRow = (actor: Actor, at: Date) => {
+  const author = liveActorOf(actor, via(actor))
+  return { actorVia: via(actor), actorUserId: actor.userId, clientName: author.kind === 'mcp' ? author.clientName : null, createdAt: at, updatedAt: at }
+}
+
+type MessageRow = typeof carouselCommentMessage.$inferSelect
+
+const authorOf = (row: MessageRow, name: string): SlideCommentMessage['author'] =>
+  row.actorVia === 'web' ? { kind: 'user', name } : row.actorVia === 'mcp' ? { kind: 'mcp', clientName: row.clientName ?? 'MCP' } : { kind: 'glendy' }
+
+export const listSlideCommentsInput = z.object({
+  carouselId,
+  includeResolved: z.boolean().default(false),
+  includeDeletedSlides: z.boolean().default(false).describe('Also the comments on slides deleted since, which undo_carousel can bring back.'),
+})
+
+/** The carousel's comments with their threads, oldest first. `slideNumber` is the slide's place in the Final Carousel, or null on the board. */
+export async function listSlideComments(
+  actor: Actor,
+  input: z.input<typeof listSlideCommentsInput>,
+): Promise<{ ok: true; comments: (SlideComment & { slideNumber: number | null })[] } | typeof NOT_FOUND> {
+  const row = await owned(actor, input.carouselId)
+  if (!row) return NOT_FOUND
+  const [comments, messages] = await db.batch([
+    db.select().from(carouselComment).where(eq(carouselComment.carouselId, input.carouselId)).orderBy(asc(carouselComment.createdAt), sql`${carouselComment}.rowid`),
+    db
+      .select({ ...getTableColumns(carouselCommentMessage), userName: user.name })
+      .from(carouselCommentMessage)
+      .innerJoin(carouselComment, eq(carouselComment.id, carouselCommentMessage.commentId))
+      .innerJoin(user, eq(user.id, carouselCommentMessage.actorUserId))
+      .where(eq(carouselComment.carouselId, input.carouselId))
+      .orderBy(asc(carouselCommentMessage.createdAt), sql`${carouselCommentMessage}.rowid`),
+  ])
+  const threads = new Map<string, typeof messages>()
+  for (const m of messages) threads.set(m.commentId, [...(threads.get(m.commentId) ?? []), m])
+  const slides = new Set(slidesOf(row.doc).map((s) => s.id))
+  const slots = row.doc ? finalSlots(row.doc) : []
+  const counts = new Map<string, number>()
+  const views = comments.map(({ id, slideId, x, y, layerId, resolvedAt, createdAt }) => {
+    const number = (counts.get(slideId) ?? 0) + 1
+    counts.set(slideId, number)
+    const slot = slots.indexOf(slideId)
+    return {
+      id,
+      slideId,
+      slideNumber: slot < 0 ? null : slot + 1,
+      number,
+      x,
+      y,
+      layerId,
+      resolvedAt,
+      createdAt,
+      messages: (threads.get(id) ?? []).map((m) => ({ id: m.id, text: m.body, author: authorOf(m, m.userName), createdAt: m.createdAt })),
+    }
+  })
+  return {
+    ok: true,
+    comments: views.filter((c) => (input.includeResolved || !c.resolvedAt) && (input.includeDeletedSlides || slides.has(c.slideId))),
+  }
+}
+
+export const addSlideCommentInput = z.object({
+  carouselId,
+  commentId: z.uuid().describe('A new UUID for the comment. Send the same one when you retry, so no second comment is made.'),
+  slideId: z.string().min(1).describe('A slide or board frame of the carousel. The loose board takes no comments.'),
+  x: z.number().min(0).max(1).describe("Where it points, as a fraction of the slide's width."),
+  y: z.number().min(0).max(1).describe("Where it points, as a fraction of the slide's height."),
+  layerId: z.string().min(1).nullish().describe('The layer it is about, if any.'),
+  text,
+})
+
+/** Pins a comment to a slide. A retry with the same `commentId` returns the first one. */
+export async function addSlideComment(actor: Actor, input: z.input<typeof addSlideCommentInput>) {
+  const { carouselId, commentId, slideId, x, y, layerId, text } = addSlideCommentInput.parse(input)
+  const draft = await ownedDraft(actor, carouselId)
+  if (!draft.ok) return draft
+  const slide = slidesOf(draft.row.doc).find((s) => s.id === slideId)
+  if (!slide) return { ok: false, error: 'slide_not_found' } as const
+  const at = new Date()
+  await db.batch([
+    db
+      .insert(carouselComment)
+      .values({ id: commentId, carouselId, slideId, x, y, layerId: slide.layers.some((l) => l.id === layerId) ? layerId : null, createdAt: at, updatedAt: at })
+      .onConflictDoNothing(),
+    db.insert(carouselCommentMessage).values({ id: commentId, commentId, body: text, ...messageRow(actor, at) }).onConflictDoNothing(),
+  ])
+  if (!(await commentsIn(carouselId, [commentId])).length) return { ok: false, error: 'id_taken' } as const
+  await notifyCarousel(carouselId, { type: 'comments' })
+  return { ok: true, commentId } as const
+}
+
+const commentsIn = (carouselId: string, ids: string[]) =>
+  db.select({ id: carouselComment.id }).from(carouselComment).where(and(eq(carouselComment.carouselId, carouselId), inArray(carouselComment.id, ids)))
+
+export const replyToSlideCommentsInput = z.object({
+  carouselId,
+  replies: z
+    .array(
+      z.object({
+        commentId,
+        messageId: z.uuid().describe('A new UUID for the reply. Send the same one when you retry, so no second reply is made.'),
+        text,
+      }),
+    )
+    .min(1)
+    .max(20),
+})
+
+/** Adds one message to each comment's thread, or none when a comment is not on this carousel. Resolved threads stay resolved. */
+export async function replyToSlideComments(actor: Actor, input: z.input<typeof replyToSlideCommentsInput>) {
+  const { carouselId, replies } = replyToSlideCommentsInput.parse(input)
+  if (!(await owned(actor, carouselId))) return NOT_FOUND
+  const wanted = [...new Set(replies.map((r) => r.commentId))]
+  const found = new Set((await commentsIn(carouselId, wanted)).map((c) => c.id))
+  const missing = wanted.filter((id) => !found.has(id))
+  if (missing.length) return { ...COMMENT_NOT_FOUND, commentIds: missing }
+  const author = messageRow(actor, new Date())
+  // One insert each: together they can pass D1's 100 parameters.
+  const [first, ...rest] = replies.map((r) => db.insert(carouselCommentMessage).values({ id: r.messageId, commentId: r.commentId, body: r.text, ...author }).onConflictDoNothing())
+  await db.batch([first, ...rest])
+  await notifyCarousel(carouselId, { type: 'comments' })
+  return { ok: true, messageIds: replies.map((r) => r.messageId) } as const
+}
+
+/** The message with its whole thread, if it is on the actor's carousel. */
+async function threadOf(actor: Actor, carouselId: string, messageId: string) {
+  if (!(await owned(actor, carouselId))) return null
+  const own = db.select({ commentId: carouselCommentMessage.commentId }).from(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId))
+  return db
+    .select(getTableColumns(carouselCommentMessage))
+    .from(carouselCommentMessage)
+    .innerJoin(carouselComment, eq(carouselComment.id, carouselCommentMessage.commentId))
+    .where(and(eq(carouselComment.carouselId, carouselId), inArray(carouselCommentMessage.commentId, own)))
+}
+
+export const editSlideCommentInput = z.object({ carouselId, messageId, text })
+
+/** Changes the words of a message. The creator edits what they wrote, and an agent what an agent wrote. */
+export async function editSlideComment(actor: Actor, input: z.input<typeof editSlideCommentInput>) {
+  const { carouselId, messageId, text } = editSlideCommentInput.parse(input)
+  const thread = await threadOf(actor, carouselId, messageId)
+  if (!thread) return NOT_FOUND
+  const message = thread.find((m) => m.id === messageId)
+  if (!message) return COMMENT_NOT_FOUND
+  if (message.actorVia !== via(actor)) return NOT_YOURS
+  await db.update(carouselCommentMessage).set({ body: text, updatedAt: new Date() }).where(eq(carouselCommentMessage.id, messageId))
+  await notifyCarousel(carouselId, { type: 'comments' })
+  return { ok: true } as const
+}
+
+export const deleteSlideCommentInput = z.object({ carouselId, messageId })
+
+/**
+ * Deletes a message, or the whole thread when it is the first one. The creator deletes what they wrote, and an agent
+ * what an agent wrote, so an agent can't delete a thread the creator replied in. Deleting it again is fine.
+ */
+export async function deleteSlideComment(actor: Actor, input: z.input<typeof deleteSlideCommentInput>) {
+  const { carouselId, messageId } = input
+  const thread = await threadOf(actor, carouselId, messageId)
+  if (!thread) return NOT_FOUND
+  const message = thread.find((m) => m.id === messageId)
+  if (!message) return { ok: true } as const
+  const first = message.id === message.commentId
+  const mine = (m: MessageRow) => m.actorVia === via(actor)
+  if (!mine(message) || (first && via(actor) !== 'web' && !thread.every(mine))) return NOT_YOURS
+  await (first
+    ? db.delete(carouselComment).where(eq(carouselComment.id, message.commentId))
+    : db.delete(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId)))
+  await notifyCarousel(carouselId, { type: 'comments' })
+  return { ok: true } as const
+}
+
+export const resolveSlideCommentInput = z.object({ carouselId, commentId, resolved: z.boolean().describe('true resolves the comment, and false reopens it.') })
+
+/** Resolves a comment, which takes it off the slide, or reopens it. */
+export async function resolveSlideComment(actor: Actor, { carouselId, commentId, resolved }: z.infer<typeof resolveSlideCommentInput>) {
+  if (!(await owned(actor, carouselId))) return NOT_FOUND
+  const now = new Date()
+  const [updated] = await db
+    .update(carouselComment)
+    .set({ resolvedAt: resolved ? now : null, updatedAt: now })
+    .where(and(eq(carouselComment.id, commentId), eq(carouselComment.carouselId, carouselId)))
+    .returning({ id: carouselComment.id })
+  if (!updated) return COMMENT_NOT_FOUND
+  await notifyCarousel(carouselId, { type: 'comments' })
+  return { ok: true } as const
+}
