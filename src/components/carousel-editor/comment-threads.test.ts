@@ -5,7 +5,7 @@ import { applyChanges, commentPlaces, type Change } from './comment-threads'
 
 const at = new Date(0)
 const user = { kind: 'user' as const, name: 'Dana' }
-const message = (id: string, text = id) => ({ id, text, author: user, createdAt: at })
+const message = (id: string, text = id) => ({ id, text, author: user, createdAt: at, attachments: [] })
 const comment = (id: string, slideId = 's1', number = 1): SlideComment => ({
   id, slideId, number, x: 0.5, y: 0.5, layerId: null, resolvedAt: null, createdAt: at, messages: [message(id)],
 })
