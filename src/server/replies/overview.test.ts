@@ -39,7 +39,7 @@ describe('getRepliesOverview', () => {
     expect(await getRepliesOverview({ userId: 'u1' }, {})).toEqual({ ok: false, error: 'not_found' })
   })
 
-  it('evaluates the PostHog flag with the Glendy user ID', async () => {
+  it('evaluates the PostHog flag with the Glendy user ID and verified email', async () => {
     const evaluateFlags = vi.fn(async (id: string) => ({ getFlag: () => id === 'u1' }))
     getServerPostHog.mockReturnValue({ evaluateFlags })
     Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
@@ -47,8 +47,17 @@ describe('getRepliesOverview', () => {
     expect(allowed.ok && allowed.accounts.map((a) => a.connectionId)).toEqual(['c1'])
     expect(await getRepliesOverview({ userId: 'u2' }, {})).toEqual({ ok: false, error: 'not_found' })
     for (const id of ['u1', 'u2']) {
-      expect(evaluateFlags).toHaveBeenCalledWith(id, { flagKeys: ['comment-auto-reply'], personProperties: { glendy_user_id: id } })
+      expect(evaluateFlags).toHaveBeenCalledWith(id, { flagKeys: ['comment-auto-reply'], personProperties: { glendy_user_id: id, email: `${id}@example.com` } })
     }
+  })
+
+  it('sends PostHog an empty email in place of an unverified one', async () => {
+    const evaluateFlags = vi.fn(async () => ({ getFlag: () => false }))
+    getServerPostHog.mockReturnValue({ evaluateFlags })
+    Object.assign(env, { COMMENT_AUTO_REPLY_ENABLED: 'false' })
+    harness.current.sqlite.exec(`UPDATE user SET email_verified = 0 WHERE id = 'u1'`)
+    await getRepliesOverview({ userId: 'u1' }, {})
+    expect(evaluateFlags).toHaveBeenCalledWith('u1', expect.objectContaining({ personProperties: { glendy_user_id: 'u1', email: '' } }))
   })
 
   it('keeps replies unavailable when PostHog fails or has no boolean result', async () => {

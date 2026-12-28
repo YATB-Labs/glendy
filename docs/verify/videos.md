@@ -22,7 +22,7 @@
 - The list's badge, count and poster.
 - With the flag off, for the same user and the same rows: no sidebar entry, 404 on both pages and all file routes, and a direct server function call refused.
 
-`npm run verify:mcp-video-projects` (port 3190, needs Docker and ffmpeg) does it as an agent over JSON-RPC, with billing on and the flag decided per user by a local PostHog `/flags` stand-in:
+`npm run verify:mcp-video-projects` (port 3190, needs Docker and ffmpeg) does it as an agent over JSON-RPC, with billing on and the flag decided by the user's verified email in a local PostHog `/flags` stand-in:
 
 - The user without the flag has none of the tools, and calling one is `Unknown tool`, not metered.
 - The returned `uploadCommand` sends an asset, a 26 MiB draft in two parts and a vertical draft. They are stored byte for byte, as v1 and v2, with what the real container read. A forged URL, a missing part, an early finalize and a PDF named `.mp4` are refused.

@@ -180,7 +180,7 @@ The browser captures pageviews, page leaves, Web Vitals, exceptions, and the sig
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
-The server evaluates `comment-auto-reply` against `glendy_user_id`. See [the auto-replies flag behavior](docs/design/auto-replies.md#flag).
+The server evaluates `comment-auto-reply` and `video-editing` against `glendy_user_id` and `email`, which it sends with each check. An unverified email is sent as empty. PostHog doesn't save either one on the person, so don't look for them there. See [the auto-replies flag behavior](docs/design/auto-replies.md#flag).
 
 ### Error Tracking
 

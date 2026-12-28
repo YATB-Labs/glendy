@@ -11,7 +11,7 @@ const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 23, 2026">
+    <LegalPage title="Privacy Policy" updated="December 28, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
@@ -172,7 +172,8 @@ function PrivacyPolicy() {
             <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.
           </li>
           <li>
-            <strong>PostHog</strong> processes product usage and error reports for {name}. See{' '}
+            <strong>PostHog</strong> processes product usage and error reports for {name}. When {name}{' '}
+            checks which features are on for you, it sends PostHog your account ID and email address. See{' '}
             <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.
           </li>
           <li>
