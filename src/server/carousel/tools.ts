@@ -586,14 +586,15 @@ export const TOOLS = [
       const input = { frames, frameId, slide }
       if (frames && frameId !== undefined) return invalidInput([notBoth(input, 'frames', 'frameId')])
       if (frames && slide !== undefined) return invalidInput([notBoth(input, 'frames', 'slide')])
-      if (!(await owned(actor, id))) return missingCarousel(actor, id)
+      const row = await owned(actor, id)
+      if (!row) return missingCarousel(actor, id)
       if (!frames) {
         if (frameId !== undefined && slide !== undefined) return invalidInput([notBoth(input, 'frameId', 'slide')])
         if (frameId === undefined && slide === undefined) return invalidInput([{ ...oneOf('frameId', 'slide'), path: 'frames', message: 'Give frames, frameId or slide.', expected: 'frames, frameId or slide' }])
-        const [read] = await readFrames(actor, id, [{ frameId, slide }])
+        const [read] = await readFrames(actor, row.id, [{ frameId, slide }])
         return read.ok ? withImages(read.details, [read.image]) : read
       }
-      const reads = await readFrames(actor, id, frames)
+      const reads = await readFrames(actor, row.id, frames)
       return batchAnswer(
         'frames',
         reads.map((read, i) => (read.ok ? read.details : explained(frames[i], { ...read, ...frames[i] }))),
