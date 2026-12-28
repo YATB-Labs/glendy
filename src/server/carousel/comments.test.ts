@@ -143,6 +143,7 @@ describe('slide comments', () => {
     expect(await replyToSlideComments(claude, { carouselId, replies: both })).toEqual({ ok: false, error: 'id_taken' })
     expect(await reply(claude, a, 'Done', messageId)).toMatchObject({ ok: true })
     expect(await reply(claude, b, 'Done', messageId)).toEqual({ ok: false, error: 'id_taken' })
+    expect(await reply(claude, b, 'Done', b)).toEqual({ ok: false, error: 'id_taken' })
     expect(await addSlideComment(dana, { carouselId, commentId: messageId, slideId, x: 0, y: 0, text: 'C' })).toEqual({ ok: false, error: 'id_taken' })
     expect((await list()).map((c) => c.messages.length)).toEqual([2, 1])
   })

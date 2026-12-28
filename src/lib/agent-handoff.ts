@@ -82,7 +82,7 @@ Write the slides yourself. Don't call generate_carousel.${plan(p.day)}
 When you're done, send me the url again.`
 }
 
-/** Has the agent answer the comments on a carousel's slides. The creator checks its work, so only they resolve. */
+/** Has the agent address the comments on a carousel's slides and reply to each. */
 export function commentsPrompt(carouselId: string): string {
   const id = JSON.stringify({ carouselId })
   return `Address my comments on the slides of my carousel in ${name}.

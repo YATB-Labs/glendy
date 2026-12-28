@@ -157,7 +157,7 @@ export function Workspace({
 
   // One pointer on the background (or on a slide outside crop mode) pans once it moves 4px. Two touches pinch.
   const pan = useRef<{ id: number; x: number; y: number; view: View; moved: boolean } | null>(null)
-  /** The last press ended where it began, without a pan. */
+  /** The last press did not pan. */
   const aimed = useRef(false)
   const touches = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ dist: number; view: View; mx: number; my: number } | null>(null)
@@ -204,7 +204,7 @@ export function Workspace({
     const moved = lifted?.id === slideId ? lifted : null
     return { left: sx(x) + (moved?.dx ?? 0), top: sy(y) + (moved?.dy ?? 0) }
   }
-  /** Where a point of the board is on the slides, or null beside them. */
+  /** The slide spot and layer outline under a point in the workspace's pixels, or null beside the slides. */
   const spotAt = (x: number, y: number) => {
     const slide = [...frames].reverse().find(({ id }) => {
       const { left, top } = at(id)
@@ -218,7 +218,7 @@ export function Workspace({
     const layers = drawn.length === slide.layers.length ? slide.layers.map((layer, i) => ({ id: layer.id, box: drawn[i].getBoundingClientRect() })) : []
     const layer = layers.reverse().find(({ box }) => x >= box.left - board.left && x <= box.right - board.left && y >= box.top - board.top && y <= box.bottom - board.top)
     return {
-      spot: { slideId: slide.id, x: (x - left) / w, y: (y - top) / h, layerId: layer?.id ?? null },
+      spot: { slideId: slide.id, x: clamp((x - left) / w), y: clamp((y - top) / h), layerId: layer?.id ?? null },
       line: layer ? { left: layer.box.left - board.left - 4, top: layer.box.top - board.top - 4, width: layer.box.width + 8, height: layer.box.height + 8 } : null,
     }
   }
@@ -227,7 +227,7 @@ export function Workspace({
   const pick = (event: MouseEvent<HTMLElement>) => {
     const id = event.currentTarget.closest<HTMLElement>('[data-frame-handle]')?.dataset.frameHandle
     if (!id) return
-    // With the tool on, the board's onClick has a mouse or finger, and this is a keyboard's Enter.
+    // With the tool on, the board's onClick places pointer clicks, so only the keyboard's are handled here.
     const keyboard = event.detail === 0
     if (commenting) {
       if (!keyboard) return

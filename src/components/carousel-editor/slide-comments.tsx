@@ -69,7 +69,7 @@ export function CommentTool({ on, onToggle }: { on: boolean; onToggle: () => voi
   )
 }
 
-/** What to do while the tool is on, and a way out. */
+/** What to do until a pin is dropped, and a way out. */
 export function CommentHint({ comments }: { comments: SlideComments }) {
   const { t } = useI18n()
   const { misses, desktop, list } = comments
@@ -419,7 +419,10 @@ export function CommentPanel({ comments, covering }: { comments: SlideComments; 
   const { t } = useI18n()
   const { view, thread, desktop, list, showResolved, setDrawerHeight } = comments
   const [drawer, size] = useSize<HTMLElement>()
-  useEffect(() => setDrawerHeight(size.height), [size.height, setDrawerHeight])
+  useEffect(() => {
+    setDrawerHeight(size.height)
+    return () => setDrawerHeight(0)
+  }, [size.height, setDrawerHeight])
 
   const alone = !desktop && (view.kind === 'thread' || view.kind === 'draft')
   const resolved = list.filter((c) => c.resolvedAt).length

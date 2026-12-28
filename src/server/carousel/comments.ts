@@ -40,7 +40,7 @@ export const listSlideCommentsInput = z.object({
   includeDeletedSlides: z.boolean().default(false).describe('Also the comments on slides deleted since, which undo_carousel can bring back.'),
 })
 
-/** The carousel's comments with their threads, oldest first. `slideNumber` is the slide's place in the Final Carousel, or null on the board. */
+/** The carousel's comments with their threads, oldest first. `slideNumber` is null for a slide that is not in the Final Carousel. */
 export async function listSlideComments(
   actor: Actor,
   input: z.input<typeof listSlideCommentsInput>,
@@ -95,7 +95,7 @@ export const addSlideCommentInput = z.object({
   text,
 })
 
-/** Pins a comment to a slide. A retry with the same `commentId` returns the first one. */
+/** Pins a comment to a slide. A retry with the same `commentId` changes nothing, even with other words. */
 export async function addSlideComment(actor: Actor, input: z.input<typeof addSlideCommentInput>) {
   const { carouselId, commentId, slideId, x, y, layerId, text } = addSlideCommentInput.parse(input)
   const draft = await ownedDraft(actor, carouselId)
@@ -151,7 +151,8 @@ export async function replyToSlideComments(actor: Actor, input: z.input<typeof r
   const found = new Set((await commentsIn(carouselId, wanted)).map((c) => c.id))
   const missing = wanted.filter((id) => !found.has(id))
   if (missing.length) return { ...COMMENT_NOT_FOUND, commentIds: missing }
-  if (await messageIdsTaken(replies)) return ID_TAKEN
+  // A comment's first message has the comment's own id.
+  if (replies.some((r) => r.messageId === r.commentId) || (await messageIdsTaken(replies))) return ID_TAKEN
   const author = messageRow(actor, new Date())
   // One insert each: together they can pass D1's 100 parameters.
   const [first, ...rest] = replies.map((r) => db.insert(carouselCommentMessage).values({ id: r.messageId, commentId: r.commentId, body: r.text, ...author }).onConflictDoNothing())
@@ -189,8 +190,8 @@ export async function editSlideComment(actor: Actor, input: z.input<typeof editS
 export const deleteSlideCommentInput = z.object({ carouselId, messageId })
 
 /**
- * Deletes a message, or the whole thread when it is the first one. The creator deletes what they wrote, and an agent
- * what an agent wrote, so an agent can't delete a thread the creator replied in. Deleting it again is fine.
+ * Deletes a message, or the whole thread when it is the first one. Each side deletes only its own words, and an agent
+ * never a thread the creator replied in. Deleting it again is fine.
  */
 export async function deleteSlideComment(actor: Actor, input: z.input<typeof deleteSlideCommentInput>) {
   const { carouselId, messageId } = input
@@ -209,7 +210,7 @@ export async function deleteSlideComment(actor: Actor, input: z.input<typeof del
       .delete(carouselComment)
       .where(and(eq(carouselComment.id, messageId), via(actor) === 'web' ? undefined : notExists(creators)))
       .returning({ id: carouselComment.id })
-    if (!deleted.length) return NOT_YOURS
+    if (!deleted.length && via(actor) !== 'web') return NOT_YOURS
   } else await db.delete(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId))
   await notifyCarousel(carouselId, { type: 'comments' })
   return { ok: true } as const

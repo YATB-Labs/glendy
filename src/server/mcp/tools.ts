@@ -317,7 +317,6 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
   ),
 ]
 
-/** The creator's notes on the slides, for their agent to answer. */
 const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_slide_comments',

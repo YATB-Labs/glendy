@@ -1,5 +1,5 @@
 // Drives slide comments in the carousel editor against a fresh local Worker (port 3195, VERIFY_PORT to change; the
-// fakes listen on the port + 1 to 4). At 1440px: add, refuse beside the slides, reload, reply, edit, delete and undo,
+// fake AI server listens on the port + 4). At 1440px: add, refuse beside the slides, reload, reply, edit, delete and undo,
 // resolve and reopen, a slide deleted and brought back, the panel and the inspector in one place, a failed save, an
 // agent's reply arriving live, and the prompt dialog. Then 1100px, Arabic, and a phone at 390px. VERIFY_SHOTS=<dir>
 // saves screenshots.
@@ -166,7 +166,6 @@ try {
   await message('A second reply').getByRole('button', { name: 'Delete' }).click()
 
   section('Reload')
-  // The delete waits for its toast. Its end sends it.
   await saved('A second reply', true)
   ok('a delete is sent when its toast ends')
   await p.reload()

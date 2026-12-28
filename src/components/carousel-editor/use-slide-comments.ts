@@ -103,7 +103,7 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
     }
   }
 
-  // New comments that are not sent, by id. They outlive a closed composer, so the tool brings back the last one's words.
+  // Unsent new comments, by id. Closing the composer keeps them for the tool's next pin, and Escape drops the open one.
   const drafts = useRef<string[]>([])
   const dropDraft = (id: string) => (drafts.current = drafts.current.filter((d) => d !== id))
   const giveBack = (key: string, id: string, text: string) =>
