@@ -1,14 +1,19 @@
-// Comments pinned to slides in the carousel editor.
+// Comments in the carousel editor: pinned to slides, or on the board as a whole.
 export default {
   title: 'Comments',
   tool: 'Comment',
   toolHint: 'Comment (C)',
   hintClick: 'Click a slide to comment',
   hintTap: 'Tap a slide to comment',
-  hintSlidesOnly: 'Comments go on a slide',
+  hintPins: 'Pins go on a slide',
+  commentOnBoard: 'Comment on the board',
+  board: 'Board',
   newPin: 'New comment',
   pin: 'Comment {number} on {slide}',
   pinAnswered: 'Comment {number} on {slide}, answered by your agent',
+  onBoard: 'Comment {number} on the board',
+  onBoardAnswered: 'Comment {number} on the board, answered by your agent',
+  countOnBoard: { one: '{count} comment on the board', other: '{count} comments on the board' },
   onSlide: { one: '{count} comment on {slide}', other: '{count} comments on {slide}' },
   add: 'Add a comment',
   reply: 'Reply',

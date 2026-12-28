@@ -1,5 +1,5 @@
-// What the editor shows for slide comments: the pins on the board, the panel (a drawer on phones), and the small
-// buttons that lead there. The state is in use-slide-comments.ts.
+// What the editor shows for comments: the pins on the slides, the marker for the board, the panel (a drawer on phones),
+// and the small buttons that lead there. The state is in use-slide-comments.ts.
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { PromptToPaste, WhenConnected } from '#/components/agent-handoff'
 import { ago } from '#/components/carousel'
@@ -42,12 +42,17 @@ function IconButton({ icon, label, onClick, className = '' }: { icon: keyof type
   )
 }
 
-const slideName = (t: I18n['t'], comments: SlideComments, slideId: string) => {
-  const number = comments.slides.find((s) => s.id === slideId)?.number
+/** What a comment is on: the board, a slide or a frame. */
+const placeName = (t: I18n['t'], comments: SlideComments, slideId: string | null) => {
+  if (slideId === null) return t('comments.board')
+  const number = comments.places.find((p) => p.id === slideId)?.number
   return number ? t('editor.slideNumber', { number }) : t('editor.frame')
 }
-const pinName = (t: I18n['t'], comments: SlideComments, c: SlideComment) =>
-  t(c.resolvedAt || isWaiting(c) ? 'comments.pin' : 'comments.pinAnswered', { number: c.number, slide: slideName(t, comments, c.slideId) })
+const commentName = (t: I18n['t'], comments: SlideComments, c: SlideComment) => {
+  const answered = !c.resolvedAt && !isWaiting(c)
+  if (c.slideId === null) return t(answered ? 'comments.onBoardAnswered' : 'comments.onBoard', { number: c.number })
+  return t(answered ? 'comments.pinAnswered' : 'comments.pin', { number: c.number, slide: placeName(t, comments, c.slideId) })
+}
 const nextNumber = (comments: SlideComments, slideId: string) => comments.list.filter((c) => c.slideId === slideId).length + 1
 
 /** Turns the tool on and off, beside New frame. */
@@ -77,9 +82,12 @@ export function CommentHint({ comments }: { comments: SlideComments }) {
   if (comments.view.kind !== 'placing') return null
   return (
     <div className="pointer-events-none absolute inset-x-4 top-4 z-10 flex justify-center">
-      <p key={misses} role="status" className={`pointer-events-auto flex items-center gap-2.5 rounded-full bg-zinc-900 py-1.5 pe-1.5 ps-4 text-[13px] text-white shadow-soft ${misses ? 'motion-safe:animate-nudge' : ''}`}>
-        {t(misses ? 'comments.hintSlidesOnly' : desktop ? 'comments.hintClick' : 'comments.hintTap')}
+      <p key={misses} role="status" className={`pointer-events-auto flex items-center gap-x-2.5 rounded-[20px] bg-zinc-900 py-1.5 pe-1.5 ps-4 text-[13px] text-white shadow-soft max-lg:flex-wrap max-lg:justify-center max-lg:ps-1.5 ${misses ? 'motion-safe:animate-nudge' : ''}`}>
+        {t(misses ? 'comments.hintPins' : desktop ? 'comments.hintClick' : 'comments.hintTap')}
         <span className="flex flex-none whitespace-nowrap">
+          <button type="button" onClick={comments.commentOnBoard} className={button}>
+            {t('comments.commentOnBoard')}
+          </button>
           {/* A phone's only way to the resolved comments once no pin is left. */}
           {!desktop && list.length > 0 && (
             <button type="button" onClick={comments.openList} className={button}>
@@ -111,11 +119,12 @@ export const GhostPin = ({ left, top }: { left: number; top: number }) => (
 export function CommentPins({ comments, current, place }: { comments: SlideComments; current: string | null; place: (spot: { slideId: string; x: number; y: number }) => { left: number; top: number } | null }) {
   const { t } = useI18n()
   const { list, view } = comments
-  const draft = view.kind === 'draft' ? place(view.spot) : null
+  const spot = view.kind === 'draft' && view.spot.slideId !== null ? view.spot : null
+  const draft = spot && place(spot)
   return (
     <>
       {list.map((c) => {
-        const at = c.resolvedAt ? null : place(c)
+        const at = c.resolvedAt || c.slideId === null ? null : place(c)
         if (!at) return null
         const on = view.kind === 'thread' && view.id === c.id
         const dot = !on && c.slideId === current
@@ -130,7 +139,7 @@ export function CommentPins({ comments, current, place }: { comments: SlideComme
             data-comments
             data-over
             data-pin={c.id}
-            aria-label={pinName(t, comments, c)}
+            aria-label={commentName(t, comments, c)}
             aria-expanded={on}
             onClick={() => (on ? comments.close() : comments.openThread(c.id))}
             style={at}
@@ -140,12 +149,35 @@ export function CommentPins({ comments, current, place }: { comments: SlideComme
           </button>
         )
       })}
-      {draft && view.kind === 'draft' && (
+      {draft && (
         <span role="img" aria-label={t('comments.newPin')} data-draft-pin style={draft} className={`${PIN} ${FULL} scale-[1.12] bg-brand-700 text-white ring-white`}>
-          {nextNumber(comments, view.spot.slideId)}
+          {nextNumber(comments, spot.slideId)}
         </span>
       )}
     </>
+  )
+}
+
+const openSome = (comments: SlideComments, some: SlideComment[]) => (some.length === 1 || comments.desktop ? comments.openThread(some[0].id) : comments.openList())
+
+/** The open comments on the board as a whole, in its corner. They point at nothing, so they have no pin. */
+export function BoardComments({ comments }: { comments: SlideComments }) {
+  const { t } = useI18n()
+  const on = comments.list.filter((c) => c.slideId === null && !c.resolvedAt)
+  if (on.length === 0 || comments.view.kind === 'placing') return null
+  return (
+    <button
+      type="button"
+      data-comments
+      data-board-comments
+      aria-label={t('comments.countOnBoard', { count: on.length })}
+      onClick={() => openSome(comments, on)}
+      className={`${PILL} absolute start-3 top-3.5 z-10 px-3 tabular-nums shadow-soft ${on.some(isWaiting) ? 'border-brand-600 bg-brand-600 text-white hover:bg-brand-700' : 'border-brand-600 bg-white text-brand-700 hover:bg-brand-50'}`}
+    >
+      <Icon name="comment" />
+      {t('comments.board')}
+      <span>{on.length}</span>
+    </button>
   )
 }
 
@@ -158,8 +190,8 @@ export function CommentCount({ comments, slideId }: { comments: SlideComments; s
     <button
       type="button"
       data-comments
-      aria-label={t('comments.onSlide', { count: on.length, slide: slideName(t, comments, slideId) })}
-      onClick={() => (on.length === 1 || comments.desktop ? comments.openThread(on[0].id) : comments.openList())}
+      aria-label={t('comments.onSlide', { count: on.length, slide: placeName(t, comments, slideId) })}
+      onClick={() => openSome(comments, on)}
       className={`absolute end-3 bottom-[7px] flex h-[22px] items-center gap-[3px] rounded-full bg-brand-600 px-[7px] text-[11px] font-bold tabular-nums text-white hover:bg-brand-700 max-lg:before:absolute max-lg:before:-inset-2 max-lg:before:content-[''] ${RING}`}
     >
       <Icon name="comment" className="size-[11px]" />
@@ -300,7 +332,7 @@ function Message({ comments, comment, message }: { comments: SlideComments; comm
   const number = comment.resolvedAt ? 'bg-zinc-200 text-zinc-600' : isWaiting(comment) ? 'bg-brand-600 text-white' : 'bg-white text-brand-700 ring-2 ring-brand-600 ring-inset'
   return (
     <div className="group/message mt-2.5 flex gap-2.5 text-sm leading-[1.45] first:mt-0">
-      {first ? <span aria-hidden className={`${NUMBER} ${number}`}>{comment.number}</span> : <Avatar author={author} name={name} />}
+      {first ? <span aria-hidden className={`${NUMBER} ${number}`}>{comment.slideId === null ? <Icon name="comment" className="size-3.5" /> : comment.number}</span> : <Avatar author={author} name={name} />}
       <div className="min-w-0 flex-1">
         <div className="flex min-h-[26px] items-center gap-1.5 text-xs text-zinc-500">
           <bdi className="truncate text-[13px] font-semibold text-zinc-900">{name}</bdi>
@@ -353,7 +385,7 @@ function Thread({ comments, comment, alone = false }: { comments: SlideComments;
   const look = open ? 'border-brand-500 ring-3 ring-brand-100' : resolvedAt ? 'border-zinc-200 bg-zinc-50' : 'cursor-pointer border-zinc-200 hover:border-zinc-300'
   return (
     <article
-      aria-label={pinName(t, comments, comment)}
+      aria-label={commentName(t, comments, comment)}
       data-open={open || undefined}
       // Reply does the same for the keyboard.
       onClick={(e) => !open && !resolvedAt && !(e.target as Element).closest('button, textarea') && comments.openThread(comment.id)}
@@ -398,7 +430,7 @@ function Draft({ comments, alone = false }: { comments: SlideComments; alone?: b
   const { slideId, x, y } = view.spot
   return (
     <article data-open aria-label={t('comments.newPin')} className={`flex gap-2.5 ${alone ? '' : 'mt-2 rounded-[20px] border border-brand-500 px-3 py-2.5 ring-3 ring-brand-100'}`}>
-      <span aria-hidden className={`${NUMBER} mt-2 bg-brand-600 text-white`}>{nextNumber(comments, slideId)}</span>
+      <span aria-hidden className={`${NUMBER} mt-2 bg-brand-600 text-white`}>{slideId === null ? <Icon name="comment" className="size-3.5" /> : nextNumber(comments, slideId)}</span>
       <div className="min-w-0 flex-1">
         <Composer
           // A pin dropped somewhere else takes the focus back to the box.
@@ -414,7 +446,7 @@ function Draft({ comments, alone = false }: { comments: SlideComments; alone?: b
   )
 }
 
-/** The threads by slide, or on a phone the one that is open. `covering`: over the tool panel, where the inspector goes when there is no room beside the board. */
+/** The threads by place, the board first, or on a phone the one that is open. `covering`: over the tool panel, where the inspector goes when there is no room beside the board. */
 export function CommentPanel({ comments, covering }: { comments: SlideComments; covering: boolean }) {
   const { t } = useI18n()
   const { view, thread, desktop, list, showResolved, setDrawerHeight } = comments
@@ -426,9 +458,9 @@ export function CommentPanel({ comments, covering }: { comments: SlideComments; 
 
   const alone = !desktop && (view.kind === 'thread' || view.kind === 'draft')
   const resolved = list.filter((c) => c.resolvedAt).length
-  const shown = (slideId: string) => list.filter((c) => c.slideId === slideId && (showResolved || !c.resolvedAt))
-  const draftOn = view.kind === 'draft' ? view.spot.slideId : null
-  const groups = comments.slides.filter((s) => shown(s.id).length > 0 || s.id === draftOn)
+  const shown = (slideId: string | null) => list.filter((c) => c.slideId === slideId && (showResolved || !c.resolvedAt))
+  const draftOn = view.kind === 'draft' ? view.spot.slideId : undefined
+  const groups = comments.places.filter((p) => shown(p.id).length > 0 || p.id === draftOn)
 
   // The end of the open thread, with its reply box and Resolve, stays in view.
   const scroller = useRef<HTMLDivElement>(null)
@@ -461,7 +493,7 @@ export function CommentPanel({ comments, covering }: { comments: SlideComments; 
               <IconButton icon="back" label={t('comments.back')} onClick={comments.openList} className="rtl:-scale-x-100" />
             </span>
           )}
-          <h2 className="me-auto truncate font-semibold">{alone && comments.spot ? slideName(t, comments, comments.spot.slideId) : t('comments.title')}</h2>
+          <h2 className="me-auto truncate font-semibold">{alone && comments.spot ? placeName(t, comments, comments.spot.slideId) : t('comments.title')}</h2>
           {alone && thread && <ResolveButton comments={comments} comment={thread} />}
           {!alone && resolved > 0 && (
             <button type="button" aria-pressed={showResolved} onClick={comments.toggleResolved} className={TEXT_BUTTON}>
@@ -476,11 +508,11 @@ export function CommentPanel({ comments, covering }: { comments: SlideComments; 
           ) : groups.length === 0 ? (
             <p className="pt-1 text-sm text-zinc-600">{t('comments.empty')}</p>
           ) : (
-            groups.map((s) => (
-              <section key={s.id} className="mt-4 first:mt-1">
-                <h3 className="text-xs font-semibold text-zinc-600">{slideName(t, comments, s.id)}</h3>
-                {shown(s.id).map((c) => <Thread key={c.id} comments={comments} comment={c} />)}
-                {s.id === draftOn && <Draft comments={comments} />}
+            groups.map(({ id }) => (
+              <section key={id ?? 'board'} className="mt-4 first:mt-1">
+                <h3 className="text-xs font-semibold text-zinc-600">{placeName(t, comments, id)}</h3>
+                {shown(id).map((c) => <Thread key={c.id} comments={comments} comment={c} />)}
+                {id === draftOn && <Draft comments={comments} />}
               </section>
             ))
           )}
