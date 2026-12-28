@@ -9,6 +9,7 @@ import type { PublishError } from '#/lib/publish'
 import { noticesFor } from '#/lib/publish-rules'
 import type { PostDetail, PostView } from '#/server/publish/posts'
 import { cancelScheduledPostFn, getPublishPost, publishScheduledNow, rescheduleScheduledPost, retryPost } from '#/server/publish/functions'
+import { FileThumb, FileViewer } from '../file-viewer'
 import { GlendyMark } from '../glendy-mark'
 import { PlatformBadge } from '../platform-badge'
 import { ERROR_MESSAGE, PLATFORM_LABEL, STATUS_LABEL, STATUS_TONE, UNCONFIRMED_NOTE, isLive } from '../publish'
@@ -46,6 +47,7 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
   const [scheduleInput, setScheduleInput] = useState(() => (post.scheduledAt ? toLocalDateTimeInput(post.scheduledAt) : ''))
   const [scheduleError, setScheduleError] = useState<PlainKey | null>(null)
   const [copied, setCopied] = useState(false)
+  const [opened, setOpened] = useState<string | null>(null)
   const shown = detail ?? post
   const live = shown.accounts.some((a) => isLive(a.status))
 
@@ -137,6 +139,11 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
     }
   }
 
+  const files = (detail?.media ?? []).map(({ id, kind, sizeBytes }, i) => {
+    const src = `/api/media/${id}/file`
+    const name = t(kind === 'video' ? 'publishing.sheetFileVideo' : 'publishing.sheetFile', { number: i + 1 })
+    return { id, name, kind, sizeBytes, src, poster: kind === 'video' ? `/api/media/${id}/poster` : undefined, download: `${src}?download=1` }
+  })
   const total = shown.accounts.length
   const missed = shown.accounts.filter((a) => a.status !== 'published').length
   const summary = {
@@ -159,15 +166,20 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
       <SheetHeader id="post-title" eyebrow={<><bdi>{when.format(postTime(shown))}</bdi> · {t(SOURCE_LABEL[shown.source])}</>} title={titleOf(t, shown)} onClose={onClose} />
       <div className="flex-1 px-6 pb-6">
         <ol aria-label={t('publishing.sheetFiles')} className="-mx-6 mt-4 flex gap-3 overflow-x-auto px-6 pb-2">
-          {detail?.media.length ? (
-            detail.media.map((file, i) => (
+          {files.length ? (
+            files.map((file, i) => (
               <li key={file.id} className="flex-none text-center text-xs text-zinc-500">
-                {file.kind === 'video' ? (
-                  <video src={`/api/media/${file.id}/file`} poster={`/api/media/${file.id}/poster`} controls preload="metadata" playsInline aria-label={t('publishing.sheetFileVideo', { number: i + 1 })} className="h-56 rounded-2xl bg-zinc-900" />
-                ) : (
-                  <img src={`/api/media/${file.id}/file`} alt={t('publishing.sheetFile', { number: i + 1 })} className="h-28 w-22 rounded-2xl bg-zinc-100 object-cover sm:h-36 sm:w-28" />
-                )}
-                {detail.media.length > 1 && <span className="mt-1 block">{String(i + 1).padStart(2, '0')}</span>}
+                <button type="button" aria-label={t('media.open', { name: file.name })} onClick={() => setOpened(file.id)} className="relative block h-28 w-22 cursor-pointer overflow-hidden rounded-2xl transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-36 sm:w-28">
+                  <FileThumb file={file} />
+                  {file.kind === 'video' && (
+                    <span className="absolute inset-0 m-auto grid size-10 place-items-center rounded-full bg-black/60 text-white">
+                      <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-current">
+                        <path d="M8 5v14l11-7Z" />
+                      </svg>
+                    </span>
+                  )}
+                </button>
+                {files.length > 1 && <span className="mt-1 block">{String(i + 1).padStart(2, '0')}</span>}
               </li>
             ))
           ) : (
@@ -176,6 +188,7 @@ function Detail({ post, onClose, onReconnect, onPostAgain }: Props & { post: Pos
             </li>
           )}
         </ol>
+        {opened && <FileViewer files={files} id={opened} onGo={setOpened} onClose={() => setOpened(null)} />}
 
         {shown.caption && (
           <div className="mt-4 rounded-3xl bg-zinc-50 px-5 py-4">

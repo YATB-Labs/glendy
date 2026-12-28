@@ -2,6 +2,7 @@
 paths:
   - 'src/routes/_app/calendar.tsx'
   - 'src/components/calendar/**'
+  - 'src/components/file-viewer.tsx'
   - 'src/lib/calendar.ts'
   - 'src/components/accounts-sheet.tsx'
   - 'src/routes/_app.tsx'

@@ -17,14 +17,21 @@
   - The page asks for changes every 5 seconds while it is visible. That read trusts the key and doesn't ask PostHog about the flag.
   - A file plays only while it has the size and time it had when it was given, so a cut exported over an older one doesn't play as that version.
   - State is in `~/.glendy/reviews/<videoId>/`. Deleting the folder ends that server within a minute.
+- The page (`video-detail.tsx`) has the player with Comments, Files and Versions as tabs beside it. **Wide view** gives the player the full width and puts the tabs underneath, without stopping the video. Below `lg` they are always underneath.
+- Shared parts, for any screen that shows a video or a file:
+  - `VideoPlayer` (`video-player.tsx`): timeline marks, speed, sound, full screen, the wide view, and YouTube's keys. The page's cut, the file viewer and the editor's Original post use it.
+  - `FileViewer` (`file-viewer.tsx`): any file full screen. Video, audio, a picture that zooms, a PDF in the browser's own reader (up to 100 MB) and text (up to 1 MB). Anything else, and what this browser can't read, gets its icon and Download. The video page, the calendar's post sheet and Uploads use it.
+  - `FullScreenViewer` (`full-screen-viewer.tsx`): the window under `FileViewer`, and under the carousel Preview's full-size slides.
+  - Files are served with a policy that stops the browser's PDF reader, so the page hands the reader the bytes as a blob that can only be a PDF.
 - The cron removes uploads left unfinished for 7 days (`pruneVideoFiles`), but never a version.
 
 ## What it checks
 
 - The empty page, New video, and the new project's empty sections.
-- Four files at once: each kind, the bytes in local R2, and a file of two parts joined whole.
-- The inline preview of a video, a picture and audio. Download gives back the original bytes. Delete asks first, then removes the row and the object.
+- Six files at once: each kind, the bytes in local R2, and a file of two parts joined whole.
+- Each kind full screen: a video plays, a picture zooms, audio has a player, captions show their words, a PDF opens in Chrome's reader, and a project file can only be downloaded. The filmstrip and arrow keys change files, and opening one pauses the cut. Download gives back the original bytes. Delete asks first, then removes the row and the object.
 - Two drafts: v1, then v2 on top and in the player. Switching to v1 shows its note and survives a reload. A seek is answered with 206.
+- The player: speed, mute, K and the arrow keys, full screen, and the wide view while the video plays on. A mark on the timeline moves the player and brings the Comments tab back.
 - Review comments: writing one pauses the player, it is saved at that moment, and its time moves the player back there. One whose answer was lost posts once. Reply, Resolve, Reopen and Delete, with the open count on the version.
 - A draft sent with no connection fails on the page, with the version before it still in the player.
 - A part is sent three times before a draft counts as failed, which keeps the file and its note for Try again. When only the answer to the completion was lost, Try again makes no second version, also after leaving the page and coming back.

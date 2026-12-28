@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { FAKE_META_PORT } from './fake-meta.ts'
-import { d1Rows, expectEqual, hydrated, ok, pickOption, shots, until } from './verify-harness.ts'
+import { d1Rows, expectEqual, hydrated, ok, pickOption, shot, shots, until } from './verify-harness.ts'
 
 type PublishFn = <T>(name: string, data: unknown) => Promise<T>
 type Ids = { page: Page; base: string; brandId: unknown; studioId: unknown; danaKimId: unknown; slides: string[]; publishFn: PublishFn }
@@ -107,11 +107,12 @@ export async function verifyCalendar({ page, base, brandId, studioId, danaKimId,
   const sheet = page.getByRole('dialog', { name: 'Refused then retried' })
   const row = sheet.getByRole('listitem', { name: '@dana.studio' })
   await row.getByRole('button', { name: 'Try again' }).waitFor()
-  await sheet.getByRole('list', { name: 'Files in order' }).getByRole('img').nth(2).waitFor()
+  const files = sheet.getByRole('list', { name: 'Files in order' }).getByRole('button', { name: /^Open / })
+  await files.nth(2).waitFor()
   expectEqual(
     'the sheet shows the three photos, the caption with Copy, and the refused account with its reason and Try again',
     JSON.stringify([
-      await sheet.getByRole('list', { name: 'Files in order' }).getByRole('img').count(),
+      await files.count(),
       await sheet.getByRole('button', { name: 'Copy' }).count(),
       await row.getByRole('status').textContent(),
       await sheet.getByRole('heading', { name: "Didn't go out" }).count(),
@@ -120,6 +121,15 @@ export async function verifyCalendar({ page, base, brandId, studioId, danaKimId,
   )
   await page.waitForTimeout(400) // the sheet slides in
   await shots(page, 'calendar-detail')
+  await files.first().click()
+  const viewer = page.getByRole('dialog', { name: /^File \d$/ })
+  await page.keyboard.press('ArrowRight')
+  const second = viewer.getByRole('img', { name: 'File 2' })
+  await until('the second photo to load', () => second.evaluate((i: HTMLImageElement) => (i.naturalWidth > 0 ? true : null)))
+  await shot(page, 'calendar-photo')
+  await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'detached' })
+  expectEqual('a photo opens full screen, the arrow key goes to the next, and Escape goes back to the sheet', await sheet.count(), 1)
   await row.getByRole('button', { name: 'Try again' }).click()
   await row.getByRole('link', { name: 'View post ↗' }).waitFor({ timeout: 60_000 })
   const jobs = d1Rows(`select id, status, permalink from publish_job where post_id = '${refused.postId}' order by rowid`)

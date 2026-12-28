@@ -4,6 +4,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { ago } from '#/components/carousel'
+import { FileViewer } from '#/components/file-viewer'
 import { Button, buttonClass, FormError } from '#/components/ui'
 import { useAssetActions } from '#/components/uploads'
 import { useI18n } from '#/i18n/react'
@@ -32,6 +33,7 @@ export function UploadDetail({
   const titleId = useId()
   // Undefined while loading, null when it couldn't load.
   const [detail, setDetail] = useState<BrandAssetDetail | null | undefined>(undefined)
+  const [enlarged, setEnlarged] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const actions = useAssetActions(asset, { onRenamed, onDeleted })
@@ -89,7 +91,17 @@ export function UploadDetail({
           ×
         </button>
       </div>
-      <img src={asset.url} alt="" className="mt-3 max-h-[40dvh] w-full rounded-2xl bg-zinc-100 object-contain" />
+      <button type="button" aria-label={t('media.open', { name: asset.name })} onClick={() => setEnlarged(true)} className="mt-3 block w-full cursor-zoom-in rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+        <img src={asset.url} alt="" className="max-h-[40dvh] w-full rounded-2xl bg-zinc-100 object-contain" />
+      </button>
+      {enlarged && (
+        <FileViewer
+          files={[{ id: asset.id, name: asset.name, kind: 'image', sizeBytes: asset.sizeBytes, src: asset.url, download: asset.url, saveAs: asset.fileName, detail: fileSize(asset.sizeBytes, locale) }]}
+          id={asset.id}
+          onGo={() => {}}
+          onClose={() => setEnlarged(false)}
+        />
+      )}
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-zinc-600">{t('uploads.detailSize')}</dt>
         <dd>{fileSize(asset.sizeBytes, locale)}</dd>

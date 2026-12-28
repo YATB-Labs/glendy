@@ -8,6 +8,7 @@ paths:
   - 'src/components/uploads.tsx'
   - 'src/components/uploads-library.tsx'
   - 'src/components/uploads-detail.tsx'
+  - 'src/components/file-viewer.tsx'
   - 'src/routes/_app/uploads.tsx'
   - 'scripts/verify-mcp-uploads.ts'
   - 'scripts/verify-uploads.ts'

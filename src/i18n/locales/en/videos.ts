@@ -14,7 +14,6 @@ export default {
   updated: 'Updated {when}',
 
   back: 'All videos',
-  drafts: 'Finalized drafts',
   draftsEmpty: 'Export a cut from your editor and upload it here as v1.',
   uploadDraft: 'Upload new draft',
   version: 'v{number}',
@@ -24,7 +23,6 @@ export default {
   whatChanged: 'What changed',
   noChangeNote: 'No note for this version.',
   player: '{title}, version {number}',
-  cantPlay: 'This browser can’t play this video’s format. Download it to watch it.',
   download: 'Download',
   downloadLabel: 'Download {name}',
 
@@ -70,7 +68,7 @@ export default {
   emptyFile: '{name} is empty, so it wasn’t uploaded.',
   uploadFailed: '{name} didn’t upload. Check your connection and try it again.',
 
-  assets: 'Project files',
+  assets: 'Files',
   assetsEmpty: 'Add the footage, audio, images, scripts and project files behind this video.',
   uploadFiles: 'Upload files',
   kindRawFootage: 'Footage',
@@ -78,9 +76,7 @@ export default {
   kindImage: 'Image',
   kindDocument: 'Document',
   kindOther: 'File',
-  ready: 'Ready',
   unfinished: 'Not finished',
-  previewLabel: 'Preview {name}',
   deleteLabel: 'Delete {name}',
   deleteTitle: 'Delete {name}?',
   deleteWarning: 'The file is gone for good. Your drafts stay.',

@@ -10,7 +10,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { chromium } from 'playwright-core'
+import { chromium, type Page } from 'playwright-core'
 import { codeSentTo, d1Rows, hydrated, r2Keys, r2Object, submitWhenTurnstileReady } from './verify-harness.ts'
 import { startMcpWorker } from './verify-mcp-worker.ts'
 
@@ -71,6 +71,8 @@ const w = await startMcpWorker(PORT, 'vp')
 type Opened = { type: 'asset' | 'draft'; fileId: string; partUrl: string; partCount: number; uploadCommand: string }
 /** Not spawnSync: the /flags stand-in answers from this process while the command runs. Resolves to '' or what went wrong. */
 const shell = (command: string) => new Promise<string>((resolve) => execFile('sh', ['-c', command], (error, _out, stderr) => resolve(error ? `${error.message} ${stderr}` : '')))
+/** Opens one of the tabs beside the player. */
+const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click()
 /** The home folder of the agent's computer, where the review page's server keeps its files. */
 const HOME = mkdtempSync(join(tmpdir(), 'glendy-review-'))
 const run = (command: string) => new Promise<string>((resolve, reject) => execFile('sh', ['-c', command], { env: { ...process.env, HOME } }, (error, out) => (error ? reject(error) : resolve(out.trim()))))
@@ -191,12 +193,13 @@ try {
     await hydrated(page, 'main button')
     await page.getByLabel('Launch day vlog, version 2', { exact: true }).waitFor()
     await page.getByText('Vertical, with a tighter ending.').last().waitFor()
-    await page.getByText('shot list.md').waitFor()
     await page.getByRole('region', { name: 'Comments' }).getByText('The logo is cropped here.').waitFor()
     await page.getByRole('button', { name: 'Show 1 resolved' }).click()
     await page.getByText('Held for two more seconds in v3.').waitFor()
     await page.waitForFunction(() => (document.querySelector('section video') as HTMLVideoElement | null)?.readyState)
     await page.screenshot({ path: join(OUT, 'mcp-1-page.png'), fullPage: true })
+    await tab(page, 'Files')
+    await page.getByRole('button', { name: 'Open shot list.md' }).waitFor()
     expect(true, "the creator's page plays the agent's v2, with its note, the asset, and the agent's comment and reply")
     await page.goto(`${w.base}/videos`)
     await page.waitForFunction(() => (document.querySelector('main a img') as HTMLImageElement | null)?.naturalWidth)
@@ -244,9 +247,20 @@ try {
     await playing()
     await review.getByLabel('Launch day vlog, version 4', { exact: true }).waitFor()
     const cloud = r2Keys(`brands/vp_b1/videos/${videoId}/drafts/${v4.fileId}`)
-    expect(cloud.length === 0 && (await review.getByText('On this computer').count()) === 2, 'the page plays v4 with nothing of it in the cloud, and says that v4 and the footage are on this computer')
+    await tab(review, 'Versions')
+    await review.getByRole('link', { name: 'Version 4' }).getByText('On this computer').waitFor()
+    await tab(review, 'Files')
+    expect(cloud.length === 0 && (await review.getByText('On this computer').count()) === 1, 'the page plays v4 with nothing of it in the cloud, and says that v4 and the footage are on this computer')
+    // Its frame and its player read the file from disk, as nothing else has it.
+    const clip = review.getByRole('listitem').filter({ hasText: 'On this computer' })
+    await clip.locator('img').waitFor()
+    await clip.getByRole('button').click()
+    await review.waitForFunction(() => (document.querySelector('dialog[open] video') as HTMLVideoElement | null)?.readyState)
+    await review.screenshot({ path: join(OUT, 'review-1b-file.png') })
     const names = await review.locator('a, button').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label') ?? el.textContent ?? ''))
-    expect((await review.locator('nav, aside').count()) === 0 && !names.some((n) => /All videos|Edit|Upload|^Delete (?!comment|reply)|Log|Settings/.test(n)), 'nothing leads out of it, and nothing changes the video', names)
+    expect((await review.locator('nav, aside').count()) === 0 && !names.some((n) => /All videos|Edit|Upload|^Delete (?!comment|reply)|Log|Settings/.test(n)), 'the footage opens full screen from disk, nothing leads out of the page, and nothing changes the video', names)
+    await review.keyboard.press('Escape')
+    await tab(review, 'Comments')
     await review.screenshot({ path: join(OUT, 'review-1-page.png'), fullPage: true })
 
     await review.evaluate(() => void ((document.querySelector('section video') as HTMLVideoElement).currentTime = 2.5))
@@ -263,11 +277,13 @@ try {
 
     const v5 = await requestDraft(v1, 'Held for two more seconds.')
     const again = await run((await reviewOf(videoId, [{ fileId: v5.fileId, path: v1 }])).command)
+    await tab(review, 'Versions')
     await review.getByText('Held for two more seconds.').waitFor()
     expect(again === url && (await review.getByLabel('Launch day vlog, version 4', { exact: true }).count()) === 1, 'the next cut has the same URL. It joins the open page, which goes on playing v4')
     await review.getByRole('link', { name: 'Held for two more seconds.' }).click()
     await review.getByLabel('Launch day vlog, version 5', { exact: true }).waitFor()
     await playing()
+    await tab(review, 'Comments')
     await notes2.getByText('No comments on this version.').waitFor()
     await review.screenshot({ path: join(OUT, 'review-2-next-cut.png'), fullPage: true })
     await review.setViewportSize({ width: 390, height: 844 })
@@ -298,8 +314,10 @@ try {
     await review.getByLabel('Add a comment').fill('Still here')
     stopReviews()
     await review.getByText('This page lost its connection.').waitFor()
+    await tab(review, 'Versions')
     await review.getByRole('link', { name: 'Held for two more seconds.' }).click()
     await review.waitForTimeout(500)
+    await tab(review, 'Comments')
     expect((await review.getByLabel('Add a comment').inputValue()) === 'Still here', 'with its server gone, the page says so and keeps the text, also when the version is clicked')
     await review.screenshot({ path: join(OUT, 'review-4-disconnected.png') })
     const back = await run((await reviewOf(videoId, [])).command)
