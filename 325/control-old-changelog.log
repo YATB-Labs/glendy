@@ -1,0 +1,66 @@
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI/YouTube on :3101–:3105). Infisical file restored on exit.
+
+CALLS PER $20 UNIT: 100,000
+/billing, no plan: Monthly $20/mo per 100,000 MCP calls Subscribe · $20/mo per 100,000 calls
+/billing, 1 unit: Monthly Active 100,000 calls left 0 / 100,000 calls 1 × 100,000 calls $20/mo Renews Jan 26, 2027 Manage subscription Add calls
+  ✓ /billing, 1 unit, no calls used
+a 1-unit brand already at 100,000 makes a call -> isError=true monthly_limit_reached; counter 100,000
+  ✓ it is refused only when a unit is 100,000
+  ✓ 1 unit: call 100,000 is admitted
+  ✓ 1 unit: call 100,001 is refused
+  ✓ the counter stays at the limit
+the owner's email: One Unit used all 100,000 monthly MCP calls, so MCP calls are paused. To keep going, add a unit (+$20/mo per 100,000 calls): http://localhost:3195/billing?brand=one
+/billing, blocked: One Unit used all 100,000 calls this period. Add calls to keep going. | 100,000 / 100,000 calls
+  ✓ 3 units: call 300,000 is admitted
+  ✓ 3 units: call 300,001 is refused
+/billing, 3 units and the add-on: Monthly Active Three Units used all 300,000 calls this period. Add calls to keep going. 0 calls left 300,000 / 300,000 calls 3 × 100,000 calls $80/mo Renews Jan 26, 2027 Add 100,000 calls · $20/mo Manage subscription
+free refusal: 100 / 100 free MCP calls used this week. They reset Monday 00:00 UTC (2027-01-04T00:00:00.000Z). Subscribe at http://localhost:3195/billing?brand=d36aae6c-17ba-4267-a634-b20c546eb05b ($20/mo for 100,000 MCP calls/mo per brand).
+/billing, free calls spent: All 100 free MCP calls used this week. Subscribe below for 100,000 calls/mo, or wait for Monday's reset.
+/mcp: All 100 free MCP calls used this week. Brands on a monthly plan keep working. Subscribe
+en pricing: Monthly $20 / mo 100,000 external agent calls a month Enough to create 1,000 to 2,000 carousels Unlimited auto-replies, with no watermark for $20 / mo more Get started free
+en faq: How does the Monthly plan work? + $20 a month buys 100,000 calls, enough for 1,000 to 2,000 carousels. Each extra $20 adds another 100,000 calls.
+de pricing: Monatsabo $20 / Monat 100.000 externe Agentenaufrufe pro Monat Enough to create 1,000 to 2,000 carousels Unbegrenzte Auto-Antworten, ohne Wasserzeichen für $20 / Monat zusätzlich Kostenlos starten
+de faq: Wie funktioniert das Monatsabo? + $20 a month buys 100,000 calls, enough for 1,000 to 2,000 carousels. Each extra $20 adds another 100,000 calls.
+ar pricing: شهرية $20 / شهر 100,000 استدعاء من وكيل خارجي شهريًا Enough to create 1,000 to 2,000 carousels ردود تلقائية غير محدودة، وبلا علامة مائية مقابل $20 إضافية شهريًا ابدأ مجانًا
+ar faq: كيف تعمل الخطة الشهرية؟ + $20 a month buys 100,000 calls, enough for 1,000 to 2,000 carousels. Each extra $20 adds another 100,000 calls.
+
+swept /, /mcp and /billing (no plan, 3 units) in 50 languages
+old words shown: 0 (0 languages) 
+pages that don't state the unit in the language's own digits: 4 uz billing 100 000; uz landing 100 000; pa billing 1,00,000; pa landing 1,00,000
+  ✓ no language shows the old number
+  ✓ page errors
+
+/changelog with the live D1 entry: s your unsubscribed brands, or flip a brand onto $20/mo for 1,000,000 calls
+/changelog after the update: s your unsubscribed brands, or flip a brand onto $20/mo for 100,000 calls
+changelog pages in 50 languages and the feed that show the old number: 49 ca cs da de es fil fr hr id it sw hu ms nl nb uz pl pt ro sk fi sv vi tr el bg ru sr uk he ar ur fa am hi mr bn pa gu ta te kn ml th my ko ja zh-Hans zh-Hant
+Error: no changelog page shows the old number
+    expected: 0
+    actual:   49
+    at expectEqual (file:///private/tmp/claude-501/-Users-agent--t3-worktrees-glendy-t3-f60789ba-7f1900f9881fdce3/fc127427-4695-4b0a-9480-dddc3796b1db/scratchpad/lane-b/scripts/verify-harness.ts:66:11)
+    at file:///private/tmp/claude-501/-Users-agent--t3-worktrees-glendy-t3-f60789ba-7f1900f9881fdce3/fc127427-4695-4b0a-9480-dddc3796b1db/scratchpad/lane-b/scripts/proof-paid-tier.ts:198:3 eBuilder:
+From: "glendy" <no-reply@example.com>
+To: paid-tier+1798484250915@example.com
+Subject: Three Units reached its monthly MCP call limit
+
+Text: /private/tmp/claude-501/-Users-agent--t3-worktrees-glendy-t3-f60789ba-7f1900f9881fdce3/fc127427-4695-4b0a-9480-dddc3796b1db/scratchpad/lane-b/.wrangler/tmp/email/miniflare-69aad361da5899e0af6c463249ca106c/email-text/J8QJaLu9rGQHpdDAhuhbiRnWLWdHkaMdBpE1@example.com.txt
+HTML: /private/tmp/claude-501/-Users-agent--t3-worktrees-glendy-t3-f60789ba-7f1900f9881fdce3/fc127427-4695-4b0a-9480-dddc3796b1db/scratchpad/lane-b/.wrangler/tmp/email/miniflare-69aad361da5899e0af6c463249ca106c/email-html/J8QJaLu9rGQHpdDAhuhbiRnWLWdHkaMdBpE1@example.com.html
+1:57:44 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:46 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:47 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:48 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:49 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:50 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:51 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:52 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:53 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:54 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:55 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:56 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:57 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:57:59 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:58:02 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:58:18 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:58:19 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+1:58:19 PM [vite] (client) [console.warn] Set VITE_PUBLIC_POSTHOG_PROJECT_TOKEN and VITE_PUBLIC_POSTHOG_HOST to enable PostHog.
+
+verify: removed the fake .dev.vars it wrote
