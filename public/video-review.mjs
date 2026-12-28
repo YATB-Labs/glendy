@@ -113,23 +113,23 @@ function serve(videoId) {
     const files = onDisk(videoId)
     if (file && !file[2] && files.has(file[1])) return sendFile(req, res, files.get(file[1]))
 
-    const site_ = new URL(access.site)
-    const headers = { ...req.headers, host: site_.host, 'x-glendy-review-key': access.key, 'x-glendy-on-disk': [...files.keys()].join(',') }
+    const upstream = new URL(access.site)
+    const headers = { ...req.headers, host: upstream.host, 'x-glendy-review-key': access.key, 'x-glendy-on-disk': [...files.keys()].join(',') }
     delete headers.cookie
     // Between the browser and this server only, and Node throws when it can't keep the promise.
     delete headers.trailer
-    if (origin) headers.origin = site_.origin
-    if (headers.referer?.startsWith(self)) headers.referer = site_.origin + headers.referer.slice(self.length)
+    if (origin) headers.origin = upstream.origin
+    if (headers.referer?.startsWith(self)) headers.referer = upstream.origin + headers.referer.slice(self.length)
     const passOn = (answer) => {
       const back = { ...answer.headers }
       delete back['set-cookie']
-      if (back.location?.startsWith(site_.origin)) back.location = self + back.location.slice(site_.origin.length)
+      if (back.location?.startsWith(upstream.origin)) back.location = self + back.location.slice(upstream.origin.length)
       res.writeHead(answer.statusCode, back)
       pipeline(answer, res, () => {})
     }
     let out
     try {
-      out = (site_.protocol === 'https:' ? https : http).request(site_.origin + req.url, { method: req.method, headers }, passOn)
+      out = (upstream.protocol === 'https:' ? https : http).request(upstream.origin + req.url, { method: req.method, headers }, passOn)
     } catch {
       // Node takes some requests in that it won't send.
       return refuse(400)

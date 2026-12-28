@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy er her
 summary: glendy er ude: brug din egen ai-agent, en karruseleditor i frit format, planlægning til instagram og facebook og kode, du selv kan køre.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy er nu officielt sluppet løs. det er et karruselstudie til creators, der vil lave idéer, videoer og rå fotos om til opslag, der får folk til at stoppe med at scrolle, uden at bruge to timer på at skubbe rundt på tekstbokse. sådan virker det hele:
 
@@ -21,5 +21,5 @@ glendy er nu officielt sluppet løs. det er et karruselstudie til creators, der 
 
 ![Indholdskalenderen for december med udgivne og planlagte opslag på Instagram og Facebook](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **enkle priser til agenter:** start med 100 gratis mcp-kald hver uge på tværs af dine brands uden abonnement, eller sæt et brand op til 20 USD om måneden for 1.000.000 kald, når din agent arbejder i døgndrift.
+- **enkle priser til agenter:** start med 100 gratis mcp-kald hver uge på tværs af dine brands uden abonnement, eller sæt et brand op til 20 USD om måneden for 100.000 kald, når din agent arbejder i døgndrift.
 - **læs koden, kør den selv:** glendys kode ligger offentligt på github, og kildekoden er tilgængelig under MITNC-1.0, så du kan se præcis, hvordan det virker, og køre det på din egen cloudflare-konto. `SELF_HOSTING.md` fører dig fra en klon til en kørende udrulning, med et afsnit, du kan give direkte til din kodeagent.

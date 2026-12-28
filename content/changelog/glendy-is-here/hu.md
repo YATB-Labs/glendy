@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: itt a glendy
 summary: megjelent a glendy: hozd a saját ai-ügynöködet, és kapsz egy szabad formátumú karusszelszerkesztőt, ütemezést az instagramra és a facebookra, meg kódot, amelyet te magad is futtathatsz.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 a glendy hivatalosan is megjelent. karusszelstúdió olyan tartalomkészítőknek, akik ötletekből, videókból és nyers fotókból szeretnének görgetést megállító bejegyzéseket készíteni anélkül, hogy két órán át szövegdobozokat tologatnának. így működik az egész:
 
@@ -21,5 +21,5 @@ a glendy hivatalosan is megjelent. karusszelstúdió olyan tartalomkészítőkne
 
 ![A decemberi tartalomnaptár közzétett és ütemezett Instagram- és Facebook-bejegyzésekkel](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **egyszerű árazás ügynökökhöz:** kezdj heti 100 ingyenes mcp-hívással, amelyen az előfizetés nélküli márkáid osztoznak, vagy válts át egy márkát havi 20 USD-ért 1 000 000 hívásra, amikor az ügynököd megállás nélkül dolgozik.
+- **egyszerű árazás ügynökökhöz:** kezdj heti 100 ingyenes mcp-hívással, amelyen az előfizetés nélküli márkáid osztoznak, vagy válts át egy márkát havi 20 USD-ért 100 000 hívásra, amikor az ügynököd megállás nélkül dolgozik.
 - **olvasd el a kódot, futtasd te magad:** a glendy kódja nyilvános a githubon, és MITNC-1.0 licenccel elérhető a forrása, így pontosan láthatod, hogyan működik, és a saját cloudflare-fiókodban is futtathatod. a `SELF_HOSTING.md` a klónozástól az élő telepítésig végigvezet, és van benne egy rész, amelyet egyenesen a kódoló ügynöködnek adhatsz.

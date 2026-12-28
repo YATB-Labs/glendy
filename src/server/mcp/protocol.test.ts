@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { GETTING_STARTED, GUIDE, GUIDE_URI, IMAGE_SKILL, IMAGE_SKILL_URI, ONBOARDING_PROMPT } from '#/lib/agent-guide'
+import { commentsPrompt } from '#/lib/agent-handoff'
 import { defaultTextLayer, Op } from '#/lib/carousel-doc'
 import { SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { migratedDrizzle } from '#/server/db/test-db'
@@ -32,6 +33,7 @@ const { CAROUSEL_TOOL_META, executeMcpTool, MCP_ONLY_TOOLS, MCP_TOOLS, listMcpTo
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
 const { CHAT_TOOLS, FILLED, READS_ANY_CAROUSEL } = await import('#/server/carousel/ask-agent')
 const { TOOLS: CAROUSEL_TOOLS, toolInputSchema } = await import('#/server/carousel/tools')
+const { addSlideComment } = await import('#/server/carousel/comments')
 const { PageArgs } = await import('#/server/paging')
 const { createStyle } = await import('#/server/styles/styles')
 
@@ -217,7 +219,7 @@ describe('getting-started guide', () => {
     const tools = new Set(MCP_TOOLS.map(({ tool }) => tool.name))
     const verbs = new Set([...tools].map((name) => name.split('_')[0]))
     // The guide holds the instructions and the onboarding prompt. Any snake_case word that starts like a tool must be one.
-    const named = [...new Set((GUIDE + IMAGE_SKILL).match(/\b[a-z]+(?:_[a-z]+)+\b/g))].filter((word) => verbs.has(word.split('_')[0]) && word !== GETTING_STARTED)
+    const named = [...new Set((GUIDE + IMAGE_SKILL + commentsPrompt('c1')).match(/\b[a-z]+(?:_[a-z]+)+\b/g))].filter((word) => verbs.has(word.split('_')[0]) && word !== GETTING_STARTED)
     expect(named.length).toBeGreaterThan(30)
     expect(named.filter((word) => !tools.has(word))).toEqual([])
   })
@@ -434,7 +436,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
     // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
-    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set', 'verify'])
+    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set', 'verify', 'add', 'reply', 'edit', 'resolve'])
     for (const name of new Set([...mcpNames, ...chatNames])) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // The signed upload tools need a local disk, which the board chat doesn't have, so only MCP clients get them.
@@ -1285,6 +1287,30 @@ const listedNames = async (actor: Awaited<ReturnType<typeof issueGrant>>['actor'
 }
 const callTool = (actor: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) =>
   handleMcpMessage(actor, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } })
+
+describe('slide comment MCP tools', () => {
+  it("shows whose turn it is, and tells an agent what to do about the creator's own message", async () => {
+    const { actor } = await issueGrant('u1')
+    const run = async (name: string, args: Record<string, unknown>) => ((await callTool(actor, name, args)) as { result: { structuredContent: Record<string, unknown> } }).result.structuredContent
+    const carouselId = ((await run('create_carousel', {})).carousel as { id: string }).id
+    const slideId = ((await run('get_carousel', { carouselId })).slides as { id: string }[])[0].id
+    const commentId = crypto.randomUUID()
+    const comment = { carouselId, commentId, slideId, x: 0.5, y: 0.25, text: 'Make it blue' }
+    expect(await addSlideComment({ userId: 'u1' }, comment)).toMatchObject({ ok: true })
+
+    expect(await run('list_slide_comments', { carouselId })).toMatchObject({ comments: [{ id: commentId, slideId, waiting: true }] })
+    for (const [name, args] of [
+      ['edit_slide_comment', { messageId: commentId, text: 'x' }],
+      ['delete_slide_comment', { messageId: commentId }],
+    ] as const) {
+      expect(await run(name, { carouselId, ...args })).toEqual({ ok: false, error: 'not_yours', message: expect.stringContaining('reply_to_slide_comments') })
+    }
+    const reply = (id: string) => run('reply_to_slide_comments', { carouselId, replies: [{ commentId: id, messageId: crypto.randomUUID(), text: 'It is blue now.' }] })
+    expect(await reply('gone')).toEqual({ ok: false, error: 'comment_not_found', commentIds: ['gone'], message: expect.stringContaining('list_slide_comments') })
+    expect(await reply(commentId)).toMatchObject({ ok: true })
+    expect(await run('list_slide_comments', { carouselId })).toMatchObject({ comments: [{ waiting: false }] })
+  })
+})
 
 describe('comment auto-reply MCP tools', () => {
   const AUTO_REPLY_TOOLS = [

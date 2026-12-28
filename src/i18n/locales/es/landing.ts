@@ -116,7 +116,6 @@ export default {
   pricingMonthlyName: 'Mensual',
   pricingMonthlyPer: '/ mes',
   pricingMonthlyCalls: 'llamadas de agentes externos al mes',
-  pricingMonthlyNote: 'Suficiente para crear de 10.000 a 20.000 carruseles',
   pricingFreeReplies: `Respuestas automáticas ilimitadas, con “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Respuestas automáticas ilimitadas, y sin marca de agua por {price} más al mes',
 
@@ -146,7 +145,6 @@ export default {
   faq9Q: '¿Qué pasa cuando se me acaban?',
   faq9A: 'Las llamadas de tu agente se rechazan hasta la renovación del lunes. Pasa al plan Mensual para seguir.',
   faq10Q: '¿Cómo funciona el plan Mensual?',
-  faq10A: 'Con 20 USD al mes tienes 1.000.000 de llamadas, suficiente para crear de 10.000 a 20.000 carruseles. Cada 20 USD adicionales suman otro 1.000.000 de llamadas.',
   faq11Q: '¿Puedo cancelar cuando quiera?',
   faq11A: 'Sí. Cancela el plan Mensual cuando quieras y seguirá activo hasta el final del mes que pagaste.',
   faq12Q: '¿Dónde puedo publicar?',

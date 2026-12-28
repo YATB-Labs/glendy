@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy is er
 summary: glendy is uit: neem je eigen ai-agent mee, met een vrije carrouseleditor, inplannen op instagram en facebook, en code die je zelf kunt draaien.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy is nu officieel de wijde wereld in. het is een carrouselstudio voor creators die ideeën, video’s en ruwe foto’s willen omzetten in posts waarvoor je stopt met scrollen, zonder twee uur lang tekstvakken heen en weer te schuiven. zo werkt het allemaal:
 
@@ -21,5 +21,5 @@ glendy is nu officieel de wijde wereld in. het is een carrouselstudio voor creat
 
 ![De contentkalender voor december, met geplaatste en ingeplande posts voor Instagram en Facebook](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **simpele prijzen voor agents:** begin elke week met 100 gratis mcp-aanroepen voor al je merken zonder abonnement samen, of zet een merk op $ 20 per maand voor 1.000.000 aanroepen wanneer je agent non-stop aan het werk is.
+- **simpele prijzen voor agents:** begin elke week met 100 gratis mcp-aanroepen voor al je merken zonder abonnement samen, of zet een merk op $ 20 per maand voor 100.000 aanroepen wanneer je agent non-stop aan het werk is.
 - **lees de code, draai hem zelf:** de code van glendy staat openbaar op github en is source-available onder MITNC-1.0, dus je kunt precies zien hoe het werkt en het op je eigen cloudflare-account draaien. `SELF_HOSTING.md` loodst je van een clone naar een live deployment, met een deel dat je rechtstreeks aan je codeeragent kunt geven.

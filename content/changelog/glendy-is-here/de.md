@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy ist da
 summary: glendy ist da: mit deinem eigenen KI-Agenten, einem freien Karussell-Editor, Planung für instagram und facebook und Code, den du selbst betreiben kannst.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy ist jetzt offiziell draußen in der Welt. es ist ein Karussell-Studio für Creator, die aus Ideen, Videos und rohen Fotos Beiträge machen wollen, bei denen man nicht weiterscrollt, ohne zwei Stunden lang Textfelder hin und her zu schieben. so funktioniert das Ganze:
 
@@ -21,5 +21,5 @@ glendy ist jetzt offiziell draußen in der Welt. es ist ein Karussell-Studio fü
 
 ![Der Content-Kalender für Dezember, mit geposteten und geplanten Beiträgen für Instagram und Facebook](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **einfache Preise für Agenten:** starte jede Woche mit 100 kostenlosen mcp-Aufrufen für alle deine Marken ohne Abo zusammen, oder stell eine Marke auf 20 $ im Monat für 1.000.000 Aufrufe um, wenn dein Agent pausenlos schuftet.
+- **einfache Preise für Agenten:** starte jede Woche mit 100 kostenlosen mcp-Aufrufen für alle deine Marken ohne Abo zusammen, oder stell eine Marke auf 20 $ im Monat für 100.000 Aufrufe um, wenn dein Agent pausenlos schuftet.
 - **lies den Code, betreib ihn selbst:** der Code von glendy ist öffentlich auf github und unter MITNC-1.0 im Quelltext verfügbar. du kannst also genau sehen, wie er funktioniert, und ihn in deinem eigenen cloudflare-Konto betreiben. `SELF_HOSTING.md` führt dich vom Klonen bis zum laufenden Deployment, mit einem Abschnitt, den du direkt deinem Coding-Agenten geben kannst.

@@ -7,7 +7,7 @@ import { useSubscribe } from '#/components/billing/use-subscribe'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
+import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT } from '#/lib/billing'
 import { manageCallPlan, raiseUnits } from '#/server/billing/functions'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
@@ -23,7 +23,8 @@ export function CallPlanCard({
   brandName: string
   plan: CallPlanView | null
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const calls = CALLS_PER_PLAN_UNIT.toLocaleString(locale)
   const checkout = useSubscribe(brandId)
   const startPortal = useServerFn(manageCallPlan)
   const raise = useServerFn(raiseUnits)
@@ -66,12 +67,12 @@ export function CallPlanCard({
       <h2 id="call-plan-heading" className="text-lg font-semibold">
         {t('billing.planMonthly')}
       </h2>
-      <p className="text-sm text-zinc-500">{t('billing.cardPrice', { price: UNIT_PRICE })}</p>
+      <p className="text-sm text-zinc-500">{t('billing.cardUnitPrice', { price: UNIT_PRICE, calls })}</p>
 
       <div className="mt-5 space-y-4 border-t border-zinc-100 pt-5">
         <div className="sm:max-w-sm">
           <Button type="button" onClick={() => void checkout.subscribe()} disabled={checkout.pending}>
-            {checkout.pending ? t('billing.cardOpening') : t('billing.cardSubscribe', { price: UNIT_PRICE })}
+            {checkout.pending ? t('billing.cardOpening') : t('billing.cardSubscribeUnit', { price: UNIT_PRICE, calls })}
           </Button>
         </div>
         <FormError message={checkout.error} />

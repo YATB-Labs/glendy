@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy e aici
 summary: glendy s-a lansat: vii cu propriul agent ai, ai un editor de carusele în format liber, programezi pe instagram și facebook și primești un cod pe care îl poți rula chiar tu.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy s-a lansat oficial. e un studio de carusele făcut pentru creatorii care vor să transforme idei, videoclipuri și fotografii brute în postări care opresc scroll-ul, fără să piardă două ore mutând casete de text. uite cum funcționează totul:
 
@@ -21,5 +21,5 @@ glendy s-a lansat oficial. e un studio de carusele făcut pentru creatorii care 
 
 ![Calendarul de conținut pentru decembrie, cu postări publicate și programate pe Instagram și Facebook](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **prețuri simple pentru agenți:** începi cu 100 de apeluri mcp gratuite pe săptămână pentru toate brandurile tale fără abonament sau treci un brand la 20 USD/lună pentru 1.000.000 de apeluri când agentul tău lucrează non-stop.
+- **prețuri simple pentru agenți:** începi cu 100 de apeluri mcp gratuite pe săptămână pentru toate brandurile tale fără abonament sau treci un brand la 20 USD/lună pentru 100.000 de apeluri când agentul tău lucrează non-stop.
 - **citește codul, rulează-l chiar tu:** codul glendy e public pe github și disponibil ca sursă sub licența MITNC-1.0, așa că poți vedea exact cum funcționează și îl poți rula în propriul cont cloudflare. `SELF_HOSTING.md` te duce de la clonare până la o instanță live, cu o secțiune pe care o poți da direct agentului tău de programare.

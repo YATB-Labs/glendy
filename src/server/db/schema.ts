@@ -963,6 +963,52 @@ export const carouselMessage = sqliteTable(
   (t) => [unique('carousel_message_seq_unique').on(t.conversationId, t.seq)],
 )
 
+// A comment pinned to one slide of a carousel, outside its document. Its words are the messages of its thread.
+export const carouselComment = sqliteTable(
+  'carousel_comment',
+  {
+    // The client's uuid, so a retried add makes one comment.
+    id: text('id').primaryKey(),
+    carouselId: text('carousel_id')
+      .notNull()
+      .references(() => carousel.id, { onDelete: 'cascade' }),
+    // A slide or a board frame of the document, never the loose board. It may be deleted since: undo brings both back.
+    slideId: text('slide_id').notNull(),
+    // Fractions of the slide's width and height.
+    x: real('x').notNull(),
+    y: real('y').notNull(),
+    layerId: text('layer_id'),
+    resolvedAt: ms('resolved_at'),
+    ...timestamps,
+  },
+  (t) => [
+    index('carousel_comment_carousel_idx').on(t.carouselId, t.createdAt),
+    check('carousel_comment_position', sql`${t.x} BETWEEN 0 AND 1 AND ${t.y} BETWEEN 0 AND 1`),
+  ],
+)
+
+// One message of a comment's thread. The first has the comment's id.
+export const carouselCommentMessage = sqliteTable(
+  'carousel_comment_message',
+  {
+    id: text('id').primaryKey(),
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => carouselComment.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    actorVia: text('actor_via', { enum: ACTOR_VIAS })
+      .notNull()
+      .references(() => actorVia.code),
+    actorUserId: text('actor_user_id')
+      .notNull()
+      .references(() => user.id),
+    // The AI app that wrote it, by the name it gave when it connected.
+    clientName: text('client_name'),
+    ...timestamps,
+  },
+  (t) => [index('carousel_comment_message_comment_idx').on(t.commentId, t.createdAt)],
+)
+
 // A slide photo: a frame cut from the video, an edit of another photo, or a copy of a photo from the brand's Uploads.
 // Belongs to the conversion, so every carousel of it, duplicates and undos included, shares one image per moment and
 // one copy per upload. A copy outlives its upload, so deleting the upload never breaks a slide.
