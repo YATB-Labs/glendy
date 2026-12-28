@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carouselPrompt, previewOf, scratchPrompt, setupPrompt } from './agent-handoff'
+import { carouselPrompt, commentsPrompt, previewOf, scratchPrompt, setupPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -43,6 +43,16 @@ describe('scratchPrompt', () => {
   it('names the style, or leaves the look to the agent', () => {
     expect(scratchPrompt({ ...base, style: { id: 'st_1', title: 'Verify voice' } })).toContain('in my style “Verify voice”. get_style {"styleId":"st_1"}')
     expect(scratchPrompt(base)).toContain('in a look that fits the topic. list_styles')
+  })
+})
+
+describe('commentsPrompt', () => {
+  it('has the agent read the comments, change the slides, check them, then reply, and leaves resolving to the creator', () => {
+    const prompt = commentsPrompt('c1')
+    const at = ['get_carousel {"carouselId":"c1"}', 'list_slide_comments {"carouselId":"c1"}', 'update_frame', 'get_frame each slide again', 'reply_to_slide_comments'].map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(prompt).toContain("Don't resolve or delete my comments")
   })
 })
 

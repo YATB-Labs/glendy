@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy sudah tiba
 summary: glendy kini tersedia: gunakan ejen ai anda sendiri, editor karusel bentuk bebas, penjadualan ke instagram dan facebook, dan kod yang boleh anda jalankan sendiri.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy kini rasmi berada di luar sana. ia studio karusel yang dibina untuk pencipta kandungan yang mahu menukar idea, video dan foto mentah menjadi siaran yang membuat orang berhenti menatal, tanpa menghabiskan dua jam mengalih-alih kotak teks. beginilah semuanya berfungsi:
 
@@ -21,5 +21,5 @@ glendy kini rasmi berada di luar sana. ia studio karusel yang dibina untuk penci
 
 ![Kalendar kandungan bagi bulan Disember, dengan siaran Instagram dan Facebook yang telah disiarkan dan yang dijadualkan](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **harga ejen yang ringkas:** bermula dengan 100 panggilan mcp percuma setiap minggu merentas jenama anda yang tidak melanggan, atau tukar satu jenama kepada $20/bulan untuk 1,000,000 panggilan apabila ejen anda bekerja tanpa henti.
+- **harga ejen yang ringkas:** bermula dengan 100 panggilan mcp percuma setiap minggu merentas jenama anda yang tidak melanggan, atau tukar satu jenama kepada $20/bulan untuk 100,000 panggilan apabila ejen anda bekerja tanpa henti.
 - **baca kodnya, jalankan sendiri:** kod glendy terbuka kepada umum di github dan kod sumbernya tersedia di bawah lesen MITNC-1.0, jadi anda boleh melihat dengan tepat cara ia berfungsi dan menjalankannya pada akaun cloudflare anda sendiri. `SELF_HOSTING.md` membimbing anda daripada klon hingga ke pelaksanaan yang aktif, dengan satu bahagian yang boleh anda serahkan terus kepada ejen pengekodan anda.

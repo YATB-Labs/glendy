@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy burada
 summary: glendy yayında: kendi yapay zeka ajanını getir, serbest biçimli carousel düzenleyiciyi kullan, instagram ve facebook’a gönderi planla, kodu da kendin çalıştır.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy artık resmen yayında. fikirleri, videoları ve ham fotoğrafları, iki saat boyunca metin kutusu itelemeden kaydırmayı durduran gönderilere dönüştürmek isteyen içerik üreticileri için yapılmış bir carousel stüdyosu. her şey şöyle işliyor:
 
@@ -21,5 +21,5 @@ glendy artık resmen yayında. fikirleri, videoları ve ham fotoğrafları, iki 
 
 ![Yayınlanmış ve planlanmış Instagram ve Facebook gönderileriyle aralık ayı içerik takvimi](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **ajanlar için basit fiyatlandırma:** aboneliği olmayan markalarının tümü için haftada toplam 100 ücretsiz mcp çağrısıyla başla ya da ajanın durmadan çalıştığında bir markayı ayda 20 USD’ye 1.000.000 çağrıya geçir.
+- **ajanlar için basit fiyatlandırma:** aboneliği olmayan markalarının tümü için haftada toplam 100 ücretsiz mcp çağrısıyla başla ya da ajanın durmadan çalıştığında bir markayı ayda 20 USD’ye 100.000 çağrıya geçir.
 - **kodu oku, kendin çalıştır:** glendy’nin kodu github’da herkese açık ve kaynağı MITNC-1.0 lisansıyla erişilebilir; yani tam olarak nasıl çalıştığını görebilir ve kendi cloudflare hesabında çalıştırabilirsin. `SELF_HOSTING.md` seni klonlamadan canlı kuruluma kadar götürür, içinde doğrudan kodlama ajanına verebileceğin bir bölüm de var.

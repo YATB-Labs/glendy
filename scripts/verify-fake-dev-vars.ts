@@ -64,6 +64,7 @@ export function installFakeDevVarsForVerify(authUrl?: string) {
   let s = readFileSync(EXAMPLE, 'utf8')
     .replace(/^BETTER_AUTH_SECRET=.*$/m, `BETTER_AUTH_SECRET=${secret}`)
     .replace(/^TOKEN_ENCRYPTION_KEY=.*$/m, `TOKEN_ENCRYPTION_KEY=${tokenKey}`)
+    .replace(/^GLENDY_AGENT_ENABLED=.*$/m, `GLENDY_AGENT_ENABLED=${process.env.GLENDY_AGENT_ENABLED ?? 'true'}`)
     .replace(/^GOOGLE_CLIENT_ID=.*$/m, `GOOGLE_CLIENT_ID=${FAKE_GOOGLE_CLIENT}`)
     .replace(/^GOOGLE_CLIENT_SECRET=.*$/m, 'GOOGLE_CLIENT_SECRET=fake-google-secret')
     .replace(/^AI_GATEWAY_BASE_URL=.*$/m, `AI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}`)

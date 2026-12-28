@@ -1,7 +1,7 @@
 ---
 title: glendy 1.0: glendy ya está aquí
 summary: glendy ya está disponible: usa tu propio agente de ia, un editor de carruseles de formato libre, programación en instagram y facebook, y código que puedes ejecutar por tu cuenta.
-sourceHash: 17a0cde6d4e6
+sourceHash: 215f2692ab9f
 ---
 glendy ya está disponible oficialmente. es un estudio de carruseles para creadores que quieren convertir ideas, videos y fotos sin editar en publicaciones que detienen el scroll, sin pasar dos horas moviendo cuadros de texto. así funciona todo:
 
@@ -21,5 +21,5 @@ glendy ya está disponible oficialmente. es un estudio de carruseles para creado
 
 ![El calendario de contenido de diciembre, con publicaciones de Instagram y Facebook publicadas y programadas](/site/changelog/v1-0/content-calendar.webp =1600x1079)
 
-- **precios sencillos para agentes:** empieza con 100 llamadas mcp gratis cada semana entre tus marcas sin suscripción, o pasa una marca a 20 USD al mes por 1.000.000 de llamadas cuando tu agente no pare de trabajar.
+- **precios sencillos para agentes:** empieza con 100 llamadas mcp gratis cada semana entre tus marcas sin suscripción, o pasa una marca a 20 USD al mes por 100.000 llamadas cuando tu agente no pare de trabajar.
 - **lee el código y ejecútalo por tu cuenta:** el código de glendy es público en github y está disponible bajo MITNC-1.0, así que puedes ver exactamente cómo funciona y ejecutarlo en tu propia cuenta de cloudflare. `SELF_HOSTING.md` te guía desde el clon hasta un despliegue en vivo, con una sección que puedes darle directamente a tu agente de programación.

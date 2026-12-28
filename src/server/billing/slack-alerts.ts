@@ -4,7 +4,7 @@
 // Ids, numbers and the brand's name only: never an email, card data or a customer's words.
 import { env, waitUntil } from 'cloudflare:workers'
 import { and, eq, notInArray } from 'drizzle-orm'
-import { AUTO_REPLY_ADDON_CENTS, CALL_PLAN_UNIT_CENTS, formatCalls, TERMINAL_STATUSES } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_CENTS, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls, TERMINAL_STATUSES } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallSubscription, billingAnalyticsEvent, brand } from '#/server/db/schema'
 import { postSlackMessage, slackReady } from '#/server/slack'
@@ -19,7 +19,7 @@ type SavedPlan = Pick<typeof agentCallSubscription.$inferSelect, 'brandId' | 'st
 const money = (cents: number, currency?: string | null) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: currency ?? 'usd' })
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const planLine = ({ quantity, autoReplyAddon }: Pick<SavedPlan, 'quantity' | 'autoReplyAddon'>) =>
-  `Plan: ${formatCalls(quantity)} × 1M calls/mo${autoReplyAddon ? ' + no-watermark auto-replies' : ''} (${money(quantity * CALL_PLAN_UNIT_CENTS + (autoReplyAddon ? AUTO_REPLY_ADDON_CENTS : 0))}/mo before discounts)`
+  `Plan: ${formatCalls(quantity)} × ${formatCalls(CALLS_PER_PLAN_UNIT)} calls/mo${autoReplyAddon ? ' + no-watermark auto-replies' : ''} (${money(quantity * CALL_PLAN_UNIT_CENTS + (autoReplyAddon ? AUTO_REPLY_ADDON_CENTS : 0))}/mo before discounts)`
 const paidLine = (cents: number, currency: string | null | undefined, discount: number) =>
   `Paid: ${money(cents, currency)}${discount > 0 ? ` (after a ${money(discount, currency)} discount)` : ''}`
 const stripeLine = (event: VerifiedStripeEvent, page: 'subscriptions' | 'invoices', id: string) =>

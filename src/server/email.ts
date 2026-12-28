@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { CALL_PLAN_UNIT_CENTS, formatCalls } from '#/lib/billing'
+import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 
 type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email'
@@ -27,7 +27,7 @@ export async function sendCallLimitEmail(to: string, input: { brandName: string;
   const { brandName, limit, billingUrl } = input
   const safeName = brandName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
   const spent = `used all ${formatCalls(limit)} monthly MCP calls, so MCP calls are paused`
-  const options = `add a unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per 1,000,000 calls)`
+  const options = `add a unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per ${formatCalls(CALLS_PER_PLAN_UNIT)} calls)`
   await env.EMAIL.send({
     from: { email: env.EMAIL_FROM, name: siteConfig.name },
     to,
