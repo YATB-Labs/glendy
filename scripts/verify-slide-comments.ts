@@ -2,10 +2,11 @@
 // fake AI server listens on the port + 4). At 1440px: add, refuse beside the slides, reload, reply, edit, delete and undo,
 // resolve and reopen, a slide deleted and brought back, the panel and the inspector in one place, a failed save, an
 // agent's reply arriving live, the prompt dialog, a comment on the board as a whole, and files on comments: picked,
-// pasted, dropped, failed and sent by the agent. Then 1100px, Arabic, and a phone at 390px. VERIFY_SHOTS=<dir> saves
+// pasted, dropped, failed and sent by the agent, and all of them in Uploads, a video with its transcript and storyboard
+// from the real ffmpeg container (Docker must run). Then 1100px, Arabic, and a phone at 390px. VERIFY_SHOTS=<dir> saves
 // screenshots.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
@@ -390,15 +391,15 @@ try {
   const picker = panel.locator('[data-open] input[type=file]')
   const sendFiles = panel.locator('[data-open]').getByRole('button', { name: 'Send' })
   const rows = panel.locator('[data-open] form li')
-  const attached = (where: string) => d1Rows(`SELECT a.id, a.file_name, a.upload_id FROM carousel_comment_attachment a LEFT JOIN carousel_comment_message m ON m.id = a.message_id WHERE ${where} ORDER BY a.created_at, a.rowid`) as { id: string; file_name: string; upload_id: string | null }[]
+  const attached = (where: string) => d1Rows(`SELECT b.id, b.file_name, b.kind, b.status FROM carousel_comment_attachment a JOIN brand_asset b ON b.id = a.asset_id JOIN carousel_comment_message m ON m.id = a.message_id WHERE ${where} ORDER BY a.position`) as { id: string; file_name: string; kind: string; status: string }[]
   await tool.click()
   await p.getByRole('button', { name: 'Comment on the board' }).click()
   // Held until the row was seen, so that a fast computer doesn't skip it.
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await p.route('**/api/comment-attachments/*/parts/*', async (route) => (await held, route.continue()))
-  await picker.setInputFiles([named('red.png', 'image/png', red), named('notes.txt', 'text/plain', Buffer.from('Use the logo from page 2')), named('brand.pdf', 'application/pdf', Buffer.from('%PDF-1.4')), named('source.sketch', '', big), named('green.png', 'image/png', green), named('wrong.png', 'image/png', green)])
-  await count('six files of any type are in the box', rows, 6)
+  await p.route('**/api/uploads/*/parts/*', async (route) => (await held, route.continue()))
+  await picker.setInputFiles([named('red.png', 'image/png', red), named('notes.txt', 'text/plain', Buffer.from('Use the logo from page 2')), named('brand.pdf', 'application/pdf', Buffer.from('%PDF-1.4')), named('source.sketch', '', big), named('green.png', 'image/png', green), named('clip.mp4', 'video/mp4', readFileSync('scripts/fixtures/talking.mp4')), named('wrong.png', 'image/png', green)])
+  await count('seven files of any type are in the box', rows, 7)
   await rows.getByText('Uploading, 0%').first().waitFor()
   await box.fill('Match these')
   expectEqual('Send waits for the uploads', await sendFiles.isDisabled(), true)
@@ -406,15 +407,17 @@ try {
   release()
   await panel.getByRole('button', { name: 'Remove wrong.png' }).click()
   await until('uploaded', async () => ((await sendFiles.isEnabled()) ? true : null), 20_000)
-  await p.unroute('**/api/comment-attachments/*/parts/*')
+  await p.unroute('**/api/uploads/*/parts/*')
   await screen(p, '25-files-ready')
   await box.press('Enter')
   await saved('Match these')
   const sent = attached(`m.body = 'Match these'`)
-  expectEqual('they are saved on the comment in order, without the removed one', sent.map((a) => `${a.file_name}${a.upload_id ? ' unjoined' : ''}`).join(), 'red.png,notes.txt,brand.pdf,source.sketch,green.png')
-  const source = await p.request.get(`${w.base}/api/comment-attachments/${sent[3].id}`)
+  expectEqual('they are saved on the comment in order, without the removed one', sent.map((a) => a.file_name).join(), 'red.png,notes.txt,brand.pdf,source.sketch,green.png,clip.mp4')
+  expectEqual('and in Uploads, each as its kind', sent.map((a) => `${a.kind} ${a.status}`).join(), 'photo ready,file ready,file ready,file ready,photo ready,video ready')
+  const served = (id: string) => `${w.base}/api/brands/sc_b1/assets/${id}/file`
+  const source = await p.request.get(served(sent[3].id))
   expectEqual('a file of two parts comes back whole', (await source.body()).equals(big), true)
-  await message('Match these').getByRole('button', { name: 'Show 2 more files' }).waitFor()
+  await message('Match these').getByRole('button', { name: 'Show 3 more files' }).waitFor()
   await screen(p, '26-files-sent')
   await message('Match these').getByRole('button', { name: 'Open red.png' }).click()
   const viewer = p.locator('dialog[open]')
@@ -423,7 +426,7 @@ try {
   await p.keyboard.press('ArrowRight')
   await viewer.getByText('Use the logo from page 2').waitFor()
   await p.keyboard.press('Escape')
-  await count('a file opens full screen, the arrows go through all five, and Escape closes only that', viewer, 0)
+  await count('a file opens full screen, the arrows go through them, and Escape closes only that', viewer, 0)
   expectEqual('the thread is still open', await panel.locator('article[data-open]').count(), 1)
 
   const give = (target: Locator, type: 'paste' | 'drop', name: string) =>
@@ -436,12 +439,12 @@ try {
       },
       [type, name, green.toString('base64')] as const,
     )
-  await p.route('**/api/comment-attachments/*/parts/*', (route) => route.abort())
+  await p.route('**/api/uploads/*/parts/*', (route) => route.abort())
   await give(reply, 'paste', 'pasted.png')
   await rows.getByText('Didn’t upload.').waitFor({ timeout: 15_000 })
   expectEqual('an upload that fails says so, and keeps Send off', await sendFiles.isDisabled(), true)
   await screen(p, '28-file-failed')
-  await p.unroute('**/api/comment-attachments/*/parts/*')
+  await p.unroute('**/api/uploads/*/parts/*')
   await rows.getByRole('button', { name: 'Try again' }).click()
   await give(panel.locator('h2'), 'drop', 'dropped.png')
   await until('both uploaded', async () => ((await rows.count()) === 2 && (await sendFiles.isEnabled()) ? true : null))
@@ -453,9 +456,9 @@ try {
   const local = join(mkdtempSync(join(tmpdir(), 'glendy-verify-')), "it's done.png")
   writeFileSync(local, red)
   const asked = await w.call('request_slide_comment_attachments', { carouselId, files: [{ fileName: local, contentType: 'image/png', sizeBytes: red.length }] })
-  const [slot] = asked.attachments as { attachmentId: string; uploadCommand: string }[]
+  const [slot] = asked.uploads as { uploadId: string; uploadCommand: string }[]
   execFileSync('sh', ['-c', slot.uploadCommand])
-  await w.call('reply_to_slide_comments', { carouselId, replies: [{ commentId: filesThread, messageId: crypto.randomUUID(), text: 'This is the new red.', attachmentIds: [slot.attachmentId] }] })
+  await w.call('reply_to_slide_comments', { carouselId, replies: [{ commentId: filesThread, messageId: crypto.randomUUID(), text: 'This is the new red.', uploadIds: [slot.uploadId] }] })
   const answer = message('This is the new red.')
   const drawn = (scope: Locator) => until('its picture', async () => ((await scope.locator('li img').first().evaluate((el: HTMLImageElement) => el.naturalWidth)) > 0 ? true : null))
   await drawn(answer)
@@ -470,8 +473,53 @@ try {
   await message('Match these').hover()
   await message('Match these').getByRole('button', { name: 'Delete' }).click()
   await saved('Match these', true)
-  expectEqual('deleting the comment deletes its files', [attached('a.message_id IS NOT NULL').length, (await p.request.get(`${w.base}/api/comment-attachments/${sent[0].id}`)).status()].join(), '0,404')
+  expectEqual('deleting the comment leaves its files in Uploads', [attached('1 = 1').length, (await p.request.get(served(sent[0].id))).status()].join(), '0,200')
   await p.keyboard.press('Escape')
+
+  section('The files in Uploads')
+  const clip = sent[5].id
+  const [{ sheets }] = await until('the transcript and storyboard of the video', () => {
+    const read = d1Rows(`SELECT (SELECT count(*) FROM brand_asset_storyboard s WHERE s.asset_id = t.asset_id) AS sheets FROM brand_asset_transcript t WHERE t.asset_id = '${clip}'`) as { sheets: number }[]
+    return read[0]?.sheets >= 1 && (d1Rows(`SELECT status FROM brand_asset_analysis WHERE asset_id = '${clip}'`) as { status: string }[])[0].status !== 'working' ? read : null
+  }, 120_000)
+  ok(`the video from the comment is transcribed, with ${sheets} storyboard image(s)`)
+  await p.getByRole('button', { name: 'Uploads', exact: true }).click()
+  const inPanel = p.getByRole('list', { name: 'Your uploads' })
+  await inPanel.locator('li').first().waitFor()
+  const tiles = await inPanel.locator('li').count()
+  expectEqual('the panel lists all nine files', tiles, 9)
+  await screen(p, '30-uploads-panel')
+  const slidesBefore = await p.locator('[data-board-frame]').count()
+  await inPanel.getByRole('button', { name: 'Open brand' }).click()
+  await viewer.getByText('brand').first().waitFor()
+  await p.keyboard.press('Escape')
+  await count('a click on a file that is no photo opens it', viewer, 0)
+  expectEqual('and puts nothing on the board', await p.locator('[data-board-frame]').count(), slidesBefore)
+  await p.goto(`${w.base}/uploads`)
+  await hydrated(p, 'main input[type=search]')
+  const page9 = p.getByRole('list', { name: 'Your uploads' })
+  await count('the Uploads page has them too', page9.locator('> li'), 9)
+  await screen(p, '31-uploads-page')
+  const { name } = (d1Rows(`SELECT coalesce(name, 'clip') AS name FROM brand_asset WHERE id = '${clip}'`) as { name: string }[])[0]
+  await page9.getByRole('button', { name: `Open ${name}`, exact: true }).click()
+  const detail = p.getByRole('complementary', { name })
+  await detail.getByRole('heading', { name: 'Transcript' }).waitFor()
+  await until('the storyboard is drawn', async () => ((await detail.getByRole('button', { name: /^Storyboard, from/ }).first().locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth)) > 0 ? true : null))
+  await screen(p, '32-video-detail')
+  await detail.getByRole('button', { name: 'Storyboard, from 0:00' }).click()
+  await viewer.locator('img').first().waitFor()
+  await screen(p, '33-storyboard')
+  await p.keyboard.press('Escape')
+  await detail.getByRole('button', { name: `Open ${name} full screen` }).or(detail.getByRole('button', { name: `Open ${name}`, exact: true })).click()
+  await until('the video plays', async () => ((await viewer.locator('video').evaluate((el: HTMLVideoElement) => el.readyState)) >= 2 ? true : null))
+  await screen(p, '34-video-open')
+  await p.keyboard.press('Escape')
+  await page9.getByRole('checkbox', { name: `Select ${name}` }).click()
+  const tray = p.getByRole('region', { name: 'Selected uploads' })
+  await tray.waitFor()
+  expectEqual('a video alone makes no carousel', await tray.getByRole('button', { name: /^Make a carousel/ }).count(), 0)
+  await p.goto(url)
+  await hydrated(p, '[data-workspace]')
 
   section('At 1100px')
   await p.setViewportSize({ width: 1100, height: 800 })
