@@ -14,27 +14,34 @@ import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
 import type { VideoAssetView, VideoDraftView } from '#/server/videos/videos'
 
-type Version = VideoDraftView & { versionNumber: number }
 type Video = { id: string; title: string; description: string | null }
+/** Set on a file that plays from the reader's own computer and isn't uploaded yet (getVideoReview). */
+type OnDisk = { onDisk?: boolean }
+type Draft = VideoDraftView & OnDisk
+type Version = Draft & { versionNumber: number }
+type Asset = VideoAssetView & OnDisk
 
 /** Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. */
 function useRefresh() {
   const router = useRouter()
-  return () => router.invalidate({ filter: (match) => match.routeId.startsWith('/_app/videos') })
+  return () => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) })
 }
 
-export function VideoDetail({ video, assets, drafts, comments, version, now }: { video: Video; assets: VideoAssetView[]; drafts: VideoDraftView[]; comments: VideoCommentThread[]; version?: number; now: number }) {
+/** `review` leaves only what a review key may do: watch, download and comment. */
+export function VideoDetail({ video, assets, drafts, comments, version, now, review = false }: { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean }) {
   const { t } = useI18n()
   const refresh = useRefresh()
   const [editing, setEditing] = useState(false)
   return (
     <main className="mx-auto max-w-6xl px-4 pt-8 pb-20">
-      <Link to="/videos" className="inline-flex h-11 items-center gap-1.5 rounded-full text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9">
-        <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] rtl:-scale-x-100">
-          <path d="M10 3 5 8l5 5" />
-        </svg>
-        {t('videos.back')}
-      </Link>
+      {!review && (
+        <Link to="/videos" className="inline-flex h-11 items-center gap-1.5 rounded-full text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:h-9">
+          <svg aria-hidden viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] rtl:-scale-x-100">
+            <path d="M10 3 5 8l5 5" />
+          </svg>
+          {t('videos.back')}
+        </Link>
+      )}
       <div className="mt-2 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 dir="auto" className="text-2xl font-semibold tracking-tight break-words">
@@ -46,12 +53,14 @@ export function VideoDetail({ video, assets, drafts, comments, version, now }: {
             </p>
           )}
         </div>
-        <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
-          {t('common.edit')}
-        </button>
+        {!review && (
+          <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
+            {t('common.edit')}
+          </button>
+        )}
       </div>
-      <Drafts video={video} drafts={drafts} comments={comments} version={version} now={now} />
-      <Assets videoId={video.id} assets={assets} />
+      <Drafts video={video} drafts={drafts} comments={comments} version={version} now={now} review={review} />
+      {!(review && assets.length === 0) && <Assets videoId={video.id} assets={assets} review={review} />}
       {editing && (
         <VideoDialog
           video={video}
@@ -66,7 +75,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now }: {
   )
 }
 
-function Drafts({ video, drafts, comments, version, now }: { video: Video; drafts: VideoDraftView[]; comments: VideoCommentThread[]; version?: number; now: number }) {
+function Drafts({ video, drafts, comments, version, now, review }: { video: Video; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review: boolean }) {
   const { t, locale } = useI18n()
   const navigate = useNavigate()
   const refresh = useRefresh()
@@ -83,7 +92,7 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
     player.current.currentTime = ms / 1000
     player.current.scrollIntoView({ block: 'nearest' })
   }
-  const add = (
+  const add = !review && (
     <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass('primary', 'sm')}>
       {t('videos.uploadDraft')}
     </button>
@@ -145,8 +154,7 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
               {versions.map((d) => (
                 <li key={d.id}>
                   <Link
-                    to="/videos/$videoId"
-                    params={{ videoId: video.id }}
+                    to="."
                     search={{ v: d === versions[0] ? undefined : d.versionNumber }}
                     replace
                     resetScroll={false}
@@ -165,6 +173,7 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
                         {d === versions[0] && <span className="font-medium text-brand-700">{t('videos.latest')}</span>}
                         {ago(d.createdAt, locale, now)}
                         {d.status === 'uploading' && <span>{t('videos.notUploaded')}</span>}
+                        {d.onDisk && <span>{t('videos.onDisk')}</span>}
                         {d.openComments > 0 && <span>{t('videos.openComments', { count: d.openComments })}</span>}
                       </span>
                     </span>
@@ -177,8 +186,8 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
         </div>
       ) : (
         <div className="mt-3 rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-12 text-center">
-          <p className="mx-auto mb-5 max-w-sm text-sm text-zinc-600">{t('videos.draftsEmpty')}</p>
-          {add}
+          <p className="mx-auto max-w-sm text-sm text-zinc-600">{t(review ? 'videos.noDrafts' : 'videos.draftsEmpty')}</p>
+          {add && <div className="mt-5">{add}</div>}
         </div>
       )}
       {adding && (
@@ -292,13 +301,13 @@ const KIND = {
   other: 'videos.kindOther',
 } as const satisfies Record<VideoAssetKind, PlainKey>
 
-function Assets({ videoId, assets }: { videoId: string; assets: VideoAssetView[] }) {
+function Assets({ videoId, assets, review }: { videoId: string; assets: Asset[]; review: boolean }) {
   const { t } = useI18n()
   const refresh = useRefresh()
   const heading = useId()
   const input = useRef<HTMLInputElement>(null)
   const { assets: progress, sending, problems } = useVideoUploads(videoId)
-  const [deleting, setDeleting] = useState<VideoAssetView | null>(null)
+  const [deleting, setDeleting] = useState<Asset | null>(null)
 
   return (
     <section aria-labelledby={heading} className="mt-12">
@@ -306,22 +315,26 @@ function Assets({ videoId, assets }: { videoId: string; assets: VideoAssetView[]
         <h2 id={heading} className="text-lg font-semibold tracking-tight">
           {t('videos.assets')}
         </h2>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          aria-label={t('videos.uploadFiles')}
-          onChange={(e) => {
-            const files = [...(e.target.files ?? [])]
-            // The same file can be chosen again after it failed.
-            e.target.value = ''
-            if (files.length) void uploadAssets(videoId, files, refresh)
-          }}
-        />
-        <button type="button" disabled={sending} onClick={() => input.current?.click()} className={buttonClass('secondary', 'sm')}>
-          {t(sending ? 'videos.uploading' : 'videos.uploadFiles')}
-        </button>
+        {!review && (
+          <>
+            <input
+              ref={input}
+              type="file"
+              multiple
+              hidden
+              aria-label={t('videos.uploadFiles')}
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])]
+                // The same file can be chosen again after it failed.
+                e.target.value = ''
+                if (files.length) void uploadAssets(videoId, files, refresh)
+              }}
+            />
+            <button type="button" disabled={sending} onClick={() => input.current?.click()} className={buttonClass('secondary', 'sm')}>
+              {t(sending ? 'videos.uploading' : 'videos.uploadFiles')}
+            </button>
+          </>
+        )}
       </div>
       {problems.length > 0 && (
         <div className="mt-3 space-y-2">
@@ -335,7 +348,7 @@ function Assets({ videoId, assets }: { videoId: string; assets: VideoAssetView[]
       ) : (
         <ul aria-labelledby={heading} className={`mt-3 divide-y divide-zinc-100 ${CARD}`}>
           {assets.map((asset) => (
-            <AssetRow key={asset.id} asset={asset} progress={progress[asset.id]} onDelete={() => setDeleting(asset)} />
+            <AssetRow key={asset.id} asset={asset} progress={progress[asset.id]} onDelete={review ? undefined : () => setDeleting(asset)} />
           ))}
         </ul>
       )}
@@ -360,7 +373,7 @@ const ICON_BUTTON =
   'grid size-11 flex-none cursor-pointer place-items-center rounded-full text-zinc-600 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 aria-expanded:bg-brand-50 aria-expanded:text-brand-700 sm:size-9'
 const GLYPH = 'size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
 
-function AssetRow({ asset, progress, onDelete }: { asset: VideoAssetView; progress?: number; onDelete: () => void }) {
+function AssetRow({ asset, progress, onDelete }: { asset: Asset; progress?: number; onDelete?: () => void }) {
   const { t, locale } = useI18n()
   const panel = useId()
   const [open, setOpen] = useState(false)
@@ -369,7 +382,7 @@ function AssetRow({ asset, progress, onDelete }: { asset: VideoAssetView; progre
   const media = /^(video|image|audio)\//.exec(asset.contentType)?.[1]
   const name = asset.fileName
   const status = ready
-    ? t('videos.ready')
+    ? t(asset.onDisk ? 'videos.onDisk' : 'videos.ready')
     : progress === undefined
       ? t('videos.unfinished')
       : t('videos.uploadPercent', { percent: percent(locale, progress) })
@@ -403,7 +416,7 @@ function AssetRow({ asset, progress, onDelete }: { asset: VideoAssetView; progre
             </svg>
           </a>
         )}
-        {(ready || progress === undefined) && (
+        {onDelete && (ready || progress === undefined) && (
           <button type="button" aria-label={t('videos.deleteLabel', { name })} title={t('common.delete')} onClick={onDelete} className={`${ICON_BUTTON} hover:text-red-700`}>
             <svg aria-hidden viewBox="0 0 24 24" className={GLYPH}>
               <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />

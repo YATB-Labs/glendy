@@ -1,5 +1,7 @@
 // Server functions for video projects: thin adapters over the operations in this folder.
 import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeader } from '@tanstack/react-start/server'
+import { ON_DISK_HEADER, REVIEW_KEY_HEADER } from '#/lib/videos'
 import { requireVerifiedUser } from '#/server/session'
 import {
   createVideoComment,
@@ -24,9 +26,13 @@ import {
   startDraftUpload,
   startDraftUploadInput,
 } from './files'
+import { getVideoReview, reviewKeyActor } from './review'
 import { createVideo, createVideoInput, getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
+const keyHolder = () => reviewKeyActor(getRequestHeader(REVIEW_KEY_HEADER))
+/** For what the review page on the creator's computer may do as well. */
+const reviewer = async () => (await keyHolder()) ?? (await actor())
 
 export const fetchVideos = createServerFn({ method: 'GET' })
   .validator(listVideosInput)
@@ -68,18 +74,26 @@ export const fetchVideoComments = createServerFn({ method: 'GET' })
   .validator(listVideoCommentsInput)
   .handler(async ({ data }) => listVideoComments(await actor(), data))
 
+/** What the review page shows. Only for a review key: a signed-in creator has /videos. */
+export const fetchVideoReview = createServerFn({ method: 'GET' })
+  .validator(videoIdInput)
+  .handler(async ({ data }) => {
+    const holder = await keyHolder()
+    return holder ? getVideoReview(holder, { ...data, onDisk: getRequestHeader(ON_DISK_HEADER)?.split(',') ?? [] }) : ({ ok: false, error: 'not_found' } as const)
+  })
+
 export const createVideoCommentFn = createServerFn({ method: 'POST' })
   .validator(createVideoCommentInput)
-  .handler(async ({ data }) => createVideoComment(await actor(), data))
+  .handler(async ({ data }) => createVideoComment(await reviewer(), data))
 
 export const createVideoCommentReplyFn = createServerFn({ method: 'POST' })
   .validator(createVideoCommentReplyInput)
-  .handler(async ({ data }) => createVideoCommentReply(await actor(), data))
+  .handler(async ({ data }) => createVideoCommentReply(await reviewer(), data))
 
 export const setVideoCommentResolvedFn = createServerFn({ method: 'POST' })
   .validator(setVideoCommentResolvedInput)
-  .handler(async ({ data }) => setVideoCommentResolved(await actor(), data))
+  .handler(async ({ data }) => setVideoCommentResolved(await reviewer(), data))
 
 export const deleteVideoCommentFn = createServerFn({ method: 'POST' })
   .validator(deleteVideoCommentInput)
-  .handler(async ({ data }) => deleteVideoComment(await actor(), data))
+  .handler(async ({ data }) => deleteVideoComment(await reviewer(), data))

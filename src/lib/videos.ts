@@ -9,6 +9,10 @@ export type VideoFileRef = { type: (typeof VIDEO_FILE_TYPES)[number]; fileId: st
 export const videoFilePath = ({ type, fileId }: VideoFileRef) => `/api/video-files/${type}/${fileId}`
 export const videoPosterPath = (draftId: string) => `/api/video-files/draft/${draftId}/poster`
 
+/** What public/video-review.mjs adds to the requests it passes on: its key, and the ids of the files it has on disk, with commas between. */
+export const REVIEW_KEY_HEADER = 'x-glendy-review-key'
+export const ON_DISK_HEADER = 'x-glendy-on-disk'
+
 const DOCUMENT = /^(text\/|application\/(pdf|rtf|msword|vnd\.(openxmlformats-officedocument|oasis\.opendocument|ms-(excel|powerpoint))))/
 
 /** What a file is to the video, read from its content type. */

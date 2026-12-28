@@ -72,6 +72,7 @@ import {
   setVideoCommentResolvedInput,
 } from '#/server/videos/comments'
 import { deleteAsset, deleteAssetInput, getVideoFileUrl, videoFileInput } from '#/server/videos/files'
+import { requestVideoReview, requestVideoReviewInput } from '#/server/videos/review'
 import {
   createVideo,
   createVideoInput,
@@ -377,7 +378,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_draft_upload',
-    `Adds a finished cut to a video project as its next version (versionNumber: v1, v2, …) at once, and opens the upload of its file. The creator can comment on the version while the file is still on your computer, so send it in the background and don't make them wait. A version can't be deleted. Say what changed in changeNote, and give durationMs, width and height (ffprobe), which the page has only from you until the file is here. ${UPLOAD_STEPS}`,
+    `Adds a finished cut to a video project as its next version (versionNumber: v1, v2, …) at once, and opens the upload of its file. The creator can watch and comment on the version while the file is still on your computer (request_video_review), so send it in the background and don't make them wait. A version can't be deleted. Say what changed in changeNote, and give durationMs, width and height (ffprobe), which the page has only from you until the file is here. ${UPLOAD_STEPS}`,
     requestDraftUploadInput,
     { cost: 'free', annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await requestDraftUpload(actor, input)),
@@ -402,6 +403,13 @@ const VIDEO_TOOLS: readonly McpTool[] = [
     videoFileInput,
     { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoFile },
     async (actor, input) => videoRefusal(await getVideoFileUrl(actor, input)),
+  ),
+  makeTool(
+    'request_video_review',
+    "Opens a video project's review page on the creator's own computer, where they watch cuts and comment before anything is uploaded. Run the returned command in a shell on that computer (it needs Node 18 or later and curl), and open the URL it prints in your in-app browser, or send it to the creator. The page has this one video only: its versions, comments and files, with no way to the rest of the account. It shows new versions and comments by itself. Give files the ids and paths of the cuts, footage and audio you have on disk. Export each cut to a new file: one written over plays no more, as it is another version's picture. After each new cut, call this again with that file: the command answers at once with the same URL. The page works until expiresAt, 24 hours; then call this again. The command holds a key to this video, so don't publish it.",
+    requestVideoReviewInput,
+    { cost: 'free', annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => videoRefusal(await requestVideoReview(actor, input)),
   ),
   makeTool(
     'delete_video_asset',

@@ -1367,6 +1367,7 @@ describe('video project MCP tools', () => {
     'request_video_file_upload',
     'finalize_video_upload',
     'get_video_file_url',
+    'request_video_review',
     'delete_video_asset',
     'list_video_comments',
     'create_video_comment',
