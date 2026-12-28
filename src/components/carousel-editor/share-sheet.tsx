@@ -95,6 +95,7 @@ export function ShareSheet({
   doc,
   sync,
   initialPreview,
+  selectedSlideId,
   onClose,
 }: {
   carouselId: string
@@ -104,6 +105,8 @@ export function ShareSheet({
   doc: CarouselDoc
   sync: CarouselSync
   initialPreview?: boolean
+  /** The slide selected in the editor. The preview opens on it, or on the first slide when it isn't in the preview. */
+  selectedSlideId: string | null
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -367,6 +370,7 @@ export function ShareSheet({
     {previewing && (
       <FeedPreview
         slides={picked.map((i) => doc.slides[i]).filter((s): s is (typeof doc.slides)[number] => Boolean(s))}
+        initialIndex={picked.findIndex((i) => doc.slides[i]?.id === selectedSlideId)}
         aspect={doc.aspect}
         caption={draft.caption}
         accounts={active.map((c) => ({ platform: c.target.platform, name: targetName(c.target, t('publishing.account')), caption: c.caption }))}
