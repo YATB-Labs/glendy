@@ -1021,6 +1021,7 @@ function DraftEditor({ carousel, doc: initial, messages, chat, videoLine, photos
           doc={doc}
           sync={sync}
           initialPreview={shareMode === 'preview'}
+          selectedSlideId={focused ? slide.id : null}
           onClose={() => {
             setShareMode(null)
             // A post takes the plan's place.

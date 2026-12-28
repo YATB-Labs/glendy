@@ -41,12 +41,14 @@ function Chevron({ flip }: { flip?: boolean }) {
 
 export function FeedPreview({
   slides,
+  initialIndex,
   aspect,
   caption,
   accounts,
   onClose,
 }: {
   slides: Slide[]
+  initialIndex: number
   aspect: Aspect
   caption: string
   accounts: PreviewAccount[]
@@ -90,6 +92,7 @@ export function FeedPreview({
       <div className="mt-5">
         <PhoneCarousel
           slides={slides}
+          initialIndex={initialIndex}
           aspect={aspect}
           platform={platform}
           account={resolvePreviewAccount(platform, accounts)}
@@ -112,6 +115,7 @@ export function FeedPreview({
 /** The slides as a swipeable post in a phone, `className` wide, with buttons beside it (unless `arrows` is false) and dots under it. */
 export function PhoneCarousel({
   slides,
+  initialIndex = 0,
   aspect,
   platform,
   account,
@@ -122,6 +126,8 @@ export function PhoneCarousel({
   className,
 }: {
   slides: Slide[]
+  /** The slide to open on. Out of range opens on the nearest one. */
+  initialIndex?: number
   aspect: Aspect
   platform: PreviewPlatform
   account: string | null
@@ -133,7 +139,7 @@ export function PhoneCarousel({
 }) {
   const { t } = useI18n()
   const still = useReducedMotion()
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(initialIndex)
   const pager = useRef<HTMLDivElement>(null)
   // The slide a button or key is scrolling to, so the slides passed on the way don't count as current.
   const target = useRef<number | null>(null)
