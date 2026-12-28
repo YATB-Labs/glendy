@@ -1,7 +1,7 @@
 // The video project MCP tools over real JSON-RPC on a fresh local Worker (port 3190, VERIFY_PORT to change), with billing
 // on, the real ffmpeg container (Docker must run) and the video-editing flag decided per user by a local PostHog /flags
 // stand-in: user 1 has it, user 2 doesn't. As an agent, user 1 creates a video, uploads an asset and two drafts with the
-// returned uploadCommand (the first in two parts), reads it all back, handles review comments, downloads by URL and deletes. Then the creator opens
+// returned uploadCommand (the first in two parts, stopped between them), comments on a cut that isn't uploaded yet, reads it all back, handles review comments, downloads by URL and deletes. Then the creator opens
 // the page in Chrome. Screenshots go to VERIFY_MEDIA. Needs ffmpeg, which makes the footage.
 import { execFile, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -16,7 +16,7 @@ import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'list_video_assets', 'list_video_drafts',
-  'request_video_asset_upload', 'request_video_draft_upload', 'finalize_video_upload', 'get_video_file_url', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'set_video_comment_resolved', 'delete_video_comment',
+  'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'set_video_comment_resolved', 'delete_video_comment',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-projects-${Date.now()}`)
@@ -107,7 +107,13 @@ try {
   expect((await put(part(1, first.partUrl.replace(/sig=[^&]+/, 'sig=AAAA')), Buffer.from('x'))) === 403 && (await put(part(3), Buffer.from('x'))) === 400, 'a forged signature: 403; a part that does not exist: 400')
   const early = await finalize(first)
   expect(early.error === 'not_uploaded' && String(early.missingParts) === '1,2', 'finalized too early: not_uploaded, naming parts 1 and 2', early)
-  const ran = await shell(first.uploadCommand)
+  expect((first as unknown as { versionNumber: number }).versionNumber === 1, 'it is v1 before anything is sent')
+  // The upload stops after the first part.
+  const half = await shell(first.uploadCommand.replace('for n in 1 2;', 'for n in 1;'))
+  const resend = async (opened: Opened, path: string) => (await w.call('request_video_file_upload', { type: opened.type, fileId: opened.fileId, fileName: path, sizeBytes: sizeOf(path) })) as unknown as Opened & { missingParts: number[] }
+  const rest = await resend(first, v1)
+  expect(half === '' && String(rest.missingParts) === '2' && rest.uploadCommand.includes('for n in 2;'), 'request_video_file_upload goes on with part 2 only', half || rest)
+  const ran = await shell(rest.uploadCommand)
   expect(ran === '', 'its uploadCommand runs as given, on a path with a quote and spaces', ran)
   const draft1 = (await finalize(first)).draft as Record<string, unknown>
   expect(draft1.versionNumber === 1 && draft1.durationMs === 6000 && draft1.width === 1280 && draft1.height === 720 && draft1.hasPoster === true, 'it is v1, with the length, size and poster the container read', draft1)
@@ -115,19 +121,19 @@ try {
   expect(r2Object(key).equals(readFileSync(v1)), 'the stored draft is the local file, byte for byte')
   expect(((await finalize(first)).draft as Record<string, unknown>).versionNumber === 1, 'finalizing again: still v1')
 
-  const pdf = await requestDraft(fake, 'Not a video')
+  const pdf = await requestDraft(fake, 'Vertical, with a tighter ending.')
   await shell(pdf.uploadCommand)
-  expect((await finalize(pdf)).error === 'invalid_video', 'a PDF renamed to .mp4: invalid_video, and no version')
-  const second = await requestDraft(v2, 'Vertical, with a tighter ending.')
+  expect((await finalize(pdf)).error === 'invalid_video', 'a PDF renamed to .mp4: invalid_video')
+  const second = await resend(pdf, v2)
   await shell(second.uploadCommand)
   const draft2 = (await finalize(second)).draft as Record<string, unknown>
-  expect(draft2.versionNumber === 2 && draft2.parentDraftId === first.fileId && draft2.width === 720 && draft2.height === 1280, 'the next draft is v2, after v1', draft2)
+  expect(draft2.versionNumber === 2 && draft2.parentDraftId === first.fileId && draft2.width === 720 && draft2.height === 1280 && draft2.fileName === 'cut 2.mp4', 'the right file takes its place: v2, after v1', draft2)
 
   console.log('\nReading it back')
   const all = await w.call('get_video', { videoId })
   const drafts = (await w.call('list_video_drafts', { videoId })).drafts as { versionNumber: number | null }[]
   const assets = (await w.call('list_video_assets', { videoId })).assets as { id: string }[]
-  expect(drafts.map((d) => d.versionNumber).join() === '2,1,' && assets.length === 1, 'the drafts are v2, v1 and the refused one, unnumbered; and one asset', drafts)
+  expect(drafts.map((d) => d.versionNumber).join() === '2,1' && assets.length === 1, 'the drafts are v2 and v1; and one asset', drafts)
   expect(JSON.stringify([all.assets, all.drafts]) === JSON.stringify([assets, drafts]), 'get_video returns the same two lists')
   const shown = (await w.call('list_videos', {})).videos as { id: string; latestDraft: { versionNumber: number }; assetCount: number }[]
   expect(shown.length === 1 && shown[0].latestDraft.versionNumber === 2 && shown[0].assetCount === 1, 'list_videos shows v2 and one file', shown)
@@ -154,7 +160,7 @@ try {
   await w.call('set_video_comment_resolved', { commentId: note.id, resolved: true })
   expect((await opened()).map((c) => c.id).join() === once.id && (await opened({ status: 'resolved' })).map((c) => c.id).join() === note.id, 'set_video_comment_resolved takes it off the open ones')
   const counted = (await w.call('get_video', { videoId })).drafts as { versionNumber: number | null; openComments: number }[]
-  expect(counted.map((d) => d.openComments).join() === '1,0,0', 'get_video counts one open comment on v2', counted)
+  expect(counted.map((d) => d.openComments).join() === '1,0', 'get_video counts one open comment on v2', counted)
   const foreign = await w.call('create_video_comment_reply', { commentId: note.id, body: 'Hi' }, 2).then(() => 'answered', String)
   expect(foreign.includes('Unknown tool'), 'the user without the flag has no such tool', foreign)
 
@@ -188,6 +194,28 @@ try {
     await page.waitForFunction(() => (document.querySelector('main a img') as HTMLImageElement | null)?.naturalWidth)
     await page.screenshot({ path: join(OUT, 'mcp-2-list.png') })
     expect(true, 'the list shows the poster the server made')
+
+    console.log('\nA version whose file is still on the computer')
+    const local = await requestDraft(v1, 'Shorter intro.')
+    const early = await w.call('create_video_comment', { draftId: local.fileId, timeMs: 1000, body: 'Is this the right take?' })
+    expect(early.ok === true && (await w.call('get_video_file_url', { type: 'draft', fileId: local.fileId })).error === 'not_uploaded', 'the agent comments on v3 with nothing uploaded')
+    await page.goto(made.url)
+    await hydrated(page, 'main button')
+    await page.getByText('This version’s video isn’t uploaded yet.').waitFor()
+    await page.getByLabel('Add a comment').fill('Yes, keep it.')
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
+    const list = page.getByRole('region', { name: 'Comments' })
+    await list.getByText('Yes, keep it.').waitFor()
+    await list.getByText('Is this the right take?').waitFor()
+    await page.screenshot({ path: join(OUT, 'mcp-3-not-uploaded.png'), fullPage: true })
+    expect((await page.getByLabel('At 0:00').count()) === 0 && (await page.getByRole('link', { name: 'Download dana' }).count()) === 0, 'so does the creator on the page, which has no player, no moment to pin and no download')
+    const late = await shell(local.uploadCommand)
+    const arrived = (await finalize(local)).draft as Record<string, unknown>
+    expect(late === '' && arrived.versionNumber === 3 && arrived.openComments === 2, 'the file arrives later, and v3 keeps both comments', arrived)
+    await page.reload()
+    await page.waitForFunction(() => (document.querySelector('section video') as HTMLVideoElement | null)?.readyState)
+    await page.getByRole('button', { name: 'Show 0:01 in the player' }).waitFor()
+    expect(true, 'the page plays v3 now')
   } finally {
     await browser.close()
   }

@@ -24,15 +24,22 @@ const { PART_BYTES } = await import('#/server/publish/media')
 const objects = new Map<string, Uint8Array<ArrayBuffer>>()
 const pending = new Map<string, Map<number, Uint8Array<ArrayBuffer>>>()
 const etags = new Map<string, string>()
+const partEtags = new Map<string, string>()
+let sentCount = 0
 const multipart = (key: string) => ({
   uploadId: key,
   uploadPart: async (partNumber: number, body: ReadableStream) => {
+    if (!pending.has(key)) throw new Error('uploadPart: The specified multipart upload does not exist. (10024)')
     pending.get(key)!.set(partNumber, new Uint8Array(await new Response(body).arrayBuffer()))
-    return { partNumber, etag: `etag-${partNumber}` }
+    // A part sent again has another etag, and only the last one counts.
+    const etag = `etag-${++sentCount}`
+    partEtags.set(`${key}/${partNumber}`, etag)
+    return { partNumber, etag }
   },
-  complete: async (parts: { partNumber: number }[]) => {
+  complete: async (parts: { partNumber: number; etag: string }[]) => {
     const upload = pending.get(key)
-    if (!upload) throw new Error('NoSuchUpload')
+    if (!upload) throw new Error('completeMultipartUpload: The specified multipart upload does not exist. (10024)')
+    if (parts.some((p) => partEtags.get(`${key}/${p.partNumber}`) !== p.etag)) throw new Error('completeMultipartUpload: One or more of the specified parts could not be found. (10025)')
     objects.set(key, new Uint8Array(await new Blob(parts.map((p) => upload.get(p.partNumber)!)).arrayBuffer()))
     pending.delete(key)
   },
@@ -45,7 +52,7 @@ Object.assign(env, {
   MEDIA: {
     createMultipartUpload: async (key: string) => (pending.set(key, new Map()), multipart(key)),
     resumeMultipartUpload: multipart,
-    delete: async (keys: string | string[]) => void [keys].flat().forEach((key) => objects.delete(key)),
+    delete: async (keys: string | string[]) => void [keys].flat().forEach((key) => (objects.delete(key), etags.delete(key))),
     put: async (key: string, body: ArrayBuffer, options?: { customMetadata?: { etag: string } }) =>
       void (options?.customMetadata ? etags.set(key, options.customMetadata.etag) : objects.set(key, new Uint8Array(body))),
     // One key a page, as R2 may answer.
@@ -140,6 +147,7 @@ describe('the video-editing flag', () => {
         () => files.completeDraftUpload(actor, upload),
         () => agent.requestAssetUpload(actor, agent.requestAssetUploadInput.parse(file)),
         () => agent.requestDraftUpload(actor, agent.requestDraftUploadInput.parse(file)),
+        () => agent.requestFileUpload(actor, { ...draft, fileName: 'b.mp4', sizeBytes: 1 }),
         () => agent.finalizeVideoFileUpload(actor, draft),
         () => files.saveDraftPoster(actor, upload.fileId, new Uint8Array([0xff, 0xd8]).buffer),
         () => files.getVideoFileUrl(actor, draft),
@@ -255,10 +263,11 @@ describe("an agent's upload", () => {
   const finalize = (opened: { type: 'asset' | 'draft'; fileId: string }) => agent.finalizeVideoFileUpload(dana, ref(opened))
   const requestDraft = async (videoId: string, sizeBytes = 100) =>
     must(await agent.requestDraftUpload(dana, agent.requestDraftUploadInput.parse({ videoId, fileName: "/Users/dana/it's a cut.mp4", contentType: 'video/mp4', sizeBytes, changeNote: 'First cut' })))
+  const again = (opened: { type: 'asset' | 'draft'; fileId: string }, sizeBytes = 100) => agent.requestFileUpload(dana, { ...ref(opened), fileName: 'cut.mp4', sizeBytes })
   const facts = 'SELECT version_number AS v, duration_ms AS ms, width, height, status FROM video_draft'
   const rows = (sql: string) => harness.current.sqlite.prepare(sql).all()
 
-  it('sends a draft in parts to a signed URL, and finalizing makes it a version with what ffmpeg read', async () => {
+  it('sends a draft in parts to a signed URL, and finalizing adds what ffmpeg read', async () => {
     const { id: videoId } = await make()
     const file = Uint8Array.from({ length: PART_BYTES + 10 }, (_, i) => i % 251)
     const opened = await requestDraft(videoId, file.length)
@@ -275,6 +284,90 @@ describe("an agent's upload", () => {
     expect(await put(opened, 1, file.slice(0, PART_BYTES))).toEqual(NOT_FOUND)
   })
 
+  it('is a version to comment on before its file is here, once for a retried request, and keeps its place when the file comes', async () => {
+    const { id: videoId } = await make()
+    const input = agent.requestDraftUploadInput.parse({ videoId, fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 100, durationMs: 6000, requestId: crypto.randomUUID() })
+    const first = must(await agent.requestDraftUpload(dana, input))
+    expect(must(await agent.requestDraftUpload(dana, input))).toMatchObject({ fileId: first.fileId, versionNumber: 1 })
+    const second = await requestDraft(videoId)
+    expect(second.versionNumber).toBe(2)
+    const note = (timeMs: number) => comments.createVideoComment(dana, comments.createVideoCommentInput.parse({ draftId: first.fileId, body: 'Trim', timeMs }))
+    must(await note(4000))
+    expect(await note(6001)).toMatchObject({ error: 'past_end' })
+    expect(await files.getVideoFileUrl(dana, ref(first))).toEqual({ ok: false, error: 'not_uploaded' })
+    // The newer one arrives first.
+    for (const opened of [second, first]) {
+      must(await put(opened, 1, new Uint8Array(100)))
+      must(await finalize(opened))
+    }
+    expect(must(await getVideo(dana, { videoId })).drafts.map((d) => [d.versionNumber, d.parentDraftId, d.status, d.openComments])).toEqual([[2, first.fileId, 'ready', 0], [1, null, 'ready', 1]])
+    expect(etags.size).toBe(0)
+  })
+
+  it('goes on with only the missing parts, and starts over when R2 dropped the upload', async () => {
+    const { id: videoId } = await make()
+    const size = PART_BYTES + 10
+    const opened = await requestDraft(videoId, size)
+    const [one, two] = [new Uint8Array(PART_BYTES), new Uint8Array(10)]
+    must(await put(opened, 1, one))
+    const more = must(await again(opened, size))
+    expect([more.missingParts, more.uploadCommand.includes('for n in 2; do')]).toEqual([[2], true])
+    pending.clear()
+    expect(await put(more, 2, two)).toEqual({ ok: false, error: 'upload_expired' })
+    expect(must(await again(opened, size)).missingParts).toEqual([1, 2])
+    must(await put(more, 1, one))
+    must(await put(more, 2, two))
+    // Dropped again, with every part sent.
+    pending.clear()
+    expect(await finalize(opened)).toEqual({ ok: false, error: 'not_uploaded', missingParts: [1, 2] })
+    must(await again(opened, size))
+    must(await put(more, 1, one))
+    must(await put(more, 2, two))
+    expect(await finalize(opened)).toMatchObject({ ok: true, draft: { versionNumber: 1 } })
+    expect(await again(opened, size)).toEqual({ ok: false, error: 'already_uploaded' })
+  })
+
+  it('never mixes two files: a command still sending the old cut is refused once another takes its place', async () => {
+    const { id: videoId } = await make()
+    const old = await requestDraft(videoId, PART_BYTES + 10)
+    must(await put(old, 1, new Uint8Array(PART_BYTES)))
+    const next = must(await again(old, PART_BYTES + 20))
+    expect([next.missingParts, await put(old, 1, new Uint8Array(PART_BYTES))]).toEqual([[1, 2], { ok: false, error: 'forbidden' }])
+    must(await put(next, 1, new Uint8Array(PART_BYTES).fill(7)))
+    must(await put(next, 2, new Uint8Array(20).fill(7)))
+    must(await finalize(next))
+    expect([...objects.entries()].filter(([key]) => !key.endsWith('.jpg')).map(([, data]) => [data.length, data.every((b) => b === 7)])).toEqual([[PART_BYTES + 20, true]])
+  })
+
+  it('keeps the right file when an earlier, slower finalize calls the one before it invalid', async () => {
+    const { id: videoId } = await make()
+    const bad = await requestDraft(videoId)
+    must(await put(bad, 1, new Uint8Array(100)))
+    let answer!: (r: Response) => void
+    const asked = new Promise<void>((resolve) => {
+      container.answer = () => new Promise<Response>((r) => ((answer = r), resolve())) as unknown as Response
+    })
+    const slow = finalize(bad)
+    await asked
+    container.answer = readable
+    const right = must(await again(bad, 120))
+    must(await put(right, 1, new Uint8Array(120)))
+    const done = must(await finalize(right))
+    answer(Response.json({ error: 'ffmpeg_failed' }, { status: 500 }))
+    expect(await slow).toEqual({ ok: false, error: 'invalid_video' })
+    expect(await finalize(right)).toEqual(done)
+    expect((await files.serveVideoFile(dana, ref(right), new Request('https://glendy.test/f'))).status).toBe(200)
+  })
+
+  it('sends every part again when R2 has none of the etags it was given', async () => {
+    const opened = await requestDraft((await make()).id)
+    must(await put(opened, 1, new Uint8Array(100)))
+    for (const key of etags.keys()) etags.set(key, 'from a request that lost')
+    expect(await finalize(opened)).toEqual({ ok: false, error: 'not_uploaded', missingParts: [1] })
+    must(await put(must(await again(opened)), 1, new Uint8Array(100)))
+    expect(await finalize(opened)).toMatchObject({ ok: true })
+  })
+
   it('takes a part only from its own URL, until it expires', async () => {
     const { id: videoId } = await make()
     const [a, b] = [await requestDraft(videoId), await requestDraft(videoId)]
@@ -287,24 +380,31 @@ describe("an agent's upload", () => {
     expect([etags.size, (await put(a, 1, body)).ok]).toEqual([0, true])
   })
 
-  it('refuses a draft that is no video, without a version, and never reads an asset', async () => {
+  it('refuses a file that is no video, takes the right one for the same version, and never reads an asset', async () => {
     container.answer = () => Response.json({ error: 'ffmpeg_failed' }, { status: 500 })
     const { id: videoId } = await make()
     const draft = await requestDraft(videoId)
     must(await put(draft, 1, new Uint8Array(100)))
-    for (let i = 0; i < 2; i++) expect(await finalize(draft)).toEqual({ ok: false, error: 'invalid_video' })
-    expect(rows(facts)).toEqual([{ v: null, ms: null, width: null, height: null, status: 'uploading' }])
+    expect(await finalize(draft)).toEqual({ ok: false, error: 'invalid_video' })
+    expect(rows(facts)).toEqual([{ v: 1, ms: null, width: null, height: null, status: 'uploading' }])
+    container.answer = readable
+    harness.current.sqlite.exec('UPDATE video_draft SET duration_ms = 5')
+    const right = must(await again(draft, 120))
+    expect(rows(facts)).toMatchObject([{ v: 1, ms: null }])
+    must(await put(right, 1, new Uint8Array(120)))
+    expect(await finalize(right)).toMatchObject({ ok: true, draft: { id: draft.fileId, versionNumber: 1, fileName: 'cut.mp4', sizeBytes: 120, status: 'ready' } })
     const asset = must(await agent.requestAssetUpload(dana, agent.requestAssetUploadInput.parse({ videoId, fileName: 'a.braw', contentType: 'video/x-braw', sizeBytes: 100, durationMs: 9000 })))
     must(await put(asset, 1, new Uint8Array(100)))
     expect(await finalize(asset)).toMatchObject({ ok: true, asset: { kind: 'raw_footage', status: 'ready', durationMs: 9000 } })
   })
 
-  it('makes no version while the container is down, and does when finalized again, with nothing to send', async () => {
+  it('stays unfinished while the container is down, and finishes when finalized again, with nothing to send', async () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => {})
     container.answer = () => new Response('starting', { status: 503 })
     const opened = await requestDraft((await make()).id)
     must(await put(opened, 1, new Uint8Array(100)))
     expect(await finalize(opened)).toEqual({ ok: false, error: 'processing_failed' })
+    expect(must(await again(opened)).missingParts).toEqual([])
     container.answer = readable
     expect(await finalize(opened)).toMatchObject({ ok: true, draft: { versionNumber: 1, durationMs: 6000, hasPoster: true } })
   })
@@ -436,17 +536,18 @@ describe('review comments', () => {
   })
 })
 
-it('prunes uploads left unfinished for a week, and nothing else', async () => {
+it('prunes uploads left unfinished for a week, and never a version', async () => {
   const { id: videoId } = await make()
   must(await files.completeDraftUpload(dana, await openDraft(videoId)))
   await openDraft(videoId)
+  must(await files.createDraft(dana, files.createDraftInput.parse({ videoId, fileName: 'x', contentType: 'video/mp4', sizeBytes: 100 })))
   must(await files.startAssetUpload(dana, files.startAssetUploadInput.parse({ videoId, fileName: 'x', sizeBytes: 100 })))
   const left = async () => {
     const { assets, drafts } = must(await getVideo(dana, { videoId }))
     return [assets.length, drafts.length]
   }
   await files.pruneVideoFiles()
-  expect(await left()).toEqual([1, 2])
+  expect(await left()).toEqual([1, 3])
   await files.pruneVideoFiles(new Date(Date.now() + 8 * 86_400_000))
-  expect(await left()).toEqual([0, 1])
+  expect(await left()).toEqual([0, 2])
 })

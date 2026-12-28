@@ -121,7 +121,7 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
         <div className="mt-3 grid gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-4">
             <Player key={shown.id} title={video.title} draft={shown} player={player} />
-            <CommentForm key={`comment ${shown.id}`} draft={shown} player={player} onSaved={refresh} />
+            <CommentForm key={`comment ${shown.id} ${shown.status}`} draft={shown} player={player} onSaved={refresh} />
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold">{t('videos.whatChanged')}</h3>
@@ -133,9 +133,11 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
                   <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
                 )}
               </div>
-              <a href={`${videoFilePath({ type: 'draft', fileId: shown.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: shown.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
-                {t('videos.download')}
-              </a>
+              {shown.status === 'ready' && (
+                <a href={`${videoFilePath({ type: 'draft', fileId: shown.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: shown.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
+                  {t('videos.download')}
+                </a>
+              )}
             </div>
           </div>
           <div className="min-w-0 space-y-6">
@@ -162,6 +164,7 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
                       <span className="flex flex-wrap gap-x-2 leading-6 text-zinc-500">
                         {d === versions[0] && <span className="font-medium text-brand-700">{t('videos.latest')}</span>}
                         {ago(d.createdAt, locale, now)}
+                        {d.status === 'uploading' && <span>{t('videos.notUploaded')}</span>}
                         {d.openComments > 0 && <span>{t('videos.openComments', { count: d.openComments })}</span>}
                       </span>
                     </span>
@@ -169,7 +172,7 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
                 </li>
               ))}
             </ol>
-            <VideoComments key={shown.id} threads={comments.filter((c) => c.draftId === shown.id)} onShow={show} now={now} onChange={refresh} />
+            <VideoComments key={shown.id} threads={comments.filter((c) => c.draftId === shown.id)} onShow={shown.status === 'ready' ? show : undefined} now={now} onChange={refresh} />
           </div>
         </div>
       ) : (
@@ -197,7 +200,8 @@ function Drafts({ video, drafts, comments, version, now }: { video: Video; draft
 function Player({ title, draft, player }: { title: string; draft: Version; player: RefObject<HTMLVideoElement | null> }) {
   const { t } = useI18n()
   const [broken, setBroken] = useState(false)
-  if (broken) return <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t('videos.cantPlay')}</p>
+  const uploaded = draft.status === 'ready'
+  if (broken || !uploaded) return <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t(uploaded ? 'videos.cantPlay' : 'videos.notUploadedPlayer')}</p>
   return (
     <video
       ref={player}

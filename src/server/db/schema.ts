@@ -1823,7 +1823,7 @@ const videoFile = () => ({
     .notNull()
     .references(() => mediaStatus.code),
   objectKey: text('object_key').notNull(),
-  // The R2 multipart upload while status is 'uploading'; null once complete.
+  // The R2 multipart upload while status is 'uploading'; null once complete, and before a file is first sent.
   uploadId: text('upload_id'),
   createdAt: timestamps.createdAt,
 })
@@ -1846,7 +1846,7 @@ export const videoDraft = sqliteTable(
   {
     id: text('id').primaryKey(),
     ...videoFile(),
-    // 1, 2, 3… Null until the upload completes, so an abandoned one leaves no gap.
+    // 1, 2, 3… An agent's cut has it from the start, so a version can be 'uploading'. One from the browser gets it when its upload completes.
     versionNumber: integer('version_number'),
     title: text('title'),
     changeNote: text('change_note'),

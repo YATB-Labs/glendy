@@ -118,7 +118,7 @@ export const uploadPartInput = z.object({
 
 export type UploadPartResult =
   | { ok: true; part: { partNumber: number; etag: string } }
-  | { ok: false; error: 'not_found' | 'bad_part' }
+  | { ok: false; error: 'not_found' | 'bad_part' | 'upload_expired' }
 
 /** Stores one part. Sending a part again replaces it, so a retried request is safe. */
 export async function uploadPart(

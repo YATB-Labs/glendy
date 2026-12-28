@@ -87,7 +87,7 @@ export async function updateVideo(actor: Actor, { videoId, ...changes }: z.infer
 
 export const listVideosInput = z.object({ brandId, status: z.enum(VIDEO_STATUSES).default('active') })
 
-/** The brand's videos, the last one worked on first, each with its latest finished draft and how many files it has. */
+/** The brand's videos, the last one worked on first, each with its latest version and how many files it has. */
 export async function listVideos(actor: Actor, input: z.infer<typeof listVideosInput>) {
   const owned = await videoBrand(actor, input.brandId)
   if (!owned) return NOT_FOUND
@@ -150,7 +150,7 @@ export const DRAFT_VIEW = {
 
 const assetsOf = (videoId: string) =>
   db.select(ASSET_VIEW).from(videoAsset).where(eq(videoAsset.videoId, videoId)).orderBy(desc(videoAsset.createdAt), desc(videoAsset.id))
-/** Newest version first. One still uploading has no version yet, and sorts last. */
+/** Newest version first. One the browser is still uploading has no version yet, and sorts last. */
 const draftsOf = (videoId: string) =>
   db.select(DRAFT_VIEW).from(videoDraft).where(eq(videoDraft.videoId, videoId)).orderBy(desc(videoDraft.versionNumber), desc(videoDraft.createdAt))
 

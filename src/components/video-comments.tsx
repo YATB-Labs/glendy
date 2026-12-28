@@ -38,10 +38,10 @@ function useSend(to: string, send: (body: string, requestId: string) => Promise<
   return { text, setText, sending, error, submit, ready: text.trim() !== '' && !sending }
 }
 
-export function CommentForm({ draft, player, onSaved }: { draft: { id: string; durationMs: number | null }; player: RefObject<HTMLVideoElement | null>; onSaved: () => Promise<void> }) {
+export function CommentForm({ draft, player, onSaved }: { draft: { id: string; status: string; durationMs: number | null }; player: RefObject<HTMLVideoElement | null>; onSaved: () => Promise<void> }) {
   const { t } = useI18n()
-  // Null once the browser can't play the file: there is no moment on screen to pin to.
-  const [now, setNow] = useState<number | null>(0)
+  // Null while the file isn't here, or once the browser can't play it: there is no moment on screen to pin to.
+  const [now, setNow] = useState<number | null>(draft.status === 'ready' ? 0 : null)
   const [pinned, setPinned] = useState(true)
   useEffect(() => {
     const video = player.current
@@ -103,7 +103,7 @@ export function CommentForm({ draft, player, onSaved }: { draft: { id: string; d
   )
 }
 
-export function VideoComments({ threads, onShow, now, onChange }: { threads: VideoCommentThread[]; onShow: (ms: number) => void; now: number; onChange: () => Promise<void> }) {
+export function VideoComments({ threads, onShow, now, onChange }: { threads: VideoCommentThread[]; onShow?: (ms: number) => void; now: number; onChange: () => Promise<void> }) {
   const { t } = useI18n()
   const heading = useId()
   const [showResolved, setShowResolved] = useState(false)
@@ -153,7 +153,9 @@ export function VideoComments({ threads, onShow, now, onChange }: { threads: Vid
 const LINK =
   'inline-flex min-h-11 cursor-pointer items-center rounded-full text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
 
-function Thread({ thread, onShow, now, onChange, onDelete }: { thread: VideoCommentThread; onShow: (ms: number) => void; now: number; onChange: () => Promise<void>; onDelete: (commentId: string) => void }) {
+const TIME = 'inline-flex min-h-6 flex-none items-center rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 tabular-nums'
+
+function Thread({ thread, onShow, now, onChange, onDelete }: { thread: VideoCommentThread; onShow?: (ms: number) => void; now: number; onChange: () => Promise<void>; onDelete: (commentId: string) => void }) {
   const { t } = useI18n()
   const [replying, setReplying] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -172,16 +174,14 @@ function Thread({ thread, onShow, now, onChange, onDelete }: { thread: VideoComm
   return (
     <li className="py-3">
       <div className="flex items-start gap-3">
-        {timeMs !== null && (
-          <button
-            type="button"
-            aria-label={t('videos.showMoment', { time: moment(timeMs) })}
-            onClick={() => onShow(timeMs)}
-            className="inline-flex min-h-6 flex-none cursor-pointer items-center rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 tabular-nums hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500"
-          >
-            {moment(timeMs)}
-          </button>
-        )}
+        {timeMs !== null &&
+          (onShow ? (
+            <button type="button" aria-label={t('videos.showMoment', { time: moment(timeMs) })} onClick={() => onShow(timeMs)} className={`cursor-pointer hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${TIME}`}>
+              {moment(timeMs)}
+            </button>
+          ) : (
+            <span className={TIME}>{moment(timeMs)}</span>
+          ))}
         <Words comment={thread} now={now} resolved={resolvedAt !== null} />
       </div>
       {thread.replies.length > 0 && (
