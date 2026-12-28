@@ -17,6 +17,7 @@ vi.mock('#/server/db/client', () => ({
 const { createVideo, getVideo, listVideoAssets, listVideoDrafts, listVideos, listVideosInput, updateVideo } = await import('./videos')
 const files = await import('./files')
 const agent = await import('./agent-upload')
+const comments = await import('./comments')
 const { PART_BYTES } = await import('#/server/publish/media')
 
 /** An in-memory stand-in for the parts of the R2 binding that files.ts uses. */
@@ -122,6 +123,7 @@ describe('the video-editing flag', () => {
     must(await files.saveDraftPoster(dana, upload.fileId, new Uint8Array([0xff, 0xd8]).buffer))
     const posterUrl = must(await files.getVideoFileUrl(dana, { type: 'draft', fileId: upload.fileId })).posterUrl!
     const draft = { type: 'draft', fileId: upload.fileId } as const
+    const { thread } = must(await comments.createVideoComment(dana, comments.createVideoCommentInput.parse({ draftId: upload.fileId, body: 'Trim this' })))
     const file = { videoId, fileName: 'b.mp4', contentType: 'video/mp4', sizeBytes: 1 }
     return (actor: typeof dana) => ({
       operations: [
@@ -142,6 +144,11 @@ describe('the video-editing flag', () => {
         () => files.saveDraftPoster(actor, upload.fileId, new Uint8Array([0xff, 0xd8]).buffer),
         () => files.getVideoFileUrl(actor, draft),
         () => files.deleteAsset(actor, { assetId: asset.id }),
+        () => comments.listVideoComments(actor, { videoId, status: 'all' }),
+        () => comments.createVideoComment(actor, comments.createVideoCommentInput.parse({ draftId: upload.fileId, body: 'X' })),
+        () => comments.createVideoCommentReply(actor, { commentId: thread.id, body: 'X' }),
+        () => comments.setVideoCommentResolved(actor, { commentId: thread.id, resolved: true }),
+        () => comments.deleteVideoComment(actor, { commentId: thread.id }),
       ],
       pages: [
         () => files.serveVideoFile(actor, draft, new Request('https://glendy.test/f')),
@@ -348,6 +355,84 @@ describe('assets', () => {
     const opened = must(await files.startAssetUpload(dana, files.startAssetUploadInput.parse({ videoId, fileName: 'x', sizeBytes: 100 })))
     for (const id of [assetId, opened.fileId]) must(await files.deleteAsset(dana, { assetId: id }))
     expect([objects.size, pending.size, must(await getVideo(dana, { videoId })).assets]).toEqual([0, 0, []])
+  })
+})
+
+describe('review comments', () => {
+  async function reviewed() {
+    const { id: videoId } = await make()
+    const drafts = []
+    for (let n = 0; n < 2; n++) drafts.push(must(await files.completeDraftUpload(dana, await openDraft(videoId))).draft.id)
+    harness.current.sqlite.exec('UPDATE video_draft SET duration_ms = 6000')
+    return { videoId, v1: drafts[0], v2: drafts[1] }
+  }
+  const add = (draftId: string, fields: object, actor: Parameters<typeof comments.createVideoComment>[0] = dana) => comments.createVideoComment(actor, comments.createVideoCommentInput.parse({ draftId, ...fields }))
+  const claude = { ...dana, via: 'mcp' as const, client: { name: 'claude-code' } }
+
+  it('lists threads by version, then by moment, with replies in order and who wrote them', async () => {
+    const { videoId, v1, v2 } = await reviewed()
+    await add(v1, { body: 'Old cut', timeMs: 100 })
+    const late = must(await add(v2, { body: 'Too long', timeMs: 6000 })).thread
+    await add(v2, { body: 'Title is hard to read', timeMs: 0 })
+    await add(v2, { body: 'Great pace' })
+    const reply = must(await comments.createVideoCommentReply(claude, { commentId: late.id, body: 'Cut 2 seconds' })).thread.replies[0]
+    // A reply to a reply joins the same thread, in the order they came, also within one second.
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    must(await comments.createVideoCommentReply(dana, { commentId: reply.id, body: 'Thanks' }))
+    const all = must(await comments.listVideoComments(dana, { videoId, status: 'all' })).comments
+    expect(all.map((c) => [c.versionNumber, c.timeMs, c.body])).toEqual([[2, null, 'Great pace'], [2, 0, 'Title is hard to read'], [2, 6000, 'Too long'], [1, 100, 'Old cut']])
+    expect(all[2].replies.map((r) => [r.agent, r.body])).toEqual([['Claude', 'Cut 2 seconds'], [null, 'Thanks']])
+    expect(must(await comments.listVideoComments(dana, { videoId, draftId: v1, status: 'all' })).comments).toHaveLength(1)
+  })
+
+  it('resolves the thread of any comment in it, opens it again, and counts the open ones on each draft', async () => {
+    const { videoId, v2 } = await reviewed()
+    const { thread } = must(await add(v2, { body: 'Too long' }))
+    await add(v2, { body: 'Too loud' })
+    const reply = must(await comments.createVideoCommentReply(dana, { commentId: thread.id, body: 'By a lot' })).thread.replies[0]
+    const open = async () => must(await getVideo(dana, { videoId })).drafts.map((d) => d.openComments)
+    expect(await open()).toEqual([2, 0])
+    const { resolvedAt } = must(await comments.setVideoCommentResolved(dana, { commentId: reply.id, resolved: true })).thread
+    expect(resolvedAt).toBeInstanceOf(Date)
+    expect(await open()).toEqual([1, 0])
+    expect(must(await comments.listVideoComments(dana, { videoId, status: 'open' })).comments.map((c) => c.body)).toEqual(['Too loud'])
+    expect(must(await comments.listVideoComments(dana, { videoId, status: 'resolved' })).comments.map((c) => c.body)).toEqual(['Too long'])
+    expect(must(await comments.setVideoCommentResolved(dana, { commentId: thread.id, resolved: true })).thread.resolvedAt).toEqual(resolvedAt)
+    must(await comments.setVideoCommentResolved(dana, { commentId: thread.id, resolved: false }))
+    expect(await open()).toEqual([2, 0])
+  })
+
+  it('posts a retried comment once, with its latest words, and never touches a comment the id belongs to elsewhere', async () => {
+    const { videoId, v1, v2 } = await reviewed()
+    const requestId = crypto.randomUUID()
+    const first = must(await add(v2, { body: 'Too long', requestId })).thread
+    expect(must(await add(v2, { body: 'Too long', requestId })).thread).toEqual(first)
+    const edited = { ...first, body: 'Too long by half', timeMs: 500 }
+    expect(must(await add(v2, { body: edited.body, timeMs: 500, requestId })).thread).toEqual(edited)
+    expect(await add(v1, { body: 'Other draft', requestId })).toEqual(NOT_FOUND)
+    expect(await add(v2, { body: 'Another author', requestId }, claude)).toEqual(NOT_FOUND)
+    expect(await comments.createVideoCommentReply(dana, { commentId: first.id, body: 'A reply', requestId })).toEqual(NOT_FOUND)
+    expect(must(await comments.listVideoComments(dana, { videoId, status: 'all' })).comments).toEqual([edited])
+  })
+
+  it('takes a moment inside a finished draft only', async () => {
+    const { videoId, v2 } = await reviewed()
+    expect(await add(v2, { body: 'X', timeMs: 6001 })).toEqual({ ok: false, error: 'past_end', durationMs: 6000 })
+    const unfinished = await openDraft(videoId)
+    expect(await add(unfinished.fileId, { body: 'X' })).toEqual(NOT_FOUND)
+  })
+
+  it('deletes a reply alone, and a thread with its replies', async () => {
+    const { videoId, v2 } = await reviewed()
+    const { thread } = must(await add(v2, { body: 'Too long' }))
+    const answer = async (body: string) => must(await comments.createVideoCommentReply(dana, { commentId: thread.id, body })).thread
+    const [reply] = (await answer('One')).replies
+    await answer('Two')
+    must(await comments.deleteVideoComment(dana, { commentId: reply.id }))
+    expect(must(await comments.listVideoComments(dana, { videoId, status: 'all' })).comments[0].replies.map((r) => r.body)).toEqual(['Two'])
+    must(await comments.deleteVideoComment(dana, { commentId: thread.id }))
+    expect(harness.current.sqlite.prepare('SELECT count(*) AS n FROM video_comment').get()).toEqual({ n: 0 })
+    expect(await comments.deleteVideoComment(dana, { commentId: thread.id })).toEqual(NOT_FOUND)
   })
 })
 

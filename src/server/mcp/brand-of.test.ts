@@ -32,6 +32,7 @@ const {
   byUploadIds,
   byPostSource,
   byUploadTokens,
+  byVideoComment,
   byVideoFile,
   byVideoId,
   byVideoProjectId,
@@ -80,6 +81,7 @@ beforeEach(() => {
     INSERT INTO video (id, brand_id, slug, title) VALUES ('v1', 'b2', 'launch', 'Launch');
     INSERT INTO video_asset (id, video_id, file_name, content_type, kind, size_bytes, object_key, status) VALUES ('va1', 'v1', 'a.mov', 'video/quicktime', 'raw_footage', 1, 'k/a', 'ready');
     INSERT INTO video_draft (id, video_id, file_name, content_type, size_bytes, object_key, status) VALUES ('vd1', 'v1', 'b.mp4', 'video/mp4', 1, 'k/b', 'ready');
+    INSERT INTO video_comment (id, draft_id, author_user_id, body) VALUES ('vc1', 'vd1', 'u2', 'Trim');
   `)
 })
 
@@ -123,6 +125,9 @@ describe('MCP tool brand resolution coverage', () => {
     expect(await byVideoFile(ada, { type: 'draft', fileId: 'vd1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byVideoFile(ada, { type: 'draft', fileId: 'va1' })).toEqual({ kind: 'unowned' })
     expect(await byVideoFile(ben, { type: 'draft', fileId: 'vd1' })).toEqual({ kind: 'unowned' })
+    expect(await byVideoComment(ada, { commentId: 'vc1' })).toEqual({ kind: 'brand', brandId: 'b2' })
+    expect(await byVideoComment(ben, { commentId: 'vc1' })).toEqual({ kind: 'unowned' })
+    expect(await byVideoComment(ada, { commentId: 'nope' })).toEqual({ kind: 'unowned' })
     expect(await byGetPhoto(ada, { photoId: 'ph_1' })).toEqual({ kind: 'brand', brandId: 'b2' })
     expect(await byGetPhoto(ada, { photoId: 'as_b1' })).toEqual({ kind: 'brand', brandId: 'b1' })
     expect(await byGetPhoto(ada, { photoIds: ['ph_1', 'as_b2'] })).toEqual({ kind: 'brand', brandId: 'b2' })

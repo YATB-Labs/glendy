@@ -146,3 +146,36 @@ export function VideoDialog({
     </Dialog>
   )
 }
+
+/** Asks before it deletes for good. */
+export function DeleteDialog({ title, warning, confirm, onDelete, onClose, onDeleted }: { title: string; warning: string; confirm: string; onDelete: () => Promise<unknown>; onClose: () => void; onDeleted: () => Promise<void> }) {
+  const { t } = useI18n()
+  const heading = useId()
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function remove() {
+    setDeleting(true)
+    setError(null)
+    const result = await onDelete().catch(() => null)
+    // Already gone, from another tab, is gone.
+    if (result) return onDeleted()
+    setDeleting(false)
+    setError(t('videos.deleteFailed'))
+  }
+
+  return (
+    <Dialog labelledBy={heading} onClose={onClose}>
+      <h2 id={heading} className="pe-8 text-lg font-semibold tracking-tight break-words">
+        {title}
+      </h2>
+      <p className="mt-2 text-sm text-zinc-700">{warning}</p>
+      <div className="mt-4">
+        <FormError message={error} />
+      </div>
+      <Button type="button" variant="danger" className="mt-4" onClick={() => void remove()} disabled={deleting}>
+        {deleting ? t('videos.deleting') : confirm}
+      </Button>
+    </Dialog>
+  )
+}

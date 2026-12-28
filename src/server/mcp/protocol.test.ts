@@ -1367,6 +1367,11 @@ describe('video project MCP tools', () => {
     'finalize_video_upload',
     'get_video_file_url',
     'delete_video_asset',
+    'list_video_comments',
+    'create_video_comment',
+    'create_video_comment_reply',
+    'set_video_comment_resolved',
+    'delete_video_comment',
   ]
 
   it('exist only for a user with the video-editing flag, which opens no other flagged tool', async () => {
@@ -1398,6 +1403,9 @@ describe('video project MCP tools', () => {
       ['request_video_draft_upload', { videoId, fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 1 }],
       ['finalize_video_upload', { type: 'draft', fileId: 'x' }],
       ['delete_video_asset', { assetId: 'x' }],
+      ['list_video_comments', { videoId }],
+      ['create_video_comment', { draftId: 'x', body: 'Hi' }],
+      ['set_video_comment_resolved', { commentId: 'x', resolved: true }],
     ] as const) {
       expect(await run(name, args, other)).toEqual({ ok: false, error: 'not_found', message: expect.stringContaining('list_videos') })
     }
