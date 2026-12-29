@@ -1,4 +1,4 @@
-// Handing work to the creator's own agent: the prompt that connects any agent, and the prompts that have it make a carousel.
+// Handing work to the creator's own agent: the prompt that connects any agent, and the prompts that have it make a carousel or a video.
 import { dateOf, type Day } from './calendar'
 import { aspectRatio, type Aspect } from './carousel-doc'
 import { instagramTakesRatio } from './publish-rules'
@@ -101,6 +101,22 @@ Use the ${name} tools:
 4. get_frame each slide again and fix anything that looks wrong.
 5. reply_to_slide_comments with one short reply on each comment: what you changed, or your question if you can't tell what I want.
 Don't resolve or delete my comments. I resolve them myself once I have checked your changes.`
+}
+
+/** A new video. The app starts nothing, and the agent makes the project only once it knows the video. A second paste finds the same one, since `requestId` names it. */
+export function videoPrompt(p: Pick<Handoff, 'brandId' | 'requestId'>): string {
+  return `Make a new video with me, and keep its files and versions in ${name}, where I review your cuts.
+
+Use the ${name} tools:
+1. Ask me what the video is about and where its footage is on this computer, unless I already told you, and wait for my answer.
+2. create_video ${JSON.stringify(p)}, with a short title added. It makes an empty video project and answers with its url.
+3. Show me the project before you edit. If you can open a browser, open the url there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
+4. request_video_asset_upload for the raw footage, audio and pictures worth keeping.
+5. Edit the video on this computer, then watch the cut to check it. ${name} doesn't edit video.
+6. request_video_draft_upload adds the cut as a version for me to review. Say what is in it in changeNote. Send the edit's project files with request_video_asset_upload too.
+7. request_video_review with the cut and the files you sent, and open its page, so I can watch and comment while they upload.
+Run the uploads in the background, and call finalize_video_upload as each one ends.
+When the uploads are done, send me the url again.`
 }
 
 /** Has the agent address the review comments on a video and answer each with proof. */

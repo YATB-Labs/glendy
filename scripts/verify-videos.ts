@@ -1,4 +1,4 @@
-// Drives video projects (/videos) in installed Chrome as a new user: start a video, upload files of any type, open each full
+// Drives video projects (/videos) in installed Chrome as a new user: copy New video's prompt, start the video with it as the agent, upload files of any type, open each full
 // screen, download and delete one, upload two drafts, switch versions, use the player and its wide view, and comment on a moment. Then the same user with the video-editing flag
 // off. With an output dir it saves screenshots and a recording as mp4 and GIF.
 // Usage: `npm run verify:videos [-- <out-dir>]` starts its own `vite dev` on port 3189 (VERIFY_PORT) on a fresh state and
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { checksPassed, d1Rows, expectEqual, failureShot, hydrated, ok, r2Keys, r2Object, section, signUpAndOnboard, until } from './verify-harness.ts'
+import { checksPassed, d1Rows, expectEqual, failureShot, hydrated, ok, r2Keys, r2Object, section, signInAgent, signUpAndOnboard, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
@@ -85,7 +85,7 @@ try {
   await setup.close()
 
   const viewport = { width: 1280, height: 800 }
-  const context = await browser.newContext({ viewport, locale: 'en-US', storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw`, size: viewport } } : {}) })
+  const context = await browser.newContext({ viewport, locale: 'en-US', storageState, permissions: ['clipboard-read', 'clipboard-write'], ...(OUT ? { recordVideo: { dir: `${OUT}/raw`, size: viewport } } : {}) })
   page = await context.newPage()
   page.setDefaultTimeout(15_000)
   const errors: string[] = []
@@ -100,13 +100,45 @@ try {
   ok('Videos in the sidebar opens the empty page')
   await linger(page)
   await shot(page, '1-empty')
+  d1Rows(`update mcp_oauth_grant set revoked_at = ${Date.now()}`)
   await page.getByRole('button', { name: 'New video' }).click()
-  await page.getByLabel('Title').fill('Launch day vlog')
-  await page.getByLabel('Description (optional)').fill('Two minutes, vertical later. Behind the scenes of the launch.')
+  const handoff = page.getByRole('dialog', { name: 'New video' })
+  await handoff.getByText('Connect glendy to your AI app to get the prompt').waitFor()
+  expectEqual('with no agent connected, New video shows how to connect one, and no video prompt', (await handoff.textContent())!.includes('Make a new video'), false)
   await linger(page)
-  await page.getByRole('button', { name: 'Create video' }).click()
+  await shotView(page, '1a-no-agent')
+  d1Rows('update mcp_oauth_grant set revoked_at = null')
+  await handoff.getByText('Make a new video with me').waitFor()
+  ok('once one is connected, the prompt shows without a reload')
+  await linger(page)
+  await shotView(page, '1b-prompt')
+  await handoff.getByRole('button', { name: 'Show all' }).click()
+  await handoff.getByRole('button', { name: 'Copy prompt' }).click()
+  await handoff.getByRole('button', { name: 'Copied' }).waitFor()
+  await linger(page)
+  await shotView(page, '1c-copied')
+  const prompt = await page.evaluate(() => navigator.clipboard.readText())
+  if (OUT) writeFileSync(`${OUT}/prompt.txt`, prompt)
+  expectEqual('New video and Copy prompt make no video', d1Rows('select id from video').length, 0)
+  // The agent runs the copied prompt's create_video, twice, as a second paste would.
+  const agent = await signInAgent(page, BASE)
+  const args = JSON.parse(/create_video (\{.*?\})/.exec(prompt)![1]) as { brandId: string; requestId: string }
+  const launch = { ...args, title: 'Launch day vlog' }
+  await agent('create_video', launch)
+  const { video } = (await agent('create_video', launch)) as { video: { id: string; url: string } }
+  const videoId = video.id
+  expectEqual('the prompt’s create_video makes one video, however often it is pasted', JSON.stringify(d1Rows('select id, brand_id from video')), JSON.stringify([{ id: args.requestId, brand_id: args.brandId }]))
+  await page.goto(video.url)
+  await hydrated(page, 'main button')
   await page.getByRole('heading', { level: 1, name: 'Launch day vlog' }).waitFor()
-  const videoId = new URL(page.url()).pathname.split('/').at(-1)!
+  await page.getByRole('button', { name: 'Edit video' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit video' })
+  expectEqual('Edit opens with the title', await edit.getByLabel('Title').inputValue(), 'Launch day vlog')
+  await edit.getByLabel('Description (optional)').fill('Two minutes, vertical later. Behind the scenes of the launch.')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await edit.waitFor({ state: 'detached' })
+  await page.getByRole('main').getByText('Two minutes, vertical later.').waitFor()
+  ok('and saves a description')
   expectEqual('the video is saved with a slug', JSON.stringify(d1Rows(`select slug, status from video where id = '${videoId}'`)), JSON.stringify([{ slug: 'launch-day-vlog', status: 'active' }]))
   await linger(page)
   await shot(page, '2-new-video')
@@ -525,8 +557,8 @@ try {
   // The server function itself, called from the page as a script would.
   const refused = await page.evaluate(async (id) => {
     const path = '/src/server/videos/functions.ts'
-    const { createVideoFn, fetchVideo } = (await import(/* @vite-ignore */ path)) as { createVideoFn: (o: object) => Promise<unknown>; fetchVideo: (o: object) => Promise<unknown> }
-    return JSON.stringify([await createVideoFn({ data: { title: 'Direct' } }), await fetchVideo({ data: { videoId: id } })])
+    const { updateVideoFn, fetchVideo } = (await import(/* @vite-ignore */ path)) as { updateVideoFn: (o: object) => Promise<unknown>; fetchVideo: (o: object) => Promise<unknown> }
+    return JSON.stringify([await updateVideoFn({ data: { videoId: id, title: 'Direct' } }), await fetchVideo({ data: { videoId: id } })])
   }, videoId)
   expectEqual('server functions called directly refuse', refused, JSON.stringify(Array(2).fill({ ok: false, error: 'not_found' })))
   await without.close()

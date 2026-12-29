@@ -27,7 +27,7 @@ import {
   startDraftUploadInput,
 } from './files'
 import { getVideoReview, reviewKeyActor } from './review'
-import { createVideo, createVideoInput, getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
+import { getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
 
 const keyHolder = () => reviewKeyActor(getRequestHeader(REVIEW_KEY_HEADER))
 /** For what the review page on the creator's computer may do as well. */
@@ -40,10 +40,6 @@ export const fetchVideos = createServerFn({ method: 'GET' })
 export const fetchVideo = createServerFn({ method: 'GET' })
   .validator(videoIdInput)
   .handler(async ({ data }) => getVideo(await webActor(), data))
-
-export const createVideoFn = createServerFn({ method: 'POST' })
-  .validator(createVideoInput)
-  .handler(async ({ data }) => createVideo(await webActor(), data))
 
 export const updateVideoFn = createServerFn({ method: 'POST' })
   .validator(updateVideoInput)
