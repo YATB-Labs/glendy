@@ -1,15 +1,18 @@
 // A video's link for people outside the team: who it lets in, and what they get (docs/design/video-sharing.md). Everyone
 // in the team may change it, whatever their role. guestRole in #/lib/video-share holds the rule.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, isNotNull, lt, ne, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_INVITE_EMAILS } from '#/lib/team'
 import { guestRole, linkOff, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareAccess, type ShareRole } from '#/lib/video-share'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandMember, user, video, videoDraft, videoShare, videoSharePerson } from '#/server/db/schema'
+import { brand, brandMember, user, video, videoAccessRequest, videoDraft, videoShare, videoSharePerson } from '#/server/db/schema'
+import { sendAccessRequestEmail } from '#/server/email'
+import { flagEnabledForUser } from '#/server/feature-flags'
 import { randomSecret } from '#/server/mcp/oauth'
-import { email, membersWith } from '#/server/team/invites'
+import { actorRow, email, membersWith } from '#/server/team/invites'
+import { askersAmong, requestsOf, waiting, waitingRequests } from './access-requests'
 import { featureOn, fileResponse, isDownload, NO_COPY, notFound, posterResponse } from './files'
 import { emailInvites } from './invites'
 import { ownedVideo, videoIdInput, type VideoActor } from './videos'
@@ -19,7 +22,7 @@ const NOT_FOUND = { ok: false, error: 'not_found' } as const
 /** For every write that can let more people in: always later than the last, so that `unchangedSince` misses none. */
 const changedNow = () => sql`max(${Date.now()}, ${videoShare.updatedAt} + 1)`
 
-/** The video's link and who it lets in. The first one to ask makes the link. */
+/** The video's link, who it lets in and who asks to be. The first one to read it makes the link. */
 async function sharingOf(videoId: string) {
   await db.insert(videoShare).values({ videoId, token: randomSecret() }).onConflictDoNothing({ target: videoShare.videoId })
   const [[share], people, [team]] = await db.batch([
@@ -35,8 +38,9 @@ async function sharingOf(videoId: string) {
       .innerJoin(brand, eq(brand.id, video.brandId))
       .where(eq(video.id, videoId)),
   ])
+  const requests = await waitingRequests(videoId)
   const { token, access, linkRole, offAt, allowDownload, showEarlierVersions, updatedAt: changedAt } = share
-  return { videoId, url: new URL(watchPath(token), env.BETTER_AUTH_URL).toString(), access, linkRole, offAt, allowDownload, showEarlierVersions, changedAt, team, people }
+  return { videoId, url: new URL(watchPath(token), env.BETTER_AUTH_URL).toString(), access, linkRole, offAt, allowDownload, showEarlierVersions, changedAt, team, people, requests }
 }
 export type VideoSharing = Awaited<ReturnType<typeof sharingOf>>
 
@@ -96,6 +100,8 @@ export const addVideoPeopleInput = videoIdInput.extend({
  * people added. Someone in the team has access already, and is left out. When that would also let back in others
  * who were added before it became team only, it changes nothing and names them, until `alsoLetIn` names them all.
  * `onlyEmail` changes no access: whoever lost it in the meantime comes back as `no_access`.
+ *
+ * It is also the yes to someone who asked for access. They get an email even if they had one before the video was closed.
  */
 export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof addVideoPeopleInput>) {
   const { videoId, role, message, alsoLetIn = [], onlyEmail } = input
@@ -104,6 +110,7 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
   const emails = [...new Set(input.emails)]
   const alreadyOnTeam = (await membersWith(owned.brandId, emails)).map((row) => row.email)
   const added = emails.filter((to) => !alreadyOnTeam.includes(to))
+  const asked = await askersAmong(videoId, added)
   if (added.length > 0 && !onlyEmail) {
     const { access, offAt, people } = await sharingOf(videoId)
     if (linkOff({ offAt })) return { ok: false, error: 'link_off' } as const
@@ -115,19 +122,28 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     )
     const stillClosed = and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team'), nobodyElse)
     const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited' }).where(stillClosed)] : []
+    const open = exists(db.select({ one: sql`1` }).from(videoShare).where(and(eq(videoShare.videoId, videoId), ne(videoShare.access, 'team'))))
     const [first, ...rest] = added.map((to) =>
       db
         .insert(videoSharePerson)
         .values({ videoId, email: to, role: role ?? 'comment', invitedByUserId: actor.userId })
-        .onConflictDoUpdate({ target: [videoSharePerson.videoId, videoSharePerson.email], set: { ...(role && { role }), updatedAt: new Date() } }),
+        .onConflictDoUpdate({ target: [videoSharePerson.videoId, videoSharePerson.email], set: { ...(role && { role }), ...(asked.includes(to) && { emailedAt: null }), updatedAt: new Date() } }),
     )
-    await db.batch([first, ...rest, ...opening, db.update(videoShare).set({ updatedAt: changedNow() }).where(eq(videoShare.videoId, videoId))])
+    await db.batch([
+      first,
+      ...rest,
+      ...opening,
+      db.update(videoShare).set({ updatedAt: changedNow() }).where(eq(videoShare.videoId, videoId)),
+      // Answered, unless someone closed the video in the meantime.
+      db.delete(videoAccessRequest).where(and(requestsOf(videoId, asked), open)),
+    ])
   }
   const sharing = await sharingOf(videoId)
-  const to = added.filter((one) => !sharing.people.some((person) => person.email === one && person.emailedAt))
+  const closed = sharing.access === 'team' || linkOff(sharing)
+  const to = added.filter((one) => closed || !sharing.people.some((person) => person.email === one && person.emailedAt))
   if (to.length === 0) return { ok: true, sharing, alreadyOnTeam, notEmailed: [] } as const
   const token = new URL(sharing.url).searchParams.get('link')!
-  const notEmailed = await emailInvites(actor, { videoId, title: owned.title, url: sharing.url, token, to, message })
+  const notEmailed = await emailInvites(actor, { videoId, title: owned.title, url: sharing.url, token, to, asked, message })
   return { ok: true, sharing: await sharingOf(videoId), alreadyOnTeam, notEmailed } as const
 }
 
@@ -138,6 +154,16 @@ export async function removeVideoPerson(actor: VideoActor, input: z.infer<typeof
   if (!(await ownedVideo(actor, input.videoId))) return NOT_FOUND
   await db.delete(videoSharePerson).where(and(eq(videoSharePerson.videoId, input.videoId), eq(videoSharePerson.email, input.email)))
   return { ok: true, sharing: await sharingOf(input.videoId) } as const
+}
+
+export const declineVideoAccessInput = videoIdInput.extend({ email: email.describe('Their address, from requests in get_video_sharing.') })
+
+/** Says no to someone who asked for access. Nobody tells them, and asking again reaches nobody. Adding them still works. */
+export async function declineVideoAccess(actor: VideoActor, input: z.infer<typeof declineVideoAccessInput>) {
+  const { videoId } = input
+  if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
+  await db.update(videoAccessRequest).set({ declinedAt: new Date() }).where(and(waiting(videoId), requestsOf(videoId, [input.email])))
+  return { ok: true, sharing: await sharingOf(videoId) } as const
 }
 
 /** Someone who opens a link: signed in, or not (null). */
@@ -163,7 +189,7 @@ async function sharedVideo(viewer: Viewer, token: string) {
       .where(and(eq(videoSharePerson.videoId, found.id), eq(user.id, viewer.userId), eq(user.emailVerified, true)))
       .get())
   const guest = guestRole(found.share, invited?.role)
-  return guest.ok ? ({ ok: true, ...found, as: 'guest', role: guest.role } as const) : guest
+  return guest.ok ? ({ ok: true, ...found, as: 'guest', role: guest.role } as const) : { ...guest, closed: found }
 }
 
 /** The cuts a link shows, the newest first: only versions whose file is here, and only the newest unless the team shows earlier ones. */
@@ -196,10 +222,21 @@ export type SharedVideo = {
   drafts: Awaited<ReturnType<typeof sharedDrafts>>
 }
 
-/** What a link shows this viewer. A refusal says nothing about the video. */
-export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof shareLinkInput>): Promise<{ ok: true; video: SharedVideo } | { ok: false; error: 'not_found' | 'link_off' | 'no_access' }> {
+/** Someone who may not open the video: whether they asked to, and whether they have a name to ask with. */
+export type Outsider = { asked: boolean; named: boolean }
+type Refusal = { ok: false; error: 'not_found' | 'link_off' } | { ok: false; error: 'no_access'; you: Outsider | null }
+
+const nameOf = (row: { displayName: string | null; name: string } | undefined) => row?.displayName || row?.name
+
+/** What a link shows this viewer. A refusal says nothing about the video or its team, and not that a request was declined. */
+export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof shareLinkInput>): Promise<{ ok: true; video: SharedVideo } | Refusal> {
   const found = await sharedVideo(viewer, link)
-  if (!found.ok) return found
+  if (!found.ok) {
+    if (found.error !== 'no_access') return { ok: false, error: found.error }
+    if (!viewer) return { ok: false, error: 'no_access', you: null }
+    const [person, request] = await Promise.all([actorRow(viewer.userId), requestBy(viewer.userId, found.closed.id)])
+    return { ok: false, error: 'no_access', you: { asked: request !== undefined, named: Boolean(nameOf(person)) } }
+  }
   const { title, brandName, role, share } = found
   const [drafts, inApp] = await Promise.all([
     sharedDrafts(found.id, share.showEarlierVersions),
@@ -208,6 +245,73 @@ export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof s
   ])
   const team = found.as === 'team' ? { access: share.access, linkOff: linkOff(share), changedAt: share.updatedAt, videoId: inApp?.id ?? null } : null
   return { ok: true, video: { title, brandName, role, team, allowDownload: share.allowDownload, drafts } }
+}
+
+const requestBy = (userId: string, videoId: string) =>
+  db.select({ videoId: videoAccessRequest.videoId }).from(videoAccessRequest).where(and(eq(videoAccessRequest.videoId, videoId), eq(videoAccessRequest.userId, userId))).get()
+
+/** The most requests that wait for one video, so that strangers with its link can't flood the team. */
+const MAX_WAITING = 50
+
+export const askForVideoAccessInput = shareLinkInput.extend({
+  /** Needed from someone who has no name yet. */
+  name: z.string().trim().min(1).max(80).optional(),
+  message: z.string().trim().max(500).optional(),
+})
+
+/**
+ * Asks the team to let this viewer in, and emails those who run it. Once: asking again changes nothing and emails nobody,
+ * also after a no, and answers the same. Someone who can open the video already is told so (`ok`), and asks nobody.
+ */
+export async function askForVideoAccess(
+  viewer: Viewer,
+  { link, name, message }: z.infer<typeof askForVideoAccessInput>,
+): Promise<{ ok: true } | { ok: false; error: 'signed_out' | 'not_found' | 'link_off' | 'name_needed' | 'too_many' }> {
+  const found = await sharedVideo(viewer, link)
+  if (found.ok) return { ok: true }
+  if (found.error !== 'no_access') return { ok: false, error: found.error }
+  const person = viewer && (await actorRow(viewer.userId))
+  if (!viewer || !person?.emailVerified) return { ok: false, error: 'signed_out' }
+  const { id: videoId, title, brandId } = found.closed
+  const called = nameOf(person) || name
+  if (!called) return { ok: false, error: 'name_needed' }
+  if (!nameOf(person)) await db.update(user).set({ name: called }).where(and(eq(user.id, viewer.userId), eq(user.name, '')))
+  // One statement counts and takes the place, so that requests at the same time can't pass the limit together.
+  const [asked] = await db
+    .insert(videoAccessRequest)
+    .select(
+      db
+        .select({
+          videoId: sql<string>`${videoId}`.as('video_id'),
+          userId: user.id,
+          message: sql<string | null>`${message || null}`.as('message'),
+          declinedAt: sql<Date | null>`NULL`.as('declined_at'),
+          createdAt: sql<Date>`${Date.now()}`.as('created_at'),
+        })
+        .from(user)
+        .where(and(eq(user.id, viewer.userId), lt(db.$count(videoAccessRequest, waiting(videoId)), MAX_WAITING))),
+    )
+    .onConflictDoNothing()
+    .returning({ videoId: videoAccessRequest.videoId })
+  if (!asked) return (await requestBy(viewer.userId, videoId)) ? { ok: true } : { ok: false, error: 'too_many' }
+  const url = new URL(`/login?${new URLSearchParams({ next: `/videos/${videoId}?share=1` })}`, env.BETTER_AUTH_URL).toString()
+  const from = { name: called, email: person.email }
+  // The Share button shows the request too, so one that can't be emailed isn't lost.
+  await Promise.all((await answerersOf(brandId)).map((to) => sendAccessRequestEmail(to, { title, from, message: message || null, url }).catch((error) => console.error('Access request email failed', { error: String(error) }))))
+  return { ok: true }
+}
+
+/** Who is emailed about a request: the owners and admins who can open video projects, or else the first member who can. */
+async function answerersOf(brandId: string) {
+  const members = await db
+    .select({ userId: user.id, email: user.email, role: brandMember.role })
+    .from(brandMember)
+    .innerJoin(user, eq(user.id, brandMember.userId))
+    .where(eq(brandMember.brandId, brandId))
+    .orderBy(asc(brandMember.createdAt))
+  const able = (await Promise.all(members.map(async (member) => ((await flagEnabledForUser('videoEditing', member.userId)) ? [member] : [])))).flat()
+  const running = able.filter((member) => member.role !== 'member')
+  return (running.length > 0 ? running : able.slice(0, 1)).map((member) => member.email)
 }
 
 /** Serves a cut, or its poster, that a link shows this viewer. */

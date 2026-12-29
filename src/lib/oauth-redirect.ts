@@ -76,7 +76,8 @@ export function safeNextPath(next: unknown): string | null {
   const isUpgrade = next === '/billing/upgrade' || next.startsWith('/billing/upgrade?')
   const isInvite = next.startsWith('/invite?')
   const isWatch = next.startsWith('/watch?')
-  if (!isOAuth && !isUpgrade && !isInvite && !isWatch) return null
+  const isVideo = next.startsWith('/videos/')
+  if (!isOAuth && !isUpgrade && !isInvite && !isWatch && !isVideo) return null
   try {
     const parsed = new URL(next, 'https://glendy.invalid')
     if (parsed.origin !== 'https://glendy.invalid' || parsed.hash) return null
@@ -84,6 +85,7 @@ export function safeNextPath(next: unknown): string | null {
     if (isUpgrade && parsed.pathname !== '/billing/upgrade') return null
     if (isInvite && parsed.pathname !== '/invite') return null
     if (isWatch && parsed.pathname !== '/watch') return null
+    if (isVideo && !/^\/videos\/[\w-]+$/.test(parsed.pathname)) return null
     return `${parsed.pathname}${parsed.search}`
   } catch {
     return null

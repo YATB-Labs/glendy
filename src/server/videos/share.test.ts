@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { safeNextPath } from '#/lib/oauth-redirect'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -11,6 +12,8 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const share = await import('./share')
+const { getVideo } = await import('./videos')
+const { getServerPostHog } = await import('#/server/posthog')
 
 const dana = { userId: 'dana' }
 const sam = { userId: 'sam' }
@@ -80,7 +83,7 @@ describe('who a link lets in', () => {
   it('is the team only until someone shares the video', async () => {
     const link = await newLink()
     expect(must(await open(sam, link)).video).toMatchObject({ team: { access: 'team', linkOff: false, videoId: 'v1' }, role: 'comment', title: 'Launch day' })
-    for (const viewer of [null, eve, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
+    for (const viewer of [null, eve, priya]) expect(await open(viewer, link)).toMatchObject(NO_ACCESS)
   })
 
   it('is also the people added, by their verified email whatever its case', async () => {
@@ -88,10 +91,10 @@ describe('who a link lets in', () => {
     const added = must(await add([' PRIYA@guest.co ', 'mal@guest.co', 'sam@x.co'], 'view'))
     expect(added).toMatchObject({ alreadyOnTeam: ['sam@x.co'], sharing: { access: 'invited', people: [{ email: 'mal@guest.co' }, { email: 'priya@guest.co', role: 'view' }] } })
     expect(must(await open(priya, link)).video).toMatchObject({ team: null, role: 'view' })
-    for (const viewer of [null, eve, { userId: 'mal' }]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
+    for (const viewer of [null, eve, { userId: 'mal' }]) expect(await open(viewer, link)).toMatchObject(NO_ACCESS)
 
     must(await share.removeVideoPerson(dana, share.removeVideoPersonInput.parse({ videoId: 'v1', email: 'Priya@guest.co' })))
-    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    expect(await open(priya, link)).toMatchObject(NO_ACCESS)
   })
 
   it('is anyone while access is link, and a person added keeps the higher role', async () => {
@@ -110,13 +113,13 @@ describe('who a link lets in', () => {
     must(await add(['priya@guest.co']))
     must(await update({ access: 'team' }))
     expect(await add(['bob@guest.co'])).toMatchObject({ ok: false, error: 'team_only', people: [{ email: 'priya@guest.co' }] })
-    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    expect(await open(priya, link)).toMatchObject(NO_ACCESS)
     expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'team', people: [{ email: 'priya@guest.co' }] })
     // Only the people the creator said yes to: Mal was added after they were asked.
     const agreed = { videoId: 'v1', emails: ['bob@guest.co'], alsoLetIn: ['priya@guest.co'] }
     harness.current.sqlite.exec(`INSERT INTO video_share_person (video_id, email, role, invited_by_user_id, created_at, updated_at) VALUES ('v1', 'mal@guest.co', 'comment', 'dana', 0, 0)`)
     expect(await share.addVideoPeople(dana, agreed)).toMatchObject({ ok: false, error: 'team_only' })
-    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    expect(await open(priya, link)).toMatchObject(NO_ACCESS)
     must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'mal@guest.co' }))
     expect(must(await share.addVideoPeople(dana, agreed)).sharing.access).toBe('invited')
     must(await open(priya, link))
@@ -134,14 +137,14 @@ describe('who a link lets in', () => {
     must(await update({ access: 'invited' }))
     must(await add(['priya@guest.co']))
     expect((await addDuring(`UPDATE video_share SET access = 'team'`)).sharing.access).toBe('team')
-    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    expect(await open(priya, link)).toMatchObject(NO_ACCESS)
   })
 
   it('stays closed when someone else is added at the same time', async () => {
     const link = await newLink()
     const priyaToo = `INSERT INTO video_share_person (video_id, email, role, invited_by_user_id, created_at, updated_at) VALUES ('v1', 'priya@guest.co', 'comment', 'dana', 0, 0)`
     expect((await addDuring(priyaToo)).sharing.access).toBe('team')
-    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    expect(await open(priya, link)).toMatchObject(NO_ACCESS)
   })
 
   it('leaves a link open to anyone when a person is added', async () => {
@@ -160,7 +163,7 @@ describe('who a link lets in', () => {
     must(await update({ offAt: 'now' }))
     expect(await open(null, link)).toEqual({ ok: false, error: 'link_off' })
     must(await update({ access: 'team', offAt: null }))
-    for (const viewer of [null, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
+    for (const viewer of [null, priya]) expect(await open(viewer, link)).toMatchObject(NO_ACCESS)
   })
 
   it('changes nothing for someone who has not seen what a teammate changed', async () => {
@@ -314,6 +317,130 @@ describe('the invite email', () => {
     harness.current.sqlite.exec(`UPDATE video_invite_email SET created_at = created_at - 86400001`)
     expect(must(await invite(['p49@guest.co'])).notEmailed).toEqual([])
     expect(harness.current.sqlite.prepare('SELECT email FROM video_invite_email').all()).toEqual([{ email: 'p49@guest.co' }])
+  })
+})
+
+describe('asking for access', () => {
+  const ask = (viewer: { userId: string } | null, link: string, words: { name?: string; message?: string } = {}) => share.askForVideoAccess(viewer, share.askForVideoAccessInput.parse({ link, ...words }))
+  const sharingNow = async () => must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing
+  const decline = (email: string) => share.declineVideoAccess(dana, share.declineVideoAccessInput.parse({ videoId: 'v1', email }))
+  const waitingCount = async () => must(await getVideo(sam, { videoId: 'v1' })).accessRequestCount
+  const sql = (statement: string) => harness.current.sqlite.exec(statement)
+
+  it('shows the request to the team and emails its owner, once', async () => {
+    const link = await newLink()
+    expect(await open(null, link)).toEqual({ ok: false, error: 'no_access', you: null })
+    expect(await open(priya, link)).toEqual({ ok: false, error: 'no_access', you: { asked: false, named: true } })
+    expect(await ask(priya, link, { message: ' I edit the sponsor cut. ' })).toEqual({ ok: true })
+    expect(await ask(priya, link, { message: 'Hello?' })).toEqual({ ok: true })
+    expect(await open(priya, link)).toEqual({ ok: false, error: 'no_access', you: { asked: true, named: true } })
+    expect((await sharingNow()).requests).toMatchObject([{ email: 'priya@guest.co', name: 'Priya', message: 'I edit the sponsor cut.' }])
+    expect(await waitingCount()).toBe(1)
+    expect(must(await getVideo({ ...sam, onlyVideoId: 'v1' }, { videoId: 'v1' })).accessRequestCount).toBe(0)
+    expect(emails).toMatchObject([{ to: 'dana@x.co', replyTo: 'Priya@guest.co', subject: 'Priya asks to see “Launch day”' }])
+    const next = new URL(/https:\S+/.exec(emails[0].text)![0]).searchParams.get('next')
+    expect(next).toBe('/videos/v1?share=1')
+    expect(safeNextPath(next)).toBe(next)
+  })
+
+  it('emails the owners and admins who can open video projects, or else the first member who can', async () => {
+    const link = await newLink()
+    sql(`UPDATE brand_member SET role = 'admin' WHERE user_id = 'sam'`)
+    must(await ask(priya, link))
+    expect(emails.map((email) => email.to).sort()).toEqual(['dana@x.co', 'sam@x.co'])
+    emails.length = 0
+    sql(`UPDATE brand_member SET role = 'member' WHERE user_id = 'sam'`)
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
+    vi.mocked(getServerPostHog).mockReturnValue({ evaluateFlags: async (id: string) => ({ getFlag: () => id === 'sam' }) } as never)
+    must(await ask(eve, link))
+    vi.mocked(getServerPostHog).mockReset()
+    expect(emails.map((email) => email.to)).toEqual(['sam@x.co'])
+  })
+
+  it('needs a confirmed email, a name, and a link that is on', async () => {
+    const link = await newLink()
+    for (const viewer of [null, { userId: 'mal' }]) expect(await ask(viewer, link, { name: 'Mal' })).toEqual({ ok: false, error: 'signed_out' })
+    sql(`UPDATE user SET name = '' WHERE id IN ('priya', 'eve')`)
+    expect(await open(priya, link)).toMatchObject({ you: { named: false } })
+    expect(await ask(priya, link)).toEqual({ ok: false, error: 'name_needed' })
+    must(await ask(priya, link, { name: 'Priya Shah' }))
+    // Someone who has a name keeps it.
+    must(await ask(priya, link, { name: 'Someone Else' }))
+    expect((await sharingNow()).requests).toMatchObject([{ name: 'Priya Shah' }])
+    must(await update({ offAt: 'now' }))
+    expect(await ask(eve, link, { name: 'Eve' })).toEqual({ ok: false, error: 'link_off' })
+    expect(await ask(eve, 'nothing', { name: 'Eve' })).toEqual(NOT_FOUND)
+    expect(emails).toHaveLength(1)
+  })
+
+  it('makes no link or markup of what they typed', async () => {
+    const link = await newLink()
+    sql(`UPDATE user SET name = 'Ann evil.com\nBcc: x' WHERE id = 'priya'`)
+    must(await ask(priya, link, { message: 'See <b>https://evil.com</b>' }))
+    expect(emails[0].subject).not.toMatch(/evil\.com|\n/)
+    expect(emails[0].html).not.toMatch(/evil\.com|<b>/)
+    expect(emails[0].html.match(/href=/g)).toHaveLength(1)
+  })
+
+  it('is answered by adding them, which emails them even if they were invited before', async () => {
+    const link = await newLink()
+    must(await add(['priya@guest.co']))
+    must(await update({ access: 'team' }))
+    must(await ask(priya, link))
+    emails.length = 0
+    const added = must(await add(['priya@guest.co']))
+    expect(added).toMatchObject({ notEmailed: [], sharing: { access: 'invited', requests: [] } })
+    expect(emails).toMatchObject([{ to: 'priya@guest.co', subject: 'Dana gave you access to “Launch day”' }])
+    must(await open(priya, link))
+    must(await add(['priya@guest.co']))
+    expect(emails).toHaveLength(1)
+  })
+
+  it('still waits when someone closed the video while they were let in', async () => {
+    const link = await newLink()
+    sql(`INSERT INTO user (id, name, email, email_verified) VALUES ('bob', 'Bob', 'bob@guest.co', 1)`)
+    must(await ask({ userId: 'bob' }, link))
+    must(await update({ access: 'invited' }))
+    const added = await addDuring(`UPDATE video_share SET access = 'team'`)
+    expect(added).toMatchObject({ notEmailed: [{ email: 'bob@guest.co', error: 'no_access' }], sharing: { requests: [{ email: 'bob@guest.co' }] } })
+    // Also when all that is asked is to email the link again.
+    sql(`UPDATE video_share_person SET emailed_at = 1`)
+    expect(must(await share.addVideoPeople(dana, { videoId: 'v1', emails: ['bob@guest.co'], onlyEmail: true })).notEmailed).toEqual([{ email: 'bob@guest.co', error: 'no_access' }])
+  })
+
+  it('is told nothing about a no, can not ask again, and can still be added later', async () => {
+    const link = await newLink()
+    must(await ask(priya, link))
+    emails.length = 0
+    expect(must(await decline('PRIYA@guest.co')).sharing.requests).toEqual([])
+    expect(await share.declineVideoAccess(eve, { videoId: 'v1', email: 'priya@guest.co' })).toEqual(NOT_FOUND)
+    expect(await ask(priya, link)).toEqual({ ok: true })
+    expect(await open(priya, link)).toMatchObject({ you: { asked: true } })
+    expect(await waitingCount()).toBe(0)
+    expect(emails).toEqual([])
+    must(await add(['priya@guest.co']))
+    must(await open(priya, link))
+  })
+
+  it('is over once they join the team', async () => {
+    const link = await newLink()
+    must(await ask(eve, link))
+    sql(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'eve', 'member')`)
+    expect((await sharingNow()).requests).toEqual([])
+    expect(await waitingCount()).toBe(0)
+  })
+
+  it('stops at 50 that wait, also for requests at the same time', async () => {
+    const link = await newLink()
+    const crowd = Array.from({ length: 52 }, (_, i) => `g${i}`)
+    sql(`INSERT INTO user (id, name, email, email_verified) VALUES ${crowd.map((id) => `('${id}', 'Guest', '${id}@guest.co', 1)`).join(', ')}`)
+    const answers = await Promise.all(crowd.map((userId) => ask({ userId }, link)))
+    expect(answers.filter((answer) => answer.ok)).toHaveLength(50)
+    expect(answers.filter((answer) => !answer.ok)).toEqual(Array(2).fill({ ok: false, error: 'too_many' }))
+    const first = crowd[answers.findIndex((answer) => answer.ok)]
+    expect(await ask({ userId: first }, link)).toEqual({ ok: true })
+    must(await decline(`${first}@guest.co`))
+    must(await ask(priya, link))
   })
 })
 

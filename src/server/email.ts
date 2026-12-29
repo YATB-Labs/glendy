@@ -106,32 +106,51 @@ export async function sendInviteEmail(to: string, input: { brandName: string; in
   })
 }
 
-/** For someone outside the team: a link to watch a video. Everything the sender typed is shown as their words, and is never a link. */
-export async function sendVideoInviteEmail(
-  to: string,
-  input: { title: string; sender: { name: string; email: string }; message: string | null; url: string; onlyInvited: boolean },
-) {
-  const { url, onlyInvited, sender } = input
-  const oneLine = (value: string) => unlinked(value.replace(/\s+/g, ' '))
-  const name = oneLine(sender.name)
-  const headline = `${name} shared “${oneLine(input.title)}” with you`
+const oneLine = (value: string) => unlinked(value.replace(/\s+/g, ' '))
+
+type Person = { name: string; email: string }
+
+/** An email about a video, from one person to another who may not know them. What `from` typed is shown as their words, and is never a link. */
+async function sendVideoEmail(to: string, { from, headline, action, url, end, ...input }: { from: Person; headline: string; message: string | null; action: string; url: string; end: string }) {
   const message = input.message && unlinked(input.message)
+  const name = oneLine(from.name)
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    replyTo: from.email,
+    to,
+    subject: headline,
+    text: [`${headline} on ${siteConfig.name}.`, ...(message ? [`${name} wrote:\n${message}`] : []), `${action}: ${url}`, end].join('\n\n'),
+    html: [
+      `<p>${escapeHtml(headline)} on ${siteConfig.name}.</p>`,
+      message ? `<p>${escapeHtml(name)} wrote:</p><blockquote style="margin:0;padding:12px 16px;border-radius:16px;background:#f4f4f5;white-space:pre-wrap">${escapeHtml(message)}</blockquote>` : '',
+      `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">${action}</a></p>`,
+      `<p style="color:#71717a;font-size:13px">${escapeHtml(end)}</p>`,
+    ].join(''),
+  })
+}
+
+/** For someone in the team: a person outside it asks to see a video. */
+export async function sendAccessRequestEmail(to: string, { title, from, message, url }: { title: string; from: Person; message: string | null; url: string }) {
+  const name = oneLine(from.name)
+  await sendVideoEmail(to, {
+    from,
+    headline: `${name} asks to see “${oneLine(title)}”`,
+    message,
+    action: 'Review request',
+    url,
+    end: `From ${from.email}. We checked that this address is theirs. If you don't know ${name}, you can ignore this email.`,
+  })
+}
+
+/** For someone outside the team: a link to watch a video. `asked` is set when they asked for it. */
+export async function sendVideoInviteEmail(to: string, input: { title: string; sender: Person; message: string | null; url: string; onlyInvited: boolean; asked: boolean }) {
+  const { url, onlyInvited, sender, message, asked } = input
+  const name = oneLine(sender.name)
+  const title = oneLine(input.title)
   const end = [
     `Sent by ${name === oneLine(sender.email) ? '' : `${name}, `}${sender.email}.`,
     ...(onlyInvited ? [`The link works for ${to}. ${FEATURE_FLAGS.signUp ? "We'll email you a code to check that it's you." : 'You need an account with that address.'}`] : []),
     `If you don't know ${name}, you can ignore this email.`,
   ].join(' ')
-  await env.EMAIL.send({
-    from: { email: env.EMAIL_FROM, name: siteConfig.name },
-    replyTo: sender.email,
-    to,
-    subject: headline,
-    text: [`${headline} on ${siteConfig.name}.`, ...(message ? [`${name} wrote:\n${message}`] : []), `Watch the video: ${url}`, end].join('\n\n'),
-    html: [
-      `<p>${escapeHtml(headline)} on ${siteConfig.name}.</p>`,
-      message ? `<p>${escapeHtml(name)} wrote:</p><blockquote style="margin:0;padding:12px 16px;border-radius:16px;background:#f4f4f5;white-space:pre-wrap">${escapeHtml(message)}</blockquote>` : '',
-      `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">Watch the video</a></p>`,
-      `<p style="color:#71717a;font-size:13px">${escapeHtml(end)}</p>`,
-    ].join(''),
-  })
+  await sendVideoEmail(to, { from: sender, headline: asked ? `${name} gave you access to “${title}”` : `${name} shared “${title}” with you`, message, action: 'Watch the video', url, end })
 }

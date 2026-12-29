@@ -398,7 +398,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'get_video',
-    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft whose status is uploading has no video here yet, and can be reviewed all the same once it has a versionNumber. openComments counts its review comments still to handle: list_video_comments reads them. To read a file itself, call get_video_file_url.',
+    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft whose status is uploading has no video here yet, and can be reviewed all the same once it has a versionNumber. openComments counts its review comments still to handle: list_video_comments reads them. accessRequestCount is how many people wait to be let in: get_video_sharing shows them. To read a file itself, call get_video_file_url.',
     videoIdInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => {

@@ -183,7 +183,7 @@ describe('a team always has an owner', () => {
 
   it('knows every table whose rows are deleted with their user', () => {
     // A new one that holds a brand's data belongs in the trigger user_delete_spares_shared_brands. The others are the person's own.
-    const own = ['account', 'agent_call_free_weekly_alert', 'agent_call_free_weekly_usage', 'billing_customer', 'mcp_oauth_code', 'mcp_oauth_grant', 'oauth_state', 'profile', 'session', 'video_invite_email']
+    const own = ['account', 'agent_call_free_weekly_alert', 'agent_call_free_weekly_usage', 'billing_customer', 'mcp_oauth_code', 'mcp_oauth_grant', 'oauth_state', 'profile', 'session', 'video_access_request', 'video_invite_email']
     const inTrigger = ['agent_call_subscription', 'brand', 'brand_member', 'image_generation', 'video_comment', 'wallet_topup']
     const tables = harness.current.sqlite
       .prepare(`SELECT DISTINCT m.name FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = 'user' AND f.on_delete = 'CASCADE'`)
