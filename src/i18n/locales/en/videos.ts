@@ -1,3 +1,4 @@
+import { siteConfig } from '#/lib/site'
 // The Videos pages: the list of projects, and one project with its drafts and files.
 export default {
   newVideo: 'New video',
@@ -91,4 +92,18 @@ export default {
   deleteConfirm: 'Delete file',
   deleting: 'Deleting…',
   deleteFailed: 'It didn’t delete. Check your connection and try again.',
+
+  sharedHead: 'Shared video',
+  sharedBy: 'Shared by {name}',
+  noSharedVersion: 'There’s no version to watch yet.',
+  needAccessTitle: 'You need access',
+  needAccessBody: 'Enter your email to open this video.',
+  notSharedBody: 'This video isn’t shared with {email}. Ask the person who sent you the link to add you.',
+  linkOffTitle: 'This link is off',
+  linkGoneTitle: 'This link doesn’t work',
+  askForNewLink: 'Ask the person who sent it for a new one.',
+  guestPage: 'You’re on the {team} team. This is the page your guests see.',
+  guestPageTeamOnly: 'You’re on the {team} team. Only your team can open this link.',
+  guestPageOff: 'You’re on the {team} team. This link is off for guests.',
+  openInApp: `Open in ${siteConfig.name}`,
 } as const

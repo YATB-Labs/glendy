@@ -66,7 +66,7 @@ export function redirectHostLabel(raw: string): string {
 
 /**
  * Allowlists post-login return paths so `/login?next=...` can only redirect back to `/oauth/authorize?...`
- * `/billing/upgrade` (with an optional query) or `/invite?...` on the same origin. Blocks protocol-relative (`//evil.com`),
+ * `/billing/upgrade` (with an optional query), `/invite?...` or `/watch?...` on the same origin. Blocks protocol-relative (`//evil.com`),
  * backslashes, hashes, and absolute URLs.
  */
 export function safeNextPath(next: unknown): string | null {
@@ -75,13 +75,15 @@ export function safeNextPath(next: unknown): string | null {
   const isOAuth = next.startsWith('/oauth/authorize?')
   const isUpgrade = next === '/billing/upgrade' || next.startsWith('/billing/upgrade?')
   const isInvite = next.startsWith('/invite?')
-  if (!isOAuth && !isUpgrade && !isInvite) return null
+  const isWatch = next.startsWith('/watch?')
+  if (!isOAuth && !isUpgrade && !isInvite && !isWatch) return null
   try {
     const parsed = new URL(next, 'https://glendy.invalid')
     if (parsed.origin !== 'https://glendy.invalid' || parsed.hash) return null
     if (isOAuth && parsed.pathname !== '/oauth/authorize') return null
     if (isUpgrade && parsed.pathname !== '/billing/upgrade') return null
     if (isInvite && parsed.pathname !== '/invite') return null
+    if (isWatch && parsed.pathname !== '/watch') return null
     return `${parsed.pathname}${parsed.search}`
   } catch {
     return null

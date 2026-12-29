@@ -7,11 +7,12 @@ import { resetPostHogIdentity } from '#/lib/posthog'
 import { useTurnstile } from './turnstile'
 import { Button, Divider, Field, FormError } from './ui'
 
-/** For the pages that sign people in: those under _guest, and an invite's. */
+/** For the pages that sign people in: those under _guest, an invite's, and a shared video's. */
 export function usePublicConfig() {
   const guest = useMatch({ from: '/_guest', shouldThrow: false })?.loaderData
   const invite = useMatch({ from: '/invite', shouldThrow: false })?.loaderData
-  const config = guest ?? invite
+  const watch = useMatch({ from: '/watch', shouldThrow: false })?.loaderData
+  const config = guest ?? invite ?? watch
   if (!config) throw new Error('No public config on this page')
   return config
 }
