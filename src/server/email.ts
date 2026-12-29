@@ -136,6 +136,10 @@ export async function sendInviteEmail(to: string, input: { brandName: string; in
 
 const oneLine = (value: string) => unlinked(value.replace(/\s+/g, ' '))
 
+const quote = (words: string) => `<blockquote style="margin:0;padding:12px 16px;border-radius:16px;background:#f4f4f5;white-space:pre-wrap">${escapeHtml(words)}</blockquote>`
+const button = (url: string, action: string) =>
+  `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">${action}</a></p>`
+
 type Person = { name: string; email: string }
 
 /** An email about a video, from one person to another who may not know them. What `from` typed is shown as their words, and is never a link. */
@@ -150,8 +154,8 @@ async function sendVideoEmail(to: string, { from, headline, action, url, end, ..
     text: [`${headline} on ${siteConfig.name}.`, ...(message ? [`${name} wrote:\n${message}`] : []), `${action}: ${url}`, end].join('\n\n'),
     html: [
       `<p>${escapeHtml(headline)} on ${siteConfig.name}.</p>`,
-      message ? `<p>${escapeHtml(name)} wrote:</p><blockquote style="margin:0;padding:12px 16px;border-radius:16px;background:#f4f4f5;white-space:pre-wrap">${escapeHtml(message)}</blockquote>` : '',
-      `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">${action}</a></p>`,
+      message ? `<p>${escapeHtml(name)} wrote:</p>${quote(message)}` : '',
+      button(url, action),
       `<p style="color:#71717a;font-size:13px">${escapeHtml(end)}</p>`,
     ].join(''),
   })
@@ -181,4 +185,32 @@ export async function sendVideoInviteEmail(to: string, input: { title: string; s
     `If you don't know ${name}, you can ignore this email.`,
   ].join(' ')
   await sendVideoEmail(to, { from: sender, headline: asked ? `${name} gave you access to “${title}”` : `${name} shared “${title}” with you`, message, action: 'Watch the video', url, end })
+}
+
+/** What someone wrote, as an email shows it: the page has the rest. */
+const excerpt = (value: string) => unlinked(/^.{0,500}/su.exec(value)![0]) + (value.length > 500 ? '…' : '')
+const MAX_REPLIES_SHOWN = 10
+
+/** For a guest: what the team answered in the threads they wrote in. `toYou` is what they wrote there last. No email address of the team's is in it, because the page shows none. */
+export async function sendRepliesEmail(to: string, input: { title: string; replies: { name: string; body: string; toYou: string }[]; action: string; url: string; stopUrl: string }) {
+  const { replies, action, url, stopUrl } = input
+  const title = oneLine(input.title)
+  const headline = replies.length === 1 ? `New reply from ${oneLine(replies[0].name)} on “${title}”` : `${replies.length} new replies on “${title}”`
+  const shown = replies.slice(0, MAX_REPLIES_SHOWN).map((reply) => ({ name: oneLine(reply.name), body: excerpt(reply.body), toYou: excerpt(reply.toYou) }))
+  const more = replies.length > shown.length ? [`And ${replies.length - shown.length} more.`] : []
+  const why = 'You get this because you commented on this video. To answer, open the video. Nobody reads replies to this email.'
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    to,
+    subject: headline,
+    text: [`${headline}.`, ...shown.map(({ name, body, toYou }) => `You wrote:\n${toYou}\n\n${name} replied:\n${body}`), ...more, `${action}: ${url}`, why, `Stop these emails: ${stopUrl}`].join('\n\n'),
+    html: [
+      `<p>${escapeHtml(headline)}.</p>`,
+      ...shown.map(({ name, body, toYou }) => `<p>You wrote:</p>${quote(toYou)}<p>${escapeHtml(name)} replied:</p><p style="white-space:pre-wrap">${escapeHtml(body)}</p>`),
+      ...more.map((line) => `<p>${line}</p>`),
+      button(url, action),
+      `<p style="color:#71717a;font-size:13px">${why}</p>`,
+      `<p style="color:#71717a;font-size:13px"><a href="${escapeHtml(stopUrl)}">Stop these emails</a></p>`,
+    ].join(''),
+  })
 }
