@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Hisob: {name}',
   add: 'Qoʻshish',
   all: 'Hammasi',
   back: 'Orqaga',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Karusel uslublari',
   navSupport: 'Yordam',
   navUploads: 'Yuklanganlar',
+  navVideos: 'Videolar',
   sidebarCollapse: 'Yon panelni yigʻish',
   sidebarExpand: 'Yon panelni yoyish',
 } as const satisfies Translation<typeof en>

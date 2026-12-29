@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'መለያ፦ {name}',
   add: 'አክል',
   all: 'ሁሉም',
   back: 'ተመለስ',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'የካሩሰል ቅጦች',
   navSupport: 'ድጋፍ',
   navUploads: 'ሰቀላዎች',
+  navVideos: 'ቪዲዮዎች',
   sidebarCollapse: 'የጎን አሞሌን ሰብስብ',
   sidebarExpand: 'የጎን አሞሌን ዘርጋ',
 } as const satisfies Translation<typeof en>

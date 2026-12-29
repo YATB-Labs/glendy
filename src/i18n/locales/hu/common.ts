@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Fiók: {name}',
   add: 'Hozzáadás',
   all: 'Összes',
   back: 'Vissza',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Karusszelstílusok',
   navSupport: 'Támogatás',
   navUploads: 'Feltöltések',
+  navVideos: 'Videók',
   sidebarCollapse: 'Oldalsáv összecsukása',
   sidebarExpand: 'Oldalsáv kibontása',
 } as const satisfies Translation<typeof en>
