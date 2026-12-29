@@ -8,8 +8,8 @@ import { Icon, TeamMark } from '#/components/team/parts'
 import { Button, buttonClass, Field, FormError, Picker, SwitchField, TEXTAREA } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
-import { linkOff, type ShareAccess } from '#/lib/video-share'
-import { addVideoPeopleFn, declineVideoAccessFn, removeVideoPersonFn, replaceVideoLinkFn, updateVideoSharingFn, videoSharingFn } from '#/server/videos/functions'
+import { linkOff, SHARE_ROLES, type ShareAccess, type ShareRole } from '#/lib/video-share'
+import { addVideoPeopleFn, declineVideoAccessFn, removeVideoPersonFn, replaceVideoLinkFn, setVideoPersonRoleFn, updateVideoSharingFn, videoSharingFn } from '#/server/videos/functions'
 import type { VideoSharing } from '#/server/videos/share'
 
 type Video = { id: string; title: string }
@@ -162,6 +162,13 @@ const ACCESS = {
   link: ['videos.shareAnyone', 'videos.shareAnyoneDetail'],
 } as const satisfies Record<ShareAccess, readonly [PlainKey, PlainKey]>
 
+const ROLE = { view: 'videos.shareCanView', comment: 'videos.shareCanComment' } as const satisfies Record<ShareRole, PlainKey>
+
+function RolePicker({ label, role, disabled, onChange }: { label: string; role: ShareRole; disabled: boolean; onChange: (role: ShareRole) => void }) {
+  const { t } = useI18n()
+  return <Picker label={label} hideLabel compact value={role} options={SHARE_ROLES.map((value) => ({ value, label: t(ROLE[value]) }))} onChange={(value) => onChange(value as ShareRole)} disabled={disabled} />
+}
+
 function Access({
   sharing,
   onChange,
@@ -177,10 +184,11 @@ function Access({
 }) {
   const { t, rich, locale } = useI18n()
   const day = useDay()
-  const { videoId, access, team, people, requests, url } = sharing
+  const { videoId, access, linkRole, team, people, requests, url } = sharing
   const { run, save, saving, error, setError } = useSettings(sharing, onChange)
   const [text, setText] = useState('')
   const [message, setMessage] = useState('')
+  const [role, setRole] = useState<ShareRole>('comment')
   // Who else would get back in, while the creator decides.
   const [others, setOthers] = useState<string[] | null>(null)
   const [allowing, setAllowing] = useState<{ email: string; others: string[] } | null>(null)
@@ -227,7 +235,7 @@ function Access({
   }
 
   /** Adds or emails them, and says what came of it. Null when it didn't work and the window says why. */
-  async function add(emails: string[], how: { message?: string; alsoLetIn?: string[]; onlyEmail?: boolean }) {
+  async function add(emails: string[], how: { role?: ShareRole; message?: string; alsoLetIn?: string[]; onlyEmail?: boolean }) {
     onNotice(null)
     let added: Added | undefined
     await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, ...how } })))
@@ -241,13 +249,16 @@ function Access({
     e.preventDefault()
     const { emails, problem } = readEmails(t, text)
     if (problem) return setError(problem)
-    const added = await add(emails, { message, alsoLetIn: others ?? undefined })
+    const added = await add(emails, { role, message, alsoLetIn: others ?? undefined })
     if (added?.ok === false && added.error === 'team_only') setOthers(added.people.map((person) => person.email))
     if (!added?.ok) return
     // Who still needs the email stays in the form, with the message.
     const left = added.notEmailed.filter((one) => one.error !== 'rate_limited').map((one) => one.email)
     setText(left.join(', '))
-    if (left.length === 0) setMessage('')
+    if (left.length === 0) {
+      setMessage('')
+      setRole('comment')
+    }
     setOthers(null)
   }
 
@@ -270,6 +281,15 @@ function Access({
     if (!done) return
     onNotice(words)
     list.current?.focus()
+  }
+
+  async function changeRole(email: string, role: ShareRole) {
+    onNotice(null)
+    await run(async () => {
+      const result = await setVideoPersonRoleFn({ data: { videoId, email, role } })
+      // Someone else removed them: show that.
+      return result.ok || result.error === 'not_found' ? result : videoSharingFn({ data: { videoId } })
+    })
   }
 
   async function copy() {
@@ -309,6 +329,7 @@ function Access({
           />
           {inviting && (
             <>
+              <RolePicker label={t('videos.shareRoleOfInvited')} role={role} disabled={saving} onChange={setRole} />
               <label className="block text-sm">
                 <span className="mb-1.5 block font-medium text-zinc-700">{t('videos.shareMessage')}</span>
                 <textarea ref={note} dir="auto" rows={3} maxLength={500} value={message} readOnly={saving} onChange={(e) => setMessage(e.target.value)} className={TEXTAREA} />
@@ -326,6 +347,7 @@ function Access({
                   onClick={() => {
                     setText('')
                     setMessage('')
+                    setRole('comment')
                     setOthers(null)
                     setError(null)
                   }}
@@ -377,7 +399,7 @@ function Access({
                 </span>
                 <span className="text-zinc-500">{t('videos.shareFullAccess')}</span>
               </li>
-              {people.map(({ email, emailedAt }) => (
+              {people.map(({ email, role, emailedAt }) => (
                 <li key={email} className="flex min-h-14 flex-wrap items-center gap-x-3 py-1 text-sm">
                   <span className="grid size-9 flex-none place-items-center rounded-full bg-zinc-100 text-zinc-600">
                     <Icon className="size-4"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></Icon>
@@ -386,7 +408,8 @@ function Access({
                     <bdi className="block font-medium wrap-anywhere">{email}</bdi>
                     <span className="block text-zinc-500">{access === 'team' ? t('videos.shareClosedToThem') : emailedAt ? t('videos.shareInvited', { day: day(emailedAt) }) : t('videos.shareNotEmailed')}</span>
                   </span>
-                  <span className="flex flex-none">
+                  <span className="flex max-w-full flex-none flex-wrap items-center">
+                    <RolePicker label={t('videos.shareRoleOf', { email })} role={role} disabled={saving} onChange={(value) => void changeRole(email, value)} />
                     {/* Not while they couldn't open it. */}
                     {!emailedAt && !off && access !== 'team' && (
                       <button type="button" disabled={saving} aria-label={t('videos.shareEmailLinkTo', { email })} onClick={() => void add([email], { onlyEmail: true })} className={buttonClass('quiet', 'sm')}>{t('videos.shareEmailLink')}</button>
@@ -410,13 +433,16 @@ function Access({
               ))}
             </ul>
           </section>
-          <Picker
-            label={t('videos.shareLink')}
-            value={access}
-            options={(['team', 'invited', 'link'] as const).map((value) => ({ value, label: t(ACCESS[value][0]), detail: t(ACCESS[value][1]), icon: ACCESS_ICON[value] }))}
-            onChange={(value) => void change({ access: value as ShareAccess })}
-            disabled={saving}
-          />
+          <div className="space-y-2">
+            <Picker
+              label={t('videos.shareLink')}
+              value={access}
+              options={(['team', 'invited', 'link'] as const).map((value) => ({ value, label: t(ACCESS[value][0]), detail: t(ACCESS[value][1]), icon: ACCESS_ICON[value] }))}
+              onChange={(value) => void change({ access: value as ShareAccess })}
+              disabled={saving}
+            />
+            {access === 'link' && <RolePicker label={t('videos.shareRoleOfLink')} role={linkRole} disabled={saving} onChange={(value) => void change({ linkRole: value })} />}
+          </div>
           <FormError message={error} />
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={saving} onClick={() => void copy()} className={buttonClass()}>{t(copied === url ? 'common.copied' : 'videos.shareCopy')}</button>
