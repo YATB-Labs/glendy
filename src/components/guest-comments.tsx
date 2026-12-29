@@ -328,7 +328,7 @@ function Thread({
               )}
               {mine(reply) && editing !== reply.id && (
                 <div className="flex gap-4">
-                  <button type="button" onClick={() => setEditing(reply.id)} className={LINK}>{t('common.edit')}</button>
+                  <button type="button" disabled={editing !== null} onClick={() => setEditing(reply.id)} className={LINK}>{t('common.edit')}</button>
                   <button type="button" aria-label={t('videos.deleteReply')} onClick={() => onDelete(reply.id)} className={LINK}>{t('common.delete')}</button>
                 </div>
               )}
@@ -341,7 +341,7 @@ function Thread({
           <button type="button" aria-expanded={replying} disabled={sending} onClick={() => setReplying(!replying)} className={LINK}>{t('videos.reply')}</button>
           {mine(thread) && editing !== thread.id && (
             <>
-              <button type="button" onClick={() => setEditing(thread.id)} className={LINK}>{t('common.edit')}</button>
+              <button type="button" disabled={editing !== null} onClick={() => setEditing(thread.id)} className={LINK}>{t('common.edit')}</button>
               {thread.replies.length === 0 && <button type="button" aria-label={t('videos.deleteComment')} onClick={() => onDelete(thread.id)} className={LINK}>{t('common.delete')}</button>}
             </>
           )}
