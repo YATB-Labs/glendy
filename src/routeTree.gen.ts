@@ -54,6 +54,7 @@ import { Route as OnboardingYouRouteImport } from './routes/onboarding/you'
 import { Route as OnboardingWelcomeRouteImport } from './routes/onboarding_.welcome'
 import { Route as SiteSplatRouteImport } from './routes/site.$'
 import { Route as StarterStylesSplatRouteImport } from './routes/starter-styles.$'
+import { Route as WatchStopRouteImport } from './routes/watch_.stop'
 import { Route as AppCarouselsIndexRouteImport } from './routes/_app/carousels.index'
 import { Route as AppCarouselsConversionIdRouteImport } from './routes/_app/carousels.$conversionId'
 import { Route as AppCarouselsNewRouteImport } from './routes/_app/carousels.new'
@@ -333,6 +334,11 @@ const SiteSplatRoute = SiteSplatRouteImport.update({
 const StarterStylesSplatRoute = StarterStylesSplatRouteImport.update({
   id: '/starter-styles/$',
   path: '/starter-styles/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WatchStopRoute = WatchStopRouteImport.update({
+  id: '/watch_/stop',
+  path: '/watch/stop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppCarouselsIndexRoute = AppCarouselsIndexRouteImport.update({
@@ -674,6 +680,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
   '/starter-styles/$': typeof StarterStylesSplatRoute
+  '/watch/stop': typeof WatchStopRoute
   '/blog/': typeof BlogIndexRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
@@ -772,6 +779,7 @@ export interface FileRoutesByTo {
   '/onboarding/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
   '/starter-styles/$': typeof StarterStylesSplatRoute
+  '/watch/stop': typeof WatchStopRoute
   '/blog': typeof BlogIndexRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
@@ -875,6 +883,7 @@ export interface FileRoutesById {
   '/onboarding_/welcome': typeof OnboardingWelcomeRoute
   '/site/$': typeof SiteSplatRoute
   '/starter-styles/$': typeof StarterStylesSplatRoute
+  '/watch_/stop': typeof WatchStopRoute
   '/blog/': typeof BlogIndexRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/_app/carousels/$conversionId': typeof AppCarouselsConversionIdRoute
@@ -977,6 +986,7 @@ export interface FileRouteTypes {
     | '/onboarding/welcome'
     | '/site/$'
     | '/starter-styles/$'
+    | '/watch/stop'
     | '/blog/'
     | '/onboarding/'
     | '/carousels/$conversionId'
@@ -1075,6 +1085,7 @@ export interface FileRouteTypes {
     | '/onboarding/welcome'
     | '/site/$'
     | '/starter-styles/$'
+    | '/watch/stop'
     | '/blog'
     | '/onboarding'
     | '/carousels/$conversionId'
@@ -1177,6 +1188,7 @@ export interface FileRouteTypes {
     | '/onboarding_/welcome'
     | '/site/$'
     | '/starter-styles/$'
+    | '/watch_/stop'
     | '/blog/'
     | '/onboarding/'
     | '/_app/carousels/$conversionId'
@@ -1263,6 +1275,7 @@ export interface RootRouteChildren {
   OnboardingWelcomeRoute: typeof OnboardingWelcomeRoute
   SiteSplatRoute: typeof SiteSplatRoute
   StarterStylesSplatRoute: typeof StarterStylesSplatRoute
+  WatchStopRoute: typeof WatchStopRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFacebookRoute: typeof ApiAuthFacebookRouteWithChildren
   ApiAuthInstagramRoute: typeof ApiAuthInstagramRouteWithChildren
@@ -1614,6 +1627,13 @@ declare module '@tanstack/react-router' {
       path: '/starter-styles/$'
       fullPath: '/starter-styles/$'
       preLoaderRoute: typeof StarterStylesSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/watch_/stop': {
+      id: '/watch_/stop'
+      path: '/watch/stop'
+      fullPath: '/watch/stop'
+      preLoaderRoute: typeof WatchStopRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/carousels/': {
@@ -2227,6 +2247,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingWelcomeRoute: OnboardingWelcomeRoute,
   SiteSplatRoute: SiteSplatRoute,
   StarterStylesSplatRoute: StarterStylesSplatRoute,
+  WatchStopRoute: WatchStopRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFacebookRoute: ApiAuthFacebookRouteWithChildren,
   ApiAuthInstagramRoute: ApiAuthInstagramRouteWithChildren,

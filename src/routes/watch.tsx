@@ -19,7 +19,7 @@ import { askForVideoAccessFn, fetchSharedVideo, updateVideoSharingFn } from '#/s
 import type { Outsider, SharedVideo } from '#/server/videos/share'
 
 export const Route = createFileRoute('/watch')({
-  validateSearch: z.object({ link: z.string().max(100).catch(''), v: z.number().int().positive().optional().catch(undefined) }),
+  validateSearch: z.object({ link: z.string().max(100).catch(''), v: z.number().int().positive().optional().catch(undefined), t: z.number().int().nonnegative().optional().catch(undefined) }),
   loaderDeps: ({ search: { link } }) => ({ link }),
   loader: async ({ deps }) => ({ ...(await fetchSharedVideo({ data: deps })), now: Date.now() }),
   gcTime: 0,
@@ -43,7 +43,7 @@ const GUEST_PAGE_OFF = { team: 'videos.guestPageTeamOnly', invited: 'videos.gues
 
 function Watch({ video, email, now }: { video: SharedVideo; email: string | null; now: number }) {
   const { t } = useI18n()
-  const { link, v } = Route.useSearch()
+  const { link, v, t: seconds } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { title, brandName, team, role, you, drafts, allowDownload, comments } = video
   const [signingIn, setSigningIn] = useState(false)
@@ -51,6 +51,8 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
   const player = useRef<HTMLVideoElement>(null)
   const shown = drafts.find((draft) => draft.versionNumber === v) ?? drafts.at(0)
   const file = shown && throughLink(videoFilePath({ type: 'draft', fileId: shown.id }), link)
+  // An email's link opens the player at a moment, unless that version isn't shown anymore.
+  const from = seconds !== undefined && shown?.versionNumber === v ? `#t=${seconds}` : ''
   const goTo = (number: number) => void navigate({ search: { link, v: number === drafts[0]?.versionNumber ? undefined : number }, replace: true, resetScroll: false })
   const show = useShowMoment(player, shown?.versionNumber, goTo)
   const marks = comments.flatMap(({ id, versionNumber, timeMs, resolvedAt, body }) => (versionNumber === shown?.versionNumber && timeMs !== null && !resolvedAt ? [{ id, timeMs, label: body }] : []))
@@ -112,7 +114,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
               player={player}
               marks={marks}
               onMark={({ timeMs }) => show({ versionNumber: shown.versionNumber, timeMs })}
-              src={file}
+              src={file + from}
               poster={shown.hasPoster ? throughLink(videoPosterPath(shown.id), link) : undefined}
               label={t('videos.player', { title, number: shown.versionNumber })}
               durationMs={shown.durationMs}
@@ -237,7 +239,7 @@ function Ask({ email, named }: { email: string; named: boolean }) {
 function SignIn({ title, subtitle, onBack }: { title: PlainKey; subtitle?: string; onBack?: () => void }) {
   const { t } = useI18n()
   const router = useRouter()
-  const { link, v } = Route.useSearch()
+  const { link, v, t: seconds } = Route.useSearch()
   const [sentTo, setSentTo] = useState<string | null>(null)
   if (sentTo) {
     return (
@@ -258,7 +260,7 @@ function SignIn({ title, subtitle, onBack }: { title: PlainKey; subtitle?: strin
   }
   return (
     <AuthCard title={t(title)} subtitle={subtitle}>
-      <GoogleButton next={v ? `${watchPath(link)}&v=${v}` : watchPath(link)} />
+      <GoogleButton next={[watchPath(link), v && `v=${v}`, seconds && `t=${seconds}`].filter(Boolean).join('&')} />
       <SendCodeForm submitLabel={t('auth.emailCode')} onSent={setSentTo} />
       {!FEATURE_FLAGS.signUp && <p className="text-center text-sm text-zinc-500">{t('auth.signupsClosed')}</p>}
       {onBack && <Button type="button" variant="secondary" onClick={onBack}>{t('common.back')}</Button>}
