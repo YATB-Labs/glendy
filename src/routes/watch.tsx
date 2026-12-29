@@ -35,7 +35,9 @@ function WatchPage() {
   return <main className="wrap-anywhere">{opened.error === 'no_access' ? <NoAccess email={email} /> : opened.error === 'link_off' ? <LinkOff email={email} /> : <Closed title="videos.linkGoneTitle" />}</main>
 }
 
-const GUEST_PAGE = { off: 'videos.guestPageOff', team: 'videos.guestPageTeamOnly', guests: 'videos.guestPage' } as const
+const GUEST_PAGE = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPage', link: 'videos.guestPage' } as const
+// Who it would open for, because the bar turns it back on.
+const GUEST_PAGE_OFF = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPageOffInvited', link: 'videos.guestPageOffAnyone' } as const
 
 function Watch({ video }: { video: SharedVideo }) {
   const { t } = useI18n()
@@ -49,10 +51,10 @@ function Watch({ video }: { video: SharedVideo }) {
     <>
       {team && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-brand-50 px-4 py-2 text-sm text-brand-700">
-          <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
+          <p className="wrap-anywhere">{t((team.linkOff ? GUEST_PAGE_OFF : GUEST_PAGE)[team.access], { team: brandName })}</p>
           {team.videoId && (
             <div className="flex flex-wrap gap-2">
-              {team.linkOff && <TurnOn videoId={team.videoId} changedAt={team.changedAt} />}
+              {team.linkOff && team.access !== 'team' && <TurnOn videoId={team.videoId} changedAt={team.changedAt} />}
               <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>
             </div>
           )}
@@ -112,11 +114,9 @@ function TurnOn({ videoId, changedAt }: { videoId: string; changedAt: Date }) {
     setState(result.ok ? null : 'changed')
   }
 
-  // This page doesn't show who the link would open for now. The Share window does.
-  if (state === 'changed') return <FormError message={t('videos.shareChangedCheck')} />
   return (
     <>
-      <FormError message={state === 'failed' ? t('videos.saveFailed') : null} />
+      <FormError message={state === 'failed' ? t('videos.saveFailed') : state === 'changed' ? t('videos.shareChanged') : null} />
       <button type="button" disabled={state === 'saving'} onClick={() => void turnOn()} className={buttonClass('inverse', 'sm')}>{t('videos.shareTurnOn')}</button>
     </>
   )

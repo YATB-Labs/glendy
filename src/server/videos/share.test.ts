@@ -276,6 +276,15 @@ describe('the invite email', () => {
     must(await update({ access: 'link' }))
     must(await invite(['priya@guest.co']))
     expect(emails[0].text).not.toContain('The link works for')
+
+    // Also when someone opens it to anyone while the emails go out.
+    must(await update({ access: 'invited' }))
+    sendEmail.mockImplementation(async (email) => {
+      emails.push(email)
+      must(await update({ access: 'link' }))
+    })
+    must(await invite(['bob@guest.co', 'mal@guest.co']))
+    expect(emails.slice(1).map((email) => email.text.includes('The link works for'))).toEqual([true, false])
   })
 
   it('makes no link or markup of what someone typed', async () => {

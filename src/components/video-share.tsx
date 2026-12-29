@@ -157,6 +157,11 @@ function Access({
   const inviting = !off && text.trim() !== ''
   const names = (emails: string[]) => new Intl.ListFormat(locale).format(emails)
 
+  const change = (settings: Settings) => {
+    onNotice(null)
+    return save(settings)
+  }
+
   /** Says what became of each address. */
   function tell(emails: string[], { sharing: now, alreadyOnTeam, notEmailed }: Extract<Added, { ok: true }>) {
     const before = new Map(people.map((person) => [person.email, person.emailedAt?.getTime()]))
@@ -225,7 +230,7 @@ function Access({
       {off ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-zinc-100 px-4 py-3">
           <p className="text-sm text-zinc-700">{t('videos.shareIsOff')}</p>
-          <button type="button" disabled={saving} onClick={() => void save({ offAt: null })} className={buttonClass('primary', 'sm')}>{t('videos.shareTurnOn')}</button>
+          <button type="button" disabled={saving} onClick={() => void change({ offAt: null })} className={buttonClass('primary', 'sm')}>{t('videos.shareTurnOn')}</button>
         </div>
       ) : (
         <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
@@ -330,7 +335,7 @@ function Access({
             label={t('videos.shareLink')}
             value={access}
             options={(['team', 'invited', 'link'] as const).map((value) => ({ value, label: t(ACCESS[value][0]), detail: t(ACCESS[value][1]), icon: ACCESS_ICON[value] }))}
-            onChange={(value) => void save({ access: value as ShareAccess })}
+            onChange={(value) => void change({ access: value as ShareAccess })}
             disabled={saving}
           />
           <FormError message={error} />
