@@ -11,7 +11,7 @@ const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 28, 2026">
+    <LegalPage title="Privacy Policy" updated="December 29, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
@@ -169,7 +169,7 @@ function PrivacyPolicy() {
           <li>To sign you in and send you sign-in codes.</li>
           <li>To operate, maintain and secure {name}, including preventing abuse and fixing problems.</li>
           <li>To measure how people use {name}, roll out features, and test product changes.</li>
-          <li>To send you service notices and, unless you opt out, occasional product updates.</li>
+          <li>To send you service notices and, unless you opt out, product updates and tips on using {name}.</li>
           <li>To meet legal obligations.</li>
         </ul>
         <p>
@@ -190,6 +190,11 @@ function PrivacyPolicy() {
           <li>
             <strong>PostHog</strong> processes product usage and error reports for {name}. See{' '}
             <a href="https://posthog.com/privacy">PostHog's privacy policy</a>.
+          </li>
+          <li>
+            <strong>Loops</strong> sends our product updates and tips. We give it your email address, name, account ID and
+            sign-up date. It records whether you open these emails and click their links. See{' '}
+            <a href="https://loops.so/privacy">Loops' privacy policy</a>.
           </li>
           <li>
             <strong>Google</strong>, only if you choose to sign in with Google or connect a YouTube channel. {name} reads your
@@ -302,7 +307,7 @@ function PrivacyPolicy() {
           {name} account with the subject "Delete my data". We will confirm the request comes from you, then delete
           your {name} account and all of its data, including your profile and onboarding answers, brands, connected
           accounts and their tokens, imported posts and stats, cover image copies, uploaded media and post records. We
-          also revoke {name}'s access on TikTok, Meta and Google. We delete YouTube data within 7 days,
+          also delete your details from Loops and revoke {name}'s access on TikTok, Meta and Google. We delete YouTube data within 7 days,
           complete the rest within 30 days, and email you when it is done.
         </p>
         <p>
@@ -340,7 +345,7 @@ function PrivacyPolicy() {
           You can ask us for a copy of your information, ask us to correct it, or ask us to delete it, by emailing{' '}
           <ContactEmail />. Depending on where you live, you may have further rights under local law, such as the
           right to object to or restrict some processing. We will not treat you differently for exercising them. You
-          can opt out of product update emails at any time.
+          can opt out of product updates and tips at any time with the unsubscribe link in each email.
         </p>
       </Section>
 

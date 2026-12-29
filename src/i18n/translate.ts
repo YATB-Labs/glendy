@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { createElement, Fragment } from 'react'
+import { clearStaleChunkReload, staleChunkReloadPending } from '#/lib/stale-chunk'
 import { CATALOGS, type Catalog, type Message, type Messages } from './catalogs'
 import { DEFAULT_LOCALE, LOCALES, type Locale } from './config'
 
@@ -93,5 +94,10 @@ export function createI18n(lang: Locale, catalog: Messages, english: Messages = 
 export async function loadI18n(locale: Locale) {
   const withEnglish = locale !== DEFAULT_LOCALE && (typeof document === 'undefined' || 'partial' in document.documentElement.dataset)
   const [own, english] = await Promise.all([CATALOGS[locale](), withEnglish ? CATALOGS[DEFAULT_LOCALE]() : undefined])
+  if (!own?.default || (withEnglish && !english?.default)) {
+    if (staleChunkReloadPending()) return new Promise<never>(() => {})
+    throw new Error('locale catalog failed to load')
+  }
+  clearStaleChunkReload()
   return createI18n(locale, own.default, english?.default)
 }

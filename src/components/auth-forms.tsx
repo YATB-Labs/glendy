@@ -2,7 +2,7 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
-import { safeNextPath } from '#/lib/oauth-redirect'
+import { isServerRedirectPath, safeNextPath } from '#/lib/oauth-redirect'
 import { useTurnstile } from './turnstile'
 import { Button, Divider, Field, FormError } from './ui'
 
@@ -16,7 +16,14 @@ export function usePublicConfig() {
 export function useGoHome(next?: string) {
   const navigate = useNavigate()
   const target = safeNextPath(next)
-  return () => (target ? navigate({ href: target }) : navigate({ to: '/posts' }))
+  return () => {
+    if (!target) return navigate({ to: '/posts' })
+    if (isServerRedirectPath(target)) {
+      window.location.assign(target)
+      return
+    }
+    return navigate({ href: target })
+  }
 }
 
 export function GoogleButton({ next }: { next?: string }) {
