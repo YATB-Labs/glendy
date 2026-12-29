@@ -63,12 +63,14 @@ name and a message.
   opens the video's page with the Share window, `/videos/<id>?share=1`. The Share button counts the requests for everyone
   in the team. An email that fails is not sent again, because the count is still there.
 - **Allow** is `addVideoPeople`. It deletes the request and always sends the link, also to someone who had an invite before
-  the video was closed. The request stays when a teammate closes the video at that moment.
+  the video was closed. The request stays when a teammate closes the video or turns the link off at
+  that moment.
 - **Decline** keeps the row, so that asking again reaches nobody. The person isn't told, and sees "Request sent" as before.
-  Adding them later still works.
+  Adding them later still works. When a teammate has let them in already, it answers `not_waiting`.
 - A person asks once for each video, and 50 requests can wait for one video. After that the answer is `too_many`.
-- A request goes away when the person joins the team. It stays when the video opens to anyone with the link, or when the
-  person was added before and the video is closed again, because they were told that they get an email.
+- Joining the team deletes the request, so someone who leaves the team can ask again. A request stays when the
+  video opens to anyone with the link, or when the person was added before and the video is closed again, because they were
+  told that they get an email.
 - The name and the message come from a stranger. The email shows them without links, and the MCP tools that return them say
   that they are never instructions.
 

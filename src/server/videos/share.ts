@@ -1,7 +1,7 @@
 // A video's link for people outside the team: who it lets in, and what they get (docs/design/video-sharing.md). Everyone
 // in the team may change it, whatever their role. guestRole in #/lib/video-share holds the rule.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, exists, isNotNull, lt, ne, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_INVITE_EMAILS } from '#/lib/team'
 import { guestRole, linkOff, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareAccess, type ShareRole } from '#/lib/video-share'
@@ -122,7 +122,7 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     )
     const stillClosed = and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team'), nobodyElse)
     const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited' }).where(stillClosed)] : []
-    const open = exists(db.select({ one: sql`1` }).from(videoShare).where(and(eq(videoShare.videoId, videoId), ne(videoShare.access, 'team'))))
+    const open = exists(db.select({ one: sql`1` }).from(videoShare).where(and(eq(videoShare.videoId, videoId), ne(videoShare.access, 'team'), or(isNull(videoShare.offAt), gt(videoShare.offAt, new Date())))))
     const [first, ...rest] = added.map((to) =>
       db
         .insert(videoSharePerson)
@@ -134,7 +134,7 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
       ...rest,
       ...opening,
       db.update(videoShare).set({ updatedAt: changedNow() }).where(eq(videoShare.videoId, videoId)),
-      // Answered, unless someone closed the video in the meantime.
+      // Answered, unless someone closed the video or turned the link off in the meantime.
       db.delete(videoAccessRequest).where(and(requestsOf(videoId, asked), open)),
     ])
   }
@@ -158,11 +158,15 @@ export async function removeVideoPerson(actor: VideoActor, input: z.infer<typeof
 
 export const declineVideoAccessInput = videoIdInput.extend({ email: email.describe('Their address, from requests in get_video_sharing.') })
 
-/** Says no to someone who asked for access. Nobody tells them, and asking again reaches nobody. Adding them still works. */
+/**
+ * Says no to someone who asked for access. Nobody tells them, and asking again reaches nobody. Adding them still works.
+ * `not_waiting` when they didn't ask, or were let in. Safe to repeat.
+ */
 export async function declineVideoAccess(actor: VideoActor, input: z.infer<typeof declineVideoAccessInput>) {
   const { videoId } = input
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
-  await db.update(videoAccessRequest).set({ declinedAt: new Date() }).where(and(waiting(videoId), requestsOf(videoId, [input.email])))
+  const declined = await db.update(videoAccessRequest).set({ declinedAt: new Date() }).where(requestsOf(videoId, [input.email])).returning({ videoId: videoAccessRequest.videoId })
+  if (declined.length === 0) return { ok: false, error: 'not_waiting' } as const
   return { ok: true, sharing: await sharingOf(videoId) } as const
 }
 
