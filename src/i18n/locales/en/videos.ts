@@ -141,6 +141,7 @@ export default {
   shareHasAccess: { one: '{names} already has access.', other: '{names} already have access.' },
   shareSendFailed: 'The email to {names} didn’t go out. Send it again.',
   shareLimit: 'You’ve reached today’s limit for invite emails. Copy the link and send it to {names} yourself.',
+  shareInterrupted: 'Someone changed the sharing while the invites went out, so {names} didn’t get one. Check the access and send it again.',
   sharePeople: 'People with access',
   shareTeamSize: { one: '{count} person', other: '{count} people' },
   shareFullAccess: 'Full access',
