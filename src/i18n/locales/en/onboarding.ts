@@ -20,7 +20,7 @@ export default {
   referralPodcast: 'A podcast or newsletter',
   referralOther: 'Somewhere else',
   referralDetail: 'Where? (optional)',
-  productUpdates: 'Email me tips and product updates',
+  productUpdates: "email me tips and product updates (we promise it's legit actually helpful and not spam 😭)",
 
   brandTitle: 'Name your brand',
   brandManagerSubtitle: 'Name the first creator or brand you manage.',

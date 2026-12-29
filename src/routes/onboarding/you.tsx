@@ -105,7 +105,7 @@ function AboutYou() {
           />
         )}
         {productUpdates !== null && (
-          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-zinc-700">
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-zinc-700">
             <input type="checkbox" name="productUpdates" checked={productUpdates} onChange={(e) => setProductUpdates(e.target.checked)} className={CHECKBOX} />
             {t('onboarding.productUpdates')}
           </label>

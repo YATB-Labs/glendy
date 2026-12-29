@@ -81,7 +81,7 @@ SLACK_BOT_TOKEN=
 SLACK_ALERTS_CHANNEL_ID=
 SLACK_BILLING_ALERTS_CHANNEL_ID=
 
-# Loops adds new sign-ups who keep "Email me tips and product updates" on to its audience. Optional: without the key, About you
+# Loops adds new sign-ups who keep the product updates box checked to its audience. Optional: without the key, About you
 # doesn't ask. Leave both empty locally, or a test sign-up lands in the real audience; verify:flow uses its own fake server.
 LOOPS_API_KEY=
 LOOPS_API_BASE_URL=

@@ -376,7 +376,7 @@ async function main() {
     await page.getByLabel('Your name').fill(user.name)
     await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
     await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
-    const wantsUpdates = page.getByRole('checkbox', { name: 'Email me tips and product updates' })
+    const wantsUpdates = page.getByRole('checkbox', { name: /^email me tips and product updates/ })
     expectEqual('the product updates box starts checked', await wantsUpdates.isChecked(), true)
     /** Presses Continue on About you, and waits for the request it makes to Loops. */
     const continueAndSync = async (request: string) => {

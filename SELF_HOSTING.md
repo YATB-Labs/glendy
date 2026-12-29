@@ -253,7 +253,7 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 
 ### Product update emails
 
-Set the secret `LOOPS_API_KEY` to an API key from [Loops](https://loops.so) (**Settings → API**). The first onboarding step then shows a checked box, "Email me tips and product updates", and adds each person who keeps it checked to your Loops audience, with their email address, name and account ID. Someone who unchecks it is not added. Without the key, the box is hidden and nothing is sent.
+Set the secret `LOOPS_API_KEY` to an API key from [Loops](https://loops.so) (**Settings → API**). The first onboarding step then shows a checked box that offers tips and product updates by email, and adds each person who keeps it checked to your Loops audience, with their email address, name and account ID. Someone who unchecks it is not added. Without the key, the box is hidden and nothing is sent.
 
 Loops sends the emails: write them there, in a workflow that starts on **Contact added**. Name Loops in your privacy policy. An unchecked box may be the only valid consent where your users live, such as in the EU.
 
