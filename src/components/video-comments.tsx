@@ -85,7 +85,8 @@ function useSend(to: string, send: (body: string, requestId: string) => Promise<
     const result = await send(text, requestId).catch(() => null)
     if (result?.ok) {
       showText('')
-      unsent.delete(to)
+      // Unless the form was opened again meanwhile, for other words.
+      if (unsent.get(to)?.requestId === requestId) unsent.delete(to)
       setRequestId(crypto.randomUUID())
       await onSaved()
     } else setError(result?.message === undefined ? t('videos.commentFailed') : result.message)
