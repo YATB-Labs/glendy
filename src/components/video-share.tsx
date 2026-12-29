@@ -9,18 +9,20 @@ import { Button, buttonClass, Field, FormError, Picker, SwitchField, TEXTAREA } 
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { linkOff, type ShareAccess } from '#/lib/video-share'
-import { addVideoPeopleFn, removeVideoPersonFn, replaceVideoLinkFn, updateVideoSharingFn, videoSharingFn } from '#/server/videos/functions'
+import { addVideoPeopleFn, declineVideoAccessFn, removeVideoPersonFn, replaceVideoLinkFn, updateVideoSharingFn, videoSharingFn } from '#/server/videos/functions'
 import type { VideoSharing } from '#/server/videos/share'
 
 type Video = { id: string; title: string }
 type Settings = Omit<Parameters<typeof updateVideoSharingFn>[0]['data'], 'videoId'>
 type Added = Awaited<ReturnType<typeof addVideoPeopleFn>>
 
-export function ShareVideo({ video }: { video: Video }) {
+/** `requestCount` is how many ask for access. `opened` starts with the window open: the sharing, or null when it didn't load. */
+export function ShareVideo({ video, requestCount, opened, onClose }: { video: Video; requestCount: number; opened?: VideoSharing | null; onClose: () => void }) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const [sharing, setSharing] = useState<VideoSharing | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [open, setOpen] = useState(opened !== undefined)
+  const [sharing, setSharing] = useState<VideoSharing | null>(opened ?? null)
+  const [failed, setFailed] = useState(opened === null)
+  const count = sharing?.requests.length ?? requestCount
 
   /** What it is now: someone else in the team may have changed it since it was last open. */
   async function load() {
@@ -34,8 +36,23 @@ export function ShareVideo({ video }: { video: Video }) {
 
   return (
     <>
-      <button type="button" onClick={() => void load()} className={buttonClass('primary', 'sm')}>{t('videos.share')}</button>
-      {open && <ShareDialog title={video.title} sharing={sharing} failed={failed} onLoad={load} onChange={setSharing} onClose={() => setOpen(false)} />}
+      <button type="button" aria-label={count > 0 ? t('videos.shareWaiting', { count }) : undefined} onClick={() => void load()} className={buttonClass('primary', 'sm')}>
+        {t('videos.share')}
+        {count > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-white px-1.5 text-xs font-semibold text-brand-700">{count}</span>}
+      </button>
+      {open && (
+        <ShareDialog
+          title={video.title}
+          sharing={sharing}
+          failed={failed}
+          onLoad={load}
+          onChange={setSharing}
+          onClose={() => {
+            setOpen(false)
+            onClose()
+          }}
+        />
+      )}
     </>
   )
 }
@@ -144,12 +161,13 @@ function Access({
 }) {
   const { t, rich, locale } = useI18n()
   const day = useDay()
-  const { videoId, access, team, people, url } = sharing
+  const { videoId, access, team, people, requests, url } = sharing
   const { run, save, saving, error, setError } = useSettings(sharing, onChange)
   const [text, setText] = useState('')
   const [message, setMessage] = useState('')
   // Who else would get back in, while the creator decides.
   const [others, setOthers] = useState<string[] | null>(null)
+  const [allowing, setAllowing] = useState<{ email: string; others: string[] } | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const note = useRef<HTMLTextAreaElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -192,18 +210,15 @@ function Access({
     )
   }
 
+  /** Adds or emails them, and says what came of it. Null when it didn't work and the window says why. */
   async function add(emails: string[], how: { message?: string; alsoLetIn?: string[]; onlyEmail?: boolean }) {
     onNotice(null)
     let added: Added | undefined
     await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, ...how } })))
     if (added?.ok) tell(emails, added)
-    // Someone else may have closed it since this window opened, so show that too.
-    else if (added?.error === 'team_only' && (await run(() => videoSharingFn({ data: { videoId } })))) {
-      setOthers(added.people.map((person) => person.email))
-    }
-    // Turned off since this window opened: show that instead. What was typed waits until it is on again.
-    else if (added?.error === 'link_off') await run(() => videoSharingFn({ data: { videoId } }))
-    return added?.ok ? added : null
+    // Closed or turned off since this window opened: show that too. What was typed waits until it is on again.
+    else if (added && added.error !== 'not_found' && !(await run(() => videoSharingFn({ data: { videoId } })))) return null
+    return added ?? null
   }
 
   async function submit(e: FormEvent) {
@@ -211,12 +226,26 @@ function Access({
     const { emails, problem } = readEmails(t, text)
     if (problem) return setError(problem)
     const added = await add(emails, { message, alsoLetIn: others ?? undefined })
-    if (!added) return
+    if (added?.ok === false && added.error === 'team_only') setOthers(added.people.map((person) => person.email))
+    if (!added?.ok) return
     // Who still needs the email stays in the form, with the message.
     const left = added.notEmailed.filter((one) => one.error !== 'rate_limited').map((one) => one.email)
     setText(left.join(', '))
     if (left.length === 0) setMessage('')
     setOthers(null)
+  }
+
+  async function allow(email: string) {
+    const added = await add([email], { alsoLetIn: allowing?.email === email ? allowing.others : undefined })
+    setAllowing(added?.ok === false && added.error === 'team_only' ? { email, others: added.people.map((person) => person.email) } : null)
+    if (added?.ok) list.current?.focus()
+  }
+
+  async function decline(email: string) {
+    onNotice(null)
+    if (!(await run(() => declineVideoAccessFn({ data: { videoId, email } })))) return
+    onNotice(t('videos.shareDeclined', { email }))
+    list.current?.focus()
   }
 
   async function copy() {
@@ -287,6 +316,31 @@ function Access({
       )}
       {!inviting && (
         <>
+          {requests.length > 0 && (
+            <ul className="space-y-3">
+              {requests.map(({ email, name, message: note }) => {
+                const back = access === 'team' && allowing?.email === email ? allowing.others : null
+                return (
+                  <li key={email} className="space-y-3 rounded-3xl bg-brand-50 p-4 text-sm">
+                    <div className="flex gap-3">
+                      <span aria-hidden className="grid size-9 flex-none place-items-center rounded-full bg-white font-semibold text-brand-700">{[...name][0]?.toUpperCase()}</span>
+                      <div className="min-w-0 flex-1 wrap-anywhere">
+                        <p className="font-medium">{t('videos.shareAsks', { name })}</p>
+                        <p className="text-zinc-600"><bdi>{email}</bdi></p>
+                        {note && <p dir="auto" className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap text-zinc-700">{note}</p>}
+                      </div>
+                    </div>
+                    {access === 'team' && !off && <p role={back ? 'alert' : undefined} className="wrap-anywhere text-zinc-700">{back ? t('videos.shareLetsIn', { names: names(back) }) : t('videos.shareAsksOpens', { name })}</p>}
+                    <div className="flex flex-wrap gap-2">
+                      {/* Not while the link would lead nowhere. */}
+                      <button type="button" disabled={saving || off} aria-label={back ? undefined : t('videos.shareAllowPerson', { email })} onClick={() => void allow(email)} className={buttonClass('primary', 'sm')}>{t(back ? 'videos.shareLetAllIn' : 'videos.shareAllow')}</button>
+                      <button type="button" disabled={saving} aria-label={t('videos.shareDeclinePerson', { email })} onClick={() => void decline(email)} className={buttonClass('secondary', 'sm')}>{t('videos.shareDecline')}</button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
           <section>
             <h3 className="text-sm font-semibold">{t('videos.sharePeople')}</h3>
             <ul ref={list} tabIndex={-1} className="mt-2 outline-none">

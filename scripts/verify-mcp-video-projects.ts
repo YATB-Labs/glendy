@@ -17,7 +17,7 @@ import { startMcpWorker } from './verify-mcp-worker.ts'
 const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'create_video_thumbnail', 'list_video_assets', 'list_video_drafts',
   'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'request_video_comment_attachments', 'set_video_comment_resolved', 'delete_video_comment',
-  'get_video_sharing', 'update_video_sharing', 'replace_video_link', 'add_video_people', 'remove_video_person',
+  'get_video_sharing', 'update_video_sharing', 'replace_video_link', 'add_video_people', 'remove_video_person', 'decline_video_access',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-projects-${Date.now()}`)
@@ -185,7 +185,7 @@ try {
   expect((await fetch(link.url.split('?')[0])).status === 404, 'without its signature: 404')
 
   console.log('\nSharing')
-  type Sharing = { url: string; access: string; people: { email: string; role: string }[] }
+  type Sharing = { url: string; access: string; people: { email: string; role: string }[]; requests: { email: string; name: string; message: string | null }[] }
   const sharing = async (tool: string, args: object = {}) => (await w.call(tool, { videoId, ...args })).sharing as Sharing
   const start = await sharing('get_video_sharing')
   /** What someone with the link and no session gets of a draft. */
@@ -213,8 +213,12 @@ try {
   expect((await guest(second.fileId, anyone)).status === 404 && (await guest(second.fileId, replaced)).status === 200, 'replace_video_link: the old link is dead, and the new one works')
   await sharing('update_video_sharing', { offAt: 'now' })
   const turnedOff = (await guest(second.fileId, replaced)).status
+  d1Rows(`INSERT INTO user (id, name, email, email_verified) VALUES ('jo', 'Jo K.', 'jo@example.com', 1)`)
+  d1Rows(`INSERT INTO video_access_request (video_id, user_id, message) VALUES ('${videoId}', 'jo', 'I edit the sponsor cut.')`)
   const last = await sharing('remove_video_person', { email: 'priya@example.com' })
   expect(turnedOff === 404 && last.people.length === 0, 'offAt now turns the link off, and remove_video_person takes the person off the list')
+  const declined = await sharing('decline_video_access', { email: 'jo@example.com' })
+  expect(last.requests[0]?.name === 'Jo K.' && last.requests[0].message === 'I edit the sponsor cut.' && declined.requests.length === 0, 'the agent sees who asks for access, and decline_video_access says no', last.requests)
 
   console.log('\nReview comments')
   type Thread = { id: string; body: string; agent: string | null; timeMs: number | null; versionNumber: number; replies: { body: string; agent: string | null; attachments: { id: string; status: string }[] }[] }
@@ -474,11 +478,70 @@ try {
     await page.goto(link)
     await says(page, 'Only your team can open this link.')
     expect(true, 'team only again: Priya is out, and the creator is told')
+
+    await hydrated(priya, 'main button')
+    await priya.getByLabel('Your name').fill('Priya Shah')
+    await priya.getByLabel('Message (optional)').fill('I edit the sponsor cut.')
+    await shotOf(priya, '9-ask')
+    const askedAt = w.log().length
+    await priya.getByRole('button', { name: 'Send request' }).click()
+    await says(priya, 'We’ll email priya@example.com if you get access.')
+    await shotOf(priya, '10-asked')
+    const request = await emailTo(w.log, 'vp-1@example.com', 'Priya Shah asks to see “Launch day vlog”', askedAt)
+    const reviewUrl = /Review request: (\S+)/.exec(request)?.[1] ?? ''
+    expect(request.includes('I edit the sponsor cut.') && reviewUrl.startsWith(`${w.base}/login?next=`), 'Priya asks for access with a name and a message, and the creator is emailed', request)
+    await priya.reload()
+    await says(priya, 'Request sent')
+    expect(true, 'coming back to the link says that the request was sent')
+
+    // Marcus was invited before, and Alexandra asks too.
+    d1Rows(`INSERT INTO video_share_person (video_id, email, role) VALUES ('${videoId}', 'marcus@example.com', 'comment')`)
+    d1Rows(`INSERT INTO video_access_request (video_id, user_id, message) SELECT '${videoId}', id, '${'Averylongword'.repeat(20)}' FROM user WHERE email = '${outsider}'`)
+    d1Rows(`UPDATE user SET name = '${'Alexandra'.repeat(8)}' WHERE email = '${outsider}'`)
+    await page.goto(made.url)
+    await page.getByRole('button', { name: 'Share, 2 people ask for access' }).waitFor()
+    await page.screenshot({ path: join(OUT, 'ask-1-badge.png') })
+    const signedOut = await visitor({ viewport: { width: 390, height: 844 } })
+    await signedOut.goto(reviewUrl)
+    await hydrated(signedOut, 'input[name=email]')
+    await signedOut.getByRole('button', { name: 'Email me a login code instead' }).click()
+    await hydrated(signedOut, 'input[name=email]')
+    await signedOut.getByLabel('Email').fill('vp-1@example.com')
+    const codeAt = w.log().length
+    await submitWhenTurnstileReady(signedOut, 'Email me a code')
+    await signedOut.getByLabel('Code').fill(await codeSentTo(w.log, 'vp-1@example.com', codeAt))
+    await signedOut.getByRole('button', { name: 'Log in', exact: true }).click()
+    await signedOut.getByRole('dialog').getByText('Priya Shah asks for access').waitFor()
+    await signedOut.screenshot({ path: join(OUT, 'ask-2-phone.png') })
+    expect(await signedOut.evaluate(() => [...document.querySelectorAll('dialog, dialog li, dialog li p')].every((el) => el.scrollWidth <= el.clientWidth + 1)), "the email's button opens the Share window with the requests, also after logging in, and it fits a phone with a long name and message")
+    await signedOut.context().close()
+    await page.goto(reviewUrl)
+    await saysHere('Allowing Priya Shah changes it to “Team and invited people”.')
+    await shareShot('9-requests')
+    await button(`Decline ${outsider}`).click()
+    await saysHere(`You declined ${outsider}. We don’t tell them.`)
+    await button('Allow priya@example.com').click()
+    await saysHere('would get back in too: marcus@example.com')
+    await shareShot('10-request-lets-in')
+    expect(shared().access === 'team', 'Decline takes a request away, and Allow first names who else would get back in')
+    // Priya had her three emails of the day above.
+    d1Rows(`DELETE FROM video_invite_email`)
+    const allowedAt = w.log().length
+    await button('Let them all in').click()
+    await saysHere('Invite sent to priya@example.com.')
+    const granted = await emailTo(w.log, 'priya@example.com', '.* gave you access to “Launch day vlog”', allowedAt)
+    expect(granted.includes(shared().token) && shared().access === 'invited' && (await share.getByText('asks for access').count()) === 0, 'Allow lets Priya in and emails the link, although she had an invite before', granted)
+    await button('Close').click()
+    await page.waitForURL(made.url)
+    await page.getByRole('button', { name: 'Share', exact: true }).waitFor()
+    await priya.goto(link)
+    await plays(priya, 2)
+    expect(true, 'closing the window leaves the plain address and no count, and Priya watches')
     settings(`access = 'link', off_at = 1`)
     await priya.reload()
     await says(priya, 'This link is off')
     await priya.getByRole('button', { name: 'Switch account' }).waitFor()
-    await page.reload()
+    await page.goto(link)
     await says(page, 'This link is off. Turned on, it opens for anyone who has it.')
     await shotOf(page, '5-team-off')
     const current = shared().token

@@ -1,11 +1,11 @@
 // The page behind a video's link, for people outside the team (docs/design/video-sharing.md). Outside _guest and _app,
 // because it takes signed-in and signed-out visitors. src/server.ts keeps its address, which holds the secret, private.
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
 import { GlendyMark } from '#/components/glendy-mark'
-import { AuthCard, Button, buttonClass, FormError, GlendyLogo, Picker } from '#/components/ui'
+import { AuthCard, Button, buttonClass, Field, FormError, GlendyLogo, Picker, TEXTAREA } from '#/components/ui'
 import { VideoPlayer } from '#/components/video-player'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -13,8 +13,8 @@ import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { throughLink, watchPath } from '#/lib/video-share'
 import { videoFilePath, videoPosterPath } from '#/lib/videos'
-import { fetchSharedVideo, updateVideoSharingFn } from '#/server/videos/functions'
-import type { SharedVideo } from '#/server/videos/share'
+import { askForVideoAccessFn, fetchSharedVideo, updateVideoSharingFn } from '#/server/videos/functions'
+import type { Outsider, SharedVideo } from '#/server/videos/share'
 
 export const Route = createFileRoute('/watch')({
   validateSearch: z.object({ link: z.string().max(100).catch(''), v: z.number().int().positive().optional().catch(undefined) }),
@@ -32,7 +32,7 @@ export const Route = createFileRoute('/watch')({
 function WatchPage() {
   const { opened, email } = Route.useLoaderData()
   if (opened.ok) return <Watch video={opened.video} />
-  return <main className="wrap-anywhere">{opened.error === 'no_access' ? <NoAccess email={email} /> : opened.error === 'link_off' ? <LinkOff email={email} /> : <Closed title="videos.linkGoneTitle" />}</main>
+  return <main className="wrap-anywhere">{opened.error === 'no_access' ? <NoAccess email={email} you={opened.you} /> : opened.error === 'link_off' ? <LinkOff email={email} /> : <Closed title="videos.linkGoneTitle" />}</main>
 }
 
 const GUEST_PAGE = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPage', link: 'videos.guestPage' } as const
@@ -151,13 +151,51 @@ function LinkOff({ email }: { email: string | null }) {
   )
 }
 
-function NoAccess({ email }: { email: string | null }) {
+function NoAccess({ email, you }: { email: string | null; you: Outsider | null }) {
   const { t } = useI18n()
-  if (!email) return <SignIn title="videos.needAccessTitle" subtitle={t('videos.needAccessBody')} />
+  if (!email || !you) return <SignIn title="videos.needAccessTitle" subtitle={t('videos.openOrAskBody')} />
+  if (!you.asked) return <Ask email={email} named={you.named} />
   return (
-    <AuthCard title={t('videos.needAccessTitle')} subtitle={t('videos.notSharedBody', { email })}>
+    <AuthCard title={t('videos.askedTitle')} subtitle={t('videos.askedBody', { email })}>
+      <GlendyMark size={96} mood="happy" className="mx-auto" />
+      <SwitchAccount variant="secondary" />
+    </AuthCard>
+  )
+}
+
+function Ask({ email, named }: { email: string; named: boolean }) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const { link } = Route.useSearch()
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function ask(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const typed = new FormData(e.currentTarget)
+    const words = (field: string) => String(typed.get(field) ?? '').trim() || undefined
+    setSending(true)
+    setError(null)
+    const result = await askForVideoAccessFn({ data: { link, name: words('name'), message: words('message') } }).catch(() => null)
+    // Sent, or the link or the account changed since this page opened: the page shows how it is now.
+    if (result && (result.ok || (result.error !== 'too_many' && result.error !== 'name_needed'))) await router.invalidate()
+    else setError(t(result?.error === 'too_many' ? 'videos.askTooMany' : 'videos.saveFailed'))
+    setSending(false)
+  }
+
+  return (
+    <AuthCard title={t('videos.askTitle')} subtitle={t('videos.notSharedWith', { email })}>
       <GlendyMark size={96} mood="curious" className="mx-auto" />
-      <SwitchAccount />
+      <form onSubmit={(e) => void ask(e)} className="space-y-4">
+        {!named && <Field label={t('team.yourName')} name="name" autoComplete="name" maxLength={80} pattern=".*\S.*" required />}
+        <label className="block text-sm">
+          <span className="mb-1.5 block font-medium text-zinc-700">{t('videos.shareMessage')}</span>
+          <textarea name="message" dir="auto" rows={3} maxLength={500} className={TEXTAREA} />
+        </label>
+        <FormError message={error} />
+        <Button type="submit" disabled={sending}>{t(sending ? 'videos.shareSending' : 'videos.askSend')}</Button>
+      </form>
+      <SwitchAccount variant="secondary" />
     </AuthCard>
   )
 }
