@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { chromium, type Page } from 'playwright-core'
-import { codeSentTo, d1Rows, hydrated, pickOption, r2Keys, r2Object, submitWhenTurnstileReady } from './verify-harness.ts'
+import { codeSentTo, d1Rows, emailTo, hydrated, pickOption, r2Keys, r2Object, submitWhenTurnstileReady } from './verify-harness.ts'
 import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
@@ -191,7 +191,10 @@ try {
   /** What someone with the link and no session gets of a draft. */
   const guest = (id: string, { url }: Sharing, rest = '') => fetch(`${w.base}/api/video-files/draft/${id}${rest}${rest.includes('?') ? '&' : '?'}link=${new URL(url).searchParams.get('link')}`)
   expect(start.access === 'team' && start.people.length === 0 && (await guest(second.fileId, start)).status === 404, 'get_video_sharing: a video starts as team only, and its link gives a stranger 404', start.access)
-  const invited = await sharing('add_video_people', { emails: ['Priya@example.com'], role: 'view' })
+  const mailed = w.log().length
+  const invited = await sharing('add_video_people', { emails: ['Priya@example.com'], role: 'view', message: 'Is the ending right?' })
+  const mail = await emailTo(w.log, 'priya@example.com', '.* shared “Launch day vlog” with you', mailed)
+  expect(mail.includes(invited.url) && mail.includes('Is the ending right?') && mail.includes('vp-1@example.com'), "add_video_people emails the link, with the user's message and address", mail)
   expect(invited.access === 'invited' && invited.people[0].email === 'priya@example.com' && (await guest(second.fileId, invited)).status === 404, 'add_video_people: the video is for invited people now, and still not for a stranger', invited.people)
   const anyone = await sharing('update_video_sharing', { access: 'link' })
   const [cutFile, range, earlier, posterFile, download] = await Promise.all([
@@ -265,6 +268,101 @@ try {
     await page.waitForFunction(() => (document.querySelector('main a img') as HTMLImageElement | null)?.naturalWidth)
     await page.screenshot({ path: join(OUT, 'mcp-2-list.png') })
     expect(true, 'the list shows the poster the server made')
+
+    console.log('\nThe Share window')
+    await page.goto(made.url)
+    await hydrated(page, 'main button')
+    const share = page.getByRole('dialog')
+    const button = (name: string) => share.getByRole('button', { name, exact: true })
+    const shareShot = (name: string) => page.screenshot({ path: join(OUT, `share-${name}.png`) })
+    const shared = () => d1Rows(`SELECT access, off_at, allow_download, show_earlier_versions, token FROM video_share WHERE video_id = '${videoId}'`)[0] as { access: string; off_at: number | null; allow_download: number; show_earlier_versions: number; token: string }
+    const saysHere = (words: string) => share.getByText(words).first().waitFor()
+    const settled = async (what: string, done: () => boolean) => {
+      for (let i = 0; i < 50 && !done(); i++) await page.waitForTimeout(100)
+      expect(done(), what, shared())
+    }
+    await page.getByRole('button', { name: 'Share', exact: true }).click()
+    await saysHere('This link is off.')
+    await shareShot('1-off')
+    await button('Turn it back on').click()
+    await share.getByLabel('Add people by email').waitFor()
+    expect(shared().off_at === null, 'Share says that the link is off, and turns it back on')
+    await pickOption(share, 'Link access', 'Team only')
+    await settled('Link access: team only', () => shared().access === 'team')
+    await share.getByLabel('Add people by email').fill('priya@example')
+    await button('Send invite').click()
+    await saysHere('Check this address: priya@example')
+    await share.getByLabel('Add people by email').fill('Priya@example.com, vp-1@example.com')
+    await share.getByLabel('Add people by email').press('Enter')
+    await page.keyboard.type('Anything off in the new intro?')
+    await shareShot('2-invite')
+    const invitedAt = w.log().length
+    await button('Send invite').click()
+    await saysHere('Invite sent to priya@example.com. vp-1@example.com is already on the team.')
+    const invite = await emailTo(w.log, 'priya@example.com', '.* shared “Launch day vlog” with you', invitedAt)
+    expect(invite.includes(`link=${shared().token}`) && invite.includes('Anything off in the new intro?') && invite.includes('works for priya@example.com') && shared().access === 'invited', 'an invite by email opens the video for that person and sends the link with the message; Enter does not send it, a wrong address is named, and a teammate is left out', invite)
+    await share.getByText('priya@example.com', { exact: true }).waitFor()
+    await shareShot('3-people')
+    await page.evaluate(() => Object.assign(navigator.clipboard, { writeText: async (text: string) => void Object.assign(window, { copied: text }) }))
+    await button('Copy link').click()
+    await button('Copied').waitFor()
+    expect((await page.evaluate(() => (window as unknown as { copied: string }).copied)).endsWith(`/watch?link=${shared().token}`), 'Copy link copies the link of the page for guests')
+    await pickOption(share, 'Link access', 'Team only')
+    await settled('team only again', () => shared().access === 'team')
+    await share.getByLabel('Add people by email').fill('marcus@example.com')
+    await button('Send invite').click()
+    await saysHere('would get back in too: priya@example.com')
+    await shareShot('4-lets-in')
+    expect(shared().access === 'team', 'adding someone to a team-only video first names who else would get back in')
+    await button('Let them all in').click()
+    await saysHere('Invite sent to marcus@example.com.')
+    expect(shared().access === 'invited' && (await share.getByText(/^Invited /).count()) === 2, 'and then lets them all in')
+
+    await button('Link settings').click()
+    await share.getByLabel('Let guests download the video').click()
+    await settled('Link settings: no download', () => shared().allow_download === 0)
+    await share.getByLabel('Show earlier versions').click()
+    await settled('no earlier versions', () => shared().show_earlier_versions === 0)
+    await share.getByLabel('Turn off automatically').click()
+    await share.getByLabel('Last day').waitFor()
+    const nextYear = new Date().getFullYear() + 1
+    await share.getByLabel('Last day').fill(`${nextYear}-03-05`)
+    await settled('and off after a day the creator picks, at its end where they are', () => shared().off_at === new Date(`${nextYear}-03-05T23:59:59`).getTime())
+    await shareShot('5-settings')
+    await share.getByLabel('Turn off automatically').click()
+    await settled('or never', () => shared().off_at === null)
+    const oldToken = shared().token
+    await button('Replace link').click()
+    await saysHere('The old link stops working for everyone who has it')
+    await shareShot('6-replace')
+    await button('Replace link').click()
+    await saysHere('The link is new.')
+    expect(shared().token !== oldToken && (await share.getByText('Not emailed yet').count()) === 2, 'Replace link asks first, and then shows who needs the new one')
+    const newLinkAt = w.log().length
+    await button('Email the link to priya@example.com').click()
+    await saysHere('Invite sent to priya@example.com.')
+    expect((await emailTo(w.log, 'priya@example.com', '.* shared', newLinkAt)).includes(shared().token), 'which one click emails them')
+    for (const email of ['marcus@example.com', 'priya@example.com']) {
+      await button(`Remove ${email}`).click()
+      await saysHere(`${email} was removed.`)
+    }
+    expect(d1Rows(`SELECT count(*) AS n FROM video_share_person WHERE video_id = '${videoId}'`)[0].n === 0, 'Remove takes someone off the list')
+    await page.setViewportSize({ width: 390, height: 844 })
+    d1Rows(`UPDATE brand SET name = '${'averylonghandle'.repeat(4)}' WHERE id = 'vp_b1'`)
+    d1Rows(`INSERT INTO video_share_person (video_id, email, role) VALUES ('${videoId}', '${'alexandra.montgomery@internationalproductioncompany.example.com'}', 'comment')`)
+    await button('Close').click()
+    await page.getByRole('button', { name: 'Share', exact: true }).click()
+    await button('Copy link').waitFor()
+    await shareShot('7-phone')
+    expect(await page.evaluate(() => [...document.querySelectorAll('dialog, dialog li, dialog h2')].every((el) => el.scrollWidth <= el.clientWidth + 1)), 'the window fits a phone, with a long address and team name')
+    await share.getByRole('combobox', { name: 'Link access' }).click()
+    await page.waitForTimeout(300) // The list slides in.
+    await shareShot('8-phone-access')
+    await page.keyboard.press('Escape')
+    d1Rows(`UPDATE brand SET name = 'Brand 1' WHERE id = 'vp_b1'`)
+    d1Rows(`DELETE FROM video_share_person WHERE video_id = '${videoId}'`)
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1280, height: 900 })
 
     console.log('\nThe page behind the link')
     // Not over MCP, as above: the week's free calls would run out.
@@ -355,6 +453,10 @@ try {
     await page.reload()
     await says(page, 'This link is off for guests.')
     await shotOf(page, '5-team-off')
+    await page.getByRole('button', { name: 'Turn it back on' }).click()
+    await says(page, 'This is the page your guests see.')
+    expect(shared().off_at === null, 'the creator turns the link back on from the page itself')
+    settings('off_at = 1')
     const phone = await visitor({ viewport: { width: 390, height: 844 } })
     await phone.goto(link)
     await hydrated(phone, 'main button')

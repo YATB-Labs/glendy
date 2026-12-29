@@ -44,7 +44,26 @@ they can watch.
 `/watch` is for signed-in and signed-out visitors, and signs people in itself, so that no other page's address holds the
 link. Its own address goes to nobody: no referrer, no cache, no frames. Someone without access enters their email and the
 code, and sees the video if it is shared with them. A member of the team sees what guests see, with a bar that says who
-can open the link.
+can open the link, and turns it back on when it is off.
+
+## The Share window
+
+**Share** on the video's page: add people by email, see who has access, choose the access level, copy the link, and set
+when it turns off, downloads and earlier versions. The last day counts until its end where the creator is. It doesn't
+offer `view` or `comment` before guests can comment (step 5): it saves people as `comment`, and MCP can set both.
+
+It shows only what the team typed, the address. A name next to it would tell who has an account.
+
+## Invite emails
+
+- `addVideoPeople` emails the link to everyone in the call who has access and whose `emailed_at` is empty. It is set after
+  the email went out. So the same call again sends what failed, and nobody gets it twice. Two calls at the same moment can.
+- A new link empties `emailed_at` for everyone, because the emails they have hold the old one.
+- While the link is off it refuses with `link_off`, and it emails nobody when someone closed the video in the meantime.
+- The email goes to any address, from the deployment's own domain, with words the sender chose. So it names the sender with
+  their verified address, answers go to them, and a web address in the title, the name or the message doesn't become a
+  link. A sender can send 50 a day, and 3 to the same address, also when that person was removed in between. Someone over
+  the limit still has access, and the creator can send the link another way.
 
 ## A guest is a user
 
@@ -58,7 +77,9 @@ are closed, someone new can watch but not confirm an email.
 
 - `video_share`, one row a video, made the first time someone reads or changes its sharing: `token` (unique, 32 random
   bytes), `access`, `link_role`, `off_at`, `allow_download`, `show_earlier_versions`.
-- `video_share_person`: `video_id` and `email` (the key, lower case), `role`, `invited_by_user_id`.
+- `video_share_person`: `video_id` and `email` (the key, lower case), `role`, `invited_by_user_id`, `emailed_at`.
+- `video_invite_email`: `sent_by_user_id`, `email`, `created_at`, one row an email, for the daily limits. A sender's rows
+  older than a day go when they send again.
 
 The token is saved as it is, not as a hash, because the team copies the link again and again. It is its own table, so that
 reading a video never reads its link. The link is `/watch?link=<token>`: analytics drops queries from every URL. The
@@ -73,7 +94,7 @@ In `src/server/videos/share.ts`. All but the last take a member of the team, and
 | `getVideoSharing` | `get_video_sharing` |
 | `updateVideoSharing`: access, link role, off time, downloads, earlier versions | `update_video_sharing` |
 | `replaceVideoLink`: a new token, so the old link stops | `replace_video_link` |
-| `addVideoPeople`, which also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before | `add_video_people` |
+| `addVideoPeople`, which emails them the link, and also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before | `add_video_people` |
 | `removeVideoPerson` | `remove_video_person` |
 | `openSharedVideo`: what the link shows this viewer, and a member of the team who else can open it | none: the team's agent has `get_video` |
 
@@ -81,6 +102,7 @@ In `src/server/videos/share.ts`. All but the last take a member of the team, and
 
 1. The rules, the operations, the files and the MCP tools. The link has no page yet, so it ships with step 2.
 2. The page behind the link: watching, the emailed code, and what to do when it doesn't open.
-3. The Share window, the invite emails and the access requests.
-4. Guests' comments, which a team can keep between themselves, and emails about answers.
-5. Agents' answers to guests, which wait until someone in the team approves them.
+3. The Share window and the invite emails.
+4. Asking for access.
+5. Guests' comments, which a team can keep between themselves, and emails about answers.
+6. Agents' answers to guests, which wait until someone in the team approves them.
