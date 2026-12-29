@@ -2,8 +2,10 @@
 // panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { WhenConnected } from '#/components/agent-handoff'
 import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
+import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
@@ -12,6 +14,7 @@ import { VideoPlayer } from '#/components/video-player'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
+import { editVideoPrompt } from '#/lib/agent-handoff'
 import { rowStep } from '#/lib/direction'
 import { fileKind } from '#/lib/file-kind'
 import { ago, clock, fileSize } from '#/lib/format'
@@ -48,6 +51,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const player = useRef<HTMLVideoElement>(null)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [prompting, setPrompting] = useState(false)
   const [wide, setWide] = useState(false)
   const [picked, setPicked] = useState<Tab>('comments')
   const { draft: upload } = useVideoUploads(video.id)
@@ -113,6 +117,12 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
             {!review && (
               <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={buttonClass('secondary', 'sm')}>
                 {t('common.edit')}
+              </button>
+            )}
+            {!review && (
+              <button type="button" onClick={() => setPrompting(true)} className={buttonClass('secondary', 'sm')}>
+                <GlendyMark size={20} animated={false} />
+                {t('videos.editWithAi')}
               </button>
             )}
             {shown && add}
@@ -206,6 +216,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
           }}
         />
       )}
+      {prompting && <EditWithAiDialog video={video} onClose={() => setPrompting(false)} />}
     </main>
   )
 }
@@ -398,6 +409,46 @@ function DraftDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (fi
           {t('videos.upload')}
         </Button>
       </form>
+    </Dialog>
+  )
+}
+
+/** The prompt that brings a new AI chat up to speed on this video. */
+function EditWithAiDialog({ video, onClose }: { video: Video; onClose: () => void }) {
+  const { t } = useI18n()
+  const heading = useId()
+  const [copied, setCopied] = useState<boolean | null>(null)
+  const prompt = editVideoPrompt(video)
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <Dialog labelledBy={heading} onClose={onClose}>
+      <h2 id={heading} className="pe-10 text-lg font-semibold tracking-tight">
+        {t('videos.editWithAi')}
+      </h2>
+      <div className="mt-5 space-y-4">
+        <WhenConnected>
+          <p className="text-sm font-medium">{t('mcp.pagePastePrompt')}</p>
+          <pre lang="en" dir="ltr" tabIndex={0} className="max-h-64 overflow-y-auto rounded-2xl bg-zinc-50 p-4 font-mono text-xs/5 break-words whitespace-pre-wrap text-zinc-900 ring-1 ring-zinc-900/5 focus-visible:outline-2 focus-visible:outline-brand-500">
+            {prompt}
+          </pre>
+          <FormError message={copied === false ? t('videos.editCopyFailed') : null} />
+          <span role="status" className="sr-only">
+            {copied && t('common.copied')}
+          </span>
+          <Button type="button" onClick={() => void copy()}>
+            {t(copied ? 'common.copied' : 'mcp.handoffCopyPrompt')}
+          </Button>
+        </WhenConnected>
+      </div>
     </Dialog>
   )
 }
