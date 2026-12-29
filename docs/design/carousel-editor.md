@@ -15,7 +15,7 @@ Every edit is a typed operation on one document. The editor and the MCP server s
 | Slides | Add, duplicate, delete, reorder. Photo layers from any moment of the video or from Uploads, zoom, **Remove captions** on a photo from the video on request | Generate a photo, other AI photo edits, slide templates, blank color slides |
 | Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers an agent draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts and brand fonts, stickers, uploaded images (a logo), lines and arrows |
 | Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, copy and paste between slides, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), brand kit, contrast warnings, history panel |
-| Export | JPEGs at 4:5, 1:1, 9:16 (1080 wide) or 16:9 (1920 × 1080), downloaded as a zip | Video slides, PDF |
+| Export | JPEGs at 4:5, 1:1, 9:16 (1080 wide), 16:9 (1920 × 1080) or a custom size, downloaded as a zip | Video slides, PDF |
 | Publish | Share's Post tab posts the pick to connected accounts: Instagram carousels, Facebook Page multi-photo posts and TikTok photo posts | Scheduling |
 | Agents | Every operation exists headless, and the creator's own agent drives them over MCP | |
 
@@ -213,6 +213,12 @@ A finished carousel leaves the editor two ways: a download, and a post to the br
 | 1:1 | 1080 × 1080 | Square grids, Facebook |
 | 9:16 | 1080 × 1920 | TikTok photo posts, Stories |
 | 16:9 | 1920 × 1080 | YouTube and other landscape assets |
+| Custom, such as `1200x1500` | As given | Each side 320 to 2160 px, neither more than 3 times the other |
+| Any other ratio, such as `3:4` | 1080 on the short side, at most 1920 on the long one | Stored as the size it makes, `1080x1440` |
+
+A custom size is an `aspect` like the presets, stored as `WIDTHxHEIGHT`, and every operation and tool that takes an aspect takes one. The canvas stays 1080 wide. Instagram and TikTok refuse some sizes: the slide shape panel, Share's Post tab and `list_post_targets` say which.
+
+The panel and the MCP resource `glendy://guide/slide-sizes` also list the sizes each platform uses, from one table (`src/lib/slide-sizes.ts`). A size with a side under 320 px is enlarged in whole steps: Facebook's 154 × 154 link picture is made at 462 × 462.
 
 The shape belongs to the document (`doc.setAspect`) and not to the export, because it changes the layout the creator approves. When the creator switches to 9:16, the layers keep their relative positions and sizes, and each photo re-covers its layer's box around the same focus point. Export never reflows anything behind the creator's back.
 
@@ -287,7 +293,7 @@ const Crop = z.object({ zoom: z.number().min(1).max(10), cx: z.number().min(0).m
 // Layer also includes: z.object({ type: z.literal('photo'), ...Base, h: z.number().positive(), photoId: Id, crop: Crop })
 // A slide draws its layers on a plain background. Every photo is a layer.
 const Slide = z.object({ id: Id, layers: z.array(Layer).max(100) }) // back to front
-const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: z.enum(['4:5', '1:1', '9:16', '16:9']), slides: z.array(Slide).min(1) })
+const CarouselDoc = z.object({ v: z.literal(1), title: z.string().max(120), aspect: Aspect, slides: z.array(Slide).min(1) })
 ```
 
 Changes from the Phase 1 sketch, and why:

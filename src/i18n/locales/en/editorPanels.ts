@@ -33,6 +33,7 @@ export default {
   shareExportFailed: `${siteConfig.name} couldn't export your carousel. {reason} Your slides are unchanged, so try again.`,
   sharePostFailed: `${siteConfig.name} couldn't post your carousel. {reason} Your slides are unchanged, so try again.`,
   shareBadAspect: "Instagram carousels can't be {aspect}. Change the shape at the top of the editor.",
+  shareTooLarge: "TikTok takes slides up to 1080 × 1920, and these are {size}. Change the shape at the top of the editor.",
   shareExporting: 'Exporting…',
   shareSaveStyles: 'Save to selected styles',
   shareErrorRender: "A slide didn't finish drawing.",

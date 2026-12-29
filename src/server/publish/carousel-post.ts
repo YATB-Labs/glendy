@@ -4,7 +4,7 @@
 // idempotent. The client can leave right after the call.
 import { and, eq, inArray, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { EXPORT_SIZE } from '#/lib/carousel-doc'
+import { exportSize } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
 import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { ownedDraft } from '#/server/carousel/carousels'
@@ -77,7 +77,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
   if (saved && saved.brandId !== brandId) return { ok: false, error: 'not_found' }
   const scheduledAt = saved ? saved.scheduledAt : (input.scheduledAt ?? null)
   if (input.ordinals.some((ordinal) => ordinal >= doc.slides.length)) return { ok: false, error: 'bad_slides' }
-  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const [width, height] = exportSize(doc.aspect)
   // What the export will draw. startPreparedJobs checks again with the real files, for what only they show (their size).
   const slides = input.ordinals.map(
     (ordinal): MediaView => ({ id: `slide-${ordinal}`, kind: 'image', status: 'ready', fileName: '', contentType: 'image/jpeg', sizeBytes: 0, durationMs: null, width, height }),

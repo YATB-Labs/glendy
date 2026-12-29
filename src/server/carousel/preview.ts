@@ -2,7 +2,7 @@
 // existing export render route and returns a half-scale JPEG so MCP clients (and future agents) can
 // inspect what they are building without exporting the whole carousel.
 import { z } from 'zod'
-import { BOARD_ID, EXPORT_SIZE, finalSlots, Id, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { BOARD_ID, exportSize, finalSlots, Id, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { screenshotPages } from './browser'
 import { ownedDraft, type Actor } from './carousels'
 import { frameRenderUrl } from './render'
@@ -70,7 +70,7 @@ export async function previewFrame(actor: Actor, input: PreviewFrameInput): Prom
     slideNumber = slotIndex >= 0 ? slotIndex + 1 : null
   }
 
-  const [exportWidth, exportHeight] = EXPORT_SIZE[doc.aspect]
+  const [exportWidth, exportHeight] = exportSize(doc.aspect)
   try {
     const url = await frameRenderUrl(row.id, frame.id)
     const [data] = await screenshotPages([url], { width: exportWidth, height: exportHeight }, { scale: PREVIEW_SCALE, quality: PREVIEW_QUALITY })

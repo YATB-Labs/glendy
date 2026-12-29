@@ -2,7 +2,8 @@
 // header: back, the title and its menu, then the edit controls.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
-import { CARD, FormError, Picker, buttonClass } from '#/components/ui'
+import { ASPECT_NAMES, SizePicker } from '#/components/size-picker'
+import { CARD, FormError, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import { shortDay, type Day } from '#/lib/calendar'
@@ -65,8 +66,6 @@ export function EditorPage({ tools, open, onOpen, children }: EditorPageProps) {
 }
 
 const SAVE_COPY = { saved: 'editor.saveSaved', saving: 'common.saving', retrying: 'editor.saveRetrying' } as const satisfies Record<SyncState['save'], PlainKey>
-
-const ASPECT_NAMES = { '4:5': 'editor.aspectPortrait', '1:1': 'editor.aspectSquare', '9:16': 'editor.aspectTall', '16:9': 'editor.aspectLandscape' } as const satisfies Record<Aspect, PlainKey>
 
 const TITLE = 'h-11 min-w-0 flex-1 rounded-full border border-transparent px-2 text-base font-semibold sm:h-9 sm:px-3'
 
@@ -186,14 +185,7 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onS
       </button>
       <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
         <SourceVideo />
-        <Picker
-          label={t('editor.aspectLabel')}
-          hideLabel
-          compact
-          value={aspect}
-          options={ASPECTS.map((a) => ({ value: a, label: `${a} ${t(ASPECT_NAMES[a])}` }))}
-          onChange={(value) => onAspect(value as Aspect)}
-        />
+        <SizePicker compact value={aspect} onChange={onAspect} />
         <span role="status" className="text-xs text-zinc-500 sm:hidden">
           {t(SAVE_COPY[save])}
         </span>

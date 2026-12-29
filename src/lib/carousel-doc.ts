@@ -4,11 +4,45 @@ import { z } from 'zod'
 import { FONTS } from './fonts.ts'
 
 export const ASPECTS = ['4:5', '1:1', '9:16', '16:9'] as const
-export type Aspect = (typeof ASPECTS)[number]
-/** Width over height. */
-export const ASPECT_RATIO: Record<Aspect, number> = { '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16, '16:9': 16 / 9 }
+export type AspectPreset = (typeof ASPECTS)[number]
+/** A preset, or a custom export size in px, such as `1200x1500`. */
+export type Aspect = AspectPreset | `${number}x${number}`
+const PRESET_SIZE: Record<AspectPreset, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920], '16:9': [1920, 1080] }
+export const isPreset = (aspect: Aspect): aspect is AspectPreset => aspect in PRESET_SIZE
 /** The exported JPEG's width and height in pixels. */
-export const EXPORT_SIZE: Record<Aspect, readonly [number, number]> = { '4:5': [1080, 1350], '1:1': [1080, 1080], '9:16': [1080, 1920], '16:9': [1920, 1080] }
+export const exportSize = (aspect: Aspect): readonly [number, number] => {
+  if (isPreset(aspect)) return PRESET_SIZE[aspect]
+  const [width, height] = aspect.split('x').map(Number)
+  return [width, height]
+}
+/** Width over height. */
+export const aspectRatio = (aspect: Aspect) => {
+  const [width, height] = exportSize(aspect)
+  return width / height
+}
+/** For people: `4:5`, or `1200 × 1500`. */
+export const aspectLabel = (aspect: Aspect) => aspect.replace('x', ' × ')
+
+export const MIN_SIDE = 320
+// An export holds every slide's JPEG in one Worker's memory, twice while it zips them.
+export const MAX_SIDE = 2160
+/** How many times longer than the other a side can be, so that thumbnails stay usable. */
+export const MAX_STRETCH = 3
+/** The custom size as an aspect, or null when it is out of bounds. */
+export const customAspect = (width: number, height: number): Aspect | null => {
+  const fits = [width, height].every((n) => Number.isInteger(n) && n >= MIN_SIDE && n <= MAX_SIDE)
+  return fits && Math.max(width, height) <= MAX_STRETCH * Math.min(width, height) ? `${width}x${height}` : null
+}
+
+/** An exact size as an aspect: the preset of that size, else the custom size, or null when it is out of bounds. */
+export const sizeAspect = (width: number, height: number): Aspect | null =>
+  ASPECTS.find((a) => PRESET_SIZE[a][0] === width && PRESET_SIZE[a][1] === height) ?? customAspect(width, height)
+/** A ratio as an aspect: 1080 px on the short side and at most 1920 px on the long one, as the presets are and TikTok takes. */
+export const ratioAspect = (width: number, height: number): Aspect | null => {
+  if (!(width > 0 && height > 0)) return null
+  const scale = Math.min(1080 / Math.min(width, height), 1920 / Math.max(width, height))
+  return sizeAspect(Math.round(width * scale), Math.round(height * scale))
+}
 
 export const BOARD_ID = 'bd_board000'
 export const MAX_LAYERS = 100
@@ -38,7 +72,23 @@ export const Color = z
   .overwrite((s) => (s.length === 4 ? `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}` : s).toLowerCase())
 // More fonts later are new enum values, so documents never migrate.
 export const Font = z.enum(FONTS)
-export const Aspect = z.enum(ASPECTS, `Use one of ${ASPECTS.join(', ')}. The closest to 3:4 is 4:5 (1080x1350)`)
+/** What an aspect can be, for the tools that take one. */
+export const ASPECT_HINT = `${ASPECTS.join(', ')}, any other ratio as W:H, such as 3:4 (makes 1080x1440), or an exact size in px as WIDTHxHEIGHT, such as 1200x1500 (each side ${MIN_SIDE} to ${MAX_SIDE}). Neither side can be more than ${MAX_STRETCH} times the other`
+const readAspect = (s: string): Aspect | null => {
+  if (s.includes(':')) {
+    const [width, height] = s.split(':').map(Number)
+    return ratioAspect(width, height)
+  }
+  const [width, height] = exportSize(s as Aspect)
+  return customAspect(width, height) === s ? s : null
+}
+// `abort`, so that a refusal says the union's words and not the pattern's. A ratio is stored as the size it makes.
+const CustomAspect = z
+  .string()
+  .regex(/^(\d{3,4}x\d{3,4}|\d{1,4}(\.\d{1,3})?:\d{1,4}(\.\d{1,3})?)$/, { abort: true })
+  .refine((s) => readAspect(s) !== null, { abort: true })
+  .overwrite((s) => readAspect(s) ?? s)
+export const Aspect = z.union([z.enum(ASPECTS), CustomAspect], `Use one of ${ASPECT_HINT}`) as z.ZodType<Aspect, Aspect>
 export const DEFAULT_TEXT_LINE_HEIGHT = 1.35
 export const DEFAULT_TEXT_LETTER_SPACING = 0
 
@@ -561,7 +611,7 @@ export const defaultShapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): S
       type: 'shape',
       shape,
       x: 0.3,
-      y: round(0.5 - (h / 2) * ASPECT_RATIO[aspect]),
+      y: round(0.5 - (h / 2) * aspectRatio(aspect)),
       w: 0.4,
       h,
       rotation: 0,
@@ -576,7 +626,7 @@ export const defaultShapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): S
     type: 'shape',
     shape,
     x: 0.35,
-    y: round(0.5 - 0.15 * ASPECT_RATIO[aspect]),
+    y: round(0.5 - 0.15 * aspectRatio(aspect)),
     w: 0.3,
     h: 0.3,
     rotation: 0,
@@ -593,7 +643,7 @@ export const defaultShapeLayer = (shape: ShapeLayer['shape'], aspect: Aspect): S
  * on `at` (fractions of the slide's width and height) and kept on the slide.
  */
 export function photoLayer(photo: { photoId: string; mediaAspect: number }, aspect: Aspect, at = { x: 0.5, y: 0.5 }): PhotoLayer {
-  const slideH = 1 / ASPECT_RATIO[aspect]
+  const slideH = 1 / aspectRatio(aspect)
   const w = Math.min(0.6, (0.8 * slideH) * photo.mediaAspect)
   const h = w / photo.mediaAspect
   const hFrac = h / slideH

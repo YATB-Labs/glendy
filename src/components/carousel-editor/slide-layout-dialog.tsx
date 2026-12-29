@@ -4,10 +4,11 @@ import { Dialog } from '#/components/sheet'
 import { buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
-import type { Aspect } from '#/lib/carousel-doc'
+import { isPreset, type Aspect, type AspectPreset } from '#/lib/carousel-doc'
+import { fitSlideSize } from '#/lib/safe-zones'
 import { SLIDE_LAYOUTS, buildLayoutSlide, type SlideLayoutId, type SlideLayoutTarget, type SlidePalette } from '#/lib/slide-layouts'
 
-const PREVIEW_WIDTH: Record<Aspect, number> = {
+const PREVIEW_WIDTH: Record<AspectPreset, number> = {
   '1:1': 112,
   '4:5': 104,
   '9:16': 84,
@@ -35,7 +36,7 @@ type Props = {
 export function SlideLayoutDialog({ target, aspect, palette, onPick, onEmptySlot, onClose }: Props) {
   const { t } = useI18n()
   const titleId = useId()
-  const previewWidth = PREVIEW_WIDTH[aspect]
+  const previewWidth = isPreset(aspect) ? PREVIEW_WIDTH[aspect] : fitSlideSize(112, 150, aspect).width
 
   const previews = SLIDE_LAYOUTS.map((layout) => ({ ...layout, slide: buildLayoutSlide(layout.id, aspect, palette, { preview: true }) }))
 

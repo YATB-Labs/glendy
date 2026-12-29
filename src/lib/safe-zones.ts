@@ -1,6 +1,6 @@
 // Neutral feed-preview safe-zone geometry and helpers. Band fractions are approximate neutral guides (not exact
 // platform specs, which shift across devices and app versions) kept here so they are easy to tune or reuse.
-import { ASPECT_RATIO, type Aspect } from '#/lib/carousel-doc'
+import { aspectRatio, type Aspect } from '#/lib/carousel-doc'
 import { instagramTakesRatio } from '#/lib/publish-rules'
 
 export const PREVIEW_PLATFORMS = ['tiktok', 'instagram'] as const
@@ -23,7 +23,7 @@ export const TIKTOK_SAFE_ZONES: readonly SafeZoneBand[] = [
 ]
 
 /** Whether Instagram takes a carousel of this shape, by the rule publishing checks. */
-export const instagramSupportsAspect = (aspect: Aspect) => instagramTakesRatio(ASPECT_RATIO[aspect])
+export const instagramSupportsAspect = (aspect: Aspect) => instagramTakesRatio(aspectRatio(aspect))
 
 /** Picks the most relevant initial platform for the current carousel shape and active accounts. */
 export function defaultPreviewPlatform(aspect: Aspect, activePlatforms: readonly string[]): PreviewPlatform {
@@ -35,7 +35,7 @@ export function defaultPreviewPlatform(aspect: Aspect, activePlatforms: readonly
 /** Fits a slide of `aspect` inside a viewport without stretching or cropping. */
 export function fitSlideSize(viewportWidth: number, viewportHeight: number, aspect: Aspect): { width: number; height: number } {
   if (viewportWidth <= 0 || viewportHeight <= 0) return { width: 0, height: 0 }
-  const ratio = ASPECT_RATIO[aspect]
+  const ratio = aspectRatio(aspect)
   const width = Math.min(viewportWidth, viewportHeight * ratio)
   return { width, height: width / ratio }
 }
@@ -71,11 +71,11 @@ export function resolvePreviewAccount(
 
 /**
  * For a slide too tall for Instagram, the fraction cropped off top and off bottom in its tallest carousel ratio (4:5).
- * Returns 0 for aspects Instagram accepts.
+ * Returns 0 for aspects Instagram accepts, and for one too wide, which it would crop at the sides.
  */
 export function instagramCropFraction(aspect: Aspect): number {
   if (instagramSupportsAspect(aspect)) return 0
-  // At fixed width, height is 1/ratio. A 4:5 window keeps (ratio / ASPECT_RATIO['4:5']) of the height.
-  const kept = ASPECT_RATIO[aspect] / ASPECT_RATIO['4:5']
-  return (1 - kept) / 2
+  // At fixed width, height is 1/ratio. A 4:5 window keeps (ratio / aspectRatio('4:5')) of the height.
+  const kept = aspectRatio(aspect) / aspectRatio('4:5')
+  return Math.max(0, (1 - kept) / 2)
 }

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { ASPECT_RATIO, finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
+import { aspectRatio, finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
 import { useSource } from './shared'
 
 type Props = {
@@ -25,7 +25,9 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
   const [collapsed, setCollapsed] = useState(false)
   const slots = finalSlots(doc)
   const slidesById = new Map(doc.slides.map((s) => [s.id, s]))
-  const emptyHeight = Math.round(118 / ASPECT_RATIO[doc.aspect])
+  // As tall as a 9:16 thumbnail at most, so a taller custom size leaves the board its room.
+  const thumbWidth = Math.min(118, Math.round(210 * aspectRatio(doc.aspect)))
+  const emptyHeight = Math.round(thumbWidth / aspectRatio(doc.aspect))
 
   return (
     <section aria-label={t('editor.stripTitle')} className="z-10 shrink-0 border-b border-zinc-200 bg-white">
@@ -94,7 +96,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                     onClick={() => onPickEmptySlot(index)}
                     className={`${buttonClass('secondary', 'sm')} h-auto flex-col items-start justify-start gap-1 rounded-xl bg-transparent px-0 text-xs text-zinc-500 hover:bg-transparent sm:h-auto`}
                   >
-                    <span style={{ width: 118, height: emptyHeight }} className="flex flex-col items-center justify-center gap-1 rounded-xl text-center text-xs text-zinc-500">
+                    <span style={{ width: thumbWidth, height: emptyHeight }} className="flex flex-col items-center justify-center gap-1 rounded-xl text-center text-xs text-zinc-500">
                       <span className="text-base font-semibold leading-none">+</span>
                       <span>{t('editor.stripDrop')}</span>
                     </span>
@@ -127,7 +129,7 @@ export function FinalStrip({ doc, current, dropTargetIndex, onFocus, onUnlink, o
                   className={`${buttonClass('secondary', 'sm')} h-auto flex-col items-start justify-start gap-1 rounded-xl bg-transparent px-0 text-xs hover:bg-transparent sm:h-auto`}
                 >
                   <span className="pointer-events-none block shrink-0 overflow-hidden rounded-xl">
-                    <CarouselSlide slide={slide} aspect={doc.aspect} width={118} photoSrc={(id) => photoUrl(conversionId, id)} />
+                    <CarouselSlide slide={slide} aspect={doc.aspect} width={thumbWidth} photoSrc={(id) => photoUrl(conversionId, id)} />
                   </span>
                   <span className="px-1 pb-0.5">{t('editor.slideNumber', { number: index + 1 })}</span>
                 </button>
@@ -168,7 +170,7 @@ export function CarouselSlotPicker({ doc, slideId, onUseSlot, onAppendSlot, onRe
   const currentSlot = slots.indexOf(slideId)
   const inCarousel = currentSlot >= 0
   const thumbWidth = 28
-  const thumbHeight = Math.round(thumbWidth / ASPECT_RATIO[doc.aspect])
+  const thumbHeight = Math.round(thumbWidth / aspectRatio(doc.aspect))
 
   return (
     <div className="mt-3 space-y-2 border-t border-zinc-100 pt-3">

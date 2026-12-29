@@ -14,7 +14,7 @@ import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { startFakeApify } from './fake-apify.ts'
 import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 import { drawSlides } from './verify-editor.ts'
-import { d1Rows, finishWithAgent, hydrated, pickOption, signInAgent, until, skipWelcomeStory } from './verify-harness.ts'
+import { d1Rows, finishWithAgent, hydrated, pickOption, pickRatio, signInAgent, until, skipWelcomeStory } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
@@ -205,14 +205,14 @@ async function main() {
       await click(page, page.getByRole('dialog', { name: 'Add slide' }).getByRole('button', { name: 'Hook' }), 1200)
       await page.keyboard.press('Alt+ArrowLeft')
       await beat(page, 1200)
-      await pickOption(page, 'Slide shape', '1:1')
+      await pickRatio(page, '1:1')
       await beat(page, 1500)
       await click(page, page.getByRole('button', { name: 'Undo' }), 1500)
       await click(page, page.getByRole('button', { name: 'Redo' }), 1500)
       await page.locator('header [role=status]:visible').filter({ hasText: /^Saved$/ }).waitFor()
       await beat(page)
       await page.reload()
-      await page.getByRole('combobox', { name: /^Slide shape 1:1/ }).waitFor()
+      await page.getByRole('button', { name: /^Slide shape 1:1/ }).waitFor()
       await beat(page, 1200)
       await pageDownTo(page, 2)
       await layer(page, 'Ship it').waitFor()

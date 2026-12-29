@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { GETTING_STARTED, GUIDE, GUIDE_URI, IMAGE_SKILL, IMAGE_SKILL_URI, ONBOARDING_PROMPT } from '#/lib/agent-guide'
+import { SLIDE_SIZES_URI } from './slide-sizes-guide'
 import { commentsPrompt } from '#/lib/agent-handoff'
 import { defaultTextLayer, Op } from '#/lib/carousel-doc'
 import { SLIDE_LAYOUTS } from '#/lib/slide-layouts'
@@ -201,8 +202,10 @@ describe('getting-started guide', () => {
 
   it('serves every listed resource, and has no templates', async () => {
     const { result } = (await rpc('resources/list')) as { result: { resources: { uri: string }[] } }
-    expect(result.resources.map((r) => r.uri)).toEqual([GUIDE_URI])
+    expect(result.resources.map((r) => r.uri)).toEqual([GUIDE_URI, SLIDE_SIZES_URI])
     expect(await rpc('resources/read', { uri: GUIDE_URI })).toMatchObject({ result: { contents: [{ uri: GUIDE_URI, mimeType: 'text/markdown', text: GUIDE }] } })
+    const sizes = expect.stringMatching(/\| Pinterest \| Pin 1 \| 1080x1620 \|.*\n(.*\n)*\| LinkedIn \| Shared link \| 1104x578 \| no, download the slides \| 552x289 enlarged 2 times/)
+    expect(await rpc('resources/read', { uri: SLIDE_SIZES_URI })).toMatchObject({ result: { contents: [{ mimeType: 'text/markdown', text: sizes }] } })
     expect(await rpc('resources/templates/list')).toMatchObject({ result: { resourceTemplates: [] } })
   })
 

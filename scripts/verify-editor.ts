@@ -3,7 +3,7 @@
 // document in D1.
 import type { Page } from 'playwright-core'
 import type { CarouselDoc } from '../src/lib/carousel-doc.ts'
-import { type Doc, type SignedInAgent, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, pickOption, until } from './verify-harness.ts'
+import { type Doc, type SignedInAgent, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, shot, shots, pickRatio, until } from './verify-harness.ts'
 
 const STICKER = '<svg viewBox="0 0 100 100" width="100%" height="100%"><polygon points="50,4 62,38 98,38 69,60 80,96 50,74 20,96 31,60 2,38 38,38" fill="#facc15"></polygon></svg>'
 const BADGE =
@@ -161,7 +161,7 @@ export async function verifyEditor({ page }: { page: Page }) {
   edit = await landed(++revision)
   expectEqual('Delete frame takes it out of the carousel and off the board', `${slideOps(edit.ops)} ${edit.doc.slides.map((s) => s.id).join()}`, `slide.unlink,slide.remove ${[...start.slides.map((s) => s.id), fresh.id].join()}`)
 
-  await pickOption(page, 'Slide shape', '1:1')
+  await pickRatio(page, '1:1')
   edit = await landed(++revision)
   expectEqual('the slide shape control sets the aspect', `${edit.ops} ${edit.doc.aspect}`, 'doc.setAspect 1:1')
 
@@ -181,7 +181,7 @@ export async function verifyEditor({ page }: { page: Page }) {
   expectEqual(
     'after a reload the editor shows every change: the shape, the words, the moved yellow text',
     [
-      (await page.getByRole('combobox', { name: /^Slide shape/ }).textContent())?.split(' ')[0],
+      (await page.getByRole('button', { name: /^Slide shape/ }).textContent())?.split(' ')[0],
       await layer('Rewritten in the panel').evaluate((el) => getComputedStyle(el.querySelector('div')!).color),
     ].join(' '),
     '1:1 rgb(250, 204, 21)',

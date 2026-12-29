@@ -9,7 +9,7 @@ import { PLATFORM_LABEL } from '#/components/publish'
 import { Dialog } from '#/components/sheet'
 import { Picker, SWITCH } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { ASPECT_RATIO, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { aspectLabel, aspectRatio, type Aspect, type Slide } from '#/lib/carousel-doc'
 import {
   PREVIEW_PLATFORMS,
   TIKTOK_SAFE_ZONES,
@@ -99,7 +99,7 @@ export function FeedPreview({
 
       {platform === 'instagram' && !igSupported && (
         <p role="status" className="mt-3 text-center text-xs text-amber-800">
-          {t('editorPanels.previewBadAspect', { aspect })}
+          {t('editorPanels.previewBadAspect', { aspect: aspectLabel(aspect) })}
         </p>
       )}
     </Dialog>
@@ -316,7 +316,7 @@ export function PhoneCarousel({
             id: slide.id,
             label: t('editorPanels.nOfTotal', { number: i + 1, total: count }),
             goLabel: t('editorPanels.previewGoTo', { number: i + 1 }),
-            thumb: <CarouselSlide slide={slide} aspect={aspect} width={THUMB_HEIGHT * ASPECT_RATIO[aspect]} photoSrc={photoSrc} />,
+            thumb: <CarouselSlide slide={slide} aspect={aspect} width={THUMB_HEIGHT * aspectRatio(aspect)} photoSrc={photoSrc} />,
             fit: ({ width, height }) => fitSlideSize(width, height, aspect),
             draw: ({ width }) => <CarouselSlide slide={slide} aspect={aspect} width={width} photoSrc={photoSrc} />,
           }))}

@@ -1,5 +1,5 @@
 import {
-  ASPECT_RATIO,
+  aspectRatio,
   DEFAULT_FRAME_BACKGROUND,
   DEFAULT_TEXT_LINE_HEIGHT,
   applyAll,
@@ -42,13 +42,8 @@ export type SlidePalette = {
 const DEFAULT_ACCENT = '#548cff'
 const DEFAULT_FONT: TextLayer['font'] = 'TikTok Sans'
 
-// 9:16 stays inside TikTok's top 10% and bottom 22% safe zones (#/lib/safe-zones).
-const SAFE_BANDS: Record<Aspect, { top: number; bottom: number }> = {
-  '1:1': { top: 0.1, bottom: 0.9 },
-  '4:5': { top: 0.1, bottom: 0.9 },
-  '9:16': { top: 0.14, bottom: 0.74 },
-  '16:9': { top: 0.1, bottom: 0.9 },
-}
+// A slide as tall as a phone (9:16, or close) stays inside TikTok's top 10% and bottom 22% safe zones (#/lib/safe-zones).
+const safeBand = (ratio: number) => (ratio <= 0.6 ? { top: 0.14, bottom: 0.74 } : { top: 0.1, bottom: 0.9 })
 
 type LayoutBlock = {
   patch: Partial<Omit<TextLayer, 'type' | 'id' | 'y'>>
@@ -248,8 +243,8 @@ export function buildLayoutSlide(
   options?: { preview?: boolean },
 ): Slide {
   const blocks = blocksForLayout(id, palette)
-  const ratio = ASPECT_RATIO[aspect]
-  const band = SAFE_BANDS[aspect]
+  const ratio = aspectRatio(aspect)
+  const band = safeBand(ratio)
   const bandTopW = band.top / ratio
   const bandBottomW = band.bottom / ratio
 

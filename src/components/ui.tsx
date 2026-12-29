@@ -123,6 +123,10 @@ export function Picker({
   const picked = (v: string) => (multiple ? value.includes(v) : v === value)
   const selected = options.filter((o) => picked(o.value))
 
+  // A dialog can cut off the list's last rows. This measures the list as it opens, so its animation can't scale it.
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-list`)?.scrollIntoView({ block: 'nearest' })
+  }, [open, id])
   useEffect(() => {
     if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
   }, [open, active, id])
@@ -214,7 +218,7 @@ export function Picker({
             role="listbox"
             aria-labelledby={`${id}-label`}
             aria-multiselectable={multiple || undefined}
-            className={`absolute inset-x-0 z-40 max-h-80 ${compact ? 'min-w-max' : ''} overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:scale-95 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top'} ${CARD}`}
+            className={`absolute inset-x-0 z-40 max-h-80 ${compact ? 'min-w-max' : ''} overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2' : 'top-full mt-2'} ${CARD}`}
           >
             {options.map((o, i) => (
               <li

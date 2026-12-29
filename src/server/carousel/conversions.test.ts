@@ -192,8 +192,8 @@ describe('convertPostToBoard', () => {
     expect(first).toMatchObject({ ok: true, carouselId: board })
     expect(await convertPostToBoard(dana, { postId: 'p1', requestId: board })).toEqual(first)
     const other = '7a1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
-    expect(await convertPostToBoard(dana, { postId: 'p1', requestId: other, plannedDay: '2027-01-19' })).toMatchObject({ ok: true, carouselId: other })
-    expect(rows(`SELECT planned_day AS day FROM carousel ORDER BY planned_day`)).toEqual([{ day: null }, { day: '2027-01-19' }])
+    expect(await convertPostToBoard(dana, { postId: 'p1', requestId: other, plannedDay: '2027-01-19', aspect: '1200x1500' })).toMatchObject({ ok: true, carouselId: other })
+    expect(rows(`SELECT planned_day AS day, json_extract(doc, '$.aspect') AS aspect FROM carousel ORDER BY planned_day`)).toEqual([{ day: null, aspect: '4:5' }, { day: '2027-01-19', aspect: '1200x1500' }])
     expect(rows(`SELECT count(*) AS n FROM video_conversion`)).toEqual([{ n: 1 }])
     expect(rows(`SELECT count(*) AS n FROM carousel`)).toEqual([{ n: 2 }])
   })

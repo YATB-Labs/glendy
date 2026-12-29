@@ -6,7 +6,7 @@ import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { useI18n } from '#/i18n/react'
 import { actorPresentation, type ActorStyle, type LiveActor } from '#/lib/agent-actor'
 import { isActive, liveStatus, type CarouselProgress } from '#/lib/carousel'
-import { ASPECT_RATIO, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
+import { aspectRatio, type Aspect, type Layer, type Slide } from '#/lib/carousel-doc'
 import { DRAG_MS, elapsedLayerCount, MOVE_MS, type Work } from '#/lib/live-work'
 import { layerLabel, useSize, useSource } from './shared'
 
@@ -163,7 +163,7 @@ export function SlideSlot({
   startedAt?: number
 }) {
   const [ref, { width }] = useSize<HTMLDivElement>()
-  const height = width / ASPECT_RATIO[aspect]
+  const height = width / aspectRatio(aspect)
   const still = useReducedMotion()
   const actorStyle = actorPresentation(actor)
   const total = slide.layers.length
@@ -202,7 +202,7 @@ export function SlideSlot({
       ref={ref}
       aria-label={label}
       role="img"
-      style={{ aspectRatio: ASPECT_RATIO[aspect] }}
+      style={{ aspectRatio: aspectRatio(aspect) }}
       className="relative overflow-hidden rounded-xl shadow-soft motion-safe:[&_[data-layer-box]]:animate-drop-in"
     >
       {width > 0 && (
@@ -259,7 +259,7 @@ export function Slots({ progress, photoSrc }: { progress: CarouselProgress; phot
                 />
               ) : (
                 <div
-                  style={{ aspectRatio: ASPECT_RATIO[progress.aspect] }}
+                  style={{ aspectRatio: aspectRatio(progress.aspect) }}
                   className="relative flex items-end overflow-hidden rounded-xl border-2 border-dashed border-zinc-200 p-3 text-xs text-zinc-500"
                 >
                   <span className="relative line-clamp-4">{ideas[i]?.idea}</span>

@@ -4,7 +4,8 @@
 // bytes, and the tray's Make a carousel with 3. Search and Delete use Vectorize, which has no local simulation, so they stay out of a local run (features/media-library.md).
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from 'playwright-core'
-import { d1Rows, expectEqual, hydrated, ok, shot, shots, until } from './verify-harness.ts'
+import { jpegSize } from '../src/lib/jpeg.ts'
+import { d1Rows, expectEqual, hydrated, ok, openSizes, r2Object, shot, shots, until } from './verify-harness.ts'
 
 const PICTURE = readFileSync('public/brand/glendy-1024.png')
 const asset = (brandSql: string, fileName: string) => d1Rows(`select id, name, name_source as source from brand_asset where brand_id in (${brandSql}) and file_name = '${fileName}'`)[0]
@@ -82,11 +83,32 @@ export async function verifyUploadsPage({ page, base, brandSql }: { page: Page; 
   for (const label of ['Select Mascot hero', 'Select fall-moodboard', 'Select Blue mascot on white']) await grid.getByRole('checkbox', { name: label }).click()
   const tray = page.getByRole('region', { name: 'Selected uploads' })
   await shots(page, 'uploads-tray')
+  const sizes = await openSizes(tray)
+  await sizes.getByLabel('Width (px)').fill('1200')
+  await sizes.getByLabel('Height (px)').fill('1200')
+  await shots(page, 'uploads-tray-custom-size')
+  // Typed and not confirmed: the click on Make applies it.
   await tray.getByRole('button', { name: 'Make a carousel with 3' }).click()
   await page.waitForURL(/\/carousels\/[^/]+\/[^/]+$/, { timeout: 30_000 })
   const carouselId = page.url().split('/').at(-1)!
-  const doc = JSON.parse(String(d1Rows(`select doc from carousel where id = '${carouselId}'`)[0]?.doc)) as { slides: { layers: { type: string; w: number; h: number }[] }[] }
-  expectEqual('the tray makes a 4:5 carousel of 3 slides, each one full-bleed photo (h in widths)', JSON.stringify(doc.slides.map((s) => s.layers.map((l) => [l.type, l.w, l.h]))), JSON.stringify([[['photo', 1, 1.25]], [['photo', 1, 1.25]], [['photo', 1, 1.25]]]))
+  const doc = JSON.parse(String(d1Rows(`select doc from carousel where id = '${carouselId}'`)[0]?.doc)) as { aspect: string; slides: { layers: { type: string; w: number; h: number }[] }[] }
+  expectEqual('the tray makes a 1200 × 1200 carousel of 3 slides, each one full-bleed photo (h in widths)', JSON.stringify([doc.aspect, ...doc.slides.map((s) => s.layers.map((l) => [l.type, l.w, l.h]))]), JSON.stringify(['1200x1200', [['photo', 1, 1]], [['photo', 1, 1]], [['photo', 1, 1]]]))
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const share = page.getByRole('dialog')
+  const zipped = page.waitForEvent('download', { timeout: 120_000 })
+  await share.getByRole('button', { name: 'Download 3 slides (.zip)' }).click()
+  await zipped
+  const exported = d1Rows(`select i.r2_key as key from carousel_export_image i join carousel_export e on e.id = i.export_id where e.carousel_id = '${carouselId}' order by i.ordinal`)
+  expectEqual(
+    'its three slides export as 1200 × 1200 JPEGs',
+    exported
+      .map((i) => jpegSize(r2Object(String(i.key))))
+      .map((size) => `${size?.width}x${size?.height}`)
+      .join(' '),
+    '1200x1200 1200x1200 1200x1200',
+  )
+  await share.getByRole('button', { name: 'Close' }).click()
+  await share.waitFor({ state: 'detached' })
   await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Uploads' }).click()
   await verifyCopy(page, page.getByRole('list', { name: 'Your uploads' }), 'editor', 'Mascot hero', heroId)
   const phone = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'], storageState: await page.context().storageState() })

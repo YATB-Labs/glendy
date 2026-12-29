@@ -9,7 +9,7 @@ import { CarouselSlide } from '#/components/carousel-slide'
 import { GlendyMark, useReducedMotion } from '#/components/glendy-mark'
 import { useI18n } from '#/i18n/react'
 import { blockReason } from '#/lib/carousel'
-import { ASPECT_RATIO } from '#/lib/carousel-doc'
+import { aspectRatio } from '#/lib/carousel-doc'
 import { DEMO_POSTS, coverSrc, demoPhotoSrc, replayFrames } from '#/lib/landing-demo'
 import type { ConvertiblePost } from '#/server/carousel/conversions'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
@@ -144,7 +144,7 @@ export function BuildDemo({ label, carousel, compact = false }: { label: string;
 export function DemoSlide({ doc, index, className = 'rounded-xl shadow-soft ring-1 ring-zinc-900/5' }: { doc: ShowcaseCarousel['doc']; index: number; className?: string }) {
   const [ref, { width }] = useSize<HTMLDivElement>()
   return (
-    <div ref={ref} style={{ aspectRatio: ASPECT_RATIO[doc.aspect] }} className={`overflow-hidden ${className}`}>
+    <div ref={ref} style={{ aspectRatio: aspectRatio(doc.aspect) }} className={`overflow-hidden ${className}`}>
       {width > 0 && <CarouselSlide slide={doc.slides[index]} aspect={doc.aspect} width={width} photoSrc={demoPhotoSrc} />}
     </div>
   )

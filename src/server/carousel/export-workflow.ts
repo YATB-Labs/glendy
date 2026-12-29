@@ -3,7 +3,7 @@
 // The last step, on every ending, starts the carousel posts waiting on the export, or fails them (startPreparedJobs).
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type { ExportError } from '#/lib/carousel'
-import { EXPORT_SIZE } from '#/lib/carousel-doc'
+import { exportSize } from '#/lib/carousel-doc'
 import { screenshotPages } from './browser'
 import { captureServerException } from '#/server/posthog'
 import { RETRY as RETRIES } from '#/server/workflows'
@@ -32,7 +32,7 @@ export class ExportWorkflow extends WorkflowEntrypoint<Env, ExportParams> {
     try {
       const run = await step.do('load', RETRY, () => exportForRun(exportId))
       if (!run) return { status: 'skipped' }
-      const [width, height] = EXPORT_SIZE[run.aspect]
+      const [width, height] = exportSize(run.aspect)
 
       stage.error = 'render_failed'
       const images = await step.do('render', RETRY, async (): Promise<ExportImage[]> => {

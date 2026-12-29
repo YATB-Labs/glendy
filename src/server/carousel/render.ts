@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { BOARD_ID, CarouselDoc, EXPORT_SIZE, slidePhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
+import { BOARD_ID, CarouselDoc, exportSize, slidePhotos, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carousel, carouselPhoto } from '#/server/db/schema'
 import { signUntil, verifyUntil } from '#/server/signing'
@@ -71,7 +71,7 @@ export async function renderSlide(
   const stored = row ? await env.MEDIA.get(exportDocKey(row)) : null
   const slide = stored ? CarouselDoc.parse(await stored.json()).slides[index] : undefined
   if (!row || !slide) return { ok: false, error: 'not_found' }
-  const [width, height] = EXPORT_SIZE[row.aspect]
+  const [width, height] = exportSize(row.aspect)
   const photos = photoUrls(carouselId, slide, new URLSearchParams({ revision: String(revision), token }))
   return { ok: true, aspect: row.aspect, width, height, slide, photos }
 }
@@ -97,7 +97,7 @@ export async function renderFrame(input: z.input<typeof renderFrameInput>): Prom
   const doc = row?.doc
   const slide = doc ? [...doc.slides, ...(doc.board?.pool ?? [])].find((s) => s.id === frame) : undefined
   if (!doc || !slide) return { ok: false, error: 'not_found' }
-  const [width, height] = EXPORT_SIZE[doc.aspect]
+  const [width, height] = exportSize(doc.aspect)
   const photos = photoUrls(carouselId, slide, new URLSearchParams({ frame, token }))
   return { ok: true, aspect: doc.aspect, width, height, slide, photos }
 }

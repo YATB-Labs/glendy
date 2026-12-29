@@ -6,7 +6,7 @@ import type { Page } from 'playwright-core'
 import { FAKE_AI_PORT } from './fake-ai.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, FAKE_PAGES } from './fake-meta.ts'
 import { FAKE_TIKTOK_POSTS, fakeTiktokPostId } from './fake-tiktok.ts'
-import { type Doc, d1Rows, expectEqual, ok, pickOption, r2Object, shots, until } from './verify-harness.ts'
+import { type Doc, d1Rows, expectEqual, ok, pickOption, pickRatio, r2Object, shots, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
@@ -372,7 +372,7 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
   await page.locator('[data-canvas]').waitFor()
   const aspectInD1 = () => docNow().aspect
-  await pickOption(page, 'Slide shape', '9:16')
+  await pickRatio(page, '9:16')
   await until('the shape to save as 9:16', async () => (aspectInD1() === '9:16' ? true : null))
   await openPost()
   await chip(/dana\.studio/).waitFor()
@@ -384,14 +384,14 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   await shots(page, 'share-post-aspect')
   await page.keyboard.press('Escape')
   await until('the dialog to close', async () => ((await sheet.count()) === 0 ? true : null))
-  await pickOption(page, 'Slide shape', '16:9')
+  await pickRatio(page, '16:9')
   await until('the shape to save as 16:9', async () => (aspectInD1() === '16:9' ? true : null))
   await openPost()
   await sheet.getByRole('button', { name: 'Post to 3 accounts' }).waitFor()
   expectEqual('at 16:9 Instagram is enabled and picked again', `${aspectInD1()} ${await state(/dana\.studio/)}`, '16:9 true/on')
   await page.keyboard.press('Escape')
   await until('the dialog to close', async () => ((await sheet.count()) === 0 ? true : null))
-  await pickOption(page, 'Slide shape', '4:5')
+  await pickRatio(page, '4:5')
   await until('the shape to save as 4:5', async () => (aspectInD1() === '4:5' ? true : null))
   await openPost()
   await sheet.getByRole('button', { name: 'Post to 3 accounts' }).waitFor()

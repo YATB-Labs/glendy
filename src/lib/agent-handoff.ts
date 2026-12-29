@@ -1,5 +1,7 @@
 // Handing work to the creator's own agent: the prompt that connects any agent, and the prompts that have it make a carousel.
 import { dateOf, type Day } from './calendar'
+import { aspectRatio, type Aspect } from './carousel-doc'
+import { instagramTakesRatio } from './publish-rules'
 import { siteConfig } from './site'
 
 const name = siteConfig.name
@@ -33,6 +35,8 @@ type Handoff = {
   brandId: string
   requestId: string
   style: { id: string; title: string } | null
+  /** The slides' size. */
+  aspect?: Aspect
   /** The calendar day the creator started from. */
   day?: Day
 }
@@ -41,6 +45,9 @@ const look = (style: Handoff['style'], subject: string) =>
   style
     ? `in my style “${style.title}”. get_style ${JSON.stringify({ styleId: style.id })} and copy its fonts, colors and layouts.`
     : `in a look that fits the ${subject}. list_styles shows my styles if one fits.`
+
+/** Instagram's, unless it refuses slides of the size picked. */
+const carouselOf = (aspect?: Aspect) => (aspect && !instagramTakesRatio(aspectRatio(aspect)) ? 'a carousel' : 'an Instagram carousel')
 
 const longDay = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' })
 const plan = (day?: Day) =>
@@ -51,11 +58,11 @@ I planned this carousel for ${longDay.format(dateOf(day))}, and plannedDay shows
 
 /** From scratch. The app starts nothing, and the agent makes the board only once it knows the topic. A second paste finds the same board, since `requestId` names it. */
 export function scratchPrompt(p: Handoff): string {
-  return `Make an Instagram carousel in ${name} from scratch, ${look(p.style, 'topic')}
+  return `Make ${carouselOf(p.aspect)} in ${name} from scratch, ${look(p.style, 'topic')}
 
 Use the ${name} tools:
 1. Ask me what the carousel is about, unless I already told you, and wait for my answer.
-2. create_carousel ${JSON.stringify({ brandId: p.brandId, requestId: p.requestId, plannedDay: p.day })}. It makes a blank board. get_carousel gives its url.
+2. create_carousel ${JSON.stringify({ brandId: p.brandId, requestId: p.requestId, aspect: p.aspect, plannedDay: p.day })}. It makes a blank board. get_carousel gives its url.
 3. Show me the board before you design, so I can watch you work. If you can open a browser, open the url there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
 4. Make a hook slide, one slide per idea and a closer with create_frame and update_frame. list_uploads finds my photos.
 5. update_carousel to put them in order as the Final Carousel: slide.link each frame with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
@@ -66,12 +73,12 @@ When you're done, send me the url again.`
 
 /** The whole job: the app starts nothing. A second paste finds the same board, since `requestId` names it. */
 export function carouselPrompt(p: Handoff & { post: { id: string; caption: string | null; permalink: string } }): string {
-  return `Make an Instagram carousel in ${name} from my video “${oneLine(p.post.caption || 'Untitled', 80)}”, ${look(p.style, 'video')}
+  return `Make ${carouselOf(p.aspect)} in ${name} from my video “${oneLine(p.post.caption || 'Untitled', 80)}”, ${look(p.style, 'video')}
 
 The video: ${p.post.permalink}
 
 Use the ${name} tools:
-1. First, convert_post ${JSON.stringify({ brandId: p.brandId, postId: p.post.id, requestId: p.requestId, plannedDay: p.day })}. It makes a blank board and starts to download and transcribe the video.
+1. First, convert_post ${JSON.stringify({ brandId: p.brandId, postId: p.post.id, requestId: p.requestId, aspect: p.aspect, plannedDay: p.day })}. It makes a blank board and starts to download and transcribe the video.
 2. Show me the board before you do anything else, so I can watch you work. If you can open a browser, open the url from convert_post there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
 3. get_carousel with its carouselId every 10 seconds until videoStatus is "ready". If it is "failed", repeat step 1 once. If it fails again, stop and tell me why.
 4. get_transcript with the videoId from get_carousel. Find the hook and the ideas.

@@ -5,11 +5,13 @@ import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
+import { SizePicker } from '#/components/size-picker'
 import { Button, CARD, FormError, INPUT, Picker } from '#/components/ui'
 import { AssetMenu, AssetTile, PendingTile, UploadThumb, useUploads, type UploadSort, type UploadUsed } from '#/components/uploads'
 import { UploadDetail } from '#/components/uploads-detail'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
+import type { Aspect } from '#/lib/carousel-doc'
 import { startScratchCarousel } from '#/server/carousel/functions'
 import type { BrandAssetView } from '#/server/library/assets'
 import { deleteBrandAssetsFn } from '#/server/library/functions'
@@ -266,6 +268,7 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
   const navigate = useNavigate()
   const create = useServerFn(startScratchCarousel)
   const photos = selected.filter((a) => a.kind === 'photo')
+  const [aspect, setAspect] = useState<Aspect>('4:5')
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The same picks retry as one request, so a double submit makes one carousel.
@@ -275,9 +278,9 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
     setMaking(true)
     setError(null)
     const uploadIds = photos.map((a) => a.id)
-    const key = uploadIds.join()
+    const key = [aspect, ...uploadIds].join()
     if (request.current.key !== key) request.current = { key, id: crypto.randomUUID() }
-    const result = await create({ data: { brandId, title: t('carousels.untitledCarousel'), uploadIds, requestId: request.current.id } }).catch(() => null)
+    const result = await create({ data: { brandId, title: t('carousels.untitledCarousel'), uploadIds, aspect, requestId: request.current.id } }).catch(() => null)
     if (result?.ok) return navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.conversionId, carouselId: result.carousel.id } })
     setMaking(false)
     setError(t(result?.error === 'upload_not_found' ? 'uploads.trayGone' : 'uploads.trayFailed'))
@@ -309,11 +312,14 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
             </li>
           ))}
         </ol>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {photos.length > 0 && (
-            <Button type="button" onClick={() => void make()} disabled={making} className="flex-1 sm:w-auto sm:flex-none">
-              {making ? t('uploads.trayOpening') : t('uploads.trayMake', { count: photos.length })}
-            </Button>
+            <>
+              <SizePicker compact value={aspect} onChange={setAspect} disabled={making} />
+              <Button type="button" onClick={() => void make()} disabled={making} className="flex-1 sm:w-auto sm:flex-none">
+                {making ? t('uploads.trayOpening') : t('uploads.trayMake', { count: photos.length })}
+              </Button>
+            </>
           )}
           <Button type="button" variant="secondary" onClick={onDelete} disabled={making} className="w-auto!">
             {t('uploads.menuDelete')}

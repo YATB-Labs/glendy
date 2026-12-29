@@ -6,6 +6,7 @@ import { CARD, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
 import { isFinal } from '#/lib/carousel'
+import { aspectLabel } from '#/lib/carousel-doc'
 import type { CarouselListItem } from '#/server/carousel/carousels'
 import type { ConversionListItem } from '#/server/carousel/conversions'
 import { fetchCarousels, fetchConversions } from '#/server/carousel/functions'
@@ -132,7 +133,7 @@ function ConversionRow({ conversion: c, carousels }: { conversion: ConversionLis
               className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors hover:border-brand-300 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
               <span className="max-w-48 truncate">{item.title}</span>
-              {item.cover && <span className="shrink-0 text-zinc-500">{item.cover.aspect}</span>}
+              {item.cover && <span className="shrink-0 text-zinc-500"><bdi>{aspectLabel(item.cover.aspect)}</bdi></span>}
             </Link>
           ))}
         </div>

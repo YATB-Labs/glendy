@@ -6,7 +6,7 @@ import type { McpClientInfo } from '#/lib/agent-actor'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
 import type { FontName } from '#/lib/brand-kit'
 import type { Category } from '#/lib/changelog'
-import { ASPECTS, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
+import type { Aspect, CarouselDoc, Op, Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import { SUBSCRIPTION_STATUSES, TOPUP_STATUSES } from '#/lib/billing'
@@ -1321,7 +1321,7 @@ export const carouselExport = sqliteTable(
       .notNull()
       .references(() => carousel.id, { onDelete: 'cascade' }),
     revision: integer('revision').notNull(),
-    aspect: text('aspect', { enum: ASPECTS }).notNull(),
+    aspect: text('aspect').$type<Aspect>().notNull(),
     status: text('status', { enum: CAROUSEL_EXPORT_STATUSES })
       .notNull()
       .references(() => carouselExportStatus.code),

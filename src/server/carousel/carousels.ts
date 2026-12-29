@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-actor'
 import { Day } from '#/lib/calendar'
 import type { CarouselError, CarouselProgress, CarouselStatus } from '#/lib/carousel'
-import { Aspect, applyAll, ASPECT_RATIO, CarouselDoc, DEFAULT_CROP, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
+import { Aspect, applyAll, aspectRatio, CarouselDoc, DEFAULT_CROP, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
 import { ownedBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, carousel, carouselExport, carouselRevision, photoEdit, post, publishPost, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
@@ -760,7 +760,7 @@ const fullBleed = (photoId: string, aspect: Aspect): PhotoLayer => ({
   x: 0,
   y: 0,
   w: 1,
-  h: 1 / ASPECT_RATIO[aspect],
+  h: 1 / aspectRatio(aspect),
   rotation: 0,
   opacity: 1,
   photoId,
