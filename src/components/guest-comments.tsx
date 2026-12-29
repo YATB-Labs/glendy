@@ -384,7 +384,7 @@ function EditForm({ body, onSave, onClose }: { body: string; onSave: (body: stri
 
   return (
     <form onSubmit={(e) => void submit(e)} className="min-w-0 flex-1 space-y-2">
-      <textarea dir="auto" rows={3} maxLength={5000} autoFocus aria-label={t('videos.comment')} value={text} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
+      <textarea dir="auto" rows={3} maxLength={5000} autoFocus aria-label={t('videos.comment')} value={text} readOnly={saving} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
       <FormError message={failed ? t('videos.saveFailed') : null} />
       <div className="flex gap-2">
         <button type="submit" disabled={saving || text.trim() === ''} className={buttonClass('primary', 'sm')}>{t(saving ? 'common.saving' : 'videos.save')}</button>
