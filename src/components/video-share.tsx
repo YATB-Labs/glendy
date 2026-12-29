@@ -87,7 +87,7 @@ function ShareDialog({ title, sharing, failed, onLoad, onChange, onClose }: { ti
 }
 
 /** Saves settings, and shows what they are now. */
-function useSettings(videoId: string, onChange: (sharing: VideoSharing) => void) {
+function useSettings({ videoId, url }: VideoSharing, onChange: (sharing: VideoSharing) => void) {
   const { t } = useI18n()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -100,7 +100,17 @@ function useSettings(videoId: string, onChange: (sharing: VideoSharing) => void)
     else setError(t('videos.saveFailed'))
     return result?.ok ?? false
   }
-  const save = (settings: Settings) => run(() => updateVideoSharingFn({ data: { videoId, ...settings } }))
+  /** For the link on screen. When someone replaced it, this changes nothing and shows the new one. */
+  async function save(settings: Settings) {
+    let replaced = false
+    const done = await run(async () => {
+      const result = await updateVideoSharingFn({ data: { videoId, link: new URL(url).searchParams.get('link')!, ...settings } })
+      replaced = !result.ok && result.error === 'link_replaced'
+      return replaced ? videoSharingFn({ data: { videoId } }) : result
+    })
+    if (done && replaced) setError(t('videos.shareLinkChanged'))
+    return done && !replaced
+  }
   return { run, save, saving, error, setError }
 }
 
@@ -131,7 +141,7 @@ function Access({
   const { t, rich, locale } = useI18n()
   const day = useDay()
   const { videoId, access, team, people, url } = sharing
-  const { run, save, saving, error, setError } = useSettings(videoId, onChange)
+  const { run, save, saving, error, setError } = useSettings(sharing, onChange)
   const [text, setText] = useState('')
   const [message, setMessage] = useState('')
   // Who else would get back in, while the creator decides.
@@ -173,10 +183,10 @@ function Access({
     )
   }
 
-  async function add(emails: string[], words?: string, alsoLetIn?: string[]) {
+  async function add(emails: string[], how: { message?: string; alsoLetIn?: string[]; onlyEmail?: boolean }) {
     onNotice(null)
     let added: Added | undefined
-    await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, message: words, alsoLetIn } })))
+    await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, ...how } })))
     if (added?.ok) tell(emails, added)
     // Someone else may have closed it since this window opened, so show that too.
     else if (added?.error === 'team_only' && (await run(() => videoSharingFn({ data: { videoId } })))) {
@@ -191,7 +201,7 @@ function Access({
     e.preventDefault()
     const { emails, problem } = readEmails(t, text)
     if (problem) return setError(problem)
-    const added = await add(emails, message, others ?? undefined)
+    const added = await add(emails, { message, alsoLetIn: others ?? undefined })
     if (!added) return
     // Who still needs the email stays in the form, with the message.
     const left = added.notEmailed.filter((one) => one.error !== 'rate_limited').map((one) => one.email)
@@ -291,7 +301,7 @@ function Access({
                   <span className="flex flex-none">
                     {/* Not while they couldn't open it. */}
                     {!emailedAt && !off && access !== 'team' && (
-                      <button type="button" disabled={saving} aria-label={t('videos.shareEmailLinkTo', { email })} onClick={() => void add([email])} className={buttonClass('quiet', 'sm')}>{t('videos.shareEmailLink')}</button>
+                      <button type="button" disabled={saving} aria-label={t('videos.shareEmailLinkTo', { email })} onClick={() => void add([email], { onlyEmail: true })} className={buttonClass('quiet', 'sm')}>{t('videos.shareEmailLink')}</button>
                     )}
                     <button
                       type="button"
@@ -337,7 +347,7 @@ const dayOf = (date: Date) => date.toLocaleDateString('sv-SE')
 function LinkSettings({ sharing, onChange, onBack }: { sharing: VideoSharing; onChange: (sharing: VideoSharing) => void; onBack: (words: string | null) => void }) {
   const { t } = useI18n()
   const { videoId, offAt, allowDownload, showEarlierVersions } = sharing
-  const { run, save, saving, error } = useSettings(videoId, onChange)
+  const { run, save, saving, error } = useSettings(sharing, onChange)
   const [replacing, setReplacing] = useState(false)
   // A date still being typed.
   const [typed, setTyped] = useState<string | null>(null)

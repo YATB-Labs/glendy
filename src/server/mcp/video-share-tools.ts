@@ -43,14 +43,14 @@ export const VIDEO_SHARE_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'replace_video_link',
-    'Gives a video project a new link, and the old one stops for everyone who has it. Who may open it stays the same, but the emails already sent hold the old link: offer to call add_video_people for the same people, which emails them the new one. Use it when a link reached the wrong people. Confirm with the user first.',
+    'Gives a video project a new link, and the old one stops for everyone who has it. Who may open it stays the same, but the emails already sent hold the old link: offer to call add_video_people with onlyEmail for the same people, which emails them the new one. Use it when a link reached the wrong people. Confirm with the user first.',
     videoIdInput,
     { annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     (actor, input) => explained(replaceVideoLink(actor, input)),
   ),
   makeTool(
     'add_video_people',
-    "Lets people outside the team open a video project's link by email, or changes the role of those who can already. This emails the link, in the user's name, to everyone given who hasn't been emailed it, so confirm the addresses, the role and the message with the user first. They sign in with that address. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). alreadyOnTeam lists the addresses left out because they are in the team. notEmailed lists who has access but got no email: for send_failed call it again, for rate_limited (the day's limit) give the user the url to send, and for no_access someone changed the sharing meanwhile, so read get_video_sharing and ask the user.",
+    "Lets people outside the team open a video project's link by email, or changes the role of those who can already. This emails the link, in the user's name, to everyone given who hasn't been emailed it, so confirm the addresses, the role and the message with the user first. They sign in with that address. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). alreadyOnTeam lists the addresses left out because they are in the team. notEmailed lists who has access but got no email: for send_failed call it again with onlyEmail, for rate_limited (the day's limit) give the user the url to send, and for no_access someone changed the sharing meanwhile, so read get_video_sharing and ask the user.",
     addVideoPeopleInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true }, brand: byVideoProjectId },
     (actor, input) => explained(addVideoPeople(actor, input)),
