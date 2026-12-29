@@ -1,6 +1,6 @@
 // The emails that bring people outside the team to a video's link. They go to any address, with words the sender typed, so
 // each sender has a daily limit, and a lower one for the same address.
-import { and, eq, gt, lte, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
 import { videoInviteEmail, videoShare, videoSharePerson } from '#/server/db/schema'
 import { sendVideoInviteEmail } from '#/server/email'
@@ -11,7 +11,8 @@ const DAY_MS = 86_400_000
 const MAX_A_DAY = 50
 const MAX_TO_ONE_A_DAY = 3
 
-export type NotEmailed = { email: string; error: 'rate_limited' | 'send_failed' }
+/** `no_access`: the video was closed to them, or its link replaced, before their turn. */
+export type NotEmailed = { email: string; error: 'rate_limited' | 'send_failed' | 'no_access' }
 
 type Invited = { videoId: string; title: string; url: string; token: string; onlyInvited: boolean; to: string[]; message?: string }
 
@@ -22,19 +23,41 @@ export async function emailInvites(actor: { userId: string }, { videoId, title, 
   if (!sender) throw new Error('No such user')
   const dayAgo = new Date(Date.now() - DAY_MS)
   const mine = eq(videoInviteEmail.sentByUserId, actor.userId)
-  const [, sent] = await db.batch([
-    db.delete(videoInviteEmail).where(and(mine, lte(videoInviteEmail.createdAt, dayAgo))),
-    db.select({ email: videoInviteEmail.email }).from(videoInviteEmail).where(and(mine, gt(videoInviteEmail.createdAt, dayAgo))),
-  ])
+  await db.delete(videoInviteEmail).where(and(mine, lte(videoInviteEmail.createdAt, dayAgo)))
+  const sent = (toOne?: string) => db.$count(videoInviteEmail, and(mine, gt(videoInviteEmail.createdAt, dayAgo), toOne === undefined ? undefined : eq(videoInviteEmail.email, toOne)))
 
   const notEmailed: NotEmailed[] = []
   for (const email of to) {
-    if (sent.length >= MAX_A_DAY || sent.filter((one) => one.email === email).length >= MAX_TO_ONE_A_DAY) {
-      notEmailed.push({ email, error: 'rate_limited' })
+    const now = new Date()
+    // Asked again for each one, because a long list takes a while to send.
+    const theirs = and(
+      eq(videoSharePerson.videoId, videoId),
+      eq(videoSharePerson.email, email),
+      eq(videoShare.token, token),
+      ne(videoShare.access, 'team'),
+      or(isNull(videoShare.offAt), gt(videoShare.offAt, now)),
+    )
+    // One statement counts and takes the place, so that calls at the same time can't pass the limits together.
+    const [counted] = await db
+      .insert(videoInviteEmail)
+      .select(
+        db
+          .select({
+            id: sql<string>`${crypto.randomUUID()}`.as('id'),
+            sentByUserId: sql<string>`${actor.userId}`.as('sent_by_user_id'),
+            email: videoSharePerson.email,
+            createdAt: sql<Date>`${now.getTime()}`.as('created_at'),
+          })
+          .from(videoSharePerson)
+          .innerJoin(videoShare, eq(videoShare.videoId, videoSharePerson.videoId))
+          .where(and(theirs, lt(sent(), MAX_A_DAY), lt(sent(email), MAX_TO_ONE_A_DAY))),
+      )
+      .returning({ id: videoInviteEmail.id })
+    if (!counted) {
+      const open = await db.select({ email: videoSharePerson.email }).from(videoSharePerson).innerJoin(videoShare, eq(videoShare.videoId, videoSharePerson.videoId)).where(theirs).get()
+      notEmailed.push({ email, error: open ? 'rate_limited' : 'no_access' })
       continue
     }
-    sent.push({ email })
-    await db.insert(videoInviteEmail).values({ id: crypto.randomUUID(), sentByUserId: actor.userId, email })
     try {
       await sendVideoInviteEmail(email, { title, sender: { name: personName(sender), email: sender.email }, message: message || null, url, onlyInvited })
     } catch (error) {

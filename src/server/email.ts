@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
+import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { siteConfig } from '#/lib/site'
 import type { Role } from '#/lib/team'
 
@@ -117,7 +118,7 @@ export async function sendVideoInviteEmail(
   const message = input.message && unlinked(input.message)
   const end = [
     `Sent by ${name === oneLine(sender.email) ? '' : `${name}, `}${sender.email}.`,
-    ...(onlyInvited ? [`The link works for ${to}. We'll email you a code to check that it's you.`] : []),
+    ...(onlyInvited ? [`The link works for ${to}. ${FEATURE_FLAGS.signUp ? "We'll email you a code to check that it's you." : 'You need an account with that address.'}`] : []),
     `If you don't know ${name}, you can ignore this email.`,
   ].join(' ')
   await env.EMAIL.send({

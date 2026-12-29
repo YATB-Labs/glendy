@@ -49,7 +49,7 @@ export const VIDEO_SHARE_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'add_video_people',
-    "Lets people outside the team open a video project's link by email, or changes the role of those who can already. This emails the link, in the user's name, to everyone given who hasn't been emailed it, so confirm the addresses, the role and the message with the user first. They sign in with that address. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). alreadyOnTeam lists the addresses left out because they are in the team. notEmailed lists who has access but got no email: for send_failed call it again, and for rate_limited (the day's limit) give the user the url to send.",
+    "Lets people outside the team open a video project's link by email, or changes the role of those who can already. This emails the link, in the user's name, to everyone given who hasn't been emailed it, so confirm the addresses, the role and the message with the user first. They sign in with that address. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). alreadyOnTeam lists the addresses left out because they are in the team. notEmailed lists who has access but got no email: for send_failed call it again, for rate_limited (the day's limit) give the user the url to send, and for no_access someone changed the sharing meanwhile, so read get_video_sharing and ask the user.",
     addVideoPeopleInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true }, brand: byVideoProjectId },
     (actor, input) => explained(addVideoPeople(actor, input)),
