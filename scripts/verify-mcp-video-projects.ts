@@ -17,6 +17,7 @@ import { startMcpWorker } from './verify-mcp-worker.ts'
 const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'list_video_assets', 'list_video_drafts',
   'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'request_video_comment_attachments', 'set_video_comment_resolved', 'delete_video_comment',
+  'get_video_sharing', 'update_video_sharing', 'replace_video_link', 'add_video_people', 'remove_video_person',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-projects-${Date.now()}`)
@@ -182,6 +183,35 @@ try {
   expect(Buffer.from(await (await fetch(newer.url)).arrayBuffer()).equals(readFileSync(v2)), "and v2's url gives back v2's")
   expect(poster.headers.get('content-type') === 'image/jpeg' && (await poster.arrayBuffer()).byteLength > 1000, 'and posterUrl a JPEG')
   expect((await fetch(link.url.split('?')[0])).status === 404, 'without its signature: 404')
+
+  console.log('\nSharing')
+  type Sharing = { url: string; access: string; people: { email: string; role: string }[] }
+  const sharing = async (tool: string, args: object = {}) => (await w.call(tool, { videoId, ...args })).sharing as Sharing
+  const start = await sharing('get_video_sharing')
+  /** What someone with the link and no session gets of a draft. */
+  const guest = (id: string, { url }: Sharing, rest = '') => fetch(`${w.base}/api/video-files/draft/${id}${rest}${rest.includes('?') ? '&' : '?'}link=${new URL(url).searchParams.get('link')}`)
+  expect(start.access === 'team' && start.people.length === 0 && (await guest(second.fileId, start)).status === 404, 'get_video_sharing: a video starts as team only, and its link gives a stranger 404', start.access)
+  const invited = await sharing('add_video_people', { emails: ['Priya@example.com'], role: 'view' })
+  expect(invited.access === 'invited' && invited.people[0].email === 'priya@example.com' && (await guest(second.fileId, invited)).status === 404, 'add_video_people: the video is for invited people now, and still not for a stranger', invited.people)
+  const anyone = await sharing('update_video_sharing', { access: 'link' })
+  const [cutFile, range, earlier, posterFile, download] = await Promise.all([
+    guest(second.fileId, anyone),
+    fetch(`${w.base}/api/video-files/draft/${second.fileId}?link=${new URL(anyone.url).searchParams.get('link')}`, { headers: { range: 'bytes=0-99' } }),
+    guest(first.fileId, anyone),
+    guest(second.fileId, anyone, '/poster'),
+    guest(second.fileId, anyone, '?download=1'),
+  ])
+  expect(Buffer.from(await cutFile.arrayBuffer()).equals(readFileSync(v2)) && cutFile.headers.get('cache-control') === 'private, no-store' && range.status === 206 && posterFile.status === 200, 'update_video_sharing access link: anyone with the link gets the newest cut and its poster, with Range, and keeps no copy')
+  expect(earlier.status === 404 && download.status === 404 && (await guest(asset.fileId, anyone)).status === 404, 'but not the version before it, a download, or an asset', [earlier.status, download.status])
+  await sharing('update_video_sharing', { showEarlierVersions: true, allowDownload: true })
+  const taken = await guest(first.fileId, anyone, '?download=1')
+  expect(taken.status === 200 && String(taken.headers.get('content-disposition')).includes('Launch day vlog v1.mp4'), "until the team allows both, and the download has the video's title", taken.headers.get('content-disposition'))
+  const replaced = await sharing('replace_video_link')
+  expect((await guest(second.fileId, anyone)).status === 404 && (await guest(second.fileId, replaced)).status === 200, 'replace_video_link: the old link is dead, and the new one works')
+  await sharing('update_video_sharing', { offAt: 'now' })
+  const turnedOff = (await guest(second.fileId, replaced)).status
+  const last = await sharing('remove_video_person', { email: 'priya@example.com' })
+  expect(turnedOff === 404 && last.people.length === 0, 'offAt now turns the link off, and remove_video_person takes the person off the list')
 
   console.log('\nReview comments')
   type Thread = { id: string; body: string; agent: string | null; timeMs: number | null; versionNumber: number; replies: { body: string; agent: string | null; attachments: { id: string; status: string }[] }[] }
