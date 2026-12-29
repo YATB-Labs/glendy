@@ -79,9 +79,23 @@ beforeEach(() => {
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1), ('u2', 'Eli', 'eli@example.com', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana Studio'), ('b2', 'u2', 'Eli Studio');
+    INSERT INTO billing_customer (user_id, stripe_customer_id) VALUES ('u1', 'cus_1');
   `)
 })
 afterEach(() => vi.restoreAllMocks())
+
+it('lets only its person change a plan on a customer from before teams', async () => {
+  const stripe = fakeStripe()
+  // As the migration leaves a customer that several brands share.
+  sqlite.exec(`DELETE FROM brand_billing_customer; INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'owner')`)
+  const refused = { ok: false, error: 'payer_only' }
+  expect(await setAutoReplyAddon(eli, { brandId: 'b1', on: true })).toEqual(refused)
+  expect(await raiseCallPlanUnits(eli, { brandId: 'b1', quantity: 2 })).toEqual(refused)
+  expect(stripe.writes).toEqual([])
+  expect((await raiseCallPlanUnits(dana, { brandId: 'b1', quantity: 2 })).ok).toBe(true)
+  sqlite.exec(`INSERT INTO brand_billing_customer (brand_id, stripe_customer_id) VALUES ('b1', 'cus_1')`)
+  expect((await setAutoReplyAddon(eli, { brandId: 'b1', on: true })).ok).toBe(true)
+})
 
 describe('the auto-reply add-on', () => {
   it('goes on and off the subscription, charged and credited at once, and a repeat changes nothing', async () => {

@@ -277,13 +277,11 @@ describe('Call plan Checkout and portal', () => {
     calls.filter((c) => c.url.endsWith('/v1/billing_portal/sessions')).map((c) => Object.fromEntries(c.body))
   const returnUrl = 'https://glendy.ai/billing?brand=b1&portal=returned'
 
-  it('keeps a customer from before teams to its person, also when their account is deleted and another owner takes the plan', async () => {
+  it('keeps a customer from before teams to its person', async () => {
     stubStripe({})
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
     // As the migration leaves a customer that several brands share.
     sqlite.exec(`DELETE FROM brand_billing_customer; INSERT INTO brand_member (brand_id, user_id, role, created_at) VALUES ('b1', 'u2', 'owner', 1)`)
-    expect(await openCallPlanPortal(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'payer_only' })
-    sqlite.exec(`DELETE FROM user WHERE id = 'u1'`)
     expect(await openCallPlanPortal(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'payer_only' })
     // The brand's own customer opens for every manager.
     sqlite.exec(`INSERT INTO brand_billing_customer (brand_id, stripe_customer_id) VALUES ('b1', 'cus_dana')`)

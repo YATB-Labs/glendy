@@ -282,6 +282,15 @@ describe('the export and the Post, in every order', () => {
     expect([filesOf(igJob).length, filesOf(fbJob).length]).toEqual([2, 2])
   })
 
+  it('the export finishing after who posted left the brand: it still posts', async () => {
+    harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'owner')`)
+    await posted()
+    harness.current.sqlite.exec(`DELETE FROM brand_member WHERE brand_id = 'b1' AND user_id = 'u1'`)
+    await runExport(exportIdOf())
+    expect(jobs()).toMatchObject([{ id: igJob, status: 'queued' }, { id: fbJob, status: 'queued' }])
+    expect(started.PUBLISH.sort()).toEqual([igJob, fbJob])
+  })
+
   it('the export failing: every waiting job ends render_failed, and no Workflow starts', async () => {
     fake.fail = true
     await posted()

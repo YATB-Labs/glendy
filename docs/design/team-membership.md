@@ -42,8 +42,11 @@ triggers, because two requests at once would both pass a check in code:
 
 - A new brand gets its creator as an owner. This also covers the version that is still live during the deploy.
 - No update or delete can leave a brand without an owner. The operations return it as `last_owner`.
-- Deleting a user hands their shared brands, open top-ups and images in the making to another owner, deletes brands that nobody else is in, and stops if a
-  brand with other people would lose its last owner.
+- A user row can't be deleted while a brand with other people depends on it (`shared_brand`): they are in the brand, made
+  it, or started its plan, a top-up or an image. The app has no way to delete an account. When someone asks for it by
+  email, take them out of their shared brands and delete their `user` row, which also deletes the brands that nobody else
+  is in. If that is refused, their work is still in a shared brand. Then delete their other brands and their `session`,
+  `account`, `profile` and `mcp_oauth_grant` rows, and replace the name and email on their `user` row.
 
 ## Invites
 
@@ -85,7 +88,7 @@ their arguments and answers hold emails and billing links.
 - **One Stripe customer for each brand.** Stripe's portal shows everything a customer has, so a customer that several
   brands share would show an admin of one brand the invoices of another. The migration gives a user's old customer to
   their brand when they have exactly one. A plan on an older shared customer keeps running, and only the person who set
-  it up can open its portal (`payer_only`). If their account is deleted, nobody can, and it is changed in Stripe.
+  it up can open its portal or change it (`payer_only`).
 - **One image wallet for each brand.** Everyone in it spends it, and owners and admins fill it. The migration moves a
   user's balance to the first brand they made.
 - **Free calls stay per person**: 100 a week, shared over their brands without a plan. The $20 plan covers everyone in

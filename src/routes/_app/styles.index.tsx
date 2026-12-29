@@ -14,6 +14,6 @@ export const Route = createFileRoute('/_app/styles/')({
 })
 
 function StylesPage() {
-  const { styles, starters } = Route.useLoaderData()
-  return <StyleLibrary styles={styles} starters={starters} />
+  const { brandId, styles, starters } = Route.useLoaderData()
+  return <StyleLibrary brandId={brandId} styles={styles} starters={starters} />
 }

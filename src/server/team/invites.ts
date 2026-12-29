@@ -1,7 +1,7 @@
 // Invites to a brand, which the app calls a team. The emailed link holds a secret, saved here only as a hash. It shows the
 // invite; joining takes an account with the invited email.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, gt, inArray, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, notExists, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { INVITE_TTL_MS, invitePath, MAX_INVITE_EMAILS, mayManage, grantable, canManage, ROLES, type Role } from '#/lib/team'
 import { ownedBrand, requireBrand, type BrandActor } from '#/server/brands'
@@ -9,7 +9,7 @@ import { db } from '#/server/db/client'
 import { brand, brandInvite, brandMember, profile, user } from '#/server/db/schema'
 import { sendInviteEmail } from '#/server/email'
 import { randomSecret, sha256Hex } from '#/server/mcp/oauth'
-import { personName, teamInput } from './members'
+import { personName, stillHas, teamInput } from './members'
 
 type Actor = { userId: string }
 
@@ -83,7 +83,7 @@ export async function inviteMembers(
       const now = sql<Date>`${fresh.updatedAt.getTime()}`
       const [saved] = await db
         .insert(brandInvite)
-        // Nothing to insert or replace for someone who joined since the list above was read.
+        // Nothing to insert or replace when they have joined, or the actor has lost the role, since it was read.
         .select(
           db
             .select({
@@ -99,7 +99,7 @@ export async function inviteMembers(
               updatedAt: now.as('updated_at'),
             })
             .from(brand)
-            .where(and(eq(brand.id, team.id), notExists(membersWith(team.id, [to])))),
+            .where(and(eq(brand.id, team.id), notExists(membersWith(team.id, [to])), stillHas(team.id, actor.userId, team.role))),
         )
         .onConflictDoUpdate({
           target: [brandInvite.brandId, brandInvite.email],
@@ -175,7 +175,7 @@ export async function resendInvite(
   const saved = await db
     .update(brandInvite)
     .set({ tokenHash, expiresAt, updatedAt: new Date() })
-    .where(pendingAs(found.invite))
+    .where(and(pendingAs(found.invite), stillHas(found.team.id, actor.userId, found.team.role)))
     .returning({ id: brandInvite.id })
   if (saved.length === 0) return { ok: false, error: 'not_pending' }
   const sent = await send(actor, found.invite.email, { brandName: found.team.name, role: found.invite.role, token, expiresAt })
@@ -190,7 +190,7 @@ export async function revokeInvite(
   const { inviteId } = inviteIdInput.parse(input)
   const found = await managedInvite(actor, inviteId)
   if (!found.ok) return found
-  if (found.invite.status !== 'revoked' && !(await close(found.invite, 'revoked'))) return { ok: false, error: 'not_pending' }
+  if (found.invite.status !== 'revoked' && !(await close(found.invite, 'revoked', stillHas(found.team.id, actor.userId, found.team.role)))) return { ok: false, error: 'not_pending' }
   return { ok: true, inviteId }
 }
 
@@ -199,8 +199,8 @@ type Invite = typeof brandInvite.$inferSelect
 /** An open invite with the role that was checked. Another person can invite the same address with a new role in the meantime. */
 const pendingAs = ({ id, role }: Invite) => and(eq(brandInvite.id, id), eq(brandInvite.status, 'pending'), eq(brandInvite.role, role))
 
-const close = async (invite: Invite, status: 'revoked' | 'declined') =>
-  (await db.update(brandInvite).set({ status, updatedAt: new Date() }).where(pendingAs(invite)).returning({ id: brandInvite.id })).length > 0
+const close = async (invite: Invite, status: 'revoked' | 'declined', allowed?: SQL) =>
+  (await db.update(brandInvite).set({ status, updatedAt: new Date() }).where(and(pendingAs(invite), allowed)).returning({ id: brandInvite.id })).length > 0
 
 /** An invite with its brand and who sent it, as the invited person sees it. */
 const inviteRows = () =>

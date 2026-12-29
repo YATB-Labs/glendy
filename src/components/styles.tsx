@@ -103,7 +103,7 @@ function NewStyleLink({ count }: { count: number }) {
   )
 }
 
-export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; starters: StarterOffer[] }) {
+export function StyleLibrary({ brandId, styles, starters }: { brandId: string; styles: StyleListItem[]; starters: StarterOffer[] }) {
   const i18n = useI18n()
   const { t } = i18n
   const router = useRouter()
@@ -158,6 +158,7 @@ export function StyleLibrary({ styles, starters }: { styles: StyleListItem[]; st
       )}
       {starters.length > 0 && (
         <StarterShelf
+          brandId={brandId}
           starters={starters}
           room={MAX_STYLES - styles.length}
           onAdded={async (styleIds) => {
@@ -242,7 +243,7 @@ function StyleCardMenu({ style, onDeleted }: { style: StyleListItem; onDeleted: 
   )
 }
 
-function StarterShelf({ starters, room, onAdded }: { starters: StarterOffer[]; room: number; onAdded: (styleIds: string[]) => Promise<void> }) {
+function StarterShelf({ brandId, starters, room, onAdded }: { brandId: string; starters: StarterOffer[]; room: number; onAdded: (styleIds: string[]) => Promise<void> }) {
   const { t } = useI18n()
   // Which starter is being added ('all' for every one), and the copy of a refusal.
   const [adding, setAdding] = useState<string | null>(null)
@@ -250,7 +251,7 @@ function StarterShelf({ starters, room, onAdded }: { starters: StarterOffer[]; r
   async function add(slugs?: string[]) {
     setAdding(slugs?.[0] ?? 'all')
     setProblem(null)
-    const result = await addStarters({ data: { slugs } }).catch(() => null)
+    const result = await addStarters({ data: { brandId, slugs } }).catch(() => null)
     if (result?.ok) await onAdded(result.styleIds)
     else setProblem(t(result ? STYLE_ERROR_KEY[result.error] : 'styles.starterAddFailed'))
     setAdding(null)
@@ -313,8 +314,7 @@ const UploadResponse = z.union([
   z.object({ error: z.enum(STYLE_ERRORS) }),
 ])
 
-const transport: StyleTransport<File> = {
-  create: (fields) => startStyle({ data: fields }),
+const transport: Omit<StyleTransport<File>, 'create'> = {
   save: (fields) => saveStyle({ data: fields }),
   // XHR rather than fetch: only XHR reports upload progress.
   upload: ({ styleId, imageId, file, signal }, onProgress) =>
@@ -343,11 +343,11 @@ const sessions = new Map<string, StyleSession<File>>()
 const handoffs = new Map<string, { field: string; start: number | null; end: number | null } | null>()
 const isTextField = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
 
-function useStyleSession(id: string, initial: StyleView | null, onCreated?: (styleId: string) => void) {
+function useStyleSession(brandId: string | undefined, id: string, initial: StyleView | null, onCreated?: (styleId: string) => void) {
   const [session] = useState(
     () =>
       sessions.get(id) ??
-      createStyleSession(id, initial, transport, {
+      createStyleSession(id, initial, { ...transport, create: (fields) => startStyle({ data: { brandId, ...fields } }) }, {
         preview: (file) => URL.createObjectURL(file),
         imageUrl: styleImageUrl,
         onCreated: (styleId) => {
@@ -391,18 +391,20 @@ const imageFiles = (list: FileList | null | undefined) => [...(list ?? [])]
  * "Use this style" button that calls `onUse` once everything is saved.
  */
 export function StyleEditor({
+  brandId,
   id,
   initial,
   onCreated,
   onUse,
 }: {
+  brandId: string | undefined
   id: string
   initial: StyleView | null
   onCreated?: (styleId: string) => void
   onUse?: () => void
 }) {
   const { t, locale } = useI18n()
-  const [session, state] = useStyleSession(id, initial, onCreated)
+  const [session, state] = useStyleSession(brandId, id, initial, onCreated)
   const [using, setUsing] = useState(false)
   useEffect(() => {
     if (using && state.save === 'saved') onUse?.()
@@ -544,7 +546,7 @@ export function StyleEditor({
       </div>
 
       <InspirationCarousels styleId={id} initial={initial?.inspirationCarousels ?? []} ensureCreated={session.ensureCreated} />
-      <MadeCarousels styleId={id} brandId={initial?.brandId} initial={initial?.madeCarousels ?? []} ensureCreated={session.ensureCreated} />
+      <MadeCarousels styleId={id} brandId={brandId} initial={initial?.madeCarousels ?? []} ensureCreated={session.ensureCreated} />
 
       <section aria-labelledby="slides-heading" className="mt-10">
         <div className="flex items-baseline justify-between gap-3">

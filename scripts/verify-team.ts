@@ -102,6 +102,7 @@ try {
   const carlMail = await invite(olive, carlEmail.toUpperCase(), 'Member')
   const carlLink = await inviteLink(carlEmail, carlMail)
   await olive.getByRole('button', { name: /^Invites/ }).click()
+  await olive.getByTestId('invite-row').nth(1).waitFor()
   expectEqual('both invites are pending', await olive.getByTestId('invite-row').count(), 2)
   await shots(olive, 'invites')
   const resent = log.length

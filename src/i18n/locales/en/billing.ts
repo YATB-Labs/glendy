@@ -57,6 +57,7 @@ export default {
   cardUnavailable: "Monthly plans aren't available right now. Try again later.",
   cardCheckoutFailed: "Checkout didn't open. Try again in a moment.",
   cardPortalPayer: 'This plan is on a personal billing account from before teams. Only the person who set it up can open it.',
+  changePayer: 'This plan is on a personal billing account from before teams. Only the person who set it up can change it.',
   cardPortalFailed: "Billing portal didn't open. Try again in a moment.",
   returnedOn: 'The monthly plan is on for {brand}.',
   returnedTurningOn: 'Turning on the monthly plan',

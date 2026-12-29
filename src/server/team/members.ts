@@ -42,6 +42,12 @@ async function target(actor: BrandActor, brandId: string | undefined, userId: st
   return { ok: true as const, team, role: member.role }
 }
 
+const holder = alias(brandMember, 'holder')
+
+/** The condition that someone still has the role a check read. A write needs it, because their role can change in between. */
+export const stillHas = (brandId: string, userId: string, role: Role) =>
+  exists(db.select({ role: holder.role }).from(holder).where(and(eq(holder.brandId, brandId), eq(holder.userId, userId), eq(holder.role, role))))
+
 /** A trigger refuses the write that would leave a brand without an owner, also when two owners leave at once. */
 async function keepingAnOwner<T>(write: Promise<T[]>): Promise<{ ok: true } | { ok: false; error: 'last_owner' | 'changed' }> {
   try {
@@ -68,7 +74,7 @@ export async function changeMemberRole(
       db
         .update(brandMember)
         .set({ role, updatedAt: new Date() })
-        .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, userId), eq(brandMember.role, found.role)))
+        .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, userId), eq(brandMember.role, found.role), stillHas(found.team.id, actor.userId, found.team.role)))
         .returning({ userId: brandMember.userId }),
     )
     if (!saved.ok) return saved
@@ -82,21 +88,20 @@ export const transferBrandInput = teamInput.extend({ userId: z.string().min(1), 
 export async function transferBrand(
   actor: BrandActor,
   input: z.infer<typeof transferBrandInput>,
-): Promise<{ ok: true; userId: string; yourRole: Role } | { ok: false; error: ChangeError }> {
+): Promise<{ ok: true; userId: string; yourRole: Role } | { ok: false; error: ChangeError | 'same_user' }> {
   const { brandId, userId, yourRole } = transferBrandInput.parse(input)
+  if (userId === actor.userId) return { ok: false, error: 'same_user' }
   const found = await target(actor, brandId, userId)
   if (!found.ok) return found
   if (found.team.role !== 'owner') return { ok: false, error: 'forbidden' }
-  const other = alias(brandMember, 'other')
-  const isOwner = (id: string) => exists(db.select({ role: other.role }).from(other).where(and(eq(other.brandId, found.team.id), eq(other.userId, id), eq(other.role, 'owner'))))
-  const give = (id: string, role: Role, provided: string) =>
+  const give = (id: string, role: Role, ...owners: string[]) =>
     db
       .update(brandMember)
       .set({ role, updatedAt: new Date() })
-      .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, id), isOwner(provided)))
+      .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, id), ...owners.map((owner) => stillHas(found.team.id, owner, 'owner'))))
       .returning({ userId: brandMember.userId })
-  // One transaction. The first finds nothing if the actor is no longer an owner, and the second if the first did not happen.
-  const saved = await keepingAnOwner(db.batch([give(userId, 'owner', actor.userId), give(actor.userId, yourRole, userId)]).then(([made, left]) => (made.length ? left : [])))
+  // One transaction. Neither finds anything if the actor is no longer an owner.
+  const saved = await keepingAnOwner(db.batch([give(userId, 'owner', actor.userId), give(actor.userId, yourRole, actor.userId, userId)]).then(([, left]) => left))
   return saved.ok ? { ok: true, userId, yourRole } : saved
 }
 
@@ -117,7 +122,7 @@ export async function removeMember(
   const saved = await keepingAnOwner(
     db
       .delete(brandMember)
-      .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, userId), eq(brandMember.role, found.role)))
+      .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, userId), eq(brandMember.role, found.role), stillHas(found.team.id, actor.userId, found.team.role)))
       .returning({ userId: brandMember.userId }),
   )
   return saved.ok ? { ok: true, userId } : saved

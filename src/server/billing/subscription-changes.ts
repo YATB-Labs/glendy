@@ -6,13 +6,16 @@ import { captureServerException } from '#/server/posthog'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import type { AgentCallsActor } from './agent-calls'
 import { callPlanBrandInput, currentRow, getCallPlan, isCallPlanEntitled, syncCallPlanSubscription } from './call-plan'
+import { mayOpenCustomer } from './customer'
 import { billingEnabled } from './flags'
 import { autoReplyAddonItem, autoReplyAddonPriceId, callPlanItem, getSubscription, StripeError, updateSubscription, type StripeSubscription } from './stripe'
 
 type Row = NonNullable<Awaited<ReturnType<typeof currentRow>>>
 
 /** Saves only what it read after the change: a webhook for an earlier change can otherwise save older items with a later time. */
-async function changeItems(row: Row, change: (sub: StripeSubscription) => Record<string, unknown> | null) {
+async function changeItems(actor: AgentCallsActor, row: Row, change: (sub: StripeSubscription) => Record<string, unknown> | null) {
+  // It charges the saved card, so it takes who may open that customer's portal.
+  if (!(await mayOpenCustomer(actor.userId, row.brandId, row.stripeCustomerId))) return { ok: false as const, error: 'payer_only' as const }
   let failure: unknown
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -60,7 +63,7 @@ export async function setAutoReplyAddon(actor: AgentCallsActor, input: z.infer<t
   }
   const row = await currentRow(brandId)
   if (!row || !isCallPlanEntitled(row)) return { ok: false as const, error: 'plan_required' as const }
-  const changed = await changeItems(row, (sub) => {
+  const changed = await changeItems(actor, row, (sub) => {
     const addon = autoReplyAddonItem(sub)
     if (on) return addon ? null : { price, quantity: 1 }
     return addon ? { id: addon.id, deleted: true } : null
@@ -78,7 +81,7 @@ export async function raiseCallPlanUnits(actor: AgentCallsActor, input: z.infer<
   if (!access.ok) return access
   const row = await currentRow(brandId)
   if (!row || !isCallPlanEntitled(row)) return { ok: false as const, error: 'plan_required' as const }
-  const changed = await changeItems(row, (sub) => {
+  const changed = await changeItems(actor, row, (sub) => {
     const item = callPlanItem(sub)
     return item && (item.quantity ?? 0) < quantity ? { id: item.id, quantity } : null
   })

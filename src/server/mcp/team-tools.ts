@@ -13,6 +13,7 @@ const REFUSALS: Record<string, string> = {
   not_found: 'No such brand or invite for this user. list_brands shows their brands, list_invites the invites of a brand, and list_my_invites the invites to them.',
   forbidden: "The user's role in this brand does not allow it. Owners and admins manage members, invites and billing, and only owners manage owners. list_members shows who to ask.",
   member_not_found: 'Nobody with that userId is in this brand. list_members shows who is.',
+  same_user: "That userId is the user's own. Pass the new owner's, from list_members.",
   last_owner: 'A brand always has an owner. Make someone else an owner first.',
   changed: 'Someone else changed this person first. Call list_members and try again.',
   not_pending: 'That invite was already answered or withdrawn. list_invites shows the open ones. To invite them again, call invite_member.',

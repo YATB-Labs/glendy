@@ -84,24 +84,21 @@ BEGIN
 	SELECT RAISE(ABORT, 'last_owner');
 END;
 --> statement-breakpoint
--- These rows delete with the user they name. A brand with another owner stays, with its plan, its open top-ups and the
--- images it has paid for; one that nobody else is in goes; one that would lose its last owner stops the delete. A brand
--- whose new owner made one with the same name gets part of its id behind it, for `brand_owner_name_unique`.
-CREATE TRIGGER `user_delete_keeps_shared_brands` BEFORE DELETE ON `user`
+-- Deleting a user deletes what names them, which takes a brand they made, its plan and its image holds from the people
+-- who still use it. So an account that a brand with other people depends on stays (docs/design/team-membership.md says
+-- what to do instead). A brand that nobody else is in goes with its last person.
+CREATE TRIGGER `user_delete_spares_shared_brands` BEFORE DELETE ON `user`
 BEGIN
-	UPDATE `brand` SET `name` = substr(`name`, 1, 70) || ' (' || substr(`id`, 1, 6) || ')'
-	WHERE `owner_user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` AS `other` WHERE lower(`other`.`name`) = lower(`brand`.`name`)
-		AND `other`.`owner_user_id` = (SELECT `user_id` FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `role` = 'owner' AND `user_id` <> OLD.`id` ORDER BY `created_at`, `user_id` LIMIT 1));
-	UPDATE `brand` SET `owner_user_id` = (SELECT `user_id` FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `role` = 'owner' AND `user_id` <> OLD.`id` ORDER BY `created_at`, `user_id` LIMIT 1)
-	WHERE `owner_user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `role` = 'owner' AND `user_id` <> OLD.`id`);
-	UPDATE `agent_call_subscription` SET `user_id` = (SELECT `owner_user_id` FROM `brand` WHERE `id` = `agent_call_subscription`.`brand_id`)
-	WHERE `user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` WHERE `id` = `agent_call_subscription`.`brand_id` AND `owner_user_id` <> OLD.`id`);
-	UPDATE `wallet_topup` SET `user_id` = (SELECT `owner_user_id` FROM `brand` WHERE `id` = `wallet_topup`.`brand_id`)
-	WHERE `user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` WHERE `id` = `wallet_topup`.`brand_id` AND `owner_user_id` <> OLD.`id`);
-	UPDATE `image_generation` SET `user_id` = (SELECT `owner_user_id` FROM `brand` WHERE `id` = `image_generation`.`brand_id`)
-	WHERE `user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` WHERE `id` = `image_generation`.`brand_id` AND `owner_user_id` <> OLD.`id`);
-	DELETE FROM `brand` WHERE `id` IN (SELECT `brand_id` FROM `brand_member` WHERE `user_id` = OLD.`id`)
-		AND NOT EXISTS (SELECT 1 FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `user_id` <> OLD.`id`);
+	SELECT RAISE(ABORT, 'shared_brand') WHERE EXISTS (
+		SELECT 1 FROM `brand` JOIN `brand_member` ON `brand_member`.`brand_id` = `brand`.`id` AND `brand_member`.`user_id` <> OLD.`id`
+		WHERE `brand`.`owner_user_id` = OLD.`id` OR `brand`.`id` IN (
+			SELECT `brand_id` FROM `brand_member` WHERE `user_id` = OLD.`id`
+			UNION SELECT `brand_id` FROM `agent_call_subscription` WHERE `user_id` = OLD.`id`
+			UNION SELECT `brand_id` FROM `wallet_topup` WHERE `user_id` = OLD.`id`
+			UNION SELECT `brand_id` FROM `image_generation` WHERE `user_id` = OLD.`id`
+		)
+	);
+	DELETE FROM `brand` WHERE `id` IN (SELECT `brand_id` FROM `brand_member` WHERE `user_id` = OLD.`id`);
 END;
 --> statement-breakpoint
 -- The wallet moves from a user to a brand: all of a user's money, and what it paid for, to their first brand, so no

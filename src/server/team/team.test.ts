@@ -119,6 +119,7 @@ describe('a team always has an owner', () => {
   it('transfers in one step, or not at all', async () => {
     const give = (by: string, userId: string) => transferBrand(as(by), { brandId: 'b1', userId, yourRole: 'member' })
     expect(await give('admin', 'member')).toEqual({ ok: false, error: 'forbidden' })
+    expect(await give('owner', 'owner')).toEqual({ ok: false, error: 'same_user' })
     expect(await give('owner', 'eve')).toEqual({ ok: false, error: 'member_not_found' })
     // A failed second write takes the first one with it.
     sql(`CREATE TRIGGER fails BEFORE UPDATE ON brand_member WHEN OLD.user_id = 'owner' BEGIN SELECT RAISE(ABORT, 'broken'); END`)
@@ -135,30 +136,49 @@ describe('a team always has an owner', () => {
     expect(results.filter((r) => !r.ok && r.error === 'last_owner')).toHaveLength(1)
   })
 
-  it('keeps a shared team when an owner’s account is deleted, and deletes a team nobody else is in', () => {
-    sql(`DELETE FROM user WHERE id = 'owner'; DELETE FROM user WHERE id = 'eve'`)
-    expect(harness.current.sqlite.prepare('SELECT id, owner_user_id FROM brand').all()).toEqual([{ id: 'b1', owner_user_id: 'owner2' }])
+  it('gives nothing back to an owner who is demoted while they transfer', async () => {
+    const { db } = harness.current
+    const write = db.batch.bind(db)
+    vi.spyOn(db, 'batch').mockImplementationOnce(async (queries) => {
+      await changeMemberRole(as('owner2'), { brandId: 'b1', userId: 'owner', role: 'member' })
+      return write(queries)
+    })
+    expect(await transferBrand(as('owner'), { brandId: 'b1', userId: 'owner2', yourRole: 'admin' })).toEqual({ ok: false, error: 'changed' })
+    expect(roleOf('owner')).toBe('member')
+  })
+
+  it.each(['owner', 'admin'] as const)('lets one of two of role %s remove or demote the other when both try at once', async (role) => {
+    const pair = [role, `${role}2`]
+    const removed = await Promise.all(pair.map((id, i) => removeMember(as(id), { brandId: 'b1', userId: pair[1 - i] })))
+    expect(removed.filter((r) => r.ok)).toHaveLength(1)
+    expect(pair.filter((id) => roleOf(id))).toHaveLength(1)
+    const [left] = pair.filter((id) => roleOf(id))
+    sql(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', '${pair.find((id) => id !== left)}', '${role}')`)
+    const demoted = await Promise.all(pair.map((id, i) => changeMemberRole(as(id), { brandId: 'b1', userId: pair[1 - i], role: 'member' })))
+    expect(demoted.filter((r) => r.ok)).toHaveLength(1)
+    expect(pair.map(roleOf).sort()).toEqual(['member', role].sort())
+  })
+
+  it.each([
+    ['made it', 'owner', ''],
+    ['is in it', 'member', ''],
+    ['started its plan', 'zed', `INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, stripe_synced_at) VALUES ('sub_1', 'b1', 'zed', 'cus_1', 'active', 0)`],
+    ['started a top-up', 'zed', `INSERT INTO wallet_topup (id, user_id, brand_id, amount_cents, status) VALUES ('t1', 'zed', 'b1', 500, 'open')`],
+    [
+      'made an image',
+      'zed',
+      `INSERT INTO image_generation (id, user_id, brand_id, prompt, settings, reference_asset_ids, asset_id, status, hold_micros, created_at) VALUES ('g1', 'zed', 'b1', 'a cat', '{}', '[]', 'as_1', 'generating', 5, 1)`,
+    ],
+  ])('does not delete the account of someone who %s while others use the team', (_, userId, rows) => {
+    sql(rows)
+    expect(() => sql(`DELETE FROM user WHERE id = '${userId}'`)).toThrow('shared_brand')
+  })
+
+  it('deletes an account with the teams that nobody else is in', () => {
+    sql(`DELETE FROM user WHERE id = 'eve'; DELETE FROM user WHERE id = 'zed'`)
+    expect(harness.current.sqlite.prepare('SELECT id FROM brand').all()).toEqual([{ id: 'b1' }])
     sql(`DELETE FROM brand WHERE id = 'b1'`)
     expect(harness.current.sqlite.prepare('SELECT * FROM brand_member').all()).toEqual([])
-  })
-
-  it('hands over open top-ups, images in the making and a brand whose name the new owner used', () => {
-    sql(`
-      INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'owner2', 'studio');
-      INSERT INTO wallet_topup (id, user_id, brand_id, amount_cents, status) VALUES ('t1', 'owner', 'b1', 500, 'open');
-      INSERT INTO image_generation (id, user_id, brand_id, prompt, settings, reference_asset_ids, asset_id, status, hold_micros, created_at)
-        VALUES ('g1', 'owner', 'b1', 'a cat', '{}', '[]', 'as_1', 'generating', 5, 1), ('g2', 'member', 'b1', 'a dog', '{}', '[]', 'as_2', 'generating', 5, 1);
-      DELETE FROM user WHERE id = 'owner'; DELETE FROM user WHERE id = 'member';
-    `)
-    const all = (query: string) => harness.current.sqlite.prepare(query).all()
-    expect(all(`SELECT id, name FROM brand WHERE owner_user_id = 'owner2' ORDER BY id`)).toEqual([{ id: 'b1', name: 'Studio (b1)' }, { id: 'b3', name: 'studio' }])
-    expect(all('SELECT id, user_id FROM wallet_topup')).toEqual([{ id: 't1', user_id: 'owner2' }])
-    expect(all('SELECT id, user_id FROM image_generation ORDER BY id')).toEqual([{ id: 'g1', user_id: 'owner2' }, { id: 'g2', user_id: 'owner2' }])
-  })
-
-  it('does not delete the account of a last owner with a team', () => {
-    sql(`DELETE FROM brand_member WHERE user_id = 'owner2'`)
-    expect(() => sql(`DELETE FROM user WHERE id = 'owner'`)).toThrow('last_owner')
   })
 })
 
@@ -266,6 +286,18 @@ describe('invites', () => {
     expect(await inviteMembers(as('owner'), { brandId: 'b1', emails: ['zed@x.co'] })).toMatchObject({ results: [{ ok: false, error: 'already_member' }] })
     await removeMember(as('owner'), { brandId: 'b1', userId: 'zed' })
     expect((await listMyInvites(as('zed'))).invites).toEqual([])
+  })
+
+  it('neither sends nor resends for an owner who is demoted in the meantime', async () => {
+    const { inviteId, token } = await invite('zed@x.co', 'owner')
+    const demote = () => changeMemberRole(as('owner2'), { brandId: 'b1', userId: 'owner', role: 'member' })
+    meanwhile(demote)
+    expect(await resendInvite(as('owner'), { inviteId })).toEqual({ ok: false, error: 'not_pending' })
+    sql(`UPDATE brand_member SET role = 'owner' WHERE user_id = 'owner'`)
+    meanwhile(demote)
+    expect(await inviteMembers(as('owner'), { brandId: 'b1', emails: ['new@x.co'], role: 'owner' })).toMatchObject({ results: [{ ok: false, error: 'forbidden' }] })
+    expect(await previewInvite(null, { token })).toMatchObject({ invite: { inviteId, state: 'pending' } })
+    expect(mail).toHaveLength(1)
   })
 
   it('answers for each address', async () => {

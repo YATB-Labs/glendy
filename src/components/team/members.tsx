@@ -12,13 +12,15 @@ import { Icon, Menu, MENU_ITEM, ROLE } from './parts'
 export const ROLE_DETAIL = { owner: 'team.ownerDetail', admin: 'team.adminDetail', member: 'team.memberDetail' } as const satisfies Record<Role, PlainKey>
 const AFTER = { owner: 'team.stayOwner', admin: 'team.becomeAdmin', member: 'team.becomeMember' } as const satisfies Record<Role, PlainKey>
 
-type ChangeError = Extract<Awaited<ReturnType<typeof setMemberRole>>, { ok: false }>['error']
+type ChangeError = Extract<Awaited<ReturnType<typeof setMemberRole | typeof transferTeam>>, { ok: false }>['error']
 const ERROR = {
   last_owner: 'team.lastOwner',
   forbidden: 'team.errorForbidden',
   changed: 'team.errorChanged',
   member_not_found: 'team.errorChanged',
   not_found: 'team.errorChanged',
+  // The page offers no transfer to yourself.
+  same_user: 'team.errorTryAgain',
 } as const satisfies Record<ChangeError, PlainKey>
 const errorKey = (error: ChangeError | undefined): PlainKey => (error ? ERROR[error] : 'team.errorTryAgain')
 
