@@ -1,0 +1,39 @@
+HOLD http://localhost:4173/assets/en-Em9CRIrz.js
+SSR body before hydrate: "glendy\nLog in\nGet started\nMake beautiful carousels with your AI agent\nMake beautiful carousels with \nClaude\nChatGPT\nGemini\nCursor\nMuse\nGrok\nAntigravity\n\nYour AI subscription\n\nUse the one you already pay for\n\n+\n\nglendy\n\nNo extra AI credits required\n\nGet started free\nSee how it works →\n\nBuilt by YourAverageTechBro, a creator with 200K followers on TikTok, 140K on Instagram, and 200K subscribers on Y"
+locale chunk request held; restarting preview on the newer build
+old chunk en-Em9CRIrz.js
+new chunk en-_zKPXY0Z.js
+GET /assets/en-Em9CRIrz.js -> 404 text/html; charset=utf-8 body="<!DOCTYPE html><html lang=\"en\" dir=\"ltr\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width,"
+RELEASE http://localhost:4173/assets/en-Em9CRIrz.js
+PASS http://localhost:4173/assets/en-_zKPXY0Z.js
+navigations: ["http://localhost:4173/","http://localhost:4173/","http://localhost:4173/"]
+title: glendy | Make beautiful carousels for social media
+html lang: en
+h1: Make beautiful carousels with your AI agentMake beautiful carousels with ClaudeChatGPTGeminiCursorMuseGrokAntigravity
+hydrated: true
+getStartedLinks: 5
+reloadFlag: null
+responses: [
+  "200 text/html; charset=utf-8 http://localhost:4173/",
+  "404 text/html; charset=utf-8 http://localhost:4173/assets/en-Em9CRIrz.js",
+  "200 text/html; charset=utf-8 http://localhost:4173/",
+  "200 text/javascript; charset=utf-8 http://localhost:4173/assets/en-_zKPXY0Z.js"
+]
+pageErrors: []
+consoleErrors: [
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "Failed to load resource: the server responded with a status of 404 (Not Found)"
+]
+failedRequests: [
+  "net::ERR_ABORTED http://localhost:4173/assets/en-Em9CRIrz.js"
+]
+bodyText: "glendy\nLog in\nGet started\nMake beautiful carousels with your AI agent\nMake beautiful carousels with \nClaude\nChatGPT\nGemini\nCursor\nMuse\nGrok\nAntigravity\n\nYour AI subscription\n\nUse the one you already pay for\n\n+\n\nglendy\n\nNo extra AI credits required\n\nGet started free.\nSee how it works →\n\nBuilt by YourAverageTechBro, a creator with 200K followers on TikTok, 140K on Instagram, and 200K subscribers on YouTube\n\nHow to Become an AI-Native Dev · Part 1 of 7\nClaude\nChatGPT\n\nSlide 1\n\nHow to Become an\nAI-N"
