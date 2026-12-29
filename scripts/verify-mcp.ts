@@ -134,6 +134,12 @@ try {
     await page.getByRole('heading', { name: 'New to glendy?' }).waitFor({ timeout: 15_000 })
     expect(true, 'once an agent is connected, the page shows the first-session prompt')
     const done = page.getByRole('region', { name: 'New to glendy?' })
+    const [connectBox, startBox] = [await section.boundingBox(), await done.boundingBox()]
+    expect(
+      Boolean(connectBox && startBox && connectBox.y < startBox.y),
+      'Connect an agent comes before New to glendy?',
+      { connectY: connectBox?.y, startY: startBox?.y },
+    )
     expect((await section.locator('pre').textContent())!.startsWith('Connect yourself to') && (await section.getByRole('status').count()) === 0, 'once connected, the same section stays to connect another agent, and waits for none')
     const tutorial = page.getByRole('region', { name: 'Video tutorial' })
     const [players, soon] = [await tutorial.locator('iframe, video').count(), await tutorial.getByText('Coming soon').count()]

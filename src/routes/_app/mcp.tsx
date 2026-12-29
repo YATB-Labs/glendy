@@ -70,6 +70,13 @@ function McpPage() {
         </div>
       )}
 
+      <section aria-labelledby="connect-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
+        <h2 id="connect-heading" className="text-base font-semibold">
+          {t('mcp.pageConnectTitle')}
+        </h2>
+        <ConnectAgent connections={connections} failed={failed} />
+      </section>
+
       {connected && (
         <section aria-labelledby="start-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
           <div className="flex items-center gap-3">
@@ -81,13 +88,6 @@ function McpPage() {
           <PromptToPaste prompt={ONBOARDING_PROMPT} label={t('mcp.startPaste')} />
         </section>
       )}
-
-      <section aria-labelledby="connect-heading" className={`mt-6 space-y-4 p-5 sm:p-6 ${CARD}`}>
-        <h2 id="connect-heading" className="text-base font-semibold">
-          {t('mcp.pageConnectTitle')}
-        </h2>
-        <ConnectAgent connections={connections} failed={failed} />
-      </section>
 
       <VideoTutorial />
 
