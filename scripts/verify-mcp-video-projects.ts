@@ -310,6 +310,8 @@ try {
     await page.goto(link)
     await says(page, 'This is the page your guests see.')
     await shotOf(page, '2-team')
+    const inApp = await page.getByRole('link', { name: 'Open in glendy' }).getAttribute('href')
+    expect(inApp === `${new URL(made.url).pathname}?v=2`, 'the way into the app names the version on screen, so a newer one still uploading does not replace it', inApp)
     await page.goto(`${link}&v=1`)
     await page.getByRole('link', { name: 'Open in glendy' }).click()
     await page.waitForURL(`${made.url}?v=1`)
