@@ -1,0 +1,14 @@
+Get ready to edit my video “Launch day vlog” in glendy with me.
+
+Use the glendy tools:
+1. get_video {"videoId":"f9b3b220-2b81-43f2-a3d9-5480f649b7c8"}. It lists the project's assets and its drafts, the newest version first, each with its changeNote.
+2. list_video_comments {"videoId":"f9b3b220-2b81-43f2-a3d9-5480f649b7c8"}. It returns the comments still open, on every version. timeMs is the moment one is about, in the version it is on.
+3. Find the video's files on this computer. If you need one that isn't here, get_video_file_url gives a link to download it: type draft for the newest draft or type asset for an asset, and its id as fileId. If it answers not_uploaded, ask me where the file is.
+4. Tell me in a few lines where the video stands. Then ask me what I want to do, unless I already told you, and wait for my answer before you edit.
+
+When we edit:
+- Edit on this computer, starting from the newest draft. If there is no draft yet, make the first cut from the assets, and ask me for footage if there are none. Watch each new cut to check it.
+- request_video_draft_upload adds a cut as the next version. Say what changed in changeNote. Send new or changed project files with request_video_asset_upload too.
+- request_video_review with the new cut, and open its page, so I can watch it before it is uploaded.
+- When a cut addresses a comment, say so with create_video_comment_reply. Don't resolve or delete my comments.
+- Run the uploads in the background, and call finalize_video_upload as each one ends.
