@@ -1,0 +1,79 @@
+# Sharing a video for review
+
+How people outside a team watch a cut and comment on it, without joining the team. It works like a Google Drive link.
+It is behind the `video-editing` flag, on top of [team membership](team-membership.md).
+
+## Who can open the link
+
+Each video has one link and one access level. A video that nobody has shared is team only.
+
+| Access | The team | People added by email | Anyone else with the link |
+| --- | --- | --- | --- |
+| `team` | Yes | No | No |
+| `invited` | Yes | Yes | No |
+| `link` | Yes | Yes | Yes |
+
+- A role is `view` or `comment`. Each added person has one, and the link has one (`linkRole`) for everybody else. Someone
+  who has both gets the higher.
+- Being added by email means being signed in with that email, verified. The link alone proves nothing about a person.
+- Watching a `link` video takes no account. Commenting takes a verified email, whatever the role.
+- `offAt` turns the link off at a time, for everyone outside the team. Turning it off by hand sets `offAt` to now.
+- Every member of the team can change all of this, whatever their role.
+- When the flag is off for everyone in the team, the link and its files stop too.
+
+| Who opens it | Answer |
+| --- | --- |
+| Nobody knows this link, or the feature is off | `not_found` |
+| Outside the team, after `offAt` | `link_off` |
+| Outside the team, without access | `no_access`: it names neither the video nor the team |
+| Everyone else | the video, with their role |
+
+## What a guest gets
+
+The title, the brand's name, and the newest cut whose file is here. With `showEarlierVersions`, the cuts before it too.
+Never the assets, the file names, the description, the change notes, or anything a version still uploading would tell.
+
+A guest's request for a file names the link, `/api/video-files/draft/<id>?link=<token>`, and passes the same check again,
+so a change of access counts from the next request, and nothing is kept in the browser. A guest never gets the signed URLs
+of `getVideoFileUrl`, which work for an hour whatever changes. `allowDownload` shows the download, which is named after the
+title and the version. Without it the file is refused as an attachment, but that can't stop someone from recording what
+they can watch.
+
+## A guest is a user
+
+A guest who confirms their email signs in with the code that everyone signs in with. That makes a `user` row with no
+profile, the same as an emailed team invite does. So comments keep one kind of author, the code's limits and Turnstile
+apply, and an account of their own is onboarding away. They are in no brand, so they reach nobody else's things but the
+videos shared with them. They can start onboarding or connect an agent, like anyone who has just signed up. While sign-ups
+are closed, someone new can watch but not confirm an email.
+
+## Data
+
+- `video_share`, one row a video, made the first time someone reads or changes its sharing: `token` (unique, 32 random
+  bytes), `access`, `link_role`, `off_at`, `allow_download`, `show_earlier_versions`.
+- `video_share_person`: `video_id` and `email` (the key, lower case), `role`, `invited_by_user_id`.
+
+The token is saved as it is, not as a hash, because the team copies the link again and again. It is its own table, so that
+reading a video never reads its link. The link is `/watch?link=<token>`: analytics drops queries from every URL. The
+sharing tools' arguments and answers stay out of MCP analytics too.
+
+## Operations
+
+In `src/server/videos/share.ts`. All but the last take a member of the team, and the last takes a user or nobody.
+
+| Operation | MCP tool |
+| --- | --- |
+| `getVideoSharing` | `get_video_sharing` |
+| `updateVideoSharing`: access, link role, off time, downloads, earlier versions | `update_video_sharing` |
+| `replaceVideoLink`: a new token, so the old link stops | `replace_video_link` |
+| `addVideoPeople`, which also changes a role. A `team` video becomes `invited` | `add_video_people` |
+| `removeVideoPerson` | `remove_video_person` |
+| `openSharedVideo`: what the link shows this viewer | none: the team's agent has `get_video` |
+
+## In steps
+
+1. The rules, the operations, the files and the MCP tools. The link has no page yet, so it ships with step 2.
+2. The page behind the link: watching, asking for access, and the emailed code.
+3. The Share window, the invite emails and the access requests.
+4. Guests' comments, which a team can keep between themselves, and emails about answers.
+5. Agents' answers to guests, which wait until someone in the team approves them.
