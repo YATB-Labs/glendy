@@ -45,7 +45,7 @@ async function send(actor: Actor, to: string, input: { brandName: string; role: 
   }
 }
 
-const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
+export const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 
 export const inviteMembersInput = teamInput.extend({
   emails: z.array(email).min(1).max(MAX_INVITE_EMAILS),
@@ -54,7 +54,8 @@ export const inviteMembersInput = teamInput.extend({
 
 export type InviteResult = { email: string } & ({ ok: true; inviteId: string } | { ok: false; error: 'already_member' | 'forbidden' | SendError; inviteId?: string })
 
-const membersWith = (brandId: string, emails: string[]) =>
+/** Which of `emails`, in lower case, are of people in the brand. */
+export const membersWith = (brandId: string, emails: string[]) =>
   db
     .select({ email: sql<string>`lower(${user.email})`.as('member_email') })
     .from(brandMember)
