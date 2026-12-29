@@ -384,7 +384,9 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, onChange, onDe
   )
 }
 
-type Written = { body: string; agent?: string | null; author: { name: string | null; you: boolean }; createdAt: Date }
+const LABEL = 'rounded-full bg-zinc-100 px-2 text-xs/6 font-medium text-zinc-700'
+
+type Written = { body: string; agent?: string | null; author: { name: string | null; you: boolean; guest: boolean }; createdAt: Date }
 
 function Words({ comment, now, resolved, teamOnly }: { comment: Written; now: number; resolved?: boolean; teamOnly?: boolean }) {
   const { t, locale } = useI18n()
@@ -392,9 +394,10 @@ function Words({ comment, now, resolved, teamOnly }: { comment: Written; now: nu
   return (
     <div className="min-w-0 flex-1 text-sm">
       <p className="flex flex-wrap gap-x-2 leading-6 text-zinc-500">
-        <bdi className="font-medium text-zinc-900">{agent ?? (author.you ? t('videos.you') : (author.name ?? t('videos.teamMember')))}</bdi>
+        <bdi className="font-medium text-zinc-900">{agent ?? (author.you ? t('videos.you') : (author.name ?? t(author.guest ? 'videos.guest' : 'videos.teamMember')))}</bdi>
         {ago(comment.createdAt, locale, now)}
-        {teamOnly && <span className="rounded-full bg-zinc-100 px-2 text-xs/6 font-medium text-zinc-700">{t('videos.teamOnly')}</span>}
+        {author.guest && !author.you && author.name && <span className={LABEL}>{t('videos.guest')}</span>}
+        {teamOnly && <span className={LABEL}>{t('videos.teamOnly')}</span>}
         {resolved && <span className="text-green-700">{t('videos.resolved')}</span>}
       </p>
       <p dir="auto" className="break-words whitespace-pre-wrap text-zinc-700">
