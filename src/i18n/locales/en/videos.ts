@@ -62,6 +62,11 @@ export default {
   deleteThreadWarning: 'The comment and its replies are gone for good.',
   deleteKeepsFilesWarning: 'The comment and any replies are gone for good. Their attachments stay in Uploads.',
 
+  continueWithAi: 'Continue with AI',
+  continueChanges: 'What should change? (optional)',
+  continueCopied: 'Copied. Paste it into the chat where your AI edits the video.',
+  continueCopyFailed: 'The prompt didn’t copy. Select it below and copy it yourself.',
+
   draftFile: 'Video file',
   chooseVideo: 'Choose a video',
   draftNote: 'What changed? (optional)',

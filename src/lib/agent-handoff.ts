@@ -134,3 +134,20 @@ Use the ${name} tools:
 Run the uploads in the background, and call finalize_video_upload as each one ends.
 Don't resolve or delete my comments. I resolve them myself once I have checked your proof.`
 }
+
+/** Has the agent pick up an existing video: what the creator asks for now, and the comments still open. */
+export function continueVideoPrompt(video: { id: string; title: string }, changes: string): string {
+  const id = JSON.stringify({ videoId: video.id })
+  return `Continue my video “${oneLine(video.title, 120)}” in ${name}.${changes ? `\n\nWhat I want changed:\n${changes}` : ''}
+
+Use the ${name} tools:
+1. get_video ${id}. It lists the project's assets and its drafts, the newest version first, each with its changeNote.
+2. list_video_comments ${id}. It returns the comments still open, on every version. Read each whole thread and look at its attachments. timeMs is the moment it is about, in the version it is on. Skip a thread where the last word is already yours.
+3. Work with the files on this computer. If you need one that isn't here, get_video_file_url gives a link to download it: type draft for the newest draft or type asset for an asset, and its id as fileId. If it answers not_uploaded, ask me where the file is.
+4. ${changes ? 'Make the changes I want, and the ones the open comments ask for.' : 'Ask me what I want changed, unless I already told you, and wait for my answer. Then make those changes, and the ones the open comments ask for.'} Edit on this computer, starting from the newest draft, and leave the rest as it is. If there is no draft yet, make the first cut from the assets, and ask me for footage if there are none. Watch the new cut to check it.
+5. request_video_draft_upload adds the cut as the next version. Say what changed in changeNote. Send new or changed project files with request_video_asset_upload too.
+6. request_video_review with the new cut, and open its page, so I can watch it before it is uploaded.
+7. create_video_comment_reply on each comment you addressed: what you changed, with the moment in the new version where I can see it.
+Run the uploads in the background, and call finalize_video_upload as each one ends.
+Don't resolve or delete my comments. I resolve them myself once I have checked the new version.`
+}
