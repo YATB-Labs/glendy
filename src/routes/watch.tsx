@@ -1,11 +1,12 @@
 // The page behind a video's link, for people outside the team (docs/design/video-sharing.md). Outside _guest and _app,
 // because it takes signed-in and signed-out visitors. src/server.ts keeps its address, which holds the secret, private.
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
 import { GlendyMark } from '#/components/glendy-mark'
 import { AuthCard, Button, buttonClass, Field, FormError, GlendyLogo, Picker, TEXTAREA } from '#/components/ui'
+import { SharedComments, useShowMoment } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -19,7 +20,7 @@ import type { Outsider, SharedVideo } from '#/server/videos/share'
 export const Route = createFileRoute('/watch')({
   validateSearch: z.object({ link: z.string().max(100).catch(''), v: z.number().int().positive().optional().catch(undefined) }),
   loaderDeps: ({ search: { link } }) => ({ link }),
-  loader: ({ deps }) => fetchSharedVideo({ data: deps }),
+  loader: async ({ deps }) => ({ ...(await fetchSharedVideo({ data: deps })), now: Date.now() }),
   gcTime: 0,
   // Another version is in the data already.
   staleTime: Infinity,
@@ -30,8 +31,8 @@ export const Route = createFileRoute('/watch')({
 })
 
 function WatchPage() {
-  const { opened, email } = Route.useLoaderData()
-  if (opened.ok) return <Watch video={opened.video} />
+  const { opened, email, now } = Route.useLoaderData()
+  if (opened.ok) return <Watch video={opened.video} now={now} />
   return <main className="wrap-anywhere">{opened.error === 'no_access' ? <NoAccess email={email} you={opened.you} /> : opened.error === 'link_off' ? <LinkOff email={email} /> : <Closed title="videos.linkGoneTitle" />}</main>
 }
 
@@ -39,13 +40,17 @@ const GUEST_PAGE = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPag
 // Who it would open for, because the bar turns it back on.
 const GUEST_PAGE_OFF = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPageOffInvited', link: 'videos.guestPageOffAnyone' } as const
 
-function Watch({ video }: { video: SharedVideo }) {
+function Watch({ video, now }: { video: SharedVideo; now: number }) {
   const { t } = useI18n()
   const { link, v } = Route.useSearch()
   const navigate = Route.useNavigate()
-  const { title, brandName, team, drafts, allowDownload } = video
+  const { title, brandName, team, drafts, allowDownload, comments } = video
+  const player = useRef<HTMLVideoElement>(null)
   const shown = drafts.find((draft) => draft.versionNumber === v) ?? drafts.at(0)
   const file = shown && throughLink(videoFilePath({ type: 'draft', fileId: shown.id }), link)
+  const goTo = (number: number) => void navigate({ search: { link, v: number === drafts[0]?.versionNumber ? undefined : number }, replace: true, resetScroll: false })
+  const show = useShowMoment(player, shown?.versionNumber, goTo)
+  const marks = comments.flatMap(({ id, versionNumber, timeMs, resolvedAt, body }) => (versionNumber === shown?.versionNumber && timeMs !== null && !resolvedAt ? [{ id, timeMs, label: body }] : []))
 
   return (
     <>
@@ -60,7 +65,7 @@ function Watch({ video }: { video: SharedVideo }) {
           )}
         </div>
       )}
-      <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-20">
+      <main className={`mx-auto w-full px-4 pt-5 pb-20 ${comments.length > 0 ? 'max-w-7xl' : 'max-w-5xl'}`}>
         <GlendyLogo />
         <h1 dir="auto" className="mt-6 text-2xl font-semibold tracking-tight break-words">{title}</h1>
         <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-zinc-600">
@@ -76,16 +81,19 @@ function Watch({ video }: { video: SharedVideo }) {
                 compact
                 value={String(shown.versionNumber)}
                 options={drafts.map(({ versionNumber }) => ({ value: String(versionNumber), label: t('videos.versionLabel', { number: versionNumber }) }))}
-                onChange={(value) => void navigate({ search: { link, v: value === String(drafts[0].versionNumber) ? undefined : Number(value) }, replace: true, resetScroll: false })}
+                onChange={(value) => goTo(Number(value))}
               />
             )}
             {allowDownload && <a href={`${file}&download=1`} download className={buttonClass('secondary', 'sm')}>{t('videos.download')}</a>}
           </div>
         )}
-        <div className="mt-4">
+        <div className={`mt-4 ${comments.length > 0 ? 'grid gap-x-6 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
           {shown && file ? (
             <VideoPlayer
               key={shown.id}
+              player={player}
+              marks={marks}
+              onMark={({ timeMs }) => show({ versionNumber: shown.versionNumber, timeMs })}
               src={file}
               poster={shown.hasPoster ? throughLink(videoPosterPath(shown.id), link) : undefined}
               label={t('videos.player', { title, number: shown.versionNumber })}
@@ -95,6 +103,7 @@ function Watch({ video }: { video: SharedVideo }) {
           ) : (
             <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t('videos.noSharedVersion')}</p>
           )}
+          {shown && comments.length > 0 && <SharedComments threads={comments} versions={drafts.map((draft) => draft.versionNumber)} shown={{ ...shown, status: 'ready' }} now={now} onShow={show} />}
         </div>
       </main>
     </>

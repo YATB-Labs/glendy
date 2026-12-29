@@ -1,7 +1,7 @@
 // One video project: a version of the cut in the player, with its comments, the project's files and the versions as tabs in a
 // panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { WhenConnected } from '#/components/agent-handoff'
 import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
@@ -9,7 +9,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
-import { AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
+import { AddressWithAi, CommentForm, useShowMoment, VideoComments } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
 import { ShareVideo } from '#/components/video-share'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
@@ -38,14 +38,14 @@ function useRefresh() {
   return () => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) })
 }
 
-type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean; requestCount?: number; sharing?: VideoSharing | null }
+type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean; shared: boolean; requestCount?: number; sharing?: VideoSharing | null }
 type Tab = 'comments' | 'files' | 'versions'
 const TAB = { comments: 'videos.comments', files: 'videos.assets', versions: 'videos.versions' } as const satisfies Record<Tab, PlainKey>
 /** The page's column. In the wide view the player leaves it for the full width. */
 const COLUMN = 'mx-auto w-full max-w-7xl px-4'
 
 /** `review` leaves only what a review key may do: watch, download and comment. */
-export function VideoDetail({ video, assets, drafts, comments, version, now, review = false, requestCount = 0, sharing }: Props) {
+export function VideoDetail({ video, assets, drafts, comments, version, now, review = false, shared, requestCount = 0, sharing }: Props) {
   const { t } = useI18n()
   const refresh = useRefresh()
   const navigate = useNavigate()
@@ -68,24 +68,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const tab = tabs.includes(picked) ? picked : tabs[0]
   const counts = { comments: open.length, files: assets.length, versions: versions.length }
 
-  function show(ms: number) {
-    if (!player.current) return
-    player.current.pause()
-    player.current.currentTime = ms / 1000
-    player.current.scrollIntoView({ block: 'nearest' })
-  }
-  // A moment in a version that isn't in the player yet.
-  const next = useRef<MomentIn | null>(null)
-  function showIn(at: MomentIn) {
-    if (at.versionNumber === shown?.versionNumber) return show(at.timeMs)
-    next.current = at
-    void navigate({ to: '.', search: { v: at.versionNumber === versions[0]?.versionNumber ? undefined : at.versionNumber }, replace: true, resetScroll: false })
-  }
-  const onVersion = useEffectEvent((version: number | undefined) => {
-    if (next.current?.versionNumber === version && next.current) show(next.current.timeMs)
-    next.current = null
-  })
-  useEffect(() => onVersion(shown?.versionNumber), [shown?.versionNumber])
+  const show = useShowMoment(player, shown?.versionNumber, (number) => void navigate({ to: '.', search: { v: number === versions[0]?.versionNumber ? undefined : number }, replace: true, resetScroll: false }))
   const add = (variant: 'primary' | 'secondary') => !review && (
     <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass(variant, 'sm')}>
       {t('videos.uploadDraft')}
@@ -132,6 +115,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
               <ShareVideo
                 video={video}
                 ready={shown !== undefined}
+                shared={shared}
                 requestCount={requestCount}
                 opened={sharing}
                 onRefresh={refresh}
@@ -157,7 +141,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
                   durationMs={shown.durationMs}
                   marks={open.flatMap(({ id, timeMs, body }) => (timeMs === null ? [] : { id, timeMs, label: body }))}
                   onMark={({ timeMs }) => {
-                    show(timeMs)
+                    show({ versionNumber: shown.versionNumber, timeMs })
                     setPicked('comments')
                   }}
                   wide={wide}
@@ -184,9 +168,9 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
               {/* Kept while another tab shows: a comment being written or sent goes on. */}
               {shown && (
                 <div hidden={tab !== 'comments'} className="space-y-3">
-                  <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} onSaved={refresh} />
+                  <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} shared={shared} onSaved={refresh} />
                   <AddressWithAi videoId={video.id} threads={comments} review={review} />
-                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} onShow={showIn} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
+                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} shared={shared} onShow={show} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
                 </div>
               )}
               {tab === 'files' && (

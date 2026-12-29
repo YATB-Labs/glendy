@@ -62,7 +62,7 @@ function ReviewPage() {
           <FormError message={t('videos.disconnected')} />
         </div>
       )}
-      <VideoDetail video={review.video} assets={review.assets} drafts={review.drafts} comments={review.comments} version={v} now={now} review />
+      <VideoDetail video={review.video} assets={review.assets} drafts={review.drafts} comments={review.comments} version={v} now={now} shared={review.shared} review />
     </>
   )
 }
