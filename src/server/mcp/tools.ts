@@ -398,7 +398,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'get_video',
-    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft whose status is uploading has no video here yet, and can be reviewed all the same once it has a versionNumber. openComments counts its review comments still to handle: list_video_comments reads them. accessRequestCount is how many people wait to be let in: get_video_sharing shows them. To read a file itself, call get_video_file_url.',
+    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft whose status is uploading has no video here yet, and can be reviewed all the same once it has a versionNumber. openComments counts its review comments still to handle: list_video_comments reads them. shared is whether the video\'s link is for more people than the team, and accessRequestCount is how many people wait to be let in: get_video_sharing shows them. To read a file itself, call get_video_file_url.',
     videoIdInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => {
@@ -456,6 +456,17 @@ const VIDEO_TOOLS: readonly McpTool[] = [
     async (actor, input) => videoRefusal(await getVideoFileUrl(actor, input)),
   ),
   makeTool(
+    'delete_video_asset',
+    'Permanently deletes one asset and its file from a video project. There is no undo, so confirm with the creator first. Drafts cannot be deleted.',
+    deleteAssetInput,
+    { annotations: { destructiveHint: true, openWorldHint: false }, brand: (actor, { assetId }) => byVideoFile(actor, { type: 'asset', fileId: assetId }) },
+    async (actor, input) => videoRefusal(await deleteAsset(actor, input)),
+  ),
+]
+
+/** Review comments, with what people wrote and their names, and the key that opens the review page. Analytics records only their outcome. */
+export const VIDEO_REVIEW_TOOLS: readonly McpTool[] = [
+  makeTool(
     'request_video_review',
     "Opens a video project's review page on the creator's own computer, where they watch cuts and comment before anything is uploaded. Run the returned command in a shell on that computer (it needs Node 18 or later and curl), and open the URL it prints in your in-app browser, or send it to the creator. The page has this one video only: its versions, comments and files, with no way to the rest of the account. It shows new versions and comments by itself. Give files the ids and paths of the cuts, footage, audio and comment attachments you have on disk. Export each cut to a new file: one written over plays no more, as it is another version's picture. After each new cut, call this again with that file: the command answers at once with the same URL. The page works until expiresAt, 24 hours; then call this again. The command holds a key to this video, so don't publish it.",
     requestVideoReviewInput,
@@ -463,30 +474,23 @@ const VIDEO_TOOLS: readonly McpTool[] = [
     async (actor, input) => videoRefusal(await requestVideoReview(actor, input)),
   ),
   makeTool(
-    'delete_video_asset',
-    'Permanently deletes one asset and its file from a video project. There is no undo, so confirm with the creator first. Drafts cannot be deleted.',
-    deleteAssetInput,
-    { annotations: { destructiveHint: true, openWorldHint: false }, brand: (actor, { assetId }) => byVideoFile(actor, { type: 'asset', fileId: assetId }) },
-    async (actor, input) => videoRefusal(await deleteAsset(actor, input)),
-  ),
-  makeTool(
     'list_video_comments',
-    "Reads the review comments on a video project's drafts, open ones only unless you change status. Each is a thread with the draft and versionNumber it's on, its replies, the attachments of each (get_upload_file reads one, with its id as uploadId: a video comes with its transcript and storyboard), and timeMs, the moment in that version it's about (null: the whole video). agent names the AI app that wrote a comment, and null means the creator did. To act on them: edit on your own computer, add the new cut with request_video_draft_upload, then answer each one with create_video_comment_reply and proof that it is done. Leave resolving to the creator, who checks the proof, unless they ask you to. timeMs belongs to its own version, so find the same moment again in a newer cut.",
+    "Reads the review comments on a video project's drafts, open ones only unless you change status. Each is a thread with the draft and versionNumber it's on, its replies, the attachments of each (get_upload_file reads one, with its id as uploadId: a video comes with its transcript and storyboard), and timeMs, the moment in that version it's about (null: the whole video). author is whoever in the team wrote it (you: the creator you work for), and agent the AI app they wrote it with, null when they wrote it themselves. teamOnly false means that everyone who can open the video's link sees it too. To act on them: edit on your own computer, add the new cut with request_video_draft_upload, then answer each one with create_video_comment_reply and proof that it is done. Leave resolving to the creator, who checks the proof, unless they ask you to. timeMs belongs to its own version, so find the same moment again in a newer cut.",
     listVideoCommentsInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await listVideoComments(actor, input)),
   ),
   makeTool(
     'create_video_comment',
-    'Starts a review comment on a draft, at a moment of it (timeMs) or on the whole video. The creator sees it on the page under your AI app\'s name. past_end means timeMs is after the end of the video, which is at durationMs.',
-    createVideoCommentInput,
+    'Starts a review comment on a draft, at a moment of it (timeMs) or on the whole video. The creator sees it on the page under your AI app\'s name, and so does their team, but nobody outside it. past_end means timeMs is after the end of the video, which is at durationMs.',
+    createVideoCommentInput.omit({ teamOnly: true }),
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: (actor, { draftId }) => byVideoFile(actor, { type: 'draft', fileId: draftId }) },
     async (actor, input) => videoRefusal(await createVideoComment(actor, input)),
   ),
   makeTool(
     'create_video_comment_reply',
-    'Replies in the thread of a review comment, such as to say what you changed or to ask what the creator meant. When you changed something, show it: moment opens the new version where the change is, and request_video_comment_attachments with the returned commentId attaches stills, clips or any other files to the reply. Returns the commentId of the reply and its thread. past_end means the moment is after the end of that version, which is at durationMs.',
-    createVideoCommentReplyInput,
+    'Replies in the thread of a review comment, such as to say what you changed or to ask what the creator meant. Only the team sees it, also in a thread that others see. When you changed something, show it: moment opens the new version where the change is, and request_video_comment_attachments with the returned commentId attaches stills, clips or any other files to the reply. Returns the commentId of the reply and its thread. past_end means the moment is after the end of that version, which is at durationMs.',
+    createVideoCommentReplyInput.omit({ teamOnly: true }),
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoComment },
     async (actor, input) => videoRefusal(await createVideoCommentReply(actor, input)),
   ),
@@ -516,7 +520,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
 /** Tools behind a PostHog flag. Without it a tool doesn't exist for the user. */
 const TOOL_FLAGS = new Map<string, PostHogFlag>([
   ...AUTO_REPLY_TOOLS.map((entry) => [entry.tool.name, 'commentAutoReply'] as const),
-  ...[...VIDEO_TOOLS, ...VIDEO_SHARE_TOOLS].map((entry) => [entry.tool.name, 'videoEditing'] as const),
+  ...[...VIDEO_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS].map((entry) => [entry.tool.name, 'videoEditing'] as const),
 ])
 
 // MCP clients commonly give up on a call after 60 seconds.
@@ -732,6 +736,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ...BILLING_TOOLS,
   ...AUTO_REPLY_TOOLS,
   ...VIDEO_TOOLS,
+  ...VIDEO_REVIEW_TOOLS,
   ...VIDEO_SHARE_TOOLS,
   ...CAROUSEL_TOOLS.map((tool) => {
     const meta = CAROUSEL_TOOL_META[tool.name]
