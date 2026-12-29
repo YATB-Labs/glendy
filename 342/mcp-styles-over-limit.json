@@ -1,0 +1,86 @@
+[
+  {
+    "tool": "create_style",
+    "arguments": {
+      "title": "Too long",
+      "instructions": "<4001 chars>"
+    },
+    "result": {
+      "isError": true,
+      "structuredContent": {
+        "ok": false,
+        "error": "invalid_input",
+        "issues": [
+          {
+            "path": "instructions",
+            "message": "instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.",
+            "received": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026",
+            "expected": "string with length <= 4000"
+          }
+        ]
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"ok\":false,\"error\":\"invalid_input\",\"issues\":[{\"path\":\"instructions\",\"message\":\"instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.\",\"received\":\"\\\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026\",\"expected\":\"string with length <= 4000\"}]}"
+        }
+      ]
+    }
+  },
+  {
+    "tool": "update_style",
+    "arguments": {
+      "styleId": "sty_yatb",
+      "instructions": "<4001 chars>"
+    },
+    "result": {
+      "isError": true,
+      "structuredContent": {
+        "ok": false,
+        "error": "invalid_input",
+        "issues": [
+          {
+            "path": "instructions",
+            "message": "instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.",
+            "received": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026",
+            "expected": "string with length <= 4000"
+          }
+        ]
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"ok\":false,\"error\":\"invalid_input\",\"issues\":[{\"path\":\"instructions\",\"message\":\"instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.\",\"received\":\"\\\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026\",\"expected\":\"string with length <= 4000\"}]}"
+        }
+      ]
+    }
+  },
+  {
+    "tool": "update_style",
+    "arguments": {
+      "styleId": "sty_yatb",
+      "title": "<61 chars>"
+    },
+    "result": {
+      "isError": true,
+      "structuredContent": {
+        "ok": false,
+        "error": "invalid_input",
+        "issues": [
+          {
+            "path": "title",
+            "message": "title is 61 characters; the limit is 60. Shorten title to 60 characters or fewer and call again.",
+            "received": "\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\"",
+            "expected": "string with length <= 60"
+          }
+        ]
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"ok\":false,\"error\":\"invalid_input\",\"issues\":[{\"path\":\"title\",\"message\":\"title is 61 characters; the limit is 60. Shorten title to 60 characters or fewer and call again.\",\"received\":\"\\\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\\\"\",\"expected\":\"string with length <= 60\"}]}"
+        }
+      ]
+    }
+  }
+]

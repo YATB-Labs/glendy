@@ -1,0 +1,26 @@
+{
+  "command": "npm run verify:mcp-styles",
+  "result": "PASS: verify-mcp-styles (15 checks)",
+  "overLimitCreateStyle": {
+    "ok": false,
+    "error": "invalid_input",
+    "issues": [
+      {
+        "path": "instructions",
+        "message": "instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.",
+        "expected": "string with length <= 4000"
+      }
+    ]
+  },
+  "overLimitUpdateStyleTitle": {
+    "ok": false,
+    "error": "invalid_input",
+    "issues": [
+      {
+        "path": "title",
+        "message": "title is 61 characters; the limit is 60. Shorten title to 60 characters or fewer and call again.",
+        "expected": "string with length <= 60"
+      }
+    ]
+  }
+}
