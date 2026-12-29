@@ -98,13 +98,13 @@ describe('who a link lets in', () => {
     must(await open(priya, link))
   })
 
-  /** Adds Bob while someone else changes the access, after the add has read it and just before it writes. */
-  async function addDuring(access: 'team' | 'link') {
+  /** Adds Bob while someone else makes a change, after the add has read who gets in and just before it writes. */
+  async function addDuring(change: string) {
     const { db, sqlite } = harness.current
     const batch = db.batch.bind(db)
     const spy = vi.spyOn(db, 'batch')
     // The first batch reads who has access, and the second writes.
-    spy.mockImplementationOnce(batch).mockImplementationOnce((queries) => (sqlite.exec(`UPDATE video_share SET access = '${access}'`), batch(queries)))
+    spy.mockImplementationOnce(batch).mockImplementationOnce((queries) => (sqlite.exec(change), batch(queries)))
     const added = must(await add(['bob@guest.co']))
     spy.mockRestore()
     return added.sharing
@@ -112,11 +112,18 @@ describe('who a link lets in', () => {
 
   it('keeps what someone else chose while a person was being added', async () => {
     const link = await newLink()
-    expect((await addDuring('link')).access).toBe('link')
+    expect((await addDuring(`UPDATE video_share SET access = 'link'`)).access).toBe('link')
     must(await open(null, link))
     must(await update({ access: 'invited' }))
     must(await add(['priya@guest.co']))
-    expect((await addDuring('team')).access).toBe('team')
+    expect((await addDuring(`UPDATE video_share SET access = 'team'`)).access).toBe('team')
+    expect(await open(priya, link)).toEqual(NO_ACCESS)
+  })
+
+  it('stays closed when someone else is added at the same time', async () => {
+    const link = await newLink()
+    const priyaToo = `INSERT INTO video_share_person (video_id, email, role, invited_by_user_id, created_at, updated_at) VALUES ('v1', 'priya@guest.co', 'comment', 'dana', 0, 0)`
+    expect((await addDuring(priyaToo)).access).toBe('team')
     expect(await open(priya, link)).toEqual(NO_ACCESS)
   })
 
