@@ -251,6 +251,12 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 - **Cloudflare Web Analytics:** set `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` in `.env.production.local`. The README's [Cloudflare Web Analytics](README.md#cloudflare-web-analytics) section says where to find it.
 - **Slack:** the secret `SLACK_BOT_TOKEN` with `SLACK_ALERTS_CHANNEL_ID` posts usage alerts, and with `SLACK_BILLING_ALERTS_CHANNEL_ID` posts billing events. Each channel is optional. They matter only with billing on.
 
+### Product update emails
+
+Set the secret `LOOPS_API_KEY` to an API key from [Loops](https://loops.so) (**Settings → API**). The first onboarding step then shows a checked box, "Email me tips and product updates", and adds each person who keeps it checked to your Loops audience, with their email address, name and account ID. Someone who unchecks it is not added. Without the key, the box is hidden and nothing is sent.
+
+Loops sends the emails: write them there, in a workflow that starts on **Contact added**. Name Loops in your privacy policy. An unchecked box may be the only valid consent where your users live, such as in the EU.
+
 ### Video projects
 
 `/videos` keeps a video's footage and its finished cuts. It's still being built, so it's off: the page, its sidebar entry and its API answer as if they didn't exist.

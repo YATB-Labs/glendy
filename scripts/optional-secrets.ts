@@ -19,6 +19,7 @@ export const OPTIONAL_SECRETS = [
   'SLACK_BOT_TOKEN',
   'SLACK_ALERTS_CHANNEL_ID',
   'SLACK_BILLING_ALERTS_CHANNEL_ID',
+  'LOOPS_API_KEY',
   // Not a secret: the override that turns video projects on for everyone (src/lib/feature-flags.ts).
   'VIDEO_EDITING_ENABLED',
   // Set only during a key rotation.

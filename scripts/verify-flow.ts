@@ -21,6 +21,7 @@ import { verifyPhotoLayers } from './verify-photo-layers.ts'
 import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Keys, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
+import { FAKE_LOOPS_KEY, FAKE_LOOPS_PORT, startFakeLoops } from './fake-loops.ts'
 import { FAKE_COVER, FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 import { FAKE_YOUTUBE_PORT, startFakeYoutube } from './fake-youtube.ts'
 import words from '../src/i18n/locales/en/landing.ts'
@@ -28,7 +29,7 @@ import { siteConfig } from '../src/lib/site.ts'
 import { freshState } from './verify-state.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 
-installFakeDevVarsForVerify()
+installFakeDevVarsForVerify(undefined, { LOOPS_API_KEY: FAKE_LOOPS_KEY, LOOPS_API_BASE_URL: `http://localhost:${FAKE_LOOPS_PORT}` })
 
 // Better Auth rejects requests from any origin other than BETTER_AUTH_URL, so serve on exactly that.
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
@@ -95,6 +96,7 @@ const fakeMeta = await startFakeMeta(FAKE_META_PORT, { appOrigin: BASE, appSecre
 const fakeYoutube = await startFakeYoutube()
 const fakeApify = await startFakeApify()
 const fakeAi = await startFakeAi()
+const fakeLoops = await startFakeLoops()
 const STYLE_MARKER = `Verify style ${Date.now()}: one short line per slide.`
 if (LIVE_APIFY_URL) console.log(`Real Apify: the conversion scrapes ${LIVE_APIFY_URL}`)
 const run = Date.now()
@@ -374,9 +376,37 @@ async function main() {
     await page.getByLabel('Your name').fill(user.name)
     await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
     await pickOption(page, 'How did you hear about Glendy?', 'A friend or colleague')
-    await page.getByRole('button', { name: 'Continue' }).click()
-    await page.waitForURL(`${BASE}/onboarding/brand`)
+    const wantsUpdates = page.getByRole('checkbox', { name: 'Email me tips and product updates' })
+    expectEqual('the product updates box starts checked', await wantsUpdates.isChecked(), true)
+    /** Presses Continue on About you, and waits for the request it makes to Loops. */
+    const continueAndSync = async (request: string) => {
+      const sent = fakeLoops.requests.length
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await page.waitForURL(`${BASE}/onboarding/brand`)
+      await until(`Loops to get ${request}`, async () => fakeLoops.requests.slice(sent).includes(request) || null)
+    }
+    const backToAboutYou = async () => {
+      await page.goto(`${BASE}/onboarding/you`)
+      await hydrated(page, 'input[name=displayName]')
+    }
+    await wantsUpdates.uncheck()
+    await continueAndSync('GET /contacts/find')
     ok('About you saves and moves to the brand step')
+    expectEqual('unchecking the box adds nobody to Loops', fakeLoops.contacts.size, 0)
+    await backToAboutYou()
+    expectEqual('the box shows the saved choice', await wantsUpdates.isChecked(), false)
+    await wantsUpdates.check()
+    await continueAndSync('PUT /contacts/update')
+    const contact = () => [...fakeLoops.contacts.values()].map(({ email, firstName, lastName, subscribed }) => ({ email, firstName, lastName, subscribed }))
+    expectEqual('checking it adds them to Loops', JSON.stringify(contact()), JSON.stringify([{ email: user.email, firstName: 'Verify', lastName: 'Person', subscribed: true }]))
+    await backToAboutYou()
+    await wantsUpdates.uncheck()
+    await continueAndSync('PUT /contacts/update')
+    expectEqual('unchecking it later unsubscribes them', contact()[0].subscribed, false)
+    await backToAboutYou()
+    await wantsUpdates.check()
+    await continueAndSync('PUT /contacts/update')
+    expectEqual('checking it again resubscribes them', contact()[0].subscribed, true)
     expectEqual('a reload resumes on the brand step', await landedOn(page, '/onboarding'), '/onboarding/brand')
     expectEqual('brand step user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/brand')
 
@@ -2614,6 +2644,7 @@ main()
     fakeYoutube.close()
     fakeApify.close()
     fakeAi.close()
+    fakeLoops.close()
     if (server?.pid) process.kill(-server.pid, 'SIGTERM')
     restoreDevVarsAfterVerify()
   })

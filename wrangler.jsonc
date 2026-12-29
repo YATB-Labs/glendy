@@ -61,6 +61,9 @@
 		// SLACK_BILLING_ALERTS_CHANNEL_ID, set in production only, so self-hosted builds stay silent. SLACK_API_BASE_URL replaces https://slack.com/api
 		// (verify:billing points it at a local mock); empty uses Slack.
 		"SLACK_API_BASE_URL": "",
+		// Loops, for product update emails (src/server/loops.ts): on with the optional secret LOOPS_API_KEY. This replaces
+		// https://app.loops.so/api/v1 (verify:flow points it at scripts/fake-loops.ts); empty uses Loops.
+		"LOOPS_API_BASE_URL": "",
 		// Overridden in .dev.vars to point at scripts/fake-apify.ts.
 		"APIFY_API_ORIGIN": "https://api.apify.com",
 		// "true" offers YouTube to everyone on the connect screens; else the PostHog flag `youtube-connect` decides per user.
