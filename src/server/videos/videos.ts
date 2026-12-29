@@ -1,10 +1,10 @@
 // Video projects: the operations on a project itself. Its files are in ./files.ts. Each operation takes the actor and
 // goes through ownedVideo or videoBrand, which refuse as `not_found` while the video-editing flag is off for them.
-import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, video, VIDEO_STATUSES, videoAccessRequest, videoAsset, videoDraft } from '#/server/db/schema'
+import { brand, video, VIDEO_STATUSES, videoAccessRequest, videoAsset, videoDraft, videoShare } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import type { Actor } from '#/server/social/connect'
 import { waiting } from './access-requests'
@@ -174,12 +174,13 @@ export async function listVideoDrafts(actor: VideoActor, { videoId }: z.infer<ty
   return { ok: true, drafts: await draftsOf(videoId) } as const
 }
 
-/** A video with its files and its drafts. */
+/** A video with its files and its drafts. `shared`: its link is for more people than the team. */
 export async function getVideo(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
-  // Who asks to see it is for the team, not for whoever holds a review key.
+  // Who may see it and who asks to is for the team, not for whoever holds a review key.
   const waitingFor = actor.onlyVideoId ? 0 : db.$count(videoAccessRequest, waiting(videoId))
-  const [assets, drafts, accessRequestCount] = await Promise.all([assetsOf(videoId), draftsOf(videoId), waitingFor])
-  return { ok: true, video: owned, assets, drafts, accessRequestCount } as const
+  const sharedWith = actor.onlyVideoId ? 0 : db.$count(videoShare, and(eq(videoShare.videoId, videoId), ne(videoShare.access, 'team')))
+  const [assets, drafts, accessRequestCount, shares] = await Promise.all([assetsOf(videoId), draftsOf(videoId), waitingFor, sharedWith])
+  return { ok: true, video: owned, assets, drafts, shared: shares > 0, accessRequestCount } as const
 }

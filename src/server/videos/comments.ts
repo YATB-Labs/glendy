@@ -1,12 +1,12 @@
 // Review notes on a video's drafts: pinned to a moment or about the whole cut, answered in one level of replies, and
 // resolved. Each operation takes the actor and refuses as `not_found` while the video-editing flag is off for them.
-import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { actorPresentation, type McpClientInfo } from '#/lib/agent-actor'
 import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandAsset, video, videoComment, videoCommentAttachment, videoDraft } from '#/server/db/schema'
+import { brand, brandAsset, profile, user, video, videoComment, videoCommentAttachment, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import { localFiles, requestUploads, serveUpload } from '#/server/library/files'
 import { ownedFile, touch } from './files'
@@ -18,9 +18,14 @@ type CommentActor = VideoActor & { client?: McpClientInfo }
 const body = z.string().trim().min(1).max(5000)
 const requestId = z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so it is not posted twice.')
 const commentId = z.string().min(1).describe('Comment id from list_video_comments.')
+/** Omitted, it's true. */
+const teamOnly = z.boolean().optional()
 
-/** The threads a condition finds, the newest version first, then by moment, with notes on the whole video before them. */
-async function threads(where: SQL | undefined) {
+/** Guests read it, so an email address in place of a name is left out. */
+const authorName = (row: { displayName: string | null; name: string }) => [row.displayName, row.name].find((name) => name && !/^\S+@\S+$/.test(name)) ?? null
+
+/** The threads a condition finds, as `readerId` sees them: the newest version first, then by moment, with notes on the whole video before them. */
+async function threads(where: SQL | undefined, readerId: string | null) {
   const momentDraft = alias(videoDraft, 'moment_draft')
   const comments = db
     .select({
@@ -33,11 +38,17 @@ async function threads(where: SQL | undefined) {
       momentVersion: momentDraft.versionNumber,
       body: videoComment.body,
       agent: videoComment.agent,
+      authorUserId: videoComment.authorUserId,
+      displayName: profile.displayName,
+      name: user.name,
+      teamOnly: videoComment.teamOnly,
       resolvedAt: videoComment.resolvedAt,
       createdAt: videoComment.createdAt,
     })
     .from(videoComment)
     .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
+    .innerJoin(user, eq(user.id, videoComment.authorUserId))
+    .leftJoin(profile, eq(profile.userId, user.id))
     .leftJoin(momentDraft, eq(momentDraft.id, videoComment.momentDraftId))
     .where(where)
     .orderBy(asc(videoComment.createdAt), asc(videoComment.id))
@@ -60,27 +71,28 @@ async function threads(where: SQL | undefined) {
   const [rows, files] = await Promise.all([comments, attached])
   const attachments = (id: string) =>
     files.filter((file) => file.commentId === id).map(({ commentId: _, status, ...file }) => ({ ...file, status: status === 'ready' ? ('ready' as const) : ('uploading' as const) }))
+  const written = (row: (typeof rows)[number]) => ({
+    id: row.id,
+    body: row.body,
+    agent: row.agent,
+    author: { name: authorName(row), you: row.authorUserId === readerId },
+    teamOnly: row.teamOnly,
+    createdAt: row.createdAt,
+    attachments: attachments(row.id),
+  })
   return rows
     .filter((row) => row.parentId === null)
-    .map(({ id, draftId, versionNumber, timeMs, body, agent, resolvedAt, createdAt }) => ({
-      id,
-      draftId,
-      versionNumber,
-      timeMs,
-      body,
-      agent,
-      resolvedAt,
-      createdAt,
-      attachments: attachments(id),
+    .map((root) => ({
+      ...written(root),
+      draftId: root.draftId,
+      versionNumber: root.versionNumber,
+      timeMs: root.timeMs,
+      resolvedAt: root.resolvedAt,
       replies: rows
-        .filter((row) => row.parentId === id)
-        .map(({ id, body, agent, createdAt, momentDraftId, momentVersion, timeMs }) => ({
-          id,
-          body,
-          agent,
-          createdAt,
-          moment: momentDraftId && momentVersion !== null && timeMs !== null ? { draftId: momentDraftId, versionNumber: momentVersion, timeMs } : null,
-          attachments: attachments(id),
+        .filter((row) => row.parentId === root.id)
+        .map((row) => ({
+          ...written(row),
+          moment: row.momentDraftId && row.momentVersion !== null && row.timeMs !== null ? { draftId: row.momentDraftId, versionNumber: row.momentVersion, timeMs: row.timeMs } : null,
         })),
     }))
     .sort((a, b) => (b.versionNumber ?? 0) - (a.versionNumber ?? 0) || (a.timeMs ?? -1) - (b.timeMs ?? -1))
@@ -91,17 +103,46 @@ export type VideoCommentThread = Awaited<ReturnType<typeof threads>>[number]
 /** A file on a comment, by its id in the brand's Uploads. */
 export type VideoCommentFile = VideoCommentThread['attachments'][number]
 
-async function threadResult(rootId: string) {
-  const [thread] = await threads(or(eq(videoComment.id, rootId), eq(videoComment.parentId, rootId)))
+async function threadResult(actor: VideoActor, rootId: string) {
+  const [thread] = await threads(or(eq(videoComment.id, rootId), eq(videoComment.parentId, rootId)), actor.userId)
   return thread ? ({ ok: true, thread } as const) : NOT_FOUND
 }
+
+/**
+ * The threads for everyone who can open the video's link, on versions whose file is here, also those the link no longer
+ * shows. A moment in a version outside `drafts`, which it shows, is left out. So is every file.
+ */
+export async function sharedComments(videoId: string, readerId: string | null, drafts: { id: string }[]) {
+  const found = await threads(and(eq(videoDraft.videoId, videoId), eq(videoDraft.status, 'ready'), isNotNull(videoDraft.versionNumber), eq(videoComment.teamOnly, false)), readerId)
+  const written = ({ id, body, author, createdAt }: Pick<VideoCommentThread, 'id' | 'body' | 'author' | 'createdAt'>) => ({ id, body, author, createdAt })
+  return found.map(({ versionNumber, timeMs, resolvedAt, replies, ...root }) => ({
+    ...written(root),
+    versionNumber: versionNumber!,
+    timeMs,
+    resolvedAt,
+    replies: replies.map(({ moment, ...reply }) => ({
+      ...written(reply),
+      moment: moment && drafts.some((draft) => draft.id === moment.draftId) ? { versionNumber: moment.versionNumber, timeMs: moment.timeMs } : null,
+    })),
+  }))
+}
+export type SharedCommentThread = Awaited<ReturnType<typeof sharedComments>>[number]
 
 /** A comment on the actor's video, with the note that starts its thread, if the feature is on for them. */
 async function ownedComment(actor: VideoActor, id: string) {
   if (!(await flagEnabledForUser('videoEditing', actor.userId))) return undefined
+  const root = alias(videoComment, 'root')
   const found = await db
-    .select({ rootId: sql<string>`coalesce(${videoComment.parentId}, ${videoComment.id})`, draftId: videoComment.draftId, videoId: videoDraft.videoId, brandId: video.brandId })
+    .select({
+      rootId: sql<string>`coalesce(${videoComment.parentId}, ${videoComment.id})`,
+      // A reply is for everyone only in a thread that is.
+      threadTeamOnly: sql<boolean>`coalesce(${root.teamOnly}, ${videoComment.teamOnly})`.mapWith(Boolean),
+      draftId: videoComment.draftId,
+      videoId: videoDraft.videoId,
+      brandId: video.brandId,
+    })
     .from(videoComment)
+    .leftJoin(root, eq(root.id, videoComment.parentId))
     .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
     .innerJoin(video, eq(video.id, videoDraft.videoId))
     .innerJoin(brand, eq(brand.id, video.brandId))
@@ -110,12 +151,16 @@ async function ownedComment(actor: VideoActor, id: string) {
   return found && mayOpen(actor, found.videoId) ? found : undefined
 }
 
-/** Saves it once per `requestId`, a retry with other words as an edit, and returns its id and its thread. */
+/**
+ * Saves it once per `requestId`, a retry with other words as an edit, and returns its id and its thread. What an agent or
+ * the holder of a review key writes stays with the team: nobody in it has read that yet.
+ */
 async function post(
   actor: CommentActor,
   videoId: string,
-  { requestId: id = crypto.randomUUID(), ...row }: { requestId?: string; draftId: string; parentId: string | null; body: string; timeMs?: number | null; momentDraftId?: string },
+  { requestId: id = crypto.randomUUID(), ...input }: { requestId?: string; draftId: string; parentId: string | null; body: string; teamOnly?: boolean; timeMs?: number | null; momentDraftId?: string },
 ) {
+  const row = { ...input, teamOnly: actor.via === 'mcp' || actor.onlyVideoId !== undefined || (input.teamOnly ?? true) }
   const agent = actor.via === 'mcp' ? actorPresentation({ kind: 'mcp', clientName: actor.client?.name ?? '' }).label : null
   const [saved] = await db.batch([
     db
@@ -123,15 +168,15 @@ async function post(
       .values({ id, ...row, authorUserId: actor.userId, agent, createdAt: new Date() })
       .onConflictDoUpdate({
         target: videoComment.id,
-        set: { body: sql`excluded.body`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
+        set: { body: sql`excluded.body`, teamOnly: sql`excluded.team_only`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
         // An id already used for something else is not this comment.
-        setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.agent} is excluded.agent`,
+        setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.authorUserId} = excluded.author_user_id and ${videoComment.agent} is excluded.agent`,
       })
       .returning({ id: videoComment.id }),
     touch(videoId),
   ])
   if (saved.length === 0) return NOT_FOUND
-  const result = await threadResult(row.parentId ?? id)
+  const result = await threadResult(actor, row.parentId ?? id)
   return result.ok ? { ...result, commentId: id } : result
 }
 
@@ -151,7 +196,7 @@ export const listVideoCommentsInput = videoIdInput.extend({
 
 export async function listVideoComments(actor: VideoActor, { videoId, draftId, status }: z.infer<typeof listVideoCommentsInput>) {
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
-  const found = await threads(and(eq(videoDraft.videoId, videoId), draftId ? eq(videoDraft.id, draftId) : undefined))
+  const found = await threads(and(eq(videoDraft.videoId, videoId), draftId ? eq(videoDraft.id, draftId) : undefined), actor.userId)
   return { ok: true, comments: found.filter((thread) => status === 'all' || (thread.resolvedAt === null) === (status === 'open')) } as const
 }
 
@@ -159,6 +204,7 @@ export const createVideoCommentInput = z.object({
   draftId: z.string().min(1).describe('Draft id from get_video.'),
   body,
   timeMs: z.number().int().nonnegative().nullable().default(null).describe('The moment it is about, in milliseconds from the start. Omit for a note on the whole video.'),
+  teamOnly,
   requestId,
 })
 
@@ -176,6 +222,7 @@ export const createVideoCommentReplyInput = z.object({
     .object({ draftId: z.string().min(1).describe('Draft id of the version it is in.'), timeMs: z.number().int().nonnegative().describe('Milliseconds from the start of that version.') })
     .optional()
     .describe('Where the change shows, most often in the new version. The creator opens it there with one click.'),
+  teamOnly,
   requestId,
 })
 
@@ -189,7 +236,7 @@ export async function createVideoCommentReply(actor: CommentActor, { commentId, 
     const refused = pastEnd(draft, moment.timeMs)
     if (refused) return refused
   }
-  return post(actor, found.videoId, { ...input, draftId: found.draftId, parentId: found.rootId, timeMs: moment?.timeMs, momentDraftId: moment?.draftId })
+  return post(actor, found.videoId, { ...input, teamOnly: found.threadTeamOnly || input.teamOnly, draftId: found.draftId, parentId: found.rootId, timeMs: moment?.timeMs, momentDraftId: moment?.draftId })
 }
 
 export const requestVideoCommentAttachmentsInput = z.object({ commentId, files: localFiles })
@@ -234,7 +281,7 @@ export async function setVideoCommentResolved(actor: VideoActor, { commentId, re
     .update(videoComment)
     .set({ resolvedAt: resolved ? sql`coalesce(${videoComment.resolvedAt}, ${Date.now()})` : null })
     .where(eq(videoComment.id, found.rootId))
-  return threadResult(found.rootId)
+  return threadResult(actor, found.rootId)
 }
 
 export const deleteVideoCommentInput = z.object({ commentId })

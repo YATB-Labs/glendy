@@ -2127,6 +2127,8 @@ export const videoComment = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     // The AI app that wrote it for the author, such as "Claude". Null when they wrote it themselves.
     agent: text('agent'),
+    // Whether only the team sees it, or everyone who can open the video's link. A reply in a team-only thread is team only.
+    teamOnly: integer('team_only', { mode: 'boolean' }).notNull().default(true),
     body: text('body').notNull(),
     // The moment it's about. Null for the whole video. On a reply, the moment in moment_draft_id where its change shows.
     timeMs: integer('time_ms'),
