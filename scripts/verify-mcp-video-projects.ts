@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { chromium, type Page } from 'playwright-core'
-import { codeSentTo, d1Rows, hydrated, r2Keys, r2Object, submitWhenTurnstileReady } from './verify-harness.ts'
+import { codeSentTo, d1Rows, hydrated, pickOption, r2Keys, r2Object, submitWhenTurnstileReady } from './verify-harness.ts'
 import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
@@ -265,6 +265,107 @@ try {
     await page.waitForFunction(() => (document.querySelector('main a img') as HTMLImageElement | null)?.naturalWidth)
     await page.screenshot({ path: join(OUT, 'mcp-2-list.png') })
     expect(true, 'the list shows the poster the server made')
+
+    console.log('\nThe page behind the link')
+    // Not over MCP, as above: the week's free calls would run out.
+    const settings = (values: string) => d1Rows(`UPDATE video_share SET ${values}`)
+    const { url: link } = await sharing('get_video_sharing')
+    const visitor = async (options: object = {}) => {
+      const opened = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', ...options })).newPage()
+      opened.setDefaultTimeout(15_000)
+      return opened
+    }
+    const shotOf = (of: Page, name: string) => of.screenshot({ path: join(OUT, `watch-${name}.png`), fullPage: true })
+    const says = (of: Page, words: string) => of.getByText(words).first().waitFor()
+    const plays = (of: Page, version: number) => of.getByLabel(`Launch day vlog, version ${version}`, { exact: true }).waitFor().then(() => of.waitForFunction(() => (document.querySelector('main video') as HTMLVideoElement | null)?.readyState))
+    /** Signs in on the page itself, with the emailed code. */
+    async function confirm(of: Page, email: string) {
+      await hydrated(of, 'input[name=email]')
+      await of.getByLabel('Email').fill(email)
+      const since = w.log().length
+      await submitWhenTurnstileReady(of, 'Email me a code')
+      await of.getByLabel('Code').fill(await codeSentTo(w.log, email, since))
+      await of.getByRole('button', { name: 'Continue', exact: true }).click()
+    }
+    settings(`access = 'link', off_at = NULL, show_earlier_versions = 0, allow_download = 0`)
+    const priya = await visitor({ recordVideo: { dir: OUT, size: { width: 1280, height: 900 } } })
+    const headers = (await priya.goto(link))!.headers()
+    await plays(priya, 2)
+    await hydrated(priya, 'main button')
+    await priya.getByRole('button', { name: 'Play', exact: true }).first().click()
+    await priya.waitForFunction(() => document.querySelector('video')!.currentTime > 0.5)
+    await shotOf(priya, '1-stranger')
+    expect(headers['referrer-policy'] === 'no-referrer' && headers['cache-control'] === 'no-store' && headers['x-frame-options'] === 'DENY', 'a stranger plays v2 without an account, on a page that keeps its address private', headers)
+    const source = await (await fetch(link)).text()
+    const told = ['Vertical, with a tighter ending.', 'cut 2.mp4', 'vp-1@example.com', videoId, first.fileId].filter((secret) => source.includes(secret))
+    expect(source.includes('Launch day vlog') && told.length === 0 && (await priya.getByRole('link', { name: 'Download' }).count()) === 0 && (await priya.getByRole('combobox').count()) === 0, 'the page has the title, and no note, file name, email, video id, earlier version or download', told)
+    settings('show_earlier_versions = 1, allow_download = 1')
+    await priya.reload()
+    await plays(priya, 2)
+    await hydrated(priya, 'main button')
+    await pickOption(priya, 'Versions', 'Version 1')
+    await plays(priya, 1)
+    const [saved] = await Promise.all([priya.waitForEvent('download'), priya.getByRole('link', { name: 'Download' }).click()])
+    expect(new URL(priya.url()).searchParams.get('v') === '1' && priya.url().startsWith(link) && saved.suggestedFilename() === 'Launch day vlog v1.mp4', 'with both allowed, they pick v1 and download it under the title', saved.suggestedFilename())
+    await page.goto(link)
+    await says(page, 'This is the page your guests see.')
+    await shotOf(page, '2-team')
+    await page.getByRole('link', { name: 'Open in glendy' }).click()
+    await page.waitForURL(made.url)
+    expect(true, 'the creator sees the same page, with a way into the app')
+
+    settings(`access = 'invited', show_earlier_versions = 0, allow_download = 0`)
+    await sharing('add_video_people', { emails: ['priya@example.com'] })
+    await priya.goto(link)
+    await says(priya, 'You need access')
+    await shotOf(priya, '3-needs-access')
+    const closed = await (await fetch(link)).text()
+    expect(!closed.includes('Launch day vlog') && !closed.includes(second.fileId), 'for invited people only, a stranger is asked for their email, and learns nothing of the video')
+    await confirm(priya, 'marcus@example.com')
+    await says(priya, 'This video isn’t shared with marcus@example.com.')
+    await shotOf(priya, '4-not-shared')
+    await priya.getByRole('button', { name: 'Switch account' }).click()
+    await confirm(priya, 'priya@example.com')
+    await plays(priya, 2)
+    expect((await priya.getByText('your guests').count()) === 0, 'someone else is told which email was not invited, switches, and Priya gets in with her code')
+    settings(`access = 'team'`)
+    await priya.reload()
+    await says(priya, 'This video isn’t shared with priya@example.com.')
+    await page.goto(link)
+    await says(page, 'Only your team can open this link.')
+    expect(true, 'team only again: Priya is out, and the creator is told')
+    settings(`access = 'link', off_at = 1`)
+    await priya.reload()
+    await says(priya, 'This link is off')
+    await priya.getByRole('button', { name: 'Switch account' }).waitFor()
+    await page.reload()
+    await says(page, 'This link is off for guests.')
+    await shotOf(page, '5-team-off')
+    const phone = await visitor({ viewport: { width: 390, height: 844 } })
+    await phone.goto(link)
+    await hydrated(phone, 'main button')
+    await shotOf(phone, '6-off-phone')
+    await phone.getByRole('button', { name: 'Log in', exact: true }).click()
+    await phone.getByLabel('Email').waitFor()
+    expect(true, 'a link that is off says so: Priya can switch accounts, a stranger can log in, and the creator still watches')
+    settings('off_at = NULL, show_earlier_versions = 1, allow_download = 1')
+    const abroad = await visitor({ locale: 'ar', viewport: { width: 390, height: 844 } })
+    for (const [small, name] of [[phone, '7-phone'], [abroad, '8-arabic-phone']] as const) {
+      await small.goto(link)
+      await small.waitForFunction(() => (document.querySelector('main video') as HTMLVideoElement | null)?.readyState)
+      await shotOf(small, name)
+      expect(await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name}: the page fits a phone`)
+    }
+    expect((await abroad.locator('html').getAttribute('dir')) === 'rtl', 'and mirrors in Arabic')
+    const { url: newLink } = await sharing('replace_video_link')
+    for (const dead of [link, `${w.base}/watch`]) {
+      await priya.goto(dead)
+      await says(priya, 'This link doesn’t work')
+    }
+    await priya.goto(newLink)
+    await plays(priya, 2)
+    expect(true, 'a replaced link and an empty one say that they don\'t work, and the new one plays')
+    await Promise.all([priya, phone, abroad].map((of) => of.context().close()))
 
     console.log('\nA version whose file is still on the computer')
     const local = await requestDraft(v1, 'Shorter intro.')
