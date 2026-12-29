@@ -45,7 +45,12 @@ they can watch.
 `/watch` is for signed-in and signed-out visitors, and signs people in itself, so that no other page's address holds the
 link. Its own address goes to nobody: no referrer, no cache, no frames. Someone without access enters their email and the
 code, and sees the video if it is shared with them, or can ask for access. A member of the team sees what guests see, with a bar that says who
-can open the link, and turns it back on when it is off.
+can open the link, and turns it back on when it is off. They comment in the app, where they also choose who sees it.
+
+A guest writes first and confirms after. When someone who isn't signed in presses **Comment**, what they wrote stays in
+view as "Not posted yet" while they give a name, an email and the code. The code posts it. Going back leaves the text in
+the form. Someone signed in without a name is asked only for that. The page says who is signed in, and switches account.
+With the `view` role it says "You can view", and nothing on it writes.
 
 ## Comments
 
@@ -73,8 +78,9 @@ can open the link, and turns it back on when it is off.
 ## The Share window
 
 **Share** on the video's page: add people by email, see who has access, choose the access level, copy the link, and set
-when it turns off, downloads and earlier versions. The last day counts until its end where the creator is. It doesn't
-offer `view` or `comment` before guests can comment (step 5): it saves people as `comment`, and MCP can set both.
+when it turns off, downloads and earlier versions. The last day counts until its end where the creator is. **Can view** or
+**Can comment** is a choice for the people being added, for each person on the list, and for anyone with the link. It
+starts as **Can comment**, and **Allow** gives that too.
 
 It shows only what the team typed, the address. A name next to it would tell who has an account.
 
@@ -135,7 +141,7 @@ sharing tools' arguments and answers stay out of MCP analytics too, and so do th
 
 ## Operations
 
-In `src/server/videos/share.ts`, and `guest-comments.ts` for the last row. The first six take a member of the team, and the others a user or
+In `src/server/videos/share.ts`, and `guest-comments.ts` for the last row. The first seven take a member of the team, and the others a user or
 nobody.
 
 | Operation | MCP tool |
@@ -143,7 +149,8 @@ nobody.
 | `getVideoSharing` | `get_video_sharing` |
 | `updateVideoSharing`: access, link role, off time, downloads, earlier versions. With `unchangedSince` it changes nothing, and answers `changed`, once someone else let more people in or changed a setting | `update_video_sharing` |
 | `replaceVideoLink`: a new token, so the old link stops | `replace_video_link` |
-| `addVideoPeople`, which emails them the link, and also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before, until `alsoLetIn` names them. `onlyEmail` sends the link again and changes no access | `add_video_people` |
+| `addVideoPeople`, which emails them the link. A `team` video becomes `invited`, but `team_only` if that lets back in people added before, until `alsoLetIn` names them. `onlyEmail` sends the link again and changes no access | `add_video_people` |
+| `setVideoPersonRole`: another role for someone added. It emails nobody and opens nothing, and answers `not_added` when they aren't on the list | `set_video_person_role` |
 | `removeVideoPerson` | `remove_video_person` |
 | `declineVideoAccess` | `decline_video_access` |
 | `openSharedVideo`: what the link shows this viewer, and a member of the team who else can open it | none: the team's agent has `get_video` |
