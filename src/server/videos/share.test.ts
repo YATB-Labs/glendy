@@ -60,7 +60,7 @@ const file = async (viewer: { userId: string } | null, link: string, draftId: st
 describe('who a link lets in', () => {
   it('is the team only until someone shares the video', async () => {
     const link = await newLink()
-    expect(must(await open(sam, link)).video).toMatchObject({ as: 'team', role: 'comment', title: 'Launch day' })
+    expect(must(await open(sam, link)).video).toMatchObject({ team: { access: 'team', linkOff: false, videoId: 'v1' }, role: 'comment', title: 'Launch day' })
     for (const viewer of [null, eve, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
   })
 
@@ -68,7 +68,7 @@ describe('who a link lets in', () => {
     const link = await newLink()
     const added = must(await add([' PRIYA@guest.co ', 'mal@guest.co', 'sam@x.co'], 'view'))
     expect(added).toMatchObject({ alreadyOnTeam: ['sam@x.co'], sharing: { access: 'invited', people: [{ email: 'mal@guest.co' }, { email: 'priya@guest.co', role: 'view' }] } })
-    expect(must(await open(priya, link)).video).toMatchObject({ as: 'guest', role: 'view' })
+    expect(must(await open(priya, link)).video).toMatchObject({ team: null, role: 'view' })
     for (const viewer of [null, eve, { userId: 'mal' }]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
 
     must(await share.removeVideoPerson(dana, share.removeVideoPersonInput.parse({ videoId: 'v1', email: 'Priya@guest.co' })))
@@ -137,7 +137,7 @@ describe('who a link lets in', () => {
     must(await add(['priya@guest.co']))
     must(await update({ access: 'link', offAt: '2020-01-01T00:00:00Z' }))
     for (const viewer of [null, priya]) expect(await open(viewer, link)).toEqual({ ok: false, error: 'link_off' })
-    expect(must(await open(sam, link)).video.as).toBe('team')
+    expect(must(await open(sam, link)).video.team).toMatchObject({ access: 'link', linkOff: true })
     must(await update({ offAt: null }))
     must(await open(null, link))
     must(await update({ offAt: 'now' }))

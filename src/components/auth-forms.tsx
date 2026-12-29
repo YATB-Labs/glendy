@@ -7,13 +7,14 @@ import { resetPostHogIdentity } from '#/lib/posthog'
 import { useTurnstile } from './turnstile'
 import { Button, Divider, Field, FormError } from './ui'
 
-/** For the pages with these forms: those under _guest, an invite's, the reset request and the account settings. */
+/** For the pages with these forms: those under _guest, an invite's, a shared video's, the reset request and the account settings. */
 export function usePublicConfig() {
   const guest = useMatch({ from: '/_guest', shouldThrow: false })?.loaderData
   const invite = useMatch({ from: '/invite', shouldThrow: false })?.loaderData
+  const watch = useMatch({ from: '/watch', shouldThrow: false })?.loaderData
   const forgot = useMatch({ from: '/forgot-password', shouldThrow: false })?.loaderData
   const account = useMatch({ from: '/_app/account', shouldThrow: false })?.loaderData
-  const config = guest ?? invite ?? forgot ?? account
+  const config = guest ?? invite ?? watch ?? forgot ?? account
   if (!config) throw new Error('No public config on this page')
   return config
 }

@@ -9,9 +9,12 @@ export type ShareRole = (typeof SHARE_ROLES)[number]
 
 type Share = { access: ShareAccess; linkRole: ShareRole; offAt: Date | null }
 
+/** Whether the link is off for everyone outside the team. */
+export const linkOff = ({ offAt }: Pick<Share, 'offAt'>, now = Date.now()) => offAt !== null && offAt.getTime() <= now
+
 /** What someone outside the team may do. `invitedAs` is their role if they were added by email and proved the address. */
 export function guestRole(share: Share, invitedAs: ShareRole | undefined, now = Date.now()): { ok: true; role: ShareRole } | { ok: false; error: 'link_off' | 'no_access' } {
-  if (share.offAt && share.offAt.getTime() <= now) return { ok: false, error: 'link_off' }
+  if (linkOff(share, now)) return { ok: false, error: 'link_off' }
   if (share.access === 'link') return { ok: true, role: invitedAs === 'comment' ? 'comment' : share.linkRole }
   if (share.access === 'invited' && invitedAs) return { ok: true, role: invitedAs }
   return { ok: false, error: 'no_access' }
@@ -19,3 +22,6 @@ export function guestRole(share: Share, invitedAs: ShareRole | undefined, now = 
 
 /** The page behind the link. The secret is in the query, which analytics drops from every URL. */
 export const watchPath = (token: string) => `/watch?link=${token}`
+
+/** A file's address for whoever the link lets in. */
+export const throughLink = (path: string, token: string) => `${path}?${new URLSearchParams({ link: token })}`

@@ -39,6 +39,13 @@ of `getVideoFileUrl`, which work for an hour whatever changes. `allowDownload` s
 title and the version. Without it the file is refused as an attachment, but that can't stop someone from recording what
 they can watch.
 
+## The page
+
+`/watch` is for signed-in and signed-out visitors, and signs people in itself, so that no other page's address holds the
+link. Its own address goes to nobody: no referrer, no cache, no frames. Someone without access enters their email and the
+code, and sees the video if it is shared with them. A member of the team sees what guests see, with a bar that says who
+can open the link.
+
 ## A guest is a user
 
 A guest who confirms their email signs in with the code that everyone signs in with. That makes a `user` row with no
@@ -68,12 +75,12 @@ In `src/server/videos/share.ts`. All but the last take a member of the team, and
 | `replaceVideoLink`: a new token, so the old link stops | `replace_video_link` |
 | `addVideoPeople`, which also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before | `add_video_people` |
 | `removeVideoPerson` | `remove_video_person` |
-| `openSharedVideo`: what the link shows this viewer | none: the team's agent has `get_video` |
+| `openSharedVideo`: what the link shows this viewer, and a member of the team who else can open it | none: the team's agent has `get_video` |
 
 ## In steps
 
 1. The rules, the operations, the files and the MCP tools. The link has no page yet, so it ships with step 2.
-2. The page behind the link: watching, asking for access, and the emailed code.
+2. The page behind the link: watching, the emailed code, and what to do when it doesn't open.
 3. The Share window, the invite emails and the access requests.
 4. Guests' comments, which a team can keep between themselves, and emails about answers.
 5. Agents' answers to guests, which wait until someone in the team approves them.

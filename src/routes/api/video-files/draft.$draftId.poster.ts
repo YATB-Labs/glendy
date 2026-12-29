@@ -11,8 +11,8 @@ export const Route = createFileRoute('/api/video-files/draft/$draftId/poster')({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const user = await verifiedUser()
         const link = new URL(request.url).searchParams.get('link')
+        const user = await verifiedUser({ fresh: link !== null })
         if (link) return serveSharedDraft(user && { userId: user.id }, link, params.draftId, request, 'poster')
         const reader = (await reviewKeyActor(request.headers.get(REVIEW_KEY_HEADER))) ?? (user && { userId: user.id })
         return serveDraftPoster(reader, params.draftId, request)
