@@ -406,7 +406,7 @@ describe('asking for access', () => {
     expect(added).toMatchObject({ notEmailed: [{ email: 'bob@guest.co', error: 'no_access' }], sharing: { requests: [{ email: 'bob@guest.co' }] } })
     // Or turned the link off.
     must(await update({ access: 'invited' }))
-    await addDuring(`UPDATE video_share SET off_at = 1`)
+    await addDuring(`UPDATE video_share SET off_at = cast(unixepoch('subsec') * 1000 AS integer)`)
     expect((await sharingNow()).requests).toHaveLength(1)
     must(await update({ access: 'team', offAt: null }))
     // Also when all that is asked is to email the link again.
@@ -443,6 +443,17 @@ describe('asking for access', () => {
     expect(await open(eve, link)).toMatchObject({ you: { asked: false } })
     must(await ask(eve, link, { message: 'I left the team.' }))
     expect(await waitingCount()).toBe(2)
+  })
+
+  it('is not sent by someone who joins the team while they ask', async () => {
+    const link = await newLink()
+    const { db } = harness.current
+    const insert = db.insert.bind(db)
+    const spy = vi.spyOn(db, 'insert').mockImplementationOnce((table) => (sql(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'eve', 'member')`), insert(table)))
+    expect(await ask(eve, link)).toEqual({ ok: true })
+    spy.mockRestore()
+    expect(await waitingCount()).toBe(0)
+    expect(emails).toEqual([])
   })
 
   it('stops at 50 that wait, also for requests at the same time', async () => {
