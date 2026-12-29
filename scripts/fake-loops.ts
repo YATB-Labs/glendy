@@ -1,4 +1,4 @@
-// A stand-in for the two Loops contact endpoints Glendy calls (src/server/loops.ts), for verify:flow.
+// A stand-in for the Loops endpoints Glendy calls (src/server/loops.ts), for verify:flow.
 import { createServer } from 'node:http'
 
 export const FAKE_LOOPS_PORT = 3106
@@ -6,9 +6,10 @@ export const FAKE_LOOPS_KEY = 'fake-loops-key'
 
 export type FakeContact = { userId: string; email?: string; firstName?: string; lastName?: string; source?: string; subscribed: boolean }
 
-/** `contacts` is the audience by user id. `requests` lists every call as `METHOD path`. */
+/** `contacts` is the audience by user id. `events` lists each event by user id. `requests` lists every call as `METHOD path`. */
 export async function startFakeLoops(port = FAKE_LOOPS_PORT) {
   const contacts = new Map<string, FakeContact>()
+  const events: { userId: string; eventName: string }[] = []
   const requests: string[] = []
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`)
@@ -27,9 +28,15 @@ export async function startFakeLoops(port = FAKE_LOOPS_PORT) {
         contacts.set(sent.userId, { subscribed: true, ...contacts.get(sent.userId), ...sent })
         return answer(200, { success: true, id: `contact-${sent.userId}` })
       }
+      if (req.method === 'POST' && url.pathname === '/events/send') {
+        const sent = JSON.parse(raw) as (typeof events)[number]
+        if (!contacts.has(sent.userId)) return answer(400, { success: false, message: 'Contact not found.' })
+        events.push(sent)
+        return answer(200, { success: true })
+      }
       answer(404, { success: false, message: 'Not found' })
     })
   })
   await new Promise<void>((resolve) => server.listen(port, resolve))
-  return { contacts, requests, close: () => server.close() }
+  return { contacts, events, requests, close: () => server.close() }
 }

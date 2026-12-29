@@ -13,6 +13,7 @@ const jobs = vi.hoisted(() => ({
   syncConnectedAccounts: vi.fn(async () => []),
   refreshOpenMetrics: vi.fn(async () => {}),
   pruneYoutubeData: vi.fn(async () => {}),
+  reportUnconnected: vi.fn(async () => {}),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
@@ -24,6 +25,7 @@ vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneV
 vi.mock('#/server/videos/files', () => ({ pruneVideoFiles: jobs.pruneVideoFiles }))
 vi.mock('#/server/open-metrics', () => ({ refreshOpenMetrics: jobs.refreshOpenMetrics }))
 vi.mock('#/server/social/youtube-data', () => ({ pruneYoutubeData: jobs.pruneYoutubeData }))
+vi.mock('#/server/loops', () => ({ reportUnconnected: jobs.reportUnconnected }))
 vi.mock('#/server/sync/refresh', () => ({ syncConnectedAccounts: jobs.syncConnectedAccounts }))
 
 const captureServerException = vi.hoisted(() => vi.fn())
@@ -50,10 +52,11 @@ describe('runScheduled', () => {
     expect(jobs.recoverReplies).not.toHaveBeenCalled()
   })
 
-  it('refreshes the public metrics at midnight UTC and nothing else', async () => {
+  it('refreshes the public metrics and follows up on missing agents at midnight UTC', async () => {
     const now = new Date('2026-12-20T00:00:00Z')
     await runScheduled('0 0 * * *', now)
     expect(jobs.refreshOpenMetrics).toHaveBeenCalledWith(now)
+    expect(jobs.reportUnconnected).toHaveBeenCalledWith(now)
     expect(jobs.dispatchDuePosts).not.toHaveBeenCalled()
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()
   })
