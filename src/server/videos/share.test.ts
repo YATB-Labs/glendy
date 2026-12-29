@@ -112,6 +112,16 @@ describe('who a link lets in', () => {
     expect(await add(['bob@guest.co'])).toMatchObject({ ok: false, error: 'team_only', people: [{ email: 'priya@guest.co' }] })
     expect(await open(priya, link)).toEqual(NO_ACCESS)
     expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'team', people: [{ email: 'priya@guest.co' }] })
+    // Only the people the creator said yes to: Mal was added after they were asked.
+    const agreed = { videoId: 'v1', emails: ['bob@guest.co'], alsoLetIn: ['priya@guest.co'] }
+    harness.current.sqlite.exec(`INSERT INTO video_share_person (video_id, email, role, invited_by_user_id, created_at, updated_at) VALUES ('v1', 'mal@guest.co', 'comment', 'dana', 0, 0)`)
+    expect(await share.addVideoPeople(dana, agreed)).toMatchObject({ ok: false, error: 'team_only' })
+    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'mal@guest.co' }))
+    expect(must(await share.addVideoPeople(dana, agreed)).sharing.access).toBe('invited')
+    must(await open(priya, link))
+    must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'bob@guest.co' }))
+    must(await update({ access: 'team' }))
     // Adding Priya herself is no surprise.
     must(await add(['priya@guest.co']))
     must(await open(priya, link))
@@ -151,6 +161,16 @@ describe('who a link lets in', () => {
     expect(await open(null, link)).toEqual({ ok: false, error: 'link_off' })
     must(await update({ access: 'team', offAt: null }))
     for (const viewer of [null, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
+  })
+
+  it('is not turned on by someone who still has the old one open', async () => {
+    const old = await newLink()
+    must(await update({ access: 'link', offAt: 'now' }))
+    const link = linkOf(must(await share.replaceVideoLink(dana, { videoId: 'v1' })).sharing)
+    expect(await update({ offAt: null, link: old })).toEqual({ ok: false, error: 'link_replaced' })
+    expect(await open(null, link)).toEqual({ ok: false, error: 'link_off' })
+    must(await update({ offAt: null, link }))
+    must(await open(null, link))
   })
 
   it('dies with a new link, and with the feature', async () => {

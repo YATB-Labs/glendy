@@ -16,7 +16,8 @@ import { makeTool, type McpTool } from './tool'
 const REFUSALS: Record<string, string> = {
   not_found: 'Nothing in this account has that id. list_videos lists the videos.',
   link_off: 'Nobody was added, because the link is off and an email would lead nowhere. Ask the user, turn it on with update_video_sharing (offAt null), and add them again.',
-  team_only: 'Nobody was added. The video is for the team only, and adding someone would also let people back in who were added before. Ask the user about them. Then remove_video_person for each one who should stay out, set access to invited with update_video_sharing, and add the new people again.',
+  link_replaced: 'Nothing changed, because the video has another link now. get_video_sharing reads it.',
+  team_only: 'Nobody was added. The video is for the team only, and adding someone would also let people back in who were added before. Ask the user about them. Then remove_video_person for each one who should stay out, and add the new people again with alsoLetIn naming the rest.',
 }
 
 const explained = async <R extends { ok: boolean; error?: string }>(answer: Promise<R>) => {
