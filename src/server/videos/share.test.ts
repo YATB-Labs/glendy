@@ -1,0 +1,175 @@
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { migratedDrizzle } from '#/server/db/test-db'
+
+const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
+vi.mock('#/server/posthog', () => ({ getServerPostHog: vi.fn(), captureServerException: vi.fn() }))
+vi.mock('#/server/carousel/processor', () => ({ processorFetch: vi.fn() }))
+vi.mock('#/server/db/client', () => ({
+  get db() {
+    return harness.current.db
+  },
+}))
+
+const share = await import('./share')
+
+const dana = { userId: 'dana' }
+const sam = { userId: 'sam' }
+const priya = { userId: 'priya' }
+const eve = { userId: 'eve' }
+const NOT_FOUND = { ok: false, error: 'not_found' }
+const NO_ACCESS = { ok: false, error: 'no_access' }
+
+Object.assign(env, {
+  TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+  BETTER_AUTH_URL: 'https://glendy.test',
+  MEDIA: { get: async (key: string) => ({ size: 4, httpMetadata: {}, body: new Response(key).body }) },
+})
+
+beforeEach(() => {
+  Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
+  harness.current = migratedDrizzle()
+  // Dana owns the brand and Sam is a member. Priya's address is written with a capital, and Mal never verified hers.
+  harness.current.sqlite.exec(`
+    INSERT INTO user (id, name, email, email_verified) VALUES
+      ('dana', 'Dana', 'dana@x.co', 1), ('sam', 'Sam', 'sam@x.co', 1), ('priya', 'Priya', 'Priya@guest.co', 1), ('eve', 'Eve', 'eve@y.co', 1), ('mal', 'Mal', 'mal@guest.co', 0);
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'dana', 'Dana Films');
+    INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'sam', 'member');
+    INSERT INTO video (id, brand_id, slug, title, description) VALUES ('v1', 'b1', 'launch', 'Launch day', 'Budget 4000'), ('v2', 'b1', 'other', 'Other', NULL);
+    INSERT INTO video_draft (id, video_id, file_name, content_type, size_bytes, status, object_key, version_number, change_note, poster_key) VALUES
+      ('d1', 'v1', 'final FINAL.mp4', 'video/mp4', 4, 'ready', 'k1', 1, 'Client hated it', 'k1.poster.jpg'),
+      ('d2', 'v1', 'cut-2.mp4', 'video/mp4', 4, 'ready', 'k2', 2, NULL, NULL),
+      ('d3', 'v1', 'cut-3.mp4', 'video/mp4', 4, 'uploading', 'k3', 3, NULL, NULL),
+      ('o1', 'v2', 'o.mp4', 'video/mp4', 4, 'ready', 'k4', 1, NULL, NULL);
+  `)
+})
+
+type Result = { ok: true } | { ok: false; error: string }
+function must<T extends Result>(result: T) {
+  if (!result.ok) throw new Error(result.error)
+  return result as Extract<T, { ok: true }>
+}
+const linkOf = (sharing: { url: string }) => new URL(sharing.url).searchParams.get('link')!
+const update = (input: Partial<Parameters<typeof share.updateVideoSharing>[1]>) => share.updateVideoSharing(dana, share.updateVideoSharingInput.parse({ videoId: 'v1', ...input }))
+const add = (emails: string[], role?: 'view' | 'comment') => share.addVideoPeople(dana, share.addVideoPeopleInput.parse({ videoId: 'v1', emails, role }))
+const newLink = async () => linkOf(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing)
+const open = (viewer: { userId: string } | null, link: string) => share.openSharedVideo(viewer, { link })
+const file = async (viewer: { userId: string } | null, link: string, draftId: string, query = '', part?: 'poster') =>
+  share.serveSharedDraft(viewer, link, draftId, new Request(`https://glendy.test/f?link=${link}${query}`), part)
+
+describe('who a link lets in', () => {
+  it('is the team only until someone shares the video', async () => {
+    const link = await newLink()
+    expect(must(await open(sam, link)).video).toMatchObject({ as: 'team', role: 'comment', title: 'Launch day' })
+    for (const viewer of [null, eve, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
+  })
+
+  it('is also the people added, by their verified email whatever its case', async () => {
+    const link = await newLink()
+    const added = must(await add([' PRIYA@guest.co ', 'mal@guest.co', 'sam@x.co'], 'view'))
+    expect(added).toMatchObject({ alreadyOnTeam: ['sam@x.co'], sharing: { access: 'invited', people: [{ email: 'mal@guest.co' }, { email: 'priya@guest.co', role: 'view' }] } })
+    expect(must(await open(priya, link)).video).toMatchObject({ as: 'guest', role: 'view' })
+    for (const viewer of [null, eve, { userId: 'mal' }]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
+
+    must(await share.removeVideoPerson(dana, share.removeVideoPersonInput.parse({ videoId: 'v1', email: 'Priya@guest.co' })))
+    expect(await open(priya, link)).toEqual(NO_ACCESS)
+  })
+
+  it('is anyone while access is link, and a person added keeps the higher role', async () => {
+    const link = await newLink()
+    must(await add(['priya@guest.co'], 'comment'))
+    must(await update({ access: 'link', linkRole: 'view' }))
+    expect(must(await open(null, link)).video.role).toBe('view')
+    expect(must(await open(priya, link)).video.role).toBe('comment')
+    must(await update({ linkRole: 'comment' }))
+    must(await add(['priya@guest.co'], 'view'))
+    expect(must(await open(priya, link)).video.role).toBe('comment')
+  })
+
+  it('leaves a link open to anyone when a person is added', async () => {
+    must(await update({ access: 'link' }))
+    expect(must(await add(['priya@guest.co'])).sharing.access).toBe('link')
+  })
+
+  it('closes for guests when it is off, and when access is taken back', async () => {
+    const link = await newLink()
+    must(await add(['priya@guest.co']))
+    must(await update({ access: 'link', offAt: '2020-01-01T00:00:00Z' }))
+    for (const viewer of [null, priya]) expect(await open(viewer, link)).toEqual({ ok: false, error: 'link_off' })
+    expect(must(await open(sam, link)).video.as).toBe('team')
+    must(await update({ offAt: null }))
+    must(await open(null, link))
+    must(await update({ offAt: 'now' }))
+    expect(await open(null, link)).toEqual({ ok: false, error: 'link_off' })
+    must(await update({ access: 'team', offAt: null }))
+    for (const viewer of [null, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
+  })
+
+  it('dies with a new link, and with the feature', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    const next = linkOf(must(await share.replaceVideoLink(dana, { videoId: 'v1' })).sharing)
+    expect(next).not.toBe(link)
+    expect(await open(null, link)).toEqual(NOT_FOUND)
+    must(await open(null, next))
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
+    expect(await open(null, next)).toEqual(NOT_FOUND)
+    expect((await file(null, next, 'd2')).status).toBe(404)
+  })
+})
+
+describe('what a guest gets', () => {
+  it('is the newest cut that is here, and nothing the team wrote for itself', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    const { video } = must(await open(null, link))
+    expect(video.drafts.map((draft) => draft.versionNumber)).toEqual([2])
+    expect(JSON.stringify(video)).not.toMatch(/Budget|hated|FINAL|cut-|objectKey|k2/)
+    must(await update({ showEarlierVersions: true }))
+    expect(must(await open(null, link)).video.drafts.map((draft) => draft.versionNumber)).toEqual([2, 1])
+  })
+
+  it('is the files of those cuts, never kept by a browser', async () => {
+    const link = await newLink()
+    expect((await file(null, link, 'd2')).status).toBe(404)
+    must(await update({ access: 'link' }))
+    const served = await file(null, link, 'd2')
+    expect([served.status, served.headers.get('cache-control'), await served.text()]).toEqual([200, 'private, no-store', 'k2'])
+    // An earlier version, one not here yet, and another video's.
+    for (const draft of ['d1', 'd3', 'o1']) expect((await file(null, link, draft)).status).toBe(404)
+    expect((await file(null, link, 'd1', '', 'poster')).status).toBe(404)
+    must(await update({ showEarlierVersions: true }))
+    expect(await (await file(null, link, 'd1', '', 'poster')).text()).toBe('k1.poster.jpg')
+    must(await update({ access: 'team' }))
+    expect((await file(null, link, 'd2')).status).toBe(404)
+  })
+
+  it('is a download only when the team allows it, under a name that says nothing else', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link', showEarlierVersions: true }))
+    expect((await file(null, link, 'd1', '&download=1')).status).toBe(404)
+    must(await update({ allowDownload: true }))
+    const name = (await file(null, link, 'd1', '&download=1')).headers.get('content-disposition')
+    expect(name).toContain('Launch day v1.mp4')
+    expect(name).not.toContain('FINAL')
+  })
+})
+
+describe('who changes it', () => {
+  it('is anyone in the team, and nobody else', async () => {
+    const all = (actor: typeof dana) =>
+      Promise.all([
+        share.getVideoSharing(actor, { videoId: 'v1' }),
+        share.updateVideoSharing(actor, { videoId: 'v1', access: 'link' }),
+        share.replaceVideoLink(actor, { videoId: 'v1' }),
+        share.addVideoPeople(actor, { videoId: 'v1', emails: ['eve@y.co'], role: 'view' }),
+        share.removeVideoPerson(actor, { videoId: 'v1', email: 'priya@guest.co' }),
+      ])
+    must(await add(['priya@guest.co']))
+    expect(await all(eve)).toEqual(Array(5).fill(NOT_FOUND))
+    // Being invited lets someone watch, not change who else may.
+    expect(await all(priya)).toEqual(Array(5).fill(NOT_FOUND))
+    expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'invited', people: [{ email: 'priya@guest.co' }] })
+    for (const result of await all(sam)) must(result)
+  })
+})

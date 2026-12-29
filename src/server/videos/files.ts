@@ -305,7 +305,7 @@ export async function getVideoFileUrl(actor: VideoActor, ref: z.infer<typeof vid
 }
 
 /** Whether the feature is still on for anyone in the file's brand. A signed URL names no user, and must stop working when it is turned off. */
-export async function featureOn({ brandId }: StoredFile) {
+export async function featureOn({ brandId }: { brandId: string }) {
   const members = await db.select({ userId: brandMember.userId }).from(brandMember).where(eq(brandMember.brandId, brandId)).orderBy(asc(brandMember.createdAt))
   for (const { userId } of members) if (await flagEnabledForUser('videoEditing', userId)) return true
   return false
@@ -320,27 +320,39 @@ async function servedFile(actor: VideoActor | null, ref: VideoFileRef, request: 
   return { ...file, signed }
 }
 
-const notFound = () => new Response('Not found', { status: 404 })
+export const notFound = () => new Response('Not found', { status: 404 })
 
-/** Serves a file to its owner or to a signed URL, with Range so a player can seek. `?download=1` sends it under its file name. */
-export async function serveVideoFile(actor: VideoActor | null, ref: VideoFileRef, request: Request, now?: number) {
-  const file = await servedFile(actor, ref, request, now)
-  if (file?.status !== 'ready') return notFound()
+/** The bytes of a file the caller has checked, with Range so a player can seek. `?download=1` sends it under its file name. */
+export async function fileResponse(file: { status: string; objectKey: string; fileName: string }, request: Request, cacheControl: string) {
+  if (file.status !== 'ready') return notFound()
   const headers = new Headers({
     ...INERT_FILE,
-    // A file never changes. A signed URL ends, so nothing may keep a copy.
-    'cache-control': file.signed ? 'private, no-store' : 'private, max-age=31536000, immutable',
-    ...(new URL(request.url).searchParams.get('download') === '1' ? { 'content-disposition': attachment(file.fileName) } : {}),
+    'cache-control': cacheControl,
+    ...(isDownload(request) ? { 'content-disposition': attachment(file.fileName) } : {}),
   })
   return (await r2FileResponse(env.MEDIA, file.objectKey, request.headers.get('range'), headers)) ?? notFound()
+}
+export const isDownload = (request: Request) => new URL(request.url).searchParams.get('download') === '1'
+
+/** The poster of a draft the caller has checked. */
+export async function posterResponse({ objectKey }: { objectKey: string }, cacheControl: string) {
+  return (await r2FileResponse(env.MEDIA, `${objectKey}.poster.jpg`, null, new Headers({ ...INERT_FILE, 'cache-control': cacheControl }))) ?? notFound()
+}
+
+/** For a file reached by a link that can end: nothing may keep a copy. */
+export const NO_COPY = 'private, no-store'
+
+/** Serves a file to its owner or to a signed URL. */
+export async function serveVideoFile(actor: VideoActor | null, ref: VideoFileRef, request: Request, now?: number) {
+  const file = await servedFile(actor, ref, request, now)
+  // A file never changes.
+  return file ? fileResponse(file, request, file.signed ? NO_COPY : 'private, max-age=31536000, immutable') : notFound()
 }
 
 /** Serves a draft's poster to its owner or to a signed URL. */
 export async function serveDraftPoster(actor: VideoActor | null, draftId: string, request: Request) {
   const file = await servedFile(actor, { type: 'draft', fileId: draftId }, request)
-  if (!file) return notFound()
-  const headers = new Headers({ ...INERT_FILE, 'cache-control': file.signed ? 'private, no-store' : 'private, max-age=3600' })
-  return (await r2FileResponse(env.MEDIA, `${file.objectKey}.poster.jpg`, null, headers)) ?? notFound()
+  return file ? posterResponse(file, file.signed ? NO_COPY : 'private, max-age=3600') : notFound()
 }
 
 // R2 drops an unfinished multipart upload after 7 days. A draft that is a version stays: it has a place in the history, and
