@@ -149,7 +149,8 @@ function Access({
     const sent = now.people.filter((person) => emails.includes(person.email) && person.emailedAt && person.emailedAt.getTime() !== before.get(person.email)).map((person) => person.email)
     const failed = notEmailed.flatMap((one) => (one.error === 'send_failed' ? [one.email] : []))
     const limited = notEmailed.flatMap((one) => (one.error === 'rate_limited' ? [one.email] : []))
-    const known = emails.filter((email) => ![...sent, ...failed, ...limited, ...alreadyOnTeam].includes(email))
+    const interrupted = notEmailed.flatMap((one) => (one.error === 'no_access' ? [one.email] : []))
+    const known = emails.filter((email) => ![...sent, ...failed, ...limited, ...interrupted, ...alreadyOnTeam].includes(email))
     onNotice(
       [
         sent.length > 0 && t('videos.shareSent', { names: names(sent) }),
@@ -159,19 +160,29 @@ function Access({
         .filter(Boolean)
         .join(' ') || null,
     )
-    setError([failed.length > 0 && t('videos.shareSendFailed', { names: names(failed) }), limited.length > 0 && t('videos.shareLimit', { names: names(limited) })].filter(Boolean).join(' ') || null)
+    setError(
+      [
+        failed.length > 0 && t('videos.shareSendFailed', { names: names(failed) }),
+        interrupted.length > 0 && t('videos.shareInterrupted', { names: names(interrupted) }),
+        limited.length > 0 && t('videos.shareLimit', { names: names(limited) }),
+      ]
+        .filter(Boolean)
+        .join(' ') || null,
+    )
   }
 
   async function add(emails: string[], words?: string) {
     onNotice(null)
     let added: Added | undefined
-    const ok = await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, message: words } })))
+    await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, message: words } })))
     if (added?.ok) tell(emails, added)
     else if (added?.error === 'team_only') {
       setError(null)
       setOthers(added.people.map((person) => person.email))
     }
-    return ok
+    // Turned off since this window opened: show that instead. What was typed waits until it is on again.
+    else if (added?.error === 'link_off') await run(() => videoSharingFn({ data: { videoId } }))
+    return added?.ok ? added : null
   }
 
   async function submit(e: FormEvent) {
@@ -179,9 +190,12 @@ function Access({
     const { emails, problem } = readEmails(t, text)
     if (problem) return setError(problem)
     if (others && !(await save({ access: 'invited' }))) return
-    if (!(await add(emails, message))) return
-    setText('')
-    setMessage('')
+    const added = await add(emails, message)
+    if (!added) return
+    // Who still needs the email stays in the form, with the message.
+    const left = added.notEmailed.filter((one) => one.error !== 'rate_limited').map((one) => one.email)
+    setText(left.join(', '))
+    if (left.length === 0) setMessage('')
     setOthers(null)
   }
 
@@ -237,6 +251,7 @@ function Access({
                   disabled={saving}
                   onClick={() => {
                     setText('')
+                    setMessage('')
                     setOthers(null)
                     setError(null)
                   }}
@@ -350,11 +365,13 @@ function LinkSettings({ sharing, onChange, onBack }: { sharing: VideoSharing; on
           label={t('videos.shareLastDay')}
           type="date"
           min={dayOf(new Date())}
+          max="9999-12-31"
           value={typed ?? lastDay}
           onChange={async (e) => {
             const day = e.target.value
             setTyped(day)
-            if (day < dayOf(new Date())) return
+            // Also a year with five digits, which a date field takes.
+            if (day.length !== 10 || day < dayOf(new Date())) return
             await until(day)
             setTyped(null)
           }}
