@@ -30,7 +30,7 @@ run:
 
 A video's project files, its finished cuts and the review comments on them, at `/videos` (behind the `video-editing` flag).
 
-Proof: `verify:videos` starts a video, uploads footage, a picture, audio and a 26 MB project file in two parts, opens each kind full screen, downloads and deletes one, uploads two drafts, switches between them, and uses the player: speed, mute, keys, the wide view and full screen. It comments on a moment, replies, resolves, reopens and deletes. Then it restarts the Worker with the flag off: the sidebar entry is gone, both pages answer 404, and the file, part and poster routes and a server function refuse the same signed-in user.
+Proof: `verify:videos` starts a video, uploads footage, a picture, audio and a 26 MB project file in two parts, opens each kind full screen, downloads and deletes one, uploads two drafts, switches between them, and uses the player: speed, mute, keys, the wide view and full screen. It comments on a moment, replies, resolves, reopens and deletes. It opens the pages in Arabic and German: they mirror, and sentences and file sizes read in order. Then it restarts the Worker with the flag off: the sidebar entry is gone, both pages answer 404, and the file, part and poster routes and a server function refuse the same signed-in user.
 
 `verify:mcp-video-projects` does the same as an agent over MCP: it creates a video, uploads an asset and two drafts with the returned commands, reads them back, reads, answers and resolves review comments, goes on with a stopped upload, comments on a version whose file isn't uploaded yet, reviews two cuts from disk on the localhost page that `request_video_review` serves, and opens the creator's page, which plays them. A user without the flag gets `Unknown tool`.
 
