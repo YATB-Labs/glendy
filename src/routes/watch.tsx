@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
 import { GlendyMark } from '#/components/glendy-mark'
-import { AuthCard, Button, buttonClass, GlendyLogo, Picker } from '#/components/ui'
+import { AuthCard, Button, buttonClass, FormError, GlendyLogo, Picker } from '#/components/ui'
 import { VideoPlayer } from '#/components/video-player'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -13,7 +13,7 @@ import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { throughLink, watchPath } from '#/lib/video-share'
 import { videoFilePath, videoPosterPath } from '#/lib/videos'
-import { fetchSharedVideo } from '#/server/videos/functions'
+import { fetchSharedVideo, updateVideoSharingFn } from '#/server/videos/functions'
 import type { SharedVideo } from '#/server/videos/share'
 
 export const Route = createFileRoute('/watch')({
@@ -50,7 +50,12 @@ function Watch({ video }: { video: SharedVideo }) {
       {team && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-brand-50 px-4 py-2 text-sm text-brand-700">
           <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
-          {team.videoId && <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>}
+          {team.videoId && (
+            <div className="flex flex-wrap gap-2">
+              {team.linkOff && <TurnOn videoId={team.videoId} />}
+              <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>
+            </div>
+          )}
         </div>
       )}
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-20">
@@ -90,6 +95,26 @@ function Watch({ video }: { video: SharedVideo }) {
           )}
         </div>
       </main>
+    </>
+  )
+}
+
+function TurnOn({ videoId }: { videoId: string }) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const [state, setState] = useState<'saving' | 'failed' | null>(null)
+
+  async function turnOn() {
+    setState('saving')
+    const result = await updateVideoSharingFn({ data: { videoId, offAt: null } }).catch(() => null)
+    if (!result?.ok) return setState('failed')
+    await router.invalidate()
+  }
+
+  return (
+    <>
+      <FormError message={state === 'failed' ? t('videos.saveFailed') : null} />
+      <button type="button" disabled={state === 'saving'} onClick={() => void turnOn()} className={buttonClass('inverse', 'sm')}>{t('videos.shareTurnOn')}</button>
     </>
   )
 }

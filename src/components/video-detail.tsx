@@ -11,6 +11,7 @@ import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
 import { AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
+import { ShareVideo } from '#/components/video-share'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -84,8 +85,8 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
     next.current = null
   })
   useEffect(() => onVersion(shown?.versionNumber), [shown?.versionNumber])
-  const add = !review && (
-    <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass('primary', 'sm')}>
+  const add = (variant: 'primary' | 'secondary') => !review && (
+    <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass(variant, 'sm')}>
       {t('videos.uploadDraft')}
     </button>
   )
@@ -125,7 +126,8 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
                 {t('videos.editWithAi')}
               </button>
             )}
-            {shown && add}
+            {shown && add('secondary')}
+            {shown && !review && <ShareVideo video={video} />}
           </div>
         </div>
         {upload && <Upload videoId={video.id} upload={upload} />}
@@ -160,7 +162,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
           ) : (
             <div className="flex aspect-video flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed border-zinc-200 px-6 text-center">
               <p className="max-w-sm text-sm text-zinc-600">{t(review ? 'videos.noDrafts' : 'videos.draftsEmpty')}</p>
-              {add}
+              {add('primary')}
             </div>
           )}
         </div>

@@ -1,0 +1,378 @@
+// The Share window of a video: who can open its link, by email or with the link alone, and what the link gives them.
+import { Link } from '@tanstack/react-router'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { Dialog } from '#/components/sheet'
+import { readEmails } from '#/components/team/invites'
+import { useDay } from '#/components/team/members'
+import { Icon, TeamMark } from '#/components/team/parts'
+import { Button, buttonClass, Field, FormError, Picker, SwitchField, TEXTAREA } from '#/components/ui'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
+import { linkOff, type ShareAccess } from '#/lib/video-share'
+import { addVideoPeopleFn, removeVideoPersonFn, replaceVideoLinkFn, updateVideoSharingFn, videoSharingFn } from '#/server/videos/functions'
+import type { VideoSharing } from '#/server/videos/share'
+
+type Video = { id: string; title: string }
+type Settings = Omit<Parameters<typeof updateVideoSharingFn>[0]['data'], 'videoId'>
+type Added = Awaited<ReturnType<typeof addVideoPeopleFn>>
+
+export function ShareVideo({ video }: { video: Video }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [sharing, setSharing] = useState<VideoSharing | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  /** What it is now: someone else in the team may have changed it since it was last open. */
+  async function load() {
+    setOpen(true)
+    setSharing(null)
+    setFailed(false)
+    const result = await videoSharingFn({ data: { videoId: video.id } }).catch(() => null)
+    if (result?.ok) setSharing(result.sharing)
+    else setFailed(true)
+  }
+
+  return (
+    <>
+      <button type="button" onClick={() => void load()} className={buttonClass('primary', 'sm')}>{t('videos.share')}</button>
+      {open && <ShareDialog title={video.title} sharing={sharing} failed={failed} onLoad={load} onChange={setSharing} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function ShareDialog({ title, sharing, failed, onLoad, onChange, onClose }: { title: string; sharing: VideoSharing | null; failed: boolean; onLoad: () => Promise<void>; onChange: (sharing: VideoSharing) => void; onClose: () => void }) {
+  const { t } = useI18n()
+  const heading = useId()
+  const [settings, setSettings] = useState<'open' | 'closed' | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  return (
+    <Dialog labelledBy={heading} onClose={onClose}>
+      <h2 id={heading} className="pe-10 text-lg font-semibold tracking-tight wrap-anywhere">
+        {settings === 'open' ? t('videos.shareSettings') : t('videos.shareTitle', { title })}
+      </h2>
+      <p role="status" className={notice ? 'mt-3 text-sm wrap-anywhere text-zinc-700' : 'sr-only'}>{notice}</p>
+      <div className="mt-5 min-h-72">
+        {failed && (
+          <div className="space-y-4">
+            <FormError message={t('videos.shareLoadFailed')} />
+            <button type="button" onClick={() => void onLoad()} className={buttonClass('secondary')}>{t('videos.shareTryAgain')}</button>
+          </div>
+        )}
+        {sharing && settings === 'open' && (
+          <LinkSettings
+            sharing={sharing}
+            onChange={onChange}
+            onBack={(words) => {
+              setNotice(words)
+              setSettings('closed')
+            }}
+          />
+        )}
+        {sharing && settings !== 'open' && (
+          <Access
+            sharing={sharing}
+            onChange={onChange}
+            onNotice={setNotice}
+            fromSettings={settings === 'closed'}
+            onSettings={() => {
+              setNotice(null)
+              setSettings('open')
+            }}
+          />
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Saves settings, and shows what they are now. */
+function useSettings(videoId: string, onChange: (sharing: VideoSharing) => void) {
+  const { t } = useI18n()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function run(change: () => Promise<{ ok: true; sharing: VideoSharing } | { ok: false }>) {
+    setSaving(true)
+    setError(null)
+    const result = await change().catch(() => null)
+    setSaving(false)
+    if (result?.ok) onChange(result.sharing)
+    else setError(t('videos.saveFailed'))
+    return result?.ok ?? false
+  }
+  const save = (settings: Settings) => run(() => updateVideoSharingFn({ data: { videoId, ...settings } }))
+  return { run, save, saving, error, setError }
+}
+
+const ACCESS_ICON = {
+  team: <Icon className="size-4"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" /><circle cx="9" cy="7" r="4" /></Icon>,
+  invited: <Icon className="size-4"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Icon>,
+  link: <Icon className="size-4"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18" /></Icon>,
+}
+const ACCESS = {
+  team: ['videos.shareTeamOnly', 'videos.shareTeamOnlyDetail'],
+  invited: ['videos.shareInvitedOnly', 'videos.shareInvitedOnlyDetail'],
+  link: ['videos.shareAnyone', 'videos.shareAnyoneDetail'],
+} as const satisfies Record<ShareAccess, readonly [PlainKey, PlainKey]>
+
+function Access({
+  sharing,
+  onChange,
+  onNotice,
+  fromSettings,
+  onSettings,
+}: {
+  sharing: VideoSharing
+  onChange: (sharing: VideoSharing) => void
+  onNotice: (words: string | null) => void
+  fromSettings: boolean
+  onSettings: () => void
+}) {
+  const { t, rich, locale } = useI18n()
+  const day = useDay()
+  const { videoId, access, team, people, url } = sharing
+  const { run, save, saving, error, setError } = useSettings(videoId, onChange)
+  const [text, setText] = useState('')
+  const [message, setMessage] = useState('')
+  // Who else would get back in, while the creator decides.
+  const [others, setOthers] = useState<string[] | null>(null)
+  const [copied, setCopied] = useState(false)
+  const note = useRef<HTMLTextAreaElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const off = linkOff(sharing)
+  const inviting = !off && text.trim() !== ''
+  const names = (emails: string[]) => new Intl.ListFormat(locale).format(emails)
+
+  /** Says what became of each address. */
+  function tell(emails: string[], { sharing: now, alreadyOnTeam, notEmailed }: Extract<Added, { ok: true }>) {
+    const before = new Map(people.map((person) => [person.email, person.emailedAt?.getTime()]))
+    const sent = now.people.filter((person) => emails.includes(person.email) && person.emailedAt && person.emailedAt.getTime() !== before.get(person.email)).map((person) => person.email)
+    const failed = notEmailed.flatMap((one) => (one.error === 'send_failed' ? [one.email] : []))
+    const limited = notEmailed.flatMap((one) => (one.error === 'rate_limited' ? [one.email] : []))
+    const known = emails.filter((email) => ![...sent, ...failed, ...limited, ...alreadyOnTeam].includes(email))
+    onNotice(
+      [
+        sent.length > 0 && t('videos.shareSent', { names: names(sent) }),
+        alreadyOnTeam.length > 0 && t('videos.shareOnTeam', { count: alreadyOnTeam.length, names: names(alreadyOnTeam) }),
+        known.length > 0 && t('videos.shareHasAccess', { count: known.length, names: names(known) }),
+      ]
+        .filter(Boolean)
+        .join(' ') || null,
+    )
+    setError([failed.length > 0 && t('videos.shareSendFailed', { names: names(failed) }), limited.length > 0 && t('videos.shareLimit', { names: names(limited) })].filter(Boolean).join(' ') || null)
+  }
+
+  async function add(emails: string[], words?: string) {
+    onNotice(null)
+    let added: Added | undefined
+    const ok = await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, message: words } })))
+    if (added?.ok) tell(emails, added)
+    else if (added?.error === 'team_only') {
+      setError(null)
+      setOthers(added.people.map((person) => person.email))
+    }
+    return ok
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const { emails, problem } = readEmails(t, text)
+    if (problem) return setError(problem)
+    if (others && !(await save({ access: 'invited' }))) return
+    if (!(await add(emails, message))) return
+    setText('')
+    setMessage('')
+    setOthers(null)
+  }
+
+  async function copy() {
+    const done = await navigator.clipboard.writeText(url).then(() => true, () => false)
+    setCopied(done)
+    setError(done ? null : t('videos.shareCopyFailed', { url }))
+  }
+
+  return (
+    <div className="space-y-6">
+      {off ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-zinc-100 px-4 py-3">
+          <p className="text-sm text-zinc-700">{t('videos.shareIsOff')}</p>
+          <button type="button" disabled={saving} onClick={() => void save({ offAt: null })} className={buttonClass('primary', 'sm')}>{t('videos.shareTurnOn')}</button>
+        </div>
+      ) : (
+        <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
+          <Field
+            label={t('videos.shareEmails')}
+            type="text"
+            inputMode="email"
+            autoComplete="off"
+            placeholder={t('team.emailsHint')}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              setOthers(null)
+              setError(null)
+            }}
+            // An email can't be taken back, so Enter goes on to the message instead of sending.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              note.current?.focus()
+            }}
+          />
+          {inviting && (
+            <>
+              <label className="block text-sm">
+                <span className="mb-1.5 block font-medium text-zinc-700">{t('videos.shareMessage')}</span>
+                <textarea ref={note} dir="auto" rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} className={TEXTAREA} />
+              </label>
+              <p className="text-xs text-zinc-500">
+                {rich('videos.shareOnlyThis', { team: (words) => <Link to="/team" className="font-medium text-brand-700 underline">{words}</Link> })}
+              </p>
+              {others && <p role="alert" className="rounded-2xl bg-brand-50 px-4 py-3 text-sm wrap-anywhere text-zinc-900">{t('videos.shareLetsIn', { names: names(others) })}</p>}
+              <FormError message={error} />
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" disabled={saving} className={buttonClass()}>{t(saving ? 'videos.shareSending' : others ? 'videos.shareLetAllIn' : 'videos.shareSend')}</button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setText('')
+                    setOthers(null)
+                    setError(null)
+                  }}
+                  className={buttonClass('secondary')}
+                >
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </>
+          )}
+        </form>
+      )}
+      {!inviting && (
+        <>
+          <section>
+            <h3 className="text-sm font-semibold">{t('videos.sharePeople')}</h3>
+            <ul ref={list} tabIndex={-1} className="mt-2 outline-none">
+              <li className="flex min-h-14 items-center gap-3 text-sm">
+                <TeamMark name={team.name} className="size-9 rounded-xl text-sm" />
+                <span className="min-w-0 flex-1">
+                  <bdi className="block font-medium wrap-anywhere">{team.name}</bdi>
+                  <span className="block text-zinc-500">{t('videos.shareTeamSize', { count: team.memberCount })}</span>
+                </span>
+                <span className="text-zinc-500">{t('videos.shareFullAccess')}</span>
+              </li>
+              {people.map(({ email, emailedAt }) => (
+                <li key={email} className="flex min-h-14 flex-wrap items-center gap-x-3 py-1 text-sm">
+                  <span className="grid size-9 flex-none place-items-center rounded-full bg-zinc-100 text-zinc-600">
+                    <Icon className="size-4"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></Icon>
+                  </span>
+                  <span className="min-w-32 flex-1">
+                    <bdi className="block font-medium wrap-anywhere">{email}</bdi>
+                    <span className="block text-zinc-500">{access === 'team' ? t('videos.shareClosedToThem') : emailedAt ? t('videos.shareInvited', { day: day(emailedAt) }) : t('videos.shareNotEmailed')}</span>
+                  </span>
+                  <span className="flex flex-none">
+                    {/* Not while they couldn't open it. */}
+                    {!emailedAt && !off && access !== 'team' && (
+                      <button type="button" disabled={saving} aria-label={t('videos.shareEmailLinkTo', { email })} onClick={() => void add([email])} className={buttonClass('quiet', 'sm')}>{t('videos.shareEmailLink')}</button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={saving}
+                      aria-label={t('videos.shareRemovePerson', { email })}
+                      onClick={async () => {
+                        onNotice(null)
+                        if (!(await run(() => removeVideoPersonFn({ data: { videoId, email } })))) return
+                        onNotice(t('videos.shareRemoved', { email }))
+                        list.current?.focus()
+                      }}
+                      className={buttonClass('quietDanger', 'sm')}
+                    >
+                      {t('videos.shareRemove')}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <Picker
+            label={t('videos.shareLink')}
+            value={access}
+            options={(['team', 'invited', 'link'] as const).map((value) => ({ value, label: t(ACCESS[value][0]), detail: t(ACCESS[value][1]), icon: ACCESS_ICON[value] }))}
+            onChange={(value) => void save({ access: value as ShareAccess })}
+            disabled={saving}
+          />
+          <FormError message={error} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void copy()} className={buttonClass()}>{t(copied ? 'common.copied' : 'videos.shareCopy')}</button>
+            <button type="button" autoFocus={fromSettings} onClick={onSettings} className={buttonClass('secondary')}>{t('videos.shareSettings')}</button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const DAY_MS = 86_400_000
+/** The reader's own day, as a date field writes it. Swedish dates are ISO dates. */
+const dayOf = (date: Date) => date.toLocaleDateString('sv-SE')
+
+function LinkSettings({ sharing, onChange, onBack }: { sharing: VideoSharing; onChange: (sharing: VideoSharing) => void; onBack: (words: string | null) => void }) {
+  const { t } = useI18n()
+  const { videoId, offAt, allowDownload, showEarlierVersions } = sharing
+  const { run, save, saving, error } = useSettings(videoId, onChange)
+  const [replacing, setReplacing] = useState(false)
+  // A date still being typed.
+  const [typed, setTyped] = useState<string | null>(null)
+  const off = linkOff(sharing)
+  const lastDay = offAt && !off ? dayOf(offAt) : null
+  /** On until the end of that day, where the creator is. */
+  const until = (day: string) => save({ offAt: new Date(`${day}T23:59:59`).toISOString() })
+
+  if (replacing) {
+    return (
+      <div className="space-y-4">
+        <h3 className="font-semibold">{t('videos.shareReplaceTitle')}</h3>
+        <p className="text-sm text-zinc-700">{t('videos.shareReplaceBody')}</p>
+        <FormError message={error} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="danger" className="w-auto!" disabled={saving} onClick={async () => (await run(() => replaceVideoLinkFn({ data: { videoId } }))) && onBack(t('videos.shareReplaced'))}>{t('videos.shareReplace')}</Button>
+          <button type="button" autoFocus disabled={saving} onClick={() => setReplacing(false)} className={buttonClass('secondary')}>{t('common.cancel')}</button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-5">
+      {!off && <SwitchField label={t('videos.shareTurnOffLater')} checked={lastDay !== null} disabled={saving} onChange={(on) => void (on ? until(dayOf(new Date(Date.now() + 14 * DAY_MS))) : save({ offAt: null }))} />}
+      {lastDay && (
+        <Field
+          label={t('videos.shareLastDay')}
+          type="date"
+          min={dayOf(new Date())}
+          value={typed ?? lastDay}
+          onChange={async (e) => {
+            const day = e.target.value
+            setTyped(day)
+            if (day < dayOf(new Date())) return
+            await until(day)
+            setTyped(null)
+          }}
+          onBlur={() => setTyped(null)}
+        />
+      )}
+      <SwitchField label={t('videos.shareDownload')} checked={allowDownload} disabled={saving} onChange={(on) => void save({ allowDownload: on })} />
+      <SwitchField label={t('videos.shareEarlier')} checked={showEarlierVersions} disabled={saving} onChange={(on) => void save({ showEarlierVersions: on })} />
+      <FormError message={error} />
+      <div className="flex flex-wrap gap-2 border-t border-zinc-100 pt-5">
+        <button type="button" autoFocus onClick={() => onBack(null)} className={buttonClass('primary')}>{t('videos.shareBack')}</button>
+        <button type="button" disabled={saving} onClick={() => setReplacing(true)} className={buttonClass('secondary')}>{t('videos.shareReplace')}</button>
+        {off ? (
+          <button type="button" disabled={saving} onClick={() => void save({ offAt: null })} className={buttonClass('secondary')}>{t('videos.shareTurnOn')}</button>
+        ) : (
+          <button type="button" disabled={saving} onClick={() => void save({ offAt: 'now' })} className={buttonClass('dangerSoft')}>{t('videos.shareTurnOff')}</button>
+        )}
+      </div>
+    </div>
+  )
+}
