@@ -1,7 +1,7 @@
 // A video's link for people outside the team: who it lets in, and what they get (docs/design/video-sharing.md). Everyone
 // in the team may change it, whatever their role. guestRole in #/lib/video-share holds the rule.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, notExists, notInArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_INVITE_EMAILS } from '#/lib/team'
 import { guestRole, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareRole } from '#/lib/video-share'
@@ -89,8 +89,12 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     const { access, people } = await sharingOf(videoId)
     const others = people.filter((person) => !added.includes(person.email))
     if (access === 'team' && others.length > 0) return { ok: false, error: 'team_only', people: others } as const
-    // Team only both when read just now and when written, so that what someone else chooses in the meantime stays.
-    const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited', updatedAt: new Date() }).where(and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team')))] : []
+    // The write checks again, so that what someone else chooses or whom they add in the meantime doesn't let anyone in unasked.
+    const nobodyElse = notExists(
+      db.select({ one: sql`1` }).from(videoSharePerson).where(and(eq(videoSharePerson.videoId, videoId), notInArray(videoSharePerson.email, added))),
+    )
+    const stillClosed = and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team'), nobodyElse)
+    const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited', updatedAt: new Date() }).where(stillClosed)] : []
     const [first, ...rest] = added.map((to) =>
       db
         .insert(videoSharePerson)
