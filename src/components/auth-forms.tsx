@@ -5,7 +5,7 @@ import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { isServerRedirectPath, safeNextPath } from '#/lib/oauth-redirect'
 import { resetPostHogIdentity } from '#/lib/posthog'
 import { useTurnstile } from './turnstile'
-import { Button, Divider, Field, FormError } from './ui'
+import { Button, buttonClass, Divider, Field, FormError } from './ui'
 
 /** For the pages that sign people in: those under _guest, an invite's, and a shared video's. */
 export function usePublicConfig() {
@@ -165,7 +165,7 @@ export function CodeForm({
 }
 
 /** Signs out and loads the page again, for a page that another account can open. */
-export function SwitchAccount({ variant }: { variant?: 'secondary' }) {
+export function SwitchAccount({ variant, small }: { variant?: 'secondary'; small?: boolean }) {
   const { t } = useI18n()
   const router = useRouter()
   const [pending, setPending] = useState(false)
@@ -176,5 +176,6 @@ export function SwitchAccount({ variant }: { variant?: 'secondary' }) {
     await router.invalidate()
   }
 
-  return <Button type="button" variant={variant} disabled={pending} onClick={() => void signOut()}>{t('team.switchAccount')}</Button>
+  const props = { type: 'button', disabled: pending, onClick: () => void signOut(), children: t('team.switchAccount') } as const
+  return small ? <button {...props} className={buttonClass('secondary', 'sm')} /> : <Button {...props} variant={variant} />
 }

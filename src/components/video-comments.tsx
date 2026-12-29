@@ -13,7 +13,7 @@ import { videoCommentsPrompt } from '#/lib/agent-handoff'
 import { fileKind } from '#/lib/file-kind'
 import { ago, fileSize } from '#/lib/format'
 import { commentFilePath } from '#/lib/videos'
-import type { SharedCommentThread, VideoCommentFile, VideoCommentThread } from '#/server/videos/comments'
+import type { VideoCommentFile, VideoCommentThread } from '#/server/videos/comments'
 import { createVideoCommentFn, deleteVideoCommentFn, createVideoCommentReplyFn, setVideoCommentResolvedFn } from '#/server/videos/functions'
 
 export type MomentIn = { versionNumber: number; timeMs: number }
@@ -60,8 +60,11 @@ function Audience({ teamOnly, onChange }: { teamOnly: boolean; onChange: (teamOn
 /** Text not posted yet, by the draft or thread it's for: a finished upload shows the new version in place of its form. */
 const unsent = new Map<string, string>()
 
+/** What came of sending it. Without a `message` it says to check the connection, and with null it says nothing. */
+export type Sent = { ok: boolean; message?: string | null }
+
 /** Sends text once: a retry after a lost answer has the same `requestId`, and the text stays until it is saved. */
-function useSend(to: string, send: (body: string, requestId: string) => Promise<{ ok: boolean }>, onSaved: () => Promise<void>) {
+function useSend(to: string, send: (body: string, requestId: string) => Promise<Sent>, onSaved: () => Promise<void>) {
   const { t } = useI18n()
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const [text, showText] = useState(() => unsent.get(to) ?? '')
@@ -79,14 +82,28 @@ function useSend(to: string, send: (body: string, requestId: string) => Promise<
       setText('')
       setRequestId(crypto.randomUUID())
       await onSaved()
-    } else setError(t('videos.commentFailed'))
+    } else setError(result?.message === undefined ? t('videos.commentFailed') : result.message)
     setSending(false)
   }
   return { text, setText, sending, error, submit, ready: text.trim() !== '' && !sending }
 }
 
+type NewComment = { draftId: string; body: string; timeMs: number | null; teamOnly: boolean; requestId: string }
+
 /** `shared`: people outside the team can open the link, so the author chooses who sees it. */
-export function CommentForm({ draft, player, shared, onSaved }: { draft: { id: string; status: string; durationMs: number | null }; player: RefObject<HTMLVideoElement | null>; shared: boolean; onSaved: () => Promise<void> }) {
+export function CommentForm({
+  draft,
+  player,
+  shared,
+  send = (data) => createVideoCommentFn({ data }),
+  onSaved,
+}: {
+  draft: { id: string; status: string; durationMs: number | null }
+  player: RefObject<HTMLVideoElement | null>
+  shared: boolean
+  send?: (comment: NewComment) => Promise<Sent>
+  onSaved: () => Promise<void>
+}) {
   const { t } = useI18n()
   // Null while the file isn't here, or once the browser can't play it: there is no moment on screen to pin to.
   const second = useVideo(player, (video) => (video.error ? null : Math.floor(video.currentTime)), draft.status === 'ready' ? 0 : null)
@@ -95,7 +112,7 @@ export function CommentForm({ draft, player, shared, onSaved }: { draft: { id: s
   const onScreen = () => (player.current && second !== null ? Math.min(Math.round(player.current.currentTime * 1000), draft.durationMs ?? Infinity) : null)
   const { text, setText, sending, error, submit, ready } = useSend(
     draft.id,
-    (body, requestId) => createVideoCommentFn({ data: { draftId: draft.id, body, timeMs: pinned ? onScreen() : null, teamOnly: !shared || teamOnly, requestId } }),
+    (body, requestId) => send({ draftId: draft.id, body, timeMs: pinned ? onScreen() : null, teamOnly: !shared || teamOnly, requestId }),
     () => {
       setPinned(true)
       setTeamOnly(true)
@@ -239,13 +256,13 @@ export function VideoComments({ threads, earlier, ...list }: ListProps & { threa
   )
 }
 
-const LINK =
+export const LINK =
   'inline-flex min-h-11 cursor-pointer items-center rounded-full text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
 
 const TIME = 'inline-flex min-h-6 flex-none items-center rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 tabular-nums'
 
 /** Moves the player to a moment, in another version when it isn't in the one shown. Without `onShow` it only says which. */
-function Moment({ at, shown, onShow }: { at: MomentIn; onShow?: ListProps['onShow'] } & Pick<ListProps, 'shown'>) {
+export function Moment({ at, shown, onShow }: { at: MomentIn; onShow?: ListProps['onShow'] } & Pick<ListProps, 'shown'>) {
   const { t } = useI18n()
   const time = moment(at.timeMs)
   const here = at.versionNumber === shown.versionNumber
@@ -264,7 +281,7 @@ function Moment({ at, shown, onShow }: { at: MomentIn; onShow?: ListProps['onSho
 }
 
 /** Where a thread is: its moment, or the version it is about when that isn't the one shown. */
-function Place({ at: { versionNumber, timeMs }, shown, onShow }: { at: { versionNumber: number; timeMs: number | null }; onShow?: ListProps['onShow'] } & Pick<ListProps, 'shown'>) {
+export function Place({ at: { versionNumber, timeMs }, shown, onShow }: { at: { versionNumber: number; timeMs: number | null }; onShow?: ListProps['onShow'] } & Pick<ListProps, 'shown'>) {
   if (timeMs !== null) return <Moment at={{ versionNumber, timeMs }} shown={shown} onShow={onShow} />
   return versionNumber === shown.versionNumber ? null : <VersionBadge number={versionNumber} />
 }
@@ -388,7 +405,7 @@ const LABEL = 'rounded-full bg-zinc-100 px-2 text-xs/6 font-medium text-zinc-700
 
 type Written = { body: string; agent?: string | null; author: { name: string | null; you: boolean; guest: boolean }; createdAt: Date }
 
-function Words({ comment, now, resolved, teamOnly }: { comment: Written; now: number; resolved?: boolean; teamOnly?: boolean }) {
+export function Words({ comment, now, resolved, teamOnly }: { comment: Written; now: number; resolved?: boolean; teamOnly?: boolean }) {
   const { t, locale } = useI18n()
   const { agent, author } = comment
   return (
@@ -408,10 +425,20 @@ function Words({ comment, now, resolved, teamOnly }: { comment: Written; now: nu
 }
 
 /** `shared`: people outside the team see the thread, so the author chooses whether they see the reply. */
-function ReplyForm({ commentId, shared, onSaved }: { commentId: string; shared: boolean; onSaved: () => Promise<void> }) {
+export function ReplyForm({
+  commentId,
+  shared,
+  send = (data) => createVideoCommentReplyFn({ data }),
+  onSaved,
+}: {
+  commentId: string
+  shared: boolean
+  send?: (reply: Omit<NewComment, 'draftId' | 'timeMs'> & { commentId: string }) => Promise<Sent>
+  onSaved: () => Promise<void>
+}) {
   const { t } = useI18n()
   const [teamOnly, setTeamOnly] = useState(true)
-  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => createVideoCommentReplyFn({ data: { commentId, body, teamOnly: !shared || teamOnly, requestId } }), onSaved)
+  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => send({ commentId, body, teamOnly: !shared || teamOnly, requestId }), onSaved)
   return (
     <form
       className="mt-1 space-y-2"
@@ -429,42 +456,5 @@ function ReplyForm({ commentId, shared, onSaved }: { commentId: string; shared: 
         </button>
       </div>
     </form>
-  )
-}
-
-/** What everyone who can open the link sees, for them. `versions` are those it shows: a time in another one goes nowhere. */
-export function SharedComments({ threads, versions, shown, now, onShow }: { threads: SharedCommentThread[]; versions: number[] } & Pick<ListProps, 'shown' | 'now' | 'onShow'>) {
-  const { t } = useI18n()
-  const heading = useId()
-  return (
-    <section aria-labelledby={heading}>
-      <h2 id={heading} className="mb-3 text-lg font-semibold tracking-tight">
-        {t('videos.comments')}
-      </h2>
-      <ul aria-labelledby={heading}>
-        {threads.map((thread) => (
-          <li key={thread.id} className="border-t border-zinc-100 py-3">
-            <div className="flex items-start gap-3">
-              <Place at={thread} shown={shown} onShow={versions.includes(thread.versionNumber) ? onShow : undefined} />
-              <Words comment={thread} now={now} resolved={thread.resolvedAt !== null} />
-            </div>
-            {thread.replies.length > 0 && (
-              <ul className="mt-3 space-y-3 border-s-2 border-zinc-100 ps-3">
-                {thread.replies.map((reply) => (
-                  <li key={reply.id}>
-                    <Words comment={reply} now={now} />
-                    {reply.moment && (
-                      <p className="mt-1.5">
-                        <Moment at={reply.moment} shown={shown} onShow={onShow} />
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
