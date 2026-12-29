@@ -50,7 +50,7 @@ function Watch({ video }: { video: SharedVideo }) {
       {team && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-brand-50 px-4 py-2 text-sm text-brand-700">
           <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
-          {team.videoId && <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: v && shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>}
+          {team.videoId && <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>}
         </div>
       )}
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-20">
