@@ -56,12 +56,18 @@ export default {
       const shared = sharedRequest(request)
       const response = await (shared ? ctx.exports.SharedPage.fetch(shared) : handler.fetch(request))
       const oauthAuthorize = url.pathname === '/oauth/authorize'
+      // Its address holds the invite's secret.
+      const invite = url.pathname === '/invite'
       const production = isProductionHost(url)
-      if (oauthAuthorize || production) {
+      if (oauthAuthorize || invite || production) {
         const headers = new Headers(response.headers)
-        if (oauthAuthorize) {
+        if (oauthAuthorize || invite) {
           headers.set('x-frame-options', 'DENY')
           headers.set('content-security-policy', "frame-ancestors 'none'")
+        }
+        if (invite) {
+          headers.set('referrer-policy', 'no-referrer')
+          headers.set('cache-control', 'no-store')
         }
         // No includeSubDomains or preload: other subdomains, such as the dev tunnel, are not this Worker's.
         if (production) headers.set('strict-transport-security', 'max-age=31536000')

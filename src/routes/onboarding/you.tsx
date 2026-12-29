@@ -41,7 +41,7 @@ function AboutYou() {
   const navigate = useNavigate()
   const save = useServerFn(saveAboutYou)
   const [displayName, setDisplayName] = useState(saved.displayName)
-  const [useCase, setUseCase] = useState<UseCase | null>(saved.useCase)
+  const [useCase, setUseCase] = useState(saved.useCase)
   const [referralSource, setReferralSource] = useState<ReferralSource | ''>(saved.referralSource ?? '')
   const [referralDetail, setReferralDetail] = useState(saved.referralDetail)
   const [productUpdates, setProductUpdates] = useState(saved.productUpdates)

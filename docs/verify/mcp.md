@@ -37,7 +37,7 @@ Checks:
   - `get_frame`, `get_photo` and `get_transcript` are in the registry `TOOLS`, so `listMcpTools()` lists them.
   - `get_frame` returns `content: [text, { type: "image", mimeType: "image/jpeg", data }]`, keeps base64 out of `content[0].text` and `structuredContent`, resolves by both `frameId` and 1-based `slide`, and enforces cross-user isolation.
   - End-to-end MCP workflow (`initialize` → `list_brands` → `create_carousel` → `create_frame` + `batchId` idempotency → `update_carousel` (`slide.link`) → `list_carousel_revisions` with `actor.via = "mcp"` → `undo_carousel` → cross-user `not_found`).
-  - `get_brand_kit` / `update_brand_kit` (by `carouselId` or `brandId`; with neither, the first brand; update replaces the lists given), `get_carousel.brandKit`.
+  - `get_brand_kit` / `update_brand_kit` (by `carouselId` or `brandId`; with neither, the active brand; update replaces the lists given), `get_carousel.brandKit`.
   - HTTP OAuth 2.1 challenges, CORS, and weekly quota enforcement.
 - `src/server/carousel/tools.test.ts`: `create_frame` takes `frames` (at least one, no upper limit beyond the board's pool) and adds them all in one revision, returns `frameIds` in order, places frames without x/y in free board space one after another, writes nothing when one frame fails, and returns the same result for a retried `batchId`.
 - `src/server/carousel/preview.test.ts`: board frame vs Final Carousel slide resolution, `empty_slot`, `bd_board000`, non-draft, cross-user isolation, `render_failed`, and `renderFrame` / `renderPhotoKey` token verification.

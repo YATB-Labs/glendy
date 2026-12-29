@@ -31,7 +31,6 @@ export default {
   pageUploadFiles: 'Upload files',
   pageSearch: 'Search your uploads',
   pageShow: 'Show',
-  pageBrand: 'Brand',
   pageSort: 'Sort',
   pageLoading: 'Loading your uploads',
   pageNoMatch: 'Nothing matches “{query}”.',

@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { blockReason } from '#/lib/carousel'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { viewGranted } from '#/server/social/features'
 import { accountAvatarUrl } from '#/server/sync/avatars'
@@ -17,14 +17,14 @@ type Actor = { userId: string }
 const VISIBLE = ['active', 'needs_reauth', 'revoked'] as const
 
 export const overviewInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
   postsPerAccount: z.number().int().min(1).max(100).default(24),
 })
 
 export async function brandOverview(actor: Actor, input: z.input<typeof overviewInput>) {
   const { brandId, postsPerAccount } = overviewInput.parse(input)
-  const owned = await ownedBrand(actor.userId, brandId)
+  const owned = await ownedBrand(actor, brandId)
   if (!owned) return { ok: false as const, error: 'not_found' as const }
 
   const accounts = await db
@@ -105,7 +105,7 @@ export async function postCover(actor: Actor, postId: string) {
     .from(post)
     .innerJoin(socialConnection, eq(socialConnection.socialAccountId, post.socialAccountId))
     .innerJoin(brand, eq(brand.id, socialConnection.brandId))
-    .where(and(eq(post.id, postId), eq(brand.ownerUserId, actor.userId), inArray(socialConnection.status, VISIBLE), viewGranted()))
+    .where(and(eq(post.id, postId), memberOf(actor.userId), inArray(socialConnection.status, VISIBLE), viewGranted()))
     .get()
   const object = row?.key ? await env.MEDIA.get(row.key) : null
   return object ? { ok: true as const, object } : { ok: false as const, error: 'not_found' as const }

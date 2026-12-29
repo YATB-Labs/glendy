@@ -56,13 +56,13 @@ const docOf = async () => {
   if (!result.ok) throw new Error(result.error)
   return { revision: result.carousel.revision, doc: result.doc }
 }
-// Eve stands in for a second actor on Dana's carousel, as an agent will later.
+// Eve works on Dana's carousel as someone on her team.
 const asEve = async <T>(run: () => Promise<T>) => {
-  harness.current.sqlite.exec(`UPDATE brand SET owner_user_id = 'u2' WHERE id = 'b1'`)
+  harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'member')`)
   try {
     return await run()
   } finally {
-    harness.current.sqlite.exec(`UPDATE brand SET owner_user_id = 'u1' WHERE id = 'b1'`)
+    harness.current.sqlite.exec(`DELETE FROM brand_member WHERE brand_id = 'b1' AND user_id = 'u2'`)
   }
 }
 

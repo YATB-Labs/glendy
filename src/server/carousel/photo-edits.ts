@@ -7,6 +7,7 @@ import { z } from 'zod'
 import type { PhotoEditError, PhotoEditStatus } from '#/lib/carousel'
 import type { CarouselDoc } from '#/lib/carousel-doc'
 import { brand, carousel, carouselPhoto, photoEdit } from '#/server/db/schema'
+import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { jpegSize } from '#/lib/jpeg'
 import { AiFailure, IMAGE_MODEL, removeCaptions as askToRemoveCaptions } from './ai'
@@ -54,7 +55,7 @@ const ownedEdit = (actor: Actor, editId: string) =>
     .from(photoEdit)
     .innerJoin(carousel, eq(carousel.id, photoEdit.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(photoEdit.id, editId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(photoEdit.id, editId), memberOf(actor.userId)))
     .get()
 
 const workingEdit = (carouselId: string, layerId: string) =>

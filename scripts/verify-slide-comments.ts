@@ -13,7 +13,7 @@ import { chromium, type Locator, type Page } from 'playwright-core'
 
 const PORT = process.env.VERIFY_PORT ?? '3195'
 process.env.FAKE_PORT_BASE ??= PORT
-const { checksPassed, codeSentTo, d1Rows, expectEqual, failureShot, hydrated, ok, pickLanguage, section, submitWhenTurnstileReady, timingTable, until } = await import('./verify-harness.ts')
+const { ACCOUNT, checksPassed, codeSentTo, d1Rows, expectEqual, failureShot, hydrated, ok, pickLanguage, section, submitWhenTurnstileReady, timingTable, until } = await import('./verify-harness.ts')
 const { startMcpWorker } = await import('./verify-mcp-worker.ts')
 
 const SHOTS = process.env.VERIFY_SHOTS
@@ -536,7 +536,7 @@ try {
   section('Arabic')
   await p.setViewportSize({ width: 1440, height: 900 })
   await p.goto(`${w.base}/carousels`)
-  await hydrated(p, 'aside button[aria-haspopup=menu]:not([role])')
+  await hydrated(p, ACCOUNT)
   await pickLanguage(p, 'العربية')
   await p.waitForFunction(() => document.documentElement.dir === 'rtl')
   await p.goto(url)

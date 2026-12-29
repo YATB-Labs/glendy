@@ -1,11 +1,12 @@
 // The files of a video: its assets (anything used to make it) and its drafts (finished cuts, v1, v2, …). Both upload the
 // way ../publish/media.ts does, as an R2 multipart upload with one Worker request per part, and are served with Range.
 import { env } from 'cloudflare:workers'
-import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetKindOf, VIDEO_FILE_TYPES, videoFilePath, videoPosterPath, type VideoFileRef } from '#/lib/videos'
+import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, video, VIDEO_ASSET_KINDS, videoAsset, videoDraft } from '#/server/db/schema'
+import { brandMember, video, VIDEO_ASSET_KINDS, videoAsset, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import { completeUploadInput, isPosterJpeg, PART_BYTES, partCount, partSize, uploadPartInput, type UploadPartResult } from '#/server/publish/media'
 import { r2FileResponse } from '#/server/r2-file'
@@ -19,7 +20,7 @@ const MAX_BYTES = PART_BYTES * 10_000
 
 const tableOf = (type: VideoFileRef['type']) => (type === 'asset' ? videoAsset : videoDraft) as typeof videoAsset
 
-/** An asset or a draft with its owner. The columns read here are the same in both tables (videoFile in the schema). */
+/** An asset or a draft with its brand. The columns read here are the same in both tables (videoFile in the schema). */
 export async function findFile({ type, fileId }: VideoFileRef) {
   const file = tableOf(type)
   const found = await db
@@ -34,21 +35,22 @@ export async function findFile({ type, fileId }: VideoFileRef) {
       status: file.status,
       objectKey: file.objectKey,
       uploadId: file.uploadId,
-      ownerUserId: brand.ownerUserId,
     })
     .from(file)
     .innerJoin(video, eq(video.id, file.videoId))
-    .innerJoin(brand, eq(brand.id, video.brandId))
     .where(eq(file.id, fileId))
     .get()
   return found && { ...found, type }
 }
 type StoredFile = NonNullable<Awaited<ReturnType<typeof findFile>>>
 
-/** The file, if the actor owns it and the feature is on for them. */
+const mayUse = async (actor: VideoActor, file: StoredFile) =>
+  mayOpen(actor, file.videoId) && Boolean(await requireBrand(actor.userId, file.brandId)) && (await flagEnabledForUser('videoEditing', actor.userId))
+
+/** The file, if the actor is in its brand and the feature is on for them. */
 export async function ownedFile(actor: VideoActor, ref: VideoFileRef) {
   const file = await findFile(ref)
-  return file?.ownerUserId === actor.userId && mayOpen(actor, file.videoId) && (await flagEnabledForUser('videoEditing', actor.userId)) ? file : undefined
+  return file && (await mayUse(actor, file)) ? file : undefined
 }
 
 const fact = (max: number) => z.number().int().positive().max(max).nullable().default(null)
@@ -149,8 +151,12 @@ export const uploadVideoPartInput = uploadPartInput.omit({ mediaId: true }).exte
 /** Stores one part. Sending a part again replaces it, so a retried request is safe. */
 export async function uploadVideoPart(actor: VideoActor, input: z.infer<typeof uploadVideoPartInput>, body: ReadableStream): Promise<UploadPartResult> {
   const file = await ownedFile(actor, input)
-  if (!file?.uploadId) return NOT_FOUND
-  const { partNumber, contentLength } = input
+  return file ? storePart(file, input, body) : NOT_FOUND
+}
+
+/** Stores one part of a file the caller has checked: that the actor may use it, or that its URL is signed. */
+export async function storePart(file: StoredFile, { partNumber, contentLength }: z.infer<typeof uploadVideoPartInput>, body: ReadableStream): Promise<UploadPartResult> {
+  if (!file.uploadId) return NOT_FOUND
   if (partNumber > partCount(file.sizeBytes) || contentLength !== partSize(file.sizeBytes, partNumber)) return { ok: false, error: 'bad_part' }
   try {
     const { etag } = await env.MEDIA.resumeMultipartUpload(file.objectKey, file.uploadId).uploadPart(partNumber, body)
@@ -298,12 +304,19 @@ export async function getVideoFileUrl(actor: VideoActor, ref: z.infer<typeof vid
   return { ok: true, url: signed(videoFilePath(ref)), posterUrl: ref.type === 'draft' ? signed(videoPosterPath(ref.fileId)) : null, expiresAt: new Date(expires * 1000) } as const
 }
 
-/** The file and whether the URL is signed, if its owner has the feature and is the actor or signed the URL. */
+/** Whether the feature is still on for anyone in the file's brand. A signed URL names no user, and must stop working when it is turned off. */
+export async function featureOn({ brandId }: StoredFile) {
+  const members = await db.select({ userId: brandMember.userId }).from(brandMember).where(eq(brandMember.brandId, brandId)).orderBy(asc(brandMember.createdAt))
+  for (const { userId } of members) if (await flagEnabledForUser('videoEditing', userId)) return true
+  return false
+}
+
+/** The file and whether the URL is signed, if it is signed or the actor may use the file. */
 async function servedFile(actor: VideoActor | null, ref: VideoFileRef, request: Request, now?: number) {
   const query = new URL(request.url).searchParams
   const signed = await verifyUntil(URL_PURPOSE, signedText(ref), query.get('expires') ?? '', query.get('sig') ?? '', now)
   const file = await findFile(ref)
-  if (!file || !(signed || (actor && file.ownerUserId === actor.userId && mayOpen(actor, file.videoId))) || !(await flagEnabledForUser('videoEditing', file.ownerUserId))) return undefined
+  if (!file || !(signed ? await featureOn(file) : actor && (await mayUse(actor, file)))) return undefined
   return { ...file, signed }
 }
 

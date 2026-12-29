@@ -2,7 +2,7 @@
 // goes through ownedVideo or videoBrand, which refuse as `not_found` while the video-editing flag is off for them.
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, video, VIDEO_STATUSES, videoAsset, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
@@ -15,7 +15,7 @@ export type VideoActor = Actor & { onlyVideoId?: string }
 export const mayOpen = (actor: VideoActor, videoId: string) => !actor.onlyVideoId || actor.onlyVideoId === videoId
 
 const videoBrand = async (actor: VideoActor, brandId?: string) =>
-  !actor.onlyVideoId && (await flagEnabledForUser('videoEditing', actor.userId)) ? ownedBrand(actor.userId, brandId) : undefined
+  !actor.onlyVideoId && (await flagEnabledForUser('videoEditing', actor.userId)) ? ownedBrand(actor, brandId) : undefined
 
 /** The video, if the actor owns its brand and the feature is on for them. */
 export async function ownedVideo(actor: VideoActor, videoId: string) {
@@ -26,11 +26,11 @@ export async function ownedVideo(actor: VideoActor, videoId: string) {
     .select(getTableColumns(video))
     .from(video)
     .innerJoin(brand, eq(brand.id, video.brandId))
-    .where(and(eq(video.id, videoId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(video.id, videoId), memberOf(actor.userId)))
     .get()
 }
 
-const brandId = z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand.")
+const brandId = z.string().min(1).optional().describe("Brand id. Omit to use the active brand.")
 const title = z.string().trim().min(1).max(120)
 const description = z
   .string()
@@ -49,7 +49,7 @@ const slugOf = (text: string) =>
     .slice(0, 60)
     .replace(/^-|-$/g, '') || 'video'
 
-/** Omit `brandId` for the actor's first brand. A retry with the same `requestId` makes no second video: it saves its title and description to the first. */
+/** Omit `brandId` for the actor's active brand. A retry with the same `requestId` makes no second video: it saves its title and description to the first. */
 export const createVideoInput = z.object({
   brandId,
   title,

@@ -18,7 +18,7 @@ const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
 if (await fetch(BASE).then(() => true, () => false)) throw new Error(`${BASE} already answers: pass a free VERIFY_PORT`)
 const STATE = process.env.VERIFY_STATE ?? freshState(Date.now())
-const PAGES = ['/calendar', '/posts', '/carousels', '/styles', '/uploads', '/brand', '/mcp', '/support']
+const PAGES = ['/calendar', '/posts', '/carousels', '/styles', '/uploads', '/brand', '/team', '/mcp', '/support']
 const SUPPORT = { VITE_PUBLIC_SUPPORT_EMAIL: 'help@example.com', VITE_PUBLIC_SUPPORT_BOOKING_URL: 'https://example.com/book' }
 
 let failed = 0
@@ -224,21 +224,22 @@ try {
   await aside.waitFor()
   check((await widthOf(aside)) === 64, 'leaving for a page outside the app and coming back keeps the rail')
 
-  // Keyboard only: from the logo, Tab reaches the toggle, every section, What's new and the account.
+  // Keyboard only: from the logo, Tab reaches the toggle, the team, every section, What's new and the account.
   await aside.getByRole('link').first().focus()
+  const team = (await aside.locator('button[aria-haspopup=menu]').first().getAttribute('aria-label'))!.replace(/[\u2068\u2069]/g, '')
   const stops: string[] = []
-  for (let i = 0; i < names.length + 3; i++) {
+  for (let i = 0; i < names.length + 4; i++) {
     await page.keyboard.press('Tab')
     stops.push(
       await page.evaluate(() => {
         const el = document.activeElement!
-        const tip = el.querySelector('span:not([aria-hidden])')
+        const tip = el.querySelector('span[class*="rail:absolute"]')
         return `${(el.getAttribute('aria-label') ?? el.textContent!).replace(/[\u2068\u2069]/g, '')}:${tip && getComputedStyle(tip).opacity}`
       }),
     )
     if (OUT) await page.waitForTimeout(250)
   }
-  check(stops.join() === ['Expand sidebar', ...names, "What's new", 'Account: Sidebar Check'].map((n) => `${n}:1`).join(), `Tab reaches everything on the rail, each with its tooltip (${stops.map((x) => x.split(':')[0]).join(', ')})`)
+  check(stops.join() === ['Expand sidebar', team, ...names, "What's new", 'Account: Sidebar Check'].map((n) => `${n}:1`).join(), `Tab reaches everything on the rail, each with its tooltip (${stops.map((x) => x.split(':')[0]).join(', ')})`)
   await shot(page, 'rail-keyboard')
   await toggle(page).focus()
   const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/_serverFn/'))
@@ -274,7 +275,8 @@ try {
   check((await press('f')) === 'Filipino' && (await press('f')) === 'Français', 'a letter goes to the next language that starts with it')
   await linger(page)
   await shot(page, 'account-languages')
-  await page.route('**/_serverFn/**', (route) => route.abort())
+  // Only the save: the shell's own refresh is a GET, and failing that replaces the page with an error.
+  await page.route('**/_serverFn/**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
   await page.keyboard.press('Enter')
   await aside.getByRole('alert').waitFor()
   check((await inView()) && (await focused()) === 'Français', 'a language that fails to save says so, and keeps the menu and the focus')

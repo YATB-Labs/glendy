@@ -22,6 +22,7 @@ function StylePage() {
   return (
     <StyleEditor
       key={style.id}
+      brandId={style.brandId}
       id={style.id}
       initial={style}
     />

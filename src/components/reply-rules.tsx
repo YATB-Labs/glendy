@@ -324,6 +324,8 @@ type RuleEditorProps = {
   brand: { id: string; name: string }
   /** Whether the brand may send without the watermark: the auto-reply add-on, or billing off. */
   canRemoveWatermark: boolean
+  /** Without it, whoever needs the add-on has to ask an owner or admin. */
+  canManageBilling: boolean
   /** The brand's monthly plan, for the add-on's offer. */
   plan: CallPlanView | null
   /** The accounts a new rule can be for: each one that can answer comments. */
@@ -349,7 +351,7 @@ type RuleEditorProps = {
 }
 
 /** Create or edit a rule, with a live preview. The account and post are fixed once saved. */
-export function RuleEditor({ brand, canRemoveWatermark, plan, accounts, initial }: RuleEditorProps) {
+export function RuleEditor({ brand, canRemoveWatermark, canManageBilling, plan, accounts, initial }: RuleEditorProps) {
   const brandId = brand.id
   const navigate = useNavigate()
   const create = useServerFn(createRule)
@@ -629,7 +631,8 @@ export function RuleEditor({ brand, canRemoveWatermark, plan, accounts, initial 
                 type="checkbox"
                 className={CHECKBOX}
                 checked={watermark}
-                aria-haspopup={canRemoveWatermark ? undefined : 'dialog'}
+                disabled={!canRemoveWatermark && !canManageBilling}
+                aria-haspopup={canRemoveWatermark || !canManageBilling ? undefined : 'dialog'}
                 onChange={(e) => {
                   setWatermarkChoice(e.target.checked)
                   setOffered(!canRemoveWatermark)
@@ -637,6 +640,7 @@ export function RuleEditor({ brand, canRemoveWatermark, plan, accounts, initial 
               />
               {t('replies.watermarkAdd')}
             </label>
+            {!canRemoveWatermark && !canManageBilling && <p className="mt-1.5 text-xs text-zinc-500">{t('replies.watermarkAsk')}</p>}
           </Section>
 
           <FormError message={error} />

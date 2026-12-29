@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, eq, exists, inArray, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
-import { ownedBrand, requireBrand } from '#/server/brands'
+import { ownedBrand, requireBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { brand, OAUTH_RETURN_TOS, publishJob, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
@@ -42,14 +42,14 @@ const REVOKE: Record<Platform, (token: string) => Promise<void>> = {
 }
 
 export const listAccountsInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
 })
 
 /** The brand's live connections with what each needs. */
 export async function listAccounts(actor: Actor, input: z.input<typeof listAccountsInput>) {
   const { brandId } = listAccountsInput.parse(input)
-  const brand = await ownedBrand(actor.userId, brandId)
+  const brand = await ownedBrand(actor, brandId)
   if (!brand) return { ok: false as const, error: 'not_found' as const }
   const rows = await db
     .select({
@@ -123,7 +123,7 @@ export async function accountAvatar(actor: Actor, accountId: string) {
               .where(
                 and(
                   eq(socialConnection.socialAccountId, socialAccount.id),
-                  eq(brand.ownerUserId, actor.userId),
+                  memberOf(actor.userId),
                   ne(socialConnection.status, 'disconnected'),
                 ),
               ),
@@ -133,7 +133,7 @@ export async function accountAvatar(actor: Actor, accountId: string) {
               .select({ one: sql`1` })
               .from(publishJob)
               .innerJoin(brand, eq(brand.id, publishJob.brandId))
-              .where(and(eq(publishJob.socialAccountId, socialAccount.id), eq(brand.ownerUserId, actor.userId))),
+              .where(and(eq(publishJob.socialAccountId, socialAccount.id), memberOf(actor.userId))),
           ),
         ),
       ),

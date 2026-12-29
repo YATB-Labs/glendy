@@ -12,11 +12,12 @@ import { accountAvatarUrl } from '#/server/sync/avatars'
 import { allowRepliesFeatures } from './access'
 import { commentAutoReplyEnabledForUser } from './flag'
 import { brandRules } from './rules'
+import { canManage } from '#/lib/team'
 import { repliesState } from './subscription'
 import { canRemoveReplyWatermark } from './watermark'
 
 export const repliesOverviewInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
 })
 
@@ -25,7 +26,7 @@ export const repliesOverviewInput = z.object({
 export async function getRepliesOverview(actor: Actor, input: z.input<typeof repliesOverviewInput>) {
   if (!(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false as const, error: 'not_found' as const }
   const { brandId } = repliesOverviewInput.parse(input)
-  const brand = await ownedBrand(actor.userId, brandId)
+  const brand = await ownedBrand(actor, brandId)
   if (!brand) return { ok: false as const, error: 'not_found' as const }
   const accounts = await db
     .select({
@@ -52,6 +53,8 @@ export async function getRepliesOverview(actor: Actor, input: z.input<typeof rep
     brand: { id: brand.id, name: brand.name },
     /** Whether the brand's rules may go out without the watermark: the auto-reply add-on, or billing off. */
     canRemoveWatermark,
+    /** Whether the actor may buy that add-on. */
+    canManageBilling: canManage(brand.role),
     accounts: accounts.map(({ scopes, repliesSubscriptionPending, ...a }) => {
       const features = featuresOf.get(a.connectionId) ?? []
       return {

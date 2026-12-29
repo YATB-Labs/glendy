@@ -103,13 +103,15 @@ const SLACK_TOKEN = `xoxb-verify-${randomBytes(8).toString('hex')}`
 const SLACK_CHANNEL = 'C0000000000'
 type SlackPost = { path: string; authorization: string; contentType: string; channel: string; text: string; blocks: unknown[] }
 const slackPosts: SlackPost[] = []
+// Kept apart from the weekly usage alerts, which are counted.
+const freeLimitPosts: SlackPost[] = []
 let slackAnswer: Record<string, unknown> = { ok: true }
 const slack = createServer((req, res) => {
   let body = ''
   req.on('data', (d: Buffer) => (body += d.toString()))
   req.on('end', () => {
     const sent = JSON.parse(body) as { channel: string; text: string; blocks: unknown[] }
-    slackPosts.push({ path: req.url ?? '', authorization: req.headers.authorization ?? '', contentType: req.headers['content-type'] ?? '', ...sent })
+    ;(sent.text.includes('Free weekly MCP limit reached') ? freeLimitPosts : slackPosts).push({ path: req.url ?? '', authorization: req.headers.authorization ?? '', contentType: req.headers['content-type'] ?? '', ...sent })
     res.setHeader('content-type', 'application/json')
     res.end(JSON.stringify(slackAnswer.ok ? { ok: true, channel: sent.channel, ts: `${Date.now() / 1000}` } : slackAnswer))
   })
@@ -499,10 +501,12 @@ async function journey(page: Page) {
   const message = String(blocked.structuredContent.message)
   expectEqual(
     'the message says how many are used, when it resets, and how to subscribe',
-    [SPENT, 'Monday 00:00 UTC', resetsAt, billingUrl1, '$20/mo'].filter((part) => !message.includes(part)).join(', '),
+    [SPENT, 'Monday 00:00 UTC', resetsAt, `${BASE}/billing/upgrade?brand=${encodeURIComponent(brand1Id)}`, '$20/mo'].filter((part) => !message.includes(part)).join(', '),
     '',
   )
   expectEqual('the refused call is not counted', freeUsed(), FREE_WEEKLY_MCP_LIMIT)
+  await until('the free limit Slack alert', async () => freeLimitPosts.length || null, 10_000)
+  expectEqual('Slack hears once that the user reached the free limit', freeLimitPosts.filter((p) => p.text.includes(userId())).length, 1)
   expectEqual('list_brands still works when blocked', (await mcpCall(token, 301, 'list_brands', {})).isError, false)
 
   const brand2Id = `b2-${run}`
@@ -564,7 +568,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   // A second Checkout, left open without its cancel link. Both sessions then expire, as Stripe does after 24 hours.
   await page.getByRole('button', { name: 'Subscribe · $20/mo per 100,000 calls' }).click()
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
-  const { id: customer } = d1Rows('select stripe_customer_id as id from billing_customer')[0]
+  const { id: customer } = d1Rows('select stripe_customer_id as id from brand_billing_customer')[0]
   const open = await stripeGet<{ data: { id: string }[] }>(`/v1/checkout/sessions?customer=${customer}&status=open`)
   expectEqual('two Checkouts are open in Stripe', open.data.length, 2)
   for (const { id } of open.data) await stripeWrite('POST', `/v1/checkout/sessions/${id}/expire`)
@@ -757,7 +761,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   const [item] = (await stripeGet<{ items: { data: { id: string }[] } }>(`/v1/subscriptions/${subId}`)).items.data
   await stripeWrite('POST', `/v1/subscriptions/${subId}`, { 'items[0][id]': item.id, 'items[0][quantity]': '1', proration_behavior: 'none' })
   await until('the decrease reaches D1', async () => planRow(brand1Id).quantity === 1 || null, 30_000)
-  const { id: customerId } = d1Rows('select stripe_customer_id as id from billing_customer')[0]
+  const { id: customerId } = d1Rows('select stripe_customer_id as id from brand_billing_customer')[0]
   const declines = await stripeWrite<{ id: string }>('POST', '/v1/payment_methods/pm_card_chargeCustomerFail/attach', { customer: String(customerId) })
   await stripeWrite('POST', `/v1/subscriptions/${subId}`, {
     default_payment_method: declines.id,
@@ -866,8 +870,9 @@ async function promoJourney(page: Page, code: string) {
 async function walletJourney(page: Page) {
   await signUp(page)
   const token = seedMcpToken()
+  const brandId = String(d1Rows(`select id from brand where owner_user_id = ${sql(userId())}`)[0].id)
   const balance = () => text(page, 'wallet-balance')
-  const balanceMicros = () => Number(d1Rows(`select coalesce(sum(amount_micros), 0) as n from wallet_ledger where user_id = ${sql(userId())}`)[0].n)
+  const balanceMicros = () => Number(d1Rows(`select coalesce(sum(amount_micros), 0) as n from wallet_ledger where brand_id = ${sql(brandId)}`)[0].n)
   const topups = () => d1Rows(`select status from wallet_topup order by created_at, id`).map((r) => r.status).join(',')
   const reload = async () => {
     await page.goto(`${BASE}/billing`)
@@ -938,7 +943,7 @@ async function walletJourney(page: Page) {
   )
   const refused = many.filter((r) => r.isError)
   expectEqual('of 12 requests at once, one is refused', refused.map((r) => r.structuredContent.error).join(','), 'insufficient_balance')
-  expectEqual('it names the top-up page', refused[0].structuredContent.topUpUrl, `${BASE}/billing`)
+  expectEqual('it names the top-up page', refused[0].structuredContent.topUpUrl, `${BASE}/billing?brand=${encodeURIComponent(brandId)}`)
   await until('the 11 images settle', async () => Number(d1Rows(`select count(*) as n from image_generation where status = 'ready'`)[0].n) === 13 || null, 60_000)
   expectEqual('11 were charged $0.42823', balanceMicros(), 4_925_278 - 11 * 428_230)
   await reload()
@@ -1039,7 +1044,7 @@ async function realImagesMain() {
   } finally {
     await browser.close()
     gate.close()
-    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+    for (const { id } of d1Rows('select stripe_customer_id as id from brand_billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
   }
   console.log(`\nverify-billing wallet-real passed: ${checksPassed()} checks. Media in ${MEDIA}`)
 }
@@ -1058,7 +1063,7 @@ async function walletMain() {
     gate.close()
     fakeAi.close()
     fakeAi.closeAllConnections()
-    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+    for (const { id } of d1Rows('select stripe_customer_id as id from brand_billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
   }
   console.log(`\nverify-billing wallet passed: ${checksPassed()} checks. Media in ${MEDIA}`)
 }
@@ -1099,7 +1104,7 @@ async function promoMain() {
     await browser.close()
     gate.close()
     // Deleting the customer cancels its subscriptions.
-    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+    for (const { id } of d1Rows('select stripe_customer_id as id from brand_billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
     if (coupon) await stripeWrite('DELETE', `/v1/coupons/${coupon.id}`)
   }
   expectNoErrors('the dev server logged no errors')
@@ -1301,7 +1306,7 @@ async function addonMain() {
   } finally {
     await browser.close()
     gate.close()
-    for (const { id } of d1Rows('select stripe_customer_id as id from billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
+    for (const { id } of d1Rows('select stripe_customer_id as id from brand_billing_customer')) await stripeWrite('DELETE', `/v1/customers/${id}`)
   }
   expectNoErrors('the dev server logged no errors with the flag or billing off')
   console.log(`\nverify-billing addon passed: ${checksPassed()} checks. Media in ${MEDIA}`)

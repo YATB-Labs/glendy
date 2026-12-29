@@ -3,7 +3,7 @@ import { waitUntil } from 'cloudflare:workers'
 import { and, eq, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
-import { listBrands } from '#/server/brands'
+import { listBrands, ownedBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage } from '#/server/db/schema'
 import { captureBillingEvent } from './analytics'
@@ -63,7 +63,7 @@ export type AgentCallAdmission =
   | ({ ok: false; error: 'weekly_free_limit_reached' } & FreeWeeklyUsage)
 
 /**
- * Admits one MCP call on `brandId`, which `actor` owns: from the brand's plan if it has one, else `actor`'s free calls.
+ * Admits one MCP call on `brandId`, which `actor` is in: from the brand's plan if it has one, else `actor`'s free calls.
  * The admitted call holds its slot until `settleAgentCall`, so concurrent calls can never go over the limit.
  */
 export async function admitAgentCall(actor: AgentCallsActor, brandId: string, now = new Date()): Promise<AgentCallAdmission> {
@@ -122,7 +122,6 @@ export type BrandCallsOverview = {
   ok: true
   selectedBrandId: string
   selectedBrandName: string
-  brands: { brandId: string; brandName: string }[]
   free: FreeWeeklyUsage
 }
 
@@ -131,19 +130,17 @@ export const getBrandCallsOverviewInput = z.object({
 })
 
 export async function getBrandCallsOverview(
-  actor: AgentCallsActor,
+  actor: BrandActor,
   raw: z.input<typeof getBrandCallsOverviewInput> = {},
 ): Promise<BrandCallsOverview | { ok: false; error: 'billing_off' | 'not_found' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = getBrandCallsOverviewInput.parse(raw)
-  const brands = (await listBrands(actor)).brands.map((b) => ({ brandId: b.id, brandName: b.name }))
-  const selected = brandId ? brands.find((b) => b.brandId === brandId) : brands[0]
+  const selected = await ownedBrand(actor, brandId)
   if (!selected) return { ok: false, error: 'not_found' }
   return {
     ok: true,
-    selectedBrandId: selected.brandId,
-    selectedBrandName: selected.brandName,
-    brands,
+    selectedBrandId: selected.id,
+    selectedBrandName: selected.name,
     free: await getFreeWeeklyUsage(actor),
   }
 }

@@ -193,7 +193,7 @@ The brand comes from `siteConfig.name` ("Glendy"). The rest is sentence case, li
 
 ## Data model (D1)
 
-Two tables (migration `drizzle/0012_carousel_style.sql`). Styles belong to the **brand**, like conversions and carousels, so every operation checks ownership by joining the brand on `owner_user_id`. Brand scope matches the rest of the app and keeps a manager's styles for each client separate. `created_by_user_id` still records who made it.
+Two tables (migration `drizzle/0012_carousel_style.sql`). Styles belong to the **brand**, like conversions and carousels, so every operation checks ownership with `memberOf`, the brand's members. Brand scope matches the rest of the app and keeps a manager's styles for each client separate. `created_by_user_id` still records who made it.
 
 ```
 brand 1──* carousel_style 1──* carousel_style_image

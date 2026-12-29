@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { PostError } from '#/lib/carousel'
 import { inspirationState, MAX_CAROUSELS, type InspirationState } from '#/lib/styles'
+import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carouselStyle, carouselStylePost, post, postAsset, socialAccount } from '#/server/db/schema'
 import { processPost } from '#/server/posts/process'
@@ -162,7 +163,7 @@ export async function inspirationSlideKey(actor: Actor, input: z.infer<typeof in
     .innerJoin(carouselStylePost, eq(carouselStylePost.postId, postAsset.postId))
     .innerJoin(carouselStyle, eq(carouselStyle.id, carouselStylePost.styleId))
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
-    .where(and(eq(postAsset.id, input.assetId), eq(postAsset.role, 'image'), eq(carouselStyle.id, input.styleId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(postAsset.id, input.assetId), eq(postAsset.role, 'image'), eq(carouselStyle.id, input.styleId), memberOf(actor.userId)))
     .get()
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }

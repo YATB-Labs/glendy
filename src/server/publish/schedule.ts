@@ -3,6 +3,7 @@
 // double-start or overwrite an already-posting job.
 import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, publishJob, publishPost } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
@@ -29,7 +30,7 @@ async function scheduleBlock(actor: Actor, postId: string) {
     .select({ scheduledAt: publishPost.scheduledAt })
     .from(publishPost)
     .innerJoin(brand, eq(brand.id, publishPost.brandId))
-    .where(and(eq(publishPost.id, postId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(publishPost.id, postId), memberOf(actor.userId)))
     .get()
   return !row ? ('not_found' as const) : !row.scheduledAt ? ('already_started' as const) : null
 }

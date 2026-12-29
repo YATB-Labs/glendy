@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray } from 'drizzle-orm'
 import { newId } from '#/lib/carousel-doc'
+import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, carouselPhoto, postAsset, videoConversion } from '#/server/db/schema'
 import { readImageForModel, type ImageReadError, type ModelImage } from '#/server/images'
@@ -82,7 +83,7 @@ export async function conversionPhotoKey(actor: Actor, input: { conversionId: st
     .select({ key: carouselPhoto.r2Key })
     .from(carouselPhoto)
     .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
-    .where(and(eq(carouselPhoto.id, input.photoId), eq(carouselPhoto.conversionId, input.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carouselPhoto.id, input.photoId), eq(carouselPhoto.conversionId, input.conversionId), memberOf(actor.userId)))
     .get()
   return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }
@@ -115,7 +116,7 @@ export async function getCarouselPhotoImage(actor: Actor, photoId: string): Prom
     .from(carouselPhoto)
     .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
     .leftJoin(brandAsset, eq(brandAsset.id, carouselPhoto.assetId))
-    .where(and(eq(carouselPhoto.id, photoId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carouselPhoto.id, photoId), memberOf(actor.userId)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
 

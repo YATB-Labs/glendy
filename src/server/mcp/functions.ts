@@ -2,7 +2,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getMcpCallsStatus } from '#/server/billing/agent-calls'
 import { billingEnabled } from '#/server/billing/flags'
-import { requireVerifiedUser } from '#/server/session'
+import { webActor } from '#/server/session'
 import {
   approveAuthorization,
   authorizeRequestInput,
@@ -14,7 +14,6 @@ import {
   mcpResource,
 } from './oauth'
 
-const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
 const endpointOf = () => {
   try {
@@ -25,7 +24,7 @@ const endpointOf = () => {
 }
 
 export const fetchMcpPage = createServerFn({ method: 'GET' }).handler(async () => {
-  const who = await actor()
+  const who = await webActor()
   const [{ agents }, usage] = await Promise.all([
     listConnectedAgents(who),
     billingEnabled() ? getMcpCallsStatus(who) : null,
@@ -35,13 +34,13 @@ export const fetchMcpPage = createServerFn({ method: 'GET' }).handler(async () =
 
 /** The connected agents and the MCP URL, for a page to poll while it waits for one to verify its connection. */
 export const fetchConnectedAgents = createServerFn({ method: 'GET' }).handler(async () => {
-  const { agents } = await listConnectedAgents(await actor())
+  const { agents } = await listConnectedAgents(await webActor())
   return { agents, endpoint: endpointOf() }
 })
 
 export const disconnectMcpAgent = createServerFn({ method: 'POST' })
   .validator(disconnectAgentInput)
-  .handler(async ({ data }) => disconnectAgent(await actor(), data))
+  .handler(async ({ data }) => disconnectAgent(await webActor(), data))
 
 export const inspectOAuthAuthorize = createServerFn({ method: 'GET' })
   .validator(authorizeRequestInput)
@@ -49,7 +48,7 @@ export const inspectOAuthAuthorize = createServerFn({ method: 'GET' })
 
 export const approveOAuthAuthorize = createServerFn({ method: 'POST' })
   .validator(authorizeRequestInput)
-  .handler(async ({ data }) => approveAuthorization(await actor(), data))
+  .handler(async ({ data }) => approveAuthorization(await webActor(), data))
 
 export const denyOAuthAuthorize = createServerFn({ method: 'POST' })
   .validator(authorizeRequestInput)

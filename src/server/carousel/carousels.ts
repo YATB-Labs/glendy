@@ -7,9 +7,9 @@ import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-ac
 import { Day } from '#/lib/calendar'
 import type { CarouselError, CarouselProgress, CarouselStatus } from '#/lib/carousel'
 import { Aspect, applyAll, aspectRatio, CarouselDoc, DEFAULT_CROP, newId, Op, opsConflict, photoRefs, Slide, slidePhotos, type InvalidOpReason, type Layer, type PhotoLayer } from '#/lib/carousel-doc'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandAsset, carousel, carouselExport, carouselRevision, photoEdit, post, publishPost, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
+import { brand, brandMember, brandAsset, carousel, carouselExport, carouselRevision, photoEdit, post, publishPost, videoConversion, type ACTOR_VIAS } from '#/server/db/schema'
 import { uuidFrom } from '#/lib/uuid'
 import { instanceId, stopIfRunning } from '#/server/workflows'
 import { cursor, cursorOf, decode } from './cursor'
@@ -108,7 +108,7 @@ const ownedById = (actor: Actor, carouselId: string) =>
     .select({ ...VIEW, doc: carousel.doc })
     .from(carousel)
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carousel.id, carouselId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carousel.id, carouselId), memberOf(actor.userId)))
     .get()
 
 /** Carousel ids of one conversion that the actor owns, oldest first. */
@@ -118,7 +118,7 @@ const ownedCarouselIdsOfConversion = async (actor: Actor, conversionId: string) 
       .select({ id: carousel.id })
       .from(carousel)
       .innerJoin(brand, eq(brand.id, carousel.brandId))
-      .where(and(eq(carousel.conversionId, conversionId), eq(brand.ownerUserId, actor.userId)))
+      .where(and(eq(carousel.conversionId, conversionId), memberOf(actor.userId)))
       .orderBy(carousel.createdAt, carousel.id)
   ).map((row) => row.id)
 
@@ -129,7 +129,7 @@ const conversionOwned = async (actor: Actor, conversionId: string) =>
         .select({ id: videoConversion.id })
         .from(videoConversion)
         .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-        .where(and(eq(videoConversion.id, conversionId), eq(brand.ownerUserId, actor.userId)))
+        .where(and(eq(videoConversion.id, conversionId), memberOf(actor.userId)))
         .get()
     ) ?? (await ownedCarouselIdsOfConversion(actor, conversionId)).length,
   )
@@ -215,7 +215,7 @@ async function finishDraft(actor: Actor, row: Row) {
 export const listCarouselsInput = z.object({
   /** One conversion's carousels. Without it, the brand's. */
   conversionId: z.string().min(1).optional(),
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
   /** Only carousels whose title holds these words, case ignored. */
   query: z.string().trim().max(120).optional(),
@@ -249,9 +249,9 @@ export async function listCarousels(
         .select({ brandId: videoConversion.brandId })
         .from(videoConversion)
         .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-        .where(and(eq(videoConversion.id, conversionId), eq(brand.ownerUserId, actor.userId)))
+        .where(and(eq(videoConversion.id, conversionId), memberOf(actor.userId)))
         .get()
-    : await ownedBrand(actor.userId, brandId).then((b) => b && { brandId: b.id })
+    : await ownedBrand(actor, brandId).then((b) => b && { brandId: b.id })
   if (!scope) return { ok: false, error: 'not_found' }
   const rows = await db
     .select({
@@ -741,7 +741,7 @@ export async function stopRuns(carouselIds: string[]) {
 }
 
 export const createScratchCarouselInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
   title: z.string().trim().max(120).optional(),
   aspect: Aspect.default('4:5'),
@@ -803,7 +803,7 @@ export async function createScratchCarousel(
   input: z.input<typeof createScratchCarouselInput>,
 ): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' | 'upload_not_found' }> {
   const { brandId, title: rawTitle, aspect, requestId, uploadIds, plannedDay } = createScratchCarouselInput.parse(input)
-  const mine = await ownedBrand(actor.userId, brandId)
+  const mine = await ownedBrand(actor, brandId)
   if (!mine) return { ok: false, error: 'not_found' }
   if (uploadIds) {
     const wanted = new Set(uploadIds)
@@ -947,11 +947,11 @@ export async function cutFrames(
 }
 
 /**
- * Puts a photo in a photo layer as one revision by the brand's owner, made by Glendy, only while the layer still shows
+ * Puts a photo in a photo layer as one revision by an owner of the brand, made by Glendy, only while the layer still shows
  * `fromPhotoId`, for the PHOTO_EDIT Workflow. True when the photo is in the layer. `batchId` makes a retry apply once.
  */
 export async function setLayerPhotoIfShowing(input: { carouselId: string; slideId: string; layerId: string; fromPhotoId: string; photoId: string; batchId: string }) {
-  const owner = await db.select({ userId: brand.ownerUserId }).from(carousel).innerJoin(brand, eq(brand.id, carousel.brandId)).where(eq(carousel.id, input.carouselId)).get()
+  const owner = await db.select({ userId: brandMember.userId }).from(carousel).innerJoin(brandMember, eq(brandMember.brandId, carousel.brandId)).where(and(eq(carousel.id, input.carouselId), eq(brandMember.role, 'owner'))).limit(1).get()
   if (!owner) return false
   const { carouselId, slideId, layerId, fromPhotoId, photoId, batchId } = input
   const result = await edit<InvalidOp | { ok: false; error: 'moved' }>(

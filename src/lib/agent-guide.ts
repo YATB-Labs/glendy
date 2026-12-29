@@ -12,7 +12,7 @@ const IMAGE_SKILL_NAME = 'generate-image'
 export const IMAGE_SKILL_URI = `skill://${IMAGE_SKILL_NAME}/SKILL.md`
 export const IMAGE_SKILL_FRONTMATTER = {
   name: IMAGE_SKILL_NAME,
-  description: `Generate or edit an image with ${name} when you have no image generation of your own, as in Claude. Paid from the creator's optional prepaid image wallet. Do not use it if you or your host can generate images.`,
+  description: `Generate or edit an image with ${name} when you have no image generation of your own, as in Claude. Paid from the brand's optional prepaid image wallet. Do not use it if you or your host can generate images.`,
 }
 
 /** The skill's SKILL.md, for a server with the wallet on. Also the generate_image prompt, for clients without MCP skills. */
@@ -56,7 +56,7 @@ Do all of this on one board. When I ask for a change, use your judgment: edit th
 5. Finish it with me. Put the slides I like in the Final Carousel, check each one, and keep changing them until I'm happy. Save the look as a style for next time. Then offer to export, schedule or post it, and never post without my OK.`
 
 /** `brief` goes in the server instructions, which some clients cut at a few thousand characters. The guide adds `detail`. */
-type Section = { title: string; brief: string; detail?: string }
+type Section = { title: string; brief?: string; detail?: string }
 
 const SECTIONS: Section[] = [
   {
@@ -69,9 +69,17 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Accounts',
-    brief: `list_brands first. An omitted brandId means the first brand. list_post_targets needs a carouselId or mediaIds, and lists the brand's connected accounts. None? The creator connects TikTok, Instagram or Facebook at ${url}/posts. You can't do it for them.`,
+    brief: `list_brands first. An omitted brandId means the active one (set_active_brand). list_post_targets needs a carouselId or mediaIds, and lists the brand's connected accounts. None? The creator connects TikTok, Instagram or Facebook at ${url}/posts. You can't do it for them.`,
     detail: `- A blocked account says why: needs_reauth or missing_scope means the creator reconnects it on the same page. pending_review means TikTok still has to approve posting, so post to the other accounts, or export and post by hand.
 - Only converting their videos and posting need an account. Don't let this step hold up the first carousel.`,
+  },
+  {
+    title: 'Teams',
+    detail: `- A brand is a team. list_brands gives the user's role in each brand. Members use everything except member management and billing. Admins manage admins, members and billing. Only owners manage owners.
+- To transfer a brand, an owner calls transfer_brand for someone in it, or invites their email as owner and changes their own role once that person has joined. A brand always keeps one owner.
+- An invite works for 7 days, and only for the email it was sent to. Someone without an account makes one from the emailed link.
+- Confirm the email and the role with the creator before you invite, remove or change someone.
+- The page is ${url}/team. get_billing and create_billing_portal_link are for owners and admins, when billing is on.`,
   },
   {
     title: 'Styles',
@@ -160,12 +168,12 @@ const SECTIONS: Section[] = [
   },
 ]
 
-export const SERVER_INSTRUCTIONS = SECTIONS.map((s) => `${s.title}: ${s.brief}`).join('\n\n')
+export const SERVER_INSTRUCTIONS = SECTIONS.flatMap((s) => (s.brief ? `${s.title}: ${s.brief}` : [])).join('\n\n')
 
 /** Follows SERVER_INSTRUCTIONS while billing is on. Without the tool, a word about the wallet only sends agents looking for it. */
-export const WALLET_INSTRUCTIONS = `Image wallet: Can't generate images, as in Claude? generate_image can, from the creator's optional wallet. How: ${IMAGE_SKILL_URI}`
+export const WALLET_INSTRUCTIONS = `Image wallet: Can't generate images, as in Claude? generate_image can, from the brand's optional wallet. How: ${IMAGE_SKILL_URI}`
 
-const REFERENCE = SECTIONS.map((s) => `## ${s.title}\n\n${s.brief}${s.detail ? `\n\n${s.detail}` : ''}`).join('\n\n')
+const REFERENCE = SECTIONS.map((s) => [`## ${s.title}`, s.brief, s.detail].filter(Boolean).join('\n\n')).join('\n\n')
 
 /** The getting_started prompt: the creator's request, with everything the agent needs to carry it out. */
 export const GETTING_STARTED_MESSAGE = `${ONBOARDING_PROMPT}\n\n# How to use ${name}\n\n${REFERENCE}`

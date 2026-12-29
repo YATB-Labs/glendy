@@ -199,6 +199,7 @@ export default {
   linkMessage: 'Message with the link',
   linkButton: 'Link button',
   watermark: 'Watermark',
+  watermarkAsk: 'Only an owner or admin can turn this off, because it needs a paid add-on.',
   // The quoted words are the watermark itself, which is sent in English.
   watermarkAdd: `Add “sent with ${siteConfig.host}”`,
   saveRule: 'Save rule',

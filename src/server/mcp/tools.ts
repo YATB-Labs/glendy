@@ -12,7 +12,7 @@ import { MAX_INSTRUCTIONS, MAX_TITLE } from '#/lib/styles'
 import { VIDEO_FILE_TYPES } from '#/lib/videos'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
 import { billingEnabled } from '#/server/billing/flags'
-import { listBrands } from '#/server/brands'
+import { listBrands, requireManager } from '#/server/brands'
 import {
   createScratchCarousel,
   createScratchCarouselInput,
@@ -48,7 +48,7 @@ import {
   listConvertiblePostsInput,
 } from '#/server/carousel/conversions'
 import { exportCarousel, exportCarouselInput, getExport, getExportInput, type ExportView } from '#/server/carousel/exports'
-import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, withImages, type CarouselTool } from '#/server/carousel/tools'
+import { carouselUrl, inUploadBrand, isImageResult, TOOLS as CAROUSEL_TOOLS, toolInputSchema, uploadCarouselId, withImages } from '#/server/carousel/tools'
 import { finishUpload, openUpload, openUploadInput, resumeUpload } from '#/server/library/files'
 import { generateImage, generateImageInput, getImageGeneration, getImageGenerationInput } from '#/server/library/generate-image'
 import { finalizeMediaUpload, finalizeMediaUploadInput, requestMediaUpload, requestMediaUploadInput } from '#/server/library/media-upload'
@@ -131,32 +131,8 @@ import {
 import { verifyConnection, type McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { SLIDE_SIZES_URI } from './slide-sizes-guide'
-
-export type McpToolAnnotations = {
-  readOnlyHint?: boolean
-  destructiveHint?: boolean
-  idempotentHint?: boolean
-  openWorldHint?: boolean
-}
-
-export type McpTool = {
-  tool: CarouselTool
-  annotations: McpToolAnnotations
-  /** Resolves the brand metered for this tool, or `'none'` for brand-less discovery calls. */
-  brand: ToolBrandResolver
-}
-
-const makeTool = <I extends z.ZodObject>(
-  name: string,
-  description: string,
-  input: I,
-  options: { annotations: McpToolAnnotations; brand: ToolBrandResolver<z.infer<I>> },
-  run: (actor: McpActor, input: z.infer<I>) => Promise<unknown>,
-): McpTool => ({
-  tool: { name, description, input, run: run as unknown as CarouselTool['run'] },
-  annotations: options.annotations,
-  brand: options.brand as ToolBrandResolver,
-})
+import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
+import { makeTool, type McpTool, type McpToolAnnotations } from './tool'
 
 type CarouselToolName = (typeof CAROUSEL_TOOLS)[number]['name']
 type CarouselToolInput<N extends CarouselToolName> = z.infer<Extract<(typeof CAROUSEL_TOOLS)[number], { name: N }>['input']>
@@ -213,7 +189,7 @@ function withAbsoluteExportUrls(exp: ExportView): ExportView {
 const SIZE_HINT = `Slide size: ${ASPECT_HINT}. ${SLIDE_SIZES_URI} lists the sizes each platform uses. Instagram posts only ratios from 4:5 to 1.91:1, and TikTok only up to 1080x1920.`
 
 const createCarouselMcpInput = z.object({
-  brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
+  brandId: z.string().min(1).optional().describe("Brand id. Omit to use the active brand."),
   title: z.string().trim().max(120).optional().describe('Carousel title. Defaults to "Untitled carousel".'),
   aspect: Aspect.default('4:5').describe(SIZE_HINT),
   requestId: z.uuid().optional().describe('Optional UUID idempotency key so retries return the same carousel.'),
@@ -221,20 +197,20 @@ const createCarouselMcpInput = z.object({
   plannedDay: createScratchCarouselInput.shape.plannedDay.describe('The day the creator plans to post it, YYYY-MM-DD in their time zone. It shows on their calendar until it is posted or scheduled. It posts nothing.'),
 })
 
-const WATERMARK_RULE = `watermark (default true) adds the ${WATERMARK_HOST} sign-off to its replies and messages; only a brand with the no-watermark add-on (${AUTO_REPLY_ADDON_PRICE}/mo, which its owner adds on /billing) may set it false, otherwise the call returns plan_required.`
+const WATERMARK_RULE = `watermark (default true) adds the ${WATERMARK_HOST} sign-off to its replies and messages; only a brand with the no-watermark add-on (${AUTO_REPLY_ADDON_PRICE}/mo, which an owner or admin adds on /billing) may set it false, otherwise the call returns plan_required.`
 
 /** Comment auto-reply tools: listed and callable only for a user with the comment-auto-reply flag (executeMcpTool). */
 const AUTO_REPLY_TOOLS: readonly McpTool[] = [
   makeTool(
     'get_auto_replies',
-    "Reads a brand's comment auto-replies: each connected Instagram account (connectionId) with its replies state and its rules. Omit brandId for the first brand.",
+    "Reads a brand's comment auto-replies: each connected Instagram account (connectionId) with its replies state and its rules. Omit brandId for the active brand.",
     repliesOverviewInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
     (actor, input) => getRepliesOverview(actor, input),
   ),
   makeTool(
     'list_auto_reply_activity',
-    'Lists the comments auto-replies matched in the last 30 days, newest first, with how each public reply, private message and link message went. Filter by connectionId or outcome; pass next as cursor for the next page. Omit brandId for the first brand.',
+    'Lists the comments auto-replies matched in the last 30 days, newest first, with how each public reply, private message and link message went. Filter by connectionId or outcome; pass next as cursor for the next page. Omit brandId for the active brand.',
     listReplyActivityInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
     (actor, input) => listReplyActivity(actor, input),
@@ -391,7 +367,7 @@ const UPLOAD_STEPS =
 const VIDEO_TOOLS: readonly McpTool[] = [
   makeTool(
     'create_video',
-    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer. The creator never waits for an upload: the video, its assets and its drafts exist here before their files do. When you have something for them to review, request_video_draft_upload makes it a version at once, and request_video_review plays it from your disk, so they can comment while you run the uploadCommand in the background. Send the footage, audio and pictures worth keeping with request_video_asset_upload, in the background too. Call finalize_video_upload as each file finishes. Returns the video with its url, the page to show the creator. Omit brandId for the first brand.',
+    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer. The creator never waits for an upload: the video, its assets and its drafts exist here before their files do. When you have something for them to review, request_video_draft_upload makes it a version at once, and request_video_review plays it from your disk, so they can comment while you run the uploadCommand in the background. Send the footage, audio and pictures worth keeping with request_video_asset_upload, in the background too. Call finalize_video_upload as each file finishes. Returns the video with its url, the page to show the creator. Omit brandId for the active brand.',
     createVideoInput,
     { annotations: { destructiveHint: false, openWorldHint: false }, brand: byOptionalBrand },
     async (actor, input) => {
@@ -411,7 +387,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'list_videos',
-    "Lists a brand's video projects, the last one worked on first, each with its latestDraft and assetCount. These are not posted videos: list_posts and list_convertible_posts show those. Omit brandId for the first brand.",
+    "Lists a brand's video projects, the last one worked on first, each with its latestDraft and assetCount. These are not posted videos: list_posts and list_convertible_posts show those. Omit brandId for the active brand.",
     listVideosInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
     async (actor, input) => {
@@ -545,11 +521,11 @@ const TOOL_FLAGS = new Map<string, PostHogFlag>([
 // MCP clients commonly give up on a call after 60 seconds.
 const IMAGE_WAIT_MS = 45_000
 
-/** Paid from the user's wallet, so they exist only while billing is on. */
+/** Paid from the brand's wallet, so they exist only while billing is on. */
 const WALLET_TOOLS: readonly McpTool[] = [
   makeTool(
     'generate_image',
-    "Makes an image with an AI model and saves it in the brand's Uploads. ONLY call this if you, the agent or its host, have no built-in image generation tool. If you have one (ChatGPT and Antigravity do), use yours and add the result with upload_media or request_media_upload. This tool spends the user's prepaid image wallet, which is optional and used for nothing else: exactly what the provider charges for the whole request (prompt, references, thinking and image), with no markup. With too little in the wallet it makes nothing and returns insufficient_balance with topUpUrl, where the user can add money if they want to. An upper estimate of the cost is held first, then settled to the real one: costUsd is the final charge, and a failed image costs nothing. Returns uploadId, usable at once as a photoId in create_frame and update_frame; look at the image with get_photo. If it answers status generating, poll get_image_generation. Errors: insufficient_balance, reference_not_found, refused (the model's safety system blocked it: change the prompt), generation_failed.",
+    "Makes an image with an AI model and saves it in the brand's Uploads. ONLY call this if you, the agent or its host, have no built-in image generation tool. If you have one (ChatGPT and Antigravity do), use yours and add the result with upload_media or request_media_upload. This tool spends the brand's prepaid image wallet, which its whole team shares and which is optional and used for nothing else: exactly what the provider charges for the whole request (prompt, references, thinking and image), with no markup. With too little in the wallet it makes nothing and returns insufficient_balance with topUpUrl, where an owner or admin of the brand can add money if they want to. An upper estimate of the cost is held first, then settled to the real one: costUsd is the final charge, and a failed image costs nothing. Returns uploadId, usable at once as a photoId in create_frame and update_frame; look at the image with get_photo. If it answers status generating, poll get_image_generation. Errors: insufficient_balance, reference_not_found, refused (the model's safety system blocked it: change the prompt), generation_failed.",
     generateImageInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: byOptionalBrand },
     async (actor, input) => {
@@ -572,7 +548,7 @@ const WALLET_TOOLS: readonly McpTool[] = [
     },
   ),
 ]
-const WALLET_TOOL_NAMES = new Set(WALLET_TOOLS.map((entry) => entry.tool.name))
+const BILLING_TOOL_NAMES = new Set([...WALLET_TOOLS, ...BILLING_TOOLS].map((entry) => entry.tool.name))
 
 export const MCP_TOOLS: readonly McpTool[] = [
   makeTool(
@@ -584,11 +560,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'list_brands',
-    "Lists the user's brands (id and name). Use a brandId in list_carousels, create_carousel, or list_styles, or omit it to default to the first brand.",
+    "Lists every brand the user is in, their own and the teams they joined, each with their role (owner, admin or member). active marks the one a call uses when you omit brandId: the user's first, until set_active_brand picks another.",
     z.object({}),
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: 'none' },
     (actor) => listBrands(actor),
   ),
+  ...TEAM_TOOLS,
   makeTool(
     'create_carousel',
     'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead.',
@@ -624,7 +601,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     'create_style',
     'Creates an empty carousel style in a brand with an optional title and instructions, and returns it. Fill it with update_style. Sending the same batchId again returns the same style.',
     z.object({
-      brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
+      brandId: z.string().min(1).optional().describe("Brand id. Omit to use the active brand."),
       batchId: z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.'),
       title: z.string().max(MAX_TITLE).optional().describe(`At most ${MAX_TITLE} characters.`),
       instructions: z.string().max(MAX_INSTRUCTIONS).optional().describe(`How carousels in this style look and read. At most ${MAX_INSTRUCTIONS} characters.`),
@@ -635,7 +612,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   makeTool(
     'create_starter_styles',
     "Adds Glendy's starter styles to a brand: the slugs list_styles gives under starters, or omit slugs for every one the brand is missing. A starter the brand already has is skipped.",
-    restoreStartersInput.extend({ brandId: restoreStartersInput.shape.brandId.describe("Brand id. Omit to use the account's first brand.") }),
+    restoreStartersInput.extend({ brandId: restoreStartersInput.shape.brandId.describe("Brand id. Omit to use the active brand.") }),
     { annotations: { idempotentHint: true, openWorldHint: false }, brand: byOptionalBrand },
     (actor, input) => restoreStarters(actor, input),
   ),
@@ -664,7 +641,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     'sync_posts',
     'Starts a fresh import of posts and metrics from the brand\'s connected Instagram, TikTok and Facebook accounts, in the background. Each account comes back as started, joins the sync already running, or recent when it was synced in the last 5 minutes (nothing starts then), or failed when its last sync failed in the last 5 minutes or could not start. Poll list_post_syncs with the returned syncIds until each is complete or failed, then read posts with list_convertible_posts.',
     syncPostsInput.extend({
-      brandId: syncPostsInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
+      brandId: syncPostsInput.shape.brandId.describe("Brand id. Omit to use the active brand."),
       accountId: syncPostsInput.shape.accountId.describe('One account, by accountId from list_convertible_posts. Omit to sync every connected account with View posts.'),
     }),
     { annotations: { idempotentHint: true, openWorldHint: true }, brand: byOptionalBrand },
@@ -701,7 +678,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     'convert_post',
     'Starts a carousel from a synced video post: makes a blank board for you to design on, and downloads and transcribes the video in the background. Answers at once with the board\'s carouselId and its url: open the url in a browser, or send it to the creator, before you do anything else, so they can watch. Then poll get_carousel until videoStatus is "ready", and read get_transcript. Calling again returns the same board, and retries a video that failed. A video converted before can come back with a board that has slides on it: to start over, send a new requestId.',
     convertPostToBoardInput.extend({
-      brandId: convertPostToBoardInput.shape.brandId.describe("Brand id. Omit to use the account's first brand."),
+      brandId: convertPostToBoardInput.shape.brandId.describe("Brand id. Omit to use the active brand."),
       postId: convertPostToBoardInput.shape.postId.describe('The post, by id (from list_convertible_posts).'),
       requestId: convertPostToBoardInput.shape.requestId.describe('A UUID that names the board: the same one returns the same board, and a new one adds another board for the same video. Omit to get the newest board the video has, or its first.'),
       aspect: convertPostToBoardInput.shape.aspect.describe(`${SIZE_HINT} For a new board only: for one that exists, use update_carousel's doc.setAspect.`),
@@ -737,7 +714,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_media_upload',
-    "Starts uploads of up to 20 files from your local disk (files), and of videos at public URLs (videoUrls). Files can be images (JPEG, PNG, WebP, GIF or AVIF, max 10 MiB each) into the brand's Uploads library, and videos (MP4 or MOV, max 1 GiB each) to publish with schedule_post. An image gets one signed PUT URL: PUT the file right away, since it expires in 15 minutes, and send the returned headers exactly as given, because the URL takes only the file's declared type and exact size. curlExample is the real command for the first image. A video goes up in parts: run its uploadCommand, or PUT each partBytes slice (the last is shorter) to partUrl with {partNumber} counted from 1; a part can be sent again, until expiresAt. The files go straight to storage and never pass through the MCP. A video in videoUrls needs nothing sent: Glendy downloads it. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the first brand.",
+    "Starts uploads of up to 20 files from your local disk (files), and of videos at public URLs (videoUrls). Files can be images (JPEG, PNG, WebP, GIF or AVIF, max 10 MiB each) into the brand's Uploads library, and videos (MP4 or MOV, max 1 GiB each) to publish with schedule_post. An image gets one signed PUT URL: PUT the file right away, since it expires in 15 minutes, and send the returned headers exactly as given, because the URL takes only the file's declared type and exact size. curlExample is the real command for the first image. A video goes up in parts: run its uploadCommand, or PUT each partBytes slice (the last is shorter) to partUrl with {partNumber} counted from 1; a part can be sent again, until expiresAt. The files go straight to storage and never pass through the MCP. A video in videoUrls needs nothing sent: Glendy downloads it. Then call finalize_media_upload with the uploadTokens. Give carouselId for that carousel's brand, or brandId, or neither for the active brand.",
     requestMediaUploadInput.extend({ carouselId: uploadCarouselId }),
     { annotations: { openWorldHint: true }, brand: byBrandTarget },
     (actor, input) => inUploadBrand(actor, input, (target) => requestMediaUpload(actor, target)),
@@ -751,6 +728,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ),
   ...SLIDE_COMMENT_TOOLS,
   ...WALLET_TOOLS,
+  ...BILLING_TOOLS,
   ...AUTO_REPLY_TOOLS,
   ...VIDEO_TOOLS,
   ...CAROUSEL_TOOLS.map((tool) => {
@@ -776,8 +754,8 @@ const DESCRIPTORS: McpToolDescriptor[] = MCP_TOOLS.map(({ tool, annotations }) =
   annotations,
 }))
 
-/** Tool definitions formatted for MCP `tools/list`: wallet tools only while billing is on. */
-export const listMcpTools = () => (billingEnabled() ? DESCRIPTORS : DESCRIPTORS.filter((tool) => !WALLET_TOOL_NAMES.has(tool.name)))
+/** Tool definitions formatted for MCP `tools/list`: wallet and billing tools only while billing is on. */
+export const listMcpTools = () => (billingEnabled() ? DESCRIPTORS : DESCRIPTORS.filter((tool) => !BILLING_TOOL_NAMES.has(tool.name)))
 
 /** MCP `tools/list` for one user: a flagged tool only with the user's flag. */
 export async function listMcpToolsFor(actor: McpActor): Promise<McpToolDescriptor[]> {
@@ -803,7 +781,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   // Without its flag a tool doesn't exist: no metering, no parse, the same answer as a made-up name.
   const flag = TOOL_FLAGS.get(name)
   if (flag && !(await flagEnabledForUser(flag, actor.userId))) return { kind: 'unknown_tool' }
-  if (WALLET_TOOL_NAMES.has(name) && !billingEnabled()) return { kind: 'unknown_tool' }
+  if (BILLING_TOOL_NAMES.has(name) && !billingEnabled()) return { kind: 'unknown_tool' }
   const parsed = entry.tool.input.safeParse(rawArgs ?? {})
   if (!parsed.success) {
     return {
@@ -813,6 +791,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
     }
   }
   let admitted: AdmittedAgentCall | null = null
+  let caller = actor
   if (billingEnabled()) {
     if (entry.brand !== 'none') {
       const resolved = await entry.brand(actor, parsed.data as never)
@@ -820,25 +799,34 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
         return { kind: 'result', isError: true, result: resolved.result }
       }
       if (resolved.kind === 'brand') {
-        // Brand resolvers only return brands the actor owns, so the free allowance charged is the brand owner's.
+        // Free calls are the actor's own, whichever of their brands the call is for.
         const admission = await admitAgentCall(actor, resolved.brandId)
         if (!admission.ok) {
-          const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
+          // Only owners and admins can open billing, so a member gets no link.
+          const { brandId } = resolved
+          const canUpgrade = (await requireManager(actor.userId, brandId)).ok
+          const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(brandId)}`)
           const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
           const unit = formatCalls(CALLS_PER_PLAN_UNIT)
           if (admission.error === 'monthly_limit_reached') {
-            const message = `This brand used all ${formatCalls(admission.limit)} monthly MCP calls (${formatCalls(admission.used)} / ${formatCalls(admission.limit)}). Add a unit (+${price} per ${unit} calls) at ${billingUrl}.`
-            return { kind: 'result', isError: true, result: { ...admission, brandId: resolved.brandId, remaining: 0, billingUrl, message } }
+            const used = `This brand used all ${formatCalls(admission.limit)} monthly MCP calls (${formatCalls(admission.used)} / ${formatCalls(admission.limit)}).`
+            const message = canUpgrade ? `${used} Add a unit (+${price} per ${unit} calls) at ${billingUrl}.` : `${used} Ask an owner or admin of the brand (list_members) to add a unit (+${price} per ${unit} calls).`
+            return { kind: 'result', isError: true, result: { ...admission, brandId, remaining: 0, ...(canUpgrade && { billingUrl }), message } }
           }
-          const upgradeUrl = absoluteUrl(`/billing/upgrade?brand=${encodeURIComponent(resolved.brandId)}`)
-          const message = `You've used all ${formatCalls(admission.used)} / ${formatCalls(admission.limit)} free ${siteConfig.name} MCP calls this week. Free calls reset Monday 00:00 UTC (${admission.resetsAt}). Want to keep rolling? Upgrade this brand right away at ${upgradeUrl} (${price} for ${unit} MCP calls/mo).`
-          return { kind: 'result', isError: true, result: { ...admission, brandId: resolved.brandId, remaining: 0, upgradeUrl, billingUrl, message } }
+          const upgradeUrl = absoluteUrl(`/billing/upgrade?brand=${encodeURIComponent(brandId)}`)
+          const used = `You've used all ${formatCalls(admission.used)} / ${formatCalls(admission.limit)} free ${siteConfig.name} MCP calls this week. Free calls reset Monday 00:00 UTC (${admission.resetsAt}).`
+          const message = canUpgrade
+            ? `${used} Want to keep rolling? Upgrade this brand right away at ${upgradeUrl} (${price} for ${unit} MCP calls/mo).`
+            : `${used} To keep going before then, ask an owner or admin of the brand (list_members) to upgrade it (${price} for ${unit} MCP calls/mo).`
+          return { kind: 'result', isError: true, result: { ...admission, brandId, remaining: 0, ...(canUpgrade && { upgradeUrl, billingUrl }), message } }
         }
         admitted = admission.call
+        // Without this, a user who leaves the brand right now would have the call done in another brand of theirs.
+        caller = { ...actor, onlyBrandId: resolved.brandId }
       }
     }
   }
-  const answer = await runTool(entry, actor, name, parsed.data)
+  const answer = await runTool(entry, caller, name, parsed.data)
   // Failed calls don't count: settling a failure gives back the slot the call was admitted with.
   if (admitted) await settleAgentCall(admitted, !answer.isError)
   return answer

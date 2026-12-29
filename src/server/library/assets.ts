@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { newId } from '#/lib/carousel-doc'
 import { imageSize, MAX_IMAGE_BYTES } from '#/lib/styles'
 import { storyboardPath, uploadPath } from '#/lib/uploads'
-import { requireBrand } from '#/server/brands'
+import { requireBrand, memberOf } from '#/server/brands'
 import { cursor, cursorOf, decode } from '#/server/carousel/cursor'
 import { deleteAll } from '#/server/carousel/keys'
 import { dropParts } from '#/server/videos/files'
@@ -228,7 +228,7 @@ const ownedAssets = (actor: Actor, ids: string[], brandId?: string) =>
     .select({ id: brandAsset.id, brandId: brandAsset.brandId, kind: brandAsset.kind, r2Key: brandAsset.r2Key, uploadId: brandAsset.uploadId, sizeBytes: brandAsset.sizeBytes })
     .from(brandAsset)
     .innerJoin(brand, eq(brand.id, brandAsset.brandId))
-    .where(and(inArray(brandAsset.id, ids), eq(brand.ownerUserId, actor.userId), brandId ? eq(brandAsset.brandId, brandId) : undefined))
+    .where(and(inArray(brandAsset.id, ids), memberOf(actor.userId), brandId ? eq(brandAsset.brandId, brandId) : undefined))
 
 export const renameUploadInput = z.object({
   uploadId: z.string().min(1).describe('Upload id (e.g. from list_uploads).'),
@@ -406,7 +406,7 @@ export async function getUploadImage(
     .where(
       and(
         eq(brandAsset.id, input.uploadId),
-        eq(brand.ownerUserId, actor.userId),
+        memberOf(actor.userId),
         input.brandId ? eq(brandAsset.brandId, input.brandId) : undefined,
       ),
     )

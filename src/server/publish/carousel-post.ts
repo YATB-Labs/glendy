@@ -2,7 +2,7 @@
 // while the export renders on the server. Whichever sees the export finished and the jobs saved starts them: the Post
 // call itself when the export was ready first, or the export's last step (ExportWorkflow). Both may; starting is
 // idempotent. The client can leave right after the call.
-import { and, eq, inArray, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { exportSize } from '#/lib/carousel-doc'
 import type { PublishError } from '#/lib/publish'
@@ -10,7 +10,7 @@ import { LONGEST_CAPTION } from '#/lib/publish-rules'
 import { ownedDraft } from '#/server/carousel/carousels'
 import { exportCarousel, firstReady } from '#/server/carousel/exports'
 import { db } from '#/server/db/client'
-import { carouselExport, publishJob, publishPost } from '#/server/db/schema'
+import { brandMember, carouselExport, publishJob, publishPost } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import { mediaFromExport, mediaFromExportInput } from './from-export'
 import { checkAccount, endJobs, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
@@ -161,6 +161,8 @@ export async function startPreparedJobs(exportId: string) {
       brandId: publishJob.brandId,
       accountId: publishJob.socialAccountId,
       userId: publishJob.createdByUserId,
+      // Who made the post can have left the brand since. The post is the brand's, so the slides are read as an owner.
+      ownerId: sql<string>`(select ${brandMember.userId} from ${brandMember} where ${brandMember.brandId} = ${publishJob.brandId} and ${brandMember.role} = 'owner' limit 1)`,
       caption: publishJob.caption,
       settings: publishJob.settings,
       status: publishJob.status,
@@ -171,7 +173,7 @@ export async function startPreparedJobs(exportId: string) {
   await Promise.all(
     jobs.map(async (job) => {
       if (job.status === 'preparing') {
-        const files = job.ordinals?.length ? await mediaFromExport({ userId: job.userId }, { exportId, ordinals: job.ordinals }) : ({ ok: false, error: 'not_found' } as const)
+        const files = job.ordinals?.length ? await mediaFromExport({ userId: job.ownerId }, { exportId, ordinals: job.ordinals }) : ({ ok: false, error: 'not_found' } as const)
         if (!files.ok) return endPreparing(eq(publishJob.id, job.id), files.error)
         const checked = await checkAccount({ ...job, files: files.media })
         if (!checked.ok) return endPreparing(eq(publishJob.id, job.id), checked.error)

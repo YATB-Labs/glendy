@@ -53,6 +53,7 @@ export default {
   consentEdit: 'Create, edit, export, and delete carousels and styles',
   consentUploads: 'Add and delete uploads',
   consentPublish: 'Publish and schedule posts to your connected accounts',
+  consentTeam: 'Invite people, change roles, and see billing in teams you manage',
   consentReplies: 'Create, change, and delete your auto replies',
   consentAllow: 'Allow',
   consentConnecting: 'Connecting…',

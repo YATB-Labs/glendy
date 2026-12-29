@@ -1,18 +1,21 @@
 // Stripe's Customer Portal cannot add a second product, and it refuses to change the units of a subscription that has one.
 import { z } from 'zod'
 import { ENTITLED_STATUSES, MAX_SELF_SERVE_UNITS } from '#/lib/billing'
-import { requireBrand } from '#/server/brands'
+import { requireManager } from '#/server/brands'
 import { captureServerException } from '#/server/posthog'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import type { AgentCallsActor } from './agent-calls'
 import { callPlanBrandInput, currentRow, getCallPlan, isCallPlanEntitled, syncCallPlanSubscription } from './call-plan'
+import { mayOpenCustomer } from './customer'
 import { billingEnabled } from './flags'
 import { autoReplyAddonItem, autoReplyAddonPriceId, callPlanItem, getSubscription, StripeError, updateSubscription, type StripeSubscription } from './stripe'
 
 type Row = NonNullable<Awaited<ReturnType<typeof currentRow>>>
 
 /** Saves only what it read after the change: a webhook for an earlier change can otherwise save older items with a later time. */
-async function changeItems(row: Row, change: (sub: StripeSubscription) => Record<string, unknown> | null) {
+async function changeItems(actor: AgentCallsActor, row: Row, change: (sub: StripeSubscription) => Record<string, unknown> | null) {
+  // It charges the saved card, so it takes who may open that customer's portal.
+  if (!(await mayOpenCustomer(actor.userId, row.brandId, row.stripeCustomerId))) return { ok: false as const, error: 'payer_only' as const }
   let failure: unknown
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -50,7 +53,8 @@ export const setAutoReplyAddonInput = callPlanBrandInput.extend({ on: z.boolean(
 export async function setAutoReplyAddon(actor: AgentCallsActor, input: z.infer<typeof setAutoReplyAddonInput>) {
   if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
   const { brandId, on } = setAutoReplyAddonInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false as const, error: 'not_found' as const }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   if (on && !(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false as const, error: 'not_found' as const }
   const price = autoReplyAddonPriceId()
   if (!price) {
@@ -59,7 +63,7 @@ export async function setAutoReplyAddon(actor: AgentCallsActor, input: z.infer<t
   }
   const row = await currentRow(brandId)
   if (!row || !isCallPlanEntitled(row)) return { ok: false as const, error: 'plan_required' as const }
-  const changed = await changeItems(row, (sub) => {
+  const changed = await changeItems(actor, row, (sub) => {
     const addon = autoReplyAddonItem(sub)
     if (on) return addon ? null : { price, quantity: 1 }
     return addon ? { id: addon.id, deleted: true } : null
@@ -73,10 +77,11 @@ export const raiseCallPlanUnitsInput = callPlanBrandInput.extend({ quantity: z.n
 export async function raiseCallPlanUnits(actor: AgentCallsActor, input: z.infer<typeof raiseCallPlanUnitsInput>) {
   if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
   const { brandId, quantity } = raiseCallPlanUnitsInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false as const, error: 'not_found' as const }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   const row = await currentRow(brandId)
   if (!row || !isCallPlanEntitled(row)) return { ok: false as const, error: 'plan_required' as const }
-  const changed = await changeItems(row, (sub) => {
+  const changed = await changeItems(actor, row, (sub) => {
     const item = callPlanItem(sub)
     return item && (item.quantity ?? 0) < quantity ? { id: item.id, quantity } : null
   })

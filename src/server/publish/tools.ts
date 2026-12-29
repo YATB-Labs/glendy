@@ -138,10 +138,10 @@ export const PUBLISH_TOOLS = [
   ),
   tool(
     'list_posts',
-    "Lists a brand's posts (brandId, a carousel's brand, or with neither the first brand), newest first, with each post's status, schedule, and per-account outcome. Filter by status and by a time range (a scheduled post counts at its scheduledAt).",
+    "Lists a brand's posts (brandId, a carousel's brand, or with neither the active brand), newest first, with each post's status, schedule, and per-account outcome. Filter by status and by a time range (a scheduled post counts at its scheduledAt).",
     z.object({
-      carouselId: z.string().min(1).optional().describe('A carousel; its brand. Give this or brandId, not both; omit both for the first brand.'),
-      brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both; omit both for the first brand.'),
+      carouselId: z.string().min(1).optional().describe('A carousel; its brand. Give this or brandId, not both; omit both for the active brand.'),
+      brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both; omit both for the active brand.'),
       statuses: z.array(z.enum(POST_STATUSES)).optional(),
       from: when.optional().describe('At or after this time.'),
       to: when.optional().describe('Before this time.'),
@@ -153,7 +153,7 @@ export const PUBLISH_TOOLS = [
       const page = { ...filters, cursor, limit: pageLimit({ limit }, MAX_POST_PAGE) }
       if (brandId) return listPosts(actor, { brandId, ...page })
       if (id === undefined) {
-        const first = await ownedBrand(actor.userId)
+        const first = await ownedBrand(actor)
         return first ? listPosts(actor, { brandId: first.id, ...page }) : { ok: false, error: 'not_found' }
       }
       const draft = await ownedDraft(actor, id as string)

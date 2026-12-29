@@ -23,7 +23,7 @@ const EXT_FOR_TYPE: Record<McpImageType, string> = {
 }
 
 export const uploadMediaInput = z.object({
-  brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
+  brandId: z.string().min(1).optional().describe("Brand id. Omit to use the active brand."),
   dataBase64: z
     .string()
     .min(1)
@@ -200,7 +200,7 @@ export async function uploadMedia(
   const hasUrl = Boolean(input.sourceUrl)
   if (hasBase64 === hasUrl) return { ok: false, error: 'invalid_source' }
 
-  const brand = await ownedBrand(actor.userId, input.brandId)
+  const brand = await ownedBrand(actor, input.brandId)
   if (!brand) return { ok: false, error: 'not_found' }
 
   const hintMime = normalizeMime(input.contentType)

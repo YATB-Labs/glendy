@@ -5,6 +5,7 @@ type ChangeError = Extract<Awaited<ReturnType<typeof setAutoReplyAddon>>, { ok: 
 
 const COPY: Partial<Record<ChangeError, PlainKey>> = {
   payment_failed: 'billing.changePaymentFailed',
+  payer_only: 'billing.changePayer',
   change_scheduled: 'billing.changeScheduled',
   addon_unavailable: 'billing.repliesUnavailable',
 }

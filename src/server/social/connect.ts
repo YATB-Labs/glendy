@@ -89,10 +89,10 @@ export const connectOptions = (repliesEnabled = commentAutoReplyEnabled(), youtu
     return { platform, combos: repliesEnabled ? availableCombos(platform, true) : initial ? [initial] : [], initial }
   })
 
-/** Onboarding's connect step: the actor's first brand, what it can connect and ask for, and what is connected so far.
+/** Onboarding's connect step: the actor's active brand, what it can connect and ask for, and what is connected so far.
  *  `replies` is in Instagram's options only while the actor has comment auto-replies. */
 export async function connectStep(actor: Actor) {
-  const brand = await ownedBrand(actor.userId)
+  const brand = await ownedBrand(actor)
   if (!brand) return { ok: false as const, error: 'no_brand' as const }
   const [repliesEnabled, youtubeEnabled, connections] = await Promise.all([
     commentAutoReplyEnabledForUser(actor.userId),
@@ -217,6 +217,8 @@ export async function completeConnect(
   const fail = (error: ConnectError) => ({ ok: false as const, returnTo: row.returnTo, error })
   if (input.error) return fail(input.error === 'access_denied' ? 'denied' : 'unknown')
   if (!input.code) return fail('unknown')
+  // They may have left the brand, or been removed, since the start.
+  if (!(await requireBrand(actor.userId, row.brandId))) return fail('expired')
 
   const repliesEnabled = await commentAutoReplyEnabledForUser(actor.userId)
   // Checked again: a feature turned off since the start (COMMENT_AUTO_REPLY_ENABLED) is dropped, and its scopes with it,

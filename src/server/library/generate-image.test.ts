@@ -41,8 +41,8 @@ const step = {
 const runWorkflow = (generationId: string) =>
   new (ImageGenerateWorkflow as unknown as new () => InstanceType<typeof ImageGenerateWorkflow>)().run({ workflowName: 'glendy-image-generate', payload: { generationId } } as unknown as WorkflowEvent<{ generationId: string }>, step)
 
-const fund = (cents: number, userId = 'u1') =>
-  harness.current.sqlite.exec(`INSERT INTO wallet_ledger (reference_id, entry_type, user_id, amount_micros, created_at) VALUES ('cs_${userId}', 'topup', '${userId}', ${cents * 10_000}, 1)`)
+const fund = (cents: number, brandId = 'b1') =>
+  harness.current.sqlite.exec(`INSERT INTO wallet_ledger (reference_id, entry_type, user_id, brand_id, amount_micros, created_at) VALUES ('cs_${brandId}', 'topup', 'u1', '${brandId}', ${cents * 10_000}, 1)`)
 const count = (table: string) => (harness.current.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
 
 beforeEach(() => {
@@ -122,7 +122,7 @@ describe('a generated image', () => {
     expect(done).toMatchObject({ status: 'ready', costUsd: 0.043515, balanceUsd: 4.956485, url: `https://glendy.test/api/brands/b1/assets/${done.uploadId}/file` })
     const library = await listBrandAssets(dana, { brandId: 'b1' })
     expect(library.ok && library.assets.find((a) => a.id === done.uploadId)).toMatchObject({ contentType: 'image/png', width: 1, height: 1 })
-    expect(await getWallet(dana)).toMatchObject({ wallet: { activity: [{ kind: 'image', status: 'ready', amountMicros: -COST }, { kind: 'topup' }] } })
+    expect(await getWallet(dana, { brandId: 'b1' })).toMatchObject({ wallet: { activity: [{ kind: 'image', status: 'ready', amountMicros: -COST }, { kind: 'topup' }] } })
   })
 
   it('is charged its whole cost when that is more than the hold, as far as the wallet goes', async () => {
@@ -131,7 +131,7 @@ describe('a generated image', () => {
     const first = await begun()
     await runWorkflow(first.generationId)
     expect(await read(first.generationId)).toMatchObject({ status: 'ready', costUsd: 0.06, balanceUsd: 0.04 })
-    harness.current.sqlite.exec(`INSERT INTO wallet_ledger VALUES ('cs_more', 'topup', 'u1', 10000, 1)`)
+    harness.current.sqlite.exec(`INSERT INTO wallet_ledger (reference_id, entry_type, user_id, brand_id, amount_micros, created_at) VALUES ('cs_more', 'topup', 'u1', 'b1', 10000, 1)`)
     cost.mockResolvedValueOnce(0.06)
     const second = await begun()
     await runWorkflow(second.generationId)
@@ -178,33 +178,43 @@ describe('a generated image', () => {
     put.mockRestore()
     expect(model).toHaveBeenCalledTimes(1)
     await runWorkflow(generationId)
-    expect(await walletBalanceMicros('u1')).toBe(5_000_000 - COST)
+    expect(await walletBalanceMicros('b1')).toBe(5_000_000 - COST)
   })
 })
 
 describe('the wallet', () => {
   it('refuses an image it cannot cover, and never asks the model', async () => {
     fund(4)
-    expect(await ask()).toEqual({ ok: false, error: 'insufficient_balance', requiredUsd: HOLD / 1e6, balanceUsd: 0.04, topUpUrl: 'https://glendy.test/billing' })
-    expect([started, count('image_generation'), await walletBalanceMicros('u1')]).toEqual([[], 0, 40_000])
+    expect(await ask()).toEqual({ ok: false, error: 'insufficient_balance', requiredUsd: HOLD / 1e6, balanceUsd: 0.04, topUpUrl: 'https://glendy.test/billing?brand=b1' })
+    expect([started, count('image_generation'), await walletBalanceMicros('b1')]).toEqual([[], 0, 40_000])
+  })
+
+  it('pays for a member’s image, and does not tell them the balance', async () => {
+    harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role, created_at) VALUES ('b1', 'u2', 'member', 1)`)
+    const eve = { userId: 'u2' }
+    expect(await ask({ brandId: 'b1' }, eve)).toMatchObject({ ok: false, error: 'insufficient_balance', balanceUsd: null })
+    fund(500)
+    const made = await ask({ brandId: 'b1' }, eve)
+    expect(made).toMatchObject({ ok: true, generation: { balanceUsd: null } })
+    expect(made.ok && (await getImageGeneration(eve, { generationId: made.generation.generationId }))).toMatchObject({ generation: { balanceUsd: null } })
   })
 
   it('never goes below zero under concurrent requests', async () => {
     fund(10) // two holds fit, a third does not
     const results = await Promise.all(Array.from({ length: 6 }, () => ask()))
     expect(results.filter((r) => r.ok)).toHaveLength(2)
-    expect(await walletBalanceMicros('u1')).toBe(100_000 - 2 * HOLD)
+    expect(await walletBalanceMicros('b1')).toBe(100_000 - 2 * HOLD)
   })
 
   it('pays once for a repeated requestId, and does not show it to another user', async () => {
     fund(500)
-    fund(500, 'u2')
+    fund(500, 'b2')
     const requestId = crypto.randomUUID()
     const [a, b] = await Promise.all([ask({ requestId }), ask({ requestId })])
     expect([a.ok, b.ok, count('image_generation')]).toEqual([true, true, 1])
-    expect(await walletBalanceMicros('u1')).toBe(5_000_000 - HOLD)
+    expect(await walletBalanceMicros('b1')).toBe(5_000_000 - HOLD)
     expect((await ask({ requestId }, { userId: 'u2' })).ok).toBe(false)
-    expect(await walletBalanceMicros('u2')).toBe(5_000_000)
+    expect(await walletBalanceMicros('b2')).toBe(5_000_000)
   })
 
   const failures: [string, () => void, string][] = [
@@ -214,7 +224,6 @@ describe('the wallet', () => {
     ['the cost never arrives', () => cost.mockResolvedValue(undefined), 'generation_failed'],
     ['the answer has no image', () => model.mockResolvedValue({ result: {} }), 'generation_failed'],
     ['storage fails', () => Object.assign(testEnv.MEDIA as object, { put: async () => Promise.reject(new Error('R2 is down')) }), 'generation_failed'],
-    ['the brand is deleted', () => harness.current.sqlite.exec(`DELETE FROM brand_asset; DELETE FROM brand WHERE id = 'b1'`), 'generation_failed'],
   ]
   it.each(failures)('gives the whole hold back when %s', async (_, breakIt, errorCode) => {
     fund(500)
@@ -224,6 +233,23 @@ describe('the wallet', () => {
     await runWorkflow(generationId)
     expect(await read(generationId)).toMatchObject({ status: 'failed', errorCode, costUsd: 0, balanceUsd: 5, uploadId: null })
     expect([...objects.keys()]).toEqual(['ref'])
+  })
+
+  it('gives the whole hold back when the brand is deleted', async () => {
+    fund(500)
+    const { generationId } = await begun()
+    harness.current.sqlite.exec(`DELETE FROM brand_asset; DELETE FROM brand WHERE id = 'b1'`)
+    await runWorkflow(generationId)
+    expect(await walletBalanceMicros('b1')).toBe(5_000_000)
+    expect([...objects.keys()]).toEqual(['ref'])
+  })
+
+  it('pays from the brand’s wallet for anyone on the team', async () => {
+    fund(500)
+    harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'member')`)
+    expect((await ask({ brandId: 'b1' }, { userId: 'u2' })).ok).toBe(true)
+    expect(await walletBalanceMicros('b1')).toBe(5_000_000 - HOLD)
+    expect(await ask({ brandId: 'b2' }, { userId: 'u2' })).toMatchObject({ ok: false, error: 'insufficient_balance' })
   })
 
   it('asks again after an outage or a rate limit, and not after a refusal', async () => {
@@ -263,9 +289,9 @@ describe('the wallet', () => {
     fund(500)
     await begun()
     await refundAbandonedImages()
-    expect(await walletBalanceMicros('u1')).toBe(5_000_000 - HOLD)
+    expect(await walletBalanceMicros('b1')).toBe(5_000_000 - HOLD)
     await refundAbandonedImages(new Date(Date.now() + 61 * 60_000))
-    expect(await walletBalanceMicros('u1')).toBe(5_000_000)
+    expect(await walletBalanceMicros('b1')).toBe(5_000_000)
     testEnv.IMAGE_GENERATE = { create: async () => Promise.reject(new Error('Workflows is down')) }
     expect(await begun()).toMatchObject({ status: 'failed', errorCode: 'generation_failed', balanceUsd: 5 })
   })
@@ -288,7 +314,7 @@ describe('the MCP tools', () => {
 
   it('answers with the upload and its price, and names the top-up page when the wallet is short', async () => {
     testEnv.IMAGE_GENERATE = { create: async ({ id }: { id: string }) => void (await runWorkflow(id)) }
-    expect(await executeMcpTool(actor, 'generate_image', { prompt: 'a cat' })).toMatchObject({ isError: true, result: { error: 'insufficient_balance', topUpUrl: 'https://glendy.test/billing' } })
+    expect(await executeMcpTool(actor, 'generate_image', { prompt: 'a cat' })).toMatchObject({ isError: true, result: { error: 'insufficient_balance', topUpUrl: 'https://glendy.test/billing?brand=b1' } })
     fund(500)
     expect(await executeMcpTool(actor, 'generate_image', { prompt: 'a cat', outputFormat: 'png' })).toMatchObject({ isError: false, result: { ok: true, status: 'ready', uploadId: expect.stringMatching(/^as_/), costUsd: 0.043515, balanceUsd: 4.956485 } })
   })

@@ -64,6 +64,7 @@ export const Route = createFileRoute('/oauth/authorize')({
         'mcp.consentEdit',
         'mcp.consentUploads',
         'mcp.consentPublish',
+        'mcp.consentTeam',
         ...(autoReplies ? (['mcp.consentReplies'] as const) : []),
       ],
     }

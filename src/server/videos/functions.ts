@@ -2,7 +2,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader } from '@tanstack/react-start/server'
 import { ON_DISK_HEADER, REVIEW_KEY_HEADER } from '#/lib/videos'
-import { requireVerifiedUser } from '#/server/session'
+import { webActor } from '#/server/session'
 import {
   createVideoComment,
   createVideoCommentInput,
@@ -29,46 +29,45 @@ import {
 import { getVideoReview, reviewKeyActor } from './review'
 import { getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
 
-const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 const keyHolder = () => reviewKeyActor(getRequestHeader(REVIEW_KEY_HEADER))
 /** For what the review page on the creator's computer may do as well. */
-const reviewer = async () => (await keyHolder()) ?? (await actor())
+const reviewer = async () => (await keyHolder()) ?? (await webActor())
 
 export const fetchVideos = createServerFn({ method: 'GET' })
   .validator(listVideosInput)
-  .handler(async ({ data }) => listVideos(await actor(), data))
+  .handler(async ({ data }) => listVideos(await webActor(), data))
 
 export const fetchVideo = createServerFn({ method: 'GET' })
   .validator(videoIdInput)
-  .handler(async ({ data }) => getVideo(await actor(), data))
+  .handler(async ({ data }) => getVideo(await webActor(), data))
 
 export const updateVideoFn = createServerFn({ method: 'POST' })
   .validator(updateVideoInput)
-  .handler(async ({ data }) => updateVideo(await actor(), data))
+  .handler(async ({ data }) => updateVideo(await webActor(), data))
 
 export const startAssetUploadFn = createServerFn({ method: 'POST' })
   .validator(startAssetUploadInput)
-  .handler(async ({ data }) => startAssetUpload(await actor(), data))
+  .handler(async ({ data }) => startAssetUpload(await webActor(), data))
 
 export const completeAssetUploadFn = createServerFn({ method: 'POST' })
   .validator(completeVideoUploadInput)
-  .handler(async ({ data }) => completeAssetUpload(await actor(), data))
+  .handler(async ({ data }) => completeAssetUpload(await webActor(), data))
 
 export const startDraftUploadFn = createServerFn({ method: 'POST' })
   .validator(startDraftUploadInput)
-  .handler(async ({ data }) => startDraftUpload(await actor(), data))
+  .handler(async ({ data }) => startDraftUpload(await webActor(), data))
 
 export const completeDraftUploadFn = createServerFn({ method: 'POST' })
   .validator(completeVideoUploadInput)
-  .handler(async ({ data }) => completeDraftUpload(await actor(), data))
+  .handler(async ({ data }) => completeDraftUpload(await webActor(), data))
 
 export const deleteAssetFn = createServerFn({ method: 'POST' })
   .validator(deleteAssetInput)
-  .handler(async ({ data }) => deleteAsset(await actor(), data))
+  .handler(async ({ data }) => deleteAsset(await webActor(), data))
 
 export const fetchVideoComments = createServerFn({ method: 'GET' })
   .validator(listVideoCommentsInput)
-  .handler(async ({ data }) => listVideoComments(await actor(), data))
+  .handler(async ({ data }) => listVideoComments(await webActor(), data))
 
 /** What the review page shows. Only for a review key: a signed-in creator has /videos. */
 export const fetchVideoReview = createServerFn({ method: 'GET' })

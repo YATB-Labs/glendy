@@ -4,7 +4,7 @@ import { and, asc, desc, eq, exists, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { POST_SOURCES, POST_STATUSES, type MediaKind, type PostSource, type PostStatus, type PublishError, type PublishStatus } from '#/lib/publish'
 import { formatOf, LONGEST_CAPTION, type PostFormat } from '#/lib/publish-rules'
-import { requireBrand } from '#/server/brands'
+import { requireBrand, memberOf } from '#/server/brands'
 import { exportCarousel } from '#/server/carousel/exports'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount } from '#/server/db/schema'
@@ -232,7 +232,7 @@ export const getPostInput = z.object({ postId: z.string().min(1) })
 /** One post with its files and what each account posted. */
 export async function getPost(actor: Actor, input: z.infer<typeof getPostInput>): Promise<{ ok: true; post: PostDetail } | { ok: false; error: 'not_found' }> {
   const row = await postRows()
-    .where(and(eq(publishPost.id, input.postId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(publishPost.id, input.postId), memberOf(actor.userId)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
   const jobs = await jobsOf([row.id])
@@ -414,7 +414,7 @@ export async function retryPostAccount(actor: Actor, input: z.infer<typeof retry
     .from(publishJob)
     .innerJoin(publishPost, eq(publishPost.id, publishJob.postId))
     .innerJoin(brand, eq(brand.id, publishJob.brandId))
-    .where(and(eq(publishJob.postId, input.postId), eq(publishJob.socialAccountId, input.accountId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(publishJob.postId, input.postId), eq(publishJob.socialAccountId, input.accountId), memberOf(actor.userId)))
     .orderBy(sql`${publishJob}.rowid desc`)
     .get()
   if (!last) return { ok: false, error: 'not_found' }

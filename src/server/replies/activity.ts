@@ -11,7 +11,7 @@ import { commentAutoReplyEnabledForUser } from './flag'
 import { CHANNELS, laneKey } from './limits'
 
 export const listReplyActivityInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
   connectionId: z.string().min(1).optional(),
   outcome: z.enum(REPLY_OUTCOMES).optional(),
@@ -41,7 +41,7 @@ const outcome = (o: (typeof REPLY_OUTCOMES)[number] | undefined) =>
 export async function listReplyActivity(actor: Actor, input: z.input<typeof listReplyActivityInput>) {
   if (!(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false as const, error: 'not_found' as const }
   const { brandId, connectionId, outcome: o, cursor } = listReplyActivityInput.parse(input)
-  const brand = await ownedBrand(actor.userId, brandId)
+  const brand = await ownedBrand(actor, brandId)
   if (!brand) return { ok: false as const, error: 'not_found' as const }
   const [at, after] = cursor?.split(':') ?? []
   const now = Date.now()

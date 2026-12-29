@@ -1,9 +1,9 @@
-// generate_image: a picture made by an image model through AI Gateway, paid from the user's wallet at exactly what the
+// generate_image: a picture made by an image model through AI Gateway, paid from the brand's wallet at exactly what the
 // gateway paid for it, and saved in the brand's library like any upload. An upper estimate of its cost
 // (src/lib/image-models.ts) is held before the model runs; the IMAGE_GENERATE Workflow then settles the hold, or gives all
 // of it back when the image fails.
 import { env } from 'cloudflare:workers'
-import { and, eq, exists, inArray, lt, notExists } from 'drizzle-orm'
+import { and, eq, exists, getTableColumns, inArray, lt, notExists } from 'drizzle-orm'
 import { z } from 'zod'
 import { newId } from '#/lib/carousel-doc'
 import {
@@ -22,10 +22,10 @@ import { imageSize } from '#/lib/styles'
 import { uploadPath } from '#/lib/uploads'
 import { billingEnabled } from '#/server/billing/flags'
 import { chargedMicros, holdForImage, settleImageHold, walletBalanceMicros, walletUrl } from '#/server/billing/wallet'
-import { ownedBrand } from '#/server/brands'
+import { memberOf, ownedBrand, requireManager } from '#/server/brands'
 import { AiFailure, generateImage as askForImage, requestCostMicros } from '#/server/carousel/ai'
 import { db } from '#/server/db/client'
-import { brandAsset, imageGeneration, walletLedger } from '#/server/db/schema'
+import { brand, brandAsset, imageGeneration, walletLedger } from '#/server/db/schema'
 import { MAX_SOURCE_IMAGE_BYTES, readImageForModel } from '#/server/images'
 import { captureServerException } from '#/server/posthog'
 import { startOnce } from '#/server/workflows'
@@ -42,7 +42,7 @@ const settingsOf = (input: Partial<Record<'model' | 'size' | 'quality' | 'aspect
 
 export const generateImageInput = z
   .object({
-    brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
+    brandId: z.string().min(1).optional().describe("Brand id. Omit to use the active brand."),
     prompt: z.string().trim().min(1).max(8000).describe('What the image shows, or how to change the reference images.'),
     model: z
       .enum(IMAGE_MODELS)
@@ -82,18 +82,26 @@ export type ImageGenerationView = {
   costUsd: number | null
   /** What is held from the wallet while it is generating. */
   heldUsd: number | null
-  balanceUsd: number
+  /** Null for a member, who can spend the wallet but not see it. */
+  balanceUsd: number | null
   errorCode: ImageError | null
 }
 
+/** A generation of a brand the actor is in, whoever asked for it. */
 const generationRow = (actor: Actor, id: string) =>
   db
-    .select()
+    .select(getTableColumns(imageGeneration))
     .from(imageGeneration)
-    .where(and(eq(imageGeneration.id, id), eq(imageGeneration.userId, actor.userId)))
+    .innerJoin(brand, eq(brand.id, imageGeneration.brandId))
+    .where(and(eq(imageGeneration.id, id), memberOf(actor.userId)))
     .get()
 
-async function view(row: typeof imageGeneration.$inferSelect): Promise<ImageGenerationView> {
+/** The wallet's balance, for the brand's owners and admins. */
+async function balanceFor(actor: Actor, brandId: string) {
+  return (await requireManager(actor.userId, brandId)).ok ? usd(await walletBalanceMicros(brandId)) : null
+}
+
+async function view(actor: Actor, row: typeof imageGeneration.$inferSelect): Promise<ImageGenerationView> {
   const ready = row.status === 'ready'
   return {
     generationId: row.id,
@@ -104,7 +112,7 @@ async function view(row: typeof imageGeneration.$inferSelect): Promise<ImageGene
     url: ready ? new URL(uploadPath(row.brandId, row.assetId), env.BETTER_AUTH_URL).toString() : null,
     costUsd: row.costMicros === null ? null : usd(row.costMicros),
     heldUsd: row.status === 'generating' ? usd(row.holdMicros) : null,
-    balanceUsd: usd(await walletBalanceMicros(row.userId)),
+    balanceUsd: await balanceFor(actor, row.brandId),
     errorCode: row.errorCode,
   }
 }
@@ -113,7 +121,7 @@ export type GenerateImageResult =
   | { ok: true; generation: ImageGenerationView }
   | { ok: false; error: 'billing_off' | 'not_found' }
   | { ok: false; error: 'reference_not_found'; uploadIds: string[] }
-  | { ok: false; error: 'insufficient_balance'; requiredUsd: number; balanceUsd: number; topUpUrl: string }
+  | { ok: false; error: 'insufficient_balance'; requiredUsd: number; balanceUsd: number | null; topUpUrl: string }
 
 /** Holds an upper estimate of the cost and starts making it. Poll getImageGeneration until its status leaves `generating`. */
 export async function generateImage(actor: Actor, raw: z.input<typeof generateImageInput>): Promise<GenerateImageResult> {
@@ -124,17 +132,17 @@ export async function generateImage(actor: Actor, raw: z.input<typeof generateIm
   let row = await generationRow(actor, id)
   const isNew = !row
   if (!row) {
-    const brand = await ownedBrand(actor.userId, input.brandId)
-    if (!brand) return { ok: false, error: 'not_found' }
+    const target = await ownedBrand(actor, input.brandId)
+    if (!target) return { ok: false, error: 'not_found' }
     const referenceAssetIds = [...new Set(input.referenceUploadIds)]
-    const missing = await missingReferences(brand.id, referenceAssetIds)
+    const missing = await missingReferences(target.id, referenceAssetIds)
     if (missing.length > 0) return { ok: false, error: 'reference_not_found', uploadIds: missing }
 
     const holdMicros = imageHoldMicros(settings, input.prompt, referenceAssetIds.length)
     const values: typeof imageGeneration.$inferInsert = {
       id,
       userId: actor.userId,
-      brandId: brand.id,
+      brandId: target.id,
       prompt: input.prompt,
       settings,
       referenceAssetIds,
@@ -150,7 +158,7 @@ export async function generateImage(actor: Actor, raw: z.input<typeof generateIm
       db.delete(imageGeneration).where(and(eq(imageGeneration.id, id), notExists(db.select().from(walletLedger).where(eq(walletLedger.referenceId, id))))),
     ])
     row = await generationRow(actor, id)
-    if (!row) return { ok: false, error: 'insufficient_balance', requiredUsd: usd(holdMicros), balanceUsd: usd(await walletBalanceMicros(actor.userId)), topUpUrl: walletUrl() }
+    if (!row) return { ok: false, error: 'insufficient_balance', requiredUsd: usd(holdMicros), balanceUsd: await balanceFor(actor, target.id), topUpUrl: walletUrl(target.id) }
   }
   // Also starts one that a crashed earlier call paid for but never started; a running one is found, not doubled.
   if (row.status === 'generating') {
@@ -165,7 +173,7 @@ export async function generateImage(actor: Actor, raw: z.input<typeof generateIm
       }
     }
   }
-  return { ok: true, generation: await view(row) }
+  return { ok: true, generation: await view(actor, row) }
 }
 
 /** The ids that are not a ready picture in the brand's library. */
@@ -190,7 +198,7 @@ export async function getImageGeneration(
   for (;;) {
     const row = await generationRow(actor, input.generationId)
     if (!row) return { ok: false, error: 'not_found' }
-    if (row.status !== 'generating' || Date.now() >= deadline) return { ok: true, generation: await view(row) }
+    if (row.status !== 'generating' || Date.now() >= deadline) return { ok: true, generation: await view(actor, row) }
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
 }

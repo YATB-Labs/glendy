@@ -144,6 +144,7 @@ beforeEach(() => {
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Dana', 'dana@example.com', 1), ('u2', 'Eli', 'eli@example.com', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana Studio'), ('b2', 'u2', 'Eli Studio');
+    INSERT INTO billing_customer (user_id, stripe_customer_id) VALUES ('u1', 'cus_dana');
   `)
 })
 
@@ -275,6 +276,17 @@ describe('Call plan Checkout and portal', () => {
   const portalBodies = (calls: { url: string; body: URLSearchParams }[]) =>
     calls.filter((c) => c.url.endsWith('/v1/billing_portal/sessions')).map((c) => Object.fromEntries(c.body))
   const returnUrl = 'https://glendy.ai/billing?brand=b1&portal=returned'
+
+  it('keeps a customer from before teams to its person', async () => {
+    stubStripe({})
+    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+    // As the migration leaves a customer that several brands share.
+    sqlite.exec(`DELETE FROM brand_billing_customer; INSERT INTO brand_member (brand_id, user_id, role, created_at) VALUES ('b1', 'u2', 'owner', 1)`)
+    expect(await openCallPlanPortal(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'payer_only' })
+    // The brand's own customer opens for every manager.
+    sqlite.exec(`INSERT INTO brand_billing_customer (brand_id, stripe_customer_id) VALUES ('b1', 'cus_dana')`)
+    expect((await openCallPlanPortal(eli, { brandId: 'b1' })).ok).toBe(true)
+  })
 
   it('opens the portal home, or its units change for an entitled plan, for the owner only', async () => {
     const calls = stubStripe({})

@@ -1,35 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
-import { asc, eq } from 'drizzle-orm'
-import { db } from './db/client'
-import { brand, profile } from './db/schema'
 import { requireVerifiedUser } from './session'
 import { connectStep } from './social/connect'
 import { saveBrand, saveBrandInput } from './brands'
 import { log } from './log'
-import { loopsReady } from './loops'
-import { finishOnboarding, saveProfile, saveProfileInput } from './profile'
+import { finishOnboarding, onboardingAnswers, saveProfile, saveProfileInput } from './profile'
 
-function firstBrand(userId: string) {
-  return db.select().from(brand).where(eq(brand.ownerUserId, userId)).orderBy(asc(brand.createdAt)).limit(1).get()
-}
-
-/** Saved answers for prefilling the steps. */
-export const getOnboardingAnswers = createServerFn({ method: 'GET' }).handler(async () => {
-  const user = await requireVerifiedUser()
-  const [row, ownBrand] = await Promise.all([
-    db.query.profile.findFirst({ where: eq(profile.userId, user.id) }),
-    firstBrand(user.id),
-  ])
-  return {
-    displayName: row?.displayName ?? user.name,
-    useCase: row?.useCase ?? null,
-    referralSource: row?.referralSource ?? null,
-    referralDetail: row?.referralDetail ?? '',
-    brandName: ownBrand?.name ?? null,
-    // Null where nothing sends product updates, so the form doesn't ask.
-    productUpdates: loopsReady() ? (row?.productUpdates ?? true) : null,
-  }
-})
+export const getOnboardingAnswers = createServerFn({ method: 'GET' }).handler(async () => onboardingAnswers({ userId: (await requireVerifiedUser()).id }))
 
 export const saveAboutYou = createServerFn({ method: 'POST' })
   .validator(saveProfileInput)

@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as ChangelogRouteImport } from './routes/changelog'
+import { Route as InviteRouteImport } from './routes/invite'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as OnboardingRouteRouteImport } from './routes/onboarding/route'
 import { Route as OpenRouteImport } from './routes/open'
@@ -30,6 +31,7 @@ import { Route as AppMcpRouteImport } from './routes/_app/mcp'
 import { Route as AppPostsRouteImport } from './routes/_app/posts'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as AppSupportRouteImport } from './routes/_app/support'
+import { Route as AppTeamRouteImport } from './routes/_app/team'
 import { Route as AppUploadsRouteImport } from './routes/_app/uploads'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
@@ -130,6 +132,11 @@ const ChangelogRoute = ChangelogRouteImport.update({
   path: '/changelog',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InviteRoute = InviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
   id: '/llms.txt',
   path: '/llms.txt',
@@ -210,6 +217,11 @@ const AppPublishRoute = AppPublishRouteImport.update({
 const AppSupportRoute = AppSupportRouteImport.update({
   id: '/support',
   path: '/support',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTeamRoute = AppTeamRouteImport.update({
+  id: '/team',
+  path: '/team',
   getParentRoute: () => AppRoute,
 } as any)
 const AppUploadsRoute = AppUploadsRouteImport.update({
@@ -619,6 +631,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRouteRouteWithChildren
   '/blog': typeof BlogRouteWithChildren
   '/changelog': typeof ChangelogRoute
+  '/invite': typeof InviteRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/open': typeof OpenRoute
   '/privacy': typeof PrivacyRoute
@@ -634,6 +647,7 @@ export interface FileRoutesByFullPath {
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/support': typeof AppSupportRoute
+  '/team': typeof AppTeamRoute
   '/uploads': typeof AppUploadsRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
@@ -714,6 +728,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/changelog': typeof ChangelogRoute
+  '/invite': typeof InviteRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/open': typeof OpenRoute
   '/privacy': typeof PrivacyRoute
@@ -729,6 +744,7 @@ export interface FileRoutesByTo {
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/support': typeof AppSupportRoute
+  '/team': typeof AppTeamRoute
   '/uploads': typeof AppUploadsRoute
   '/login': typeof GuestLoginRoute
   '/signup': typeof GuestSignupRoute
@@ -814,6 +830,7 @@ export interface FileRoutesById {
   '/_guest': typeof GuestRouteWithChildren
   '/blog': typeof BlogRouteWithChildren
   '/changelog': typeof ChangelogRoute
+  '/invite': typeof InviteRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/open': typeof OpenRoute
   '/privacy': typeof PrivacyRoute
@@ -829,6 +846,7 @@ export interface FileRoutesById {
   '/_app/posts': typeof AppPostsRoute
   '/_app/publish': typeof AppPublishRoute
   '/_app/support': typeof AppSupportRoute
+  '/_app/team': typeof AppTeamRoute
   '/_app/uploads': typeof AppUploadsRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/signup': typeof GuestSignupRoute
@@ -913,6 +931,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/blog'
     | '/changelog'
+    | '/invite'
     | '/llms.txt'
     | '/open'
     | '/privacy'
@@ -928,6 +947,7 @@ export interface FileRouteTypes {
     | '/posts'
     | '/publish'
     | '/support'
+    | '/team'
     | '/uploads'
     | '/login'
     | '/signup'
@@ -1008,6 +1028,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/changelog'
+    | '/invite'
     | '/llms.txt'
     | '/open'
     | '/privacy'
@@ -1023,6 +1044,7 @@ export interface FileRouteTypes {
     | '/posts'
     | '/publish'
     | '/support'
+    | '/team'
     | '/uploads'
     | '/login'
     | '/signup'
@@ -1107,6 +1129,7 @@ export interface FileRouteTypes {
     | '/_guest'
     | '/blog'
     | '/changelog'
+    | '/invite'
     | '/llms.txt'
     | '/open'
     | '/privacy'
@@ -1122,6 +1145,7 @@ export interface FileRouteTypes {
     | '/_app/posts'
     | '/_app/publish'
     | '/_app/support'
+    | '/_app/team'
     | '/_app/uploads'
     | '/_guest/login'
     | '/_guest/signup'
@@ -1207,6 +1231,7 @@ export interface RootRouteChildren {
   GuestRoute: typeof GuestRouteWithChildren
   BlogRoute: typeof BlogRouteWithChildren
   ChangelogRoute: typeof ChangelogRoute
+  InviteRoute: typeof InviteRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   OpenRoute: typeof OpenRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -1296,6 +1321,13 @@ declare module '@tanstack/react-router' {
       path: '/changelog'
       fullPath: '/changelog'
       preLoaderRoute: typeof ChangelogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite': {
+      id: '/invite'
+      path: '/invite'
+      fullPath: '/invite'
+      preLoaderRoute: typeof InviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/llms.txt': {
@@ -1408,6 +1440,13 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/support'
       preLoaderRoute: typeof AppSupportRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/team': {
+      id: '/_app/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof AppTeamRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/uploads': {
@@ -1975,6 +2014,7 @@ interface AppRouteChildren {
   AppPostsRoute: typeof AppPostsRoute
   AppPublishRoute: typeof AppPublishRoute
   AppSupportRoute: typeof AppSupportRoute
+  AppTeamRoute: typeof AppTeamRoute
   AppUploadsRoute: typeof AppUploadsRoute
   AppCarouselsConversionIdRoute: typeof AppCarouselsConversionIdRoute
   AppCarouselsNewRoute: typeof AppCarouselsNewRoute
@@ -2000,6 +2040,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPostsRoute: AppPostsRoute,
   AppPublishRoute: AppPublishRoute,
   AppSupportRoute: AppSupportRoute,
+  AppTeamRoute: AppTeamRoute,
   AppUploadsRoute: AppUploadsRoute,
   AppCarouselsConversionIdRoute: AppCarouselsConversionIdRoute,
   AppCarouselsNewRoute: AppCarouselsNewRoute,
@@ -2144,6 +2185,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuestRoute: GuestRouteWithChildren,
   BlogRoute: BlogRouteWithChildren,
   ChangelogRoute: ChangelogRoute,
+  InviteRoute: InviteRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   OpenRoute: OpenRoute,
   PrivacyRoute: PrivacyRoute,

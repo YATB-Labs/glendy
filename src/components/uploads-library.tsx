@@ -30,9 +30,8 @@ const GRID = 'columns-2 gap-3 sm:columns-3 lg:columns-4 xl:columns-5'
 const GRID_BESIDE = 'columns-2 gap-3 sm:columns-3 xl:columns-4'
 const SKELETON_HEIGHTS = ['h-40', 'h-56', 'h-48', 'h-64', 'h-44', 'h-52', 'h-40', 'h-60', 'h-48', 'h-56']
 
-export function UploadsLibrary({ brands }: { brands: { id: string; name: string }[] }) {
+export function UploadsLibrary({ brandId }: { brandId: string }) {
   const { t } = useI18n()
-  const [brandId, setBrandId] = useState(brands[0].id)
   const [sort, setSort] = useState<UploadSort>('newest')
   const [used, setUsed] = useState<UploadUsed>('any')
   const [selected, setSelected] = useState<BrandAssetView[]>([])
@@ -133,20 +132,6 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
           ))}
         </div>
         <div className="flex gap-2 sm:ms-auto">
-          {brands.length > 1 && (
-            <Picker
-              label={t('uploads.pageBrand')}
-              hideLabel
-              compact
-              value={brandId}
-              options={brands.map((b) => ({ value: b.id, label: b.name }))}
-              onChange={(id) => {
-                setBrandId(id)
-                setSelected([])
-                setOpen(null)
-              }}
-            />
-          )}
           <Picker label={t('uploads.pageSort')} hideLabel compact value={sort} options={SORTS.map((s) => ({ value: s.value, label: t(s.key) }))} onChange={(v) => setSort(v as UploadSort)} disabled={searching} />
         </div>
       </div>

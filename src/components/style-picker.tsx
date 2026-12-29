@@ -26,8 +26,8 @@ function detail(t: I18n['t'], style: StyleListItem) {
 const Tile = () => <span className="block aspect-[4/5] w-6 rounded-md border-2 border-dashed border-zinc-200" />
 
 /** The brand's styles, or null when they couldn't be read. */
-const readStyles = (brandId?: string) =>
-  fetchStyles({ data: brandId ? { brandId } : {} }).then(
+const readStyles = (brandId: string) =>
+  fetchStyles({ data: { brandId } }).then(
     (r) => (r.ok ? r.styles : null),
     () => null,
   )
@@ -40,7 +40,7 @@ export function StylePicker({
   onError,
   noneOption,
 }: {
-  brandId?: string
+  brandId: string
   value: string
   onChange: Dispatch<SetStateAction<string>>
   onStylesChange?: (styles: StyleListItem[]) => void
@@ -131,13 +131,13 @@ export function StylePicker({
           {t('styles.pickerLoadFailed', { option: noneOption.label })}
         </p>
       )}
-      {newStyle && <NewStyleDialog key={newStyle} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
+      {newStyle && <NewStyleDialog key={newStyle} brandId={brandId} id={newStyle} onClose={(use) => void closeNewStyle(use)} />}
     </>
   )
 }
 
 /** The full style editor in a modal: a near-full-screen panel on desktop, the whole screen on phones. */
-function NewStyleDialog({ id, onClose }: { id: string; onClose: (use: boolean) => void }) {
+function NewStyleDialog({ brandId, id, onClose }: { brandId: string; id: string; onClose: (use: boolean) => void }) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
@@ -152,7 +152,7 @@ function NewStyleDialog({ id, onClose }: { id: string; onClose: (use: boolean) =
     >
       <div className="flex h-full flex-col overflow-y-auto outline-none">
         <SheetHeader id="new-style-title" eyebrow={t('common.navStyles')} title={t('styles.newStyle')} onClose={() => onClose(false)} />
-        <StyleEditor id={id} initial={null} onUse={() => onClose(true)} />
+        <StyleEditor brandId={brandId} id={id} initial={null} onUse={() => onClose(true)} />
       </div>
     </dialog>
   )

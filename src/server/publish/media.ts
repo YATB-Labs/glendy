@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { MEDIA_CONTENT_TYPES, MEDIA_TYPES, mediaKindOf } from '#/lib/publish'
-import { requireBrand } from '#/server/brands'
+import { requireBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media } from '#/server/db/schema'
 import { attachment } from '#/server/r2-response'
@@ -55,7 +55,7 @@ export function ownedMedia(userId: string, mediaId: string) {
     .select({ ...MEDIA_VIEW, brandId: media.brandId, uploadId: media.uploadId })
     .from(media)
     .innerJoin(brand, eq(brand.id, media.brandId))
-    .where(and(eq(media.id, mediaId), eq(brand.ownerUserId, userId)))
+    .where(and(eq(media.id, mediaId), memberOf(userId)))
     .get()
 }
 
@@ -65,7 +65,7 @@ export async function ownedFiles(actor: Actor, mediaIds: readonly string[]) {
     .select({ ...MEDIA_VIEW, brandId: media.brandId })
     .from(media)
     .innerJoin(brand, eq(brand.id, media.brandId))
-    .where(and(inArray(media.id, [...mediaIds]), eq(brand.ownerUserId, actor.userId)))
+    .where(and(inArray(media.id, [...mediaIds]), memberOf(actor.userId)))
   const files = mediaIds.flatMap((id) => rows.find((row) => row.id === id) ?? [])
   if (files.length !== mediaIds.length || files.some((file) => file.brandId !== files[0].brandId)) return { ok: false, error: 'not_found' } as const
   if (files.some((file) => file.status !== 'ready')) return { ok: false, error: 'media_not_ready' } as const

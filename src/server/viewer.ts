@@ -6,8 +6,9 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { deriveStep, type Viewer } from '#/lib/access'
 import { auth, googleEnabled, MIN_PASSWORD_LENGTH } from './auth'
+import { ownedBrand } from './brands'
 import { db } from './db/client'
-import { brand, profile } from './db/schema'
+import { profile } from './db/schema'
 import { requireVerifiedUser, verifiedUser } from './session'
 
 async function loadViewer(): Promise<Viewer> {
@@ -15,9 +16,10 @@ async function loadViewer(): Promise<Viewer> {
   if (!user) return { status: 'anonymous' }
   const [row, ownBrand] = await Promise.all([
     db.query.profile.findFirst({ where: eq(profile.userId, user.id) }),
-    db.select({ id: brand.id }).from(brand).where(eq(brand.ownerUserId, user.id)).limit(1).get(),
+    ownedBrand({ userId: user.id }),
   ])
-  if (!row?.onboardingCompletedAt) {
+  // Someone who left their last team makes a new one before the app opens.
+  if (!row?.onboardingCompletedAt || !ownBrand) {
     const step = deriveStep({ hasProfile: Boolean(row), hasBrand: Boolean(ownBrand) })
     return { status: 'needs-onboarding', step, userId: user.id, email: user.email, name: user.name }
   }

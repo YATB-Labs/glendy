@@ -7,7 +7,7 @@ import { applyAll, Aspect, ASPECT_HINT, availableFramePos, BOARD_ID, type Carous
 import { BrandKitSchema } from '#/lib/brand-kit'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
-import { getBrandKit, ownedBrand, updateBrandKit } from '#/server/brands'
+import { getBrandKit, ownedBrand, updateBrandKit, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
 import type { ImageReadError, ModelImage } from '#/server/images'
@@ -185,16 +185,16 @@ const uploadViews = (assets: BrandAssetView[]) =>
     createdAt: a.createdAt.toISOString(),
   }))
 const BrandTarget = z.object({
-  carouselId: carouselId.optional().describe('A carousel; its brand. Give this or brandId, not both; omit both for the first brand.'),
-  brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both; omit both for the first brand.'),
+  carouselId: carouselId.optional().describe('A carousel; its brand. Give this or brandId, not both; omit both for the active brand.'),
+  brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both; omit both for the active brand.'),
 })
 
-/** The brand a tool targets: the carousel's, the one named, or with neither the user's first brand. */
+/** The brand a tool targets: the carousel's, the one named, or with neither the user's active brand. */
 async function targetBrandId(actor: Actor, input: z.infer<typeof BrandTarget>) {
   if (input.carouselId !== undefined && input.brandId !== undefined) return invalidInput([notBoth(input, 'carouselId', 'brandId')])
   if (input.brandId) return input.brandId
   if (input.carouselId === undefined) {
-    const brandId = (await ownedBrand(actor.userId))?.id
+    const brandId = (await ownedBrand(actor))?.id
     return brandId ?? ({ ok: false, error: 'not_found' } as const)
   }
   const row = await owned(actor, input.carouselId)
@@ -202,7 +202,7 @@ async function targetBrandId(actor: Actor, input: z.infer<typeof BrandTarget>) {
 }
 export const uploadCarouselId = carouselId.optional().describe('A carousel; upload into its brand. Give this or brandId, not both.')
 
-/** Runs an upload in the brand its input targets: the carousel's, brandId's, or with neither the user's first brand. */
+/** Runs an upload in the brand its input targets: the carousel's, brandId's, or with neither the user's active brand. */
 export async function inUploadBrand<I extends { brandId?: string; carouselId?: string }, R>(actor: Actor, { carouselId: id, ...input }: I, run: (input: Omit<I, 'carouselId'>) => Promise<R>) {
   if (id === undefined) return run(input)
   if (input.brandId !== undefined) return invalidInput([notBoth({ carouselId: id, ...input }, 'carouselId', 'brandId')])
@@ -305,7 +305,7 @@ async function getTranscript(actor: Actor, videoId: string) {
     .from(postAsset)
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(postAsset.id, videoId), eq(postAsset.role, 'video'), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(postAsset.id, videoId), eq(postAsset.role, 'video'), memberOf(actor.userId)))
     .get()
   if (!mine) return { ok: false, error: 'not_found' } as const
   const row = await db.select({ language: videoTranscript.language, hasSpeech: videoTranscript.hasSpeech, segments: videoTranscript.segments }).from(videoTranscript).where(eq(videoTranscript.assetId, videoId)).get()
@@ -484,7 +484,7 @@ export const TOOLS = [
   ),
   tool(
     'list_carousels',
-    "Lists a brand's carousels newest first (or one conversion's), with each one's id, status, title, revision and slideCount. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. With a query, only titles holding it.",
+    "Lists a brand's carousels newest first (or one conversion's), with each one's id, status, title, revision and slideCount. Give carouselId for that carousel's brand, or brandId, or neither for the active brand. With a query, only titles holding it.",
     listCarouselsInput.omit({ previews: true }).extend({
       carouselId: carouselId.optional().describe("A carousel; list its brand's carousels. Give this or brandId, not both."),
       query: listCarouselsInput.shape.query.describe('Words the title holds, case ignored. Omit for every carousel.'),
@@ -815,7 +815,7 @@ export const TOOLS = [
   ),
   tool(
     'upload_media',
-    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for list_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the first brand. For a file on the agent's local disk, use request_media_upload -> PUT the file with curl -> finalize_media_upload instead of base64. For a video at a public URL, use request_media_upload with videoUrls.",
+    "Uploads a JPEG, PNG, WebP, GIF, or AVIF image into the brand's Uploads library from inline base64 (max 4 MiB) or a public HTTPS URL (max 10 MiB). Returns an uploadId usable immediately in create_frame and update_frame, and queues Glendy's naming and semantic search indexing for list_uploads. Give carouselId for that carousel's brand, or brandId, or neither for the active brand. For a file on the agent's local disk, use request_media_upload -> PUT the file with curl -> finalize_media_upload instead of base64. For a video at a public URL, use request_media_upload with videoUrls.",
     uploadMediaInput.extend({ carouselId: uploadCarouselId }),
     (actor, input) => inUploadBrand(actor, input, (target) => uploadMedia(actor, target)),
   ),

@@ -1,4 +1,4 @@
-import { getRouteApi, useNavigate } from '@tanstack/react-router'
+import { useMatch, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
@@ -6,10 +6,13 @@ import { isServerRedirectPath, safeNextPath } from '#/lib/oauth-redirect'
 import { useTurnstile } from './turnstile'
 import { Button, Divider, Field, FormError } from './ui'
 
-const guestRoute = getRouteApi('/_guest')
-
+/** For the pages that sign people in: those under _guest, and an invite's. */
 export function usePublicConfig() {
-  return guestRoute.useLoaderData()
+  const guest = useMatch({ from: '/_guest', shouldThrow: false })?.loaderData
+  const invite = useMatch({ from: '/invite', shouldThrow: false })?.loaderData
+  const config = guest ?? invite
+  if (!config) throw new Error('No public config on this page')
+  return config
 }
 
 /** After any successful sign-in, `/posts` guard routes new users on to `/onboarding` unless a safe `next` path is set. */
@@ -61,10 +64,13 @@ export function GoogleButton({ next }: { next?: string }) {
 export function SendCodeForm({
   submitLabel,
   children,
+  email: fixedEmail,
   onSent,
 }: {
   submitLabel: string
   children?: ReactNode
+  /** The one address the page takes, when that is not the visitor's choice. */
+  email?: string
   onSent: (email: string, form: FormData) => void
 }) {
   const { t } = useI18n()
@@ -91,7 +97,7 @@ export function SendCodeForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <Field label={t('auth.email')} name="email" type="email" autoComplete="email" required />
+      <Field label={t('auth.email')} name="email" type="email" autoComplete="email" defaultValue={fixedEmail} readOnly={fixedEmail !== undefined} required />
       {children}
       {turnstile.widget}
       <FormError message={error} />
@@ -111,7 +117,8 @@ export function CodeForm({
   email: string
   submitLabel: string
   onSubmit: (otp: string) => Promise<string | null>
-  onBack: () => void
+  /** Without it there is no other address to use. */
+  onBack?: () => void
 }) {
   const { t, rich } = useI18n()
   const [otp, setOtp] = useState('')
@@ -146,9 +153,11 @@ export function CodeForm({
       <Button type="submit" disabled={pending || otp.trim().length !== 6}>
         {submitLabel}
       </Button>
-      <button type="button" onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
-        {t('auth.otherEmail')}
-      </button>
+      {onBack && (
+        <button type="button" onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
+          {t('auth.otherEmail')}
+        </button>
+      )}
     </form>
   )
 }

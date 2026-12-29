@@ -2,7 +2,7 @@
 // Runs before metering in executeMcpTool so unowned/missing targets never get charged,
 // and mixed-brand multi-item batches are rejected cleanly before mutating anything.
 import { and, eq, inArray } from 'drizzle-orm'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import {
   brand,
@@ -47,7 +47,7 @@ function chunkIds(ids: readonly string[]): string[][] {
 
 /** Explicit owned `brandId`, or the actor's oldest owned brand when omitted. */
 export async function byOptionalBrand(actor: McpActor, input: { brandId?: string }): Promise<ResolvedToolBrand> {
-  const row = await ownedBrand(actor.userId, input.brandId)
+  const row = await ownedBrand(actor, input.brandId)
   return found(row?.id)
 }
 
@@ -57,21 +57,21 @@ export async function byCarouselId(actor: McpActor, input: { carouselId: string 
     .select({ brandId: carousel.brandId })
     .from(carousel)
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carousel.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carousel.id, input.carouselId), memberOf(actor.userId)))
     .get()
   if (row?.brandId) return found(row.brandId)
   const ofConversion = await db
     .select({ brandId: carousel.brandId })
     .from(carousel)
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carousel.conversionId, input.carouselId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carousel.conversionId, input.carouselId), memberOf(actor.userId)))
     .get()
   if (ofConversion?.brandId) return found(ofConversion.brandId)
   const conversion = await db
     .select({ brandId: videoConversion.brandId })
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(videoConversion.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(videoConversion.id, input.carouselId), memberOf(actor.userId)))
     .get()
   return found(conversion?.brandId)
 }
@@ -82,7 +82,7 @@ export async function byConversionId(actor: McpActor, input: { conversionId: str
     .select({ brandId: videoConversion.brandId })
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(videoConversion.id, input.conversionId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -109,7 +109,7 @@ export async function byStyleId(actor: McpActor, input: { styleId: string }): Pr
     .select({ brandId: carouselStyle.brandId })
     .from(carouselStyle)
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
-    .where(and(eq(carouselStyle.id, input.styleId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carouselStyle.id, input.styleId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -121,7 +121,7 @@ export async function byExportId(actor: McpActor, input: { exportId: string }): 
     .from(carouselExport)
     .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carouselExport.id, input.exportId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carouselExport.id, input.exportId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -133,7 +133,7 @@ export async function byVideoId(actor: McpActor, input: { videoId: string }): Pr
     .from(postAsset)
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(postAsset.id, input.videoId), eq(postAsset.role, 'video'), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(postAsset.id, input.videoId), eq(postAsset.role, 'video'), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -144,7 +144,7 @@ export async function byUploadId(actor: McpActor, input: { uploadId: string }): 
     .select({ brandId: brandAsset.brandId })
     .from(brandAsset)
     .innerJoin(brand, eq(brand.id, brandAsset.brandId))
-    .where(and(eq(brandAsset.id, input.uploadId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(brandAsset.id, input.uploadId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -155,7 +155,7 @@ export async function byImageGenerationId(actor: McpActor, input: { generationId
     .select({ brandId: imageGeneration.brandId })
     .from(imageGeneration)
     .innerJoin(brand, eq(brand.id, imageGeneration.brandId))
-    .where(and(eq(imageGeneration.id, input.generationId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(imageGeneration.id, input.generationId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -168,7 +168,7 @@ async function brandsOf(actor: McpActor, table: typeof brandAsset | typeof carou
       .select({ brandId: table.brandId })
       .from(table)
       .innerJoin(brand, eq(brand.id, table.brandId))
-      .where(and(inArray(table.id, chunk), eq(brand.ownerUserId, actor.userId)))
+      .where(and(inArray(table.id, chunk), memberOf(actor.userId)))
     brandIds.push(...rows.map((r) => r.brandId))
   }
   return brandIds
@@ -220,7 +220,7 @@ export async function byPublishPostId(actor: McpActor, input: { postId: string }
     .select({ brandId: publishPost.brandId })
     .from(publishPost)
     .innerJoin(brand, eq(brand.id, publishPost.brandId))
-    .where(and(eq(publishPost.id, input.postId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(publishPost.id, input.postId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -230,7 +230,7 @@ export async function byReplyEventId(actor: McpActor, input: { eventId: string }
     .select({ brandId: replyEvent.brandId })
     .from(replyEvent)
     .innerJoin(brand, eq(brand.id, replyEvent.brandId))
-    .where(and(eq(replyEvent.id, input.eventId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(replyEvent.id, input.eventId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -241,7 +241,7 @@ export async function byReplyRuleId(actor: McpActor, input: { ruleId: string }):
     .select({ brandId: replyRule.brandId })
     .from(replyRule)
     .innerJoin(brand, eq(brand.id, replyRule.brandId))
-    .where(and(eq(replyRule.id, input.ruleId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(replyRule.id, input.ruleId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -252,7 +252,7 @@ export async function byVideoProjectId(actor: McpActor, input: { videoId: string
     .select({ brandId: video.brandId })
     .from(video)
     .innerJoin(brand, eq(brand.id, video.brandId))
-    .where(and(eq(video.id, input.videoId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(video.id, input.videoId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }
@@ -265,7 +265,7 @@ export async function byVideoFile(actor: McpActor, { type, fileId }: VideoFileRe
     .from(file)
     .innerJoin(video, eq(video.id, file.videoId))
     .innerJoin(brand, eq(brand.id, video.brandId))
-    .where(and(eq(file.id, fileId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(file.id, fileId), memberOf(actor.userId)))
     .get()
   return found(row?.brandId)
 }

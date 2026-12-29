@@ -5,7 +5,7 @@ import { and, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { Day } from '#/lib/calendar'
 import { blockReason, type BlockReason, type ConversionError, type ConversionStatus, type PostProcessStatus } from '#/lib/carousel'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { Aspect, type Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
@@ -68,7 +68,7 @@ const toPost = ({ handle, displayName, title, caption, ...row }: PostRow): PostS
 })
 
 export const listConvertiblePostsInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
   accountId: z.string().min(1).optional(),
   before: cursor.optional(),
@@ -84,7 +84,7 @@ export async function listConvertiblePosts(
 ): Promise<{ ok: true; brandId: string; posts: ConvertiblePost[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { brandId, accountId, before: after, limit } = listConvertiblePostsInput.parse(input)
   const before = after ? decode(after) : undefined
-  const owned = await ownedBrand(actor.userId, brandId)
+  const owned = await ownedBrand(actor, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const rows = await db
     .select({ ...POST_FIELDS, conversionId: videoConversion.id })
@@ -185,7 +185,7 @@ export async function listConversions(
 ): Promise<{ ok: true; brandId: string; conversions: ConversionListItem[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { brandId, before: after, limit } = listConversionsInput.parse(input)
   const before = after ? decode(after) : undefined
-  const owned = await ownedBrand(actor.userId, brandId)
+  const owned = await ownedBrand(actor, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const rows = await conversionViews({
     // Spelled out: drizzle writes no table alias in a subquery, and c.id would shadow video_conversion.id.
@@ -215,7 +215,7 @@ export async function listConversions(
 /** The prep status of one of the actor's conversions, or null when it is missing or someone else's. */
 export async function conversionStatus(actor: Actor, conversionId: string): Promise<Pick<ConversionView, 'status' | 'errorCode'> | null> {
   const row = await conversionViews()
-    .where(and(eq(videoConversion.id, conversionId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(videoConversion.id, conversionId), memberOf(actor.userId)))
     .get()
   return row ? { status: toView(row).status, errorCode: row.errorCode } : null
 }
@@ -247,7 +247,7 @@ export async function getConversion(
   | { ok: false; error: 'not_found' }
 > {
   const row = await conversionViews()
-    .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(videoConversion.id, input.conversionId), memberOf(actor.userId)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
   const assets = await db
@@ -306,7 +306,7 @@ export const convertPostToBoardInput = z.object({
  */
 async function openConversion(actor: Actor, input: z.infer<typeof convertPostToBoardInput>) {
   const boardId = input.requestId
-  const owned = await ownedBrand(actor.userId, input.brandId)
+  const owned = await ownedBrand(actor, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' } as const
   const target = await db
     .select({ id: post.id, platform: post.platform, mediaType: post.mediaType, durationMs: post.durationMs, title: post.title, caption: post.caption })
@@ -379,7 +379,7 @@ export async function deleteConversion(actor: Actor, input: z.infer<typeof delet
     .select({ id: videoConversion.id, brandId: videoConversion.brandId, attempt: videoConversion.attempt })
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(videoConversion.id, input.conversionId), memberOf(actor.userId)))
     .get()
   if (!row) return { ok: true }
   await stopIfRunning(env.CONVERT, instanceId(row.id, row.attempt))
@@ -404,7 +404,7 @@ export async function conversionStoryboardKey(actor: Actor, input: z.input<typeo
     .innerJoin(postAsset, eq(postAsset.id, storyboardSheet.assetId))
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(storyboardSheet.sheet, parsed.data.sheet), eq(videoConversion.id, parsed.data.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(storyboardSheet.sheet, parsed.data.sheet), eq(videoConversion.id, parsed.data.conversionId), memberOf(actor.userId)))
     .get()
   return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }
@@ -418,7 +418,7 @@ export async function conversionAssetKey(actor: Actor, input: z.infer<typeof get
     .from(postAsset)
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(postAsset.id, input.assetId), eq(videoConversion.id, input.conversionId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(postAsset.id, input.assetId), eq(videoConversion.id, input.conversionId), memberOf(actor.userId)))
     .get()
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }
