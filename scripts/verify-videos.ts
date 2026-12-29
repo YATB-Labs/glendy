@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { chromium, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { checksPassed, d1Rows, expectEqual, failureShot, hydrated, ok, r2Keys, r2Object, section, signUpAndOnboard, until } from './verify-harness.ts'
+import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3189'}`
@@ -439,6 +440,60 @@ try {
   expectEqual('the list shows v3, 5 files and the poster', /v3.*5 files.*Updated/s.test((await card.innerText()).replace(/[\u2068\u2069]/g, '')), true)
   await linger(page)
   await shot(page, '10-list')
+
+  section('Other languages')
+  const abroad = await browser.newContext({ viewport, storageState: await context.storageState() })
+  const other = await abroad.newPage()
+  other.on('pageerror', (e) => errors.push(e.message))
+  for (const [code, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
+    await abroad.addCookies([{ name: 'glendy_locale', value: code, url: BASE }])
+    const wrong = async () => (dir === 'rtl' ? [...(await misread(other)), ...(await unmirrored(other))] : [])
+    await other.goto(`${BASE}/videos`)
+    await hydrated(other, 'aside nav a')
+    const problems = await wrong()
+    await shot(other, `13-${code}-list`)
+    await other.goto(`${BASE}/videos/${videoId}`)
+    await hydrated(other, 'section video')
+    const tabs = other.getByRole('tab')
+    for (const [i, name] of ['comments', 'files', 'versions'].entries()) {
+      await tabs.nth(i).click()
+      await other.waitForTimeout(300)
+      problems.push(...(await wrong()))
+      await shot(other, `13-${code}-${name}`)
+    }
+    await tabs.nth(1).click()
+    await other.locator('main li button[title="launch-day.prproj"]').click()
+    const dialog = other.getByRole('dialog', { name: 'launch-day.prproj', exact: true })
+    await dialog.getByRole('link').last().waitFor()
+    problems.push(...(await misread(other)))
+    await shotView(other, `13-${code}-viewer`)
+    expectEqual(`${code}: the pages mirror, and every sentence reads in order`, JSON.stringify([await other.evaluate(() => document.documentElement.dir), ...problems]), JSON.stringify([dir]))
+    const order = await dialog.getByText('26').first().evaluate((el) => {
+      const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!
+      const left = (part: string) => {
+        const range = document.createRange()
+        range.setStart(words, words.textContent!.indexOf(part))
+        range.setEnd(words, words.textContent!.indexOf(part) + part.length)
+        return range.getBoundingClientRect().left
+      }
+      return left('26') < left('MB')
+    })
+    expectEqual(`${code}: a file's size reads "26 MB", not "MB 26"`, order, true)
+  }
+  // The longest words: Malayalam's upload button and Filipino's tabs.
+  await other.setViewportSize({ width: 390, height: 844 })
+  for (const code of ['ml', 'fil']) {
+    await abroad.addCookies([{ name: 'glendy_locale', value: code, url: BASE }])
+    await other.goto(`${BASE}/videos/${videoId}`)
+    await hydrated(other, 'section video')
+    const cut = await other.evaluate(() => [
+      ...(document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : []),
+      ...[...document.querySelectorAll('[role=tab]')].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+    ])
+    await shot(other, `13-${code}-phone`)
+    expectEqual(`${code}: every label fits a phone`, JSON.stringify(cut), '[]')
+  }
+  await abroad.close()
   expectEqual('no page or console error but the dropped requests', JSON.stringify(errors.filter((e) => !e.includes('ERR_FAILED'))), '[]')
   const recording = page.video()
   await context.close()

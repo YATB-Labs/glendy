@@ -1,6 +1,8 @@
 // What a refused tool call tells the agent, over MCP. Codes are the contract; the words are for a model.
 // An `invalid_input` explains itself: see input-issues.ts.
 import { MAX_LAYERS, type InvalidOpReason } from '#/lib/carousel-doc'
+import { MAX_INSTRUCTIONS, MAX_TITLE, UNTITLED } from '#/lib/styles'
+import { lengthLimitMessage } from '#/server/input-issues'
 import { isOwnDeploymentUrl } from '#/server/remote-file'
 
 const ID_SOURCES: Record<string, string> = {
@@ -54,9 +56,34 @@ function blockedUrlMessage(input: Record<string, unknown>, refusal: Record<strin
   return typeof raw === 'string' && isOwnDeploymentUrl(raw) ? OWN_HOST_BLOCKED : MESSAGES.blocked_url
 }
 
+const STYLE_LIMITS = { title: MAX_TITLE, instructions: MAX_INSTRUCTIONS } as const
+
+/** Names the field, the limit, and the length the agent sent, so the next call can fit. */
+function tooLongRefusal(input: Record<string, unknown>, refusal: Record<string, unknown>) {
+  const named = refusal.path === 'title' || refusal.path === 'instructions' ? refusal.path : null
+  const title = typeof input.title === 'string' ? input.title.trim() || UNTITLED : null
+  const instructions = typeof input.instructions === 'string' ? (input.instructions.trim() ? input.instructions : '') : null
+  const guessed = instructions !== null && instructions.length > MAX_INSTRUCTIONS ? 'instructions' : title !== null && title.length > MAX_TITLE ? 'title' : null
+  const path = named ?? guessed
+  if (!path) return refusal
+  const limit = typeof refusal.limit === 'number' ? refusal.limit : STYLE_LIMITS[path]
+  const received = typeof refusal.received === 'number' ? refusal.received : path === 'title' ? title?.length : instructions?.length
+  if (typeof received !== 'number') return refusal
+  return {
+    ...refusal,
+    path,
+    limit,
+    received,
+    message: lengthLimitMessage(path, received, limit),
+  }
+}
+
 function messageFor(input: Record<string, unknown>, refusal: Record<string, unknown>) {
   if (refusal.error === 'invalid_op') return OP_REASONS[refusal.reason as InvalidOpReason]
   if (refusal.error === 'blocked_url') return blockedUrlMessage(input, refusal)
+  if (refusal.error === 'not_ready' && typeof refusal.photoId === 'string') {
+    return `${JSON.stringify(refusal.photoId)} is an upload that is not finished yet. Call finalize_media_upload with that upload token, then try again. If it is still processing, wait a few seconds and try again.`
+  }
   if (refusal.error !== 'not_found') return MESSAGES[String(refusal.error)]
   const failedIds = Object.keys(ID_SOURCES).filter((key) => refusal[key] !== undefined)
   const ids = failedIds.length ? failedIds : Object.keys(ID_SOURCES).filter((key) => input[key] !== undefined)
@@ -65,8 +92,9 @@ function messageFor(input: Record<string, unknown>, refusal: Record<string, unkn
 
 /** Adds words to a tool's refusal that has none of its own. */
 export function explained<T>(input: unknown, result: T): T {
-  const refusal = result as { ok?: unknown; message?: unknown }
+  const refusal = result as { ok?: unknown; message?: unknown; error?: unknown }
   if (refusal?.ok !== false || refusal.message !== undefined) return result
+  if (refusal.error === 'too_long') return tooLongRefusal(input as Record<string, unknown>, refusal as Record<string, unknown>) as T
   const message = messageFor(input as Record<string, unknown>, refusal as Record<string, unknown>)
   return message ? { ...result, message } : result
 }

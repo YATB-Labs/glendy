@@ -51,7 +51,7 @@ export async function byOptionalBrand(actor: McpActor, input: { brandId?: string
   return found(row?.id)
 }
 
-/** `carouselId` -> owned `carousel.brand_id`. */
+/** `carouselId` -> owned `carousel.brand_id`. A conversionId the actor owns resolves to that conversion's brand. */
 export async function byCarouselId(actor: McpActor, input: { carouselId: string }): Promise<ResolvedToolBrand> {
   const row = await db
     .select({ brandId: carousel.brandId })
@@ -59,7 +59,21 @@ export async function byCarouselId(actor: McpActor, input: { carouselId: string 
     .innerJoin(brand, eq(brand.id, carousel.brandId))
     .where(and(eq(carousel.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
     .get()
-  return found(row?.brandId)
+  if (row?.brandId) return found(row.brandId)
+  const ofConversion = await db
+    .select({ brandId: carousel.brandId })
+    .from(carousel)
+    .innerJoin(brand, eq(brand.id, carousel.brandId))
+    .where(and(eq(carousel.conversionId, input.carouselId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  if (ofConversion?.brandId) return found(ofConversion.brandId)
+  const conversion = await db
+    .select({ brandId: videoConversion.brandId })
+    .from(videoConversion)
+    .innerJoin(brand, eq(brand.id, videoConversion.brandId))
+    .where(and(eq(videoConversion.id, input.carouselId), eq(brand.ownerUserId, actor.userId)))
+    .get()
+  return found(conversion?.brandId)
 }
 
 /** `conversionId` -> owned `video_conversion.brand_id`. */

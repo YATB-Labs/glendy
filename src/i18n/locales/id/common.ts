@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Akun: {name}',
   add: 'Tambah',
   all: 'Semua',
   back: 'Kembali',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Gaya carousel',
   navSupport: 'Dukungan',
   navUploads: 'Unggahan',
+  navVideos: 'Video',
   sidebarCollapse: 'Ciutkan bilah sisi',
   sidebarExpand: 'Bentangkan bilah sisi',
 } as const satisfies Translation<typeof en>

@@ -33,9 +33,20 @@ export const touch = (styleId: string) => db.update(carouselStyle).set({ updated
 const storedTitle = (title: string) => title.trim() || UNTITLED
 const storedInstructions = (instructions: string) => (instructions.trim() ? instructions : '')
 
-const tooLong = (fields: { title?: string; instructions?: string }) =>
-  (fields.title !== undefined && storedTitle(fields.title).length > MAX_TITLE) ||
-  (fields.instructions !== undefined && storedInstructions(fields.instructions).length > MAX_INSTRUCTIONS)
+export type TooLong = { ok: false; error: 'too_long'; path: 'title' | 'instructions'; limit: number; received: number }
+
+/** The first field over its stored limit, with the length the limit applies to. */
+function tooLong(fields: { title?: string; instructions?: string }): TooLong | null {
+  if (fields.title !== undefined) {
+    const received = storedTitle(fields.title).length
+    if (received > MAX_TITLE) return { ok: false, error: 'too_long', path: 'title', limit: MAX_TITLE, received }
+  }
+  if (fields.instructions !== undefined) {
+    const received = storedInstructions(fields.instructions).length
+    if (received > MAX_INSTRUCTIONS) return { ok: false, error: 'too_long', path: 'instructions', limit: MAX_INSTRUCTIONS, received }
+  }
+  return null
+}
 
 export type StyleImageView = { id: string; width: number; height: number; ordinal: number }
 
@@ -204,7 +215,7 @@ export const createStyleInput = z.object({
 export async function createStyle(
   actor: Actor,
   input: z.infer<typeof createStyleInput>,
-): Promise<{ ok: true; style: StyleView; created: boolean } | Fail<'not_found' | 'too_many_styles' | 'too_long'>> {
+): Promise<{ ok: true; style: StyleView; created: boolean } | Fail<'not_found' | 'too_many_styles'> | TooLong> {
   const owned = await ownedBrand(actor.userId, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const existing = await db.select({ brandId: carouselStyle.brandId }).from(carouselStyle).where(eq(carouselStyle.id, input.id)).get()
@@ -212,7 +223,8 @@ export async function createStyle(
     const style = existing.brandId === owned.id ? await styleView(input.id) : null
     return style ? { ok: true, style, created: false } : { ok: false, error: 'not_found' }
   }
-  if (tooLong(input)) return { ok: false, error: 'too_long' }
+  const over = tooLong(input)
+  if (over) return over
   const [{ n }] = await db.select({ n: count() }).from(carouselStyle).where(eq(carouselStyle.brandId, owned.id))
   if (n >= MAX_STYLES) return { ok: false, error: 'too_many_styles' }
   await db
@@ -239,10 +251,11 @@ export const updateStyleInput = z.object({
 export async function updateStyle(
   actor: Actor,
   input: z.infer<typeof updateStyleInput>,
-): Promise<{ ok: true; style: StyleView } | Fail<'not_found' | 'too_long'>> {
+): Promise<{ ok: true; style: StyleView } | Fail<'not_found'> | TooLong> {
   const owned = await ownedStyle(actor.userId, input.styleId)
   if (!owned) return { ok: false, error: 'not_found' }
-  if (tooLong(input)) return { ok: false, error: 'too_long' }
+  const over = tooLong(input)
+  if (over) return over
   await db
     .update(carouselStyle)
     .set({

@@ -108,7 +108,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
               </p>
             )}
           </div>
-          <div className="flex flex-none items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {shown && <VersionBadge number={shown.versionNumber} />}
             {!review && (
               <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={buttonClass('secondary', 'sm')}>

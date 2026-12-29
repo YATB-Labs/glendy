@@ -8,6 +8,7 @@ import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, form
 import { WATERMARK_HOST } from '#/lib/replies'
 import { siteConfig } from '#/lib/site'
 import { isWaiting } from '#/lib/slide-comments'
+import { MAX_INSTRUCTIONS, MAX_TITLE } from '#/lib/styles'
 import { VIDEO_FILE_TYPES } from '#/lib/videos'
 import { admitAgentCall, settleAgentCall, type AdmittedAgentCall } from '#/server/billing/agent-calls'
 import { billingEnabled } from '#/server/billing/flags'
@@ -622,8 +623,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
     z.object({
       brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
       batchId: z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.'),
-      title: z.string().optional(),
-      instructions: z.string().optional().describe('How carousels in this style look and read.'),
+      title: z.string().max(MAX_TITLE).optional().describe(`At most ${MAX_TITLE} characters.`),
+      instructions: z.string().max(MAX_INSTRUCTIONS).optional().describe(`How carousels in this style look and read. At most ${MAX_INSTRUCTIONS} characters.`),
     }),
     { annotations: { idempotentHint: true, openWorldHint: false }, brand: byOptionalBrand },
     (actor, { batchId, ...input }) => createStyle(actor, { ...input, id: batchId ?? crypto.randomUUID() }),

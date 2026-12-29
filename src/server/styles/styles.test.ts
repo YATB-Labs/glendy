@@ -51,6 +51,7 @@ beforeEach(async () => {
 describe('createStyle', () => {
   it('is idempotent on the client id, and names an untitled style', async () => {
     expect(await createStyle(dana, { id: S1, title: 'Something else' })).toMatchObject({ ok: true, created: false, style: { title: 'Cozy explainer' } })
+    expect(await createStyle(dana, { id: uuid(9), instructions: 'x'.repeat(4001) })).toEqual({ ok: false, error: 'too_long', path: 'instructions', limit: 4000, received: 4001 })
     expect(await createStyle(dana, { id: uuid(2), instructions: 'Short sentences.' })).toMatchObject({
       ok: true,
       created: true,
@@ -82,8 +83,8 @@ describe('updateStyle', () => {
   })
 
   it('refuses text over the limits and leaves the saved text alone', async () => {
-    expect(await updateStyle(dana, { styleId: S1, title: 'x'.repeat(61) })).toEqual({ ok: false, error: 'too_long' })
-    expect(await updateStyle(dana, { styleId: S1, instructions: 'x'.repeat(4001) })).toEqual({ ok: false, error: 'too_long' })
+    expect(await updateStyle(dana, { styleId: S1, title: 'x'.repeat(61) })).toEqual({ ok: false, error: 'too_long', path: 'title', limit: 60, received: 61 })
+    expect(await updateStyle(dana, { styleId: S1, instructions: 'x'.repeat(4001) })).toEqual({ ok: false, error: 'too_long', path: 'instructions', limit: 4000, received: 4001 })
     expect((await updateStyle(dana, { styleId: S1, instructions: 'x'.repeat(4000) })).ok).toBe(true)
     expect(rows(`SELECT title, length(instructions) AS n FROM carousel_style`)).toEqual([{ title: 'Cozy explainer', n: 4000 }])
   })
