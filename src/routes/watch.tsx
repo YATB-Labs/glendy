@@ -56,7 +56,8 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
   const marks = comments.flatMap(({ id, versionNumber, timeMs, resolvedAt, body }) => (versionNumber === shown?.versionNumber && timeMs !== null && !resolvedAt ? [{ id, timeMs, label: body }] : []))
   const beside = shown !== undefined && (comments.length > 0 || (role === 'comment' && !team))
 
-  if (!email && signingIn) return <main className="wrap-anywhere"><SignIn title="auth.loginTitle" onBack={() => setSigningIn(false)} /></main>
+  // What waits needs the form it came from.
+  if (!email && signingIn && !guest.waiting) return <main className="wrap-anywhere"><SignIn title="auth.loginTitle" onBack={() => setSigningIn(false)} /></main>
   return (
     <>
       {team && (
@@ -98,8 +99,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
                 value={String(shown.versionNumber)}
                 options={drafts.map(({ versionNumber }) => ({ value: String(versionNumber), label: t('videos.versionLabel', { number: versionNumber }) }))}
                 onChange={(value) => goTo(Number(value))}
-                // The comment that waits is on this one.
-                disabled={guest.waiting?.to === null}
+                disabled={guest.versionLocked}
               />
             )}
             {allowDownload && <a href={`${file}&download=1`} download className={buttonClass('secondary', 'sm')}>{t('videos.download')}</a>}

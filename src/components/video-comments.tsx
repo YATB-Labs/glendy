@@ -136,6 +136,7 @@ export function CommentForm({
         aria-label={t('videos.addComment')}
         placeholder={t('videos.addComment')}
         value={text}
+        readOnly={sending}
         // The moment being written about stays on screen.
         onFocus={() => player.current?.pause()}
         onChange={(e) => setText(e.target.value)}
@@ -447,7 +448,7 @@ export function ReplyForm({
         void submit()
       }}
     >
-      <textarea name="reply" dir="auto" rows={2} maxLength={5000} autoFocus aria-label={t('videos.yourReply')} value={text} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
+      <textarea name="reply" dir="auto" rows={2} maxLength={5000} autoFocus aria-label={t('videos.yourReply')} value={text} readOnly={sending} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
       <FormError message={error} />
       <div className="flex items-center gap-2">
         {shared && <Audience teamOnly={teamOnly} onChange={setTeamOnly} />}
