@@ -58,28 +58,29 @@ function Audience({ teamOnly, onChange }: { teamOnly: boolean; onChange: (teamOn
 }
 
 /** Text not posted yet, by the draft or thread it's for: a finished upload shows the new version in place of its form. */
-const unsent = new Map<string, string>()
+const unsent = new Map<string, { text: string; requestId: string }>()
 
 /** What came of sending it. Without a `message` it says to check the connection, and with null it says nothing. */
 export type Sent = { ok: boolean; message?: string | null }
 
-/** Sends text once: a retry after a lost answer has the same `requestId`, and the text stays until it is saved. */
+/** Sends text once: a retry after a lost answer has the same `requestId`, also from a form opened again, and the text stays until it is saved. */
 function useSend(to: string, send: (body: string, requestId: string) => Promise<Sent>, onSaved: () => Promise<void>) {
   const { t } = useI18n()
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
-  const [text, showText] = useState(() => unsent.get(to) ?? '')
+  const [requestId, setRequestId] = useState(() => unsent.get(to)?.requestId ?? crypto.randomUUID())
+  const [text, showText] = useState(() => unsent.get(to)?.text ?? '')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   function setText(value: string) {
     showText(value)
-    unsent.set(to, value)
+    unsent.set(to, { text: value, requestId })
   }
   async function submit() {
     setSending(true)
     setError(null)
     const result = await send(text, requestId).catch(() => null)
     if (result?.ok) {
-      setText('')
+      showText('')
+      unsent.delete(to)
       setRequestId(crypto.randomUUID())
       await onSaved()
     } else setError(result?.message === undefined ? t('videos.commentFailed') : result.message)
@@ -95,12 +96,15 @@ export function CommentForm({
   draft,
   player,
   shared,
+  busy = false,
   send = (data) => createVideoCommentFn({ data }),
   onSaved,
 }: {
   draft: { id: string; status: string; durationMs: number | null }
   player: RefObject<HTMLVideoElement | null>
   shared: boolean
+  /** Something else is being sent, and this has to wait. */
+  busy?: boolean
   send?: (comment: NewComment) => Promise<Sent>
   onSaved: () => Promise<void>
 }) {
@@ -153,7 +157,7 @@ export function CommentForm({
         {/* A line of their own, from its start, so that the menu has room. */}
         <div className={shared ? 'flex w-full items-center justify-between gap-2' : 'ms-auto'}>
           {shared && <Audience teamOnly={teamOnly} onChange={setTeamOnly} />}
-          <button type="submit" disabled={!ready} className={buttonClass('primary', 'sm')}>
+          <button type="submit" disabled={!ready || busy} className={buttonClass('primary', 'sm')}>
             {t(sending ? 'videos.commenting' : 'videos.comment')}
           </button>
         </div>
@@ -429,11 +433,13 @@ export function Words({ comment, now, resolved, teamOnly }: { comment: Written; 
 export function ReplyForm({
   commentId,
   shared,
+  busy = false,
   send = (data) => createVideoCommentReplyFn({ data }),
   onSaved,
 }: {
   commentId: string
   shared: boolean
+  busy?: boolean
   send?: (reply: Omit<NewComment, 'draftId' | 'timeMs'> & { commentId: string }) => Promise<Sent>
   onSaved: () => Promise<void>
 }) {
@@ -452,7 +458,7 @@ export function ReplyForm({
       <FormError message={error} />
       <div className="flex items-center gap-2">
         {shared && <Audience teamOnly={teamOnly} onChange={setTeamOnly} />}
-        <button type="submit" disabled={!ready} className={buttonClass('primary', 'sm')}>
+        <button type="submit" disabled={!ready || busy} className={buttonClass('primary', 'sm')}>
           {t(sending ? 'videos.replying' : 'videos.sendReply')}
         </button>
       </div>

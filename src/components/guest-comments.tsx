@@ -93,7 +93,8 @@ export function useGuestPost(email: string | null, named: boolean) {
   }
   // A new comment is on the version it was written on, and so is its form.
   const versionLocked = waiting?.to === null || sending?.to === null
-  return { waiting, sending, versionLocked, post, confirm, cancel }
+  // They may have switched account since it asked for their name.
+  return { waiting: waiting && { ...waiting, email: waiting.email && email }, sending, versionLocked, post, confirm, cancel }
 }
 
 export function GuestComments({
@@ -136,7 +137,7 @@ export function GuestComments({
     if (!wrong) heading.current?.focus()
     return wrong
   }
-  const confirming = waiting && <Confirm key={waiting.id} waiting={waiting} posting={sending !== null} shown={at} onConfirm={confirmed} onCancel={cancel} />
+  const confirming = waiting && <Confirm key={`${waiting.id}/${waiting.email}`} waiting={waiting} posting={sending !== null} shown={at} onConfirm={confirmed} onCancel={cancel} />
 
   return (
     <section aria-labelledby={headingId}>
@@ -152,6 +153,7 @@ export function GuestComments({
               draft={{ ...shown, status: 'ready' }}
               player={player}
               shared={false}
+              busy={sending !== null}
               send={({ draftId, body, timeMs, requestId }) => {
                 setPosted(false)
                 return post({ to: null, words: body, at: { versionNumber: shown.versionNumber, timeMs }, post: (who) => postSharedCommentFn({ data: { ...who, link, draftId, body, timeMs, requestId } }) })
@@ -173,7 +175,7 @@ export function GuestComments({
             now={now}
             mayWrite={mayWrite}
             confirming={waiting?.to === thread.id && confirming}
-            sending={sending?.to === thread.id}
+            sending={sending !== null}
             onReply={({ body, requestId }) => {
               setPosted(false)
               return post({ to: thread.id, words: body, at: null, post: (who) => replyToSharedCommentFn({ data: { ...who, link, commentId: thread.id, body, requestId } }) })
@@ -288,6 +290,7 @@ function Thread({
   now: number
   mayWrite: boolean
   confirming: ReactNode
+  /** Anything, here or in another thread: its form stays, and others wait. */
   sending: boolean
   onReply: (reply: { body: string; requestId: string }) => Promise<Sent>
   onReplied: () => Promise<void>
@@ -349,6 +352,7 @@ function Thread({
           <ReplyForm
             commentId={thread.id}
             shared={false}
+            busy={sending}
             send={onReply}
             onSaved={async () => {
               await onReplied()

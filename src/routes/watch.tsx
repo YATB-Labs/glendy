@@ -56,8 +56,8 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
   const marks = comments.flatMap(({ id, versionNumber, timeMs, resolvedAt, body }) => (versionNumber === shown?.versionNumber && timeMs !== null && !resolvedAt ? [{ id, timeMs, label: body }] : []))
   const beside = shown !== undefined && (comments.length > 0 || (role === 'comment' && !team))
 
-  // What waits needs the form it came from.
-  if (!email && signingIn && !guest.waiting) return <main className="wrap-anywhere"><SignIn title="auth.loginTitle" onBack={() => setSigningIn(false)} /></main>
+  if (email && signingIn) setSigningIn(false)
+  if (!email && signingIn) return <main className="wrap-anywhere"><SignIn title="auth.loginTitle" onBack={() => setSigningIn(false)} /></main>
   return (
     <>
       {team && (
