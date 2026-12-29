@@ -5,6 +5,7 @@
 ## Sub-features
 
 - Operations in `src/server/videos/videos.ts` (`createVideo`, `updateVideo`, `listVideos`, `getVideo`, `listVideoAssets`, `listVideoDrafts`) and `files.ts` (`createDraft`, `startAssetUpload`, `startDraftUpload`, `uploadVideoPart`, `completeAssetUpload`, `completeDraftUpload`, `saveDraftPoster`, `getVideoFileUrl`, `deleteAsset`). And in `comments.ts` (`listVideoComments`, `createVideoComment`, `createVideoCommentReply`, `requestVideoCommentAttachments`, `setVideoCommentResolved`, `deleteVideoComment`). Each checks the flag and the owner, and answers `not_found` for either.
+- **New video** starts nothing in the app, as Create from scratch does for a carousel: it opens a prompt for the creator's own agent (`videoPrompt` in `src/lib/agent-handoff.ts`), or how to connect one. The agent calls `create_video` with the prompt's `requestId`, so a second paste finds the same video.
 - A review comment is on one draft, at a moment (`time_ms`) or on the whole video, with one level of replies. Resolving is on the thread. A comment an AI app wrote keeps the app's name (`agent`). A reply can name the moment where its change shows (`moment_draft_id` and `time_ms`), in any version of the same video. An open page at `/videos` doesn't show another client's comment until it reloads. The review page does.
 - Files attached to a comment or a reply are uploads of the brand (`brand_asset`, see [media-library.md](media-library.md)), linked by `video_comment_attachment`: any type, any number. An agent's request puts them on the comment at once. Uploads lists them when they are here, and a video then gets its transcript and storyboard. Deleting the comment keeps them in Uploads, and deleting the upload takes it off the comment. Only an agent can attach them so far (`request_video_comment_attachments`). `finalize_video_upload` and `request_video_file_upload` take them with type `attachment`. A size that changed on disk is `other_size`: another file needs another request.
 - The Comments tab shows a version's own comments, then those still open on earlier versions, so that a comment and its proof stay in view beside the new cut. **Address with AI** counts the open comments an agent hasn't answered, on every version, and gives the prompt for it (`videoCommentsPrompt` in `src/lib/agent-handoff.ts`), on the review page too.
@@ -29,7 +30,7 @@
 
 ## What it checks
 
-- The empty page, New video, and the new project's empty sections.
+- The empty page and New video: no prompt until an agent is connected, no video in D1 after Copy prompt, and one video after the copied prompt's `create_video` runs twice over MCP. Then Edit, and the new project's empty sections.
 - Six files at once: each kind, the bytes in local R2, and a file of two parts joined whole.
 - Each kind full screen: a video plays, a picture zooms, audio has a player, captions show their words, a PDF opens in Chrome's reader, and a project file can only be downloaded. The filmstrip and arrow keys change files, and opening one pauses the cut. Download gives back the original bytes. Delete asks first, then removes the row and the object.
 - Two drafts: v1, then v2 on top and in the player. Switching to v1 shows its note and survives a reload. A seek is answered with 206.

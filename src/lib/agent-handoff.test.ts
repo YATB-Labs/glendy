@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carouselPrompt, commentsPrompt, previewOf, scratchPrompt, setupPrompt, videoCommentsPrompt } from './agent-handoff'
+import { carouselPrompt, commentsPrompt, previewOf, scratchPrompt, setupPrompt, videoCommentsPrompt, videoPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -63,6 +63,16 @@ describe('commentsPrompt', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b))
     expect(prompt).toContain('slideId null means it is about the board as a whole')
     expect(prompt).toContain("Don't resolve or delete my comments")
+  })
+})
+
+describe('videoPrompt', () => {
+  it('has the agent ask about the video before it makes the project, show it, upload the footage, then add a cut to review', () => {
+    const prompt = videoPrompt({ brandId: 'b1', requestId: 'c1b2' })
+    const order = ['Ask me what the video is about', 'create_video {"brandId":"b1","requestId":"c1b2"}', 'open the url', 'request_video_asset_upload', 'request_video_draft_upload', 'request_video_review', 'finalize_video_upload']
+    const at = order.map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
   })
 })
 

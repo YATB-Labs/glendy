@@ -1,13 +1,15 @@
-// The Videos page: a brand's video projects, and the dialog that starts one or edits its title and description.
-import { Link, useNavigate } from '@tanstack/react-router'
+// The Videos page: a brand's video projects, the prompt that has the creator's agent start one, and the dialog that edits a title and description.
+import { Link } from '@tanstack/react-router'
 import { useId, useState } from 'react'
+import { PromptToPaste, WhenConnected } from '#/components/agent-handoff'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, Field, FormError, TEXTAREA } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
+import { videoPrompt } from '#/lib/agent-handoff'
 import { ago } from '#/lib/format'
 import { videoPosterPath } from '#/lib/videos'
-import { createVideoFn, updateVideoFn } from '#/server/videos/functions'
+import { updateVideoFn } from '#/server/videos/functions'
 import type { VideoListItem } from '#/server/videos/videos'
 
 /** "v2", read out as "Version 2". */
@@ -23,7 +25,6 @@ export function VersionBadge({ number }: { number: number }) {
 
 export function VideoList({ brandId, videos, now }: { brandId: string; videos: VideoListItem[]; now: number }) {
   const { t } = useI18n()
-  const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const newVideo = (
     <button type="button" onClick={() => setCreating(true)} className={buttonClass()}>
@@ -51,7 +52,7 @@ export function VideoList({ brandId, videos, now }: { brandId: string; videos: V
           ))}
         </ul>
       )}
-      {creating && <VideoDialog brandId={brandId} onClose={() => setCreating(false)} onSaved={(videoId) => navigate({ to: '/videos/$videoId', params: { videoId } })} />}
+      {creating && <NewVideoDialog brandId={brandId} onClose={() => setCreating(false)} />}
     </main>
   )
 }
@@ -95,28 +96,40 @@ function VideoCard({ video, now }: { video: VideoListItem; now: number }) {
   )
 }
 
-/** Starts a video in `brandId`, or edits the one given. */
-export function VideoDialog({
-  onClose,
-  onSaved,
-  ...target
-}: ({ brandId: string } | { video: { id: string; title: string; description: string | null } }) & { onClose: () => void; onSaved: (videoId: string) => unknown }) {
+/** The prompt for a new video. It starts nothing: the creator's agent does, with create_video. */
+function NewVideoDialog({ brandId, onClose }: { brandId: string; onClose: () => void }) {
   const { t } = useI18n()
   const heading = useId()
-  const video = 'video' in target ? target.video : null
-  // One per dialog, so sending it again after a lost answer makes no second video.
+  // Names the video the agent makes. A new dialog is a new hand-off, so a new video.
   const [requestId] = useState(() => crypto.randomUUID())
-  const [title, setTitle] = useState(video?.title ?? '')
-  const [description, setDescription] = useState(video?.description ?? '')
+  return (
+    <Dialog labelledBy={heading} onClose={onClose}>
+      <h2 id={heading} className="pe-10 text-lg font-semibold tracking-tight">
+        {t('videos.newVideo')}
+      </h2>
+      <div className="mt-5 space-y-5">
+        <WhenConnected>
+          <PromptToPaste prompt={videoPrompt({ brandId, requestId })} />
+        </WhenConnected>
+      </div>
+    </Dialog>
+  )
+}
+
+/** Edits a video's title and description. */
+export function VideoDialog({ video, onClose, onSaved }: { video: { id: string; title: string; description: string | null }; onClose: () => void; onSaved: () => unknown }) {
+  const { t } = useI18n()
+  const heading = useId()
+  const [title, setTitle] = useState(video.title)
+  const [description, setDescription] = useState(video.description ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function save() {
     setSaving(true)
     setError(null)
-    const data = { title, description }
-    const result = await ('video' in target ? updateVideoFn({ data: { videoId: target.video.id, ...data } }) : createVideoFn({ data: { brandId: target.brandId, requestId, ...data } })).catch(() => null)
-    if (result?.ok) return void onSaved(result.video.id)
+    const result = await updateVideoFn({ data: { videoId: video.id, title, description } }).catch(() => null)
+    if (result?.ok) return void onSaved()
     setSaving(false)
     setError(t('videos.saveFailed'))
   }
@@ -124,7 +137,7 @@ export function VideoDialog({
   return (
     <Dialog labelledBy={heading} onClose={onClose}>
       <h2 id={heading} className="pe-8 text-lg font-semibold tracking-tight">
-        {t(video ? 'videos.editVideo' : 'videos.newVideo')}
+        {t('videos.editVideo')}
       </h2>
       <form
         className="mt-5 space-y-4"
@@ -140,7 +153,7 @@ export function VideoDialog({
         </label>
         <FormError message={error} />
         <Button type="submit" disabled={saving || !title.trim()}>
-          {saving ? t('common.saving') : t(video ? 'videos.save' : 'videos.create')}
+          {saving ? t('common.saving') : t('videos.save')}
         </Button>
       </form>
     </Dialog>

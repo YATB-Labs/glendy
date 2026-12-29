@@ -4,7 +4,6 @@ export default {
   editVideo: 'Edit video',
   title: 'Title',
   description: 'Description (optional)',
-  create: 'Create video',
   save: 'Save',
   saveFailed: 'That didn’t save. Check your connection and try again.',
   emptyTitle: 'No videos yet',
