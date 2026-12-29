@@ -219,8 +219,19 @@ describe('the invite email', () => {
     must(await invite(['priya@guest.co']))
     const next = linkOf(must(await share.replaceVideoLink(dana, { videoId: 'v1' })).sharing)
     expect((await people())[0].emailedAt).toBeNull()
-    must(await invite(['priya@guest.co']))
+    const again = () => share.addVideoPeople(dana, { videoId: 'v1', emails: ['priya@guest.co'], onlyEmail: true })
+    expect(must(await again()).notEmailed).toEqual([])
     expect(emails[1].text).toContain(next)
+
+    // It gives nobody back what someone else took away.
+    must(await share.replaceVideoLink(dana, { videoId: 'v1' }))
+    const refused = { ok: true, notEmailed: [{ email: 'priya@guest.co', error: 'no_access' }] }
+    must(await update({ access: 'team' }))
+    expect(await again()).toMatchObject({ ...refused, sharing: { access: 'team' } })
+    must(await update({ access: 'invited' }))
+    must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'priya@guest.co' }))
+    expect(await again()).toMatchObject({ ...refused, sharing: { people: [] } })
+    expect(emails).toHaveLength(2)
   })
 
   it('never holds a link that would not open', async () => {

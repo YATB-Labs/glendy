@@ -85,6 +85,7 @@ export const addVideoPeopleInput = videoIdInput.extend({
   role: z.enum(SHARE_ROLES).optional().describe('What they may do. comment includes watching. Omit it for comment, or to keep the role of someone who has one.'),
   message: z.string().trim().max(500).optional().describe('A note from the user, shown in the email as their words. Web addresses in it are not links.'),
   alsoLetIn: z.array(email).optional().describe('Only after team_only: the people it named, once the user agreed that they get back in too.'),
+  onlyEmail: z.boolean().optional().describe('Only email the link to those given who can open it already, such as after a failed email or a new link. Nobody gets access, and roles stay.'),
 })
 
 /**
@@ -92,15 +93,16 @@ export const addVideoPeopleInput = videoIdInput.extend({
  * haven't had it yet. So a repeat emails nobody twice, and sends what failed. A video that was team only opens for the
  * people added. Someone in the team has access already, and is left out. When that would also let back in others
  * who were added before it became team only, it changes nothing and names them, until `alsoLetIn` names them all.
+ * `onlyEmail` changes no access: whoever lost it in the meantime comes back as `no_access`.
  */
 export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof addVideoPeopleInput>) {
-  const { videoId, role, message, alsoLetIn = [] } = input
+  const { videoId, role, message, alsoLetIn = [], onlyEmail } = input
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
   const emails = [...new Set(input.emails)]
   const alreadyOnTeam = (await membersWith(owned.brandId, emails)).map((row) => row.email)
   const added = emails.filter((to) => !alreadyOnTeam.includes(to))
-  if (added.length > 0) {
+  if (added.length > 0 && !onlyEmail) {
     const { access, offAt, people } = await sharingOf(videoId)
     if (linkOff({ offAt })) return { ok: false, error: 'link_off' } as const
     const others = people.filter((person) => !added.includes(person.email))
@@ -120,7 +122,7 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     await db.batch([first, ...rest, ...opening])
   }
   const sharing = await sharingOf(videoId)
-  const to = sharing.people.filter((person) => added.includes(person.email) && !person.emailedAt).map((person) => person.email)
+  const to = added.filter((one) => !sharing.people.some((person) => person.email === one && person.emailedAt))
   if (to.length === 0) return { ok: true, sharing, alreadyOnTeam, notEmailed: [] } as const
   const token = new URL(sharing.url).searchParams.get('link')!
   const notEmailed = await emailInvites(actor, { videoId, title: owned.title, url: sharing.url, token, onlyInvited: sharing.access === 'invited', to, message })
