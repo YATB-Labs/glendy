@@ -1,7 +1,7 @@
 // The size of a carousel's slides: a preset ratio, any other ratio, an exact size in px, or a size a platform uses.
-import { useId, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { PLATFORM_LABEL } from '#/components/publish'
-import { CARD, INPUT } from '#/components/ui'
+import { CARD, FormError, INPUT, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { ASPECTS, MAX_SIDE, MAX_STRETCH, MIN_SIDE, aspectLabel, aspectRatio, exportSize, isPreset, ratioAspect, sizeAspect, type Aspect, type AspectPreset } from '#/lib/carousel-doc'
@@ -18,7 +18,17 @@ const HEADING = 'text-xs font-semibold text-zinc-600'
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500'
 const LINE = 'fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
 
-type Props = { value: Aspect; onChange: (aspect: Aspect) => void; compact?: boolean; disabled?: boolean }
+/** Small enough for both of ResizePanel's buttons to share a line, down to a 360px phone. A longer language wraps. */
+const PAIRED = 'flex-auto px-2.5! text-[13px]! max-[380px]:text-xs!'
+
+type Props = {
+  value: Aspect
+  onChange: (aspect: Aspect) => void
+  /** Copies the carousel at a size and opens the copy, or says it couldn't. With it, a picked size waits for Resize or Create a new carousel. */
+  onCopy?: (aspect: Aspect) => Promise<boolean>
+  compact?: boolean
+  disabled?: boolean
+}
 type Place = { x: number; y: number; above: boolean }
 
 /** Under its button on desktop, or above or beside it when there is only room there, and a card at the bottom on phones. */
@@ -32,10 +42,11 @@ function placeBy(button: HTMLElement): Place {
   return { x: beside ?? x, y: Math.max(8, Math.min(box.top, window.innerHeight - HEIGHT - 8)), above: false }
 }
 
-export function SizePicker({ value, onChange, compact = false, disabled }: Props) {
+export function SizePicker({ value, onChange, onCopy, compact = false, disabled }: Props) {
   const { t } = useI18n()
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   // Where the open panel goes, or null while it is closed.
   const [place, setPlace] = useState<Place | null>(null)
   return (
@@ -61,6 +72,7 @@ export function SizePicker({ value, onChange, compact = false, disabled }: Props
       </button>
       {/* A popover, so that a dialog around the picker can't cut it off. */}
       <div
+        ref={panel}
         id={`${id}-panel`}
         popover="auto"
         role="dialog"
@@ -68,18 +80,54 @@ export function SizePicker({ value, onChange, compact = false, disabled }: Props
         onBeforeToggle={(e) => e.newState === 'open' && button.current && setPlace(placeBy(button.current))}
         onToggle={(e) => e.newState === 'closed' && setPlace(null)}
         style={place ? ({ '--x': `${place.x}px`, '--y': `${place.y}px`, '--w': `${WIDTH}px` } as CSSProperties) : undefined}
-        className={`inset-auto m-0 max-h-[calc(100dvh-1rem)] overflow-y-auto p-5 text-start max-md:inset-x-2 max-md:bottom-2 max-md:w-auto max-md:backdrop:bg-zinc-900/35 md:start-(--x) md:w-(--w) ${place?.above ? 'md:bottom-(--y)' : 'md:top-(--y)'} ${CARD}`}
+        className={`inset-auto m-0 max-h-[calc(100dvh-1rem)] overflow-y-auto p-5 text-start max-md:inset-x-2 max-md:bottom-2 max-md:w-auto max-md:backdrop:bg-zinc-900/35 md:start-(--x) md:max-h-[calc(100dvh-var(--y)-0.5rem)] md:w-(--w) ${place?.above ? 'md:bottom-(--y)' : 'md:top-(--y)'} ${CARD}`}
       >
-        {place && <SizePanel value={value} onChange={onChange} />}
+        {place && (onCopy ? <ResizePanel value={value} onResize={onChange} onCopy={onCopy} onDone={() => panel.current?.hidePopover()} /> : <SizePanel value={value} onChange={onChange} />)}
       </div>
     </div>
+  )
+}
+
+/** For a carousel that exists: the size picked here changes nothing until the creator says whether to resize the carousel or copy it. */
+function ResizePanel({ value, onResize, onCopy, onDone }: { value: Aspect; onResize: (aspect: Aspect) => void; onCopy: (aspect: Aspect) => Promise<boolean>; onDone: () => void }) {
+  const { t } = useI18n()
+  const [picked, setPicked] = useState(value)
+  const [copying, setCopying] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function copy() {
+    setCopying(true)
+    setFailed(false)
+    if (await onCopy(picked)) onDone()
+    else setFailed(true)
+    setCopying(false)
+  }
+
+  return (
+    <SizePanel
+      value={picked}
+      onChange={setPicked}
+      footer={(invalid) => (
+        <div className="sticky -bottom-5 -mx-5 mt-4 -mb-5 border-t border-zinc-100 bg-white px-5 py-3">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={invalid || copying} onClick={() => (onResize(picked), onDone())} className={`${buttonClass('primary', 'sm')} ${PAIRED}`}>
+              {t('editor.aspectResize')}
+            </button>
+            <button type="button" disabled={invalid || copying} onClick={() => void copy()} className={`${buttonClass('secondary', 'sm')} ${PAIRED}`}>
+              {t(copying ? 'editor.aspectCopying' : 'editor.aspectCopy')}
+            </button>
+          </div>
+          <FormError message={failed ? t('editor.errorCopy') : null} />
+        </div>
+      )}
+    />
   )
 }
 
 type Side = 'ratioWidth' | 'ratioHeight' | 'width' | 'height'
 
 /** Tiles and platform sizes apply at once. What is typed applies on Enter or on leaving its pair of fields, so the editor saves one change, not one per key. */
-function SizePanel({ value, onChange }: { value: Aspect; onChange: (aspect: Aspect) => void }) {
+function SizePanel({ value, onChange, footer }: { value: Aspect; onChange: (aspect: Aspect) => void; footer?: (invalid: boolean) => ReactNode }) {
   const { t, locale } = useI18n()
   const id = useId()
   const [typed, setTyped] = useState<Partial<Record<Side, string>>>({})
@@ -190,6 +238,7 @@ function SizePanel({ value, onChange }: { value: Aspect; onChange: (aspect: Aspe
           })}
         </ul>
         <div className="mt-3 border-t border-zinc-100 pt-3">{status}</div>
+        {footer?.(false)}
       </>
     )
   }
@@ -270,6 +319,7 @@ function SizePanel({ value, onChange }: { value: Aspect; onChange: (aspect: Aspe
           ))}
         </div>
       </section>
+      {footer?.(invalid !== null)}
     </div>
   )
 }

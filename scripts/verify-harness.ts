@@ -185,11 +185,11 @@ export async function openSizes(scope: Page | Locator) {
   return panel
 }
 
-/** Picks a preset ratio, such as `4:5`, in the slide shape panel and closes it. */
+/** Resizes the open carousel to a preset ratio, such as `4:5`, in the editor's slide shape panel. */
 export async function pickRatio(scope: Page | Locator, ratio: string) {
   const panel = await openSizes(scope)
   await panel.getByRole('button', { name: new RegExp(`^${ratio} `) }).click()
-  await panel.press('Escape')
+  await panel.getByRole('button', { name: 'Resize this carousel' }).click()
   await panel.waitFor({ state: 'hidden' })
 }
 

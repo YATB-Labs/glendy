@@ -44,7 +44,7 @@ import type { BrandAssetView } from '#/server/library/assets'
 import { cutMoment, editCarousel, fetchCarousel, fetchCarouselPhotos, importCarouselFrames, pickUpload, redoCarouselEdit, undoCarouselEdit } from '#/server/carousel/functions'
 import type { ImportFramesError } from '#/server/carousel/import-frames'
 import { CaptionToast, CaptionTools, SlideOverlay, usePhotoEdits } from './captions'
-import { EditControls, EditorPage, TopBar } from './chrome'
+import { EditControls, EditorPage, TopBar, useCarouselCopy } from './chrome'
 import { ShareSheet } from './share-sheet'
 import { LayerStack } from './layer-stack'
 import { Properties } from './inspector'
@@ -326,6 +326,7 @@ function DraftEditor({ carousel, doc: initial, photos: known = [] }: CarouselEdi
     comments.startTool()
   }
 
+  const copyAt = useCarouselCopy({ carousel, title: doc.title, whenSaved: sync.whenSaved })
   function duplicateFrame(target: Slide) {
     const { slide: copy, ops } = duplicateFrameOps(doc, target)
     if (dispatch(...ops)) selectSlide(copy.id)
@@ -835,6 +836,7 @@ function DraftEditor({ carousel, doc: initial, photos: known = [] }: CarouselEdi
           busy={busy}
           aspect={doc.aspect}
           onAspect={(aspect) => aspect !== doc.aspect && dispatch({ op: 'doc.setAspect', aspect })}
+          onCopy={copyAt}
           onUndo={undo}
           onRedo={redo}
           onShare={() => void openShare('share')}
