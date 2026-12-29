@@ -16,13 +16,22 @@ type Video = { id: string; title: string }
 type Settings = Omit<Parameters<typeof updateVideoSharingFn>[0]['data'], 'videoId'>
 type Added = Awaited<ReturnType<typeof addVideoPeopleFn>>
 
-/** `requestCount` is how many ask for access, and `onClose` reads it again. `opened` starts with the window open: the sharing, or null when it didn't load. */
-export function ShareVideo({ video, requestCount, opened, onClose }: { video: Video; requestCount: number; opened?: VideoSharing | null; onClose: () => Promise<void> }) {
+/**
+ * `requestCount` is how many ask for access, and `onRefresh` reads it again. Without a version to share (`ready`), the button
+ * is there only for them. `opened` starts with the window open: the sharing, or null when it didn't load.
+ */
+export function ShareVideo({ video, ready, requestCount, opened, onRefresh, onClose }: { video: Video; ready: boolean; requestCount: number; opened?: VideoSharing | null; onRefresh: () => Promise<void>; onClose: () => void }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(opened !== undefined)
   const [sharing, setSharing] = useState<VideoSharing | null>(opened ?? null)
   const [failed, setFailed] = useState(opened === null)
-  const count = sharing?.requests.length ?? requestCount
+  const count = open && sharing ? sharing.requests.length : requestCount
+
+  /** The page around the window counts the requests too, so it reads them again when the window knows better. */
+  function show(now: VideoSharing) {
+    setSharing(now)
+    if (now.requests.length !== requestCount) void onRefresh()
+  }
 
   /** What it is now: someone else in the team may have changed it since it was last open. */
   async function load() {
@@ -30,9 +39,11 @@ export function ShareVideo({ video, requestCount, opened, onClose }: { video: Vi
     setSharing(null)
     setFailed(false)
     const result = await videoSharingFn({ data: { videoId: video.id } }).catch(() => null)
-    if (result?.ok) setSharing(result.sharing)
+    if (result?.ok) show(result.sharing)
     else setFailed(true)
   }
+
+  if (!ready && !open && requestCount === 0) return null
 
   return (
     <>
@@ -46,11 +57,10 @@ export function ShareVideo({ video, requestCount, opened, onClose }: { video: Vi
           sharing={sharing}
           failed={failed}
           onLoad={load}
-          onChange={setSharing}
+          onChange={show}
           onClose={() => {
             setOpen(false)
-            // The window knew better until then. It may be open again by now.
-            void onClose().then(() => setSharing((now) => (now === sharing ? null : now)))
+            onClose()
           }}
         />
       )}
@@ -249,7 +259,7 @@ function Access({
       const result = await declineVideoAccessFn({ data: { videoId, email } })
       // Someone else let them in, or opened the video again for the people invited before.
       if (!result.ok && result.error === 'not_waiting') words = t('videos.shareChanged')
-      else if (result.ok && result.sharing.access !== 'team' && result.sharing.people.some((person) => person.email === email)) words = t('videos.shareHasAccess', { count: 1, names: email })
+      else if (result.ok && result.sharing.access !== 'team' && !linkOff(result.sharing) && result.sharing.people.some((person) => person.email === email)) words = t('videos.shareHasAccess', { count: 1, names: email })
       return result.ok || result.error === 'not_found' ? result : videoSharingFn({ data: { videoId } })
     })
     if (!done) return

@@ -129,15 +129,14 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
               </button>
             )}
             {shown && add('secondary')}
-            {!review && (shown || requestCount > 0 || sharing !== undefined) && (
+            {!review && (
               <ShareVideo
                 video={video}
+                ready={shown !== undefined}
                 requestCount={requestCount}
                 opened={sharing}
-                onClose={async () => {
-                  if (sharing !== undefined) await navigate({ to: '.', search: { v: version }, replace: true, resetScroll: false })
-                  await refresh()
-                }}
+                onRefresh={refresh}
+                onClose={() => sharing !== undefined && void navigate({ to: '.', search: { v: version }, replace: true, resetScroll: false })}
               />
             )}
           </div>
