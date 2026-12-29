@@ -95,7 +95,7 @@ export function CommentForm({ draft, player, shared, onSaved }: { draft: { id: s
   const onScreen = () => (player.current && second !== null ? Math.min(Math.round(player.current.currentTime * 1000), draft.durationMs ?? Infinity) : null)
   const { text, setText, sending, error, submit, ready } = useSend(
     draft.id,
-    (body, requestId) => createVideoCommentFn({ data: { draftId: draft.id, body, timeMs: pinned ? onScreen() : null, teamOnly, requestId } }),
+    (body, requestId) => createVideoCommentFn({ data: { draftId: draft.id, body, timeMs: pinned ? onScreen() : null, teamOnly: !shared || teamOnly, requestId } }),
     () => {
       setPinned(true)
       setTeamOnly(true)
@@ -132,7 +132,8 @@ export function CommentForm({ draft, player, shared, onSaved }: { draft: { id: s
             {t('videos.commentAt', { time: moment(second * 1000) })}
           </label>
         )}
-        <div className="ms-auto flex items-center gap-2">
+        {/* A line of their own, from its start, so that the menu has room. */}
+        <div className={shared ? 'flex w-full items-center justify-between gap-2' : 'ms-auto'}>
           {shared && <Audience teamOnly={teamOnly} onChange={setTeamOnly} />}
           <button type="submit" disabled={!ready} className={buttonClass('primary', 'sm')}>
             {t(sending ? 'videos.commenting' : 'videos.comment')}
@@ -407,7 +408,7 @@ function Words({ comment, now, resolved, teamOnly }: { comment: Written; now: nu
 function ReplyForm({ commentId, shared, onSaved }: { commentId: string; shared: boolean; onSaved: () => Promise<void> }) {
   const { t } = useI18n()
   const [teamOnly, setTeamOnly] = useState(true)
-  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => createVideoCommentReplyFn({ data: { commentId, body, teamOnly, requestId } }), onSaved)
+  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => createVideoCommentReplyFn({ data: { commentId, body, teamOnly: !shared || teamOnly, requestId } }), onSaved)
   return (
     <form
       className="mt-1 space-y-2"
@@ -419,10 +420,10 @@ function ReplyForm({ commentId, shared, onSaved }: { commentId: string; shared: 
       <textarea name="reply" dir="auto" rows={2} maxLength={5000} autoFocus aria-label={t('videos.yourReply')} value={text} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
       <FormError message={error} />
       <div className="flex items-center gap-2">
+        {shared && <Audience teamOnly={teamOnly} onChange={setTeamOnly} />}
         <button type="submit" disabled={!ready} className={buttonClass('primary', 'sm')}>
           {t(sending ? 'videos.replying' : 'videos.sendReply')}
         </button>
-        {shared && <Audience teamOnly={teamOnly} onChange={setTeamOnly} />}
       </div>
     </form>
   )
