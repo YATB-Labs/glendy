@@ -12,7 +12,9 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 const getServerPostHog = vi.hoisted(() => vi.fn())
+const verifiedUserFromHeaders = vi.hoisted(() => vi.fn())
 vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), getServerPostHog }))
+vi.mock('#/server/session', async (original) => ({ ...(await original<object>()), verifiedUserFromHeaders }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] }))
 
@@ -25,11 +27,13 @@ const {
   openCallPlanPortal,
   recordCheckoutCanceled,
   refreshCallPlan,
+  resolveUpgradeDestination,
   sendCallLimitAlert,
   startCallPlanCheckout,
   syncCallPlanSubscription,
 } = await import('./call-plan')
 const { admitAgentCall } = await import('./agent-calls')
+const { handleUpgradeRequest } = await import('./upgrade-route')
 const { receiveStripeWebhook } = await import('./webhook-route')
 const { executeMcpTool, MCP_TOOLS } = await import('#/server/mcp/tools')
 const { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow } = await import('#/lib/billing')
@@ -555,7 +559,8 @@ describe('Metering with the call plan (executeMcpTool)', () => {
           remaining: 0,
           resetsAt: mcpWeekWindow().resetsAt,
           billingUrl: `https://glendy.ai/billing?brand=${brandId}`,
-          message: expect.stringMatching(/100 \/ 100 free MCP calls used this week.*Monday 00:00 UTC.*\/billing\?brand=.*\$20\/mo for 100,000 MCP calls/),
+          upgradeUrl: `https://glendy.ai/billing/upgrade?brand=${brandId}`,
+          message: expect.stringMatching(/100 \/ 100 free glendy MCP calls this week.*Monday 00:00 UTC.*\/billing\/upgrade\?brand=.*\$20\/mo for 100,000 MCP calls/),
         },
       })
     }
@@ -1016,5 +1021,119 @@ describe('Billing analytics', () => {
     await recordCheckoutCanceled(dana, { brandId: 'b1', checkoutId: CHECKOUT_ID })
     await settle()
     expect(count('billing_analytics_event')).toBe(0)
+  })
+})
+
+describe('free weekly limit email nudge and /billing/upgrade link', () => {
+  const freeAlertRows = () =>
+    sqlite.prepare(`SELECT user_id, week_start_ms, sent_at FROM agent_call_free_weekly_alert`).all() as {
+      user_id: string
+      week_start_ms: number
+      sent_at: number | null
+    }[]
+
+  it('emails the user once per week across brands on first free limit refusal, never blocks on failure, and sends again next week', async () => {
+    const send = vi.fn().mockResolvedValue(undefined)
+    testEnv.EMAIL = { send }
+    testEnv.EMAIL_FROM = 'noreply@glendy.ai'
+    sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'u1', 'Dana Second')`)
+    const now = new Date()
+    const { startMs } = mcpWeekWindow(now)
+    sqlite.prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, ?)`).run(startMs, FREE_WEEKLY_MCP_LIMIT)
+
+    expect(await admitAgentCall(dana, 'b1', now)).toMatchObject({ ok: false, error: 'weekly_free_limit_reached' })
+    expect(await admitAgentCall(dana, 'b1', now)).toMatchObject({ ok: false, error: 'weekly_free_limit_reached' })
+    expect(await admitAgentCall(dana, 'b3', now)).toMatchObject({ ok: false, error: 'weekly_free_limit_reached' })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0][0]).toMatchObject({
+      to: 'dana@example.com',
+      subject: 'Your glendy agent hit its free weekly limit',
+      text: expect.stringMatching(/100 free glendy MCP calls.*00:00 UTC.*\$20\/mo for 100,000 MCP calls.*https:\/\/glendy\.ai\/billing\/upgrade\?brand=b1/s),
+      html: expect.stringContaining('href="https://glendy.ai/billing/upgrade?brand=b1"'),
+    })
+    expect(freeAlertRows()).toHaveLength(1)
+    expect(freeAlertRows()[0].sent_at).not.toBeNull()
+
+    // Next week gets a fresh nudge.
+    const nextWeek = new Date(now.getTime() + 7 * DAY_MS)
+    const nextStart = mcpWeekWindow(nextWeek).startMs
+    sqlite.prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, ?)`).run(nextStart, FREE_WEEKLY_MCP_LIMIT)
+    expect(await admitAgentCall(dana, 'b1', nextWeek)).toMatchObject({ ok: false, error: 'weekly_free_limit_reached' })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  })
+
+  it('swallows email send failures without breaking the MCP refusal', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const send = vi.fn().mockRejectedValue(new Error('SMTP down'))
+    testEnv.EMAIL = { send }
+    testEnv.EMAIL_FROM = 'noreply@glendy.ai'
+    const now = new Date()
+    sqlite.prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, ?)`).run(mcpWeekWindow(now).startMs, FREE_WEEKLY_MCP_LIMIT)
+
+    expect(await admitAgentCall(dana, 'b1', now)).toMatchObject({ ok: false, error: 'weekly_free_limit_reached' })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(freeAlertRows()).toMatchObject([{ user_id: 'u1', sent_at: null }])
+  })
+
+  it('redirects signed-out visitors to /login?next=... and returns 404 when billing is off', async () => {
+    verifiedUserFromHeaders.mockResolvedValue(null)
+    const res = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade?brand=b1'))
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login?next=%2Fbilling%2Fupgrade%3Fbrand%3Db1')
+    expect(res.headers.get('cache-control')).toBe('no-store')
+
+    const noBrand = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade'))
+    expect(noBrand.status).toBe(302)
+    expect(noBrand.headers.get('location')).toBe('/login?next=%2Fbilling%2Fupgrade')
+
+    testEnv.BILLING_ENABLED = 'false'
+    const off = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade?brand=b1'))
+    expect(off.status).toBe(404)
+  })
+
+  it('redirects a signed-in brand owner straight to Stripe Checkout and falls back to /billing when needed', async () => {
+    stubStripe({})
+    verifiedUserFromHeaders.mockResolvedValue({ id: 'u1', email: 'dana@example.com', emailVerified: true })
+
+    // Explicit owned brand -> Stripe Checkout.
+    const direct = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade?brand=b1'))
+    expect(direct.status).toBe(302)
+    expect(direct.headers.get('location')).toBe('https://checkout.stripe.com/c/pay/cs_unl_1')
+    expect(direct.headers.get('cache-control')).toBe('no-store')
+
+    // No brand query + single owned brand -> Stripe Checkout.
+    const single = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade'))
+    expect(single.status).toBe(302)
+    expect(single.headers.get('location')).toBe('https://checkout.stripe.com/c/pay/cs_unl_1')
+
+    // Unowned brand -> fallback to /billing without leaking brand existence.
+    const unowned = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade?brand=b2'))
+    expect(unowned.status).toBe(302)
+    expect(unowned.headers.get('location')).toBe('/billing')
+
+    // Already subscribed brand -> fallback to /billing?brand=b1.
+    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+    const subscribed = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade?brand=b1'))
+    expect(subscribed.status).toBe(302)
+    expect(subscribed.headers.get('location')).toBe('/billing?brand=b1')
+
+    // Multiple brands with no ?brand= param -> fallback to /billing to pick one.
+    sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'u1', 'Dana Second')`)
+    const pick = await resolveUpgradeDestination(dana)
+    expect(pick).toEqual({ kind: 'billing_page', reason: 'pick_brand' })
+
+    // Checkout unavailable (missing price ID) -> fallback to /billing?brand=b3.
+    testEnv.STRIPE_CALL_PLAN_PRICE_ID = ''
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unavailable = await handleUpgradeRequest(new Request('https://glendy.ai/billing/upgrade?brand=b3'))
+    expect(unavailable.status).toBe(302)
+    expect(unavailable.headers.get('location')).toBe('/billing?brand=b3')
+
+    // Zero brands -> fallback to /billing.
+    sqlite.exec(`INSERT INTO user (id, name, email) VALUES ('u3', 'NoBrand', 'nobrand@example.com')`)
+    expect(await resolveUpgradeDestination({ userId: 'u3' })).toEqual({ kind: 'billing_page', reason: 'no_brand' })
   })
 })

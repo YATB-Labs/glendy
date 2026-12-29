@@ -66,17 +66,27 @@ export function redirectHostLabel(raw: string): string {
 
 /**
  * Allowlists post-login return paths so `/login?next=...` can only redirect back to `/oauth/authorize?...`
- * on the same origin. Blocks protocol-relative (`//evil.com`), backslashes, and absolute URLs.
+ * or `/billing/upgrade` (with an optional query) on the same origin. Blocks protocol-relative (`//evil.com`),
+ * backslashes, hashes, and absolute URLs.
  */
 export function safeNextPath(next: unknown): string | null {
-  if (typeof next !== 'string' || !next.startsWith('/oauth/authorize?')) return null
-  if (next.includes('\\') || next.startsWith('//')) return null
+  if (typeof next !== 'string') return null
+  if (next.includes('\\') || next.startsWith('//') || next.includes('#')) return null
+  const isOAuth = next.startsWith('/oauth/authorize?')
+  const isUpgrade = next === '/billing/upgrade' || next.startsWith('/billing/upgrade?')
+  if (!isOAuth && !isUpgrade) return null
   try {
     const parsed = new URL(next, 'https://glendy.invalid')
-    if (parsed.origin !== 'https://glendy.invalid') return null
-    if (parsed.pathname !== '/oauth/authorize') return null
+    if (parsed.origin !== 'https://glendy.invalid' || parsed.hash) return null
+    if (isOAuth && parsed.pathname !== '/oauth/authorize') return null
+    if (isUpgrade && parsed.pathname !== '/billing/upgrade') return null
     return `${parsed.pathname}${parsed.search}`
   } catch {
     return null
   }
+}
+
+/** Whether a `safeNextPath` target is a server-only redirect route that needs a full document navigation. */
+export function isServerRedirectPath(path: string): boolean {
+  return path === '/billing/upgrade' || path.startsWith('/billing/upgrade?')
 }

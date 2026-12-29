@@ -5,9 +5,9 @@ import { z } from 'zod'
 import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { listBrands } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallFreeWeeklyUsage } from '#/server/db/schema'
+import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage } from '#/server/db/schema'
 import { captureBillingEvent } from './analytics'
-import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert } from './call-plan'
+import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert, sendFreeWeeklyLimitAlert } from './call-plan'
 import { billingEnabled } from './flags'
 import { recordAgentCall } from './weekly-usage'
 
@@ -77,11 +77,13 @@ export async function admitAgentCall(actor: AgentCallsActor, brandId: string, no
   }
   const free = await admitFreeCall(actor.userId, now)
   if (!free.ok) {
+    const { startMs } = mcpWeekWindow(now)
     captureBillingEvent(
       actor.userId,
       { event: 'free_weekly_limit_reached', properties: { brand_id: brandId, limit: free.limit } },
-      { onceKey: `free_weekly_limit_reached:${actor.userId}:${mcpWeekWindow(now).startMs}` },
+      { onceKey: `free_weekly_limit_reached:${actor.userId}:${startMs}` },
     )
+    waitUntil(sendFreeWeeklyLimitAlert({ userId: actor.userId, brandId, weekStartMs: startMs, limit: free.limit, resetsAt: free.resetsAt }))
     return { ...free, error: 'weekly_free_limit_reached' }
   }
   return { ok: true, call: { kind: 'free', brandId, userId: actor.userId, weekStartMs: mcpWeekWindow(now).startMs } }
@@ -110,7 +112,10 @@ async function refundFreeCall(userId: string, weekStartMs: number) {
 
 export async function pruneOldFreeCallUsage(now = new Date()) {
   const cutoff = mcpWeekWindow(now).startMs - 4 * WEEK_MS
-  await db.delete(agentCallFreeWeeklyUsage).where(lt(agentCallFreeWeeklyUsage.weekStartMs, cutoff))
+  await Promise.all([
+    db.delete(agentCallFreeWeeklyUsage).where(lt(agentCallFreeWeeklyUsage.weekStartMs, cutoff)),
+    db.delete(agentCallFreeWeeklyAlert).where(lt(agentCallFreeWeeklyAlert.weekStartMs, cutoff)),
+  ])
 }
 
 export type BrandCallsOverview = {

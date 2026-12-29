@@ -851,8 +851,10 @@ describe('Free weekly and plan external agent call metering', () => {
       remaining: 0,
       resetsAt: expect.stringMatching(/T00:00:00\.000Z$/),
       billingUrl: 'http://localhost:3000/billing?brand=b1',
+      upgradeUrl: 'http://localhost:3000/billing/upgrade?brand=b1',
     })
-    expect(String(blocked.structuredContent.message)).toContain('100 / 100 free MCP calls used this week')
+    expect(String(blocked.structuredContent.message)).toContain('100 / 100 free glendy MCP calls this week')
+    expect(String(blocked.structuredContent.message)).toContain('http://localhost:3000/billing/upgrade?brand=b1')
     expect((sqlite.prepare(`SELECT count(*) AS n FROM carousel WHERE title = 'Blocked'`).get() as { n: number }).n).toBe(0)
     expect((await call(6, 'list_brands', {})).isError).toBe(false)
 
