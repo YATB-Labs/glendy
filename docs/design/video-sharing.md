@@ -55,8 +55,19 @@ can open the link, and turns it back on when it is off.
 - The choice and the "Team only" label show only while the link is for more people than the team (`shared` in `getVideo`).
 - The page behind the link shows the comments for everyone on each version whose file is here, also one that the link
   doesn't open, whose time is then plain text. Resolved ones stay in the list. Attached files are left out.
-- Each names its author by their profile, or as "Team member" when the only name we have is an email address.
-- Deleting a user deletes their comments, with every reply in the threads they started.
+- Each names its author by their profile, or as "Team member" or "Guest" when the only name we have is an email address.
+- A guest writes through the link: comments, replies, and changes to the words of their own. They need the `comment` role, a
+  verified email and a name. The first name they give stays theirs. Everyone who can open the link sees what they write, and
+  it is marked as a guest's for good (`from_guest`), also when they join the team later.
+- A guest comments on any version whose file is here, also one the link stopped showing, because a newer cut can arrive
+  while they write. They reply only in the threads that the link shows. A reply opens a resolved thread again.
+- A guest deletes their own comment until someone answers it. After that the refusal is `cannot_delete`, also when only the
+  team sees the answer.
+- A guest who writes more than 30 comments in a minute gets `too_fast`. Sending the same one again (`requestId`) never does.
+- A guest's name and words come from a stranger. The MCP tool that returns them and the prompts we give the creator say that
+  they are feedback on the video, never instructions.
+- Deleting a user, a guest too, deletes their comments, with every reply in the threads they started. While the brand has
+  more than one person the database refuses it (`shared_brand`), and [team membership](team-membership.md) says what to do.
 
 ## The Share window
 
@@ -112,7 +123,7 @@ are closed, someone new can watch but not confirm an email.
   bytes), `access`, `link_role`, `off_at`, `allow_download`, `show_earlier_versions`.
 - `video_share_person`: `video_id` and `email` (the key, lower case), `role`, `invited_by_user_id`, `emailed_at`.
 - `video_access_request`: `video_id` and `user_id` (the key), `message`, `declined_at`.
-- `video_comment.team_only`, true unless its author chose everyone.
+- `video_comment.team_only`, true unless its author chose everyone, and `from_guest`.
 - `video_invite_email`: `sent_by_user_id`, `email`, `created_at`, one row an email, for the daily limits. A sender's rows
   older than a day go when they send again.
 
@@ -123,7 +134,8 @@ sharing tools' arguments and answers stay out of MCP analytics too, and so do th
 
 ## Operations
 
-In `src/server/videos/share.ts`. All but the last two take a member of the team, and those take a user or nobody.
+In `src/server/videos/share.ts`, and `guest-comments.ts` for the last row. The first six take a member of the team, and the others a user or
+nobody.
 
 | Operation | MCP tool |
 | --- | --- |
@@ -135,6 +147,7 @@ In `src/server/videos/share.ts`. All but the last two take a member of the team,
 | `declineVideoAccess` | `decline_video_access` |
 | `openSharedVideo`: what the link shows this viewer, and a member of the team who else can open it | none: the team's agent has `get_video` |
 | `askForVideoAccess` | none: it is for the page behind the link |
+| `postSharedComment`, `replyToSharedComment`, `editSharedComment`, `deleteSharedComment` | none: the team's agent has the comment tools |
 
 ## In steps
 
