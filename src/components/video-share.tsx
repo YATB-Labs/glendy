@@ -340,8 +340,8 @@ function Access({
           />
           <FormError message={error} />
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void copy()} className={buttonClass()}>{t(copied === url ? 'common.copied' : 'videos.shareCopy')}</button>
-            <button type="button" autoFocus={fromSettings} onClick={onSettings} className={buttonClass('secondary')}>{t('videos.shareSettings')}</button>
+            <button type="button" disabled={saving} onClick={() => void copy()} className={buttonClass()}>{t(copied === url ? 'common.copied' : 'videos.shareCopy')}</button>
+            <button type="button" autoFocus={fromSettings} disabled={saving} onClick={onSettings} className={buttonClass('secondary')}>{t('videos.shareSettings')}</button>
           </div>
         </>
       )}
