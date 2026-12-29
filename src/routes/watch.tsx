@@ -109,12 +109,14 @@ function TurnOn({ videoId, changedAt }: { videoId: string; changedAt: Date }) {
     const result = await updateVideoSharingFn({ data: { videoId, offAt: null, unchangedSince: changedAt.toISOString() } }).catch(() => null)
     if (!result?.ok && result?.error !== 'changed') return setState('failed')
     await router.invalidate()
-    if (!result.ok) setState('changed')
+    setState(result.ok ? null : 'changed')
   }
 
+  // This page doesn't show who the link would open for now. The Share window does.
+  if (state === 'changed') return <FormError message={t('videos.shareChangedCheck')} />
   return (
     <>
-      <FormError message={state === 'failed' ? t('videos.saveFailed') : state === 'changed' ? t('videos.shareChanged') : null} />
+      <FormError message={state === 'failed' ? t('videos.saveFailed') : null} />
       <button type="button" disabled={state === 'saving'} onClick={() => void turnOn()} className={buttonClass('inverse', 'sm')}>{t('videos.shareTurnOn')}</button>
     </>
   )

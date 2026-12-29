@@ -347,6 +347,10 @@ try {
     await share.getByLabel('Last day').fill(`${nextYear}-03-05`)
     await settled('and off after a day the creator picks, at its end where they are', () => shared().off_at === new Date(`${nextYear}-03-05T23:59:59`).getTime())
     await shareShot('5-settings')
+    await share.getByLabel('Last day').focus()
+    await page.keyboard.type(`0325${nextYear}`)
+    await settled('a day typed on the keyboard, which is a valid day after its first digit too', () => shared().off_at === new Date(`${nextYear}-03-25T23:59:59`).getTime())
+    expect((await share.getByRole('alert').count()) === 0, 'without a word about someone else')
     await share.getByLabel('Turn off automatically').click()
     await settled('or never', () => shared().off_at === null)
     const oldToken = shared().token
@@ -478,6 +482,12 @@ try {
     await says(page, 'This link is off for guests.')
     await shotOf(page, '5-team-off')
     const current = shared().token
+    settings(`access = 'link', updated_at = updated_at + 1`)
+    await page.getByRole('button', { name: 'Turn it back on' }).click()
+    await says(page, 'Someone else changed the sharing.')
+    expect(shared().off_at !== null && (await page.getByRole('button', { name: 'Turn it back on' }).count()) === 0, 'a page left open sends the creator to the video when a teammate changed who can open the link')
+    await page.reload()
+    await hydrated(page, 'main button')
     settings(`token = 'another', updated_at = updated_at + 1`)
     await page.getByRole('button', { name: 'Turn it back on' }).click()
     await says(page, 'This link doesn’t work')

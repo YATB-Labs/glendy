@@ -86,29 +86,33 @@ function ShareDialog({ title, sharing, failed, onLoad, onChange, onClose }: { ti
   )
 }
 
-/** Saves settings, and shows what they are now. */
-function useSettings({ videoId, changedAt }: VideoSharing, onChange: (sharing: VideoSharing) => void) {
+/** Saves settings, and shows what they are now. `onConflict` is told, in words, that someone else had changed them. */
+function useSettings({ videoId, changedAt }: VideoSharing, onChange: (sharing: VideoSharing) => void, onConflict?: (words: string) => void) {
   const { t } = useI18n()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The date field saves again before the last answer is on screen.
+  const seen = useRef(changedAt)
   async function run(change: () => Promise<{ ok: true; sharing: VideoSharing } | { ok: false }>) {
     setSaving(true)
     setError(null)
     const result = await change().catch(() => null)
     setSaving(false)
-    if (result?.ok) onChange(result.sharing)
-    else setError(t('videos.saveFailed'))
+    if (result?.ok) {
+      seen.current = result.sharing.changedAt
+      onChange(result.sharing)
+    } else setError(t('videos.saveFailed'))
     return result?.ok ?? false
   }
   /** For the sharing on screen. When someone else changed it, this saves nothing and shows how it is now. */
   async function save(settings: Settings) {
     let changed = false
     const done = await run(async () => {
-      const result = await updateVideoSharingFn({ data: { videoId, unchangedSince: changedAt.toISOString(), ...settings } })
+      const result = await updateVideoSharingFn({ data: { videoId, unchangedSince: seen.current.toISOString(), ...settings } })
       changed = !result.ok && result.error === 'changed'
       return changed ? videoSharingFn({ data: { videoId } }) : result
     })
-    if (done && changed) setError(t('videos.shareChanged'))
+    if (done && changed) (onConflict ?? setError)(t('videos.shareChanged'))
     return done && !changed
   }
   return { run, save, saving, error, setError }
@@ -347,14 +351,30 @@ const dayOf = (date: Date) => date.toLocaleDateString('sv-SE')
 function LinkSettings({ sharing, onChange, onBack }: { sharing: VideoSharing; onChange: (sharing: VideoSharing) => void; onBack: (words: string | null) => void }) {
   const { t } = useI18n()
   const { videoId, offAt, allowDownload, showEarlierVersions } = sharing
-  const { run, save, saving, error } = useSettings(sharing, onChange)
+  // Back to who can open the link, which these settings don't show.
+  const { run, save, saving, error } = useSettings(sharing, onChange, onBack)
   const [replacing, setReplacing] = useState(false)
   // A date still being typed.
   const [typed, setTyped] = useState<string | null>(null)
+  const next = useRef<string | null>(null)
+  const [picking, setPicking] = useState(false)
   const off = linkOff(sharing)
   const lastDay = offAt && !off ? dayOf(offAt) : null
   /** On until the end of that day, where the creator is. */
   const until = (day: string) => save({ offAt: new Date(`${day}T23:59:59`).toISOString() })
+  /** A day typed on a keyboard is valid after its first digit too, so one save follows the other, and the last one counts. */
+  async function pick(day: string) {
+    const busy = next.current !== null
+    next.current = day
+    if (busy) return
+    setPicking(true)
+    let saved
+    do saved = next.current
+    while ((await until(saved)) && next.current !== saved)
+    next.current = null
+    setPicking(false)
+    setTyped((now) => (now === saved ? null : now))
+  }
 
   if (replacing) {
     return (
@@ -379,13 +399,14 @@ function LinkSettings({ sharing, onChange, onBack }: { sharing: VideoSharing; on
           min={dayOf(new Date())}
           max="9999-12-31"
           value={typed ?? lastDay}
-          onChange={async (e) => {
+          // Another setting is being saved.
+          disabled={saving && !picking}
+          onChange={(e) => {
             const day = e.target.value
             setTyped(day)
             // Also a year with five digits, which a date field takes.
             if (day.length !== 10 || day < dayOf(new Date())) return
-            await until(day)
-            setTyped(null)
+            void pick(day)
           }}
           onBlur={() => setTyped(null)}
         />
@@ -394,7 +415,7 @@ function LinkSettings({ sharing, onChange, onBack }: { sharing: VideoSharing; on
       <SwitchField label={t('videos.shareEarlier')} checked={showEarlierVersions} disabled={saving} onChange={(on) => void save({ showEarlierVersions: on })} />
       <FormError message={error} />
       <div className="flex flex-wrap gap-2 border-t border-zinc-100 pt-5">
-        <button type="button" autoFocus onClick={() => onBack(null)} className={buttonClass('primary')}>{t('videos.shareBack')}</button>
+        <button type="button" autoFocus disabled={saving} onClick={() => onBack(null)} className={buttonClass('primary')}>{t('videos.shareBack')}</button>
         <button type="button" disabled={saving} onClick={() => setReplacing(true)} className={buttonClass('secondary')}>{t('videos.shareReplace')}</button>
         {off ? (
           <button type="button" disabled={saving} onClick={() => void save({ offAt: null })} className={buttonClass('secondary')}>{t('videos.shareTurnOn')}</button>
