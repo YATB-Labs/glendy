@@ -75,7 +75,8 @@ export const addVideoPeopleInput = videoIdInput.extend({
 
 /**
  * Gives people outside the team access by email, or another role to those who have it. A video that was team only opens
- * for the people added. Someone in the team has access already, and is left out.
+ * for the people added. Someone in the team has access already, and is left out. When that would also let back in others
+ * who were added before it became team only, it changes nothing and names them: open the video with `updateVideoSharing`.
  */
 export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof addVideoPeopleInput>) {
   const { videoId, role } = input
@@ -85,7 +86,9 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
   const alreadyOnTeam = (await membersWith(owned.brandId, emails)).map((row) => row.email)
   const added = emails.filter((to) => !alreadyOnTeam.includes(to))
   if (added.length > 0) {
-    await sharingOf(videoId)
+    const { access, people } = await sharingOf(videoId)
+    const others = people.filter((person) => !added.includes(person.email))
+    if (access === 'team' && others.length > 0) return { ok: false, error: 'team_only', people: others } as const
     await db.batch([
       db
         .update(videoShare)
