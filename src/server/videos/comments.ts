@@ -21,8 +21,8 @@ const commentId = z.string().min(1).describe('Comment id from list_video_comment
 /** Omitted, it's true. */
 const teamOnly = z.boolean().optional()
 
-/** Guests read it, so an email address in place of a name is left out. */
-const authorName = (row: { displayName: string | null; name: string }) => [row.displayName, row.name].find((name) => name && !/^\S+@\S+$/.test(name)) ?? null
+/** Guests read it, so a name with an email address in it is left out. */
+const authorName = (row: { displayName: string | null; name: string }) => [row.displayName, row.name].find((name) => name && !/\S@\S/.test(name)) ?? null
 
 /** The threads a condition finds, as `readerId` sees them: the newest version first, then by moment, with notes on the whole video before them. */
 async function threads(where: SQL | undefined, readerId: string | null) {
@@ -92,6 +92,7 @@ async function threads(where: SQL | undefined, readerId: string | null) {
         .filter((row) => row.parentId === root.id)
         .map((row) => ({
           ...written(row),
+          teamOnly: root.teamOnly || row.teamOnly,
           moment: row.momentDraftId && row.momentVersion !== null && row.timeMs !== null ? { draftId: row.momentDraftId, versionNumber: row.momentVersion, timeMs: row.timeMs } : null,
         })),
     }))

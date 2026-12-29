@@ -594,7 +594,7 @@ describe('comments', () => {
   it('name their author by their profile, and never by an email address', async () => {
     const link = await newLink()
     must(await update({ access: 'link' }))
-    harness.current.sqlite.exec(`UPDATE user SET name = 'sam@x.co' WHERE id = 'sam'; INSERT INTO profile (user_id, display_name, use_case) VALUES ('dana', 'Dana Reyes', 'creator')`)
+    harness.current.sqlite.exec(`UPDATE user SET name = 'sam@x.co' WHERE id = 'sam'; INSERT INTO profile (user_id, display_name, use_case) VALUES ('dana', 'Dana Reyes', 'creator'), ('sam', 'Sam <sam@x.co>', 'creator')`)
     await say(dana, 'd2', 'One', { timeMs: 1, ...everyone })
     await say(sam, 'd2', 'Two', { timeMs: 2, ...everyone })
     expect((await seen(null, link)).map((c) => c.author.name)).toEqual(['Dana Reyes', null])
@@ -604,10 +604,11 @@ describe('comments', () => {
     const link = await newLink()
     must(await update({ access: 'link' }))
     const requestId = crypto.randomUUID()
-    await say(dana, 'd2', 'Oops', { requestId, ...everyone })
+    const { commentId } = await say(dana, 'd2', 'Oops', { requestId, ...everyone })
+    await reply(sam, commentId, 'What?', everyone)
     expect(await comments.createVideoComment(sam, { draftId: 'd2', body: 'Sam was here', timeMs: null, requestId, ...everyone })).toEqual(NOT_FOUND)
     expect(await seen(null, link)).toMatchObject([{ body: 'Oops' }])
-    await say(dana, 'd2', 'Oops', { requestId })
+    expect((await say(dana, 'd2', 'Oops', { requestId })).thread).toMatchObject({ teamOnly: true, replies: [{ teamOnly: true }] })
     expect(await seen(null, link)).toEqual([])
   })
 
