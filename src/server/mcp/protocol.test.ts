@@ -6,7 +6,7 @@ import { env } from 'cloudflare:workers'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { GETTING_STARTED, GUIDE, GUIDE_URI, IMAGE_SKILL, IMAGE_SKILL_URI, ONBOARDING_PROMPT } from '#/lib/agent-guide'
 import { SLIDE_SIZES_URI } from './slide-sizes-guide'
-import { commentsPrompt } from '#/lib/agent-handoff'
+import { commentsPrompt, editVideoPrompt, videoCommentsPrompt } from '#/lib/agent-handoff'
 import { defaultTextLayer, Op } from '#/lib/carousel-doc'
 import { SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { migratedDrizzle } from '#/server/db/test-db'
@@ -219,7 +219,7 @@ describe('getting-started guide', () => {
     const tools = new Set(MCP_TOOLS.map(({ tool }) => tool.name))
     const verbs = new Set([...tools].map((name) => name.split('_')[0]))
     // The guide holds the instructions and the onboarding prompt. Any snake_case word that starts like a tool must be one.
-    const named = [...new Set((GUIDE + IMAGE_SKILL + commentsPrompt('c1')).match(/\b[a-z]+(?:_[a-z]+)+\b/g))].filter((word) => verbs.has(word.split('_')[0]) && word !== GETTING_STARTED)
+    const named = [...new Set((GUIDE + IMAGE_SKILL + commentsPrompt('c1') + videoCommentsPrompt('v1') + editVideoPrompt({ id: 'v1', title: 'Vlog' })).match(/\b[a-z]+(?:_[a-z]+)+\b/g))].filter((word) => verbs.has(word.split('_')[0]) && word !== GETTING_STARTED)
     expect(named.length).toBeGreaterThan(30)
     expect(named.filter((word) => !tools.has(word))).toEqual([])
   })

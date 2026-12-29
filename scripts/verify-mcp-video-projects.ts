@@ -389,6 +389,19 @@ try {
     expect((await inUploads()).includes(spare.fileId) && r2Object(`brands/vp_b1/library/${spare.fileId}`).equals(readFileSync(grade)), 'deleting a reply keeps its file in Uploads')
 
     // The same on the creator's own page, with the files from the cloud. It gives the prompt once an agent is connected.
+    const openPrompt = async () => {
+      await page.getByRole('button', { name: 'Edit with AI' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Edit with AI' })
+      return { dialog, copy: dialog.getByRole('button', { name: 'Copy prompt' }) }
+    }
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+    await page.goto(made.url)
+    await hydrated(page, 'main button')
+    const before = await openPrompt()
+    await before.dialog.getByText('to your AI app to get the prompt').waitFor()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(OUT, 'edit-1-connect.png') })
+    expect((await before.dialog.getByText('Get ready to edit').count()) === 0, 'Edit with AI, with no agent connected, says how to connect one instead of giving the prompt')
     await w.call('verify_connection', {})
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto(made.url)
@@ -404,6 +417,31 @@ try {
     await page.getByRole('dialog', { name: 'Address comments with AI' }).getByText('Address my comments on my video').waitFor()
     await page.waitForTimeout(500)
     await page.screenshot({ path: join(OUT, 'mcp-5-prompt.png') })
+    await page.keyboard.press('Escape')
+
+    const ready = await openPrompt()
+    await ready.copy.waitFor()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(OUT, 'edit-2-dialog.png') })
+    await page.evaluate(() => void (navigator.clipboard.writeText = () => Promise.reject(new Error('denied'))))
+    await ready.copy.click()
+    await ready.dialog.getByRole('alert').getByText('The prompt didn’t copy.').waitFor()
+    await page.screenshot({ path: join(OUT, 'edit-3-copy-failed.png') })
+    const onScreen = await ready.dialog.locator('pre').textContent()
+    expect((await ready.dialog.getByText('Copied').count()) === 0, 'a clipboard that refuses: an alert, and no "Copied"')
+    await page.evaluate(() => void delete (navigator.clipboard as { writeText?: unknown }).writeText)
+    await ready.copy.click()
+    await ready.dialog.getByRole('button', { name: 'Copied' }).waitFor()
+    await page.screenshot({ path: join(OUT, 'edit-4-copied.png') })
+    const copied = await clipboard()
+    expect(copied === onScreen && copied.startsWith('Get ready to edit my video “Launch day vlog”') && copied.includes(videoId) && (await ready.dialog.getByRole('alert').count()) === 0, 'Copy prompt then puts the prompt on screen on the clipboard, with the title and the video id, and says so', copied)
+    const calls = [...copied.matchAll(/^\d\. (get_video|list_video_comments) (\{.*?\})/gm)]
+    const answers = []
+    for (const [, name, args] of calls) answers.push(await w.call(name, JSON.parse(args) as object))
+    expect(calls.length === 2 && answers.every((a) => a.ok === true), 'the two calls in the copied prompt work against the real tools', answers)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: join(OUT, 'edit-5-phone.png') })
+    await page.setViewportSize({ width: 1280, height: 900 })
     await page.keyboard.press('Escape')
     await onSite.getByRole('button', { name: 'Delete comment' }).click()
     await page.getByText('The comment and any replies are gone for good. Their attachments stay in Uploads.').waitFor()
@@ -454,6 +492,15 @@ try {
     const uploads = await Promise.all([proof[0], spare].map(async ({ fileId }) => (await withKey(`/api/video-files/attachment/${fileId}`)).status))
     expect(uploads.join() === '200,404', "it opens a file on this video's comments, and no other upload", uploads)
     expect((await fetch(url.replace(at.origin, w.base))).status === 404, 'without a key the site has no such page')
+
+    await page.goto(`${w.base}/videos/${secret.id}`)
+    await hydrated(page, 'main button')
+    const fresh = await openPrompt()
+    await fresh.copy.click()
+    await fresh.dialog.getByRole('button', { name: 'Copied' }).waitFor()
+    await page.screenshot({ path: join(OUT, 'edit-6-no-draft.png') })
+    const firstCut = await clipboard()
+    expect(firstCut.includes(secret.id) && firstCut.includes('make the first cut'), 'a video with no draft has the button too, and its prompt covers the first cut', firstCut)
 
     await review.goto(url)
     await hydrated(review, 'main button')

@@ -62,6 +62,9 @@ export default {
   deleteThreadWarning: 'The comment and its replies are gone for good.',
   deleteKeepsFilesWarning: 'The comment and any replies are gone for good. Their attachments stay in Uploads.',
 
+  editWithAi: 'Edit with AI',
+  editCopyFailed: 'The prompt didn’t copy. Select it above and copy it yourself.',
+
   draftFile: 'Video file',
   chooseVideo: 'Choose a video',
   draftNote: 'What changed? (optional)',
