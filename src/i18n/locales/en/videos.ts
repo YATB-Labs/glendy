@@ -44,6 +44,7 @@ export default {
   commentFailed: 'That didn’t post. Check your connection and try again.',
   you: 'You',
   teamMember: 'Team member',
+  guest: 'Guest',
   whoSees: 'Who can see it',
   teamOnly: 'Team only',
   everyone: 'Everyone',
