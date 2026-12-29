@@ -28,6 +28,9 @@ async function shownComment({ videoId, userId }: Commenter, id: string) {
   return found.find(({ comment }) => comment.id === id)
 }
 
+/** The viewer's own comment. A guest who was in the team can't change what they wrote as a part of it. */
+const own = ({ userId, fromGuest }: Commenter, id: string) => and(eq(videoComment.id, id), eq(videoComment.authorUserId, userId), fromGuest ? eq(videoComment.fromGuest, true) : undefined)
+
 /** Whether this many new comments at once are too many. Sending one again never is. */
 async function tooFast(userId: string, id: string) {
   const again = await db.select({ id: videoComment.id }).from(videoComment).where(and(eq(videoComment.id, id), eq(videoComment.authorUserId, userId))).get()
@@ -89,10 +92,9 @@ export const editSharedCommentInput = shareLinkInput.extend({ commentId, body })
 export async function editSharedComment(viewer: Viewer, input: z.infer<typeof editSharedCommentInput>) {
   const who = await commenter(viewer, input)
   if (!who.ok) return who
-  const shown = await shownComment(who, input.commentId)
-  if (!shown?.comment.author.you) return NOT_FOUND
-  await db.update(videoComment).set({ body: input.body }).where(eq(videoComment.id, input.commentId))
-  return { ok: true, commentId: input.commentId } as const
+  if (!(await shownComment(who, input.commentId))) return NOT_FOUND
+  const edited = await db.update(videoComment).set({ body: input.body }).where(own(who, input.commentId)).returning({ id: videoComment.id })
+  return edited.length > 0 ? ({ ok: true, commentId: input.commentId } as const) : NOT_FOUND
 }
 
 export const deleteSharedCommentInput = shareLinkInput.extend({ commentId })
@@ -101,10 +103,11 @@ export const deleteSharedCommentInput = shareLinkInput.extend({ commentId })
 export async function deleteSharedComment(viewer: Viewer, input: z.infer<typeof deleteSharedCommentInput>) {
   const who = await commenter(viewer, input)
   if (!who.ok) return who
-  const shown = await shownComment(who, input.commentId)
-  if (!shown?.comment.author.you) return NOT_FOUND
+  if (!(await shownComment(who, input.commentId))) return NOT_FOUND
   const reply = alias(videoComment, 'reply')
   const answered = db.select({ id: reply.id }).from(reply).where(eq(reply.parentId, videoComment.id))
-  const deleted = await db.delete(videoComment).where(and(eq(videoComment.id, input.commentId), notExists(answered))).returning({ id: videoComment.id })
-  return deleted.length > 0 ? ({ ok: true } as const) : ({ ok: false, error: 'cannot_delete' } as const)
+  const deleted = await db.delete(videoComment).where(and(own(who, input.commentId), notExists(answered))).returning({ id: videoComment.id })
+  if (deleted.length > 0) return { ok: true } as const
+  const left = await db.select({ id: videoComment.id }).from(videoComment).where(own(who, input.commentId)).get()
+  return left ? ({ ok: false, error: 'cannot_delete' } as const) : NOT_FOUND
 }

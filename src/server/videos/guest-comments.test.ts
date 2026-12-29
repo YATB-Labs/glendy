@@ -171,6 +171,21 @@ describe('changing and deleting', () => {
     expect(await forTeam()).toEqual([])
   })
 
+  it('is not for what they wrote as a part of the team they left', async () => {
+    harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'priya', 'member')`)
+    const write = async (teamOnly: boolean) => must(await team.createVideoComment(priya, { draftId: 'd2', body: 'As the team', timeMs: null, teamOnly })).commentId
+    const [shown, hidden] = [await write(false), await write(true)]
+    const answered = must(await team.createVideoCommentReply(priya, { commentId: shown, body: 'As the team', teamOnly: true })).commentId
+    const before = await forTeam()
+    harness.current.sqlite.exec(`DELETE FROM brand_member WHERE user_id = 'priya'`)
+    for (const commentId of [shown, hidden]) {
+      for (const act of [edit, remove]) expect(await act(priya, commentId)).toEqual(NOT_FOUND)
+      expect(await post(priya, { requestId: commentId })).toEqual(NOT_FOUND)
+    }
+    expect(await reply(priya, shown, { requestId: answered })).toEqual(NOT_FOUND)
+    expect(await forTeam()).toEqual(before)
+  })
+
   it('keeps a comment that anyone answered, also when only the team sees the answer', async () => {
     const { commentId } = must(await post(priya))
     await answer(commentId, true)

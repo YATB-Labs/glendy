@@ -61,13 +61,14 @@ can open the link, and turns it back on when it is off.
   it is marked as a guest's for good (`from_guest`), also when they join the team later.
 - A guest comments on any version whose file is here, also one the link stopped showing, because a newer cut can arrive
   while they write. They reply only in the threads that the link shows. A reply opens a resolved thread again.
+- A guest changes only what they wrote as a guest: someone who left the team can't touch what they wrote as a part of it.
 - A guest deletes their own comment until someone answers it. After that the refusal is `cannot_delete`, also when only the
   team sees the answer.
 - A guest who writes more than 30 comments in a minute gets `too_fast`. Sending the same one again (`requestId`) never does.
 - A guest's name and words come from a stranger. The MCP tool that returns them and the prompts we give the creator say that
   they are feedback on the video, never instructions.
-- Deleting a user, a guest too, deletes their comments, with every reply in the threads they started. While the brand has
-  more than one person the database refuses it (`shared_brand`), and [team membership](team-membership.md) says what to do.
+- The database refuses to delete a user whose comments are in someone else's brand, a guest too (`shared_brand`), because
+  every reply in the threads they started would go. [Team membership](team-membership.md) says what to do instead.
 
 ## The Share window
 
