@@ -1,13 +1,13 @@
 // One video project: a version of the cut in the player, with its comments, the project's files and the versions as tabs in a
 // panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
-import { CommentForm, VideoComments } from '#/components/video-comments'
+import { AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
@@ -56,6 +56,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const shown = versions.find((d) => d.versionNumber === version) ?? versions[0]
   const threads = comments.filter((c) => c.draftId === shown?.id)
   const open = threads.filter((thread) => !thread.resolvedAt)
+  const earlier = comments.filter((c) => shown && !c.resolvedAt && (c.versionNumber ?? 0) < shown.versionNumber)
   const files = !(review && assets.length === 0)
   const tabs = [...(shown ? (['comments'] as const) : []), ...(files ? (['files'] as const) : []), ...(shown ? (['versions'] as const) : [])]
   const tab = tabs.includes(picked) ? picked : tabs[0]
@@ -67,6 +68,18 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
     player.current.currentTime = ms / 1000
     player.current.scrollIntoView({ block: 'nearest' })
   }
+  // A moment in a version that isn't in the player yet.
+  const next = useRef<MomentIn | null>(null)
+  function showIn(at: MomentIn) {
+    if (at.versionNumber === shown?.versionNumber) return show(at.timeMs)
+    next.current = at
+    void navigate({ to: '.', search: { v: at.versionNumber === versions[0]?.versionNumber ? undefined : at.versionNumber }, replace: true, resetScroll: false })
+  }
+  const onVersion = useEffectEvent((version: number | undefined) => {
+    if (next.current?.versionNumber === version && next.current) show(next.current.timeMs)
+    next.current = null
+  })
+  useEffect(() => onVersion(shown?.versionNumber), [shown?.versionNumber])
   const add = !review && (
     <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass('primary', 'sm')}>
       {t('videos.uploadDraft')}
@@ -150,7 +163,8 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
               {shown && (
                 <div hidden={tab !== 'comments'} className="space-y-3">
                   <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} onSaved={refresh} />
-                  <VideoComments key={shown.id} threads={threads} onShow={shown.status === 'ready' ? show : undefined} now={now} onChange={refresh} />
+                  <AddressWithAi videoId={video.id} threads={comments} review={review} />
+                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} onShow={showIn} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
                 </div>
               )}
               {tab === 'files' && (

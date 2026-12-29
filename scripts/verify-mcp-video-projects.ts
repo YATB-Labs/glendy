@@ -16,7 +16,7 @@ import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'list_video_assets', 'list_video_drafts',
-  'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'set_video_comment_resolved', 'delete_video_comment',
+  'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'request_video_comment_attachments', 'set_video_comment_resolved', 'delete_video_comment',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-projects-${Date.now()}`)
@@ -45,6 +45,12 @@ const voice = join(OUT, 'voice over.wav')
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', voice])
 const photo = join(OUT, 'thumbnail.jpg')
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', v2, '-frames:v', '1', photo])
+const still = join(OUT, 'after 0:03.png')
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '3', '-i', v2, '-frames:v', '1', still])
+const change = join(OUT, 'the change.mp4')
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', v2, '-i', voice, '-t', '2', '-c:a', 'aac', change])
+const grade = join(OUT, 'grade.cube')
+writeFileSync(grade, 'LUT_3D_SIZE 2\n')
 const notes = join(OUT, 'shot list.md')
 writeFileSync(notes, '# Shot list\n')
 const fake = join(OUT, 'not-a-video.mp4')
@@ -72,7 +78,7 @@ Object.assign(process.env, {
 })
 
 const w = await startMcpWorker(PORT, 'vp')
-type Opened = { type: 'asset' | 'draft'; fileId: string; partUrl: string; partCount: number; uploadCommand: string }
+type Opened = { type: 'asset' | 'draft' | 'attachment'; fileId: string; partUrl: string; partCount: number; uploadCommand: string }
 /** Not spawnSync: the /flags stand-in answers from this process while the command runs. Resolves to '' or what went wrong. */
 const shell = (command: string) => new Promise<string>((resolve) => execFile('sh', ['-c', command], (error, _out, stderr) => resolve(error ? `${error.message} ${stderr}` : '')))
 /** Opens one of the tabs beside the player. */
@@ -178,7 +184,7 @@ try {
   expect((await fetch(link.url.split('?')[0])).status === 404, 'without its signature: 404')
 
   console.log('\nReview comments')
-  type Thread = { id: string; body: string; agent: string | null; timeMs: number | null; versionNumber: number; replies: { body: string; agent: string | null }[] }
+  type Thread = { id: string; body: string; agent: string | null; timeMs: number | null; versionNumber: number; replies: { body: string; agent: string | null; attachments: { id: string; status: string }[] }[] }
   const opened = async (args = {}) => (await w.call('list_video_comments', { videoId, ...args })).comments as Thread[]
   // The creator's own comment, as the page saves it.
   d1Rows(`INSERT INTO video_comment (id, draft_id, author_user_id, body, time_ms) VALUES ('vc_creator', '${second.fileId}', 'vp_u1', 'Hold this frame longer.', 2500)`)
@@ -299,13 +305,127 @@ try {
     await notes2.getByText('Two seconds more in v5.').waitFor()
     expect(true, "the agent's reply shows on the open page by itself")
 
-    const v5 = await requestDraft(v1, 'Held for two more seconds.')
-    const again = await run((await reviewOf(videoId, [{ fileId: v5.fileId, path: v1 }])).command)
+    // The creator takes the prompt from the page. The agent answers with a new version, the moment in it, and proof.
+    const askAgent = async (on: Page, count: string) => {
+      await on.getByRole('button', { name: `Address ${count} with AI` }).click()
+      const dialog = on.getByRole('dialog', { name: 'Address comments with AI' })
+      await dialog.getByRole('button', { name: 'Copy prompt' }).click()
+      return { dialog, prompt: await on.evaluate(() => navigator.clipboard.readText()) }
+    }
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await review.getByLabel('Add a comment').fill('Make the ending brighter.')
+    await review.getByRole('button', { name: 'Comment', exact: true }).click()
+    await notes2.getByText('Make the ending brighter.').waitFor()
+    const asked = await askAgent(review, '2 comments')
+    await review.screenshot({ path: join(OUT, 'review-5-prompt.png') })
+    expect(asked.prompt.includes(`list_video_comments {"videoId":"${videoId}"}`) && asked.prompt.includes("Don't resolve"), 'the review page hands over a prompt for the comments the agent has not answered, on v3 and v4', asked.prompt)
+    await review.keyboard.press('Escape')
+
+    const [task] = (await opened()).filter((c) => c.body === 'Make the ending brighter.')
+    const proofCut = await requestDraft(v2, 'Brighter ending.')
+    const reply = await w.call('create_video_comment_reply', { commentId: task.id, body: 'Brighter from 0:03 to the end. The still is from the new version.', moment: { draftId: proofCut.fileId, timeMs: 3000 } })
+    const tooLate = await w.call('create_video_comment_reply', { commentId: task.id, body: 'x', moment: { draftId: second.fileId, timeMs: 60_000 } })
+    expect(typeof reply.commentId === 'string' && tooLate.error === 'past_end', 'create_video_comment_reply takes the moment of the change in v5, and refuses one after the end', [reply, tooLate])
+    const attach = async (commentId: unknown, files: [path: string, contentType: string][]) => {
+      const { uploads } = await w.call('request_video_comment_attachments', { commentId, files: files.map(([fileName, contentType]) => ({ fileName, contentType, sizeBytes: sizeOf(fileName) })) })
+      return (uploads as (Opened & { uploadId: string })[]).map((upload) => ({ ...upload, type: 'attachment' as const, fileId: upload.uploadId }))
+    }
+    const inUploads = async () => {
+      const lists = await Promise.all(['photo', 'video', 'file'].map((kind) => w.call('list_uploads', { kind })))
+      return lists.flatMap((list) => (list.uploads as { uploadId: string }[]).map((upload) => upload.uploadId))
+    }
+    const proof = await attach(reply.commentId, [[still, 'image/png'], [change, 'video/mp4'], [grade, 'application/octet-stream']])
+    await run((await reviewOf(videoId, [{ fileId: proofCut.fileId, path: v2 }, { fileId: proof[0].fileId, path: still }, { fileId: proof[1].fileId, path: change }])).command)
+    const answered = notes2.getByRole('listitem').filter({ hasText: 'Make the ending brighter.' }).first()
+    await answered.getByRole('button', { name: 'Open after 0:03.png' }).waitFor()
+    await answered.getByRole('button', { name: 'Open the change.mp4' }).waitFor()
+    await answered.getByRole('listitem').filter({ hasText: 'grade.cube' }).getByText('Not uploaded yet').waitFor()
+    await review.waitForFunction(() => [...document.querySelectorAll('[aria-label="Attachments"] img')].filter((img) => (img as HTMLImageElement).naturalWidth).length === 2)
+    await answered.scrollIntoViewIfNeeded()
+    await review.screenshot({ path: join(OUT, 'review-6-proof.png') })
+    expect(proof.every((p) => r2Keys(`brands/vp_b1/library/${p.fileId}`).length === 0) && (await inUploads()).length === 0, 'the still and the clip show on the open page from disk, with nothing uploaded, and the third file says it is not here yet')
+    await answered.getByRole('button', { name: 'Open the change.mp4' }).click()
+    await review.waitForFunction(() => (document.querySelector('dialog[open] video') as HTMLVideoElement | null)?.readyState)
+    await review.screenshot({ path: join(OUT, 'review-7-clip.png') })
+    await review.keyboard.press('Escape')
+    await answered.getByRole('button', { name: 'Show version 5 at 0:03' }).click()
+    await review.getByLabel('Launch day vlog, version 5', { exact: true }).waitFor()
+    await review.waitForFunction(() => { const v = document.querySelector('section video') as HTMLVideoElement | null; return v?.readyState && v.currentTime === 3 && v.paused })
+    await notes2.getByRole('heading', { name: 'Open on earlier versions' }).waitFor()
+    await notes2.getByRole('listitem').filter({ hasText: 'Make the ending brighter.' }).first().getByRole('button', { name: 'Show 0:03 in the player' }).waitFor()
+    await review.waitForTimeout(500)
+    await review.screenshot({ path: join(OUT, 'review-8-moment.png') })
+    expect(true, 'its moment opens v5 at 0:03, where the comment is still at hand with its proof')
+    await review.setViewportSize({ width: 390, height: 844 })
+    await answered.scrollIntoViewIfNeeded()
+    await review.screenshot({ path: join(OUT, 'review-9-proof-phone.png') })
+    await review.setViewportSize({ width: 1280, height: 900 })
+    const early2 = await finalize(proof[0])
+    const goOn = await resend(proof[0], still)
+    expect(early2.error === 'not_uploaded' && String(goOn.missingParts) === '1', 'an attachment not sent yet: not_uploaded, and request_video_file_upload opens it again', [early2, goOn])
+    proof[0].uploadCommand = goOn.uploadCommand
+    for (const file of proof) {
+      const problem = await shell(file.uploadCommand)
+      if (problem || (await finalize(file)).ok !== true) throw new Error(`FAIL the proof did not upload: ${problem}`)
+    }
+    const attachments = (await opened()).find((c) => c.id === task.id)!.replies[0].attachments
+    const bytes = await Promise.all(attachments.map(async ({ id }) => Buffer.from(await (await fetch(((await w.call('get_upload_file', { uploadId: id })) as unknown as { url: string }).url)).arrayBuffer())))
+    expect(attachments.every((a) => a.status === 'ready') && [still, change, grade].every((path, i) => bytes[i].equals(readFileSync(path))), 'uploaded in the background, all three are in the thread for the agent to read, byte for byte', attachments)
+    const listed = await inUploads()
+    expect(proof.every((p) => listed.includes(p.fileId)) && !((await w.call('list_video_assets', { videoId })).assets as { fileName: string }[]).some((a) => ['after 0:03.png', 'grade.cube'].includes(a.fileName)), "they are in the brand's Uploads, and not among the project's files", listed)
+    // Reads are limited per minute, so not in a tight loop.
+    type Clip = { transcript: { lines: unknown[] } | null; storyboard: { sheetCount: number } }
+    let seen: Clip | undefined
+    for (let tries = 0; tries < 20 && !(seen?.transcript && seen.storyboard.sheetCount); tries++) {
+      await review.waitForTimeout(4000)
+      seen = (await w.call('get_upload_file', { uploadId: proof[1].fileId })).upload as Clip
+    }
+    expect(seen!.transcript!.lines.length > 0 && seen!.storyboard.sheetCount > 0, 'the clip gets a transcript and a storyboard, as every video in Uploads', seen)
+    const answer = await w.call('create_video_comment_reply', { commentId: mine.id, body: 'Shown again.' })
+    const [spare] = await attach(answer.commentId, [[grade, 'application/octet-stream']])
+    await shell(spare.uploadCommand)
+    await finalize(spare)
+    await w.call('delete_video_comment', { commentId: answer.commentId })
+    expect((await inUploads()).includes(spare.fileId) && r2Object(`brands/vp_b1/library/${spare.fileId}`).equals(readFileSync(grade)), 'deleting a reply keeps its file in Uploads')
+
+    // The same on the creator's own page, with the files from the cloud. It gives the prompt once an agent is connected.
+    await w.call('verify_connection', {})
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.goto(made.url)
+    await hydrated(page, 'main button')
+    const onSite = page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Make the ending brighter.' }).first()
+    await onSite.getByRole('button', { name: 'Open after 0:03.png' }).click()
+    await page.waitForFunction(() => (document.querySelector('dialog[open] img') as HTMLImageElement | null)?.naturalWidth)
+    await page.keyboard.press('Escape')
+    await onSite.getByText('grade.cube').waitFor()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(OUT, 'mcp-4-proof.png') })
+    await page.getByRole('button', { name: /^Address \d+ comments? with AI$/ }).click()
+    await page.getByRole('dialog', { name: 'Address comments with AI' }).getByText('Address my comments on my video').waitFor()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(OUT, 'mcp-5-prompt.png') })
+    await page.keyboard.press('Escape')
+    await onSite.getByRole('button', { name: 'Delete comment' }).click()
+    await page.getByText('The comment and any replies are gone for good. Their attachments stay in Uploads.').waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    await onSite.getByRole('button', { name: 'Resolve' }).click()
+    await onSite.waitFor({ state: 'detached' })
+    expect(true, "the creator's page shows the proof from the cloud, and the creator resolves the comment there")
+    await page.goto(`${w.base}/uploads`)
+    const inLibrary = page.getByRole('list', { name: 'Your uploads' })
+    for (const name of ['after 0:03', 'the change', 'grade']) await inLibrary.getByRole('button', { name: `Open ${name}`, exact: true }).first().waitFor()
+    await page.waitForTimeout(1000)
+    await page.screenshot({ path: join(OUT, 'mcp-6-uploads.png') })
+    expect(true, 'and the Uploads page shows the files')
+
+    const v6 = await requestDraft(v1, 'Held for two more seconds.')
+    const again = await run((await reviewOf(videoId, [{ fileId: v6.fileId, path: v1 }])).command)
     await tab(review, 'Versions')
     await review.getByText('Held for two more seconds.').waitFor()
-    expect(again === url && (await review.getByLabel('Launch day vlog, version 4', { exact: true }).count()) === 1, 'the next cut has the same URL. It joins the open page, which goes on playing v4')
+    expect(again === url && (await review.getByLabel('Launch day vlog, version 5', { exact: true }).count()) === 1, 'the next cut has the same URL. It joins the open page, which goes on playing v5')
     await review.getByRole('link', { name: 'Held for two more seconds.' }).click()
-    await review.getByLabel('Launch day vlog, version 5', { exact: true }).waitFor()
+    await review.getByLabel('Launch day vlog, version 6', { exact: true }).waitFor()
     await playing()
     await tab(review, 'Comments')
     await notes2.getByText('No comments on this version.').waitFor()
@@ -314,7 +434,7 @@ try {
     await review.waitForTimeout(500)
     await review.screenshot({ path: join(OUT, 'review-3-phone.png') })
     await review.setViewportSize({ width: 1280, height: 900 })
-    expect(true, 'v5 plays from disk too')
+    expect(true, 'v6 plays from disk too')
 
     const at = new URL(url)
     for (const path of ['/', '/calendar', '/videos', `/videos/${videoId}`, '/review/videos/another']) {
@@ -331,6 +451,8 @@ try {
     const withKey = (path: string) => fetch(`${w.base}${path}`, { headers: { 'x-glendy-review-key': key, accept: 'text/html' }, redirect: 'manual' })
     const statuses = await Promise.all([withKey(`/review/videos/${videoId}`), withKey(`/review/videos/${secret.id}`), withKey(`/videos/${videoId}`), withKey('/calendar')]).then((all) => all.map((r) => r.status))
     expect(statuses[0] === 200 && statuses[1] === 404 && statuses.slice(2).every((s) => s === 307), 'its key opens this video, not the other one of the same creator, and logs in nowhere', statuses)
+    const uploads = await Promise.all([proof[0], spare].map(async ({ fileId }) => (await withKey(`/api/video-files/attachment/${fileId}`)).status))
+    expect(uploads.join() === '200,404', "it opens a file on this video's comments, and no other upload", uploads)
     expect((await fetch(url.replace(at.origin, w.base))).status === 404, 'without a key the site has no such page')
 
     await review.goto(url)

@@ -1,6 +1,6 @@
 # Media library
 
-A brand keeps the images it wants to reuse in its media library, uploaded once and found again by searching. It also keeps the videos and other files attached to slide comments (see "Videos and other files"). A click or a drag puts an image on a slide as a photo layer (see "On a slide").
+A brand keeps the images it wants to reuse in its media library, uploaded once and found again by searching. It also keeps the videos and other files attached to slide and video comments (see "Videos and other files"). A click or a drag puts an image on a slide as a photo layer (see "On a slide").
 
 ## Uploads, in the editor
 
@@ -30,9 +30,9 @@ A click on a tile adds the image to the selected slide as a photo layer, and dra
 
 ## Videos and other files
 
-A file attached to a slide comment is an upload like any other, with `kind` `photo`, `video` or `file`. `carousel_comment_attachment` links it to the message, so one file is stored once and can be on many comments. Deleting a comment keeps its files here. Deleting an upload takes it off its comments, and the confirmation says so.
+A file attached to a slide comment, or to a review comment on a video, is an upload like any other, with `kind` `photo`, `video` or `file`. `carousel_comment_attachment` links it to the message, and `video_comment_attachment` to the review comment, so one file is stored once and can be on many comments. Deleting a comment keeps its files here. Deleting an upload takes it off its comments, and the confirmation says so.
 
-`src/server/library/files.ts` takes them in 25 MB parts, up to R2's limit. `startUpload` (the browser) and `requestUploads` (an agent) make the row as `uploading`, and `finishUploads` joins the parts when the comment is sent. The library doesn't list a file until then, and the cron removes one that is never sent.
+`src/server/library/files.ts` takes them in 25 MB parts, up to R2's limit. `startUpload` (the browser) and `requestUploads` (an agent) make the row as `uploading`, and `finishUploads` joins the parts when the comment is sent. A file on a video comment is linked first and sent after: `finishUpload` joins its parts, and `resumeUpload` goes on with one that stopped. The library doesn't list a file until then, and the cron removes one that is never sent.
 
 The same Workflow processes them:
 
@@ -69,6 +69,7 @@ Agents get the same through `list_uploads` (`sort`, `used`, a `brandId` or `caro
 | `brand_asset_transcript` | A video's transcript: `text`, `srt`, `segments`, `language`, `has_speech`, `model`. |
 | `brand_asset_storyboard` | One row per storyboard sheet of a video: its R2 key, first moment, interval and grid. |
 | `carousel_comment_attachment` | The uploads on a comment's message, in order. |
+| `video_comment_attachment` | The uploads on a video's review comment or reply, in order. |
 
 Migration 0043 adds the first two, and 0097 the other three. Assets uploaded before it have no analysis row and show their file name.
 

@@ -687,6 +687,13 @@
       "when": 1798499120198,
       "tag": "0097_comment_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "6",
+      "when": 1798501140120,
+      "tag": "0098_video_comment_attachments",
+      "breakpoints": true
     }
   ]
 }

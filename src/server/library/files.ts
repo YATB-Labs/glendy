@@ -1,7 +1,8 @@
 // Uploads of any type and size: the files on comments. A file is sent in parts, as ../videos/files.ts does, and is a
-// library row from the start, `uploading` until finishUploads joins its parts, as a comment is sent with it. The server
-// keeps the parts' etags, so the browser and an agent's shell send a file the same way. Opening one is here too: for the
-// web app, and for an agent, with what is said and shown in a video.
+// library row from the start, `uploading` until its parts are joined: by finishUploads as a slide comment is sent with it,
+// or by finishUpload for a file on a video's comment, which is linked first. The server keeps the parts' etags, so the
+// browser and an agent's shell send a file the same way. Opening one is here too: for the web app, and for an agent,
+// with what is said and shown in a video.
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, getTableColumns, gte, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -76,6 +77,27 @@ export async function requestUploads(actor: Actor, brandId: string, files: z.inp
     uploads.push({ uploadId, fileName: baseName(wanted.fileName), ...(await signedParts(PART_PURPOSE, uploadId, `${uploadPartsPath(uploadId)}/parts/`, wanted.fileName, opened)) })
   }
   return { ok: true, uploads } as const
+}
+
+/** Signs the URL of an unfinished upload again, for the parts that aren't here yet. */
+export async function resumeUpload(actor: Actor, { uploadId, fileName, sizeBytes }: { uploadId: string; fileName: string; sizeBytes: number }) {
+  const found = await findUpload(uploadId)
+  if (found?.ownerUserId !== actor.userId) return NOT_FOUND
+  if (found.status === 'ready') return { ok: false, error: 'already_uploaded' } as const
+  if (!found.uploadId) return NOT_FOUND
+  if (found.sizeBytes !== sizeBytes) return { ok: false, error: 'other_size', sizeBytes: found.sizeBytes } as const
+  const opened = { partBytes: PART_BYTES, partCount: partCount(sizeBytes) }
+  const { missingParts } = await sentParts(partsPrefix(stored(found)), opened.partCount)
+  return { ok: true, uploadId, missingParts, ...(await signedParts(PART_PURPOSE, uploadId, `${uploadPartsPath(uploadId)}/parts/`, fileName, opened, Date.now(), missingParts)) } as const
+}
+
+/** Puts one upload in the library once all its bytes are here, or names the parts that aren't. */
+export async function finishUpload(actor: Actor, uploadId: string) {
+  const found = await findUpload(uploadId)
+  if (found?.ownerUserId !== actor.userId) return NOT_FOUND
+  if (await finish(found)) return { ok: true, uploadId } as const
+  const { missingParts } = await sentParts(partsPrefix(stored(found)), partCount(found.sizeBytes))
+  return missingParts.length ? ({ ok: false, error: 'not_uploaded', missingParts } as const) : ({ ok: false, error: 'bad_part' } as const)
 }
 
 const findUpload = (id: string) =>

@@ -1960,11 +1960,29 @@ export const videoComment = sqliteTable(
     // The AI app that wrote it for the author, such as "Claude". Null when they wrote it themselves.
     agent: text('agent'),
     body: text('body').notNull(),
-    // The moment it's about. Null for the whole video, and on a reply.
+    // The moment it's about. Null for the whole video. On a reply, the moment in moment_draft_id where its change shows.
     timeMs: integer('time_ms'),
+    // On a reply only: the version time_ms is in, most often a later one than the thread's.
+    momentDraftId: text('moment_draft_id').references(() => videoDraft.id, { onDelete: 'set null' }),
     // Set on the note that started the thread, never on a reply.
     resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
     createdAt: timestamps.createdAt,
   },
   (t) => [index('video_comment_draft_idx').on(t.draftId, t.createdAt), index('video_comment_parent_idx').on(t.parentId)],
+)
+
+// The uploads attached to a review comment or a reply, in order. A link may come before its file is here: the comment
+// shows it on its way, and Uploads lists it once it is ready.
+export const videoCommentAttachment = sqliteTable(
+  'video_comment_attachment',
+  {
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => videoComment.id, { onDelete: 'cascade' }),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => brandAsset.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.assetId] }), index('video_comment_attachment_asset_idx').on(t.assetId)],
 )

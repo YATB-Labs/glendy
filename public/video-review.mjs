@@ -101,7 +101,7 @@ function serve(videoId) {
     if (!req.url.startsWith('/')) return refuse(400)
     if (path === PING) return res.end(videoId)
     const { origin, 'sec-fetch-site': site, 'sec-fetch-dest': dest } = req.headers
-    const file = /^\/api\/video-files\/(?:asset|draft)\/([^/]+)(\/poster)?$/.exec(path)
+    const file = /^\/api\/video-files\/(?:asset|draft|attachment)\/([^/]+)(\/poster)?$/.exec(path)
     // Safari asks for a download as if it opened a page.
     const downloads = file && site === 'same-origin'
     const opensPage = !downloads && req.method === 'GET' && (dest ? /^(document|iframe|frame)$/.test(dest) : (req.headers.accept ?? '').includes('text/html'))

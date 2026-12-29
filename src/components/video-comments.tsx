@@ -1,12 +1,22 @@
-// Review comments on the version in the player: a form that pins one to the moment on screen, and the threads.
+// Review comments on the version in the player: a form that pins one to the moment on screen, the threads with the files
+// attached to them, those still open on earlier versions, and the prompt that has the creator's agent address them.
 import { useId, useState, type RefObject } from 'react'
+import { PromptToPaste, WhenConnected } from '#/components/agent-handoff'
+import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
+import { GlendyMark } from '#/components/glendy-mark'
+import { Dialog } from '#/components/sheet'
 import { buttonClass, CHECKBOX, FormError, TEXTAREA } from '#/components/ui'
 import { moment, useVideo } from '#/components/video-player'
-import { DeleteDialog } from '#/components/videos'
+import { DeleteDialog, VersionBadge } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
-import { ago } from '#/lib/format'
-import type { VideoCommentThread } from '#/server/videos/comments'
+import { videoCommentsPrompt } from '#/lib/agent-handoff'
+import { fileKind } from '#/lib/file-kind'
+import { ago, fileSize } from '#/lib/format'
+import { commentFilePath } from '#/lib/videos'
+import type { VideoCommentFile, VideoCommentThread } from '#/server/videos/comments'
 import { createVideoCommentFn, deleteVideoCommentFn, createVideoCommentReplyFn, setVideoCommentResolvedFn } from '#/server/videos/functions'
+
+export type MomentIn = { versionNumber: number; timeMs: number }
 
 /** Text not posted yet, by the draft or thread it's for: a finished upload shows the new version in place of its form. */
 const unsent = new Map<string, string>()
@@ -88,14 +98,54 @@ export function CommentForm({ draft, player, onSaved }: { draft: { id: string; s
   )
 }
 
-export function VideoComments({ threads, onShow, now, onChange }: { threads: VideoCommentThread[]; onShow?: (ms: number) => void; now: number; onChange: () => Promise<void> }) {
+/** The prompt for the creator's agent, while a comment on any version waits for its answer. */
+export function AddressWithAi({ videoId, threads, review }: { videoId: string; threads: VideoCommentThread[]; review: boolean }) {
   const { t } = useI18n()
   const heading = useId()
+  const [open, setOpen] = useState(false)
+  const waiting = threads.filter((thread) => !thread.resolvedAt && (thread.replies.at(-1) ?? thread).agent === null).length
+  const prompt = <PromptToPaste label={t('videos.pastePrompt')} prompt={videoCommentsPrompt(videoId)} />
+  return (
+    <>
+      {waiting > 0 && (
+        <button type="button" onClick={() => setOpen(true)} className={`w-full ${buttonClass('secondary', 'sm')}`}>
+          <GlendyMark size={20} animated={false} />
+          {t('comments.address', { count: waiting })}
+        </button>
+      )}
+      {open && (
+        <Dialog labelledBy={heading} onClose={() => setOpen(false)}>
+          <h2 id={heading} className="pe-10 text-lg font-semibold tracking-tight">
+            {t('comments.addressTitle')}
+          </h2>
+          {/* An agent opened the review page, so there is one. */}
+          <div className="mt-5 space-y-5">{review ? prompt : <WhenConnected>{prompt}</WhenConnected>}</div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+type ListProps = {
+  /** The version in the player. */
+  shown: { versionNumber: number; status: string }
+  onShow: (at: MomentIn) => void
+  onOpenFile: () => void
+  now: number
+  onChange: () => Promise<void>
+}
+
+export function VideoComments({ threads, earlier, ...list }: ListProps & { threads: VideoCommentThread[]; earlier: VideoCommentThread[] }) {
+  const { t } = useI18n()
+  const heading = useId()
+  const earlierHeading = useId()
   const [showResolved, setShowResolved] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
   const open = threads.filter((thread) => !thread.resolvedAt)
   const resolved = threads.length - open.length
   const listed = showResolved ? threads : open
+  const goes = [...threads, ...earlier].flatMap((thread) => (thread.id === deleting ? [thread, ...thread.replies] : thread.replies.filter((reply) => reply.id === deleting)))
+  const row = (thread: VideoCommentThread) => <Thread key={thread.id} thread={thread} onDelete={setDeleting} {...list} />
 
   return (
     <section aria-labelledby={heading}>
@@ -111,20 +161,28 @@ export function VideoComments({ threads, onShow, now, onChange }: { threads: Vid
         <p className="text-sm text-zinc-500">{t(resolved > 0 ? 'videos.allResolved' : 'videos.noComments')}</p>
       ) : (
         <ul aria-labelledby={heading} className="grid gap-x-10 @3xl:grid-cols-2">
-          {listed.map((thread) => (
-            <Thread key={thread.id} thread={thread} onShow={onShow} now={now} onChange={onChange} onDelete={setDeleting} />
-          ))}
+          {listed.map(row)}
         </ul>
+      )}
+      {earlier.length > 0 && (
+        <>
+          <h3 id={earlierHeading} className="mt-6 mb-3 text-sm font-semibold">
+            {t('videos.earlier')}
+          </h3>
+          <ul aria-labelledby={earlierHeading} className="grid gap-x-10 @3xl:grid-cols-2">
+            {earlier.map(row)}
+          </ul>
+        </>
       )}
       {deleting && (
         <DeleteDialog
           title={t('videos.deleteCommentTitle')}
-          warning={t(threads.some((thread) => thread.id === deleting && thread.replies.length > 0) ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
+          warning={t(goes.some((comment) => comment.attachments.length > 0) ? 'videos.deleteKeepsFilesWarning' : goes.length > 1 ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
           confirm={t('videos.deleteComment')}
           onDelete={() => deleteVideoCommentFn({ data: { commentId: deleting } })}
           onClose={() => setDeleting(null)}
           onDeleted={async () => {
-            await onChange()
+            await list.onChange()
             setDeleting(null)
           }}
         />
@@ -138,12 +196,78 @@ const LINK =
 
 const TIME = 'inline-flex min-h-6 flex-none items-center rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 tabular-nums'
 
-function Thread({ thread, onShow, now, onChange, onDelete }: { thread: VideoCommentThread; onShow?: (ms: number) => void; now: number; onChange: () => Promise<void>; onDelete: (commentId: string) => void }) {
+/** Moves the player to a moment, in another version when it isn't in the one shown. */
+function Moment({ at, shown, onShow }: { at: MomentIn } & Pick<ListProps, 'shown' | 'onShow'>) {
+  const { t } = useI18n()
+  const time = moment(at.timeMs)
+  const here = at.versionNumber === shown.versionNumber
+  if (here && shown.status !== 'ready') return <span className={TIME}>{time}</span>
+  return (
+    <button
+      type="button"
+      aria-label={here ? t('videos.showMoment', { time }) : t('videos.showVersionMoment', { number: at.versionNumber, time })}
+      onClick={() => onShow(at)}
+      className={`cursor-pointer hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${TIME}`}
+    >
+      {here ? time : t('videos.versionMoment', { number: at.versionNumber, time })}
+    </button>
+  )
+}
+
+/** The files attached to a comment. One not here yet has its name only. */
+function Attachments({ files, onOpenFile }: { files: VideoCommentFile[] } & Pick<ListProps, 'onOpenFile'>) {
+  const { t, locale } = useI18n()
+  const toFile = ({ id, fileName: name, contentType, sizeBytes }: VideoCommentFile): ViewerFile => {
+    const src = commentFilePath(id)
+    return { id, name, kind: fileKind(name, contentType), sizeBytes, src, download: `${src}?download=1`, detail: fileSize(sizeBytes, locale) }
+  }
+  const [opened, setOpened] = useState<string | null>(null)
+  if (files.length === 0) return null
+  return (
+    <>
+      <ul aria-label={t('videos.attachments')} className="mt-2 grid max-w-sm grid-cols-2 gap-2">
+        {files.map((asset) => {
+          const file = toFile(asset)
+          const name = <bdi className="mt-1 block truncate text-xs text-zinc-600">{file.name}</bdi>
+          return (
+            <li key={file.id} className="min-w-0">
+              {asset.status === 'ready' ? (
+                <button
+                  type="button"
+                  aria-label={t('media.open', { name: file.name })}
+                  title={file.name}
+                  onClick={() => {
+                    onOpenFile()
+                    setOpened(file.id)
+                  }}
+                  className="group block w-full cursor-pointer rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                >
+                  <span className="block aspect-video overflow-hidden rounded-xl transition-opacity group-hover:opacity-85">
+                    <FileThumb file={file} />
+                  </span>
+                  {name}
+                </button>
+              ) : (
+                <>
+                  <span className="flex aspect-video items-center justify-center rounded-xl bg-zinc-100 px-2 text-center text-xs text-zinc-600">{t('videos.notUploaded')}</span>
+                  {name}
+                </>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {opened && <FileViewer files={files.filter((asset) => asset.status === 'ready').map(toFile)} id={opened} onGo={setOpened} onClose={() => setOpened(null)} />}
+    </>
+  )
+}
+
+function Thread({ thread, shown, onShow, onOpenFile, now, onChange, onDelete }: ListProps & { thread: VideoCommentThread; onDelete: (commentId: string) => void }) {
   const { t } = useI18n()
   const [replying, setReplying] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const { timeMs, resolvedAt } = thread
+  const { timeMs, versionNumber, resolvedAt } = thread
 
   async function resolve() {
     setSaving(true)
@@ -157,21 +281,22 @@ function Thread({ thread, onShow, now, onChange, onDelete }: { thread: VideoComm
   return (
     <li className="border-t border-zinc-100 py-3">
       <div className="flex items-start gap-3">
-        {timeMs !== null &&
-          (onShow ? (
-            <button type="button" aria-label={t('videos.showMoment', { time: moment(timeMs) })} onClick={() => onShow(timeMs)} className={`cursor-pointer hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500 ${TIME}`}>
-              {moment(timeMs)}
-            </button>
-          ) : (
-            <span className={TIME}>{moment(timeMs)}</span>
-          ))}
+        {versionNumber !== null &&
+          (timeMs !== null ? <Moment at={{ versionNumber, timeMs }} shown={shown} onShow={onShow} /> : versionNumber !== shown.versionNumber && <VersionBadge number={versionNumber} />)}
         <Words comment={thread} now={now} resolved={resolvedAt !== null} />
       </div>
+      <Attachments files={thread.attachments} onOpenFile={onOpenFile} />
       {thread.replies.length > 0 && (
         <ul className="mt-3 space-y-3 border-s-2 border-zinc-100 ps-3">
           {thread.replies.map((reply) => (
             <li key={reply.id}>
               <Words comment={reply} now={now} />
+              {reply.moment && (
+                <p className="mt-1.5">
+                  <Moment at={reply.moment} shown={shown} onShow={onShow} />
+                </p>
+              )}
+              <Attachments files={reply.attachments} onOpenFile={onOpenFile} />
               <button type="button" aria-label={t('videos.deleteReply')} onClick={() => onDelete(reply.id)} className={LINK}>
                 {t('common.delete')}
               </button>
