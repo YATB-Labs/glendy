@@ -66,18 +66,28 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   await until('Undo to put the 16:9 copy back', () => (docText(copyId) === landscape ? true : null))
   await until('the canvas to be 16:9 again', () => canvasIs(16 / 9))
 
-  // Make a copy, from the same panel: a second board at the size, and this one as it was.
+  // Create a new carousel, from the same panel: a second board at the size, and this one as it was.
   const resize = await openSizes(page)
   await resize.getByLabel('Width (px)').fill('1080')
   await resize.getByLabel('Height (px)').fill('1440')
   await shots(page, 'resize-or-copy')
-  await resize.getByRole('button', { name: 'Make a copy' }).click()
+  const viewport = page.viewportSize()!
+  const oneLine: boolean[] = []
+  for (const width of [viewport.width, 390, 360]) {
+    await page.setViewportSize({ width, height: viewport.height })
+    const [first, second] = await Promise.all(['Resize this carousel', 'Create a new carousel'].map(async (name) => (await resize.getByRole('button', { name }).boundingBox())!.y))
+    oneLine.push(first === second)
+    if (width === 360 && process.env.VERIFY_SHOTS) await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/resize-or-copy-360.png` })
+  }
+  await page.setViewportSize(viewport)
+  expectEqual('both buttons share one line at desktop, 390 and 360 px', oneLine.join(), 'true,true,true')
+  await resize.getByRole('button', { name: 'Create a new carousel' }).click()
   await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(copyId))
   const secondId = new URL(page.url()).pathname.split('/').at(-1)!
   await until('the second copy to be 3:4', () => canvasIs(3 / 4))
   const second = docOf(secondId)
   expectEqual(
-    'Make a copy opens a 1080 × 1440 copy with the same slides, and leaves the carousel alone',
+    'Create a new carousel opens a 1080 × 1440 copy with the same slides, and leaves the carousel alone',
     `${second.aspect} ${second.title} ${JSON.stringify(second.slides) === JSON.stringify(copy.slides)} ${docText(copyId) === landscape}`,
     `1080x1440 ${copy.title} (1080 × 1440) true true`,
   )
@@ -229,7 +239,7 @@ async function verifyCustomSize(page: Page, untouched: () => boolean, saved: (as
   await panel.getByLabel('Height (px)').fill('4000')
   await page.keyboard.press('Enter')
   await panel.getByRole('alert').waitFor()
-  expectEqual('a refused size can neither resize nor copy', `${await panel.getByRole('button', { name: 'Resize this carousel' }).isDisabled()} ${await panel.getByRole('button', { name: 'Make a copy' }).isDisabled()}`, 'true true')
+  expectEqual('a refused size can neither resize nor copy', `${await panel.getByRole('button', { name: 'Resize this carousel' }).isDisabled()} ${await panel.getByRole('button', { name: 'Create a new carousel' }).isDisabled()}`, 'true true')
   await shots(page, 'custom-size-invalid')
   await panel.getByLabel('Height (px)').fill('2100')
   // Leaving the pair of fields picks them too.

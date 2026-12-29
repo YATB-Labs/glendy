@@ -18,10 +18,13 @@ const HEADING = 'text-xs font-semibold text-zinc-600'
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500'
 const LINE = 'fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]'
 
+/** Small enough for both of ResizePanel's buttons to share a line, down to a 360px phone. A longer language wraps. */
+const PAIRED = 'flex-auto px-2.5! text-[13px]! max-[380px]:text-xs!'
+
 type Props = {
   value: Aspect
   onChange: (aspect: Aspect) => void
-  /** Copies the carousel at a size and opens the copy, or says it couldn't. With it, a picked size waits for Resize or Make a copy. */
+  /** Copies the carousel at a size and opens the copy, or says it couldn't. With it, a picked size waits for Resize or Create a new carousel. */
   onCopy?: (aspect: Aspect) => Promise<boolean>
   compact?: boolean
   disabled?: boolean
@@ -107,10 +110,10 @@ function ResizePanel({ value, onResize, onCopy, onDone }: { value: Aspect; onRes
       footer={(invalid) => (
         <div className="sticky -bottom-5 -mx-5 mt-4 -mb-5 border-t border-zinc-100 bg-white px-5 py-3">
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={invalid || copying} onClick={() => (onResize(picked), onDone())} className={`${buttonClass('primary', 'sm')} flex-auto`}>
+            <button type="button" disabled={invalid || copying} onClick={() => (onResize(picked), onDone())} className={`${buttonClass('primary', 'sm')} ${PAIRED}`}>
               {t('editor.aspectResize')}
             </button>
-            <button type="button" disabled={invalid || copying} onClick={() => void copy()} className={`${buttonClass('secondary', 'sm')} flex-auto`}>
+            <button type="button" disabled={invalid || copying} onClick={() => void copy()} className={`${buttonClass('secondary', 'sm')} ${PAIRED}`}>
               {t(copying ? 'editor.aspectCopying' : 'editor.aspectCopy')}
             </button>
           </div>

@@ -220,7 +220,7 @@ A custom size is an `aspect` like the presets, stored as `WIDTHxHEIGHT`, and eve
 
 The panel and the MCP resource `glendy://guide/slide-sizes` also list the sizes each platform uses, from one table (`src/lib/slide-sizes.ts`). A size with a side under 320 px is enlarged in whole steps: Facebook's 154 × 154 link picture is made at 462 × 462.
 
-In the editor, a size picked in the panel changes nothing until **Resize this carousel** (`doc.setAspect`, one undo step) or **Make a copy** (`duplicateCarousel` at that size, which opens). Both change only the frames' dimensions. An agent does the same with `doc.setAspect` or `duplicate_carousel`, and then rearranges the layers itself with `update_frame`.
+In the editor, a size picked in the panel changes nothing until **Resize this carousel** (`doc.setAspect`, one undo step) or **Create a new carousel** (`duplicateCarousel` at that size, which opens). Both change only the frames' dimensions. An agent does the same with `doc.setAspect` or `duplicate_carousel`, and then rearranges the layers itself with `update_frame`.
 
 The shape belongs to the document (`doc.setAspect`) and not to the export, because it changes the layout the creator approves. When the creator switches to 9:16, the layers keep their relative positions and sizes, and each photo re-covers its layer's box around the same focus point. Export never reflows anything behind the creator's back.
 
