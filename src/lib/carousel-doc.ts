@@ -34,6 +34,16 @@ export const customAspect = (width: number, height: number): Aspect | null => {
   return fits && Math.max(width, height) <= MAX_STRETCH * Math.min(width, height) ? `${width}x${height}` : null
 }
 
+/** An exact size as an aspect: the preset of that size, else the custom size, or null when it is out of bounds. */
+export const sizeAspect = (width: number, height: number): Aspect | null =>
+  ASPECTS.find((a) => PRESET_SIZE[a][0] === width && PRESET_SIZE[a][1] === height) ?? customAspect(width, height)
+/** A ratio as an aspect: 1080 px on the short side and at most 1920 px on the long one, as the presets are and TikTok takes. */
+export const ratioAspect = (width: number, height: number): Aspect | null => {
+  if (!(width > 0 && height > 0)) return null
+  const scale = Math.min(1080 / Math.min(width, height), 1920 / Math.max(width, height))
+  return sizeAspect(Math.round(width * scale), Math.round(height * scale))
+}
+
 export const BOARD_ID = 'bd_board000'
 export const MAX_LAYERS = 100
 export const MAX_TEXT = 500
@@ -63,11 +73,22 @@ export const Color = z
 // More fonts later are new enum values, so documents never migrate.
 export const Font = z.enum(FONTS)
 /** What an aspect can be, for the tools that take one. */
-export const ASPECT_HINT = `${ASPECTS.join(', ')}, or a custom size in px as WIDTHxHEIGHT, such as 1200x1500 (each side ${MIN_SIDE} to ${MAX_SIDE}, neither more than ${MAX_STRETCH} times the other)`
-const isCustomAspect = (s: string): s is `${number}x${number}` => customAspect(...exportSize(s as Aspect)) === s
-// `abort`, so that a refusal says the union's words and not the pattern's.
-const CustomAspect = z.string().regex(/^\d{3,4}x\d{3,4}$/, { abort: true }).refine(isCustomAspect, { abort: true })
-export const Aspect = z.union([z.enum(ASPECTS), CustomAspect], `Use one of ${ASPECT_HINT}. For 3:4, use 1080x1440`)
+export const ASPECT_HINT = `${ASPECTS.join(', ')}, any other ratio as W:H, such as 3:4 (makes 1080x1440), or an exact size in px as WIDTHxHEIGHT, such as 1200x1500 (each side ${MIN_SIDE} to ${MAX_SIDE}). Neither side can be more than ${MAX_STRETCH} times the other`
+const readAspect = (s: string): Aspect | null => {
+  if (s.includes(':')) {
+    const [width, height] = s.split(':').map(Number)
+    return ratioAspect(width, height)
+  }
+  const [width, height] = exportSize(s as Aspect)
+  return customAspect(width, height) === s ? s : null
+}
+// `abort`, so that a refusal says the union's words and not the pattern's. A ratio is stored as the size it makes.
+const CustomAspect = z
+  .string()
+  .regex(/^(\d{3,4}x\d{3,4}|\d{1,4}(\.\d{1,3})?:\d{1,4}(\.\d{1,3})?)$/, { abort: true })
+  .refine((s) => readAspect(s) !== null, { abort: true })
+  .overwrite((s) => readAspect(s) ?? s)
+export const Aspect = z.union([z.enum(ASPECTS), CustomAspect], `Use one of ${ASPECT_HINT}`) as z.ZodType<Aspect, Aspect>
 export const DEFAULT_TEXT_LINE_HEIGHT = 1.35
 export const DEFAULT_TEXT_LETTER_SPACING = 0
 

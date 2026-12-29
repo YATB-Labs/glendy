@@ -7,6 +7,7 @@ import { siteConfig } from '#/lib/site'
 import { billingEnabled } from '#/server/billing/flags'
 import type { McpAnalytics } from './analytics'
 import type { McpActor } from './oauth'
+import { SLIDE_SIZES_GUIDE, SLIDE_SIZES_URI } from './slide-sizes-guide'
 import { executeMcpTool, listMcpToolsFor } from './tools'
 
 export type McpImage = {
@@ -62,6 +63,7 @@ const PROMPTS = [
 const RESOURCES = [
   { uri: GUIDE_URI, name: 'getting-started', title: `Getting started with ${siteConfig.name}`, description: `How to use every part of ${siteConfig.name}, and the first-session script for a new creator.`, mimeType: 'text/markdown', text: GUIDE, wallet: false },
   { uri: IMAGE_SKILL_URI, ...IMAGE_SKILL_FRONTMATTER, title: `Generate an image with ${siteConfig.name}`, mimeType: 'text/markdown', text: IMAGE_SKILL, wallet: true },
+  { uri: SLIDE_SIZES_URI, name: 'slide-sizes', title: 'Slide sizes by platform', description: 'The image sizes each platform uses, each as an aspect that create_carousel, convert_post, duplicate_carousel and doc.setAspect take.', mimeType: 'text/markdown', text: SLIDE_SIZES_GUIDE, wallet: false },
 ]
 /** What a client may see of `entries`, and the same without the fields that are not part of a listing. */
 const offered = <T extends { wallet: boolean }>(entries: T[]) => entries.filter((entry) => !entry.wallet || billingEnabled())

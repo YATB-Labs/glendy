@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from 'playwright-core'
 import { jpegSize } from '../src/lib/jpeg.ts'
-import { d1Rows, expectEqual, hydrated, ok, pickOption, r2Object, shot, shots, until } from './verify-harness.ts'
+import { d1Rows, expectEqual, hydrated, ok, openSizes, r2Object, shot, shots, until } from './verify-harness.ts'
 
 const PICTURE = readFileSync('public/brand/glendy-1024.png')
 const asset = (brandSql: string, fileName: string) => d1Rows(`select id, name, name_source as source from brand_asset where brand_id in (${brandSql}) and file_name = '${fileName}'`)[0]
@@ -83,12 +83,11 @@ export async function verifyUploadsPage({ page, base, brandSql }: { page: Page; 
   for (const label of ['Select Mascot hero', 'Select fall-moodboard', 'Select Blue mascot on white']) await grid.getByRole('checkbox', { name: label }).click()
   const tray = page.getByRole('region', { name: 'Selected uploads' })
   await shots(page, 'uploads-tray')
-  await pickOption(tray, 'Slide shape', 'Custom size')
-  const custom = page.getByRole('dialog', { name: 'Custom size' })
-  await custom.getByLabel('Width (px)').fill('1200')
-  await custom.getByLabel('Height (px)').fill('1200')
-  await custom.getByRole('button', { name: 'Use this size' }).click()
+  const sizes = await openSizes(tray)
+  await sizes.getByLabel('Width (px)').fill('1200')
+  await sizes.getByLabel('Height (px)').fill('1200')
   await shots(page, 'uploads-tray-custom-size')
+  // Typed and not confirmed: the click on Make applies it.
   await tray.getByRole('button', { name: 'Make a carousel with 3' }).click()
   await page.waitForURL(/\/carousels\/[^/]+\/[^/]+$/, { timeout: 30_000 })
   const carouselId = page.url().split('/').at(-1)!

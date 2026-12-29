@@ -177,6 +177,22 @@ export async function pickOption(scope: Page | Locator, label: string, option: s
   await scope.getByRole('option', { name: startsWith(option) }).click()
 }
 
+/** Opens the slide shape panel, or the one in `scope`. */
+export async function openSizes(scope: Page | Locator) {
+  await scope.getByRole('button', { name: /^Slide shape/ }).click()
+  const panel = scope.getByRole('dialog', { name: 'Slide shape' })
+  await panel.getByRole('heading', { name: 'Ratio' }).waitFor()
+  return panel
+}
+
+/** Picks a preset ratio, such as `4:5`, in the slide shape panel and closes it. */
+export async function pickRatio(scope: Page | Locator, ratio: string) {
+  const panel = await openSizes(scope)
+  await panel.getByRole('button', { name: new RegExp(`^${ratio} `) }).click()
+  await panel.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+}
+
 /** The button of the app sidebar's account menu, whatever the app's language. */
 export const ACCOUNT = 'aside:has(> nav) button[aria-haspopup=menu]:not([role])'
 

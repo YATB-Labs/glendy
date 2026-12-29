@@ -147,8 +147,8 @@ try {
   // Custom sizes over MCP, odd ones and the largest: created, previewed at half size, and exported at exactly the size asked for.
   const labelled = (words: string) => ({ background: '#548cff', layers: [{ type: 'text', text: words, x: 0.1, y: 0.4, w: 0.8, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.12, weight: 800, color: '#ffffff', align: 'center', outline: null }] })
   await Promise.all(
-    ['1200x1500', '1081x1351', '320x960', '2160x2160'].map(async (aspect) => {
-      const id = ((await call('create_carousel', { brandId: 'fr_b1', title: aspect, aspect })) as { carousel: { id: string } }).carousel.id
+    [['1200x1500'], ['1081x1351'], ['320x960'], ['2160x2160'], ['1080x1440', '3:4'], ['1920x1005', '1.91:1']].map(async ([aspect, asked = aspect]) => {
+      const id = ((await call('create_carousel', { brandId: 'fr_b1', title: aspect, aspect: asked })) as { carousel: { id: string } }).carousel.id
       const { frameIds } = (await call('create_frame', { carouselId: id, frames: [labelled(aspect)] })) as { frameIds: string[] }
       await call('update_carousel', { carouselId: id, ops: [{ op: 'slide.link', slideId: frameIds[0], toIndex: 0, swap: true }] })
       const seen = (await rpc('tools/call', { name: 'get_frame', arguments: { carouselId: id, slide: 1 } })) as unknown as { content: Block[]; structuredContent: { width: number; height: number } }
@@ -163,11 +163,11 @@ try {
       const [image] = made.export.images
       const jpeg = Buffer.from(await (await fetch(image.url, { headers: { authorization: `Bearer ${token}` } })).arrayBuffer())
       const size = jpegSize(jpeg)
-      expect(`${size?.width}x${size?.height}` === aspect && `${image.width}x${image.height}` === aspect && made.export.aspect === aspect, `export_carousel at ${aspect} is a ${size?.width} × ${size?.height} JPEG`)
+      expect(`${size?.width}x${size?.height}` === aspect && `${image.width}x${image.height}` === aspect && made.export.aspect === aspect, `export_carousel at ${asked} is a ${size?.width} × ${size?.height} JPEG`)
       writeFileSync(join(OUT_DIR, `export-${aspect}.jpg`), jpeg)
     }),
   )
-  for (const aspect of ['3:4', '319x400', '320x961', '4000x4000']) {
+  for (const aspect of ['1:4', '319x400', '320x961', '4000x4000']) {
     const refused = await call('create_carousel', { brandId: 'fr_b1', aspect })
     expect(refused.error === 'invalid_input' && JSON.stringify(refused).includes('WIDTHxHEIGHT'), `create_carousel refuses ${aspect} and says what to use`)
   }

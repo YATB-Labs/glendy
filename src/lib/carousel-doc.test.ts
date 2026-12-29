@@ -439,9 +439,15 @@ describe('schemas', () => {
     expect(['320x960', '2160x720', '2160x2160'].every((a) => Aspect.safeParse(a).success)).toBe(true)
   })
 
-  it.each(['319x400', '2161x2160', '320x961', '0500x0500', '1200X1500', '1200 x 1500', '1200.5x1500', '1200x', '3:4', '', null])('refuses the size %j, and says what to use', (aspect) => {
+  it('takes any other ratio, and keeps the size it makes', () => {
+    const made = ['3:4', '2:3', '1.91:1', '2:1', '1:3', '8:10', '4:5'].map((ratio) => Aspect.parse(ratio))
+    expect(made).toEqual(['1080x1440', '1080x1620', '1920x1005', '1920x960', '640x1920', '4:5', '4:5'])
+    expect(Op.parse({ op: 'doc.setAspect', aspect: '3:4' })).toEqual({ op: 'doc.setAspect', aspect: '1080x1440' })
+  })
+
+  it.each(['319x400', '2161x2160', '320x961', '0500x0500', '1200X1500', '1200 x 1500', '1200.5x1500', '1200x', '1:4', '0:5', '3:', '', null])('refuses the size %j, and says what to use', (aspect) => {
     const refused = Aspect.safeParse(aspect)
-    expect(refused.error?.issues.map((i) => i.message)).toEqual([expect.stringMatching(/4:5, 1:1, 9:16, 16:9, or a custom size in px as WIDTHxHEIGHT.*320 to 2160/)])
+    expect(refused.error?.issues.map((i) => i.message)).toEqual([expect.stringMatching(/4:5, 1:1, 9:16, 16:9, any other ratio as W:H.*or an exact size in px as WIDTHxHEIGHT.*320 to 2160/)])
   })
 
   it('accepts every slide font and spacing field, keeps patches partial, and undoes spacing edits on legacy text layers after JSON round-trip', () => {

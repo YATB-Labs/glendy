@@ -4,7 +4,7 @@
 // the carousel and its conversion are as they were for the blocks after this one.
 import type { Page } from 'playwright-core'
 import { jpegSize } from '../src/lib/jpeg.ts'
-import { type Doc, d1Rows, expectEqual, ok, pickOption, r2Object, shots, until } from './verify-harness.ts'
+import { type Doc, d1Rows, expectEqual, ok, openSizes, pickOption, pickRatio, r2Object, shots, until } from './verify-harness.ts'
 
 type Ids = { page: Page; base: string; conversionId: string; carouselId: string }
 
@@ -20,11 +20,13 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
 
   await page.goto(`${base}/carousels/${conversionId}/${carouselId}`)
   await canvas.waitFor()
-  const shape = page.getByRole('combobox', { name: /^Slide shape/ })
-  await shape.click()
-  const options = await page.getByRole('option').allTextContents()
+  const sizes = await openSizes(page)
+  expectEqual('the shape panel has the four shapes, marks the one in use and lists eight platforms', JSON.stringify([
+    await sizes.getByRole('button', { name: /^\d+:\d+ / }).allInnerTexts().then((all) => all.map((o) => o.replace(/\s+/g, ' ').trim())),
+    (await sizes.locator('[aria-pressed=true]').innerText()).split(/\s/)[0],
+    await sizes.locator('section').last().getByRole('button').allInnerTexts(),
+  ]), JSON.stringify([['4:5 Portrait', '1:1 Square', '9:16 Tall', '16:9 Landscape'], (JSON.parse(before) as Doc).aspect, ['Instagram', 'Facebook', 'X (Twitter)', 'YouTube', 'Pinterest', 'LinkedIn', 'Reddit', 'Snapchat']]))
   await page.keyboard.press('Escape')
-  expectEqual('the shape control lists the four shapes and a custom size', options.map((o) => o.trim()).join(', '), '4:5 Portrait, 1:1 Square, 9:16 Tall, 16:9 Landscape, Custom size…')
   await page.getByRole('button', { name: 'Carousel menu' }).click()
   await page.getByRole('menuitem', { name: 'Copy as 16:9 Landscape' }).click()
   await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(carouselId))
@@ -41,10 +43,10 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
 
   // Reshaped on the copy: a revision of the original would leave it without an export, which the next block reads.
   const landscape = docText(copyId)
-  await pickOption(page, 'Slide shape', '4:5')
+  await pickRatio(page, '4:5')
   await until('the shape to save as 4:5', () => (docOf(copyId).aspect === '4:5' ? true : null))
   await until('the canvas to turn 4:5', () => canvasIs(4 / 5))
-  await pickOption(page, 'Slide shape', '16:9')
+  await pickRatio(page, '16:9')
   await until('the shape to save as 16:9', () => (docOf(copyId).aspect === '16:9' ? true : null))
   await until('the canvas to turn 16:9', () => canvasIs(16 / 9))
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -59,7 +61,11 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
     const [w, h] = aspect.split('x').map(Number)
     await until(`the canvas to be ${aspect}`, () => canvasIs(w / h))
   })
-  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  // Each size applied is one step back.
+  for (const aspect of ['1200x472', '900x1200', '1080x1440', '16:9']) {
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await until(`Undo to turn it ${aspect}`, () => (docOf(copyId).aspect === aspect ? true : null))
+  }
   await until('Undo to put the 16:9 copy back', () => (docText(copyId) === landscape ? true : null))
   await until('the canvas to be 16:9 again', () => canvasIs(16 / 9))
 
@@ -176,18 +182,44 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
 
 /** A custom size from the header's shape control, and Share saying which accounts can't take it. `saved` waits for the size to save. */
 async function verifyCustomSize(page: Page, saved: (aspect: string) => Promise<void>) {
-  await pickOption(page, 'Slide shape', 'Custom size')
-  const dialog = page.getByRole('dialog', { name: 'Custom size' })
-  await dialog.getByLabel('Width (px)').fill('1200')
-  await dialog.getByLabel('Height (px)').fill('3000')
-  await dialog.getByRole('button', { name: 'Use this size' }).click()
-  await dialog.getByRole('alert').waitFor()
-  await dialog.getByLabel('Height (px)').fill('2100')
-  await dialog.getByText('Not accepted by Instagram and TikTok.').waitFor()
-  await shots(page, 'custom-size')
-  await dialog.getByRole('button', { name: 'Use this size' }).click()
+  const panel = await openSizes(page)
+  // A ratio, then a size from a platform, then an exact one: each saves, and the canvas behind the panel follows.
+  await panel.getByLabel('Ratio width').fill('3')
+  await panel.getByLabel('Ratio height').fill('4')
+  await page.keyboard.press('Enter')
+  await saved('1080x1440')
+  await panel.getByText('Not accepted by Instagram.').waitFor()
+  await panel.getByRole('button', { name: 'Keep ratio' }).click()
+  await panel.getByLabel('Width (px)').fill('900')
+  expectEqual('Keep ratio works out the other side', await panel.getByLabel('Height (px)').inputValue(), '1200')
+  await page.keyboard.press('Enter')
+  await saved('900x1200')
+  await panel.getByRole('button', { name: 'Keep ratio' }).click()
+  await panel.getByRole('button', { name: 'Pinterest' }).click()
+  expectEqual('opening a platform moves the focus to Back', await panel.getByRole('button', { name: 'Back to all sizes' }).evaluate((b) => b === document.activeElement), true)
+  await shots(page, 'custom-size-platform')
+  await panel.getByRole('button', { name: /^Pin 3/ }).click()
+  await saved('1200x472')
+  await panel.getByRole('button', { name: 'Back to all sizes' }).click()
+  expectEqual('Back puts the focus on the platform', await panel.getByRole('button', { name: 'Pinterest' }).evaluate((b) => b === document.activeElement), true)
+  const frames = page.locator('[data-workspace]').getByRole('button', { name: /^Slide \d+$/ })
+  const framesBefore = await frames.count()
+  await page.keyboard.press('Backspace')
+  expectEqual('Backspace in the panel deletes no slide', await frames.count(), framesBefore)
+  await panel.getByLabel('Width (px)').fill('1200')
+  await panel.getByLabel('Height (px)').fill('4000')
+  await page.keyboard.press('Enter')
+  await panel.getByRole('alert').waitFor()
+  await shots(page, 'custom-size-invalid')
+  await panel.getByLabel('Height (px)').fill('2100')
+  // Leaving the pair of fields applies them too.
+  await page.keyboard.press('Tab')
   await saved('1200x2100')
-  expectEqual('the shape control shows the custom size', (await page.getByRole('combobox', { name: /^Slide shape/ }).textContent())?.trim(), '1200 × 2100')
+  await panel.getByText('Not accepted by Instagram and TikTok.').waitFor()
+  await shots(page, 'custom-size')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  expectEqual('the shape control shows the custom size', (await page.getByRole('button', { name: /^Slide shape/ }).textContent())?.trim(), '1200 × 2100')
   await shots(page, 'custom-size-editor')
   await page.getByRole('button', { name: 'Share', exact: true }).click()
   const sheet = page.getByRole('dialog')

@@ -44,6 +44,11 @@ describe('scratchPrompt', () => {
     expect(scratchPrompt({ ...base, aspect: '1200x1500' })).toContain('create_carousel {"brandId":"b1","requestId":"c1b2","aspect":"1200x1500"}')
   })
 
+  it('is for Instagram only at a size Instagram takes', () => {
+    expect(scratchPrompt({ ...base, aspect: '4:5' })).toMatch(/^Make an Instagram carousel in/)
+    expect(scratchPrompt({ ...base, aspect: '1000x1500' })).toMatch(/^Make a carousel in/)
+  })
+
   it('names the style, or leaves the look to the agent', () => {
     expect(scratchPrompt({ ...base, style: { id: 'st_1', title: 'Verify voice' } })).toContain('in my style “Verify voice”. get_style {"styleId":"st_1"}')
     expect(scratchPrompt(base)).toContain('in a look that fits the topic. list_styles')

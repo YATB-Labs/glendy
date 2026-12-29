@@ -23,6 +23,7 @@ paths:
   - 'src/components/video-player.tsx'
   - 'src/lib/layer-clipboard*.ts'
   - 'src/lib/slide-layouts.ts'
+  - 'src/lib/slide-sizes.ts'
   - 'src/lib/live-work.ts'
   - 'src/lib/fonts.ts'
   - 'src/lib/jpeg.ts'

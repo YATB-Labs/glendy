@@ -123,6 +123,7 @@ import {
 } from './brand-of'
 import { verifyConnection, type McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
+import { SLIDE_SIZES_URI } from './slide-sizes-guide'
 
 export type McpToolAnnotations = {
   readOnlyHint?: boolean
@@ -202,7 +203,7 @@ function withAbsoluteExportUrls(exp: ExportView): ExportView {
   }
 }
 
-const SIZE_HINT = `Slide size: ${ASPECT_HINT}. Instagram posts only ratios from 4:5 to 1.91:1, and TikTok only up to 1080x1920.`
+const SIZE_HINT = `Slide size: ${ASPECT_HINT}. ${SLIDE_SIZES_URI} lists the sizes each platform uses. Instagram posts only ratios from 4:5 to 1.91:1, and TikTok only up to 1080x1920.`
 
 const createCarouselMcpInput = z.object({
   brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),

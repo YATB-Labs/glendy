@@ -214,8 +214,11 @@ A finished carousel leaves the editor two ways: a download, and a post to the br
 | 9:16 | 1080 × 1920 | TikTok photo posts, Stories |
 | 16:9 | 1920 × 1080 | YouTube and other landscape assets |
 | Custom, such as `1200x1500` | As given | Each side 320 to 2160 px, neither more than 3 times the other |
+| Any other ratio, such as `3:4` | 1080 on the short side, at most 1920 on the long one | Stored as the size it makes, `1080x1440` |
 
-A custom size is an `aspect` like the presets, stored as `WIDTHxHEIGHT`, and every operation and tool that takes an aspect takes one. The canvas stays 1080 wide. Instagram and TikTok refuse some sizes: the custom size dialog, Share's Post tab and `list_post_targets` say which.
+A custom size is an `aspect` like the presets, stored as `WIDTHxHEIGHT`, and every operation and tool that takes an aspect takes one. The canvas stays 1080 wide. Instagram and TikTok refuse some sizes: the slide shape panel, Share's Post tab and `list_post_targets` say which.
+
+The panel and the MCP resource `glendy://guide/slide-sizes` also list the sizes each platform uses, from one table (`src/lib/slide-sizes.ts`). A size with a side under 320 px is enlarged in whole steps: Facebook's 154 × 154 link picture is made at 462 × 462.
 
 The shape belongs to the document (`doc.setAspect`) and not to the export, because it changes the layout the creator approves. When the creator switches to 9:16, the layers keep their relative positions and sizes, and each photo re-covers its layer's box around the same focus point. Export never reflows anything behind the creator's back.
 
