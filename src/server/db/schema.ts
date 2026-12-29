@@ -9,6 +9,7 @@ import type { Category } from '#/lib/changelog'
 import type { Aspect, CarouselDoc, Op, Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { INVITE_STATUSES, ROLES } from '#/lib/team'
+import { SHARE_ACCESS, SHARE_ROLES } from '#/lib/video-share'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import { SUBSCRIPTION_STATUSES, TOPUP_STATUSES } from '#/lib/billing'
 import type { ImageError, ImageSettings } from '#/lib/image-models'
@@ -247,6 +248,8 @@ export const VIDEO_STATUSES = ['active', 'archived'] as const
 export const videoStatus = lookupTable('video_status', VIDEO_STATUSES)
 export const VIDEO_ASSET_KINDS = ['raw_footage', 'audio', 'image', 'document', 'other'] as const
 export const videoAssetKind = lookupTable('video_asset_kind', VIDEO_ASSET_KINDS)
+export const videoShareAccess = lookupTable('video_share_access', SHARE_ACCESS)
+export const videoShareRole = lookupTable('video_share_role', SHARE_ROLES)
 
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
@@ -296,6 +299,8 @@ export const LOOKUP_TABLES = [
   [imageGenerationStatus, IMAGE_GENERATION_STATUSES],
   [videoStatus, VIDEO_STATUSES],
   [videoAssetKind, VIDEO_ASSET_KINDS],
+  [videoShareAccess, SHARE_ACCESS],
+  [videoShareRole, SHARE_ROLES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1994,6 +1999,48 @@ export const video = sqliteTable(
     ...timestamps,
   },
   (t) => [uniqueIndex('video_brand_slug_unique').on(t.brandId, t.slug), index('video_brand_updated_idx').on(t.brandId, t.updatedAt)],
+)
+
+// A video's link for people outside the team, and who it lets in (docs/design/video-sharing.md). Its own table, so that
+// reading a video never reads its link. No row yet means team only.
+export const videoShare = sqliteTable('video_share', {
+  videoId: text('video_id')
+    .primaryKey()
+    .references(() => video.id, { onDelete: 'cascade' }),
+  // Readable, not a hash: the team copies the link again and again.
+  token: text('token').notNull().unique(),
+  access: text('access', { enum: SHARE_ACCESS })
+    .notNull()
+    .default('team')
+    .references(() => videoShareAccess.code),
+  // What anyone with the link may do while access is `link`.
+  linkRole: text('link_role', { enum: SHARE_ROLES })
+    .notNull()
+    .default('comment')
+    .references(() => videoShareRole.code),
+  // From then on the link opens for the team only. Null: it stays on.
+  offAt: ms('off_at'),
+  allowDownload: integer('allow_download', { mode: 'boolean' }).notNull().default(false),
+  showEarlierVersions: integer('show_earlier_versions', { mode: 'boolean' }).notNull().default(false),
+  ...timestamps,
+})
+
+// Someone outside the team who was given access by email. They must sign in with that address.
+export const videoSharePerson = sqliteTable(
+  'video_share_person',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => video.id, { onDelete: 'cascade' }),
+    // Lower case.
+    email: text('email').notNull(),
+    role: text('role', { enum: SHARE_ROLES })
+      .notNull()
+      .references(() => videoShareRole.code),
+    invitedByUserId: text('invited_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.email] }), index('video_share_person_email_idx').on(t.email)],
 )
 
 // The file behind an asset or a draft, in the MEDIA bucket under object_key.
