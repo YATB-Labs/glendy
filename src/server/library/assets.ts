@@ -1,22 +1,22 @@
-// The brand media library: pictures a brand keeps to put on slides. Every function is an operation that takes the actor
+// The brand media library: pictures a brand keeps to put on slides, and the videos and files on its comments (./files.ts). Every function is an operation that takes the actor
 // and checks the brand's ownership itself; the server functions, API routes and a future MCP tool are adapters.
 import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { newId } from '#/lib/carousel-doc'
 import { imageSize, MAX_IMAGE_BYTES } from '#/lib/styles'
+import { storyboardPath, uploadPath } from '#/lib/uploads'
 import { requireBrand } from '#/server/brands'
 import { cursor, cursorOf, decode } from '#/server/carousel/cursor'
+import { deleteAll } from '#/server/carousel/keys'
+import { dropParts } from '#/server/videos/files'
 import { db } from '#/server/db/client'
 import { embedTexts } from '#/server/carousel/ai'
-import { BRAND_ASSET_KINDS, brand, brandAsset, brandAssetAnalysis, carousel, carouselPhoto } from '#/server/db/schema'
+import { BRAND_ASSET_KINDS, brand, brandAsset, brandAssetAnalysis, brandAssetStoryboard, brandAssetTranscript, carousel, carouselPhoto } from '#/server/db/schema'
 import { readImageForModel, type ImageReadError, type ModelImage } from '#/server/images'
-import { displayName, indexAsset, smallKey, startAnalysis } from './analysis'
+import { displayName, reindexAsset, smallKey, startAnalysis, storyboardPrefix } from './analysis'
 
 type Actor = { userId: string }
-
-/** Where a brand's library asset is served, for the signed-in owner. `small` serves its small copy once there is one. */
-export const brandAssetUrl = (brandId: string, assetId: string, small = false) => `/api/brands/${brandId}/assets/${assetId}/file${small ? '?size=small' : ''}`
 
 export const libraryKey = (brandId: string, assetId: string) => `brands/${brandId}/library/${assetId}`
 
@@ -50,6 +50,7 @@ const VIEW = {
   sizeBytes: brandAsset.sizeBytes,
   width: brandAsset.width,
   height: brandAsset.height,
+  durationMs: brandAsset.durationMs,
   createdAt: brandAsset.createdAt,
   hasSmallCopy: brandAsset.thumbnailR2Key,
   // Null for an asset uploaded before analysis existed.
@@ -63,13 +64,14 @@ type Row = NonNullable<Awaited<ReturnType<ReturnType<typeof selectView>['get']>>
 /**
  * An asset as clients see it. `name` is what to show (see `displayName`), `analysis` whether Glendy is still naming and
  * indexing it (`queued`, `working`) or done (`ready`, `failed`), and `thumbnailUrl` its small copy, or the picture itself.
+ * A video has none until its frame is cut, and any other file never has one.
  */
-export type BrandAssetView = Omit<Row, 'hasSmallCopy' | 'name'> & { name: string; url: string; thumbnailUrl: string }
+export type BrandAssetView = Omit<Row, 'hasSmallCopy' | 'name'> & { name: string; url: string; thumbnailUrl: string | null }
 const view = ({ hasSmallCopy, ...row }: Row): BrandAssetView => ({
   ...row,
   name: displayName(row.name, row.fileName),
-  url: brandAssetUrl(row.brandId, row.id),
-  thumbnailUrl: brandAssetUrl(row.brandId, row.id, Boolean(hasSmallCopy)),
+  url: uploadPath(row.brandId, row.id),
+  thumbnailUrl: hasSmallCopy || row.kind === 'photo' ? uploadPath(row.brandId, row.id, Boolean(hasSmallCopy)) : null,
 })
 
 /** The most assets one page of listBrandAssets reads. */
@@ -191,6 +193,7 @@ export const MAX_ASSET_MATCHES = 50
 export const searchBrandAssetsInput = z.object({
   brandId: z.string().min(1),
   query: z.string().trim().min(1).max(200),
+  kind: z.enum(BRAND_ASSET_KINDS).optional(),
   limit: z.number().int().min(1).max(MAX_ASSET_MATCHES).default(30),
   used: z.enum(USED).default('any'),
 })
@@ -203,17 +206,18 @@ export async function searchBrandAssets(
   actor: Actor,
   input: z.input<typeof searchBrandAssetsInput>,
 ): Promise<{ ok: true; assets: BrandAssetView[] } | { ok: false; error: 'not_found' }> {
-  const { brandId, query, limit, used } = searchBrandAssetsInput.parse(input)
+  const { brandId, query, kind, limit, used } = searchBrandAssetsInput.parse(input)
   if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
   const [vector] = await embedTexts([query])
-  const { matches } = await env.ASSET_INDEX.query(vector, { topK: limit, namespace: brandId })
+  // The index doesn't know kinds, so a search for one asks for the most matches Vectorize gives and keeps its own.
+  const { matches } = await env.ASSET_INDEX.query(vector, { topK: kind ? 100 : limit, namespace: brandId })
   const scores = new Map(matches.filter((m) => m.score >= MIN_SCORE).map((m) => [m.id, m.score]))
   if (scores.size === 0) return { ok: true, assets: [] }
   const rows = await selectView().where(
-    and(eq(brandAsset.brandId, brandId), inArray(brandAsset.id, [...scores.keys()]), eq(brandAsset.status, 'ready'), usedIn(used)),
+    and(eq(brandAsset.brandId, brandId), sql`${brandAsset.id} IN (SELECT value FROM json_each(${JSON.stringify([...scores.keys()])}))`, eq(brandAsset.status, 'ready'), kind && eq(brandAsset.kind, kind), usedIn(used)),
   )
   const score = (id: string) => scores.get(id) ?? 0
-  return { ok: true, assets: rows.sort((a, b) => score(b.id) - score(a.id)).map(view) }
+  return { ok: true, assets: rows.sort((a, b) => score(b.id) - score(a.id)).slice(0, limit).map(view) }
 }
 
 export const brandAssetInput = z.object({ brandId: z.string().min(1), assetId: z.string().min(1) })
@@ -221,7 +225,7 @@ export const brandAssetInput = z.object({ brandId: z.string().min(1), assetId: z
 /** The actor's library assets among `ids`, whatever their status, optionally only in one brand. Someone else's are left out. */
 const ownedAssets = (actor: Actor, ids: string[], brandId?: string) =>
   db
-    .select({ id: brandAsset.id, brandId: brandAsset.brandId, r2Key: brandAsset.r2Key })
+    .select({ id: brandAsset.id, brandId: brandAsset.brandId, kind: brandAsset.kind, r2Key: brandAsset.r2Key, uploadId: brandAsset.uploadId, sizeBytes: brandAsset.sizeBytes })
     .from(brandAsset)
     .innerJoin(brand, eq(brand.id, brandAsset.brandId))
     .where(and(inArray(brandAsset.id, ids), eq(brand.ownerUserId, actor.userId), brandId ? eq(brandAsset.brandId, brandId) : undefined))
@@ -239,7 +243,7 @@ export async function renameUpload(actor: Actor, raw: z.input<typeof renameUploa
   if (!found) return { ok: false, error: 'not_found' }
   await db.update(brandAsset).set({ name: input.name, nameSource: 'user' }).where(eq(brandAsset.id, found.id))
   // The name is saved either way; a vector that keeps the old name still finds the asset by what it shows.
-  await indexAsset(found.id).catch((error: unknown) => console.error('Indexing a renamed asset failed', { assetId: found.id, detail: String(error).slice(0, 500) }))
+  await reindexAsset(found.id).catch((error: unknown) => console.error('Indexing a renamed asset failed', { assetId: found.id, detail: String(error).slice(0, 500) }))
   return { ok: true }
 }
 
@@ -256,7 +260,8 @@ export const deleteBrandAssetsInput = z.object({
 })
 
 /**
- * Deletes assets for good: their search vectors, pictures and small copies in R2, and their rows with the analyses. The
+ * Deletes assets for good: their search vectors, files, small copies and storyboards in R2, and their rows with the
+ * analyses, which takes them off comments too. The
  * vectors and files go first, so a failure leaves the assets listed for another try instead of orphaned. An id that is
  * gone, or isn't the actor's, is `missing`, so a repeat is not an error.
  */
@@ -270,6 +275,10 @@ export async function deleteBrandAssets(actor: Actor, raw: z.input<typeof delete
     // are unreachable (search loads rows from D1); sweep them if storage cost ever matters.
     await env.ASSET_INDEX.deleteByIds(found)
     await env.MEDIA.delete(rows.flatMap((r) => [r.r2Key, smallKey(r.r2Key)]))
+    for (const r of rows) {
+      if (r.kind === 'video') await deleteAll(storyboardPrefix(r.r2Key))
+      if (r.uploadId) await dropParts({ objectKey: r.r2Key, sizeBytes: r.sizeBytes })
+    }
     await db.batch([db.delete(brandAssetAnalysis).where(inArray(brandAssetAnalysis.assetId, found)), db.delete(brandAsset).where(inArray(brandAsset.id, found))])
   }
   const gone = new Set(rows.map((r) => r.id))
@@ -282,7 +291,15 @@ export async function deleteBrandAsset(actor: Actor, input: z.infer<typeof brand
 }
 
 /** One asset with its full analysis details (colors and visible text included), for inspecting a single upload. */
-export type BrandAssetDetail = BrandAssetView & { colors: string[] | null; visibleText: string | null; carousels: { id: string; conversionId: string; title: string }[] }
+export type BrandAssetDetail = BrandAssetView & {
+  colors: string[] | null
+  visibleText: string | null
+  carousels: { id: string; conversionId: string; title: string }[]
+  /** What is said in a video, with when. Null for any other upload, and until it is transcribed. */
+  transcript: { startMs: number; text: string }[] | null
+  /** The images of a video's storyboard, in order. */
+  storyboard: string[]
+}
 
 /** Reads one ready asset from the brand's library with its analysis details. */
 export async function getBrandAsset(
@@ -299,21 +316,33 @@ export async function getBrandAsset(
     .get()
   if (!row) return { ok: false, error: 'not_found' }
   const { colors, visibleText, ...base } = row
-  return { ok: true, asset: { ...view(base), colors, visibleText, carousels: await carouselsUsing(assetId) } }
+  const [carousels, transcript, sheets] = await Promise.all([
+    carouselsUsing(assetId),
+    db.select({ segments: brandAssetTranscript.segments }).from(brandAssetTranscript).where(eq(brandAssetTranscript.assetId, assetId)).get(),
+    db.select({ sheet: brandAssetStoryboard.sheet }).from(brandAssetStoryboard).where(eq(brandAssetStoryboard.assetId, assetId)).orderBy(asc(brandAssetStoryboard.sheet)),
+  ])
+  return {
+    ok: true,
+    asset: {
+      ...view(base),
+      colors,
+      visibleText,
+      carousels,
+      transcript: transcript?.segments.map(({ startMs, text }) => ({ startMs, text })) ?? null,
+      storyboard: sheets.map(({ sheet }) => storyboardPath(brandId, assetId, sheet)),
+    },
+  }
 }
 
-/**
- * Where a ready asset lives in R2, or its small copy with `small` once there is one.
- */
-export async function brandAssetFile(actor: Actor, input: z.infer<typeof brandAssetInput> & { small?: boolean }) {
+/** Where a ready photo lives in R2. */
+export async function brandAssetFile(actor: Actor, input: z.infer<typeof brandAssetInput>) {
   if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' } as const
   const row = await db
-    .select({ key: brandAsset.r2Key, contentType: brandAsset.contentType, smallKey: brandAsset.thumbnailR2Key })
+    .select({ key: brandAsset.r2Key, contentType: brandAsset.contentType })
     .from(brandAsset)
-    .where(and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId), eq(brandAsset.status, 'ready')))
+    .where(and(eq(brandAsset.id, input.assetId), eq(brandAsset.brandId, input.brandId), eq(brandAsset.kind, 'photo'), eq(brandAsset.status, 'ready')))
     .get()
-  if (!row) return { ok: false, error: 'not_found' } as const
-  return input.small && row.smallKey ? ({ ok: true, key: row.smallKey, contentType: 'image/webp' } as const) : ({ ok: true, key: row.key, contentType: row.contentType } as const)
+  return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }
 
 export const getUploadImageInput = z.object({

@@ -1,22 +1,55 @@
-// The transcript and storyboard rows the CONVERT Workflow writes for a video asset. Every write is an insert that
-// ignores a row already there, so a retried step or a second conversion of the same post changes nothing.
+// The transcript and storyboard of a video, a post's or a library one: the Workflow steps that make them and the rows
+// they write. Every write is an insert that ignores a row already there, so a retried step or a second conversion of the
+// same post changes nothing.
+import { env, type WorkflowStep } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
-import { postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
-import { SHEET, WHISPER, type TranscriptChunk } from './media'
+import { brandAssetStoryboard, brandAssetTranscript, postAsset, storyboardSheet, videoTranscript } from '#/server/db/schema'
+import { RETRY } from '#/server/workflows'
+import { AUDIO_CHUNK_S, framesInSheet, SHEET, sheetCount, storyboardSheet as drawSheet, transcribeChunk, WHISPER, type TranscriptChunk } from './media'
 import { toSrt } from './srt'
 
-export async function hasTranscript(assetId: string) {
-  return Boolean(await db.select({ id: videoTranscript.assetId }).from(videoTranscript).where(eq(videoTranscript.assetId, assetId)).get())
+type Tables = { transcript: typeof videoTranscript; storyboard: typeof storyboardSheet }
+export const POST_VIDEO: Tables = { transcript: videoTranscript, storyboard: storyboardSheet }
+/** The same columns, for a library video. */
+export const LIBRARY_VIDEO = { transcript: brandAssetTranscript, storyboard: brandAssetStoryboard } as unknown as Tables
+
+type Video = { assetId: string; r2Key: string; durationMs: number }
+
+/** Writes down what is said in the video, a minute per step, unless it has a transcript. */
+export async function transcribeVideo(step: WorkflowStep, { assetId, r2Key, durationMs, hasAudio }: Video & { hasAudio: boolean }, tables: Tables) {
+  if (await step.do('has-transcript', () => hasTranscript(assetId, tables))) return
+  const chunks: TranscriptChunk[] = []
+  for (let n = 0; hasAudio && n * AUDIO_CHUNK_S * 1000 < durationMs; n++) {
+    chunks.push(await step.do(`transcribe:${n}`, RETRY, () => transcribeChunk(r2Key, n)))
+  }
+  await step.do('transcript', () => saveTranscript(assetId, chunks, tables))
+}
+
+/** Draws the video's storyboard, a sheet per step, skipping those it has. */
+export async function storyboardVideo(step: WorkflowStep, { assetId, r2Key, durationMs }: Video, tables: Tables, keyOf: (sheet: number) => string) {
+  for (let sheet = 0; sheet < sheetCount(durationMs); sheet++) {
+    await step.do(`storyboard:${sheet}`, RETRY, async () => {
+      if (await hasSheet(assetId, sheet, tables)) return
+      const frames = framesInSheet(durationMs, sheet)
+      const drawn = await drawSheet(r2Key, sheet, frames)
+      await env.MEDIA.put(keyOf(sheet), drawn.jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
+      await saveSheet({ assetId, sheet, r2Key: keyOf(sheet), frameCount: frames, tileWidth: drawn.tileWidth, tileHeight: drawn.tileHeight }, tables)
+    })
+  }
+}
+
+export async function hasTranscript(assetId: string, { transcript } = POST_VIDEO) {
+  return Boolean(await db.select({ id: transcript.assetId }).from(transcript).where(eq(transcript.assetId, assetId)).get())
 }
 
 /** Joins the chunks into the video's one transcript row, with its SRT. Runs only after every chunk is transcribed,
  *  so a partial transcript is never saved. A silent video gets a row with no speech. */
-export async function saveTranscript(assetId: string, chunks: TranscriptChunk[]) {
+export async function saveTranscript(assetId: string, chunks: TranscriptChunk[], { transcript } = POST_VIDEO) {
   const segments = chunks.flatMap((c) => c.segments)
   const text = chunks.map((c) => c.text).filter(Boolean).join(' ')
   await db
-    .insert(videoTranscript)
+    .insert(transcript)
     .values({
       assetId,
       model: WHISPER,
@@ -34,19 +67,19 @@ export async function saveProbe(assetId: string, probed: { durationMs: number; f
   await db.update(postAsset).set({ durationMs: probed.durationMs, fps: probed.fps }).where(eq(postAsset.id, assetId))
 }
 
-export async function hasSheet(assetId: string, sheet: number) {
+export async function hasSheet(assetId: string, sheet: number, { storyboard } = POST_VIDEO) {
   return Boolean(
     await db
-      .select({ sheet: storyboardSheet.sheet })
-      .from(storyboardSheet)
-      .where(and(eq(storyboardSheet.assetId, assetId), eq(storyboardSheet.sheet, sheet)))
+      .select({ sheet: storyboard.sheet })
+      .from(storyboard)
+      .where(and(eq(storyboard.assetId, assetId), eq(storyboard.sheet, sheet)))
       .get(),
   )
 }
 
-export async function saveSheet(row: { assetId: string; sheet: number; r2Key: string; frameCount: number; tileWidth: number; tileHeight: number }) {
+export async function saveSheet(row: { assetId: string; sheet: number; r2Key: string; frameCount: number; tileWidth: number; tileHeight: number }, { storyboard } = POST_VIDEO) {
   await db
-    .insert(storyboardSheet)
+    .insert(storyboard)
     .values({
       ...row,
       startMs: row.sheet * SHEET.columns * SHEET.rows * SHEET.intervalMs,

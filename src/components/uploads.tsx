@@ -1,11 +1,14 @@
 // What the Uploads panel on the editor's rail and the Uploads page share (docs/design/media-library.md): the brand's
-// images, uploaded and found by meaning, and each one's tile and ⋯ menu.
+// images, videos and other files, uploaded and found by meaning, and each one's tile and ⋯ menu.
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ago } from '#/components/carousel'
+import { FileThumb, type ViewerFile } from '#/components/file-viewer'
 import { buttonClass, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { isRtl } from '#/lib/direction'
+import { fileKind } from '#/lib/file-kind'
+import { clock, fileSize } from '#/lib/format'
 import type { BrandAssetView } from '#/server/library/assets'
 import { deleteBrandAssetFn, listBrandAssetsFn, renameBrandAssetFn, searchBrandAssetsFn } from '#/server/library/functions'
 
@@ -24,9 +27,9 @@ type Library = { key: string; assets: BrandAssetView[]; next: string | null }
  * upload, a debounced search by meaning, uploads with a preview while they go up, and a rename or delete patched into
  * the library and the search results alike.
  */
-export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId: string; sort?: UploadSort; used?: UploadUsed }) {
+export function useUploads({ brandId, sort = 'newest', used = 'any', kind }: { brandId: string; sort?: UploadSort; used?: UploadUsed; kind?: BrandAssetView['kind'] }) {
   const { t } = useI18n()
-  const key = `${brandId}|${sort}|${used}`
+  const key = `${brandId}|${sort}|${used}|${kind ?? ''}`
   // The library of the filters in `key`; one of another key is stale and reads as not loaded.
   const [library, setLibrary] = useState<Library | null>(null)
   const [reloads, setReloads] = useState(0)
@@ -38,7 +41,7 @@ export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId
 
   useEffect(() => {
     let live = true
-    void listBrandAssetsFn({ data: { brandId, sort, used } })
+    void listBrandAssetsFn({ data: { brandId, sort, used, kind } })
       .then((r) => {
         if (!live) return
         if (!r.ok) return setError(t('uploads.loadFailed'))
@@ -48,34 +51,34 @@ export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId
     return () => {
       live = false
     }
-  }, [brandId, sort, used, key, reloads, t])
+  }, [brandId, sort, used, kind, key, reloads, t])
 
   // While Glendy is still naming an upload, check back until it's done, then show its new name.
   const analyzing = current?.assets.some((a) => ANALYZING.has(a.analysis)) ?? false
   useEffect(() => {
     if (!analyzing) return
     const timer = setInterval(() => {
-      void listBrandAssetsFn({ data: { brandId, sort, used } }).then((r) => {
+      void listBrandAssetsFn({ data: { brandId, sort, used, kind } }).then((r) => {
         if (!r.ok) return
         const fresh = new Map(r.assets.map((a) => [a.id, a]))
         setLibrary((l) => (l?.key === key ? { ...l, assets: l.assets.map((a) => fresh.get(a.id) ?? a) } : l))
       })
     }, POLL_MS)
     return () => clearInterval(timer)
-  }, [analyzing, brandId, sort, used, key])
+  }, [analyzing, brandId, sort, used, kind, key])
 
   useEffect(() => {
     const q = query.trim()
     if (!q) return
     let live = true
     const timer = setTimeout(() => {
-      void searchBrandAssetsFn({ data: { brandId, query: q, used } }).then((r) => live && setFound(r.ok ? r.assets : []))
+      void searchBrandAssetsFn({ data: { brandId, query: q, used, kind } }).then((r) => live && setFound(r.ok ? r.assets : []))
     }, SEARCH_DELAY_MS)
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [query, brandId, used])
+  }, [query, brandId, used, kind])
 
   async function upload(files: File[], done?: (asset: BrandAssetView) => void) {
     setError(null)
@@ -112,7 +115,7 @@ export function useUploads({ brandId, sort = 'newest', used = 'any' }: { brandId
 
   async function more() {
     if (!current?.next) return
-    const r = await listBrandAssetsFn({ data: { brandId, sort, used, cursor: current.next } })
+    const r = await listBrandAssetsFn({ data: { brandId, sort, used, kind, cursor: current.next } })
     if (!r.ok) return
     setLibrary((l) => (l?.key === key ? { key, assets: [...l.assets, ...r.assets], next: r.next } : l))
   }
@@ -157,6 +160,41 @@ export function PendingTile({ item }: { item: Pending }) {
   )
 }
 
+/** An upload as the full-screen viewer shows it. */
+export const viewerFile = (asset: BrandAssetView, locale: string): ViewerFile => ({
+  id: asset.id,
+  name: asset.name,
+  kind: fileKind(asset.fileName, asset.contentType),
+  sizeBytes: asset.sizeBytes,
+  src: asset.url,
+  poster: (asset.kind === 'video' && asset.thumbnailUrl) || undefined,
+  download: `${asset.url}?download=1`,
+  saveAs: asset.fileName,
+  detail: fileSize(asset.sizeBytes, locale),
+})
+
+/** A video or another file with no small copy, in a box of its own: a frame of it, or an icon with its type. */
+export function UploadThumb({ asset }: { asset: BrandAssetView }) {
+  const { locale } = useI18n()
+  return <FileThumb file={{ ...viewerFile(asset, locale), name: asset.fileName }} />
+}
+
+/** Marks a video among pictures, with its length once it is known. */
+export function VideoBadge({ asset }: { asset: BrandAssetView }) {
+  if (asset.kind !== 'video') return null
+  return (
+    <span aria-hidden className="pointer-events-none absolute start-1.5 bottom-1.5 flex h-6 items-center gap-1 rounded-full bg-zinc-900/75 px-2 text-[11px] font-semibold text-white tabular-nums">
+      <svg viewBox="0 0 10 10" className="size-2.5 fill-current">
+        <path d="M2 1v8l7-4Z" />
+      </svg>
+      {asset.durationMs !== null && clock(asset.durationMs)}
+    </span>
+  )
+}
+
+/** Glendy is still looking for its name. A video is named early, and its transcript takes longer. */
+const isNaming = (asset: BrandAssetView) => ANALYZING.has(asset.analysis) && !asset.description
+
 /**
  * An upload's tile: its small copy, name and age. `children` sit over the picture (a button to pick it, the ⋯ menu),
  * and `frame` styles the picture's box.
@@ -167,21 +205,28 @@ export function AssetTile({ asset, frame = '', children }: { asset: BrandAssetVi
   return (
     <li className="group mb-3 break-inside-avoid">
       <div className={`relative overflow-hidden rounded-2xl bg-zinc-100 outline-1 -outline-offset-1 outline-black/5 ${frame}`}>
-        <img
-          src={asset.thumbnailUrl}
-          alt=""
-          loading="lazy"
-          width={asset.width ?? undefined}
-          height={asset.height ?? undefined}
-          draggable={false}
-          className={`h-auto w-full ${ANALYZING.has(asset.analysis) ? 'opacity-60' : ''}`}
-        />
+        {asset.thumbnailUrl ? (
+          <img
+            src={asset.thumbnailUrl}
+            alt=""
+            loading="lazy"
+            width={asset.width ?? undefined}
+            height={asset.height ?? undefined}
+            draggable={false}
+            className={`h-auto w-full ${isNaming(asset) ? 'opacity-60' : ''}`}
+          />
+        ) : (
+          <div className="aspect-[4/3]">
+            <UploadThumb asset={asset} />
+          </div>
+        )}
+        <VideoBadge asset={asset} />
         {children}
       </div>
       <p title={asset.name} className="mx-0.5 mt-1.5 truncate text-xs font-medium text-zinc-800">
-        {ANALYZING.has(asset.analysis) ? (
+        {isNaming(asset) ? (
           <span className="inline-flex h-4 items-center gap-[3px] align-top">
-            <span className="sr-only">{t('uploads.naming')}</span>
+            <span className="sr-only">{t('uploads.namingUpload')}</span>
             {[0, 140, 280].map((delay) => (
               <span key={delay} aria-hidden style={{ animationDelay: `${delay}ms` }} className="size-1 rounded-full bg-brand-500 motion-safe:animate-hop" />
             ))}
@@ -357,7 +402,7 @@ export function AssetMenu({ asset, shown = false, onRenamed, onDeleted }: { asse
                 </div>
               ) : (
                 <div role="alertdialog" aria-label={t('uploads.menuDeleteLabel', { name: asset.name })} className="px-2 pt-3 pb-1">
-                  <p className="text-sm text-zinc-700">{t('uploads.menuDeleteWarning')}</p>
+                  <p className="text-sm text-zinc-700">{t('uploads.deleteWarning')}</p>
                   <div className="mt-3 flex gap-2">
                     <button type="button" autoFocus onClick={() => setStep('menu')} disabled={step === 'deleting'} className={buttonClass('secondary', 'sm')}>
                       {t('uploads.keep')}

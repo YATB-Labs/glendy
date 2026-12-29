@@ -15,12 +15,17 @@ import {
   searchBrandAssets,
   searchBrandAssetsInput,
 } from './assets'
+import { startUpload, startUploadInput } from './files'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 
 export const listBrandAssetsFn = createServerFn({ method: 'GET' })
   .validator(listBrandAssetsInput)
   .handler(async ({ data }) => listBrandAssets(await actor(), data))
+
+export const startUploadFn = createServerFn({ method: 'POST' })
+  .validator(startUploadInput)
+  .handler(async ({ data }) => startUpload(await actor(), data))
 
 export const deleteBrandAssetFn = createServerFn({ method: 'POST' })
   .validator(brandAssetInput)

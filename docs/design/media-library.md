@@ -1,6 +1,6 @@
 # Media library
 
-A brand keeps the images it wants to reuse in its media library, uploaded once and found again by searching. It holds images only. A click or a drag puts one on a slide as a photo layer (see "On a slide").
+A brand keeps the images it wants to reuse in its media library, uploaded once and found again by searching. It also keeps the videos and other files attached to slide comments (see "Videos and other files"). A click or a drag puts an image on a slide as a photo layer (see "On a slide").
 
 ## Uploads, in the editor
 
@@ -28,6 +28,19 @@ A click on a tile adds the image to the selected slide as a photo layer, and dra
 
 `renameBrandAsset` names an asset as the creator chose and embeds it again, so the new name finds it.
 
+## Videos and other files
+
+A file attached to a slide comment is an upload like any other, with `kind` `photo`, `video` or `file`. `carousel_comment_attachment` links it to the message, so one file is stored once and can be on many comments. Deleting a comment keeps its files here. Deleting an upload takes it off its comments, and the confirmation says so.
+
+`src/server/library/files.ts` takes them in 25 MB parts, up to R2's limit. `startUpload` (the browser) and `requestUploads` (an agent) make the row as `uploading`, and `finishUploads` joins the parts when the comment is sent. The library doesn't list a file until then, and the cron removes one that is never sent.
+
+The same Workflow processes them:
+
+- **Video.** A small copy of a frame a third of the way in, which the model describes, then a Whisper transcript (`brand_asset_transcript`) and storyboard sheets (`brand_asset_storyboard`). The steps are the ones a post's video goes through (`src/server/carousel/analysis.ts`). What is said is searchable. A video over 30 minutes has no transcript or storyboard, and one over 1 GB isn't read at all.
+- **File.** Indexed by its name.
+
+Only a photo goes on a slide, in the tray, on a cover or into image generation. Clicking a video or a file in the editor's panel opens it.
+
 ## The Uploads page
 
 The sidebar's **Uploads** (`/uploads`) is the panel unfolded into a library, sharing its hook, tile and ⋯ menu (`src/components/uploads.tsx`).
@@ -51,10 +64,13 @@ Agents get the same through `list_uploads` (`sort`, `used`, a `brandId` or `caro
 
 | Table | Holds |
 | --- | --- |
-| `brand_asset` | The upload, plus `name` (null shows the file name without its extension) and `name_source` (`generated` or `user`, lookup `asset_name_source`). |
+| `brand_asset` | The upload and its `kind` (`photo`, `video` or `file`, lookup `brand_asset_kind`), plus `name` (null shows the file name without its extension) and `name_source` (`generated` or `user`, lookup `asset_name_source`). |
 | `brand_asset_analysis` | One row per asset: the Workflow's `status` (`queued`, `working`, `ready`, `failed`, lookup `asset_analysis_status`), `attempt` and `error_code`, what the model saw (`title`, `description`, `tags`, `colors`, `visible_text`, `name_was_descriptive`, `model`), and the index's `embedding_model` and `indexed_at`. |
+| `brand_asset_transcript` | A video's transcript: `text`, `srt`, `segments`, `language`, `has_speech`, `model`. |
+| `brand_asset_storyboard` | One row per storyboard sheet of a video: its R2 key, first moment, interval and grid. |
+| `carousel_comment_attachment` | The uploads on a comment's message, in order. |
 
-Migration 0043 adds both. Assets uploaded before it have no analysis row and show their file name.
+Migration 0043 adds the first two, and 0097 the other three. Assets uploaded before it have no analysis row and show their file name.
 
 ## Headless
 
@@ -68,6 +84,9 @@ Migration 0043 adds both. Assets uploaded before it have no analysis row and sho
 | `deleteBrandAssets` | `deleteBrandAssetsFn` | — |
 | `getBrandAsset` | `getBrandAssetFn` | — |
 | `usePhotoForCarousel` | `pickUpload` | — |
-| `brandAssetFile` | — | `GET /api/brands/{brandId}/assets/{assetId}/file[?size=small]` |
+| `serveUpload` | — | `GET /api/brands/{brandId}/assets/{assetId}/file[?size=small][?sheet=N][?download=1]` |
+| `startUpload` | `startUploadFn` | — |
+| `receiveUploadPart` | — | `PUT /api/uploads/{uploadId}/parts/{partNumber}` |
+| `openUpload` | — | MCP `get_upload_file` |
 
 Each view carries `name`, `analysis` (the status, or null) and `thumbnailUrl`, so a client can show progress and the new name.

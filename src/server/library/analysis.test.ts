@@ -17,6 +17,8 @@ vi.mock('#/server/carousel/ai', async (original) => ({
   embedTexts: async (texts: string[]) => (fake.embedded.push(...texts), texts.map(() => [0.1, 0.2])),
 }))
 
+vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
+
 const { analysisForRun, describeAsset, indexAsset, makeSmallCopy, saveDescription, searchText } = await import('./analysis')
 
 const description = (patch: Partial<ImageDescription> = {}): ImageDescription => ({
