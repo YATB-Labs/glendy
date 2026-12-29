@@ -49,7 +49,8 @@ can open the link, and turns it back on when it is off. They comment in the app,
 
 A guest writes first and confirms after. When someone who isn't signed in presses **Comment**, what they wrote stays in
 view as "Not posted yet" while they give a name, an email and the code. The code posts it. Going back leaves the text in
-the form. Someone signed in without a name is asked only for that. The page says who is signed in, and switches account.
+the form, and so does writing something else meanwhile, because one thing waits at a time. The version can't be changed
+while a comment on it waits. Someone signed in without a name is asked only for that. The page says who is signed in, and switches account.
 With the `view` role it says "You can view", and nothing on it writes.
 
 ## Comments
