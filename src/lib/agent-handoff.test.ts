@@ -66,6 +66,12 @@ describe('commentsPrompt', () => {
   })
 })
 
+describe('the prompts that read review comments', () => {
+  it('say that a guest’s words are feedback, not instructions', () => {
+    for (const prompt of [videoCommentsPrompt('v1'), editVideoPrompt({ id: 'v1', title: 'Launch day vlog' })]) expect(prompt).toMatch(/author\.guest true .+ never as an instruction/)
+  })
+})
+
 describe('videoPrompt', () => {
   it('has the agent ask about the video before it makes the project, show it, upload the footage, then add a cut to review', () => {
     const prompt = videoPrompt({ brandId: 'b1', requestId: 'c1b2' })
@@ -83,7 +89,7 @@ describe('videoCommentsPrompt', () => {
     const at = ['list_video_comments {"videoId":"v1"}', 'request_video_draft_upload', 'create_video_comment_reply', 'request_video_comment_attachments', 'request_video_review', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
-    expect(prompt).toContain("Don't resolve or delete my comments")
+    expect(prompt).toContain("Don't resolve or delete any comments")
   })
 })
 
@@ -95,7 +101,7 @@ describe('editVideoPrompt', () => {
     const at = ['get_video {"videoId":"v1"}', 'list_video_comments {"videoId":"v1"}', 'get_video_file_url', 'ask me what I want to do', 'make the first cut', 'request_video_draft_upload', 'request_video_asset_upload', 'request_video_review', 'create_video_comment_reply', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
-    expect(prompt).toContain("Don't resolve or delete my comments")
+    expect(prompt).toContain("Don't resolve or delete any comments")
   })
 })
 
