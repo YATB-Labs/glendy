@@ -110,15 +110,22 @@ describe('a guest’s comment', () => {
 
   it('posts once however often it is sent, also when they write too fast', async () => {
     const requestId = crypto.randomUUID()
-    must(await post(priya, { requestId }))
+    const { commentId } = must(await post(priya, { requestId }))
     fast = ['priya']
     expect(await post(priya)).toEqual(refused('too_fast'))
-    must(await post(priya, { requestId, body: 'Longer, please' }))
-    expect(await forGuests()).toMatchObject([{ id: requestId, body: 'Longer, please' }])
-    expect(await reply(priya, requestId)).toEqual(refused('too_fast'))
-    // Nobody else's comment by its id.
-    expect(await post(eve, { requestId, body: 'Eve was here' })).toEqual(NOT_FOUND)
-    expect(await forGuests()).toMatchObject([{ body: 'Longer, please' }])
+    expect(await post(priya, { requestId, body: 'Longer, please' })).toEqual({ ok: true, commentId })
+    expect(await forGuests()).toMatchObject([{ id: commentId, body: 'Longer, please' }])
+    expect(await reply(priya, commentId)).toEqual(refused('too_fast'))
+  })
+
+  it('never takes the id of another, so that no answer lands under it', async () => {
+    const requestId = crypto.randomUUID()
+    const first = must(await post(priya, { requestId })).commentId
+    expect(must(await post(eve, { requestId, body: 'From Eve' })).commentId).not.toBe(first)
+    must(await remove(priya, first))
+    harness.current.sqlite.exec(`INSERT INTO video_share (video_id, token, access, link_role) VALUES ('v2', 'other', 'link', 'comment')`)
+    expect(must(await post(priya, { link: 'other', draftId: 'o1', requestId })).commentId).not.toBe(first)
+    expect(await team.createVideoCommentReply(dana, { commentId: first, body: 'For Priya' })).toEqual(NOT_FOUND)
   })
 })
 
@@ -153,10 +160,6 @@ describe('a guest’s reply', () => {
     harness.current.sqlite.exec(`UPDATE video_comment SET resolved_at = created_at + 60000 WHERE id = '${thread}'`)
     must(await reply(priya, thread, { requestId }))
     expect(await resolved()).toBe(true)
-    // Nor does someone else, with its id.
-    harness.current.sqlite.exec(`UPDATE video_comment SET resolved_at = 1 WHERE id = '${thread}'`)
-    expect(await reply(eve, thread, { requestId })).toEqual(NOT_FOUND)
-    expect(await resolved()).toBe(true)
   })
 })
 
@@ -180,10 +183,17 @@ describe('changing and deleting', () => {
     harness.current.sqlite.exec(`DELETE FROM brand_member WHERE user_id = 'priya'`)
     for (const commentId of [shown, hidden]) {
       for (const act of [edit, remove]) expect(await act(priya, commentId)).toEqual(NOT_FOUND)
-      expect(await post(priya, { requestId: commentId })).toEqual(NOT_FOUND)
+      // A comment of its own.
+      must(await remove(priya, must(await post(priya, { requestId: commentId })).commentId))
     }
-    expect(await reply(priya, shown, { requestId: answered })).toEqual(NOT_FOUND)
+    must(await remove(priya, must(await reply(priya, shown, { requestId: answered })).commentId))
     expect(await forTeam()).toEqual(before)
+    // Nor by sending again what they wrote through the link while they were in the team.
+    harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'priya', 'member')`)
+    const requestId = crypto.randomUUID()
+    must(await post(priya, { requestId }))
+    harness.current.sqlite.exec(`DELETE FROM brand_member WHERE user_id = 'priya'`)
+    expect(await post(priya, { requestId, body: 'Changed' })).toEqual(NOT_FOUND)
   })
 
   it('keeps a comment that anyone answered, also when only the team sees the answer', async () => {

@@ -6,6 +6,7 @@ import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
 import { videoComment, videoDraft } from '#/server/db/schema'
+import { sha256Hex } from '#/server/mcp/oauth'
 import { body, commentId, pastEnd, requestId, saveComment, sharedComments } from './comments'
 import { touch } from './files'
 import { namedViewer, sharedVideo, shareLinkInput, viewerName, type Viewer } from './share'
@@ -28,6 +29,9 @@ async function shownComment({ videoId, userId }: Commenter, id: string) {
   return found.find(({ comment }) => comment.id === id)
 }
 
+/** The same for each try. Not one a guest picks: used again on another video, it would bring an answer meant for this one there. */
+const idOf = ({ videoId, userId }: Commenter, requestId: string = crypto.randomUUID()) => sha256Hex(`${videoId}/${userId}/${requestId}`)
+
 /** The viewer's own comment. A guest who was in the team can't change what they wrote as a part of it. */
 const own = ({ userId, fromGuest }: Commenter, id: string) => and(eq(videoComment.id, id), eq(videoComment.authorUserId, userId), fromGuest ? eq(videoComment.fromGuest, true) : undefined)
 
@@ -47,7 +51,7 @@ const writing = shareLinkInput.extend({
 export const postSharedCommentInput = writing.extend({ draftId: z.string().min(1), timeMs: z.number().int().nonnegative().nullable().default(null) })
 
 /** Starts a thread on a version. Also on one the link has stopped showing: a newer cut may arrive while they write. */
-export async function postSharedComment(viewer: Viewer, { draftId, timeMs, requestId: id = crypto.randomUUID(), ...input }: z.infer<typeof postSharedCommentInput>) {
+export async function postSharedComment(viewer: Viewer, { draftId, timeMs, ...input }: z.infer<typeof postSharedCommentInput>) {
   const who = await commenter(viewer, input)
   if (!who.ok) return who
   const { videoId, userId, fromGuest } = who
@@ -59,6 +63,7 @@ export async function postSharedComment(viewer: Viewer, { draftId, timeMs, reque
   if (!draft) return NOT_FOUND
   const refused = pastEnd(draft, timeMs)
   if (refused) return refused
+  const id = await idOf(who, input.requestId)
   if (await tooFast(userId, id)) return { ok: false, error: 'too_fast' } as const
   const [saved] = await db.batch([saveComment({ id, draftId, parentId: null, authorUserId: userId, fromGuest, teamOnly: false, body: input.body, timeMs }), touch(videoId)])
   return saved.length > 0 ? ({ ok: true, commentId: id } as const) : NOT_FOUND
@@ -67,13 +72,14 @@ export async function postSharedComment(viewer: Viewer, { draftId, timeMs, reque
 export const replyToSharedCommentInput = writing.extend({ commentId })
 
 /** Adds to the thread `commentId` is in. A guest's answer opens a resolved one again, or the team would not see it. */
-export async function replyToSharedComment(viewer: Viewer, { requestId: id = crypto.randomUUID(), ...input }: z.infer<typeof replyToSharedCommentInput>) {
+export async function replyToSharedComment(viewer: Viewer, input: z.infer<typeof replyToSharedCommentInput>) {
   const who = await commenter(viewer, input)
   if (!who.ok) return who
   const { videoId, userId, fromGuest } = who
   const rootId = (await shownComment(who, input.commentId))?.root.id
   const root = rootId && (await db.select({ draftId: videoComment.draftId }).from(videoComment).where(eq(videoComment.id, rootId)).get())
   if (!root) return NOT_FOUND
+  const id = await idOf(who, input.requestId)
   if (await tooFast(userId, id)) return { ok: false, error: 'too_fast' } as const
   const reply = alias(videoComment, 'reply')
   // By when it was first saved, so that sending it again doesn't undo what the team resolved since.
