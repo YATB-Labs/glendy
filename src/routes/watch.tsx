@@ -52,7 +52,7 @@ function Watch({ video }: { video: SharedVideo }) {
           <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
           {team.videoId && (
             <div className="flex flex-wrap gap-2">
-              {team.linkOff && <TurnOn videoId={team.videoId} link={link} />}
+              {team.linkOff && <TurnOn videoId={team.videoId} changedAt={team.changedAt} />}
               <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>
             </div>
           )}
@@ -99,22 +99,22 @@ function Watch({ video }: { video: SharedVideo }) {
   )
 }
 
-function TurnOn({ videoId, link }: { videoId: string; link: string }) {
+function TurnOn({ videoId, changedAt }: { videoId: string; changedAt: Date }) {
   const { t } = useI18n()
   const router = useRouter()
-  const [state, setState] = useState<'saving' | 'failed' | null>(null)
+  const [state, setState] = useState<'saving' | 'failed' | 'changed' | null>(null)
 
   async function turnOn() {
     setState('saving')
-    const result = await updateVideoSharingFn({ data: { videoId, offAt: null, link } }).catch(() => null)
-    // Replaced in the meantime: the page then says that this link is gone.
-    if (!result?.ok && result?.error !== 'link_replaced') return setState('failed')
+    const result = await updateVideoSharingFn({ data: { videoId, offAt: null, unchangedSince: changedAt.toISOString() } }).catch(() => null)
+    if (!result?.ok && result?.error !== 'changed') return setState('failed')
     await router.invalidate()
+    if (!result.ok) setState('changed')
   }
 
   return (
     <>
-      <FormError message={state === 'failed' ? t('videos.saveFailed') : null} />
+      <FormError message={state === 'failed' ? t('videos.saveFailed') : state === 'changed' ? t('videos.shareChanged') : null} />
       <button type="button" disabled={state === 'saving'} onClick={() => void turnOn()} className={buttonClass('inverse', 'sm')}>{t('videos.shareTurnOn')}</button>
     </>
   )

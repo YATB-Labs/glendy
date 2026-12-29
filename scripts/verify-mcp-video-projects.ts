@@ -284,12 +284,12 @@ try {
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await saysHere('This link is off.')
     await shareShot('1-off')
-    const wasToken = shared().token
-    d1Rows(`UPDATE video_share SET token = 'another' WHERE video_id = '${videoId}'`)
+    const wasOpenTo = shared().access
+    d1Rows(`UPDATE video_share SET access = 'link', updated_at = updated_at + 1 WHERE video_id = '${videoId}'`)
     await button('Turn it back on').click()
-    await saysHere('Someone else replaced the link')
-    expect(shared().off_at !== null, 'a window left open does not turn on a link that replaced the one it shows')
-    d1Rows(`UPDATE video_share SET token = '${wasToken}' WHERE video_id = '${videoId}'`)
+    await saysHere('Someone else changed the sharing')
+    expect(shared().off_at !== null, 'a window left open does not turn on a link that a teammate opened to anyone, and shows that')
+    d1Rows(`UPDATE video_share SET access = '${wasOpenTo}' WHERE video_id = '${videoId}'`)
     await button('Close').click()
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await button('Turn it back on').click()
@@ -478,7 +478,7 @@ try {
     await says(page, 'This link is off for guests.')
     await shotOf(page, '5-team-off')
     const current = shared().token
-    settings(`token = 'another'`)
+    settings(`token = 'another', updated_at = updated_at + 1`)
     await page.getByRole('button', { name: 'Turn it back on' }).click()
     await says(page, 'This link doesn’t work')
     expect(shared().off_at !== null, 'a page left open does not turn on a link that replaced its own')

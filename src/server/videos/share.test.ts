@@ -164,14 +164,25 @@ describe('who a link lets in', () => {
     for (const viewer of [null, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
   })
 
-  it('is not turned on by someone who still has the old one open', async () => {
-    const old = await newLink()
-    must(await update({ access: 'link', offAt: 'now' }))
-    const link = linkOf(must(await share.replaceVideoLink(dana, { videoId: 'v1' })).sharing)
-    expect(await update({ offAt: null, link: old })).toEqual({ ok: false, error: 'link_replaced' })
-    expect(await open(null, link)).toEqual({ ok: false, error: 'link_off' })
-    must(await update({ offAt: null, link }))
-    must(await open(null, link))
+  it('changes nothing for someone who has not seen what a teammate changed', async () => {
+    const read = async () => must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing.changedAt.toISOString()
+    must(await update({ access: 'invited', offAt: 'now' }))
+    const changes = [
+      () => update({ access: 'link' }),
+      () => share.replaceVideoLink(dana, { videoId: 'v1' }),
+      async () => (must(await update({ offAt: null })), must(await add(['priya@guest.co'])), update({ offAt: 'now' })),
+    ]
+    for (const change of changes) {
+      const seen = await read()
+      must(await change())
+      expect(await update({ offAt: null, unchangedSince: seen })).toEqual({ ok: false, error: 'changed' })
+      expect(await open(null, await newLink())).toEqual({ ok: false, error: 'link_off' })
+    }
+    const beforeAdd = await read()
+    must(await update({ offAt: null, unchangedSince: beforeAdd }))
+    const seen = await read()
+    must(await add(['bob@guest.co']))
+    expect(await update({ access: 'invited', unchangedSince: seen })).toEqual({ ok: false, error: 'changed' })
   })
 
   it('dies with a new link, and with the feature', async () => {

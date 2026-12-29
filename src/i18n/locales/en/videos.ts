@@ -171,7 +171,7 @@ export default {
   shareReplace: 'Replace link',
   shareReplaceTitle: 'Replace the link?',
   shareReplaceBody: 'The old link stops working for everyone who has it, also in the invites you sent.',
-  shareLinkChanged: 'Someone else replaced the link, so nothing changed. This is the new one now.',
+  shareChanged: 'Someone else changed the sharing, so this wasn’t saved. Here is how it is now.',
   shareReplaced: 'The link is new. Send it to your guests again.',
   shareTurnOff: 'Turn off link',
   shareIsOff: 'This link is off. Only your team can open it.',
