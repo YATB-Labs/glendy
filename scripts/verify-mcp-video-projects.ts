@@ -1,6 +1,6 @@
 // The video project MCP tools over real JSON-RPC on a fresh local Worker (port 3190, VERIFY_PORT to change), with billing
 // on, the real ffmpeg container (Docker must run) and the video-editing flag decided per user by a local PostHog /flags
-// stand-in: user 1 has it, user 2 doesn't. As an agent, user 1 creates a video, uploads an asset and two drafts with the
+// stand-in: user 1 has it, user 2 doesn't. As an agent, user 1 creates a video, uploads assets of each kind and two drafts with the
 // returned uploadCommand (the first in two parts, stopped between them), comments on a cut that isn't uploaded yet, reads it all back, handles review comments, downloads by URL and deletes. Then the creator opens
 // the page in Chrome, and the review page that request_video_review serves on localhost. Screenshots go to VERIFY_MEDIA. Needs ffmpeg, which makes the footage.
 import { execFile, execFileSync } from 'node:child_process'
@@ -41,6 +41,10 @@ function cut(name: string, source: string, size: string, pad = 0) {
 }
 const v1 = cut("dana's cut 1.mp4", 'smptebars', '1280x720', 26 * 1024 ** 2) // Over PART_BYTES, so it goes up in two parts.
 const v2 = cut('cut 2.mp4', 'testsrc2', '720x1280')
+const voice = join(OUT, 'voice over.wav')
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', voice])
+const photo = join(OUT, 'thumbnail.jpg')
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', v2, '-frames:v', '1', photo])
 const notes = join(OUT, 'shot list.md')
 writeFileSync(notes, '# Shot list\n')
 const fake = join(OUT, 'not-a-video.mp4')
@@ -139,6 +143,24 @@ try {
   const draft2 = (await finalize(second)).draft as Record<string, unknown>
   expect(draft2.versionNumber === 2 && draft2.parentDraftId === first.fileId && draft2.width === 720 && draft2.height === 1280 && draft2.fileName === 'cut 2.mp4', 'the right file takes its place: v2, after v1', draft2)
 
+  // Assets of each kind. The footage is as large as v1, and its upload stops after the first part too.
+  for (const [path, contentType, kind] of [[v1, 'video/mp4', 'raw_footage'], [photo, 'image/jpeg', 'image'], [voice, 'audio/wav', 'audio']]) {
+    const file = (await w.call('request_video_asset_upload', { videoId, fileName: path, contentType, sizeBytes: sizeOf(path) })) as unknown as Opened
+    let command = file.uploadCommand
+    if (file.partCount > 1) {
+      await shell(command.replace('for n in 1 2;', 'for n in 1;'))
+      const left = await resend(file, path)
+      expect(String((await finalize(file)).missingParts) === '2' && String(left.missingParts) === '2', 'footage of 26 MiB whose upload stopped after part 1: part 2 is missing', left)
+      command = left.uploadCommand
+    }
+    const problem = await shell(command)
+    const done = (await finalize(file)).asset as { kind: string; status: string }
+    const { url } = (await w.call('get_video_file_url', { type: 'asset', fileId: file.fileId })) as unknown as { url: string }
+    const back = Buffer.from(await (await fetch(url)).arrayBuffer())
+    expect(!problem && done.kind === kind && done.status === 'ready' && back.equals(readFileSync(path)), `an asset, ${contentType}: ready as ${kind}, and its url gives back the original bytes`, problem || done)
+    await w.call('delete_video_asset', { assetId: file.fileId })
+  }
+
   console.log('\nReading it back')
   const all = await w.call('get_video', { videoId })
   const drafts = (await w.call('list_video_drafts', { videoId })).drafts as { versionNumber: number | null }[]
@@ -150,6 +172,8 @@ try {
   const link = (await w.call('get_video_file_url', { type: 'draft', fileId: first.fileId })) as unknown as { url: string; posterUrl: string }
   const [file, poster] = await Promise.all([fetch(link.url), fetch(link.posterUrl)])
   expect(Buffer.from(await file.arrayBuffer()).equals(readFileSync(v1)), 'get_video_file_url: the url gives back the original bytes, with no session')
+  const newer = (await w.call('get_video_file_url', { type: 'draft', fileId: second.fileId })) as unknown as { url: string }
+  expect(Buffer.from(await (await fetch(newer.url)).arrayBuffer()).equals(readFileSync(v2)), "and v2's url gives back v2's")
   expect(poster.headers.get('content-type') === 'image/jpeg' && (await poster.arrayBuffer()).byteLength > 1000, 'and posterUrl a JPEG')
   expect((await fetch(link.url.split('?')[0])).status === 404, 'without its signature: 404')
 

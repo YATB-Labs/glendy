@@ -61,6 +61,7 @@ describe('commentsPrompt', () => {
     const at = ['get_carousel {"carouselId":"c1"}', 'list_slide_comments {"carouselId":"c1"}', 'update_frame', 'get_frame each slide again', 'reply_to_slide_comments'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(prompt).toContain('slideId null means it is about the board as a whole')
     expect(prompt).toContain("Don't resolve or delete my comments")
   })
 })

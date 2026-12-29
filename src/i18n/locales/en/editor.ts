@@ -291,7 +291,7 @@ export default {
   keysTitle: 'Keyboard shortcuts',
   keysGotIt: 'Got it',
   keyAddText: 'Add text',
-  keyCommentDoes: 'Comment on a slide',
+  keyCommentsDoes: 'Comment on a slide or the board',
   keyEnter: 'Enter / double-click',
   keyEnterDoes: 'Edit the selected text, or crop the selected photo',
   keyArrows: 'Arrows (Shift for more)',

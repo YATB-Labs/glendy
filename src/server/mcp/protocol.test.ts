@@ -1107,6 +1107,11 @@ describe('slide comment MCP tools', () => {
     expect(await reply('gone')).toEqual({ ok: false, error: 'comment_not_found', commentIds: ['gone'], message: expect.stringContaining('list_slide_comments') })
     expect(await reply(commentId)).toMatchObject({ ok: true })
     expect(await run('list_slide_comments', { carouselId })).toMatchObject({ comments: [{ waiting: false }] })
+
+    const add = (spot: object) => run('add_slide_comment', { carouselId, commentId: crypto.randomUUID(), text: 'Which palette?', ...spot })
+    expect(await add({})).toMatchObject({ ok: true })
+    expect(await add({ x: 0.5, y: 0.5 })).toMatchObject({ ok: false, error: 'invalid_input' })
+    expect(await run('list_slide_comments', { carouselId })).toMatchObject({ comments: [{ slideId }, { slideId: null, x: null, y: null, layerId: null }] })
   })
 })
 

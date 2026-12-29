@@ -1,5 +1,5 @@
-// Comments pinned to a carousel's slides. They live outside the carousel's document, so undo, export and the document's
-// size limit never touch them. The operations are in src/server/carousel/comments.ts.
+// Comments on a carousel: pinned to a slide, or on the board as a whole. They live outside the carousel's document, so
+// undo, export and the document's size limit never touch them. The operations are in src/server/carousel/comments.ts.
 import type { LiveActor } from './agent-actor'
 
 export const MAX_COMMENT = 2000
@@ -12,16 +12,18 @@ export type SlideCommentMessage = {
   createdAt: Date
 }
 
-export type SlideComment = {
+/** A point on a slide, in fractions of its width and height, and the layer there, which may be gone since. */
+export type SlideSpot = { slideId: string; x: number; y: number; layerId: string | null }
+
+/** The board as a whole: no slide, and no point. */
+export const WHOLE_BOARD = { slideId: null, x: null, y: null, layerId: null }
+
+export type CommentSpot = SlideSpot | typeof WHOLE_BOARD
+
+export type SlideComment = CommentSpot & {
   id: string
-  slideId: string
-  /** Counts the slide's comments, resolved ones too, so the number stays when others resolve. */
+  /** Counts the comments on the same slide, or on the board, resolved ones too, so the number stays when others resolve. */
   number: number
-  /** Where it points, in fractions of the slide's width and height. */
-  x: number
-  y: number
-  /** The layer it was placed on, which may be gone since. */
-  layerId: string | null
   resolvedAt: Date | null
   createdAt: Date
   /** Oldest first, never empty. */

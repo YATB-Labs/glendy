@@ -1,9 +1,10 @@
-// Comments pinned to a carousel's slides (src/lib/slide-comments.ts): a thread each, between the creator in the web app
-// and the creator's agent over MCP. Clients choose the ids, so a retried write lands once.
+// Comments on a carousel (src/lib/slide-comments.ts), pinned to a slide or on the board as a whole: a thread each,
+// between the creator in the web app and the creator's agent over MCP. Clients choose the ids, so a retried write lands
+// once.
 import { and, asc, eq, getTableColumns, inArray, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { finalSlots, type CarouselDoc } from '#/lib/carousel-doc'
-import { MAX_COMMENT, type SlideComment, type SlideCommentMessage } from '#/lib/slide-comments'
+import { MAX_COMMENT, WHOLE_BOARD, type CommentSpot, type SlideComment, type SlideCommentMessage } from '#/lib/slide-comments'
 import { db } from '#/server/db/client'
 import { carouselComment, carouselCommentMessage, user } from '#/server/db/schema'
 import { liveActorOf, missingCarousel, owned, ownedDraft, type Actor, type CarouselMiss } from './carousels'
@@ -19,7 +20,7 @@ const commentId = z.string().min(1).describe('Comment id from list_slide_comment
 const messageId = z.string().min(1).describe('Message id from list_slide_comments.')
 const text = z.string().trim().min(1).max(MAX_COMMENT)
 
-/** The slides a comment can be on: the carousel's and the board's, but not the loose board itself. */
+/** The slides a comment can be pinned to: the carousel's and the board's, but not the loose board itself. */
 const slidesOf = (doc: CarouselDoc | null) => (doc ? [...doc.slides, ...(doc.board?.pool ?? [])] : [])
 
 const via = (actor: Actor) => actor.via ?? 'web'
@@ -40,7 +41,7 @@ export const listSlideCommentsInput = z.object({
   includeDeletedSlides: z.boolean().default(false).describe('Also the comments on slides deleted since, which undo_carousel can bring back.'),
 })
 
-/** The carousel's comments with their threads, oldest first. `slideNumber` is null for a slide that is not in the Final Carousel. */
+/** The carousel's comments with their threads, oldest first. A comment on the board as a whole has no slideId. `slideNumber` is also null for a slide that is not in the Final Carousel. */
 export async function listSlideComments(
   actor: Actor,
   input: z.input<typeof listSlideCommentsInput>,
@@ -62,19 +63,18 @@ export async function listSlideComments(
   for (const m of messages) threads.set(m.commentId, [...(threads.get(m.commentId) ?? []), m])
   const slides = new Set(slidesOf(row.doc).map((s) => s.id))
   const slots = row.doc ? finalSlots(row.doc) : []
-  const counts = new Map<string, number>()
+  const counts = new Map<string | null, number>()
   const views = comments.map(({ id, slideId, x, y, layerId, resolvedAt, createdAt }) => {
     const number = (counts.get(slideId) ?? 0) + 1
     counts.set(slideId, number)
-    const slot = slots.indexOf(slideId)
+    const slot = slideId === null ? -1 : slots.indexOf(slideId)
+    // The table's CHECK keeps a slide and its point together.
+    const spot: CommentSpot = slideId === null || x === null || y === null ? WHOLE_BOARD : { slideId, x, y, layerId }
     return {
       id,
-      slideId,
+      ...spot,
       slideNumber: slot < 0 ? null : slot + 1,
       number,
-      x,
-      y,
-      layerId,
       resolvedAt,
       createdAt,
       messages: (threads.get(id) ?? []).map((m) => ({ id: m.id, text: m.body, author: authorOf(m, m.userName), createdAt: m.createdAt })),
@@ -82,34 +82,38 @@ export async function listSlideComments(
   })
   return {
     ok: true,
-    comments: views.filter((c) => (input.includeResolved || !c.resolvedAt) && (input.includeDeletedSlides || slides.has(c.slideId))),
+    comments: views.filter((c) => (input.includeResolved || !c.resolvedAt) && (input.includeDeletedSlides || c.slideId === null || slides.has(c.slideId))),
   }
 }
 
-export const addSlideCommentInput = z.object({
-  carouselId,
-  commentId: z.uuid().describe('A new UUID for the comment. Send the same one when you retry, so no second comment is made.'),
-  slideId: z.string().min(1).describe('A slide or board frame of the carousel. The loose board takes no comments.'),
-  x: z.number().min(0).max(1).describe("Where it points, as a fraction of the slide's width."),
-  y: z.number().min(0).max(1).describe("Where it points, as a fraction of the slide's height."),
-  layerId: z.string().min(1).nullish().describe('The layer it is about, if any.'),
-  text,
-})
+export const addSlideCommentInput = z
+  .object({
+    carouselId,
+    commentId: z.uuid().describe('A new UUID for the comment. Send the same one when you retry, so no second comment is made.'),
+    slideId: z.string().min(1).nullish().describe('The slide or board frame to pin it to, with x and y. Leave all three out to comment on the board as a whole.'),
+    x: z.number().min(0).max(1).nullish().describe("Where it points, as a fraction of the slide's width."),
+    y: z.number().min(0).max(1).nullish().describe("Where it points, as a fraction of the slide's height."),
+    layerId: z.string().min(1).nullish().describe('The layer of that slide it is about, if any.'),
+    text,
+  })
+  .refine(({ slideId, x, y, layerId }) => (slideId == null ? (x ?? y ?? layerId) == null : x != null && y != null), {
+    message: 'Give slideId, x and y to pin the comment to a slide, or none of them, and no layerId, to comment on the board as a whole.',
+  })
 
-/** Pins a comment to a slide. A retry with the same `commentId` changes nothing, even with other words. */
+/** Pins a comment to a slide, or puts it on the board as a whole. A retry with the same `commentId` changes nothing, even with other words. */
 export async function addSlideComment(actor: Actor, input: z.input<typeof addSlideCommentInput>) {
   const { carouselId: given, commentId, slideId, x, y, layerId, text } = addSlideCommentInput.parse(input)
   const draft = await ownedDraft(actor, given)
   if (!draft.ok) return draft
   const carouselId = draft.row.id
   const slide = slidesOf(draft.row.doc).find((s) => s.id === slideId)
-  if (!slide) return { ok: false, error: 'slide_not_found' } as const
+  if (slideId != null && !slide) return { ok: false, error: 'slide_not_found' } as const
   if (await messageIdsTaken([{ messageId: commentId, commentId }])) return ID_TAKEN
   const at = new Date()
   await db.batch([
     db
       .insert(carouselComment)
-      .values({ id: commentId, carouselId, slideId, x, y, layerId: slide.layers.some((l) => l.id === layerId) ? layerId : null, createdAt: at, updatedAt: at })
+      .values({ id: commentId, carouselId, slideId, x, y, layerId: slide?.layers.some((l) => l.id === layerId) ? layerId : null, createdAt: at, updatedAt: at })
       .onConflictDoNothing(),
     db.insert(carouselCommentMessage).values({ id: commentId, commentId, body: text, ...messageRow(actor, at) }).onConflictDoNothing(),
   ])

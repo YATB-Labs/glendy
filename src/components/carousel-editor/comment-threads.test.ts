@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultBoard, type CarouselDoc, type Slide } from '#/lib/carousel-doc'
-import type { SlideComment } from '#/lib/slide-comments'
-import { applyChanges, commentSlides, type Change } from './comment-threads'
+import { WHOLE_BOARD, type SlideComment } from '#/lib/slide-comments'
+import { applyChanges, commentPlaces, type Change } from './comment-threads'
 
 const at = new Date(0)
 const user = { kind: 'user' as const, name: 'Dana' }
@@ -20,6 +20,11 @@ describe('applyChanges', () => {
     expect(now.map((c) => [c.id, c.number])).toEqual([['a', 1], ['b', 1], ['c', 2], ['d', 3]])
     expect(now[3].messages.map((m) => m.text)).toEqual(['d', 'new words'])
     expect(now[0].resolvedAt).toBe(at)
+  })
+
+  it('numbers the comments on the board apart from those on slides', () => {
+    const board = (id: string): SlideComment => ({ ...comment(id), ...WHOLE_BOARD })
+    expect(applyChanges([...saved, board('x')], [add(board('y'))]).map((c) => [c.id, c.number])).toEqual([['a', 1], ['b', 1], ['c', 2], ['x', 1], ['y', 2]])
   })
 
   it('shows a change once when the server already has it', () => {
@@ -44,5 +49,5 @@ it('orders slides as the Final Carousel does, then the board', () => {
     v: 1, title: '', aspect: '4:5', slides: [slide('s2'), slide('s1')],
     board: { ...defaultBoard(), pool: [slide('p')], slots: ['s2', null, 's1'] },
   }
-  expect(commentSlides(doc)).toEqual([{ id: 's2', number: 1 }, { id: 's1', number: 3 }, { id: 'p', number: null }])
+  expect(commentPlaces(doc)).toEqual([{ id: null, number: null }, { id: 's2', number: 1 }, { id: 's1', number: 3 }, { id: 'p', number: null }])
 })

@@ -168,7 +168,7 @@ Colors are six swatches (white, black, Cornflower, yellow, pink, green) plus a h
 | Keys | Does |
 | --- | --- |
 | T | Add text |
-| C | Comment on a slide |
+| C | Comment on a slide or the board |
 | Enter, double-click | Edit the selected text, or crop the selected photo |
 | Arrows, Shift+arrows | Nudge the selected layer 0.5% or 5% |
 | ⌘C, ⌘X, ⌘V | Copy, cut, or paste the selected layer (within a slide or across slides) |
