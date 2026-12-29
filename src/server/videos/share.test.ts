@@ -13,6 +13,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const share = await import('./share')
+const comments = await import('./comments')
 const { getVideo } = await import('./videos')
 const { acceptInvite } = await import('#/server/team/invites')
 const { getServerPostHog } = await import('#/server/posthog')
@@ -524,5 +525,98 @@ describe('who changes it', () => {
     expect(await all(priya)).toEqual(Array(5).fill(NOT_FOUND))
     expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'invited', people: [{ email: 'priya@guest.co' }] })
     for (const result of await all(sam)) must(result)
+  })
+})
+
+describe('comments', () => {
+  const say = async (actor: Parameters<typeof comments.createVideoComment>[0], draftId: string, body: string, more: object = {}) =>
+    must(await comments.createVideoComment(actor, comments.createVideoCommentInput.parse({ draftId, body, ...more })))
+  const reply = async (actor: Parameters<typeof comments.createVideoCommentReply>[0], commentId: string, body: string, more: object = {}) =>
+    must(await comments.createVideoCommentReply(actor, { commentId, body, ...more }))
+  const seen = async (viewer: { userId: string } | null, link: string) => must(await open(viewer, link)).video.comments
+  const everyone = { teamOnly: false }
+  const claude = { ...dana, via: 'mcp' as const, client: { name: 'claude-code' } }
+
+  it('stay with the team unless their author chooses everyone', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    const inside = await say(dana, 'd2', 'Client hates the logo')
+    const { commentId } = await say(sam, 'd2', 'Is the price right?', { timeMs: 1000, ...everyone })
+    await reply(dana, commentId, 'We lose money on it')
+    await reply(dana, commentId, 'It is', everyone)
+    // In a thread of the team's own, nobody can answer everyone by mistake.
+    await reply(sam, inside.commentId, 'Same', everyone)
+    for (const viewer of [null, priya, dana]) {
+      expect(await seen(viewer, link)).toEqual([
+        {
+          id: commentId,
+          body: 'Is the price right?',
+          author: { name: 'Sam', you: false },
+          versionNumber: 2,
+          timeMs: 1000,
+          resolvedAt: null,
+          createdAt: expect.any(Date) as Date,
+          replies: [{ id: expect.any(String) as string, body: 'It is', author: { name: 'Dana', you: viewer === dana }, moment: null, createdAt: expect.any(Date) as Date }],
+        },
+      ])
+    }
+    const team = must(await comments.listVideoComments(sam, { videoId: 'v1', status: 'all' })).comments
+    expect(team.map((c) => [c.body, c.teamOnly, c.author.name, c.author.you])).toEqual([['Client hates the logo', true, 'Dana', false], ['Is the price right?', false, 'Sam', true]])
+    expect(team[0].replies.map((r) => r.teamOnly)).toEqual([true])
+  })
+
+  it('stay with the team when an agent or the holder of a review key writes them, whatever they ask for', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    const { commentId } = await say(dana, 'd2', 'Too long?', everyone)
+    for (const actor of [claude, { ...dana, onlyVideoId: 'v1' }]) {
+      await say(actor, 'd2', 'Done', everyone)
+      await reply(actor, commentId, 'Cut to 0:20', everyone)
+    }
+    expect(await seen(null, link)).toMatchObject([{ body: 'Too long?', replies: [] }])
+  })
+
+  it('show on versions whose file is here, with the moments of those the link opens', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    const { commentId } = await say(dana, 'd1', 'Too dark', { timeMs: 500, ...everyone })
+    await reply(dana, commentId, 'Compare', { moment: { draftId: 'd1', timeMs: 600 }, ...everyone })
+    await reply(dana, commentId, 'Brighter', { moment: { draftId: 'd2', timeMs: 700 }, ...everyone })
+    await reply(dana, commentId, 'Soon', { moment: { draftId: 'd3', timeMs: 800 }, ...everyone })
+    await say(dana, 'd3', 'Not up yet', everyone)
+    await say(dana, 'o1', 'Another video', everyone)
+    const moments = async () => (await seen(null, link)).map((c) => [c.body, c.versionNumber, c.replies.map((r) => r.moment)])
+    expect(await moments()).toEqual([['Too dark', 1, [null, { versionNumber: 2, timeMs: 700 }, null]]])
+    must(await update({ showEarlierVersions: true }))
+    expect(await moments()).toEqual([['Too dark', 1, [{ versionNumber: 1, timeMs: 600 }, { versionNumber: 2, timeMs: 700 }, null]]])
+  })
+
+  it('name their author by their profile, and never by an email address', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    harness.current.sqlite.exec(`UPDATE user SET name = 'sam@x.co' WHERE id = 'sam'; INSERT INTO profile (user_id, display_name, use_case) VALUES ('dana', 'Dana Reyes', 'creator')`)
+    await say(dana, 'd2', 'One', { timeMs: 1, ...everyone })
+    await say(sam, 'd2', 'Two', { timeMs: 2, ...everyone })
+    expect((await seen(null, link)).map((c) => c.author.name)).toEqual(['Dana Reyes', null])
+  })
+
+  it('can go back to the team with a retry, which only their author can make', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    const requestId = crypto.randomUUID()
+    await say(dana, 'd2', 'Oops', { requestId, ...everyone })
+    expect(await comments.createVideoComment(sam, { draftId: 'd2', body: 'Sam was here', timeMs: null, requestId, ...everyone })).toEqual(NOT_FOUND)
+    expect(await seen(null, link)).toMatchObject([{ body: 'Oops' }])
+    await say(dana, 'd2', 'Oops', { requestId })
+    expect(await seen(null, link)).toEqual([])
+  })
+
+  it('tell the team’s page that the link is for others too, and not the holder of a review key', async () => {
+    const shared = async (actor: Parameters<typeof getVideo>[0]) => must(await getVideo(actor, { videoId: 'v1' })).shared
+    expect(await shared(dana)).toBe(false)
+    await newLink()
+    expect(await shared(dana)).toBe(false)
+    must(await update({ access: 'invited' }))
+    expect([await shared(dana), await shared({ ...dana, onlyVideoId: 'v1' })]).toEqual([true, false])
   })
 })

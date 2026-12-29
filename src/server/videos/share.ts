@@ -13,6 +13,7 @@ import { flagEnabledForUser } from '#/server/feature-flags'
 import { randomSecret } from '#/server/mcp/oauth'
 import { actorRow, email, membersWith } from '#/server/team/invites'
 import { askersAmong, requestsOf, waiting, waitingRequests } from './access-requests'
+import { sharedComments, type SharedCommentThread } from './comments'
 import { featureOn, fileResponse, isDownload, NO_COPY, notFound, posterResponse } from './files'
 import { emailInvites } from './invites'
 import { ownedVideo, videoIdInput, type VideoActor } from './videos'
@@ -224,6 +225,8 @@ export type SharedVideo = {
   role: ShareRole
   allowDownload: boolean
   drafts: Awaited<ReturnType<typeof sharedDrafts>>
+  /** Those for everyone who can open the link, also on versions it doesn't show. */
+  comments: SharedCommentThread[]
 }
 
 /** Someone who may not open the video: whether they asked to, and whether they have a name to ask with. */
@@ -248,7 +251,8 @@ export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof s
     found.as === 'team' && viewer ? ownedVideo(viewer, found.id) : undefined,
   ])
   const team = found.as === 'team' ? { access: share.access, linkOff: linkOff(share), changedAt: share.updatedAt, videoId: inApp?.id ?? null } : null
-  return { ok: true, video: { title, brandName, role, team, allowDownload: share.allowDownload, drafts } }
+  const comments = await sharedComments(found.id, viewer?.userId ?? null, drafts)
+  return { ok: true, video: { title, brandName, role, team, allowDownload: share.allowDownload, drafts, comments } }
 }
 
 const requestBy = (userId: string, videoId: string) =>
