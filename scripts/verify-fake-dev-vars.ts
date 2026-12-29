@@ -16,8 +16,9 @@ const FAKE_ADDON_PRICE = 'price_verify_addon'
 // Shows the YouTube card, whose requests all go to the fake.
 const FAKE_GOOGLE_CLIENT = 'fake-google-client'
 
-function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string | undefined) {
+function isFakeDevVars(vars: Record<string, string | undefined>, authUrl: string | undefined, extra: Record<string, string>) {
   return (
+    Object.entries(extra).every(([name, value]) => vars[name] === value) &&
     (!authUrl || vars.BETTER_AUTH_URL === authUrl) &&
     vars.TIKTOK_AUTH_ORIGIN === `http://localhost:${FAKE_TIKTOK_PORT}` &&
     vars.META_AUTH_ORIGIN === `http://localhost:${FAKE_META_PORT}` &&
@@ -48,12 +49,12 @@ export function restoreDevVarsAfterVerify() {
   console.log('verify: restored the previous .dev.vars after the fake copy')
 }
 
-/** `authUrl` serves the Worker on a port of its own: Better Auth and the MCP resource URL follow BETTER_AUTH_URL. */
-export function installFakeDevVarsForVerify(authUrl?: string) {
+/** `authUrl` serves the Worker on a port of its own: Better Auth and the MCP resource URL follow BETTER_AUTH_URL. `extra` turns on what the example leaves empty. */
+export function installFakeDevVarsForVerify(authUrl?: string, extra: Record<string, string> = {}) {
   if (existsSync(BACKUP)) restoreDevVarsAfterVerify()
   if (existsSync(DEV_VARS)) {
     const current = parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>
-    if (isFakeDevVars(current, authUrl)) return
+    if (isFakeDevVars(current, authUrl, extra)) return
     copyFileSync(DEV_VARS, BACKUP)
     chmodSync(BACKUP, 0o600)
   } else created = true
@@ -69,6 +70,7 @@ export function installFakeDevVarsForVerify(authUrl?: string) {
     .replace(/^AI_GATEWAY_BASE_URL=.*$/m, `AI_GATEWAY_BASE_URL=http://localhost:${FAKE_AI_PORT}`)
     .replace(/^STRIPE_AUTO_REPLY_ADDON_PRICE_ID=.*$/m, `STRIPE_AUTO_REPLY_ADDON_PRICE_ID=${FAKE_ADDON_PRICE}`)
   if (authUrl) s = s.replace(/^BETTER_AUTH_URL=.*$/m, `BETTER_AUTH_URL=${authUrl}`)
+  for (const [name, value] of Object.entries(extra)) s = s.replace(new RegExp(`^${name}=.*$`, 'm'), `${name}=${value}`)
   writeMode600(DEV_VARS, s)
   console.log(
     'verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI/YouTube on :3101–:3105). Infisical file restored on exit.',

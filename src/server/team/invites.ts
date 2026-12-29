@@ -293,7 +293,8 @@ export async function acceptInvite(
             useCase: sql<'invited'>`'invited'`.as('use_case'),
             referralSource: sql<null>`null`.as('referral_source'),
             referralDetail: sql<null>`null`.as('referral_detail'),
-            productUpdates: sql<boolean>`1`.as('product_updates'),
+            // Only onboarding asks them.
+            productUpdates: sql<boolean>`0`.as('product_updates'),
             onboardingCompletedAt: at.as('onboarding_completed_at'),
             whatsNewSeenAt: sql<null>`null`.as('whats_new_seen_at'),
             createdAt: at.as('created_at'),

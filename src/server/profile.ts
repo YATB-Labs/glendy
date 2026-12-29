@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createdBrand, ownedBrand } from './brands'
 import { db } from './db/client'
 import { profile, REFERRAL_SOURCES, USE_CASES, user } from './db/schema'
+import { loopsReady, syncProductUpdates } from './loops'
 import { hasVerifiedAgent } from './mcp/oauth'
 import { captureUserEvent } from './posthog'
 
@@ -12,6 +13,8 @@ export const saveProfileInput = z
     useCase: z.enum(USE_CASES).exclude(['invited']),
     referralSource: z.enum(REFERRAL_SOURCES),
     referralDetail: z.string().trim().max(200),
+    // Whether to email them product updates and tips. Left out where the form doesn't ask.
+    productUpdates: z.boolean().default(true),
   })
   .transform(({ referralDetail, ...rest }) => ({
     ...rest,
@@ -20,11 +23,15 @@ export const saveProfileInput = z
 
 /** Saves onboarding's About you answers. */
 export async function saveProfile(actor: { userId: string }, input: z.output<typeof saveProfileInput>) {
+  const [account, before] = await Promise.all([
+    db.select({ email: user.email }).from(user).where(eq(user.id, actor.userId)).get(),
+    db.select({ productUpdates: profile.productUpdates }).from(profile).where(eq(profile.userId, actor.userId)).get(),
+  ])
   await db
     .insert(profile)
-    // New users get product updates; they opt out from the emails. A later save keeps their choice.
-    .values({ userId: actor.userId, ...input, productUpdates: true })
+    .values({ userId: actor.userId, ...input })
     .onConflictDoUpdate({ target: profile.userId, set: { ...input, updatedAt: new Date() } })
+  if (account) syncProductUpdates({ userId: actor.userId, email: account.email, name: input.displayName, wanted: input.productUpdates, resubscribe: before?.productUpdates === false })
   captureUserEvent(actor.userId, { event: 'onboarding_step_completed', properties: { step: 'you', use_case: input.useCase, referral_source: input.referralSource } })
   return { ok: true as const }
 }
@@ -42,6 +49,8 @@ export async function onboardingAnswers(actor: { userId: string }) {
     referralSource: row?.referralSource ?? null,
     referralDetail: row?.referralDetail ?? '',
     brandName: ownBrand?.name ?? null,
+    // Null where nothing sends product updates, so the form doesn't ask.
+    productUpdates: loopsReady() ? (row?.productUpdates ?? true) : null,
   }
 }
 

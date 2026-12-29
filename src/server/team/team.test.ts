@@ -171,7 +171,7 @@ describe('invites', () => {
     const joined = { ok: true, brandId: 'b1', brandName: 'Studio', role: 'admin' }
     expect(await acceptInvite(as('zed'), { inviteId, displayName: 'Zed Zed' })).toEqual(joined)
     expect(await acceptInvite(as('zed'), { inviteId })).toEqual(joined)
-    expect(harness.current.sqlite.prepare(`SELECT display_name, use_case, onboarding_completed_at IS NOT NULL AS done FROM profile WHERE user_id = 'zed'`).get()).toEqual({ display_name: 'Zed Zed', use_case: 'invited', done: 1 })
+    expect(harness.current.sqlite.prepare(`SELECT display_name, use_case, product_updates, onboarding_completed_at IS NOT NULL AS done FROM profile WHERE user_id = 'zed'`).get()).toEqual({ display_name: 'Zed Zed', use_case: 'invited', product_updates: 0, done: 1 })
     expect((await listMyInvites(as('zed'))).invites).toEqual([])
     await removeMember(as('owner'), { brandId: 'b1', userId: 'zed' })
     expect(await acceptInvite(as('zed'), { inviteId })).toEqual({ ok: false, error: 'used' })

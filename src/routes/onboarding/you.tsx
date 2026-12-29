@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type FormEvent } from 'react'
 import { Choice, OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
-import { Button, Field, FormError, Picker } from '#/components/ui'
+import { Button, CHECKBOX, Field, FormError, Picker } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import type { ReferralSource, UseCase } from '#/server/db/schema'
@@ -44,6 +44,7 @@ function AboutYou() {
   const [useCase, setUseCase] = useState(saved.useCase)
   const [referralSource, setReferralSource] = useState<ReferralSource | ''>(saved.referralSource ?? '')
   const [referralDetail, setReferralDetail] = useState(saved.referralDetail)
+  const [productUpdates, setProductUpdates] = useState(saved.productUpdates)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const canContinue = displayName.trim().length > 0 && useCase !== null && referralSource !== ''
@@ -54,7 +55,7 @@ function AboutYou() {
     setPending(true)
     setError(null)
     try {
-      await save({ data: { displayName, useCase, referralSource, referralDetail } })
+      await save({ data: { displayName, useCase, referralSource, referralDetail, productUpdates: productUpdates ?? undefined } })
       await navigate({ to: STEP_PATH.brand })
     } catch {
       setError(t('onboarding.saveFailed'))
@@ -102,6 +103,12 @@ function AboutYou() {
             value={referralDetail}
             onChange={(e) => setReferralDetail(e.target.value)}
           />
+        )}
+        {productUpdates !== null && (
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-zinc-700">
+            <input type="checkbox" name="productUpdates" checked={productUpdates} onChange={(e) => setProductUpdates(e.target.checked)} className={CHECKBOX} />
+            {t('onboarding.productUpdates')}
+          </label>
         )}
         <FormError message={error} />
         <Button type="submit" disabled={pending || !canContinue}>
