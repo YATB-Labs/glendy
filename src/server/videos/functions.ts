@@ -51,6 +51,8 @@ import {
   removeVideoPerson,
   removeVideoPersonInput,
   replaceVideoLink,
+  setVideoPersonRole,
+  setVideoPersonRoleInput,
   shareLinkInput,
   updateVideoSharing,
   updateVideoSharingInput,
@@ -137,6 +139,10 @@ export const replaceVideoLinkFn = createServerFn({ method: 'POST' })
 export const addVideoPeopleFn = createServerFn({ method: 'POST' })
   .validator(addVideoPeopleInput)
   .handler(async ({ data }) => addVideoPeople(await webActor(), data))
+
+export const setVideoPersonRoleFn = createServerFn({ method: 'POST' })
+  .validator(setVideoPersonRoleInput)
+  .handler(async ({ data }) => setVideoPersonRole(await webActor(), data))
 
 export const removeVideoPersonFn = createServerFn({ method: 'POST' })
   .validator(removeVideoPersonInput)

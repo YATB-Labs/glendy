@@ -148,6 +148,19 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
   return { ok: true, sharing: await sharingOf(videoId), alreadyOnTeam, notEmailed } as const
 }
 
+export const setVideoPersonRoleInput = videoIdInput.extend({
+  email: email.describe('Their address, from people in get_video_sharing.'),
+  role: z.enum(SHARE_ROLES).describe('What they may do. comment includes watching.'),
+})
+
+/** Another role for someone who has access by email. It emails nobody, and a video that is team only stays that way. */
+export async function setVideoPersonRole(actor: VideoActor, { videoId, email, role }: z.infer<typeof setVideoPersonRoleInput>) {
+  if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
+  const set = await db.update(videoSharePerson).set({ role, updatedAt: new Date() }).where(and(eq(videoSharePerson.videoId, videoId), eq(videoSharePerson.email, email))).returning({ email: videoSharePerson.email })
+  if (set.length === 0) return { ok: false, error: 'not_added' } as const
+  return { ok: true, sharing: await sharingOf(videoId) } as const
+}
+
 export const removeVideoPersonInput = videoIdInput.extend({ email: email.describe('Their address, from get_video_sharing.') })
 
 /** Takes someone's access by email away. While access is `link` they can still open the link, like anyone. */
