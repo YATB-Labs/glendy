@@ -16,6 +16,7 @@ vi.mock('#/server/carousel/browser', () => ({ screenshotPages: () => Promise.rej
 
 const { executeMcpTool } = await import('./tools')
 const { runTool } = await import('#/server/carousel/tools')
+const { explained } = await import('#/server/refusals')
 
 const dana = { userId: 'u1' }
 const mcpActor = { ...dana, via: 'mcp' } as unknown as Parameters<typeof executeMcpTool>[0]
@@ -200,6 +201,42 @@ describe('an id that finds nothing', () => {
   it('says the same for a real id of another creator', async () => {
     const [foreign, missing] = [await call('list_styles', { brandId: 'b9' }), await call('list_styles', { brandId: 'nope' })]
     expect(foreign).toEqual(missing)
+  })
+})
+
+describe('style text over the limit', () => {
+  it('names the field, the limit, and the length on create_style and update_style', async () => {
+    const created = await call('create_style', { title: 'YATB', instructions: 'Bold.' })
+    const styleId = (created.style as { id: string }).id
+    const instructions = 'x'.repeat(4001)
+    const title = 't'.repeat(61)
+    expect(await call('create_style', { instructions })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'instructions', expected: 'string with length <= 4000', received: expect.stringContaining('xxxx'), message: 'instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.' }],
+    })
+    expect(await call('update_style', { styleId, instructions })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'instructions', expected: 'string with length <= 4000', message: expect.stringContaining('4001 characters') }],
+    })
+    expect(await call('update_style', { styleId, title })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'title', expected: 'string with length <= 60', message: expect.stringContaining('61 characters') }],
+    })
+    expect(await call('get_style', { styleId })).toMatchObject({ ok: true, style: { title: 'YATB', instructions: 'Bold.' } })
+  })
+
+  it('adds the field, limit, length, and a recovery hint to a bare too_long', () => {
+    expect(explained({ instructions: 'x'.repeat(4614) }, { ok: false, error: 'too_long' })).toEqual({
+      ok: false,
+      error: 'too_long',
+      path: 'instructions',
+      limit: 4000,
+      received: 4614,
+      message: 'instructions is 4614 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.',
+    })
   })
 })
 

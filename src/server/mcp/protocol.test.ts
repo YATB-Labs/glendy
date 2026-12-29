@@ -473,6 +473,11 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
     expect(Object.keys(findUploads.properties)).toEqual(expect.arrayContaining(['query', 'sort', 'used', 'limit', 'cursor', 'carouselId', 'brandId']))
     // Creating a carousel from uploads is part of create_carousel.
     expect(JSON.stringify(listMcpTools().find((t) => t.name === 'create_carousel')?.inputSchema)).toContain('"uploadIds"')
+    const styleTools = ['create_style', 'update_style'] as const
+    for (const name of styleTools) {
+      const { properties } = listMcpTools().find((t) => t.name === name)?.inputSchema as { properties: { title: { maxLength?: number }; instructions: { maxLength?: number } } }
+      expect({ name, title: properties.title.maxLength, instructions: properties.instructions.maxLength }).toEqual({ name, title: 60, instructions: 4000 })
+    }
 
     // Retired tools, the old version-based slide tools and the ones that ran the built-in agent, are not listed and are rejected.
     const { actor } = await issueGrant('u1')
@@ -948,7 +953,21 @@ describe('style editing tools', () => {
     const first = filled.style.images[0].id as string
     expect((await run(actor, 'update_style', { styleId, imageOrder: ['im2', first] })).style.images.map((i: { id: string }) => i.id)).toEqual(['im2', first])
     expect((await run(actor, 'update_style', { styleId, imageOrder: ['im2'] })).failed).toEqual([{ field: 'imageOrder', id: null, error: 'invalid_order' }])
-    expect(await run(actor, 'update_style', { styleId, title: 'x'.repeat(61) })).toEqual({ ok: false, error: 'too_long' })
+    expect(await run(actor, 'update_style', { styleId, title: 'x'.repeat(61) })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'title', expected: 'string with length <= 60', message: 'title is 61 characters; the limit is 60. Shorten title to 60 characters or fewer and call again.' }],
+    })
+    expect(await run(actor, 'update_style', { styleId, instructions: 'x'.repeat(4001) })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'instructions', expected: 'string with length <= 4000', message: 'instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.' }],
+    })
+    expect(await run(actor, 'create_style', { instructions: 'x'.repeat(4001) })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'instructions', expected: 'string with length <= 4000', message: 'instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.' }],
+    })
 
     const emptied = await run(actor, 'update_style', { styleId, removeImageIds: ['im2', first, 'im_gone'], removeCarouselIds: [carouselId] })
     expect(emptied).toMatchObject({ ok: true, failed: [], style: { images: [], madeCarousels: [] } })

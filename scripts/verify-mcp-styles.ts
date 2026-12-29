@@ -147,9 +147,11 @@ function expect(ok: unknown, msg: string, got: unknown) {
 
 try {
   await waitReady()
-  const tools = (await rpc(tok1, 'tools/list')).result.tools as { name: string; annotations?: Record<string, boolean> }[]
+  const tools = (await rpc(tok1, 'tools/list')).result.tools as { name: string; annotations?: Record<string, boolean>; inputSchema?: { properties?: { title?: { maxLength?: number }; instructions?: { maxLength?: number } } } }[]
   const listed = Object.fromEntries(tools.map((t) => [t.name, t.annotations]))
   expect(['create_style', 'create_starter_styles', 'update_style', 'delete_style'].every((n) => n in listed) && listed.delete_style?.destructiveHint && listed.update_style?.destructiveHint, 'tools/list has the four style writes; delete_style and update_style are destructive', listed)
+  const styleLimits = Object.fromEntries(tools.filter((t) => t.name === 'create_style' || t.name === 'update_style').map((t) => [t.name, { title: t.inputSchema?.properties?.title?.maxLength, instructions: t.inputSchema?.properties?.instructions?.maxLength }]))
+  expect(styleLimits.create_style?.title === 60 && styleLimits.create_style?.instructions === 4000 && styleLimits.update_style?.title === 60 && styleLimits.update_style?.instructions === 4000, 'create_style and update_style declare title max 60 and instructions max 4000', styleLimits)
 
   // The request that started this work: save a finished carousel into "YATB" and remove its inspiration carousel.
   const before = await call(tok1, 'get_style', { styleId: 'sty_yatb' })
@@ -166,6 +168,21 @@ try {
 
   const denied = await call(tok2, 'update_style', { styleId: 'sty_yatb', title: 'Mine' })
   expect(denied.isError && denied.error === 'not_found', "another account's update_style answers not_found", denied)
+
+  const overInstructions = 'x'.repeat(4001)
+  const overCreate = await call(tok1, 'create_style', { title: 'Too long', instructions: overInstructions })
+  const overUpdate = await call(tok1, 'update_style', { styleId: 'sty_yatb', instructions: overInstructions })
+  const overTitle = await call(tok1, 'update_style', { styleId: 'sty_yatb', title: 't'.repeat(61) })
+  const named = (answer: Record<string, unknown>, path: string, max: number, length: number) =>
+    answer.isError === true &&
+    answer.error === 'invalid_input' &&
+    Array.isArray(answer.issues) &&
+    (answer.issues as { path: string; expected: string; message: string }[]).some(
+      (issue) => issue.path === path && issue.expected === `string with length <= ${max}` && issue.message.includes(`${length} characters`) && issue.message.includes(`limit is ${max}`),
+    )
+  expect(named(overCreate, 'instructions', 4000, 4001) && named(overUpdate, 'instructions', 4000, 4001) && named(overTitle, 'title', 60, 61), 'over-limit style text names the field, the length, and the limit', { overCreate, overUpdate, overTitle })
+  const unchanged = await call(tok1, 'get_style', { styleId: 'sty_yatb' })
+  expect(unchanged.style.instructions === 'Bold headings.' && unchanged.style.title === 'YATB', 'an over-limit write leaves the style alone', unchanged.style)
 
   const batchId = crypto.randomUUID()
   const made = await call(tok1, 'create_style', { batchId, title: 'Scratch', instructions: 'Quiet.' })
