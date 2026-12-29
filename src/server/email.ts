@@ -24,6 +24,9 @@ export async function sendOtpEmail(to: string, otp: string, purpose: OtpPurpose)
   })
 }
 
+/** Keeps mail apps from making a link of a web address that someone typed, for words in an email to a stranger. */
+const unlinked = (value: string) => value.replace(/(:\/\/|[\p{L}\p{N}-]\.)(?=[\p{L}\p{N}-])/gu, '$1\u200b')
+
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {
@@ -97,6 +100,36 @@ export async function sendInviteEmail(to: string, input: { brandName: string; in
     html: [
       `<p>${escapeHtml(line)}</p>`,
       `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">Join the team</a></p>`,
+      `<p style="color:#71717a;font-size:13px">${escapeHtml(end)}</p>`,
+    ].join(''),
+  })
+}
+
+/** For someone outside the team: a link to watch a video. Everything the sender typed is shown as their words, and is never a link. */
+export async function sendVideoInviteEmail(
+  to: string,
+  input: { title: string; sender: { name: string; email: string }; message: string | null; url: string; onlyInvited: boolean },
+) {
+  const { url, onlyInvited, sender } = input
+  const oneLine = (value: string) => unlinked(value.replace(/\s+/g, ' '))
+  const name = oneLine(sender.name)
+  const headline = `${name} shared “${oneLine(input.title)}” with you`
+  const message = input.message && unlinked(input.message)
+  const end = [
+    `Sent by ${name === oneLine(sender.email) ? '' : `${name}, `}${sender.email}.`,
+    ...(onlyInvited ? [`The link works for ${to}. We'll email you a code to check that it's you.`] : []),
+    `If you don't know ${name}, you can ignore this email.`,
+  ].join(' ')
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    replyTo: sender.email,
+    to,
+    subject: headline,
+    text: [`${headline} on ${siteConfig.name}.`, ...(message ? [`${name} wrote:\n${message}`] : []), `Watch the video: ${url}`, end].join('\n\n'),
+    html: [
+      `<p>${escapeHtml(headline)} on ${siteConfig.name}.</p>`,
+      message ? `<p>${escapeHtml(name)} wrote:</p><blockquote style="margin:0;padding:12px 16px;border-radius:16px;background:#f4f4f5;white-space:pre-wrap">${escapeHtml(message)}</blockquote>` : '',
+      `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">Watch the video</a></p>`,
       `<p style="color:#71717a;font-size:13px">${escapeHtml(end)}</p>`,
     ].join(''),
   })

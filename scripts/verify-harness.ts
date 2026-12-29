@@ -92,6 +92,13 @@ export function codeSentTo(log: () => string, email: string, since: number) {
   return until(`sign-in code to ${email}`, () => [...log().slice(since).matchAll(pattern)].at(-1)?.[1] ?? null)
 }
 
+/** The text of the newest email to `email` after `since` whose subject starts with `subject`. The log names the file that holds it. */
+export const emailTo = (log: () => string, email: string, subject: string, since: number) =>
+  until(`"${subject}" email to ${email}`, () => {
+    const file = [...log().slice(since).matchAll(new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: ${subject}[^\\n]*\\s+Text: (\\S+)`, 'g'))].at(-1)?.[1]
+    return file ? readFileSync(file, 'utf8') : null
+  })
+
 /** Clicks `button` once Turnstile has passed and enabled it. */
 export async function submitWhenTurnstileReady(page: Page, button: string) {
   const submit = page.getByRole('button', { name: button, exact: true })

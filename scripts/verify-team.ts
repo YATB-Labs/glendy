@@ -4,10 +4,10 @@
 // Usage: `npm run verify:team [-- <out-dir>]` starts its own `vite dev` on port 3193 (VERIFY_PORT) on a fresh state and the
 // fake .dev.vars, with billing on. With an output dir it saves screenshots at 1280 and 390 px, and a video of each person.
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { chromium, type Browser, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, d1Rows, expectEqual, failureShot, hydrated, ok, pickOption, section, shots, signInAgent, signUpAndOnboard, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, d1Rows, emailTo, expectEqual, failureShot, hydrated, ok, pickOption, section, shots, signInAgent, signUpAndOnboard, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3193'}`
@@ -39,12 +39,8 @@ async function person(browser: Browser, name: string) {
   return page
 }
 const emailOf = (name: string) => String(d1Rows(`select email from user where name = '${name}' or id in (select user_id from profile where display_name = '${name}')`)[0].email)
-/** The link in the newest invite email to `email` after `since`. The log names the file that holds the text. */
-const inviteLink = (email: string, since: number) =>
-  until(`invite to ${email}`, () => {
-    const file = [...log.slice(since).matchAll(new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Join [^\\n]*\\s+Text: (\\S+)`, 'g'))].at(-1)?.[1]
-    return file ? (/http\S+\/invite\?token=[\w-]+/.exec(readFileSync(file, 'utf8'))?.[0] ?? null) : null
-  })
+/** The link in the newest invite email to `email` after `since`. */
+const inviteLink = async (email: string, since: number) => /http\S+\/invite\?token=[\w-]+/.exec(await emailTo(() => log, email, 'Join ', since))![0]
 const go = async (page: Page, path: string, ready = SWITCHER) => {
   current = page
   await page.goto(path.startsWith('http') ? path : BASE + path)

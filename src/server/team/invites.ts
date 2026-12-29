@@ -13,7 +13,8 @@ import { personName, stillHas, teamInput } from './members'
 
 type Actor = { userId: string }
 
-const actorRow = (userId: string) =>
+/** What an email needs to know about who sends it. */
+export const actorRow = (userId: string) =>
   db
     .select({ email: user.email, emailVerified: user.emailVerified, name: user.name, displayName: profile.displayName })
     .from(user)

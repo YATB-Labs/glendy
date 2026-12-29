@@ -2022,9 +2022,25 @@ export const videoSharePerson = sqliteTable(
       .notNull()
       .references(() => videoShareRole.code),
     invitedByUserId: text('invited_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    // When the video's current link was emailed to them. Null: not yet, or the link was replaced since.
+    emailedAt: ms('emailed_at'),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.videoId, t.email] }), index('video_share_person_email_idx').on(t.email)],
+)
+
+// The invite emails someone sent in the last day, for the daily limits (src/server/videos/invites.ts).
+export const videoInviteEmail = sqliteTable(
+  'video_invite_email',
+  {
+    id: text('id').primaryKey(),
+    sentByUserId: text('sent_by_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('video_invite_email_sender_idx').on(t.sentByUserId, t.createdAt)],
 )
 
 // The file behind an asset or a draft, in the MEDIA bucket under object_key.
