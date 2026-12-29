@@ -18,7 +18,8 @@ const DROP_TABLE = /DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?[`"]?(\w+)[`"]?/gi
 // rebuilds their tables, and the one rebuild that keeps rows, carousel_style_image, has no child table. 0051 rebuilds
 // publish_job without media_id (2026-12-09) while no table references it: publish_job_media, the first, is created after,
 // and every job keeps its row and its file. 0078 drops the retired billing tables (2026-12-22, Thomas's call), each lookup
-// table after the last table that references it.
+// table after the last table that references it. 0096 rebuilds carousel_comment (2026-12-28) while no table references it:
+// its messages wait in a table without a foreign key, and every row is kept (tested in src/server/db/schema.test.ts).
 const ALLOWED = new Set([
   '0013_post_hub.sql',
   '0025_boards_and_sources.sql',
@@ -27,6 +28,7 @@ const ALLOWED = new Set([
   '0041_revert_carousel_boards.sql',
   '0051_publish_job_media.sql',
   '0078_drop_retired_billing_tables.sql',
+  '0096_board_comments.sql',
 ])
 
 export function unsafeDrops(migrations: readonly Migration[]): string[] {

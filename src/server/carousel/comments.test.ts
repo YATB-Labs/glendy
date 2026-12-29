@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 vi.mock('./processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
 
 const { applyCarouselOps, createScratchCarousel, getCarousel } = await import('./carousels')
-const { addSlideComment, deleteSlideComment, editSlideComment, listSlideComments, replyToSlideComments, resolveSlideComment } = await import('./comments')
+const { addSlideComment, addSlideCommentInput, deleteSlideComment, editSlideComment, listSlideComments, replyToSlideComments, resolveSlideComment } = await import('./comments')
 
 const dana = { userId: 'u1' }
 const eve = { userId: 'u2' }
@@ -66,6 +66,35 @@ describe('slide comments', () => {
       ['Done, it is 20% bigger.', { kind: 'mcp', clientName: 'claude-code' }],
       ['A bit more', { kind: 'user', name: 'Dana' }],
     ])
+  })
+
+  it('takes a comment on the board as a whole, which has no slide and no place, beside the pinned ones', async () => {
+    const pinned = await add()
+    const commentId = uuid()
+    const input = { carouselId, commentId, text: 'Warmer colors everywhere' }
+    expect(await addSlideComment(dana, input)).toEqual({ ok: true, commentId })
+    expect(await addSlideComment(dana, input)).toEqual({ ok: true, commentId })
+    const nowhere = { slideId: null, slideNumber: null, x: null, y: null, layerId: null }
+    expect(await list()).toMatchObject([{ id: pinned, slideId, number: 1 }, { id: commentId, number: 1, ...nowhere }])
+    await reply(claude, commentId, 'Done on all three slides.')
+    const [, comment] = await list()
+    expect([isWaiting(comment), comment.messages.length]).toEqual([false, 2])
+    expect(await resolveSlideComment(dana, { carouselId, commentId, resolved: true })).toEqual({ ok: true })
+    expect((await list()).map((c) => c.id)).toEqual([pinned])
+    expect(await deleteSlideComment(dana, { carouselId, messageId: commentId })).toEqual({ ok: true })
+    expect((await list(dana, { includeResolved: true })).map((c) => c.id)).toEqual([pinned])
+  })
+
+  it.each([
+    ['a slide without a point', { slideId: 's' }],
+    ['a slide with half a point', { slideId: 's', x: 0.5 }],
+    ['a point without a slide', { x: 0.5, y: 0.5 }],
+    ['a layer without a slide', { layerId: 'l' }],
+    ['a point off the slide', { slideId: 's', x: 1.1, y: 0 }],
+  ])('refuses %s, in the input and in the database', (_, spot) => {
+    expect(addSlideCommentInput.safeParse({ carouselId, commentId: uuid(), text: 'x', ...spot }).success).toBe(false)
+    const { slideId: slide = null, x = null, y = null, layerId = null } = spot as { slideId?: string; x?: number; y?: number; layerId?: string }
+    expect(() => harness.current.sqlite.prepare('INSERT INTO carousel_comment (id, carousel_id, slide_id, x, y, layer_id) VALUES (?, ?, ?, ?, ?, ?)').run(uuid(), carouselId, slide, x, y, layerId)).toThrow('carousel_comment_position')
   })
 
   it('makes one comment and one reply when a write is retried', async () => {

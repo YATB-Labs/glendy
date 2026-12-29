@@ -1,21 +1,18 @@
-// The comments on a carousel's slides (src/lib/slide-comments.ts) in the editor: what the server has, what the creator
+// The comments on a carousel (src/lib/slide-comments.ts) in the editor: what the server has, what the creator
 // just did on top of it, and what is open. The views are in slide-comments.tsx.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import type { CarouselDoc } from '#/lib/carousel-doc'
-import { isWaiting, type SlideComment } from '#/lib/slide-comments'
+import { WHOLE_BOARD, isWaiting, type CommentSpot, type SlideComment, type SlideSpot } from '#/lib/slide-comments'
 import { changeSlideComment, fetchSlideComments, removeSlideComment, replySlideComments, saveSlideComment, setSlideCommentResolved } from '#/server/carousel/functions'
-import { applyChanges, commentSlides, type Change } from './comment-threads'
+import { applyChanges, commentPlaces, type Change } from './comment-threads'
 
 const TOAST_MS = 6000
 
-/** A point on a slide, in fractions of its width and height, and the top layer there. */
-export type CommentSpot = { slideId: string; x: number; y: number; layerId: string | null }
-
 type Open =
   | { kind: 'closed' }
-  /** The Comment tool is on, and the next click on a slide drops a pin. */
+  /** The Comment tool is on, and the next click on a slide drops a pin. A button takes a comment on the board instead. */
   | { kind: 'placing' }
   | { kind: 'draft'; commentId: string; spot: CommentSpot }
   | { kind: 'list' }
@@ -60,12 +57,12 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
   const [handoff, setHandoff] = useState(false)
   const [drawerHeight, setDrawerHeight] = useState(0)
 
-  const slides = commentSlides(doc)
-  const list = applyChanges(saved, changes).filter((c) => slides.some((s) => s.id === c.slideId))
+  const places = commentPlaces(doc)
+  const list = applyChanges(saved, changes).filter((c) => places.some((p) => p.id === c.slideId))
   const thread = open.kind === 'thread' ? list.find((c) => c.id === open.id && (!c.resolvedAt || showResolved)) : undefined
   // What was open can go away: the agent deletes the slide, or another tab resolves the comment.
   const view: Open =
-    open.kind === 'thread' && !thread ? { kind: 'list' } : open.kind === 'draft' && !slides.some((s) => s.id === open.spot.slideId) ? { kind: 'placing' } : open
+    open.kind === 'thread' && !thread ? { kind: 'list' } : open.kind === 'draft' && !places.some((p) => p.id === open.spot.slideId) ? { kind: 'placing' } : open
 
   // Reads can overlap, and an older answer must not replace a newer one. A change stays on top until a read that
   // started after it landed.
@@ -123,10 +120,10 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
       if (change.kind === 'reply') giveBack(change.commentId, change.message.id, change.message.text)
       if (change.kind === 'edit') giveBack(editKey(change.messageId), change.messageId, change.text)
       if (change.kind === 'add') {
-        const { id, slideId, x, y, layerId, messages } = change.comment
+        const { id, messages } = change.comment
         drafts.current.push(id)
         giveBack(draftKey(id), id, messages[0].text)
-        setOpen((now) => (now.kind === 'closed' || (now.kind === 'thread' && now.id === id) ? { kind: 'draft', commentId: id, spot: { slideId, x, y, layerId } } : now))
+        setOpen((now) => (now.kind === 'closed' || (now.kind === 'thread' && now.id === id) ? { kind: 'draft', commentId: id, spot: change.comment } : now))
       }
       void refresh()
     })
@@ -175,14 +172,19 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
   }
   const message = (id: string, text: string) => ({ id, text, author: { kind: 'user' as const, name: me }, createdAt: new Date() })
 
+  function startDraft(spot: CommentSpot) {
+    if (!drafts.current.length) drafts.current.push(crypto.randomUUID())
+    setOpen({ kind: 'draft', commentId: drafts.current.at(-1)!, spot })
+  }
+
   function close() {
     // Keyboard users go on from the pin they opened.
-    if (view.kind === 'thread') document.querySelector<HTMLElement>(`[data-pin="${view.id}"]`)?.focus({ preventScroll: true })
+    if (thread) document.querySelector<HTMLElement>(thread.slideId === null ? '[data-board-comments]' : `[data-pin="${thread.id}"]`)?.focus({ preventScroll: true })
     setOpen({ kind: 'closed' })
   }
 
   return {
-    slides,
+    places,
     list,
     view,
     thread,
@@ -211,12 +213,12 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
       setOpen({ kind: 'placing' })
     },
     /** A click with the tool on: at a spot on a slide, or beside the slides. */
-    place(spot: CommentSpot | null) {
+    place(spot: SlideSpot | null) {
       if (!spot) return setMisses((n) => n + 1)
       if (view.kind === 'draft' && words[draftKey(view.commentId)]?.text.trim()) return
-      if (!drafts.current.length) drafts.current.push(crypto.randomUUID())
-      setOpen({ kind: 'draft', commentId: drafts.current.at(-1)!, spot })
+      startDraft(spot)
     },
+    commentOnBoard: () => startDraft(WHOLE_BOARD),
     openList: () => setOpen({ kind: 'list' }),
     openThread: (id: string, reply = false) => setOpen({ kind: 'thread', id, reply }),
     /** One step back. False when there is nothing to close. */
@@ -237,7 +239,7 @@ export function useSlideComments({ carouselId, doc, me, desktop, whenSaved, onPr
       if (!typed) return
       dropDraft(commentId)
       const first = message(commentId, typed.text)
-      save({ kind: 'add', comment: { id: commentId, ...spot, number: 0, resolvedAt: null, createdAt: first.createdAt, messages: [first] }, retry: Boolean(typed.retry) })
+      save({ kind: 'add', comment: { ...spot, id: commentId, number: 0, resolvedAt: null, createdAt: first.createdAt, messages: [first] }, retry: Boolean(typed.retry) })
       setOpen(desktop ? { kind: 'thread', id: commentId, reply: true } : { kind: 'closed' })
     },
     sendReply(commentId: string) {

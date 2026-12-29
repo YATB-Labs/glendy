@@ -1,5 +1,5 @@
-// Answers a creator's comment on a slide as their agent does, over JSON-RPC against a fresh local Worker (port 3156,
-// VERIFY_PORT to change). Exits non-zero at the first failed check. Needs no paid API.
+// Answers a creator's comments, on a slide and on the board as a whole, as their agent does, over JSON-RPC against a
+// fresh local Worker (port 3156, VERIFY_PORT to change). Exits non-zero at the first failed check. Needs no paid API.
 import { d1Rows } from './verify-harness.ts'
 import { startMcpWorker } from './verify-mcp-worker.ts'
 
@@ -7,7 +7,7 @@ const expect = (ok: boolean, what: string, detail?: unknown) => {
   if (!ok) throw new Error(`FAIL ${what}${detail === undefined ? '' : `: ${JSON.stringify(detail).slice(0, 400)}`}`)
   console.log(`✓ ${what}`)
 }
-type Comment = { id: string; slideId: string; waiting: boolean; messages: { id: string; text: string; author: { kind: string; name?: string; clientName?: string } }[] }
+type Comment = { id: string; slideId: string | null; x: number | null; layerId: string | null; waiting: boolean; messages: { id: string; text: string; author: { kind: string; name?: string; clientName?: string } }[] }
 
 const w = await startMcpWorker(process.env.VERIFY_PORT ?? '3156', 'sc')
 try {
@@ -23,7 +23,7 @@ try {
   const [asked] = await comments()
   expect(asked.id === commentId && asked.slideId === slideId && asked.waiting && asked.messages[0].author.name === 'User 1', "the creator's comment is listed on its slide, waiting for the agent", asked)
 
-  expect((await w.call('update_frame', { carouselId, frameId: asked.slideId, background: '#1e3a8a' })).ok === true, "update_frame takes the comment's slideId")
+  expect((await w.call('update_frame', { carouselId, frameId: asked.slideId!, background: '#1e3a8a' })).ok === true, "update_frame takes the comment's slideId")
   const [slide] = (await w.call('get_carousel', { carouselId })).slides as { background: string }[]
   expect(slide.background === '#1e3a8a', 'the slide is blue', slide)
 
@@ -37,6 +37,22 @@ try {
   const edited = await w.call('edit_slide_comment', { carouselId, messageId: commentId, text: 'x' })
   const deleted = await w.call('delete_slide_comment', { carouselId, messageId: commentId })
   expect(edited.error === 'not_yours' && deleted.error === 'not_yours' && (await comments())[0].messages[0].text === 'Make the background blue', "the agent can't edit or delete the creator's message", { edited, deleted })
+
+  const boardId = crypto.randomUUID()
+  d1Rows(`INSERT INTO carousel_comment (id, carousel_id) VALUES ('${boardId}', '${carouselId}')`)
+  d1Rows(`INSERT INTO carousel_comment_message (id, comment_id, body, actor_via, actor_user_id) VALUES ('${boardId}', '${boardId}', 'Warmer colors everywhere', 'web', 'sc_u1')`)
+  const onBoard = async () => (await comments()).find((c) => c.id === boardId)
+  const whole = await onBoard()
+  expect(whole?.waiting === true && whole.slideId === null && whole.x === null && whole.layerId === null, 'a comment on the board as a whole waits too, with no slide and no place', whole)
+  await w.call('reply_to_slide_comments', { carouselId, replies: [{ commentId: boardId, messageId: crypto.randomUUID(), text: 'All slides are warmer now.' }] })
+  expect((await onBoard())?.waiting === false, 'a reply answers it')
+  await w.call('resolve_slide_comment', { carouselId, commentId: boardId, resolved: true })
+  expect(!(await onBoard()), 'it can be resolved')
+  const question = crypto.randomUUID()
+  await w.call('add_slide_comment', { carouselId, commentId: question, text: 'Which palette?' })
+  expect((await comments()).find((c) => c.id === question)?.slideId === null, 'the agent comments on the board by leaving out the slide')
+  const half = await w.call('add_slide_comment', { carouselId, commentId: crypto.randomUUID(), x: 0.5, y: 0.5, text: 'x' })
+  expect(half.isError && half.error === 'invalid_input', 'a place without a slide is refused', half)
 
   const own = crypto.randomUUID()
   await w.call('add_slide_comment', { carouselId, commentId: own, slideId, x: 0.1, y: 0.9, text: 'Is this the right logo?' })

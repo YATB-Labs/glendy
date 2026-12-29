@@ -51,7 +51,7 @@ import { Properties } from './inspector'
 import { CarouselSlotPicker, FinalStrip } from './final-strip'
 import { FRAME_MENU_WIDTH, FrameMenu, type FrameMenuAt } from './frame-menu'
 import { useCarouselLive } from './use-carousel-live'
-import { AddressComments, AddressCommentsDialog, CommentCount, CommentHint, CommentPanel, CommentToast } from './slide-comments'
+import { AddressComments, AddressCommentsDialog, BoardComments, CommentCount, CommentHint, CommentPanel, CommentToast } from './slide-comments'
 import { useSlideComments } from './use-slide-comments'
 import { UploadsPanel, type Incoming } from './uploads'
 import { CarouselsPanel } from './carousels-panel'
@@ -912,6 +912,7 @@ function DraftEditor({ carousel, doc: initial, photos: known = [] }: CarouselEdi
               )}
             />
             <CommentHint comments={comments} />
+            <BoardComments comments={comments} />
             {desktop && comments.view.kind === 'closed' && <AddressComments comments={comments} className="absolute end-3 top-3.5 z-10 shadow-soft" />}
             <CommentToast comments={comments} className={!desktop && comments.panel ? 'top-20 z-40' : 'bottom-20 z-20'} />
             {!desktop && sheet !== 'frame' && previewMs !== null && (

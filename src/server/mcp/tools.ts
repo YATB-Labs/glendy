@@ -297,7 +297,7 @@ const AUTO_REPLY_TOOLS: readonly McpTool[] = [
 const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   makeTool(
     'list_slide_comments',
-    "Lists the comments pinned to a carousel's slides, each with its whole thread. These are the creator's notes to you about the design, not comments on Instagram posts (the auto-reply tools are about those). waiting true means the creator spoke last, so it is your turn: make the change, then answer with reply_to_slide_comments. slideId works as the frameId of get_frame and update_frame. x and y are where the comment points, as fractions of the slide's width and height, and layerId is the layer it was placed on, if any.",
+    "Lists the comments on a carousel, each with its whole thread: those pinned to a slide, and those on the board as a whole, which have slideId null. These are the creator's notes to you about the design, not comments on Instagram posts (the auto-reply tools are about those). waiting true means the creator spoke last, so it is your turn: make the change, then answer with reply_to_slide_comments. For a pinned comment, slideId works as the frameId of get_frame and update_frame, x and y are where it points, as fractions of the slide's width and height, and layerId is the layer it was placed on, if any. A comment on the board has none of these: decide from its words which slides to change.",
     listSlideCommentsInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byCarouselId },
     async (actor, input) => {
@@ -307,14 +307,14 @@ const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'add_slide_comment',
-    'Pins a new comment to a slide, such as a question for the creator about that spot. To answer a comment that is there, use reply_to_slide_comments.',
+    'Adds a new comment, such as a question for the creator: pinned to a slide with slideId, x and y, or on the board as a whole without them. To answer a comment that is there, use reply_to_slide_comments.',
     addSlideCommentInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => addSlideComment(actor, input),
   ),
   makeTool(
     'reply_to_slide_comments',
-    'Replies to one or more slide comments. Send all your replies in one call. After a change, say what you changed in one short sentence. Leave the comment open: the creator resolves it. If a commentId is not on the carousel, no reply is sent, and commentIds names the missing ones.',
+    'Replies to one or more comments, on slides or on the board. Send all your replies in one call. After a change, say what you changed in one short sentence. Leave the comment open: the creator resolves it. If a commentId is not on the carousel, no reply is sent, and commentIds names the missing ones.',
     replyToSlideCommentsInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => replyToSlideComments(actor, input),
@@ -335,7 +335,7 @@ const SLIDE_COMMENT_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'resolve_slide_comment',
-    'Resolves a slide comment, or reopens it. Call it only when the creator asks for it in so many words. After you address a comment, reply and leave it open, so that they can check your work.',
+    'Resolves a comment, on a slide or on the board, or reopens it. Call it only when the creator asks for it in so many words. After you address a comment, reply and leave it open, so that they can check your work.',
     resolveSlideCommentInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => resolveSlideComment(actor, input),
