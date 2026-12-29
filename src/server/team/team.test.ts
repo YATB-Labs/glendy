@@ -13,7 +13,7 @@ vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>())
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('not used')) }))
 vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] }))
 
-const { changeMemberRole, listMembers, removeMember } = await import('./members')
+const { changeMemberRole, listMembers, removeMember, transferBrand } = await import('./members')
 const { acceptInvite, declineInvite, inviteMembers, listInvites, listMyInvites, previewInvite, resendInvite, revokeInvite } = await import('./invites')
 const { getBrandKit, listBrands, saveBrand } = await import('#/server/brands')
 const { setActiveBrand } = await import('#/server/mcp/oauth')
@@ -116,6 +116,19 @@ describe('a team always has an owner', () => {
     expect([roleOf('owner'), roleOf('member')]).toEqual([undefined, 'owner'])
   })
 
+  it('transfers in one step, or not at all', async () => {
+    const give = (by: string, userId: string) => transferBrand(as(by), { brandId: 'b1', userId, yourRole: 'member' })
+    expect(await give('admin', 'member')).toEqual({ ok: false, error: 'forbidden' })
+    expect(await give('owner', 'eve')).toEqual({ ok: false, error: 'member_not_found' })
+    // A failed second write takes the first one with it.
+    sql(`CREATE TRIGGER fails BEFORE UPDATE ON brand_member WHEN OLD.user_id = 'owner' BEGIN SELECT RAISE(ABORT, 'broken'); END`)
+    await expect(give('owner', 'member')).rejects.toThrow()
+    expect([roleOf('owner'), roleOf('member')]).toEqual(['owner', 'member'])
+    sql(`DROP TRIGGER fails`)
+    expect(await give('owner', 'member')).toEqual({ ok: true, userId: 'member', yourRole: 'member' })
+    expect([roleOf('owner'), roleOf('member'), roleOf('owner2')]).toEqual(['member', 'owner', 'owner'])
+  })
+
   it('keeps one when both owners step down at once', async () => {
     const results = await Promise.all(['owner', 'owner2'].map((id) => changeMemberRole(as(id), { brandId: 'b1', userId: id, role: 'member' })))
     expect(results.filter((r) => r.ok)).toHaveLength(1)
@@ -127,6 +140,20 @@ describe('a team always has an owner', () => {
     expect(harness.current.sqlite.prepare('SELECT id, owner_user_id FROM brand').all()).toEqual([{ id: 'b1', owner_user_id: 'owner2' }])
     sql(`DELETE FROM brand WHERE id = 'b1'`)
     expect(harness.current.sqlite.prepare('SELECT * FROM brand_member').all()).toEqual([])
+  })
+
+  it('hands over open top-ups, images in the making and a brand whose name the new owner used', () => {
+    sql(`
+      INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'owner2', 'studio');
+      INSERT INTO wallet_topup (id, user_id, brand_id, amount_cents, status) VALUES ('t1', 'owner', 'b1', 500, 'open');
+      INSERT INTO image_generation (id, user_id, brand_id, prompt, settings, reference_asset_ids, asset_id, status, hold_micros, created_at)
+        VALUES ('g1', 'owner', 'b1', 'a cat', '{}', '[]', 'as_1', 'generating', 5, 1), ('g2', 'member', 'b1', 'a dog', '{}', '[]', 'as_2', 'generating', 5, 1);
+      DELETE FROM user WHERE id = 'owner'; DELETE FROM user WHERE id = 'member';
+    `)
+    const all = (query: string) => harness.current.sqlite.prepare(query).all()
+    expect(all(`SELECT id, name FROM brand WHERE owner_user_id = 'owner2' ORDER BY id`)).toEqual([{ id: 'b1', name: 'Studio (b1)' }, { id: 'b3', name: 'studio' }])
+    expect(all('SELECT id, user_id FROM wallet_topup')).toEqual([{ id: 't1', user_id: 'owner2' }])
+    expect(all('SELECT id, user_id FROM image_generation ORDER BY id')).toEqual([{ id: 'g1', user_id: 'owner2' }, { id: 'g2', user_id: 'owner2' }])
   })
 
   it('does not delete the account of a last owner with a team', () => {
@@ -209,6 +236,38 @@ describe('invites', () => {
     expect(await previewInvite(null, { token: lastToken() })).toMatchObject({ invite: { inviteId, role: 'member' } })
   })
 
+  /** Runs `change` between an operation's checks and its write, where it asks to send an email. */
+  const meanwhile = (change: () => Promise<unknown>) => {
+    let done = false
+    Object.assign(env, {
+      AUTH_LIMITER: {
+        limit: async () => {
+          if (!done) {
+            done = true
+            await change()
+          }
+          return { success: true }
+        },
+      },
+    })
+  }
+
+  it('does not send an admin’s resend for an invite that became an owner’s', async () => {
+    const { inviteId } = await invite('zed@x.co')
+    meanwhile(() => invite('zed@x.co', 'owner'))
+    expect(await resendInvite(as('admin'), { inviteId })).toEqual({ ok: false, error: 'not_pending' })
+    expect(await previewInvite(null, { token: lastToken() })).toMatchObject({ invite: { inviteId, role: 'owner', state: 'pending' } })
+    expect(mail).toHaveLength(2)
+  })
+
+  it('makes no second invite for someone who joins while they are invited again', async () => {
+    const { inviteId } = await invite('zed@x.co')
+    meanwhile(() => acceptInvite(as('zed'), { inviteId }))
+    expect(await inviteMembers(as('owner'), { brandId: 'b1', emails: ['zed@x.co'] })).toMatchObject({ results: [{ ok: false, error: 'already_member' }] })
+    await removeMember(as('owner'), { brandId: 'b1', userId: 'zed' })
+    expect((await listMyInvites(as('zed'))).invites).toEqual([])
+  })
+
   it('answers for each address', async () => {
     expect(await inviteMembers(as('owner'), { brandId: 'b1', emails: ['MEMBER@x.co', 'a@x.co', 'a@x.co'] })).toMatchObject({ results: [{ email: 'member@x.co', error: 'already_member' }, { email: 'a@x.co', ok: true }] })
     mailWorks = false
@@ -258,6 +317,18 @@ it('moves brands, wallets and customers of the version before teams', () => {
     { brand_id: 'a', amount_micros: 5 },
     { brand_id: 'b', amount_micros: 7 },
   ])
+  // What the live version still writes while this deploys.
+  db.exec(`
+    INSERT INTO user (id, name, email) VALUES ('u3', 'Three', '3@x.co');
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('d', 'u3', 'D');
+    INSERT INTO billing_customer (user_id, stripe_customer_id) VALUES ('u3', 'cus_3');
+    INSERT INTO wallet_topup (id, user_id, amount_cents, status) VALUES ('t3', 'u3', 500, 'open');
+    INSERT INTO wallet_ledger (reference_id, entry_type, user_id, brand_id, amount_micros, created_at) VALUES ('g1', 'image_hold', 'u2', 'c', -3, 4);
+    INSERT INTO wallet_ledger (reference_id, entry_type, user_id, amount_micros, created_at) VALUES ('g1', 'image_settle', 'u2', 1, 5), ('t4', 'topup', 'u2', 9, 6);
+  `)
+  // A refund goes back to the wallet that was charged, and other money to the first brand.
+  expect(db.prepare('SELECT entry_type, brand_id FROM wallet_ledger WHERE created_at > 4 ORDER BY created_at').all()).toEqual([{ entry_type: 'image_settle', brand_id: 'c' }, { entry_type: 'topup', brand_id: 'b' }])
+  expect(db.prepare('SELECT brand_id FROM wallet_topup').all()).toEqual([{ brand_id: 'd' }])
   // Two's customer holds the cards and invoices of two brands, so neither takes it.
-  expect(db.prepare('SELECT brand_id, stripe_customer_id FROM brand_billing_customer').all()).toEqual([{ brand_id: 'a', stripe_customer_id: 'cus_1' }])
+  expect(db.prepare('SELECT brand_id, stripe_customer_id FROM brand_billing_customer').all()).toEqual([{ brand_id: 'a', stripe_customer_id: 'cus_1' }, { brand_id: 'd', stripe_customer_id: 'cus_3' }])
 })

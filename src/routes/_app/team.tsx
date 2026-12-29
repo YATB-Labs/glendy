@@ -2,7 +2,7 @@ import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { InviteDialog, Invites } from '#/components/team/invites'
 import { Members } from '#/components/team/members'
-import { Button, CARD } from '#/components/ui'
+import { Button, buttonClass, CARD } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { canManage } from '#/lib/team'
 import { fetchTeamPage } from '#/server/team/functions'
@@ -59,7 +59,7 @@ function TeamPage() {
               type="button"
               aria-pressed={shown === one}
               onClick={() => setTab(one)}
-              className="h-11 cursor-pointer rounded-full px-4 text-sm font-medium text-zinc-600 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 sm:h-10"
+              className={`${buttonClass('quiet', 'sm')} aria-pressed:bg-brand-50 aria-pressed:text-brand-700`}
             >
               {t(TABS[one])} <span className="tabular-nums opacity-70">{one === 'members' ? members.length : invites.length}</span>
             </button>

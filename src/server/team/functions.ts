@@ -6,21 +6,21 @@ import { requireBrand } from '#/server/brands'
 import { ACTIVE_BRAND_COOKIE, requireVerifiedUser, verifiedUser, webActor } from '#/server/session'
 import { getPublicConfig } from '#/server/viewer'
 import { acceptInvite, acceptInviteInput, declineInvite, inviteIdInput, inviteMembers, inviteMembersInput, inviteTokenInput, listInvites, previewInvite, resendInvite, revokeInvite } from './invites'
-import { changeMemberRole, changeMemberRoleInput, listMembers, removeMember, removeMemberInput } from './members'
+import { changeMemberRole, changeMemberRoleInput, listMembers, removeMember, removeMemberInput, transferBrand, transferBrandInput } from './members'
 import { canManage } from '#/lib/team'
 
 /** Keeps the choice for a year. The server sets the cookie, because Safari drops a script's after a week. */
 const setActive = (brandId: string) =>
   setCookie(ACTIVE_BRAND_COOKIE, brandId, { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax', httpOnly: true, secure: import.meta.env.PROD })
 
-/** Makes a team the one the app shows. `switched` is false when it is already, or when the user isn't in it. */
+/** Makes a team the one the app shows. `ok`: the user is in it. `switched`: it was another one until now, as this browser's cookie has it. */
 export const switchTeam = createServerFn({ method: 'POST' })
   .validator(z.object({ brandId: z.string().min(1) }))
   .handler(async ({ data }) => {
-    if (getCookie(ACTIVE_BRAND_COOKIE) === data.brandId) return { switched: false }
-    const switched = Boolean(await requireBrand((await requireVerifiedUser()).id, data.brandId))
+    if (!(await requireBrand((await requireVerifiedUser()).id, data.brandId))) return { ok: false, switched: false }
+    const switched = getCookie(ACTIVE_BRAND_COOKIE) !== data.brandId
     if (switched) setActive(data.brandId)
-    return { switched }
+    return { ok: true, switched }
   })
 
 export const fetchTeamPage = createServerFn({ method: 'GET' }).handler(async () => {
@@ -46,6 +46,10 @@ export const withdrawInvite = createServerFn({ method: 'POST' })
 export const setMemberRole = createServerFn({ method: 'POST' })
   .validator(changeMemberRoleInput)
   .handler(async ({ data }) => changeMemberRole(await webActor(), data))
+
+export const transferTeam = createServerFn({ method: 'POST' })
+  .validator(transferBrandInput)
+  .handler(async ({ data }) => transferBrand(await webActor(), data))
 
 export const takeOutMember = createServerFn({ method: 'POST' })
   .validator(removeMemberInput)

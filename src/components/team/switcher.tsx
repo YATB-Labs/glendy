@@ -62,7 +62,7 @@ export function TeamSwitcher({ teams, invites: waiting }: { teams: SwitcherTeam[
                 aria-checked={team.active}
                 disabled={pending}
                 className={MENU_ITEM}
-                onClick={() => (team.active ? close() : void run(pick({ data: { brandId: team.id } }).then((result) => result.switched), openSection))}
+                onClick={() => (team.active ? close() : void run(pick({ data: { brandId: team.id } }).then((result) => result.ok), openSection))}
               >
                 <TeamMark name={team.name} />
                 <span className="min-w-0 flex-1">

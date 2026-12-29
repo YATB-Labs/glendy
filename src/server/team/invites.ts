@@ -1,7 +1,7 @@
 // Invites to a brand, which the app calls a team. The emailed link holds a secret, saved here only as a hash. It shows the
 // invite; joining takes an account with the invited email.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { INVITE_TTL_MS, invitePath, MAX_INVITE_EMAILS, mayManage, grantable, canManage, ROLES, type Role } from '#/lib/team'
 import { ownedBrand, requireBrand, type BrandActor } from '#/server/brands'
@@ -54,6 +54,13 @@ export const inviteMembersInput = teamInput.extend({
 
 export type InviteResult = { email: string } & ({ ok: true; inviteId: string } | { ok: false; error: 'already_member' | 'forbidden' | SendError; inviteId?: string })
 
+const membersWith = (brandId: string, emails: string[]) =>
+  db
+    .select({ email: sql<string>`lower(${user.email})`.as('member_email') })
+    .from(brandMember)
+    .innerJoin(user, eq(user.id, brandMember.userId))
+    .where(and(eq(brandMember.brandId, brandId), inArray(sql`lower(${user.email})`, emails)))
+
 /** Emails an invite to each address. An address with a pending invite gets a new link, with the role given now. */
 export async function inviteMembers(
   actor: BrandActor,
@@ -64,12 +71,7 @@ export async function inviteMembers(
   if (!team) return { ok: false, error: 'not_found' }
   if (!mayManage(team.role, role)) return { ok: false, error: 'forbidden' }
   const unique = [...new Set(emails)]
-  const members = await db
-    .select({ email: sql<string>`lower(${user.email})` })
-    .from(brandMember)
-    .innerJoin(user, eq(user.id, brandMember.userId))
-    .where(and(eq(brandMember.brandId, team.id), inArray(sql`lower(${user.email})`, unique)))
-  const joined = new Set(members.map((row) => row.email))
+  const joined = new Set((await membersWith(team.id, unique)).map((row) => row.email))
 
   const results: InviteResult[] = []
   for (const to of unique) {
@@ -78,9 +80,27 @@ export async function inviteMembers(
     else {
       const { token, tokenHash, expiresAt } = await newLink()
       const fresh = { role, tokenHash, expiresAt, invitedByUserId: actor.userId, updatedAt: new Date() }
+      const now = sql<Date>`${fresh.updatedAt.getTime()}`
       const [saved] = await db
         .insert(brandInvite)
-        .values({ id: crypto.randomUUID(), brandId: team.id, email: to, status: 'pending', ...fresh })
+        // Nothing to insert or replace for someone who joined since the list above was read.
+        .select(
+          db
+            .select({
+              id: sql<string>`${crypto.randomUUID()}`.as('id'),
+              brandId: brand.id,
+              email: sql<string>`${to}`.as('email'),
+              role: sql<Role>`${role}`.as('role'),
+              tokenHash: sql<string>`${tokenHash}`.as('token_hash'),
+              status: sql<'pending'>`'pending'`.as('status'),
+              invitedByUserId: sql<string>`${actor.userId}`.as('invited_by_user_id'),
+              expiresAt: sql<Date>`${expiresAt.getTime()}`.as('expires_at'),
+              createdAt: now.as('created_at'),
+              updatedAt: now.as('updated_at'),
+            })
+            .from(brand)
+            .where(and(eq(brand.id, team.id), notExists(membersWith(team.id, [to])))),
+        )
         .onConflictDoUpdate({
           target: [brandInvite.brandId, brandInvite.email],
           targetWhere: sql`${brandInvite.status} = 'pending'`,
@@ -90,7 +110,7 @@ export async function inviteMembers(
         })
         .returning({ id: brandInvite.id })
       if (!saved) {
-        results.push({ email: to, ok: false, error: 'forbidden' })
+        results.push({ email: to, ok: false, error: (await membersWith(team.id, [to])).length > 0 ? 'already_member' : 'forbidden' })
         continue
       }
       // An invite whose email failed stays, to be sent again.
@@ -155,7 +175,7 @@ export async function resendInvite(
   const saved = await db
     .update(brandInvite)
     .set({ tokenHash, expiresAt, updatedAt: new Date() })
-    .where(and(eq(brandInvite.id, inviteId), eq(brandInvite.status, 'pending')))
+    .where(pendingAs(found.invite))
     .returning({ id: brandInvite.id })
   if (saved.length === 0) return { ok: false, error: 'not_pending' }
   const sent = await send(actor, found.invite.email, { brandName: found.team.name, role: found.invite.role, token, expiresAt })
@@ -170,12 +190,17 @@ export async function revokeInvite(
   const { inviteId } = inviteIdInput.parse(input)
   const found = await managedInvite(actor, inviteId)
   if (!found.ok) return found
-  if (found.invite.status !== 'revoked' && !(await close(inviteId, 'revoked'))) return { ok: false, error: 'not_pending' }
+  if (found.invite.status !== 'revoked' && !(await close(found.invite, 'revoked'))) return { ok: false, error: 'not_pending' }
   return { ok: true, inviteId }
 }
 
-const close = async (inviteId: string, status: 'revoked' | 'declined') =>
-  (await db.update(brandInvite).set({ status, updatedAt: new Date() }).where(and(eq(brandInvite.id, inviteId), eq(brandInvite.status, 'pending'))).returning({ id: brandInvite.id })).length > 0
+type Invite = typeof brandInvite.$inferSelect
+
+/** An open invite with the role that was checked. Another person can invite the same address with a new role in the meantime. */
+const pendingAs = ({ id, role }: Invite) => and(eq(brandInvite.id, id), eq(brandInvite.status, 'pending'), eq(brandInvite.role, role))
+
+const close = async (invite: Invite, status: 'revoked' | 'declined') =>
+  (await db.update(brandInvite).set({ status, updatedAt: new Date() }).where(pendingAs(invite)).returning({ id: brandInvite.id })).length > 0
 
 /** An invite with its brand and who sent it, as the invited person sees it. */
 const inviteRows = () =>
@@ -297,6 +322,6 @@ export async function declineInvite(
   const { inviteId } = inviteIdInput.parse(input)
   const mine = await myInvite(actor, inviteId)
   if (!mine) return { ok: false, error: 'not_found' }
-  if (mine.invite.status !== 'declined' && !(await close(inviteId, 'declined'))) return { ok: false, error: 'not_pending' }
+  if (mine.invite.status !== 'declined' && !(await close(mine.invite, 'declined'))) return { ok: false, error: 'not_pending' }
   return { ok: true, inviteId }
 }

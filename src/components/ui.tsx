@@ -22,7 +22,7 @@ export function GlendyLogo({ reloadDocument }: { reloadDocument?: boolean }) {
   )
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'dangerSoft' | 'inverse'
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'dangerSoft' | 'quiet' | 'quietDanger' | 'inverse'
 type ButtonSize = 'md' | 'sm'
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
@@ -31,6 +31,9 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   danger: 'bg-red-700 text-white hover:bg-red-800 disabled:opacity-60',
   /** A destructive action that can be undone, so it needs no confirm step. */
   dangerSoft: 'bg-red-50 text-red-700 hover:bg-red-100 disabled:bg-zinc-100 disabled:text-zinc-400',
+  /** Beside a row, where a filled button would shout. */
+  quiet: 'text-zinc-700 hover:bg-zinc-100 disabled:opacity-50',
+  quietDanger: 'text-red-700 hover:bg-red-50 disabled:opacity-50',
   /** For a brand-colored panel. */
   inverse: 'bg-white text-brand-700 shadow-sm hover:bg-brand-50 focus-visible:outline-white',
 }

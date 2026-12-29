@@ -21,7 +21,7 @@ import { sendCallLimitEmail, sendFreeWeeklyLimitEmail } from '#/server/email'
 import { captureServerException } from '#/server/posthog'
 import type { AgentCallsActor } from './agent-calls'
 import { captureBillingEvent, captureCheckoutCanceled, captureStripeEvent, checkoutIdOf, planProperties } from './analytics'
-import { isBrandCustomer, stripeCustomer } from './customer'
+import { mayOpenCustomer, stripeCustomer } from './customer'
 import { billingEnabled } from './flags'
 import { alertCallLimit, alertCheckoutExpired, alertFreeWeeklyLimit, alertStripeEvent } from './slack-alerts'
 import {
@@ -423,8 +423,7 @@ export async function openCallPlanPortal(
   if (!access.ok) return access
   const row = (await currentRow(brandId)) ?? (await brandRows(brandId))[0]
   if (!row) return { ok: false, error: 'not_found' }
-  // The portal shows all of a customer's cards, invoices and plans, so one that is not the brand's own opens only for who pays with it.
-  if (row.userId !== actor.userId && !(await isBrandCustomer(brandId, row.stripeCustomerId))) return { ok: false, error: 'payer_only' }
+  if (!(await mayOpenCustomer(actor.userId, brandId, row.stripeCustomerId))) return { ok: false, error: 'payer_only' }
   try {
     const returnUrl = billingUrl(brandId, '&portal=returned')
     const updating = flow === 'update' && isCallPlanEntitled(row) && !row.autoReplyAddon

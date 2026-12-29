@@ -5,7 +5,7 @@ import { billingUrl, getCallPlan, openCallPlanPortal, openCallPlanPortalInput, u
 import { walletBalanceMicros } from '#/server/billing/wallet'
 import { ownedBrand } from '#/server/brands'
 import { acceptInvite, declineInvite, inviteIdInput, inviteMembers, inviteMembersInput, listInvites, listMyInvites, resendInvite, revokeInvite } from '#/server/team/invites'
-import { changeMemberRole, changeMemberRoleInput, listMembers, removeMember, removeMemberInput, teamInput } from '#/server/team/members'
+import { changeMemberRole, changeMemberRoleInput, listMembers, removeMember, removeMemberInput, teamInput, transferBrand, transferBrandInput } from '#/server/team/members'
 import { setActiveBrand, setActiveBrandInput, type McpActor } from './oauth'
 import { makeTool, type McpTool } from './tool'
 
@@ -87,10 +87,21 @@ export const TEAM_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'change_member_role',
-    "Changes someone's role in a brand. For owners and admins, and only an owner can make or change an owner. To transfer a brand, make the other person an owner, then change the user's own role. The last owner can't step down. Confirm with the user first.",
+    "Changes someone's role in a brand. For owners and admins, and only an owner can make or change an owner. The last owner can't step down: use transfer_brand. Confirm with the user first.",
     changeMemberRoleInput.extend({ brandId: teamToolInput.shape.brandId, userId: changeMemberRoleInput.shape.userId.describe('From list_members.') }),
     { annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, brand: 'none' },
     (actor, input) => explained(changeMemberRole(actor, input)),
+  ),
+  makeTool(
+    'transfer_brand',
+    "Makes someone in a brand an owner and changes the user's own role from owner to yourRole, in one step. Only for owners. The brand's plan and saved card stay as they are. Confirm with the user first.",
+    transferBrandInput.extend({
+      brandId: teamToolInput.shape.brandId,
+      userId: transferBrandInput.shape.userId.describe('The new owner, from list_members.'),
+      yourRole: transferBrandInput.shape.yourRole.describe("The user's own role afterwards."),
+    }),
+    { annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false }, brand: 'none' },
+    (actor, input) => explained(transferBrand(actor, input)),
   ),
   makeTool(
     'remove_member',

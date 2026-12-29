@@ -84,14 +84,22 @@ BEGIN
 	SELECT RAISE(ABORT, 'last_owner');
 END;
 --> statement-breakpoint
--- `brand.owner_user_id` and `agent_call_subscription.user_id` delete their row with the user. A brand with another owner
--- stays, with its plan; one that nobody else is in goes; one that would lose its last owner stops the delete.
+-- These rows delete with the user they name. A brand with another owner stays, with its plan, its open top-ups and the
+-- images it has paid for; one that nobody else is in goes; one that would lose its last owner stops the delete. A brand
+-- whose new owner made one with the same name gets part of its id behind it, for `brand_owner_name_unique`.
 CREATE TRIGGER `user_delete_keeps_shared_brands` BEFORE DELETE ON `user`
 BEGIN
-	UPDATE `brand` SET `owner_user_id` = (SELECT `user_id` FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `role` = 'owner' AND `user_id` <> OLD.`id` ORDER BY `created_at` LIMIT 1)
+	UPDATE `brand` SET `name` = substr(`name`, 1, 70) || ' (' || substr(`id`, 1, 6) || ')'
+	WHERE `owner_user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` AS `other` WHERE lower(`other`.`name`) = lower(`brand`.`name`)
+		AND `other`.`owner_user_id` = (SELECT `user_id` FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `role` = 'owner' AND `user_id` <> OLD.`id` ORDER BY `created_at`, `user_id` LIMIT 1));
+	UPDATE `brand` SET `owner_user_id` = (SELECT `user_id` FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `role` = 'owner' AND `user_id` <> OLD.`id` ORDER BY `created_at`, `user_id` LIMIT 1)
 	WHERE `owner_user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `role` = 'owner' AND `user_id` <> OLD.`id`);
 	UPDATE `agent_call_subscription` SET `user_id` = (SELECT `owner_user_id` FROM `brand` WHERE `id` = `agent_call_subscription`.`brand_id`)
 	WHERE `user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` WHERE `id` = `agent_call_subscription`.`brand_id` AND `owner_user_id` <> OLD.`id`);
+	UPDATE `wallet_topup` SET `user_id` = (SELECT `owner_user_id` FROM `brand` WHERE `id` = `wallet_topup`.`brand_id`)
+	WHERE `user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` WHERE `id` = `wallet_topup`.`brand_id` AND `owner_user_id` <> OLD.`id`);
+	UPDATE `image_generation` SET `user_id` = (SELECT `owner_user_id` FROM `brand` WHERE `id` = `image_generation`.`brand_id`)
+	WHERE `user_id` = OLD.`id` AND EXISTS (SELECT 1 FROM `brand` WHERE `id` = `image_generation`.`brand_id` AND `owner_user_id` <> OLD.`id`);
 	DELETE FROM `brand` WHERE `id` IN (SELECT `brand_id` FROM `brand_member` WHERE `user_id` = OLD.`id`)
 		AND NOT EXISTS (SELECT 1 FROM `brand_member` WHERE `brand_id` = `brand`.`id` AND `user_id` <> OLD.`id`);
 END;
@@ -112,14 +120,29 @@ END;
 --> statement-breakpoint
 UPDATE `wallet_ledger` SET `brand_id` = (SELECT `id` FROM `brand` WHERE `owner_user_id` = `wallet_ledger`.`user_id` ORDER BY `created_at`, `id` LIMIT 1);
 --> statement-breakpoint
--- The version that is live while this deploys writes rows without a brand.
+-- The version that is live while this deploys writes rows without a brand. A settlement goes to the wallet of its hold.
 CREATE TRIGGER `wallet_ledger_brand` AFTER INSERT ON `wallet_ledger`
 WHEN NEW.`brand_id` IS NULL
 BEGIN
-	UPDATE `wallet_ledger` SET `brand_id` = (SELECT `id` FROM `brand` WHERE `owner_user_id` = NEW.`user_id` ORDER BY `created_at`, `id` LIMIT 1)
+	UPDATE `wallet_ledger` SET `brand_id` = coalesce(
+		(SELECT `brand_id` FROM `wallet_ledger` WHERE `reference_id` = NEW.`reference_id` AND `entry_type` = 'image_hold'),
+		(SELECT `id` FROM `brand` WHERE `owner_user_id` = NEW.`user_id` ORDER BY `created_at`, `id` LIMIT 1))
 	WHERE `reference_id` = NEW.`reference_id` AND `entry_type` = NEW.`entry_type`;
+END;
+--> statement-breakpoint
+CREATE TRIGGER `wallet_topup_brand` AFTER INSERT ON `wallet_topup`
+WHEN NEW.`brand_id` IS NULL
+BEGIN
+	UPDATE `wallet_topup` SET `brand_id` = (SELECT `id` FROM `brand` WHERE `owner_user_id` = NEW.`user_id` ORDER BY `created_at`, `id` LIMIT 1) WHERE `id` = NEW.`id`;
 END;
 --> statement-breakpoint
 -- Stripe customers become per brand. One whose user has one brand holds only that brand's cards and invoices, so it stays.
 INSERT INTO `brand_billing_customer` (`brand_id`, `stripe_customer_id`)
 SELECT min(b.`id`), c.`stripe_customer_id` FROM `billing_customer` c JOIN `brand` b ON b.`owner_user_id` = c.`user_id` GROUP BY c.`user_id` HAVING count(*) = 1;
+--> statement-breakpoint
+-- And one that the version before this still makes while this deploys.
+CREATE TRIGGER `billing_customer_brand` AFTER INSERT ON `billing_customer`
+WHEN (SELECT count(*) FROM `brand` WHERE `owner_user_id` = NEW.`user_id`) = 1
+BEGIN
+	INSERT OR IGNORE INTO `brand_billing_customer` (`brand_id`, `stripe_customer_id`) SELECT `id`, NEW.`stripe_customer_id` FROM `brand` WHERE `owner_user_id` = NEW.`user_id`;
+END;

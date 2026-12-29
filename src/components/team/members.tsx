@@ -5,7 +5,7 @@ import { Button, FormError, Picker } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { grantable, mayManage, ROLES, type Role } from '#/lib/team'
-import { setMemberRole, takeOutMember } from '#/server/team/functions'
+import { setMemberRole, takeOutMember, transferTeam } from '#/server/team/functions'
 import type { MemberView } from '#/server/team/members'
 import { Icon, Menu, MENU_ITEM, ROLE } from './parts'
 
@@ -138,15 +138,16 @@ export function Members({ brandId, teamName, mine, members, onChanged }: { brand
         </tbody>
       </table>
       {error && <div className="p-4 pt-0"><FormError message={error} /></div>}
-      {asking && <ConfirmChange brandId={brandId} teamName={teamName} me={members.find((m) => m.you)!} pending={asking} onClose={() => setAsking(null)} onChanged={onChanged} />}
+      {asking && <ConfirmChange brandId={brandId} teamName={teamName} pending={asking} onClose={() => setAsking(null)} onChanged={onChanged} />}
     </>
   )
 }
 
-function ConfirmChange({ brandId, teamName, me, pending, onClose, onChanged }: { brandId: string; teamName: string; me: MemberView; pending: Pending; onClose: () => void; onChanged: (words: string) => Promise<void> }) {
+function ConfirmChange({ brandId, teamName, pending, onClose, onChanged }: { brandId: string; teamName: string; pending: Pending; onClose: () => void; onChanged: (words: string) => Promise<void> }) {
   const { t } = useI18n()
   const saveRole = useServerFn(setMemberRole)
   const remove = useServerFn(takeOutMember)
+  const transfer = useServerFn(transferTeam)
   const [after, setAfter] = useState<Role>('owner')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -162,9 +163,8 @@ function ConfirmChange({ brandId, teamName, me, pending, onClose, onChanged }: {
 
   async function change() {
     if (kind === 'remove' || kind === 'leave') return remove({ data: { brandId, userId: who.userId } })
-    const saved = await saveRole({ data: { brandId, userId: who.userId, role } })
-    // The new owner comes first, so the team has one all along.
-    return saved.ok && kind === 'owner' && after !== 'owner' ? saveRole({ data: { brandId, userId: me.userId, role: after } }) : saved
+    if (kind === 'owner' && after !== 'owner') return transfer({ data: { brandId, userId: who.userId, yourRole: after } })
+    return saveRole({ data: { brandId, userId: who.userId, role } })
   }
 
   async function confirm() {

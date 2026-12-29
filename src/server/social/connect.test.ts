@@ -186,6 +186,16 @@ describe('completeConnect', () => {
     expect(scopes()).toEqual([{ scopes: 'instagram_basic instagram_manage_insights instagram_content_publish' }])
   })
 
+  it('saves nothing for someone removed from the brand since the start', async () => {
+    const url = await start({ platform: 'instagram', brandId: 'b1' })
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_member (brand_id, user_id, role, created_at) VALUES ('b1', 'u2', 'owner', 1);
+      DELETE FROM brand_member WHERE brand_id = 'b1' AND user_id = 'u1';
+    `)
+    expect(await completeConnect(dana, { platform: 'instagram', ...(await consent(url, IG_ALL)) })).toMatchObject({ ok: false, error: 'expired' })
+    expect(rows(`SELECT * FROM social_connection`)).toEqual([])
+  })
+
   it("refuses another user's attempt and a replayed one", async () => {
     const url = await start({ platform: 'instagram', brandId: 'b1' })
     const callback = await consent(url, IG_ALL)

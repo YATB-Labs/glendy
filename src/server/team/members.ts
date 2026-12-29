@@ -1,5 +1,6 @@
 // Who is in a brand, which the app calls a team, and their roles. Everyone in it sees the list; owners and admins change it.
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, exists } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { mayManage, ROLES, type Role } from '#/lib/team'
 import { ownedBrand, type BrandActor } from '#/server/brands'
@@ -53,7 +54,7 @@ async function keepingAnOwner<T>(write: Promise<T[]>): Promise<{ ok: true } | { 
 
 export const changeMemberRoleInput = teamInput.extend({ userId: z.string().min(1), role: z.enum(ROLES) })
 
-/** Gives someone a role. To transfer a brand, an owner makes someone else an owner, and can then change their own role. */
+/** Gives someone a role. */
 export async function changeMemberRole(
   actor: BrandActor,
   input: z.infer<typeof changeMemberRoleInput>,
@@ -73,6 +74,30 @@ export async function changeMemberRole(
     if (!saved.ok) return saved
   }
   return { ok: true, userId, role }
+}
+
+export const transferBrandInput = teamInput.extend({ userId: z.string().min(1), yourRole: z.enum(ROLES).exclude(['owner']) })
+
+/** Makes someone an owner in the actor's place, who stays with `yourRole`. Both or neither. */
+export async function transferBrand(
+  actor: BrandActor,
+  input: z.infer<typeof transferBrandInput>,
+): Promise<{ ok: true; userId: string; yourRole: Role } | { ok: false; error: ChangeError }> {
+  const { brandId, userId, yourRole } = transferBrandInput.parse(input)
+  const found = await target(actor, brandId, userId)
+  if (!found.ok) return found
+  if (found.team.role !== 'owner') return { ok: false, error: 'forbidden' }
+  const other = alias(brandMember, 'other')
+  const isOwner = (id: string) => exists(db.select({ role: other.role }).from(other).where(and(eq(other.brandId, found.team.id), eq(other.userId, id), eq(other.role, 'owner'))))
+  const give = (id: string, role: Role, provided: string) =>
+    db
+      .update(brandMember)
+      .set({ role, updatedAt: new Date() })
+      .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, id), isOwner(provided)))
+      .returning({ userId: brandMember.userId })
+  // One transaction. The first finds nothing if the actor is no longer an owner, and the second if the first did not happen.
+  const saved = await keepingAnOwner(db.batch([give(userId, 'owner', actor.userId), give(actor.userId, yourRole, userId)]).then(([made, left]) => (made.length ? left : [])))
+  return saved.ok ? { ok: true, userId, yourRole } : saved
 }
 
 export const removeMemberInput = teamInput.extend({ userId: z.string().min(1) })

@@ -17,7 +17,7 @@ A brand has many people, each with one role. A person can be in many brands.
 | See and manage billing and the image wallet | Yes | Yes | No |
 
 Admins can't touch owners, so an admin can't promote themselves and take over. A brand always has an owner. To transfer
-one, an owner makes someone else an owner, or invites their email as owner, and then changes their own role or leaves.
+one, an owner makes someone else an owner in their place, in one step, or invites their email as owner.
 
 `src/lib/team.ts` holds these rules for the server and the app.
 
@@ -42,7 +42,7 @@ triggers, because two requests at once would both pass a check in code:
 
 - A new brand gets its creator as an owner. This also covers the version that is still live during the deploy.
 - No update or delete can leave a brand without an owner. The operations return it as `last_owner`.
-- Deleting a user hands their shared brands to another owner, deletes brands that nobody else is in, and stops if a
+- Deleting a user hands their shared brands, open top-ups and images in the making to another owner, deletes brands that nobody else is in, and stops if a
   brand with other people would lose its last owner.
 
 ## Invites
@@ -74,7 +74,7 @@ brand it was loaded with when it saves, so a switch in another tab can't move th
 
 `src/server/mcp/team-tools.ts` runs the same operations as the web app. `list_brands` has `role` and `active`. The tools
 are `set_active_brand`, `list_members`, `invite_member`, `list_invites`, `resend_invite`, `revoke_invite`,
-`change_member_role`, `remove_member`, `list_my_invites`, `accept_invite`, `decline_invite`, and, while billing is on,
+`change_member_role`, `transfer_brand`, `remove_member`, `list_my_invites`, `accept_invite`, `decline_invite`, and, while billing is on,
 `get_billing` and `create_billing_portal_link`.
 
 They use no MCP calls, so a brand at its limit can still fix that. MCP analytics record only their outcome, because
@@ -85,16 +85,17 @@ their arguments and answers hold emails and billing links.
 - **One Stripe customer for each brand.** Stripe's portal shows everything a customer has, so a customer that several
   brands share would show an admin of one brand the invoices of another. The migration gives a user's old customer to
   their brand when they have exactly one. A plan on an older shared customer keeps running, and only the person who set
-  it up can open its portal (`payer_only`).
+  it up can open its portal (`payer_only`). If their account is deleted, nobody can, and it is changed in Stripe.
 - **One image wallet for each brand.** Everyone in it spends it, and owners and admins fill it. The migration moves a
   user's balance to the first brand they made.
-- **Free calls stay per person**: 500 a week, shared over their brands without a plan. The $20 plan covers everyone in
+- **Free calls stay per person**: 100 a week, shared over their brands without a plan. The $20 plan covers everyone in
   the brand. There is no price per seat.
 - A transfer doesn't change the card. The old one is charged until someone changes it in the portal.
 
 ## Known limits
 
 - A signed file link that was already handed out works until it expires.
+- Invites that a removed or demoted person sent stay open. Owners and admins see who sent each one and can revoke it.
 - A board that a removed person has open still hears that it changed, but not what changed.
 
 ## Decisions

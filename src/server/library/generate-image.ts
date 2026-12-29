@@ -22,7 +22,7 @@ import { imageSize } from '#/lib/styles'
 import { uploadPath } from '#/lib/uploads'
 import { billingEnabled } from '#/server/billing/flags'
 import { chargedMicros, holdForImage, settleImageHold, walletBalanceMicros, walletUrl } from '#/server/billing/wallet'
-import { memberOf, ownedBrand } from '#/server/brands'
+import { memberOf, ownedBrand, requireManager } from '#/server/brands'
 import { AiFailure, generateImage as askForImage, requestCostMicros } from '#/server/carousel/ai'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, imageGeneration, walletLedger } from '#/server/db/schema'
@@ -82,7 +82,8 @@ export type ImageGenerationView = {
   costUsd: number | null
   /** What is held from the wallet while it is generating. */
   heldUsd: number | null
-  balanceUsd: number
+  /** Null for a member, who can spend the wallet but not see it. */
+  balanceUsd: number | null
   errorCode: ImageError | null
 }
 
@@ -95,7 +96,12 @@ const generationRow = (actor: Actor, id: string) =>
     .where(and(eq(imageGeneration.id, id), memberOf(actor.userId)))
     .get()
 
-async function view(row: typeof imageGeneration.$inferSelect): Promise<ImageGenerationView> {
+/** The wallet's balance, for the brand's owners and admins. */
+async function balanceFor(actor: Actor, brandId: string) {
+  return (await requireManager(actor.userId, brandId)).ok ? usd(await walletBalanceMicros(brandId)) : null
+}
+
+async function view(actor: Actor, row: typeof imageGeneration.$inferSelect): Promise<ImageGenerationView> {
   const ready = row.status === 'ready'
   return {
     generationId: row.id,
@@ -106,7 +112,7 @@ async function view(row: typeof imageGeneration.$inferSelect): Promise<ImageGene
     url: ready ? new URL(uploadPath(row.brandId, row.assetId), env.BETTER_AUTH_URL).toString() : null,
     costUsd: row.costMicros === null ? null : usd(row.costMicros),
     heldUsd: row.status === 'generating' ? usd(row.holdMicros) : null,
-    balanceUsd: usd(await walletBalanceMicros(row.brandId)),
+    balanceUsd: await balanceFor(actor, row.brandId),
     errorCode: row.errorCode,
   }
 }
@@ -115,7 +121,7 @@ export type GenerateImageResult =
   | { ok: true; generation: ImageGenerationView }
   | { ok: false; error: 'billing_off' | 'not_found' }
   | { ok: false; error: 'reference_not_found'; uploadIds: string[] }
-  | { ok: false; error: 'insufficient_balance'; requiredUsd: number; balanceUsd: number; topUpUrl: string }
+  | { ok: false; error: 'insufficient_balance'; requiredUsd: number; balanceUsd: number | null; topUpUrl: string }
 
 /** Holds an upper estimate of the cost and starts making it. Poll getImageGeneration until its status leaves `generating`. */
 export async function generateImage(actor: Actor, raw: z.input<typeof generateImageInput>): Promise<GenerateImageResult> {
@@ -152,7 +158,7 @@ export async function generateImage(actor: Actor, raw: z.input<typeof generateIm
       db.delete(imageGeneration).where(and(eq(imageGeneration.id, id), notExists(db.select().from(walletLedger).where(eq(walletLedger.referenceId, id))))),
     ])
     row = await generationRow(actor, id)
-    if (!row) return { ok: false, error: 'insufficient_balance', requiredUsd: usd(holdMicros), balanceUsd: usd(await walletBalanceMicros(target.id)), topUpUrl: walletUrl(target.id) }
+    if (!row) return { ok: false, error: 'insufficient_balance', requiredUsd: usd(holdMicros), balanceUsd: await balanceFor(actor, target.id), topUpUrl: walletUrl(target.id) }
   }
   // Also starts one that a crashed earlier call paid for but never started; a running one is found, not doubled.
   if (row.status === 'generating') {
@@ -167,7 +173,7 @@ export async function generateImage(actor: Actor, raw: z.input<typeof generateIm
       }
     }
   }
-  return { ok: true, generation: await view(row) }
+  return { ok: true, generation: await view(actor, row) }
 }
 
 /** The ids that are not a ready picture in the brand's library. */
@@ -192,7 +198,7 @@ export async function getImageGeneration(
   for (;;) {
     const row = await generationRow(actor, input.generationId)
     if (!row) return { ok: false, error: 'not_found' }
-    if (row.status !== 'generating' || Date.now() >= deadline) return { ok: true, generation: await view(row) }
+    if (row.status !== 'generating' || Date.now() >= deadline) return { ok: true, generation: await view(actor, row) }
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
 }

@@ -217,6 +217,8 @@ export async function completeConnect(
   const fail = (error: ConnectError) => ({ ok: false as const, returnTo: row.returnTo, error })
   if (input.error) return fail(input.error === 'access_denied' ? 'denied' : 'unknown')
   if (!input.code) return fail('unknown')
+  // They may have left the brand, or been removed, since the start.
+  if (!(await requireBrand(actor.userId, row.brandId))) return fail('expired')
 
   const repliesEnabled = await commentAutoReplyEnabledForUser(actor.userId)
   // Checked again: a feature turned off since the start (COMMENT_AUTO_REPLY_ENABLED) is dropped, and its scopes with it,

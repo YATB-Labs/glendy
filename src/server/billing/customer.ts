@@ -2,7 +2,7 @@
 // Stripe's Customer Portal shows everything a customer has, and every owner and admin of the brand may open it.
 import { eq } from 'drizzle-orm'
 import { db } from '#/server/db/client'
-import { brand, brandBillingCustomer, user } from '#/server/db/schema'
+import { billingCustomer, brand, brandBillingCustomer, user } from '#/server/db/schema'
 import { createCustomer } from './stripe'
 
 const savedCustomer = async (brandId: string) =>
@@ -23,5 +23,10 @@ export async function stripeCustomer(brandId: string, userId: string): Promise<s
   return (await savedCustomer(brandId)) ?? id
 }
 
-/** Whether a customer holds only this brand's billing. One from before customers were per brand can hold more. */
-export const isBrandCustomer = async (brandId: string, stripeCustomerId: string) => (await savedCustomer(brandId)) === stripeCustomerId
+/** Whether someone may see everything a customer has. A brand's own customer holds only that brand's billing, so its
+ *  managers may. One from before customers were per brand can hold several brands' cards and plans: only its person may. */
+export async function mayOpenCustomer(userId: string, brandId: string, stripeCustomerId: string): Promise<boolean> {
+  if ((await savedCustomer(brandId)) === stripeCustomerId) return true
+  const own = await db.select({ id: billingCustomer.stripeCustomerId }).from(billingCustomer).where(eq(billingCustomer.userId, userId)).get()
+  return own?.id === stripeCustomerId
+}

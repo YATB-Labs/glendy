@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { ownedBrand } from './brands'
+import { createdBrand, ownedBrand } from './brands'
 import { db } from './db/client'
-import { profile, REFERRAL_SOURCES, USE_CASES } from './db/schema'
+import { profile, REFERRAL_SOURCES, USE_CASES, user } from './db/schema'
 import { hasVerifiedAgent } from './mcp/oauth'
 import { captureUserEvent } from './posthog'
 
@@ -27,6 +27,22 @@ export async function saveProfile(actor: { userId: string }, input: z.output<typ
     .onConflictDoUpdate({ target: profile.userId, set: { ...input, updatedAt: new Date() } })
   captureUserEvent(actor.userId, { event: 'onboarding_step_completed', properties: { step: 'you', use_case: input.useCase, referral_source: input.referralSource } })
   return { ok: true as const }
+}
+
+/** Saved answers for prefilling onboarding's steps. */
+export async function onboardingAnswers(actor: { userId: string }) {
+  const [person, row, ownBrand] = await Promise.all([
+    db.select({ name: user.name }).from(user).where(eq(user.id, actor.userId)).get(),
+    db.select().from(profile).where(eq(profile.userId, actor.userId)).get(),
+    createdBrand(actor.userId),
+  ])
+  return {
+    displayName: row?.displayName ?? person?.name ?? '',
+    useCase: row && row.useCase !== 'invited' ? row.useCase : null,
+    referralSource: row?.referralSource ?? null,
+    referralDetail: row?.referralDetail ?? '',
+    brandName: ownBrand?.name ?? null,
+  }
 }
 
 export type FinishOnboardingError = 'no_brand' | 'no_agent' | 'no_profile'

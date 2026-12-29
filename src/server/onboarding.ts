@@ -1,28 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq } from 'drizzle-orm'
-import { db } from './db/client'
-import { profile } from './db/schema'
 import { requireVerifiedUser } from './session'
 import { connectStep } from './social/connect'
-import { createdBrand, saveBrand, saveBrandInput } from './brands'
+import { saveBrand, saveBrandInput } from './brands'
 import { log } from './log'
-import { finishOnboarding, saveProfile, saveProfileInput } from './profile'
+import { finishOnboarding, onboardingAnswers, saveProfile, saveProfileInput } from './profile'
 
-/** Saved answers for prefilling the steps. */
-export const getOnboardingAnswers = createServerFn({ method: 'GET' }).handler(async () => {
-  const user = await requireVerifiedUser()
-  const [row, ownBrand] = await Promise.all([
-    db.query.profile.findFirst({ where: eq(profile.userId, user.id) }),
-    createdBrand(user.id),
-  ])
-  return {
-    displayName: row?.displayName ?? user.name,
-    useCase: row && row.useCase !== 'invited' ? row.useCase : null,
-    referralSource: row?.referralSource ?? null,
-    referralDetail: row?.referralDetail ?? '',
-    brandName: ownBrand?.name ?? null,
-  }
-})
+export const getOnboardingAnswers = createServerFn({ method: 'GET' }).handler(async () => onboardingAnswers({ userId: (await requireVerifiedUser()).id }))
 
 export const saveAboutYou = createServerFn({ method: 'POST' })
   .validator(saveProfileInput)

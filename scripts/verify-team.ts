@@ -159,7 +159,12 @@ try {
   await carl.getByRole('button', { name: 'Expand sidebar' }).click()
 
   section('A member sees the team, and not its billing')
+  const otherTab = await carl.context().newPage()
+  await go(otherTab, '/posts')
   await switchTo(carl, TEAM)
+  await switchTo(otherTab, TEAM)
+  expectEqual('a tab still on the old team switches too', await activeTeam(otherTab), `Team: ${TEAM}. Switch team`)
+  await otherTab.close()
   await go(carl, '/team')
   expectEqual('no invite button, tabs or roles to change', await carl.locator('main').locator('button:has-text("Invite"), [role=combobox]').count(), 0)
   await shots(carl, 'members-as-member')

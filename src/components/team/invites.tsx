@@ -11,7 +11,6 @@ import type { InviteResult, InviteView } from '#/server/team/invites'
 import { CELL, HEAD, ROLE_DETAIL, ROW, useDay } from './members'
 import { ROLE } from './parts'
 
-const QUIET = 'min-h-11 cursor-pointer rounded-full px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
 const DAY_MS = 86_400_000
 
 export function Invites({ invites, mine, now, onChanged }: { invites: InviteView[]; mine: Role; now: number; onChanged: (words: string) => Promise<void> }) {
@@ -57,11 +56,11 @@ export function Invites({ invites, mine, now, onChanged }: { invites: InviteView
               <td className={`${CELL} max-sm:hidden`}>{t(ROLE[invite.role])}</td>
               <td className={`${CELL} text-zinc-500 max-sm:hidden`}><bdi>{invite.invitedBy}</bdi></td>
               <td className={`${CELL} whitespace-nowrap text-zinc-500 max-sm:hidden`}>{day(invite.sentAt)}</td>
-              <td className={`${CELL} text-end whitespace-nowrap max-sm:-ms-3 max-sm:text-start`}>
+              <td className={`${CELL} text-end whitespace-nowrap max-sm:-ms-4 max-sm:text-start`}>
                 {mayManage(mine, invite.role) && (
                   <>
-                    <button type="button" disabled={saving} aria-label={t('team.resendTo', { email: invite.email })} className={`${QUIET} text-zinc-700 hover:bg-zinc-100`} onClick={() => void change(invite, 'resend')}>{t('team.resend')}</button>
-                    <button type="button" disabled={saving} aria-label={t('team.revokeFor', { email: invite.email })} className={`${QUIET} text-red-700 hover:bg-red-50`} onClick={() => void change(invite, 'withdraw')}>{t('team.revoke')}</button>
+                    <Button type="button" variant="quiet" size="sm" disabled={saving} aria-label={t('team.resendTo', { email: invite.email })} className="w-auto!" onClick={() => void change(invite, 'resend')}>{t('team.resend')}</Button>
+                    <Button type="button" variant="quietDanger" size="sm" disabled={saving} aria-label={t('team.revokeFor', { email: invite.email })} className="w-auto!" onClick={() => void change(invite, 'withdraw')}>{t('team.revoke')}</Button>
                   </>
                 )}
               </td>

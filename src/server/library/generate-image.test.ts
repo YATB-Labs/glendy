@@ -189,6 +189,16 @@ describe('the wallet', () => {
     expect([started, count('image_generation'), await walletBalanceMicros('b1')]).toEqual([[], 0, 40_000])
   })
 
+  it('pays for a member’s image, and does not tell them the balance', async () => {
+    harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role, created_at) VALUES ('b1', 'u2', 'member', 1)`)
+    const eve = { userId: 'u2' }
+    expect(await ask({ brandId: 'b1' }, eve)).toMatchObject({ ok: false, error: 'insufficient_balance', balanceUsd: null })
+    fund(500)
+    const made = await ask({ brandId: 'b1' }, eve)
+    expect(made).toMatchObject({ ok: true, generation: { balanceUsd: null } })
+    expect(made.ok && (await getImageGeneration(eve, { generationId: made.generation.generationId }))).toMatchObject({ generation: { balanceUsd: null } })
+  })
+
   it('never goes below zero under concurrent requests', async () => {
     fund(10) // two holds fit, a third does not
     const results = await Promise.all(Array.from({ length: 6 }, () => ask()))
