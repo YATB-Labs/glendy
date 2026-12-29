@@ -155,7 +155,7 @@ async function ownedComment(actor: VideoActor, id: string) {
 
 type NewComment = Pick<typeof videoComment.$inferInsert, 'id' | 'draftId' | 'parentId' | 'authorUserId' | 'agent' | 'fromGuest' | 'teamOnly' | 'body' | 'timeMs' | 'momentDraftId'>
 
-/** Saves it once per id: a retry with other words is an edit. The rows are empty when the id is not this comment. */
+/** Saves it once per id: a retry with other words is an edit. The rows are empty when the id is not this comment, also when its author left the team since. */
 export const saveComment = (row: NewComment) =>
   db
     .insert(videoComment)
@@ -163,7 +163,7 @@ export const saveComment = (row: NewComment) =>
     .onConflictDoUpdate({
       target: videoComment.id,
       set: { body: sql`excluded.body`, teamOnly: sql`excluded.team_only`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
-      setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.authorUserId} = excluded.author_user_id and ${videoComment.agent} is excluded.agent`,
+      setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.authorUserId} = excluded.author_user_id and ${videoComment.agent} is excluded.agent and ${videoComment.fromGuest} = excluded.from_guest`,
     })
     .returning({ id: videoComment.id })
 
