@@ -118,8 +118,9 @@ function PrivacyPolicy() {
           <li>From YouTube Analytics: how many times each of those videos was shared.</li>
         </ul>
         <p>
-          {name} uses this only to show you your own videos and how they perform. It can't post to, change or delete
-          anything on your channel.
+          {name} uses this only to show you your own videos and how they perform, and to let{' '}
+          <a href="#ai-agents">an AI agent you connect</a> list them. It can't post to, change or delete anything on your
+          channel.
         </p>
         <p>
           {name} sends messages only by your auto-reply rules, and only to people who commented on your posts. It does
@@ -206,6 +207,14 @@ function PrivacyPolicy() {
             access tokens, and sends them the media, caption and settings of each post you submit, and, for your
             auto-reply rules, the replies and messages in them and the comment they answer. A published post is
             visible on the platform according to the audience you chose.
+          </li>
+          <li id="ai-agents">
+            <strong>AI agents you connect</strong>, such as Claude or ChatGPT, only if you connect one to {name} and
+            approve its access. The agent can read and change what you have in {name} for you. That includes a list of the
+            posts {name} imported from your connected accounts: each one's account name, caption or title, link, type,
+            length and posting time. For a YouTube channel, these are the details of your public videos. What the agent
+            reads goes to the company that provides it, and that company's own terms and privacy policy apply. You can
+            disconnect an agent at any time on the MCP page in {name}.
           </li>
           <li>
             <strong>Legal and safety reasons</strong>, when the law requires it, or to protect the rights, property
