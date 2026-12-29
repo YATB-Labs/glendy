@@ -16,6 +16,9 @@ import { ownedVideo, videoIdInput, type VideoActor } from './videos'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 
+/** For every write that can let more people in: always later than the last, so that `unchangedSince` misses none. */
+const changedNow = () => sql`max(${Date.now()}, ${videoShare.updatedAt} + 1)`
+
 /** The video's link and who it lets in. The first one to ask makes the link. */
 async function sharingOf(videoId: string) {
   await db.insert(videoShare).values({ videoId, token: randomSecret() }).onConflictDoNothing({ target: videoShare.videoId })
@@ -32,8 +35,8 @@ async function sharingOf(videoId: string) {
       .innerJoin(brand, eq(brand.id, video.brandId))
       .where(eq(video.id, videoId)),
   ])
-  const { token, access, linkRole, offAt, allowDownload, showEarlierVersions } = share
-  return { videoId, url: new URL(watchPath(token), env.BETTER_AUTH_URL).toString(), access, linkRole, offAt, allowDownload, showEarlierVersions, team, people }
+  const { token, access, linkRole, offAt, allowDownload, showEarlierVersions, updatedAt: changedAt } = share
+  return { videoId, url: new URL(watchPath(token), env.BETTER_AUTH_URL).toString(), access, linkRole, offAt, allowDownload, showEarlierVersions, changedAt, team, people }
 }
 export type VideoSharing = Awaited<ReturnType<typeof sharingOf>>
 
@@ -52,20 +55,19 @@ export const updateVideoSharingInput = videoIdInput.extend({
     .describe('When the link turns off for everyone outside the team: an ISO 8601 time, now, or null to keep it on.'),
   allowDownload: z.boolean().optional().describe('Whether guests get a download button.'),
   showEarlierVersions: z.boolean().optional().describe('Whether guests can also open the versions before the newest.'),
-  link: z.string().max(100).optional().describe('Change it only while this is still the link: the link value in url. Omit it to change it whatever the link is.'),
+  unchangedSince: z.iso.datetime({ offset: true }).optional().describe('Change it only if nobody changed the sharing since it was read: its changedAt.'),
 })
 
 /** Changes the settings given. */
-export async function updateVideoSharing(actor: VideoActor, { videoId, offAt, link, ...changes }: z.infer<typeof updateVideoSharingInput>) {
+export async function updateVideoSharing(actor: VideoActor, { videoId, offAt, unchangedSince, ...changes }: z.infer<typeof updateVideoSharingInput>) {
   const found = await getVideoSharing(actor, { videoId })
   if (!found.ok) return found
-  const now = new Date()
   const changed = await db
     .update(videoShare)
-    .set({ ...changes, ...(offAt !== undefined && { offAt: offAt === null ? null : offAt === 'now' ? now : new Date(offAt) }), updatedAt: now })
-    .where(and(eq(videoShare.videoId, videoId), link === undefined ? undefined : eq(videoShare.token, link)))
+    .set({ ...changes, ...(offAt !== undefined && { offAt: offAt === null ? null : offAt === 'now' ? new Date() : new Date(offAt) }), updatedAt: changedNow() })
+    .where(and(eq(videoShare.videoId, videoId), unchangedSince === undefined ? undefined : eq(videoShare.updatedAt, new Date(unchangedSince))))
     .returning({ videoId: videoShare.videoId })
-  if (changed.length === 0) return { ok: false, error: 'link_replaced' } as const
+  if (changed.length === 0) return { ok: false, error: 'changed' } as const
   return { ok: true, sharing: await sharingOf(videoId) } as const
 }
 
@@ -74,7 +76,7 @@ export async function replaceVideoLink(actor: VideoActor, { videoId }: z.infer<t
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
   const token = randomSecret()
   await db.batch([
-    db.insert(videoShare).values({ videoId, token }).onConflictDoUpdate({ target: videoShare.videoId, set: { token, updatedAt: new Date() } }),
+    db.insert(videoShare).values({ videoId, token }).onConflictDoUpdate({ target: videoShare.videoId, set: { token, updatedAt: changedNow() } }),
     db.update(videoSharePerson).set({ emailedAt: null }).where(eq(videoSharePerson.videoId, videoId)),
   ])
   return { ok: true, sharing: await sharingOf(videoId) } as const
@@ -112,14 +114,14 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
       db.select({ one: sql`1` }).from(videoSharePerson).where(and(eq(videoSharePerson.videoId, videoId), sql`${videoSharePerson.email} NOT IN (SELECT value FROM json_each(${JSON.stringify([...added, ...alsoLetIn])}))`)),
     )
     const stillClosed = and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team'), nobodyElse)
-    const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited', updatedAt: new Date() }).where(stillClosed)] : []
+    const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited' }).where(stillClosed)] : []
     const [first, ...rest] = added.map((to) =>
       db
         .insert(videoSharePerson)
         .values({ videoId, email: to, role: role ?? 'comment', invitedByUserId: actor.userId })
         .onConflictDoUpdate({ target: [videoSharePerson.videoId, videoSharePerson.email], set: { ...(role && { role }), updatedAt: new Date() } }),
     )
-    await db.batch([first, ...rest, ...opening])
+    await db.batch([first, ...rest, ...opening, db.update(videoShare).set({ updatedAt: changedNow() }).where(eq(videoShare.videoId, videoId))])
   }
   const sharing = await sharingOf(videoId)
   const to = added.filter((one) => !sharing.people.some((person) => person.email === one && person.emailedAt))
@@ -188,7 +190,7 @@ export type SharedVideo = {
   title: string
   brandName: string
   /** Only for a member of the team, who sees what a guest sees: who else can open the link, and the video's id if they can open it in the app. */
-  team: { access: ShareAccess; linkOff: boolean; videoId: string | null } | null
+  team: { access: ShareAccess; linkOff: boolean; changedAt: Date; videoId: string | null } | null
   role: ShareRole
   allowDownload: boolean
   drafts: Awaited<ReturnType<typeof sharedDrafts>>
@@ -204,7 +206,7 @@ export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof s
     // The feature may be on for the team through someone else.
     found.as === 'team' && viewer ? ownedVideo(viewer, found.id) : undefined,
   ])
-  const team = found.as === 'team' ? { access: share.access, linkOff: linkOff(share), videoId: inApp?.id ?? null } : null
+  const team = found.as === 'team' ? { access: share.access, linkOff: linkOff(share), changedAt: share.updatedAt, videoId: inApp?.id ?? null } : null
   return { ok: true, video: { title, brandName, role, team, allowDownload: share.allowDownload, drafts } }
 }
 

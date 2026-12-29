@@ -93,7 +93,7 @@ In `src/server/videos/share.ts`. All but the last take a member of the team, and
 | Operation | MCP tool |
 | --- | --- |
 | `getVideoSharing` | `get_video_sharing` |
-| `updateVideoSharing`: access, link role, off time, downloads, earlier versions. With `link` it changes nothing once the link was replaced | `update_video_sharing` |
+| `updateVideoSharing`: access, link role, off time, downloads, earlier versions. With `unchangedSince` it changes nothing, and answers `changed`, once someone else let more people in or changed a setting | `update_video_sharing` |
 | `replaceVideoLink`: a new token, so the old link stops | `replace_video_link` |
 | `addVideoPeople`, which emails them the link, and also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before, until `alsoLetIn` names them. `onlyEmail` sends the link again and changes no access | `add_video_people` |
 | `removeVideoPerson` | `remove_video_person` |

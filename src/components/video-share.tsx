@@ -87,7 +87,7 @@ function ShareDialog({ title, sharing, failed, onLoad, onChange, onClose }: { ti
 }
 
 /** Saves settings, and shows what they are now. */
-function useSettings({ videoId, url }: VideoSharing, onChange: (sharing: VideoSharing) => void) {
+function useSettings({ videoId, changedAt }: VideoSharing, onChange: (sharing: VideoSharing) => void) {
   const { t } = useI18n()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -100,16 +100,16 @@ function useSettings({ videoId, url }: VideoSharing, onChange: (sharing: VideoSh
     else setError(t('videos.saveFailed'))
     return result?.ok ?? false
   }
-  /** For the link on screen. When someone replaced it, this changes nothing and shows the new one. */
+  /** For the sharing on screen. When someone else changed it, this saves nothing and shows how it is now. */
   async function save(settings: Settings) {
-    let replaced = false
+    let changed = false
     const done = await run(async () => {
-      const result = await updateVideoSharingFn({ data: { videoId, link: new URL(url).searchParams.get('link')!, ...settings } })
-      replaced = !result.ok && result.error === 'link_replaced'
-      return replaced ? videoSharingFn({ data: { videoId } }) : result
+      const result = await updateVideoSharingFn({ data: { videoId, unchangedSince: changedAt.toISOString(), ...settings } })
+      changed = !result.ok && result.error === 'changed'
+      return changed ? videoSharingFn({ data: { videoId } }) : result
     })
-    if (done && replaced) setError(t('videos.shareLinkChanged'))
-    return done && !replaced
+    if (done && changed) setError(t('videos.shareChanged'))
+    return done && !changed
   }
   return { run, save, saving, error, setError }
 }
@@ -146,7 +146,7 @@ function Access({
   const [message, setMessage] = useState('')
   // Who else would get back in, while the creator decides.
   const [others, setOthers] = useState<string[] | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<string | null>(null)
   const note = useRef<HTMLTextAreaElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const off = linkOff(sharing)
@@ -212,7 +212,7 @@ function Access({
 
   async function copy() {
     const done = await navigator.clipboard.writeText(url).then(() => true, () => false)
-    setCopied(done)
+    setCopied(done ? url : null)
     setError(done ? null : t('videos.shareCopyFailed', { url }))
   }
 
@@ -331,7 +331,7 @@ function Access({
           />
           <FormError message={error} />
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void copy()} className={buttonClass()}>{t(copied ? 'common.copied' : 'videos.shareCopy')}</button>
+            <button type="button" onClick={() => void copy()} className={buttonClass()}>{t(copied === url ? 'common.copied' : 'videos.shareCopy')}</button>
             <button type="button" autoFocus={fromSettings} onClick={onSettings} className={buttonClass('secondary')}>{t('videos.shareSettings')}</button>
           </div>
         </>
