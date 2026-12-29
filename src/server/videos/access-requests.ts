@@ -1,22 +1,11 @@
 // Who asked to see a video that isn't shared with them. The operations are in ./share.ts.
-import { and, asc, eq, isNull, notExists, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '#/server/db/client'
-import { brandMember, profile, user, video, videoAccessRequest } from '#/server/db/schema'
+import { profile, user, videoAccessRequest } from '#/server/db/schema'
 import { personName } from '#/server/team/members'
 
-/** A request that nobody answered. Someone who has joined the team since needs no answer. */
-export const waiting = (videoId: string) =>
-  and(
-    eq(videoAccessRequest.videoId, videoId),
-    isNull(videoAccessRequest.declinedAt),
-    notExists(
-      db
-        .select({ one: sql`1` })
-        .from(brandMember)
-        .innerJoin(video, eq(video.brandId, brandMember.brandId))
-        .where(and(eq(video.id, videoId), eq(brandMember.userId, videoAccessRequest.userId))),
-    ),
-  )
+/** A request that nobody answered. Joining the team deletes it (acceptInvite). */
+export const waiting = (videoId: string) => and(eq(videoAccessRequest.videoId, videoId), isNull(videoAccessRequest.declinedAt))
 
 /** The requests of the people with these addresses, in lower case, also the declined ones. */
 export const requestsOf = (videoId: string, emails: string[]) =>

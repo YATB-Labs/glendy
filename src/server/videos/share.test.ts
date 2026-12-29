@@ -14,6 +14,7 @@ vi.mock('#/server/db/client', () => ({
 
 const share = await import('./share')
 const { getVideo } = await import('./videos')
+const { acceptInvite } = await import('#/server/team/invites')
 const { getServerPostHog } = await import('#/server/posthog')
 
 const dana = { userId: 'dana' }
@@ -404,6 +405,11 @@ describe('asking for access', () => {
     must(await update({ access: 'invited' }))
     const added = await addDuring(`UPDATE video_share SET access = 'team'`)
     expect(added).toMatchObject({ notEmailed: [{ email: 'bob@guest.co', error: 'no_access' }], sharing: { requests: [{ email: 'bob@guest.co' }] } })
+    // Or turned the link off.
+    must(await update({ access: 'invited' }))
+    await addDuring(`UPDATE video_share SET off_at = 1`)
+    expect((await sharingNow()).requests).toHaveLength(1)
+    must(await update({ access: 'team', offAt: null }))
     // Also when all that is asked is to email the link again.
     sql(`UPDATE video_share_person SET emailed_at = 1`)
     expect(must(await share.addVideoPeople(dana, { videoId: 'v1', emails: ['bob@guest.co'], onlyEmail: true })).notEmailed).toEqual([{ email: 'bob@guest.co', error: 'no_access' }])
@@ -414,6 +420,8 @@ describe('asking for access', () => {
     must(await ask(priya, link))
     emails.length = 0
     expect(must(await decline('PRIYA@guest.co')).sharing.requests).toEqual([])
+    must(await decline('priya@guest.co'))
+    expect(await decline('eve@y.co')).toEqual({ ok: false, error: 'not_waiting' })
     expect(await share.declineVideoAccess(eve, { videoId: 'v1', email: 'priya@guest.co' })).toEqual(NOT_FOUND)
     expect(await ask(priya, link)).toEqual({ ok: true })
     expect(await open(priya, link)).toMatchObject({ you: { asked: true } })
@@ -421,14 +429,21 @@ describe('asking for access', () => {
     expect(emails).toEqual([])
     must(await add(['priya@guest.co']))
     must(await open(priya, link))
+    // A teammate whose window still shows the request is told.
+    expect(await decline('priya@guest.co')).toEqual({ ok: false, error: 'not_waiting' })
   })
 
-  it('is over once they join the team', async () => {
+  it('is over once they join the team, and can be asked again after leaving it', async () => {
     const link = await newLink()
     must(await ask(eve, link))
-    sql(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'eve', 'member')`)
-    expect((await sharingNow()).requests).toEqual([])
-    expect(await waitingCount()).toBe(0)
+    must(await ask(priya, link))
+    sql(`INSERT INTO brand_invite (id, brand_id, email, role, token_hash, status, expires_at) VALUES ('i1', 'b1', 'eve@y.co', 'member', 'h', 'pending', ${Date.now() + 60_000})`)
+    must(await acceptInvite(eve, { inviteId: 'i1' }))
+    expect((await sharingNow()).requests).toMatchObject([{ email: 'priya@guest.co' }])
+    sql(`DELETE FROM brand_member WHERE user_id = 'eve'`)
+    expect(await open(eve, link)).toMatchObject({ you: { asked: false } })
+    must(await ask(eve, link, { message: 'I left the team.' }))
+    expect(await waitingCount()).toBe(2)
   })
 
   it('stops at 50 that wait, also for requests at the same time', async () => {
