@@ -300,7 +300,9 @@ function Thread({
   const { t } = useI18n()
   const row = useRef<HTMLLIElement>(null)
   const [replying, setReplying] = useState(false)
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editingId, setEditing] = useState<string | null>(null)
+  // A comment deleted elsewhere takes its form with it, so it holds up no other edit.
+  const editing = [thread, ...thread.replies].find(({ id }) => id === editingId)?.id ?? null
   // What someone wrote while they were in the team isn't theirs to change here.
   const mine = ({ author }: Pick<SharedCommentThread, 'author'>) => mayWrite && author.you && author.guest
   function closeEdit() {
