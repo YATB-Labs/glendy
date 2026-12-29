@@ -236,6 +236,8 @@ export type SharedVideo = {
   /** Only for a member of the team, who sees what a guest sees: who else can open the link, and the video's id if they can open it in the app. */
   team: { access: ShareAccess; linkOff: boolean; changedAt: Date; videoId: string | null } | null
   role: ShareRole
+  /** The viewer, if they are signed in. Someone who only confirmed their email has no name yet. */
+  you: { name: string | null } | null
   allowDownload: boolean
   drafts: Awaited<ReturnType<typeof sharedDrafts>>
   /** Those for everyone who can open the link, also on versions it doesn't show. */
@@ -270,14 +272,15 @@ export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof s
     return { ok: false, error: 'no_access', you: { asked: request !== undefined, named: Boolean(nameOf(person)) } }
   }
   const { title, brandName, role, share } = found
-  const [drafts, inApp] = await Promise.all([
+  const [drafts, person, inApp] = await Promise.all([
     sharedDrafts(found.id, share.showEarlierVersions),
+    viewer ? actorRow(viewer.userId) : undefined,
     // The feature may be on for the team through someone else.
     found.as === 'team' && viewer ? ownedVideo(viewer, found.id) : undefined,
   ])
   const team = found.as === 'team' ? { access: share.access, linkOff: linkOff(share), changedAt: share.updatedAt, videoId: inApp?.id ?? null } : null
   const comments = await sharedComments(found.id, viewer?.userId ?? null, drafts)
-  return { ok: true, video: { title, brandName, role, team, allowDownload: share.allowDownload, drafts, comments } }
+  return { ok: true, video: { title, brandName, role, team, you: person ? { name: nameOf(person) || null } : null, allowDownload: share.allowDownload, drafts, comments } }
 }
 
 const requestBy = (userId: string, videoId: string) =>

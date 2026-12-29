@@ -125,6 +125,15 @@ describe('who a link lets in', () => {
     expect(await open(priya, link)).toMatchObject(NO_ACCESS)
   })
 
+  it('tells the viewer who they are, also without a name', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    expect(must(await open(null, link)).video.you).toBeNull()
+    expect(must(await open(priya, link)).video.you).toEqual({ name: 'Priya' })
+    harness.current.sqlite.exec(`UPDATE user SET name = '' WHERE id = 'priya'`)
+    expect(must(await open(priya, link)).video.you).toEqual({ name: null })
+  })
+
   it('never comes back by surprise for someone added before the video was team only', async () => {
     const link = await newLink()
     must(await add(['priya@guest.co']))
