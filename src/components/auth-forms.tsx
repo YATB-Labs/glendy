@@ -87,10 +87,9 @@ export function SendCodeForm({
     const email = String(form.get('email')).trim()
     setPending(true)
     setError(null)
-    const { error } = await authClient.emailOtp.sendVerificationOtp(
-      { email, type: 'sign-in' },
-      { headers: turnstile.headers },
-    )
+    const { error } = await authClient.emailOtp
+      .sendVerificationOtp({ email, type: 'sign-in' }, { headers: turnstile.headers })
+      .catch(() => ({ error: {} }))
     turnstile.reset()
     setPending(false)
     if (error) return setError(authErrorMessage(t, error))
@@ -130,7 +129,7 @@ export function CodeForm({
   async function handle(e: FormEvent) {
     e.preventDefault()
     setPending(true)
-    setError(await onSubmit(otp.trim()))
+    setError(await onSubmit(otp.trim()).catch(() => t('common.somethingWrong')))
     setPending(false)
   }
 
