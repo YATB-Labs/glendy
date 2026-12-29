@@ -122,7 +122,8 @@ export default {
   askForNewLink: 'Ask the person who sent it for a new one.',
   guestPage: 'You’re on the {team} team. This is the page your guests see.',
   guestPageTeamOnly: 'You’re on the {team} team. Only your team can open this link.',
-  guestPageOff: 'You’re on the {team} team. This link is off for guests.',
+  guestPageOffInvited: 'You’re on the {team} team. This link is off. Turned on, it opens for the people you invited.',
+  guestPageOffAnyone: 'You’re on the {team} team. This link is off. Turned on, it opens for anyone who has it.',
   openInApp: `Open in ${siteConfig.name}`,
 
   share: 'Share',
@@ -171,7 +172,6 @@ export default {
   shareReplace: 'Replace link',
   shareReplaceTitle: 'Replace the link?',
   shareReplaceBody: 'The old link stops working for everyone who has it, also in the invites you sent.',
-  shareChangedCheck: 'Someone else changed the sharing. Open the video to check it first.',
   shareChanged: 'Someone else changed the sharing, so this wasn’t saved. Here is how it is now.',
   shareReplaced: 'The link is new. Send it to your guests again.',
   shareTurnOff: 'Turn off link',

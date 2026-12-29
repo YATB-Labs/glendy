@@ -127,7 +127,7 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
   const to = added.filter((one) => !sharing.people.some((person) => person.email === one && person.emailedAt))
   if (to.length === 0) return { ok: true, sharing, alreadyOnTeam, notEmailed: [] } as const
   const token = new URL(sharing.url).searchParams.get('link')!
-  const notEmailed = await emailInvites(actor, { videoId, title: owned.title, url: sharing.url, token, onlyInvited: sharing.access === 'invited', to, message })
+  const notEmailed = await emailInvites(actor, { videoId, title: owned.title, url: sharing.url, token, to, message })
   return { ok: true, sharing: await sharingOf(videoId), alreadyOnTeam, notEmailed } as const
 }
 
