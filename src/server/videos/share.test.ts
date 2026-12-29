@@ -551,12 +551,12 @@ describe('comments', () => {
         {
           id: commentId,
           body: 'Is the price right?',
-          author: { name: 'Sam', you: false },
+          author: { name: 'Sam', you: false, guest: false },
           versionNumber: 2,
           timeMs: 1000,
           resolvedAt: null,
           createdAt: expect.any(Date) as Date,
-          replies: [{ id: expect.any(String) as string, body: 'It is', author: { name: 'Dana', you: viewer === dana }, moment: null, createdAt: expect.any(Date) as Date }],
+          replies: [{ id: expect.any(String) as string, body: 'It is', author: { name: 'Dana', you: viewer === dana, guest: false }, moment: null, createdAt: expect.any(Date) as Date }],
         },
       ])
     }
