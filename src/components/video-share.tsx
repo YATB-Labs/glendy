@@ -263,7 +263,7 @@ function Access({
   }
 
   async function allow(email: string) {
-    const added = await add([email], { alsoLetIn: allowing?.email === email ? allowing.others : undefined })
+    const added = await add([email], { role: 'comment', alsoLetIn: allowing?.email === email ? allowing.others : undefined })
     setAllowing(added?.ok === false && added.error === 'team_only' ? { email, others: added.people.map((person) => person.email) } : null)
     if (added?.ok) list.current?.focus()
   }
