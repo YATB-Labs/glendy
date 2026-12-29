@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { PostHogMCP } from '@posthog/mcp'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { video } from '#/server/db/schema'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 let mockDb: ReturnType<typeof migratedDrizzle>['db']
@@ -83,7 +84,7 @@ beforeEach(async () => {
   sessionHeader = null
   const { sqlite, db } = migratedDrizzle()
   mockDb = db
-  Object.assign(env, { BETTER_AUTH_URL: 'http://localhost:3000', TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64'), BILLING_ENABLED: 'false' })
+  Object.assign(env, { BETTER_AUTH_URL: 'http://localhost:3000', TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64'), BILLING_ENABLED: 'false', VIDEO_EDITING_ENABLED: 'false' })
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Ada', 'ada@example.com', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Ada Studio');
@@ -114,6 +115,16 @@ describe('MCP analytics', () => {
     expect(JSON.stringify(listed)).toContain('ada@example.com')
     expect(named('$mcp_tool_call').map((e) => [e.properties.$mcp_tool_name, e.properties.$mcp_is_error])).toEqual([['list_members', false], ['invite_member', true]])
     expect(JSON.stringify(events)).not.toMatch(/@example\.com/)
+  })
+
+  it("never records a video's link, or an address it is shared with", async () => {
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
+    await mockDb.insert(video).values({ id: 'v1', brandId: 'b1', slug: 'v', title: 'Launch' })
+    await mcp(initialize)
+    const added = JSON.stringify(await mcp(call(2, 'add_video_people', { videoId: 'v1', emails: ['bo@example.com'], context: 'sharing with bo@example.com' })))
+    expect(added).toMatch(/watch\?link=[\w-]{43}/)
+    expect(named('$mcp_tool_call').map((e) => e.properties.$mcp_tool_name)).toEqual(['add_video_people'])
+    expect(JSON.stringify(events)).not.toMatch(/@example\.com|link=/)
   })
 
   it('captures initialize, tools/list and tool calls for the user, in one hashed session', async () => {
