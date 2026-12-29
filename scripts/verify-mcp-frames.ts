@@ -138,6 +138,14 @@ try {
   expect(undone.ok === true && (await canvasOf(wide)) === '1080x607.5', 'undo_carousel turns it back to 16:9')
   const wideCopy = ((await call('duplicate_carousel', { carouselId, aspect: '16:9' })) as { carousel: { id: string } }).carousel.id
   expect((await canvasOf(wideCopy)) === '1080x607.5' && (await canvasOf(carouselId)) === '1080x1350', 'duplicate_carousel to 16:9 makes a landscape copy and leaves the original 4:5')
+  // Then the agent rearranges the copy for its new shape, and the original's layer stays where it was.
+  type Placed = { slides: { id: string; layers: { id: string; left: number; top: number }[] }[] }
+  const layersOf = async (id: string) => ((await call('get_carousel', { carouselId: id })) as Placed).slides.find((s) => s.layers.length > 0)!
+  const [crowded, originalBefore] = [await layersOf(wideCopy), await layersOf(carouselId)]
+  const moved = (await call('update_frame', { carouselId: wideCopy, frameId: crowded.id, ops: [{ op: 'layer.update', slideId: crowded.id, layerId: crowded.layers[0].id, patch: { x: 0.05, y: 0.1 } }] })) as { ok?: boolean }
+  const after = (await layersOf(wideCopy)).layers[0]
+  expect(moved.ok === true && Math.round(after.left) === 54 && Math.abs(after.top - 60.75) < 1, `update_frame rearranges the resized copy (${after.left}, ${after.top})`)
+  expect(JSON.stringify(await layersOf(carouselId)) === JSON.stringify(originalBefore), "the original's layers stay where they were")
   const wideFrame = (await rpc('tools/call', { name: 'get_frame', arguments: { carouselId: wideCopy, slide: 2 } })) as unknown as { content: Block[] }
   const wideJpeg = Buffer.from(wideFrame.content[1]?.data ?? '', 'base64')
   const wideSize = jpegSize(wideJpeg)

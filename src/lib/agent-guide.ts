@@ -112,6 +112,7 @@ const SECTIONS: Section[] = [
 - A strong opener has a short hook and a photo of the creator. Then give each idea its own slide, and close with a call to action. Few words a slide.
 - A new carousel has one empty slide. slide.link with toIndex 0 and swap true fills it, and swap false adds each later slide.
 - After the first draft, ask what to change. Stay on the same board unless the creator asks for a separate one, and use your judgment: edit the variant with update_frame, or add a new row next to the old one so they can compare the two.
+- Another size for a carousel that exists: update_carousel's doc.setAspect resizes it, and duplicate_carousel with an aspect makes a resized copy. If the creator didn't say which, ask. Both only change the frames' dimensions, so rearrange the layers for the new shape yourself.
 - Reuse slides that repeat, such as a series opener, a swipe cue or a call to action, with import_frames.`,
   },
   {

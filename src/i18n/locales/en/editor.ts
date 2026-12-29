@@ -28,6 +28,9 @@ export default {
   aspectRatioInvalid: 'Neither side can be more than {times} times the other.',
   aspectInvalid: 'Use whole numbers from {min} to {max}, with neither side more than {times} times the other.',
   aspectRefused: 'Not accepted by {platforms}.',
+  aspectResize: 'Resize this carousel',
+  aspectCopy: 'Make a copy',
+  aspectCopying: 'Copying…',
   // What a platform uses a size for
   usePictureSquare: 'Picture, square',
   usePictureLandscape: 'Picture, rectangular',

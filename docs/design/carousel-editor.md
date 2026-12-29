@@ -220,6 +220,8 @@ A custom size is an `aspect` like the presets, stored as `WIDTHxHEIGHT`, and eve
 
 The panel and the MCP resource `glendy://guide/slide-sizes` also list the sizes each platform uses, from one table (`src/lib/slide-sizes.ts`). A size with a side under 320 px is enlarged in whole steps: Facebook's 154 × 154 link picture is made at 462 × 462.
 
+In the editor, a size picked in the panel changes nothing until **Resize this carousel** (`doc.setAspect`, one undo step) or **Make a copy** (`duplicateCarousel` at that size, which opens). Both change only the frames' dimensions. An agent does the same with `doc.setAspect` or `duplicate_carousel`, and then rearranges the layers itself with `update_frame`.
+
 The shape belongs to the document (`doc.setAspect`) and not to the export, because it changes the layout the creator approves. When the creator switches to 9:16, the layers keep their relative positions and sizes, and each photo re-covers its layer's box around the same focus point. Export never reflows anything behind the creator's back.
 
 - `exportCarousel(actor, { carouselId, revision })` renders each slide from its stored photos to a JPEG (no frame is cut at export), and writes the JPEGs and a zip to R2. A `carousel_export` row records them in order. The same carousel at the same revision exports once, so a double click or a retried call returns the same export. A failed export is not final: asking again deletes it and starts over. Only the latest document is stored, so `revision` returns the export of that revision if there is one, and otherwise exports the latest. `exportCarousel` saves the document as it is at that revision next to the export (`doc.json`), so an edit made while the slides render does not leak into the zip.

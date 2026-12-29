@@ -15,7 +15,7 @@ const rows = PLATFORM_SIZES.flatMap(({ name, sizes }) =>
 
 export const SLIDE_SIZES_GUIDE = `# Slide sizes by platform
 
-Pass a size as \`aspect\`. Every slide of a carousel has the same size.
+Pass a size as \`aspect\`. Every slide of a carousel has the same size. For a carousel that exists, update_carousel's doc.setAspect resizes it, and duplicate_carousel makes a resized copy.
 
 | Platform | Use | aspect | Posts from here | Note |
 | --- | --- | --- | --- | --- |

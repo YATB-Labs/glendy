@@ -7,7 +7,7 @@ import { CARD, FormError, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
 import { shortDay, type Day } from '#/lib/calendar'
-import { ASPECTS, type Aspect } from '#/lib/carousel-doc'
+import { ASPECTS, aspectLabel, type Aspect } from '#/lib/carousel-doc'
 import type { SyncState } from '#/lib/carousel-sync'
 import type { CarouselView } from '#/server/carousel/carousels'
 import { copyCarousel, removeCarousel, setCarouselPlan } from '#/server/carousel/functions'
@@ -163,13 +163,14 @@ type EditControlsProps = {
   busy: boolean
   aspect: Aspect
   onAspect: (aspect: Aspect) => void
+  onCopy: (aspect: Aspect) => Promise<boolean>
   onUndo: () => void
   onRedo: () => void
   onShare: () => void
 }
 
 /** A draft's header controls: save state, undo and redo, the original post, the slide shape and Share. */
-export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onShare }: EditControlsProps) {
+export function EditControls({ save, busy, aspect, onAspect, onCopy, onUndo, onRedo, onShare }: EditControlsProps) {
   const { t } = useI18n()
   return (
     <>
@@ -185,7 +186,7 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onS
       </button>
       <div className="flex items-center justify-between gap-2 max-sm:order-last max-sm:w-full">
         <SourceVideo />
-        <SizePicker compact value={aspect} onChange={onAspect} />
+        <SizePicker compact value={aspect} onChange={onAspect} onCopy={onCopy} />
         <span role="status" className="text-xs text-zinc-500 sm:hidden">
           {t(SAVE_COPY[save])}
         </span>
@@ -198,15 +199,29 @@ export function EditControls({ save, busy, aspect, onAspect, onUndo, onRedo, onS
 }
 
 function copyTitle(t: I18n['t'], base: string, aspect?: Aspect) {
-  const suffix = aspect ? ` (${aspect})` : t('editor.copySuffix')
+  const suffix = aspect ? ` (${aspectLabel(aspect)})` : t('editor.copySuffix')
   const trimmed = base.trim()
   return `${trimmed.slice(0, 120 - suffix.length).trimEnd() || t('editor.untitled')}${suffix}`
+}
+
+/** Copies the carousel, at another size if one is given, and opens the copy. False when it couldn't. */
+export function useCarouselCopy({ carousel, title, whenSaved }: Pick<TopBarProps, 'carousel' | 'title' | 'whenSaved'>) {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  return async (aspect?: Aspect) => {
+    await whenSaved()
+    const result = await copyCarousel({ data: { carouselId: carousel.id, aspect, title: copyTitle(t, title, aspect), requestId: crypto.randomUUID() } }).catch(() => null)
+    if (!result?.ok) return false
+    await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
+    return true
+  }
 }
 
 /** The title menu: Duplicate, Copy as another aspect ratio, and Delete. */
 function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'carousel' | 'title' | 'aspect' | 'whenSaved'>) {
   const { t } = useI18n()
   const navigate = useNavigate()
+  const copy = useCarouselCopy({ carousel, title, whenSaved })
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
@@ -217,21 +232,8 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
     setPending(true)
     setError(null)
     try {
-      await whenSaved()
-      const result = await copyCarousel({
-        data: {
-          carouselId: carousel.id,
-          aspect: targetAspect,
-          title: copyTitle(t, title, targetAspect),
-          requestId: crypto.randomUUID(),
-        },
-      }).catch(() => null)
-      if (result?.ok) {
-        setOpen(false)
-        await navigate({ to: '/carousels/$conversionId/$carouselId', params: { conversionId: result.carousel.conversionId, carouselId: result.carousel.id } })
-      } else {
-        setError(t('editor.errorCopy'))
-      }
+      if (await copy(targetAspect)) setOpen(false)
+      else setError(t('editor.errorCopy'))
     } finally {
       setPending(false)
     }

@@ -56,18 +56,38 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
   await until('the canvas to be 16:9 again', () => canvasIs(16 / 9))
   ok('the shape control turns the copy 4:5 and 16:9, the canvas follows, and Undo puts it back exactly')
 
-  await verifyCustomSize(page, async (aspect) => {
+  await verifyCustomSize(page, () => docText(copyId) === landscape, async (aspect) => {
     await until(`the shape to save as ${aspect}`, () => (docOf(copyId).aspect === aspect ? true : null))
     const [w, h] = aspect.split('x').map(Number)
     await until(`the canvas to be ${aspect}`, () => canvasIs(w / h))
   })
-  // Each size applied is one step back.
-  for (const aspect of ['1200x472', '900x1200', '1080x1440', '16:9']) {
-    await page.getByRole('button', { name: 'Undo', exact: true }).click()
-    await until(`Undo to turn it ${aspect}`, () => (docOf(copyId).aspect === aspect ? true : null))
-  }
+  // However many sizes were tried, Resize is one step back.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await until('Undo to put the 16:9 copy back', () => (docText(copyId) === landscape ? true : null))
   await until('the canvas to be 16:9 again', () => canvasIs(16 / 9))
+
+  // Make a copy, from the same panel: a second board at the size, and this one as it was.
+  const resize = await openSizes(page)
+  await resize.getByLabel('Width (px)').fill('1080')
+  await resize.getByLabel('Height (px)').fill('1440')
+  await shots(page, 'resize-or-copy')
+  await resize.getByRole('button', { name: 'Make a copy' }).click()
+  await page.waitForURL((url) => url.pathname.startsWith(`/carousels/${conversionId}/`) && !url.pathname.endsWith(copyId))
+  const secondId = new URL(page.url()).pathname.split('/').at(-1)!
+  await until('the second copy to be 3:4', () => canvasIs(3 / 4))
+  const second = docOf(secondId)
+  expectEqual(
+    'Make a copy opens a 1080 × 1440 copy with the same slides, and leaves the carousel alone',
+    `${second.aspect} ${second.title} ${JSON.stringify(second.slides) === JSON.stringify(copy.slides)} ${docText(copyId) === landscape}`,
+    `1080x1440 ${copy.title} (1080 × 1440) true true`,
+  )
+  await shots(page, 'resize-copy-editor')
+  await page.getByRole('button', { name: 'Carousel menu' }).click()
+  await page.getByRole('menuitem', { name: 'Delete carousel' }).click()
+  await page.getByRole('button', { name: 'Yes, delete' }).click()
+  await until('the second copy to be deleted', () => (d1Rows(`select id from carousel where id = '${secondId}'`).length === 0 ? true : null))
+  await page.goto(`${base}/carousels/${conversionId}/${copyId}`)
+  await canvas.waitFor()
 
   const strip = page.getByRole('region', { name: 'Final Carousel' })
   await strip.getByRole('button', { name: '+ Add slide' }).click()
@@ -181,26 +201,25 @@ export async function verifyLandscape({ page, base, conversionId, carouselId }: 
 }
 
 /** A custom size from the header's shape control, and Share saying which accounts can't take it. `saved` waits for the size to save. */
-async function verifyCustomSize(page: Page, saved: (aspect: string) => Promise<void>) {
+async function verifyCustomSize(page: Page, untouched: () => boolean, saved: (aspect: string) => Promise<void>) {
   const panel = await openSizes(page)
-  // A ratio, then a size from a platform, then an exact one: each saves, and the canvas behind the panel follows.
+  // A ratio, then a size from a platform, then an exact one: nothing saves until Resize this carousel.
   await panel.getByLabel('Ratio width').fill('3')
   await panel.getByLabel('Ratio height').fill('4')
   await page.keyboard.press('Enter')
-  await saved('1080x1440')
+  expectEqual('a typed 3:4 reads 1080 × 1440', `${await panel.getByLabel('Width (px)').inputValue()} ${await panel.getByLabel('Height (px)').inputValue()}`, '1080 1440')
   await panel.getByText('Not accepted by Instagram.').waitFor()
   await panel.getByRole('button', { name: 'Keep ratio' }).click()
   await panel.getByLabel('Width (px)').fill('900')
   expectEqual('Keep ratio works out the other side', await panel.getByLabel('Height (px)').inputValue(), '1200')
   await page.keyboard.press('Enter')
-  await saved('900x1200')
   await panel.getByRole('button', { name: 'Keep ratio' }).click()
   await panel.getByRole('button', { name: 'Pinterest' }).click()
   expectEqual('opening a platform moves the focus to Back', await panel.getByRole('button', { name: 'Back to all sizes' }).evaluate((b) => b === document.activeElement), true)
   await shots(page, 'custom-size-platform')
   await panel.getByRole('button', { name: /^Pin 3/ }).click()
-  await saved('1200x472')
   await panel.getByRole('button', { name: 'Back to all sizes' }).click()
+  expectEqual('Pin 3 reads 1200 × 472', `${await panel.getByLabel('Width (px)').inputValue()} ${await panel.getByLabel('Height (px)').inputValue()}`, '1200 472')
   expectEqual('Back puts the focus on the platform', await panel.getByRole('button', { name: 'Pinterest' }).evaluate((b) => b === document.activeElement), true)
   const frames = page.locator('[data-workspace]').getByRole('button', { name: /^Slide \d+$/ })
   const framesBefore = await frames.count()
@@ -210,14 +229,22 @@ async function verifyCustomSize(page: Page, saved: (aspect: string) => Promise<v
   await panel.getByLabel('Height (px)').fill('4000')
   await page.keyboard.press('Enter')
   await panel.getByRole('alert').waitFor()
+  expectEqual('a refused size can neither resize nor copy', `${await panel.getByRole('button', { name: 'Resize this carousel' }).isDisabled()} ${await panel.getByRole('button', { name: 'Make a copy' }).isDisabled()}`, 'true true')
   await shots(page, 'custom-size-invalid')
   await panel.getByLabel('Height (px)').fill('2100')
-  // Leaving the pair of fields applies them too.
+  // Leaving the pair of fields picks them too.
   await page.keyboard.press('Tab')
-  await saved('1200x2100')
   await panel.getByText('Not accepted by Instagram and TikTok.').waitFor()
   await shots(page, 'custom-size')
   await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  expectEqual('trying sizes and closing the panel changes nothing', untouched(), true)
+  // Straight from the field to the button, as a mouse goes.
+  await openSizes(page)
+  await panel.getByLabel('Width (px)').fill('1200')
+  await panel.getByLabel('Height (px)').fill('2100')
+  await panel.getByRole('button', { name: 'Resize this carousel' }).click()
+  await saved('1200x2100')
   await panel.waitFor({ state: 'hidden' })
   expectEqual('the shape control shows the custom size', (await page.getByRole('button', { name: /^Slide shape/ }).textContent())?.trim(), '1200 × 2100')
   await shots(page, 'custom-size-editor')
