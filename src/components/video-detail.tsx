@@ -134,7 +134,10 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
                 video={video}
                 requestCount={requestCount}
                 opened={sharing}
-                onClose={() => sharing !== undefined && void navigate({ to: '.', search: { v: version }, replace: true, resetScroll: false })}
+                onClose={async () => {
+                  if (sharing !== undefined) await navigate({ to: '.', search: { v: version }, replace: true, resetScroll: false })
+                  await refresh()
+                }}
               />
             )}
           </div>

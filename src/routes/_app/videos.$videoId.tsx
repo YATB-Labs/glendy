@@ -16,7 +16,7 @@ export const Route = createFileRoute('/_app/videos/$videoId')({
     const [result, reviewed, shared] = await Promise.all([
       fetchVideo({ data: { videoId } }),
       fetchVideoComments({ data: { videoId, status: 'all' } }),
-      'share' in location.search ? videoSharingFn({ data: { videoId } }).catch(() => null) : undefined,
+      'share' in location.search && location.search.share === 1 ? videoSharingFn({ data: { videoId } }).catch(() => null) : undefined,
     ])
     // No such video, or the video-editing flag is off: the page doesn't exist.
     if (!result.ok || !reviewed.ok) throw notFound()

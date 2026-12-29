@@ -154,12 +154,18 @@ function LinkOff({ email }: { email: string | null }) {
 function NoAccess({ email, you }: { email: string | null; you: Outsider | null }) {
   const { t } = useI18n()
   if (!email || !you) return <SignIn title="videos.needAccessTitle" subtitle={t('videos.openOrAskBody')} />
-  if (!you.asked) return <Ask email={email} named={you.named} />
   return (
-    <AuthCard title={t('videos.askedTitle')} subtitle={t('videos.askedBody', { email })}>
-      <GlendyMark size={96} mood="happy" className="mx-auto" />
-      <SwitchAccount variant="secondary" />
-    </AuthCard>
+    <>
+      <p role="status" className="sr-only">{you.asked ? t('videos.askedTitle') : null}</p>
+      {you.asked ? (
+        <AuthCard title={t('videos.askedTitle')} subtitle={t('videos.askedBody', { email })}>
+          <GlendyMark size={96} mood="happy" className="mx-auto" />
+          <SwitchAccount variant="secondary" />
+        </AuthCard>
+      ) : (
+        <Ask key={email} email={email} named={you.named} />
+      )}
+    </>
   )
 }
 
@@ -176,7 +182,7 @@ function Ask({ email, named }: { email: string; named: boolean }) {
     const words = (field: string) => String(typed.get(field) ?? '').trim() || undefined
     setSending(true)
     setError(null)
-    const result = await askForVideoAccessFn({ data: { link, name: words('name'), message: words('message') } }).catch(() => null)
+    const result = await askForVideoAccessFn({ data: { link, email, name: words('name'), message: words('message') } }).catch(() => null)
     // Sent, or the link or the account changed since this page opened: the page shows how it is now.
     if (result && (result.ok || (result.error !== 'too_many' && result.error !== 'name_needed'))) await router.invalidate()
     else setError(t(result?.error === 'too_many' ? 'videos.askTooMany' : 'videos.saveFailed'))

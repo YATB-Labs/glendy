@@ -16,8 +16,8 @@ type Video = { id: string; title: string }
 type Settings = Omit<Parameters<typeof updateVideoSharingFn>[0]['data'], 'videoId'>
 type Added = Awaited<ReturnType<typeof addVideoPeopleFn>>
 
-/** `requestCount` is how many ask for access. `opened` starts with the window open: the sharing, or null when it didn't load. */
-export function ShareVideo({ video, requestCount, opened, onClose }: { video: Video; requestCount: number; opened?: VideoSharing | null; onClose: () => void }) {
+/** `requestCount` is how many ask for access, and `onClose` reads it again. `opened` starts with the window open: the sharing, or null when it didn't load. */
+export function ShareVideo({ video, requestCount, opened, onClose }: { video: Video; requestCount: number; opened?: VideoSharing | null; onClose: () => Promise<void> }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(opened !== undefined)
   const [sharing, setSharing] = useState<VideoSharing | null>(opened ?? null)
@@ -49,7 +49,8 @@ export function ShareVideo({ video, requestCount, opened, onClose }: { video: Vi
           onChange={setSharing}
           onClose={() => {
             setOpen(false)
-            onClose()
+            // The window knew better until then. It may be open again by now.
+            void onClose().then(() => setSharing((now) => (now === sharing ? null : now)))
           }}
         />
       )}
@@ -243,8 +244,16 @@ function Access({
 
   async function decline(email: string) {
     onNotice(null)
-    if (!(await run(() => declineVideoAccessFn({ data: { videoId, email } })))) return
-    onNotice(t('videos.shareDeclined', { email }))
+    let words = t('videos.shareDeclined', { email })
+    const done = await run(async () => {
+      const result = await declineVideoAccessFn({ data: { videoId, email } })
+      // Someone else let them in, or opened the video again for the people invited before.
+      if (!result.ok && result.error === 'not_waiting') words = t('videos.shareChanged')
+      else if (result.ok && result.sharing.access !== 'team' && result.sharing.people.some((person) => person.email === email)) words = t('videos.shareHasAccess', { count: 1, names: email })
+      return result.ok || result.error === 'not_found' ? result : videoSharingFn({ data: { videoId } })
+    })
+    if (!done) return
+    onNotice(words)
     list.current?.focus()
   }
 
@@ -319,7 +328,7 @@ function Access({
           {requests.length > 0 && (
             <ul className="space-y-3">
               {requests.map(({ email, name, message: note }) => {
-                const back = access === 'team' && allowing?.email === email ? allowing.others : null
+                const back = access === 'team' && !off && allowing?.email === email ? allowing.others : null
                 return (
                   <li key={email} className="space-y-3 rounded-3xl bg-brand-50 p-4 text-sm">
                     <div className="flex gap-3">
@@ -330,7 +339,8 @@ function Access({
                         {note && <p dir="auto" className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap text-zinc-700">{note}</p>}
                       </div>
                     </div>
-                    {access === 'team' && !off && <p role={back ? 'alert' : undefined} className="wrap-anywhere text-zinc-700">{back ? t('videos.shareLetsIn', { names: names(back) }) : t('videos.shareAsksOpens', { name })}</p>}
+                    {back && <p role="alert" className="wrap-anywhere text-zinc-700">{t('videos.shareLetsIn', { names: names(back) })}</p>}
+                    {!back && access === 'team' && !off && <p className="wrap-anywhere text-zinc-700">{t('videos.shareAsksOpens', { name })}</p>}
                     <div className="flex flex-wrap gap-2">
                       {/* Not while the link would lead nowhere. */}
                       <button type="button" disabled={saving || off} aria-label={back ? undefined : t('videos.shareAllowPerson', { email })} onClick={() => void allow(email)} className={buttonClass('primary', 'sm')}>{t(back ? 'videos.shareLetAllIn' : 'videos.shareAllow')}</button>
