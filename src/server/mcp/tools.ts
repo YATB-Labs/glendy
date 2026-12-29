@@ -350,13 +350,13 @@ const videoRefusal = <R extends { ok: boolean; error?: string }>(result: R) =>
   result.error === 'not_found' ? { ...result, message: "Nothing in this account has that id. list_videos lists the videos, get_video a video's assets and drafts, and list_video_comments the comments on them." } : result
 
 const UPLOAD_STEPS =
-  'Then run the returned uploadCommand in a shell (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount), and call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt. If the upload stops or the URL expires, request_video_file_upload goes on with the parts still missing.'
+  'Then run the returned uploadCommand in a shell, in the background if you can (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount). When it is done, call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt. If the upload stops or the URL expires, request_video_file_upload goes on with the parts still missing.'
 
 /** Video project tools: listed and callable only for a user with the video-editing flag (executeMcpTool). */
 const VIDEO_TOOLS: readonly McpTool[] = [
   makeTool(
     'create_video',
-    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer, then upload each cut as a draft with request_video_draft_upload. Returns the video with its url, the page to show the creator. Omit brandId for the first brand.',
+    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer. The creator never waits for an upload: the video, its assets and its drafts exist here before their files do. When you have something for them to review, request_video_draft_upload makes it a version at once, and request_video_review plays it from your disk, so they can comment while you run the uploadCommand in the background. Send the footage, audio and pictures worth keeping with request_video_asset_upload, in the background too. Call finalize_video_upload as each file finishes. Returns the video with its url, the page to show the creator. Omit brandId for the first brand.',
     createVideoInput,
     { annotations: { destructiveHint: false, openWorldHint: false }, brand: byOptionalBrand },
     async (actor, input) => {
@@ -417,7 +417,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_draft_upload',
-    `Adds a finished cut to a video project as its next version (versionNumber: v1, v2, …) at once, and opens the upload of its file. The creator can watch and comment on the version while the file is still on your computer (request_video_review), so send it in the background and don't make them wait. A version can't be deleted. Say what changed in changeNote, and give durationMs, width and height (ffprobe), which the page has only from you until the file is here. ${UPLOAD_STEPS}`,
+    `Adds a cut to a video project as its next version (versionNumber: v1, v2, …) at once, and opens the upload of its file. Use it when you have something for the creator to review. You decide what is worth a version. The creator can watch and comment on the version while the file is still on your computer (request_video_review), so send it in the background and don't make them wait. A version can't be deleted. Say what changed in changeNote, and give durationMs, width and height (ffprobe), which the page has only from you until the file is here. ${UPLOAD_STEPS}`,
     requestDraftUploadInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await requestDraftUpload(actor, input)),

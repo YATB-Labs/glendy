@@ -41,7 +41,7 @@
 `npm run verify:mcp-video-projects` (port 3190, needs Docker and ffmpeg) does it as an agent over JSON-RPC, with billing on and the flag decided by the user's verified email in a local PostHog `/flags` stand-in:
 
 - The user without the flag has none of the tools, and calling one is `Unknown tool`, not metered.
-- The returned `uploadCommand` sends an asset, a 26 MiB draft in two parts and a vertical draft. They are stored byte for byte, as v1 and v2, with what the real container read. The first upload stops after one part and goes on with the other. A forged URL, a missing part, an early finalize and a PDF named `.mp4` are refused, and the right file then takes the PDF's place.
+- The returned `uploadCommand` sends assets (a document, a photo, audio, and 26 MiB of footage in two parts), a 26 MiB draft in two parts and a vertical draft. They come back byte for byte, the drafts as v1 and v2 with what the real container read. The footage and the first draft stop after one part and go on with the other. A forged URL, a missing part, an early finalize and a PDF named `.mp4` are refused, and the right file then takes the PDF's place.
 - The agent reads the creator's comment, adds one of its own, replies and resolves. A moment after the end is `past_end`.
 - The file and poster URLs work without a session, and not without their signature.
 - The creator's own page plays the agent's v2 and shows its comment and reply, and the list shows its poster.

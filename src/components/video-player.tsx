@@ -28,7 +28,7 @@ function onFullScreenChange(onChange: () => void) {
 /** The time on the player's clock: "0:04" from 4.0 to 4.99 seconds. */
 export const moment = (ms: number) => clock(Math.floor(ms / 1000) * 1000)
 
-const SPEEDS = [1, 1.25, 1.5, 2, 0.5]
+const SPEEDS = [1, 1.5, 2, 0.5]
 /** How long the controls stay after the pointer last moved. */
 const AWAKE_MS = 2500
 
