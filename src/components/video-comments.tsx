@@ -39,18 +39,19 @@ export function useShowMoment(playerRef: RefObject<HTMLVideoElement | null>, sho
   }
 }
 
-/** Who can see what is being written: the team, until its author chooses everyone. */
-function Audience({ teamOnly, onChange }: { teamOnly: boolean; onChange: (teamOnly: boolean) => void }) {
+/** Who can see what is being written. Null: its author hasn't chosen yet. */
+function Audience({ teamOnly, emailsGuests = false, onChange }: { teamOnly: boolean | null; emailsGuests?: boolean; onChange: (teamOnly: boolean) => void }) {
   const { t } = useI18n()
   return (
     <Picker
       label={t('videos.whoSees')}
       hideLabel
       compact
-      value={teamOnly ? 'team' : 'everyone'}
+      placeholder={t('videos.whoSees')}
+      value={teamOnly === null ? '' : teamOnly ? 'team' : 'everyone'}
       options={[
         { value: 'team', label: t('videos.teamOnly') },
-        { value: 'everyone', label: t('videos.everyone'), detail: t('videos.everyoneDetail') },
+        { value: 'everyone', label: t('videos.everyone'), detail: t(emailsGuests ? 'videos.everyoneEmailsGuests' : 'videos.everyoneDetail') },
       ]}
       onChange={(value) => onChange(value === 'team')}
     />
@@ -402,6 +403,7 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, onChange, onDe
         <ReplyForm
           commentId={thread.id}
           shared={shared && !thread.teamOnly}
+          toGuest={[thread, ...thread.replies].some(({ author }) => author.guest)}
           onSaved={async () => {
             await onChange()
             setReplying(false)
@@ -439,19 +441,22 @@ export function Words({ comment, now, resolved, teamOnly }: { comment: Written; 
 export function ReplyForm({
   commentId,
   shared,
+  toGuest = false,
   busy = false,
   send = (data) => createVideoCommentReplyFn({ data }),
   onSaved,
 }: {
   commentId: string
   shared: boolean
+  /** A guest wrote in the thread, so nothing is chosen for the author: one way they miss the answer, the other they read what was for the team. */
+  toGuest?: boolean
   busy?: boolean
   send?: (reply: Omit<NewComment, 'draftId' | 'timeMs'> & { commentId: string }) => Promise<Sent>
   onSaved: () => Promise<void>
 }) {
   const { t } = useI18n()
-  const [teamOnly, setTeamOnly] = useState(true)
-  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => send({ commentId, body, teamOnly: !shared || teamOnly, requestId }), onSaved)
+  const [teamOnly, setTeamOnly] = useState(toGuest ? null : true)
+  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => send({ commentId, body, teamOnly: !shared || (teamOnly ?? true), requestId }), onSaved)
   return (
     <form
       className="mt-1 space-y-2"
@@ -463,8 +468,8 @@ export function ReplyForm({
       <textarea name="reply" dir="auto" rows={2} maxLength={5000} autoFocus aria-label={t('videos.yourReply')} value={text} readOnly={sending} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
       <FormError message={error} />
       <div className="flex items-center gap-2">
-        {shared && <Audience teamOnly={teamOnly} onChange={setTeamOnly} />}
-        <button type="submit" disabled={!ready || busy} className={buttonClass('primary', 'sm')}>
+        {shared && <Audience teamOnly={teamOnly} emailsGuests={toGuest} onChange={setTeamOnly} />}
+        <button type="submit" disabled={!ready || busy || (shared && teamOnly === null)} className={buttonClass('primary', 'sm')}>
           {t(sending ? 'videos.replying' : 'videos.sendReply')}
         </button>
       </div>

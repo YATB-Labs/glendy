@@ -58,6 +58,7 @@ export default {
   teamOnly: 'Team only',
   everyone: 'Everyone',
   everyoneDetail: 'Anyone who can open the link',
+  everyoneEmailsGuests: 'Guests in this thread get an email',
   resolved: 'Resolved',
   showMoment: 'Show {time} in the player',
   versionMoment: 'v{number} · {time}',
@@ -210,4 +211,11 @@ export default {
   shareTurnOff: 'Turn off link',
   shareIsOff: 'This link is off. Only your team can open it.',
   shareTurnOn: 'Turn it back on',
+
+  stopEmailsTitle: 'Stop emails about replies?',
+  stopEmailsBody: 'You won’t hear when someone answers your comments on this video.',
+  stopEmails: 'Stop emails',
+  emailsStoppedTitle: 'Emails stopped',
+  emailsStoppedBody: 'You won’t get more emails about this video’s replies.',
+  stopEmailsInvalid: 'This link doesn’t work. Use the one in your newest email.',
 } as const
