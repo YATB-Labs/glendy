@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Konto: {name}',
   add: 'Legg til',
   all: 'Alle',
   back: 'Tilbake',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Karusellstiler',
   navSupport: 'Brukerstøtte',
   navUploads: 'Opplastinger',
+  navVideos: 'Videoer',
   sidebarCollapse: 'Skjul sidefeltet',
   sidebarExpand: 'Vis sidefeltet',
 } as const satisfies Translation<typeof en>

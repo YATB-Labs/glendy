@@ -8,7 +8,7 @@ import { MAX_COMMENT, WHOLE_BOARD, type CommentSpot, type SlideComment, type Sli
 import { db } from '#/server/db/client'
 import { brandAsset, carouselComment, carouselCommentAttachment, carouselCommentMessage, user } from '#/server/db/schema'
 import { finishUploads, localFiles, requestUploads } from '#/server/library/files'
-import { liveActorOf, owned, ownedDraft, type Actor } from './carousels'
+import { liveActorOf, missingCarousel, owned, ownedDraft, type Actor, type CarouselMiss } from './carousels'
 import { notifyCarousel } from './live-room'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
@@ -54,17 +54,18 @@ export const listSlideCommentsInput = z.object({
 export async function listSlideComments(
   actor: Actor,
   input: z.input<typeof listSlideCommentsInput>,
-): Promise<{ ok: true; comments: (SlideComment & { slideNumber: number | null })[] } | typeof NOT_FOUND> {
+): Promise<{ ok: true; comments: (SlideComment & { slideNumber: number | null })[] } | CarouselMiss> {
   const row = await owned(actor, input.carouselId)
-  if (!row) return NOT_FOUND
+  if (!row) return missingCarousel(actor, input.carouselId)
+  const carouselId = row.id
   const [comments, messages, files] = await db.batch([
-    db.select().from(carouselComment).where(eq(carouselComment.carouselId, input.carouselId)).orderBy(asc(carouselComment.createdAt), sql`${carouselComment}.rowid`),
+    db.select().from(carouselComment).where(eq(carouselComment.carouselId, carouselId)).orderBy(asc(carouselComment.createdAt), sql`${carouselComment}.rowid`),
     db
       .select({ ...getTableColumns(carouselCommentMessage), userName: user.name })
       .from(carouselCommentMessage)
       .innerJoin(carouselComment, eq(carouselComment.id, carouselCommentMessage.commentId))
       .innerJoin(user, eq(user.id, carouselCommentMessage.actorUserId))
-      .where(eq(carouselComment.carouselId, input.carouselId))
+      .where(eq(carouselComment.carouselId, carouselId))
       .orderBy(asc(carouselCommentMessage.createdAt), sql`${carouselCommentMessage}.rowid`),
     db
       .select({
@@ -78,7 +79,7 @@ export async function listSlideComments(
       .innerJoin(brandAsset, eq(brandAsset.id, carouselCommentAttachment.assetId))
       .innerJoin(carouselCommentMessage, eq(carouselCommentMessage.id, carouselCommentAttachment.messageId))
       .innerJoin(carouselComment, eq(carouselComment.id, carouselCommentMessage.commentId))
-      .where(eq(carouselComment.carouselId, input.carouselId))
+      .where(eq(carouselComment.carouselId, carouselId))
       .orderBy(asc(carouselCommentAttachment.position)),
   ])
   const attached = new Map<string, SlideCommentAttachment[]>()
@@ -127,9 +128,10 @@ export const addSlideCommentInput = z
 
 /** Pins a comment to a slide, or puts it on the board as a whole. A retry with the same `commentId` changes nothing, even with other words. */
 export async function addSlideComment(actor: Actor, input: z.input<typeof addSlideCommentInput>) {
-  const { carouselId, commentId, slideId, x, y, layerId, text, uploadIds = [] } = addSlideCommentInput.parse(input)
-  const draft = await ownedDraft(actor, carouselId)
+  const { carouselId: given, commentId, slideId, x, y, layerId, text, uploadIds = [] } = addSlideCommentInput.parse(input)
+  const draft = await ownedDraft(actor, given)
   if (!draft.ok) return draft
+  const carouselId = draft.row.id
   const slide = slidesOf(draft.row.doc).find((s) => s.id === slideId)
   if (slideId != null && !slide) return { ok: false, error: 'slide_not_found' } as const
   if (await messageIdsTaken([{ messageId: commentId, commentId }])) return ID_TAKEN
@@ -169,7 +171,7 @@ export const requestCommentAttachmentsInput = z.object({ carouselId, files: loca
 /** Opens an upload to the brand's library for each of an agent's local files, to attach once they are sent. */
 export async function requestCommentAttachments(actor: Actor, input: z.input<typeof requestCommentAttachmentsInput>) {
   const row = await owned(actor, input.carouselId)
-  return row ? requestUploads(actor, row.brandId, input.files) : NOT_FOUND
+  return row ? requestUploads(actor, row.brandId, input.files) : missingCarousel(actor, input.carouselId)
 }
 
 const commentsIn = (carouselId: string, ids: string[]) =>
@@ -203,9 +205,10 @@ export const replyToSlideCommentsInput = z.object({
 
 /** Adds one message to each comment's thread, or none when a comment is not on this carousel or an id is taken. Resolved threads stay resolved. */
 export async function replyToSlideComments(actor: Actor, input: z.input<typeof replyToSlideCommentsInput>) {
-  const { carouselId, replies } = replyToSlideCommentsInput.parse(input)
-  const row = await owned(actor, carouselId)
-  if (!row) return NOT_FOUND
+  const { carouselId: given, replies } = replyToSlideCommentsInput.parse(input)
+  const row = await owned(actor, given)
+  if (!row) return missingCarousel(actor, given)
+  const carouselId = row.id
   const wanted = [...new Set(replies.map((r) => r.commentId))]
   const found = new Set((await commentsIn(carouselId, wanted)).map((c) => c.id))
   const missing = wanted.filter((id) => !found.has(id))
@@ -223,14 +226,16 @@ export async function replyToSlideComments(actor: Actor, input: z.input<typeof r
 }
 
 /** The message with its whole thread, if it is on the actor's carousel. */
-async function threadOf(actor: Actor, carouselId: string, messageId: string) {
-  if (!(await owned(actor, carouselId))) return null
+async function threadOf(actor: Actor, given: string, messageId: string) {
+  const row = await owned(actor, given)
+  if (!row) return null
   const own = db.select({ commentId: carouselCommentMessage.commentId }).from(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId))
-  return db
+  const thread = await db
     .select(getTableColumns(carouselCommentMessage))
     .from(carouselCommentMessage)
     .innerJoin(carouselComment, eq(carouselComment.id, carouselCommentMessage.commentId))
-    .where(and(eq(carouselComment.carouselId, carouselId), inArray(carouselCommentMessage.commentId, own)))
+    .where(and(eq(carouselComment.carouselId, row.id), inArray(carouselCommentMessage.commentId, own)))
+  return { carouselId: row.id, thread }
 }
 
 export const editSlideCommentInput = z.object({ carouselId, messageId, text })
@@ -238,13 +243,13 @@ export const editSlideCommentInput = z.object({ carouselId, messageId, text })
 /** Changes the words of a message. The creator edits what they wrote, and an agent what an agent wrote. */
 export async function editSlideComment(actor: Actor, input: z.input<typeof editSlideCommentInput>) {
   const { carouselId, messageId, text } = editSlideCommentInput.parse(input)
-  const thread = await threadOf(actor, carouselId, messageId)
-  if (!thread) return NOT_FOUND
-  const message = thread.find((m) => m.id === messageId)
+  const found = await threadOf(actor, carouselId, messageId)
+  if (!found) return NOT_FOUND
+  const message = found.thread.find((m) => m.id === messageId)
   if (!message) return COMMENT_NOT_FOUND
   if (message.actorVia !== via(actor)) return NOT_YOURS
   await db.update(carouselCommentMessage).set({ body: text, updatedAt: new Date() }).where(eq(carouselCommentMessage.id, messageId))
-  await notifyCarousel(carouselId, { type: 'comments' })
+  await notifyCarousel(found.carouselId, { type: 'comments' })
   return { ok: true } as const
 }
 
@@ -256,9 +261,9 @@ export const deleteSlideCommentInput = z.object({ carouselId, messageId })
  */
 export async function deleteSlideComment(actor: Actor, input: z.input<typeof deleteSlideCommentInput>) {
   const { carouselId, messageId } = input
-  const thread = await threadOf(actor, carouselId, messageId)
-  if (!thread) return NOT_FOUND
-  const message = thread.find((m) => m.id === messageId)
+  const found = await threadOf(actor, carouselId, messageId)
+  if (!found) return NOT_FOUND
+  const message = found.thread.find((m) => m.id === messageId)
   if (!message) return { ok: true } as const
   if (message.actorVia !== via(actor)) return NOT_YOURS
   if (message.id === message.commentId) {
@@ -273,7 +278,7 @@ export async function deleteSlideComment(actor: Actor, input: z.input<typeof del
       .returning({ id: carouselComment.id })
     if (!deleted.length && via(actor) !== 'web') return NOT_YOURS
   } else await db.delete(carouselCommentMessage).where(eq(carouselCommentMessage.id, messageId))
-  await notifyCarousel(carouselId, { type: 'comments' })
+  await notifyCarousel(found.carouselId, { type: 'comments' })
   return { ok: true } as const
 }
 
@@ -281,14 +286,15 @@ export const resolveSlideCommentInput = z.object({ carouselId, commentId, resolv
 
 /** Resolves a comment, which takes it off the slide, or reopens it. */
 export async function resolveSlideComment(actor: Actor, { carouselId, commentId, resolved }: z.infer<typeof resolveSlideCommentInput>) {
-  if (!(await owned(actor, carouselId))) return NOT_FOUND
+  const row = await owned(actor, carouselId)
+  if (!row) return missingCarousel(actor, carouselId)
   const now = new Date()
   const [updated] = await db
     .update(carouselComment)
     .set({ resolvedAt: resolved ? now : null, updatedAt: now })
-    .where(and(eq(carouselComment.id, commentId), eq(carouselComment.carouselId, carouselId)))
+    .where(and(eq(carouselComment.id, commentId), eq(carouselComment.carouselId, row.id)))
     .returning({ id: carouselComment.id })
   if (!updated) return COMMENT_NOT_FOUND
-  await notifyCarousel(carouselId, { type: 'comments' })
+  await notifyCarousel(row.id, { type: 'comments' })
   return { ok: true } as const
 }

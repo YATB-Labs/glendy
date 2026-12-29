@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'အကောင့်- {name}',
   add: 'ထည့်ရန်',
   all: 'အားလုံး',
   back: 'နောက်သို့',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'ကာရိုဆယ်စတိုင်များ',
   navSupport: 'အကူအညီ',
   navUploads: 'အပ်လုဒ်များ',
+  navVideos: 'ဗီဒီယိုများ',
   sidebarCollapse: 'ဘေးဘားကို ခေါက်ရန်',
   sidebarExpand: 'ဘေးဘားကို ဖြန့်ရန်',
 } as const satisfies Translation<typeof en>

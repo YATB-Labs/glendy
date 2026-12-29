@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Tài khoản: {name}',
   add: 'Thêm',
   all: 'Tất cả',
   back: 'Quay lại',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Phong cách carousel',
   navSupport: 'Hỗ trợ',
   navUploads: 'Tệp tải lên',
+  navVideos: 'Video',
   sidebarCollapse: 'Thu gọn thanh bên',
   sidebarExpand: 'Mở rộng thanh bên',
 } as const satisfies Translation<typeof en>

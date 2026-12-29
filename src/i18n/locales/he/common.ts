@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'חשבון: {name}',
   add: 'הוספה',
   all: 'הכול',
   back: 'חזרה',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'סגנונות קרוסלה',
   navSupport: 'תמיכה',
   navUploads: 'העלאות',
+  navVideos: 'סרטונים',
   sidebarCollapse: 'כיווץ סרגל הצד',
   sidebarExpand: 'הרחבת סרגל הצד',
 } as const satisfies Translation<typeof en>

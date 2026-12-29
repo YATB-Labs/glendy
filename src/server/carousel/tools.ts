@@ -9,7 +9,7 @@ import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { getBrandKit, ownedBrand, updateBrandKit } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
+import { brand, brandAsset, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
 import type { ImageReadError, ModelImage } from '#/server/images'
 import { deleteBrandAssets, deleteBrandAssetsInput, getUploadImage, listBrandAssets, listBrandAssetsInput, MAX_ASSET_MATCHES, MAX_ASSET_PAGE, renameUpload, renameUploadInput, searchBrandAssets, type BrandAssetView } from '#/server/library/assets'
 import { uploadMedia, uploadMediaInput } from '#/server/library/upload-media'
@@ -22,7 +22,7 @@ import { getStyle, styleReferencePage, styleReferencePageInput } from '#/server/
 import { expandBoardOps, HIGH_OPS, htmlSlots, landedBatch, type HighOp } from './board-ops'
 import { cursor as keysetCursor } from './cursor'
 import { canvasHeight, pxBox } from './agent-edits'
-import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrames, cutFramesInput, duplicateCarousel, MAX_FRAME_CUTS, getCarousel, landedFrames, listCarouselRevisions, listCarouselRevisionsInput, listCarousels, listCarouselsInput, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
+import { applyCarouselOps, applyPlannedCarouselOps, cutFrame, cutFrames, cutFramesInput, duplicateCarousel, MAX_FRAME_CUTS, getCarousel, landedFrames, listCarouselRevisions, listCarouselRevisionsInput, listCarousels, listCarouselsInput, missingCarousel, owned, redoCarousel, undoCarousel, type Actor } from './carousels'
 import { conversionStatus } from './conversions'
 import { importFrames, importFramesInput } from './import-frames'
 import { listCarouselPhotos, listCarouselPhotosInput, usePhotoForCarousel as importUploadPhoto } from './library-photos'
@@ -193,8 +193,12 @@ const BrandTarget = z.object({
 async function targetBrandId(actor: Actor, input: z.infer<typeof BrandTarget>) {
   if (input.carouselId !== undefined && input.brandId !== undefined) return invalidInput([notBoth(input, 'carouselId', 'brandId')])
   if (input.brandId) return input.brandId
-  const brandId = input.carouselId === undefined ? (await ownedBrand(actor.userId))?.id : (await owned(actor, input.carouselId))?.brandId
-  return brandId ?? ({ ok: false, error: 'not_found' } as const)
+  if (input.carouselId === undefined) {
+    const brandId = (await ownedBrand(actor.userId))?.id
+    return brandId ?? ({ ok: false, error: 'not_found' } as const)
+  }
+  const row = await owned(actor, input.carouselId)
+  return row?.brandId ?? missingCarousel(actor, input.carouselId)
 }
 export const uploadCarouselId = carouselId.optional().describe('A carousel; upload into its brand. Give this or brandId, not both.')
 
@@ -203,14 +207,14 @@ export async function inUploadBrand<I extends { brandId?: string; carouselId?: s
   if (id === undefined) return run(input)
   if (input.brandId !== undefined) return invalidInput([notBoth({ carouselId: id, ...input }, 'carouselId', 'brandId')])
   const row = await owned(actor, id)
-  return row ? run({ ...input, brandId: row.brandId }) : ({ ok: false, error: 'not_found' } as const)
+  return row ? run({ ...input, brandId: row.brandId }) : missingCarousel(actor, id)
 }
 const batchId = z.uuid().optional().describe('Your id for this change. Sending the same id again makes it once.')
 /** Why get_photo failed, naming the id asked for, so the agent can fix the id instead of guessing. */
 const PHOTO_ERRORS = {
   bad_format: 'is not a photo id. Photo ids start with "as_" (an upload, from list_uploads) or "ph_" (a carousel photo, from get_carousel or list_carousel_photos); frame ids ("sl_…"), layer ids ("ly_…") and the images of a style (get_style shows them) are not photos.',
   not_found: 'is not a photo in your brands: it may be mistyped, deleted, or another account\'s. Find current ids with list_uploads or list_carousel_photos.',
-  not_ready: 'is an upload that is not finished yet: call finalize_media_upload with it, then try again.',
+  not_ready: 'is an upload that is not finished yet: call finalize_media_upload with it, then try again. If it is still processing, wait a few seconds and try again.',
   unsupported_type: 'is an upload that is not a photo, so it has no image to show. Open it with get_upload_file.',
   too_large: 'is too large to show.',
   image_processing_failed: 'could not be resized to show. Try again, or use another photo.',
@@ -334,7 +338,23 @@ const BoardOp = z.preprocess(opNamedInType(boardOpNames), z.discriminatedUnion('
 type BoardLayerInput = z.infer<typeof BoardLayer>
 type BoardOpInput = z.infer<typeof BoardOp>
 
-type PhotoRefusal = { ok: false; error: 'not_found' | 'not_ready'; photoId: string }
+type PhotoRefusal = { ok: false; error: 'not_found' | 'not_ready' | 'conversion_id'; photoId?: string; message?: string; conversionId?: string; carouselIds?: string[] }
+
+async function notReadyPhoto(actor: Actor, carouselId: string, photoId: string): Promise<PhotoRefusal> {
+  const row = await owned(actor, carouselId)
+  const asset = row
+    ? await db
+        .select({ status: brandAsset.status })
+        .from(brandAsset)
+        .where(and(eq(brandAsset.id, photoId), eq(brandAsset.brandId, row.brandId)))
+        .get()
+    : undefined
+  const message =
+    asset?.status === 'processing'
+      ? `${JSON.stringify(photoId)} is still processing. Wait a few seconds, then try again.`
+      : `${JSON.stringify(photoId)} is an upload that is not finished yet. Call finalize_media_upload with that upload token, then try again.`
+  return { ok: false, error: 'not_ready', photoId, message }
+}
 
 /** Resolves any brand uploadId to a carousel photoId ("ph_...") via usePhotoForCarousel; existing "ph_..." ids pass through. */
 async function resolveBoardPhotoId(actor: Actor, carouselId: string, photoId: string, cache: Map<string, string>): Promise<{ ok: true; photoId: string } | PhotoRefusal> {
@@ -342,7 +362,7 @@ async function resolveBoardPhotoId(actor: Actor, carouselId: string, photoId: st
   const cached = cache.get(photoId)
   if (cached) return { ok: true, photoId: cached }
   const picked = await importUploadPhoto(actor, { carouselId, assetId: photoId })
-  if (!picked.ok) return { ...picked, photoId }
+  if (!picked.ok) return picked.error === 'not_ready' ? notReadyPhoto(actor, carouselId, photoId) : picked.error === 'not_found' ? { ...picked, photoId } : picked
   cache.set(photoId, picked.photoId)
   return { ok: true, photoId: picked.photoId }
 }
@@ -473,7 +493,7 @@ export const TOOLS = [
       if (id === undefined) return listCarousels(actor, input)
       if (input.brandId !== undefined) return invalidInput([notBoth({ carouselId: id, ...input }, 'carouselId', 'brandId')])
       const row = await owned(actor, id)
-      return row ? listCarousels(actor, { ...input, brandId: row.brandId }) : { ok: false, error: 'not_found' }
+      return row ? listCarousels(actor, { ...input, brandId: row.brandId }) : missingCarousel(actor, id)
     },
   ),
   tool('get_brand_kit', "Reads a brand's kit: its colors (#rrggbb) and fonts.", BrandTarget, async (actor, input) => {
@@ -572,13 +592,15 @@ export const TOOLS = [
       const input = { frames, frameId, slide }
       if (frames && frameId !== undefined) return invalidInput([notBoth(input, 'frames', 'frameId')])
       if (frames && slide !== undefined) return invalidInput([notBoth(input, 'frames', 'slide')])
+      const row = await owned(actor, id)
+      if (!row) return missingCarousel(actor, id)
       if (!frames) {
         if (frameId !== undefined && slide !== undefined) return invalidInput([notBoth(input, 'frameId', 'slide')])
         if (frameId === undefined && slide === undefined) return invalidInput([{ ...oneOf('frameId', 'slide'), path: 'frames', message: 'Give frames, frameId or slide.', expected: 'frames, frameId or slide' }])
-        const [read] = await readFrames(actor, id, [{ frameId, slide }])
+        const [read] = await readFrames(actor, row.id, [{ frameId, slide }])
         return read.ok ? withImages(read.details, [read.image]) : read
       }
-      const reads = await readFrames(actor, id, frames)
+      const reads = await readFrames(actor, row.id, frames)
       return batchAnswer(
         'frames',
         reads.map((read, i) => (read.ok ? read.details : explained(frames[i], { ...read, ...frames[i] }))),
@@ -605,15 +627,17 @@ export const TOOLS = [
         .min(1)
         .describe('Every frame to create, in order: send all of them in this one call, not one call per frame.'),
     }),
-    async (actor, { carouselId: id, batchId: batch, frames }) => {
+    async (actor, { carouselId: given, batchId: batch, frames }) => {
       // Some clients make one call per frame; the description alone did not stop them, so the result says it too.
       const made = (r: { frameIds?: string[]; revision: number }) => ({ ok: true, ...r, ...(r.frameIds?.length === 1 && { hint: ONE_FRAME_HINT }) })
+      const row = await owned(actor, given)
+      if (!row) return missingCarousel(actor, given)
+      const id = row.id
       if (batch) {
         const existing = await landedFrames(id, batch)
-        if (existing?.frameIds) return (await owned(actor, id)) ? made(existing) : { ok: false, error: 'not_found' }
+        if (existing?.frameIds) return made(existing)
       }
-      const row = await owned(actor, id)
-      if (!row?.doc) return { ok: false, error: row ? 'not_draft' : 'not_found' }
+      if (!row.doc) return { ok: false, error: 'not_draft' }
       const photos = new Map<string, string>()
       const resolvedFrames: { background?: string; layers: Layer[]; x?: number; y?: number; layout?: z.infer<typeof layoutId> }[] = []
       for (const frame of frames) {
@@ -650,7 +674,7 @@ export const TOOLS = [
       )
       if (!result.ok) return result
       if (result.meta) return made({ frameIds: result.meta, revision: result.revision })
-      const existing = await landedFrames(id, effectiveBatchId)
+      const existing = await landedFrames(row.id, effectiveBatchId)
       return made({ frameIds: existing?.frameIds ?? [], revision: existing?.revision ?? result.revision })
     },
   ),
@@ -666,19 +690,22 @@ export const TOOLS = [
       ops: z.array(BoardOp).min(1).max(200).optional(),
     })
       .refine((i) => i.frameId !== BOARD_ID || i.background === undefined, { message: `Loose board elements (${BOARD_ID}) have no background`, path: ['background'] }),
-    async (actor, { carouselId: id, batchId: batch, frameId, background, layers, ops }) => {
+    async (actor, { carouselId: given, batchId: batch, frameId, background, layers, ops }) => {
       const nextOps: Op[] = []
       let layerIds: string[] | undefined
+      const found = await owned(actor, given)
+      if (!found) return missingCarousel(actor, given)
+      const id = found.id
       // A retried batch answers from its landed revision: its ops resolve against a document it has already changed.
       if (batch && ops && !layers) {
         const landed = await landedBatch(id, batch)
-        if (landed && (await owned(actor, id))) return { ok: true, frameId, revision: landed.revision, ...(landed.layerIds.length ? { layerIds: landed.layerIds } : {}) }
+        if (landed) return { ok: true, frameId, revision: landed.revision, ...(landed.layerIds.length ? { layerIds: landed.layerIds } : {}) }
       }
       if (layers) {
         const resolved = await resolveBoardLayers(actor, id, layers)
         if (!resolved.ok) return resolved
         const row = await owned(actor, id)
-        if (!row) return { ok: false, error: 'not_found' }
+        if (!row) return missingCarousel(actor, id)
         if (!row.doc) return { ok: false, error: 'not_draft' }
         const current = findContainer(row.doc, frameId)
         if (frameId === BOARD_ID) {
@@ -695,7 +722,7 @@ export const TOOLS = [
         const resolved = await resolveBoardOps(actor, id, ops)
         if (!resolved.ok) return resolved
         const row = await owned(actor, id)
-        if (!row) return { ok: false, error: 'not_found' }
+        if (!row) return missingCarousel(actor, id)
         if (!row.doc) return { ok: false, error: 'not_draft' }
         const expanded = expandBoardOps(row.doc, resolved.ops)
         if (!expanded.ok) return expanded
@@ -718,13 +745,14 @@ export const TOOLS = [
       .map(([op, hint]) => (hint ? `${op} ${hint}` : op))
       .join(', ')}. Name each op in \`op\`. A \`type\` that is one of those op names is accepted as \`op\`. Indexes are 0-based Final Carousel slides. Returns frameIds for the frames it added.`,
     z.object({ carouselId, batchId, ops: z.array(CarouselOp).min(1).max(200) }),
-    async (actor, { carouselId: id, batchId: batch, ops }) => {
+    async (actor, { carouselId: given, batchId: batch, ops }) => {
+      const row = await owned(actor, given)
+      if (!row) return missingCarousel(actor, given)
+      const id = row.id
       if (batch) {
         const landed = await landedFrames(id, batch)
-        if (landed) return (await owned(actor, id)) ? { ok: true, ...landed } : { ok: false, error: 'not_found' }
+        if (landed) return { ok: true, ...landed }
       }
-      const row = await owned(actor, id)
-      if (!row) return { ok: false, error: 'not_found' }
       if (!row.doc) return { ok: false, error: 'not_draft' }
       const expanded = expandCarouselOps(row.doc, ops)
       if (!expanded.ok) return expanded

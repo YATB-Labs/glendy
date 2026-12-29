@@ -16,6 +16,7 @@ vi.mock('#/server/carousel/browser', () => ({ screenshotPages: () => Promise.rej
 
 const { executeMcpTool } = await import('./tools')
 const { runTool } = await import('#/server/carousel/tools')
+const { explained } = await import('#/server/refusals')
 
 const dana = { userId: 'u1' }
 const mcpActor = { ...dana, via: 'mcp' } as unknown as Parameters<typeof executeMcpTool>[0]
@@ -203,6 +204,42 @@ describe('an id that finds nothing', () => {
   })
 })
 
+describe('style text over the limit', () => {
+  it('names the field, the limit, and the length on create_style and update_style', async () => {
+    const created = await call('create_style', { title: 'YATB', instructions: 'Bold.' })
+    const styleId = (created.style as { id: string }).id
+    const instructions = 'x'.repeat(4001)
+    const title = 't'.repeat(61)
+    expect(await call('create_style', { instructions })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'instructions', expected: 'string with length <= 4000', received: expect.stringContaining('xxxx'), message: 'instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.' }],
+    })
+    expect(await call('update_style', { styleId, instructions })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'instructions', expected: 'string with length <= 4000', message: expect.stringContaining('4001 characters') }],
+    })
+    expect(await call('update_style', { styleId, title })).toMatchObject({
+      ok: false,
+      error: 'invalid_input',
+      issues: [{ path: 'title', expected: 'string with length <= 60', message: expect.stringContaining('61 characters') }],
+    })
+    expect(await call('get_style', { styleId })).toMatchObject({ ok: true, style: { title: 'YATB', instructions: 'Bold.' } })
+  })
+
+  it('adds the field, limit, length, and a recovery hint to a bare too_long', () => {
+    expect(explained({ instructions: 'x'.repeat(4614) }, { ok: false, error: 'too_long' })).toEqual({
+      ok: false,
+      error: 'too_long',
+      path: 'instructions',
+      limit: 4000,
+      received: 4614,
+      message: 'instructions is 4614 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.',
+    })
+  })
+})
+
 it('says an id that is not a photo id is not one, and where the images of a style are', async () => {
   const answer = await call('get_photo', { photoId: '3f0c2d1e-0000-4000-8000-000000000000' })
   expect(answer).toMatchObject({ ok: false, error: 'bad_format', message: expect.stringMatching(/list_uploads.*get_style/) })
@@ -220,4 +257,71 @@ it('tells the agent to try a failed render again', async () => {
 it('explains the same way through runTool', async () => {
   expect(await runTool(dana, 'get_transcript', { videoId: 'c1' })).toMatchObject({ error: 'not_found', message: expect.stringContaining('not a carouselId') })
   expect(await runTool(dana, 'update_carousel', { carouselId: 'c1', ops: [{ op: 'doc.setAspect', aspect: '3:4' }] })).toMatchObject({ issues: [{ message: expect.stringContaining('closest to 3:4') }] })
+})
+
+describe('a conversionId passed as carouselId', () => {
+  const created = async () => {
+    const answer = await call('create_carousel', { brandId: 'b1' })
+    return { carouselId: (answer.carousel as { id: string }).id, conversionId: answer.conversionId as string }
+  }
+
+  it('reads the one carousel of that conversion', async () => {
+    const { carouselId, conversionId } = await created()
+    const board = (await call('get_carousel', { carouselId: conversionId })) as unknown as Board & { ok: boolean; url?: string }
+    expect(board).toMatchObject({ ok: true })
+    expect(String(board.url)).toContain(carouselId)
+    expect(await call('list_carousel_revisions', { carouselId: conversionId, limit: 100 })).toMatchObject({ ok: true })
+    expect(await call('list_carousels', { carouselId: conversionId, limit: 60 })).toMatchObject({ ok: true })
+    const frames = await call('get_frame', { carouselId: conversionId, frames: [{ slide: 1 }] })
+    expect(frames.error).not.toBe('not_found')
+    expect(frames.error).not.toBe('conversion_id')
+    const slideId = board.slides[0]?.id
+    expect(slideId).toBeTruthy()
+    const commentId = '11111111-1111-4111-8111-111111111111'
+    expect(await call('add_slide_comment', { carouselId, commentId, slideId, x: 0.5, y: 0.5, text: 'Make it bigger' })).toMatchObject({ ok: true })
+    expect(await call('list_slide_comments', { carouselId: conversionId })).toMatchObject({ ok: true, comments: [{ id: commentId }] })
+  })
+
+  it('names the conversion and lists its carousels when there is more than one', async () => {
+    const { carouselId, conversionId } = await created()
+    const copy = await call('duplicate_carousel', { carouselId })
+    const copyId = (copy.carousel as { id: string }).id
+    const refused = await call('get_carousel', { carouselId: conversionId })
+    expect(refused).toMatchObject({ ok: false, error: 'conversion_id', conversionId })
+    expect(refused.carouselIds).toEqual(expect.arrayContaining([carouselId, copyId]))
+    expect(refused.message).toMatch(/conversionId/)
+    expect(refused.message).toContain(carouselId)
+    expect(refused.message).toContain(copyId)
+    expect(refused.message).not.toMatch(/Nothing in this account has that id/)
+    const frames = await call('get_frame', { carouselId: conversionId, frames: [{ slide: 1 }] })
+    expect(frames).toMatchObject({ ok: false, error: 'conversion_id', conversionId })
+    expect(frames.message).not.toMatch(/slide/)
+  })
+
+  it('still hides another account and an unknown id', async () => {
+    const { conversionId } = await created()
+    harness.current.sqlite.exec(`UPDATE brand SET owner_user_id = 'u2' WHERE id = 'b1'`)
+    expect(await call('get_carousel', { carouselId: conversionId })).toMatchObject({ ok: false, error: 'not_found' })
+    expect(await call('get_carousel', { carouselId: 'nope' })).toMatchObject({ ok: false, error: 'not_found', message: expect.stringMatching(/list_carousels/) })
+  })
+})
+
+describe('an upload that is not finished', () => {
+  it('tells create_frame and update_frame to finalize, or to wait while it processes', async () => {
+    const carouselId = await create()
+    const { frameIds } = (await call('create_frame', { carouselId, frames: [{ layers: [text()] }] })) as unknown as { frameIds: string[] }
+    harness.current.sqlite.exec(`
+      INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key) VALUES
+        ('as_uploading1', 'b1', 'u1', 'photo', 'upload', 'uploading', 'a.jpg', 'image/jpeg', 1, 'k-up'),
+        ('as_processing1', 'b1', 'u1', 'photo', 'upload', 'processing', 'b.jpg', 'image/jpeg', 1, 'k-pr');
+    `)
+    const photo = (photoId: string) => ({ type: 'photo', photoId, x: 0, y: 0, w: 1, h: 1, opacity: 1, crop: { zoom: 1, cx: 0.5, cy: 0.5 } })
+    const uploading = await call('create_frame', { carouselId, frames: [{ layers: [photo('as_uploading1')] }] })
+    expect(uploading).toMatchObject({ ok: false, error: 'not_ready', photoId: 'as_uploading1' })
+    expect(uploading.message).toMatch(/finalize_media_upload/)
+    expect(uploading.message).toContain('as_uploading1')
+    const waiting = await call('update_frame', { carouselId, frameId: frameIds[0], layers: [photo('as_processing1')] })
+    expect(waiting).toMatchObject({ ok: false, error: 'not_ready', photoId: 'as_processing1' })
+    expect(waiting.message).toMatch(/wait|process/i)
+  })
 })

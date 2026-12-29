@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'अकाउंट: {name}',
   add: 'जोड़ें',
   all: 'सभी',
   back: 'वापस',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'कैरोसेल स्टाइल',
   navSupport: 'सहायता',
   navUploads: 'अपलोड',
+  navVideos: 'वीडियो',
   sidebarCollapse: 'साइडबार छोटा करें',
   sidebarExpand: 'साइडबार बड़ा करें',
 } as const satisfies Translation<typeof en>

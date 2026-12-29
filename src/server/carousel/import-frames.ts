@@ -9,7 +9,7 @@ import { applyAll, availableFramePos, BOARD_ID, cloneSlide, docBytes, finalSlots
 import { db } from '#/server/db/client'
 import { carouselPhoto } from '#/server/db/schema'
 import { invalidInput, notBoth, oneOf, received, zodIssues, type InputIssue } from '#/server/input-issues'
-import { applyPlannedCarouselOps, landedFrames, owned, ownedDraft, type Actor } from './carousels'
+import { applyPlannedCarouselOps, landedFrames, missingCarousel, owned, ownedDraft, type Actor } from './carousels'
 import { photoKey } from './keys'
 import { usePhotoForCarousel } from './library-photos'
 import { orphaned } from './photos'
@@ -31,6 +31,7 @@ export const importFramesInput = z.object({
 export type ImportFramesError =
   | 'invalid_input'
   | 'not_found'
+  | 'conversion_id'
   | 'not_draft'
   | 'source_not_found'
   | 'source_not_draft'
@@ -153,16 +154,18 @@ function placeOps(doc: CarouselDoc, slides: Slide[], place: { addToCarousel: boo
 export async function importFrames(actor: Actor, input: z.input<typeof importFramesInput>): Promise<ImportFramesResult> {
   const parsed = importFramesInput.safeParse(input)
   if (!parsed.success) return invalidInput(zodIssues(parsed.error, input))
-  const { carouselId, batchId, sourceCarouselId, frameIds, slides, ...place } = parsed.data
+  const { carouselId: given, batchId, sourceCarouselId, frameIds, slides, ...place } = parsed.data
   if (frameIds === undefined && slides === undefined) return invalidInput([oneOf('frameIds', 'slides')])
   if (frameIds !== undefined && slides !== undefined) return invalidInput([notBoth(parsed.data, 'frameIds', 'slides')])
   if (place.afterSlideId !== undefined && !place.addToCarousel) {
     return invalidInput([{ path: 'addToCarousel', message: 'afterSlideId needs addToCarousel: true.', received: received(input.addToCarousel), expected: 'true when afterSlideId is given' }])
   }
+  const ownedTarget = await owned(actor, given)
+  if (!ownedTarget) return missingCarousel(actor, given)
+  const carouselId = ownedTarget.id
   const landed = await landedFrames(carouselId, batchId)
   if (landed) {
-    const row = await owned(actor, carouselId)
-    return row?.doc ? { ok: true, revision: landed.revision, frameIds: landed.frameIds ?? [], copiedPhotos: 0, doc: row.doc } : { ok: false, error: 'not_found' }
+    return ownedTarget.doc ? { ok: true, revision: landed.revision, frameIds: landed.frameIds ?? [], copiedPhotos: 0, doc: ownedTarget.doc } : { ok: false, error: 'not_found' }
   }
   const target = await ownedDraft(actor, carouselId)
   if (!target.ok) return target

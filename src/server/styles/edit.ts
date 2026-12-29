@@ -2,12 +2,12 @@
 // made in Glendy. Each step calls the operation the web app calls, and each is idempotent, so a retried call is safe.
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
-import { MAX_CAROUSELS, MAX_IMAGES, type StyleError } from '#/lib/styles'
+import { MAX_CAROUSELS, MAX_IMAGES, MAX_INSTRUCTIONS, MAX_TITLE, type StyleError } from '#/lib/styles'
 import { uuidFrom } from '#/lib/uuid'
 import { brandAssetFile } from '#/server/library/assets'
 import { addInspirationCarousel, removeInspirationCarousel, retryInspirationCarousel } from './inspiration'
 import { removeMadeCarousel, saveCarouselToStyles } from './made-carousels'
-import { addStyleImage, getStyle, ownedStyle, removeStyleImage, reorderStyleImages, type StyleView, updateStyle } from './styles'
+import { addStyleImage, getStyle, ownedStyle, removeStyleImage, reorderStyleImages, type StyleView, type TooLong, updateStyle } from './styles'
 
 type Actor = { userId: string }
 
@@ -15,8 +15,8 @@ const id = z.string().min(1)
 
 export const editStyleInput = z.object({
   styleId: id.describe('The style, by id (from list_styles).'),
-  title: z.string().optional().describe('A new title. Omit to keep it.'),
-  instructions: z.string().optional().describe('New instructions, replacing the old. Omit to keep them.'),
+  title: z.string().max(MAX_TITLE).optional().describe(`A new title. Omit to keep it. At most ${MAX_TITLE} characters.`),
+  instructions: z.string().max(MAX_INSTRUCTIONS).optional().describe(`New instructions, replacing the old. Omit to keep them. At most ${MAX_INSTRUCTIONS} characters.`),
   addUploadIds: z.array(id).max(MAX_IMAGES).default([]).describe('Uploads to add as reference images, at the end (ids "as_…" from list_uploads or finalize_media_upload; JPEG, PNG or WebP). An upload the style already has is not added twice.'),
   removeImageIds: z.array(id).max(MAX_IMAGES).default([]).describe("Reference images to delete from the style, by id (get_style().style.images[].id). The image's file is deleted with it; the upload it came from stays."),
   imageOrder: z.array(id).max(MAX_IMAGES).optional().describe("Every image id of the style, after this call's adds and removes, in the new order, cover first."),
@@ -32,12 +32,12 @@ export const editStyleInput = z.object({
 })
 
 /** A step that did not apply. The rest of the call still did. */
-export type EditFailure = { field: 'addUploadIds' | 'imageOrder' | 'addInspirationUrls' | 'retryInspirationPostIds' | 'addCarousels'; id: string | null; error: StyleError }
+export type EditFailure = { field: 'addUploadIds' | 'imageOrder' | 'addInspirationUrls' | 'retryInspirationPostIds' | 'addCarousels'; id: string | null; error: StyleError | 'conversion_id' }
 
 export async function editStyle(
   actor: Actor,
   input: z.infer<typeof editStyleInput>,
-): Promise<{ ok: true; style: StyleView; failed: EditFailure[] } | { ok: false; error: 'not_found' | 'too_long' }> {
+): Promise<{ ok: true; style: StyleView; failed: EditFailure[] } | { ok: false; error: 'not_found' } | TooLong> {
   const owned = await ownedStyle(actor.userId, input.styleId)
   if (!owned) return { ok: false, error: 'not_found' }
   const styleId = owned.id
