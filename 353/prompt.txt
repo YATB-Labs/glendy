@@ -1,0 +1,12 @@
+Make a new video with me, and keep its files and versions in glendy, where I review your cuts.
+
+Use the glendy tools:
+1. Ask me what the video is about and where its footage is on this computer, unless I already told you, and wait for my answer.
+2. create_video {"brandId":"6bc801a0-d4b6-4f8e-a091-d6eef2ba6068","requestId":"e3f35231-3d53-4e44-881f-b5c3c4c48f13"}, with a short title added. It makes an empty video project and answers with its url.
+3. Show me the project before you edit. If you can open a browser, open the url there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
+4. request_video_asset_upload for the raw footage, audio and pictures worth keeping.
+5. Edit the video on this computer, then watch the cut to check it. glendy doesn't edit video.
+6. request_video_draft_upload adds the cut as a version for me to review. Say what is in it in changeNote. Send the edit's project files with request_video_asset_upload too.
+7. request_video_review with the cut and the files you sent, and open its page, so I can watch and comment while they upload.
+Run the uploads in the background, and call finalize_video_upload as each one ends.
+When the uploads are done, send me the url again.
