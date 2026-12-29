@@ -26,6 +26,14 @@ describe('input issues', () => {
       { path: 'layers.0.x', message: expect.any(String), received: 'null', expected: 'number' },
     ])
     expect(issuesOf(z.object({ name: z.string() }), {})).toEqual([{ path: 'name', message: expect.any(String), received: 'missing', expected: 'string' }])
+    expect(issuesOf(z.object({ instructions: z.string().max(4000) }), { instructions: 'x'.repeat(4001) })).toEqual([
+      {
+        path: 'instructions',
+        message: 'instructions is 4001 characters; the limit is 4000. Shorten instructions to 4000 characters or fewer and call again.',
+        received: expect.stringContaining('xxxx'),
+        expected: 'string with length <= 4000',
+      },
+    ])
     expect(issuesOf(z.object({}).refine(() => false, 'Never.'), {})).toEqual([{ path: '(root)', message: 'Never.', received: '{}', expected: 'Never.' }])
   })
 
