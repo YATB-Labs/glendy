@@ -81,6 +81,11 @@ SLACK_BOT_TOKEN=
 SLACK_ALERTS_CHANNEL_ID=
 SLACK_BILLING_ALERTS_CHANNEL_ID=
 
+# Loops adds new sign-ups who keep the product updates box checked to its audience. Optional: without the key, About you
+# doesn't ask. Leave both empty locally, or a test sign-up lands in the real audience; verify:flow uses its own fake server.
+LOOPS_API_KEY=
+LOOPS_API_BASE_URL=
+
 # Apify scrapes TikTok and Instagram posts for video to carousel. Locally it points at the fake Apify server
 # (npm run fake:apify, started by verify:flow), which accepts any token.
 APIFY_API_TOKEN=fake-apify-token

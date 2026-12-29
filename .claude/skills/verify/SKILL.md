@@ -5,7 +5,7 @@ description: Drive Glendy (TanStack Start on a local Cloudflare Worker) the way 
 
 # Verify Glendy
 
-Every journey runs locally against fakes (TikTok, Meta, YouTube, Apify and AI servers in `scripts/fake-*.ts`) on a fresh local Worker. No step calls a paid service. Long form: `docs/verify/README.md`.
+Every journey runs locally against fakes (TikTok, Meta, YouTube, Apify, AI and Loops servers in `scripts/fake-*.ts`) on a fresh local Worker. No step calls a paid service. Long form: `docs/verify/README.md`.
 
 ## Hard rules
 

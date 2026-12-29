@@ -6,6 +6,7 @@ import { requireVerifiedUser } from './session'
 import { connectStep } from './social/connect'
 import { saveBrand, saveBrandInput } from './brands'
 import { log } from './log'
+import { loopsReady } from './loops'
 import { finishOnboarding, saveProfile, saveProfileInput } from './profile'
 
 function firstBrand(userId: string) {
@@ -25,6 +26,8 @@ export const getOnboardingAnswers = createServerFn({ method: 'GET' }).handler(as
     referralSource: row?.referralSource ?? null,
     referralDetail: row?.referralDetail ?? '',
     brandName: ownBrand?.name ?? null,
+    // Null where nothing sends product updates, so the form doesn't ask.
+    productUpdates: loopsReady() ? (row?.productUpdates ?? true) : null,
   }
 })
 

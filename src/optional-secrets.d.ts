@@ -18,6 +18,7 @@ declare namespace Cloudflare {
     SLACK_BOT_TOKEN?: string
     SLACK_ALERTS_CHANNEL_ID?: string
     SLACK_BILLING_ALERTS_CHANNEL_ID?: string
+    LOOPS_API_KEY?: string
     VIDEO_EDITING_ENABLED?: string
     TOKEN_ENCRYPTION_KEY_PREVIOUS?: string
   }
