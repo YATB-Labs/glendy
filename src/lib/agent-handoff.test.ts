@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carouselPrompt, commentsPrompt, continueVideoPrompt, previewOf, scratchPrompt, setupPrompt, videoCommentsPrompt, videoPrompt } from './agent-handoff'
+import { carouselPrompt, commentsPrompt, editVideoPrompt, previewOf, scratchPrompt, setupPrompt, videoCommentsPrompt, videoPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -86,24 +86,14 @@ describe('videoCommentsPrompt', () => {
   })
 })
 
-describe('continueVideoPrompt', () => {
-  const video = { id: 'v1', title: 'Launch day vlog' }
-
-  it('has the agent read the project and the comments, add a new version, open the review, then reply, and leaves resolving to the creator', () => {
-    const prompt = continueVideoPrompt(video, '')
+describe('editVideoPrompt', () => {
+  it('has the agent read the project and the comments, ask what to do before it edits, and know how to add a version', () => {
+    const prompt = editVideoPrompt({ id: 'v1', title: 'Launch day vlog' })
     expect(prompt).toContain('“Launch day vlog”')
-    const at = ['get_video {"videoId":"v1"}', 'list_video_comments {"videoId":"v1"}', 'get_video_file_url', 'request_video_draft_upload', 'request_video_asset_upload', 'request_video_review', 'create_video_comment_reply', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
+    const at = ['get_video {"videoId":"v1"}', 'list_video_comments {"videoId":"v1"}', 'get_video_file_url', 'ask me what I want to do', 'make the first cut', 'request_video_draft_upload', 'request_video_asset_upload', 'request_video_review', 'create_video_comment_reply', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
     expect(prompt).toContain("Don't resolve or delete my comments")
-  })
-
-  it('gives the changes typed, or has the agent ask for them', () => {
-    const prompt = continueVideoPrompt(video, 'Cut the intro.\nBrighter ending.')
-    expect(prompt).toContain('What I want changed:\nCut the intro.\nBrighter ending.\n\nUse the')
-    expect(prompt).not.toContain('Ask me what I want changed')
-    expect(continueVideoPrompt(video, '')).toContain('Ask me what I want changed')
-    expect(continueVideoPrompt(video, '')).not.toContain('What I want changed:')
   })
 })
 

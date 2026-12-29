@@ -14,7 +14,7 @@ import { VideoPlayer } from '#/components/video-player'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
-import { continueVideoPrompt } from '#/lib/agent-handoff'
+import { editVideoPrompt } from '#/lib/agent-handoff'
 import { rowStep } from '#/lib/direction'
 import { fileKind } from '#/lib/file-kind'
 import { ago, clock, fileSize } from '#/lib/format'
@@ -51,7 +51,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const player = useRef<HTMLVideoElement>(null)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [continuing, setContinuing] = useState(false)
+  const [prompting, setPrompting] = useState(false)
   const [wide, setWide] = useState(false)
   const [picked, setPicked] = useState<Tab>('comments')
   const { draft: upload } = useVideoUploads(video.id)
@@ -120,9 +120,9 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
               </button>
             )}
             {!review && (
-              <button type="button" onClick={() => setContinuing(true)} className={buttonClass('secondary', 'sm')}>
+              <button type="button" onClick={() => setPrompting(true)} className={buttonClass('secondary', 'sm')}>
                 <GlendyMark size={20} animated={false} />
-                {t('videos.continueWithAi')}
+                {t('videos.editWithAi')}
               </button>
             )}
             {shown && add}
@@ -216,7 +216,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
           }}
         />
       )}
-      {continuing && <ContinueDialog video={video} onClose={() => setContinuing(false)} />}
+      {prompting && <EditWithAiDialog video={video} onClose={() => setPrompting(false)} />}
     </main>
   )
 }
@@ -413,50 +413,40 @@ function DraftDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (fi
   )
 }
 
-/** The prompt that has the creator's own agent go on with this video, with what they want changed. */
-function ContinueDialog({ video, onClose }: { video: Video; onClose: () => void }) {
+/** The prompt that brings a new AI chat up to speed on this video. */
+function EditWithAiDialog({ video, onClose }: { video: Video; onClose: () => void }) {
   const { t } = useI18n()
   const heading = useId()
-  const [changes, setChanges] = useState('')
-  const [outcome, setOutcome] = useState<{ prompt: string; ok: boolean } | null>(null)
-  const prompt = continueVideoPrompt(video, changes.trim())
-  // Of the prompt as it is now: typing changes it, so it isn't copied any more.
-  const copied = outcome?.prompt === prompt ? outcome : null
+  const [copied, setCopied] = useState<boolean | null>(null)
+  const prompt = editVideoPrompt(video)
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(prompt)
-      setOutcome({ prompt, ok: true })
+      setCopied(true)
     } catch {
-      setOutcome({ prompt, ok: false })
+      setCopied(false)
     }
   }
 
   return (
     <Dialog labelledBy={heading} onClose={onClose}>
       <h2 id={heading} className="pe-10 text-lg font-semibold tracking-tight">
-        {t('videos.continueWithAi')}
+        {t('videos.editWithAi')}
       </h2>
-      <div className="mt-5 flex flex-col gap-4">
+      <div className="mt-5 space-y-4">
         <WhenConnected>
-          <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-zinc-700">{t('videos.continueChanges')}</span>
-            <textarea dir="auto" rows={4} maxLength={5000} value={changes} onChange={(e) => setChanges(e.target.value)} className={TEXTAREA} />
-          </label>
+          <p className="text-sm font-medium">{t('mcp.pagePastePrompt')}</p>
+          <pre lang="en" dir="ltr" tabIndex={0} className="max-h-64 overflow-y-auto rounded-2xl bg-zinc-50 p-4 font-mono text-xs/5 break-words whitespace-pre-wrap text-zinc-900 ring-1 ring-zinc-900/5 focus-visible:outline-2 focus-visible:outline-brand-500">
+            {prompt}
+          </pre>
+          <FormError message={copied === false ? t('videos.editCopyFailed') : null} />
+          <span role="status" className="sr-only">
+            {copied && t('common.copied')}
+          </span>
           <Button type="button" onClick={() => void copy()}>
-            {t('mcp.handoffCopyPrompt')}
+            {t(copied ? 'common.copied' : 'mcp.handoffCopyPrompt')}
           </Button>
-          <p role="status" className="text-sm text-zinc-600 empty:absolute">
-            {copied?.ok && t('videos.continueCopied')}
-          </p>
-          {copied && !copied.ok && (
-            <>
-              <FormError message={t('videos.continueCopyFailed')} />
-              <pre lang="en" dir="ltr" tabIndex={0} className="max-h-64 overflow-y-auto rounded-2xl bg-zinc-50 p-4 font-mono text-xs/5 break-words whitespace-pre-wrap text-zinc-900 ring-1 ring-zinc-900/5 select-all focus-visible:outline-2 focus-visible:outline-brand-500">
-                {prompt}
-              </pre>
-            </>
-          )}
         </WhenConnected>
       </div>
     </Dialog>
