@@ -4,7 +4,7 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
-import { GuestComments } from '#/components/guest-comments'
+import { GuestComments, useGuestPost } from '#/components/guest-comments'
 import { GlendyMark } from '#/components/glendy-mark'
 import { AuthCard, Button, buttonClass, Field, FormError, GlendyLogo, Picker, TEXTAREA } from '#/components/ui'
 import { useShowMoment } from '#/components/video-comments'
@@ -47,6 +47,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
   const navigate = Route.useNavigate()
   const { title, brandName, team, role, you, drafts, allowDownload, comments } = video
   const [signingIn, setSigningIn] = useState(false)
+  const guest = useGuestPost(email, Boolean(you?.name))
   const player = useRef<HTMLVideoElement>(null)
   const shown = drafts.find((draft) => draft.versionNumber === v) ?? drafts.at(0)
   const file = shown && throughLink(videoFilePath({ type: 'draft', fileId: shown.id }), link)
@@ -55,7 +56,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
   const marks = comments.flatMap(({ id, versionNumber, timeMs, resolvedAt, body }) => (versionNumber === shown?.versionNumber && timeMs !== null && !resolvedAt ? [{ id, timeMs, label: body }] : []))
   const beside = shown !== undefined && (comments.length > 0 || (role === 'comment' && !team))
 
-  if (!email && signingIn) return <SignIn title="auth.loginTitle" onBack={() => setSigningIn(false)} />
+  if (!email && signingIn) return <main className="wrap-anywhere"><SignIn title="auth.loginTitle" onBack={() => setSigningIn(false)} /></main>
   return (
     <>
       {team && (
@@ -77,7 +78,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
               <bdi className="truncate">{you?.name ?? email}</bdi>
               <span className="flex-none"><SwitchAccount small /></span>
             </div>
-          ) : (
+          ) : guest.waiting ? null : (
             <button type="button" onClick={() => setSigningIn(true)} className={buttonClass('secondary', 'sm')}>{t('auth.loginTitle')}</button>
           )}
         </div>
@@ -97,6 +98,8 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
                 value={String(shown.versionNumber)}
                 options={drafts.map(({ versionNumber }) => ({ value: String(versionNumber), label: t('videos.versionLabel', { number: versionNumber }) }))}
                 onChange={(value) => goTo(Number(value))}
+                // The comment that waits is on this one.
+                disabled={guest.waiting?.to === null}
               />
             )}
             {allowDownload && <a href={`${file}&download=1`} download className={buttonClass('secondary', 'sm')}>{t('videos.download')}</a>}
@@ -118,7 +121,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
           ) : (
             <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t('videos.noSharedVersion')}</p>
           )}
-          {beside && <GuestComments link={link} video={video} email={email} shown={shown} player={player} now={now} onShow={show} />}
+          {beside && <GuestComments link={link} video={video} email={email} guest={guest} shown={shown} player={player} now={now} onShow={show} />}
         </div>
       </main>
     </>

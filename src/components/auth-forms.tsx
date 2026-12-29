@@ -156,7 +156,7 @@ export function CodeForm({
         {submitLabel}
       </Button>
       {onBack && (
-        <button type="button" onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
+        <button type="button" disabled={pending} onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
           {t('auth.otherEmail')}
         </button>
       )}

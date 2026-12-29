@@ -52,6 +52,7 @@ export default {
   postComment: 'Post comment',
   tooFast: 'You’re commenting too fast. Wait a minute and try again.',
   cannotDelete: 'This comment can’t be deleted anymore. You can still edit it.',
+  notDeleted: 'It didn’t delete. Reload the page and try again.',
   youCanView: 'You can view',
   whoSees: 'Who can see it',
   teamOnly: 'Team only',
