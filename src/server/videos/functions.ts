@@ -27,7 +27,7 @@ import {
   startDraftUploadInput,
 } from './files'
 import { getVideoReview, reviewKeyActor } from './review'
-import { createVideo, createVideoInput, getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
+import { getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
 
 const actor = async () => ({ userId: (await requireVerifiedUser()).id })
 const keyHolder = () => reviewKeyActor(getRequestHeader(REVIEW_KEY_HEADER))
@@ -41,10 +41,6 @@ export const fetchVideos = createServerFn({ method: 'GET' })
 export const fetchVideo = createServerFn({ method: 'GET' })
   .validator(videoIdInput)
   .handler(async ({ data }) => getVideo(await actor(), data))
-
-export const createVideoFn = createServerFn({ method: 'POST' })
-  .validator(createVideoInput)
-  .handler(async ({ data }) => createVideo(await actor(), data))
 
 export const updateVideoFn = createServerFn({ method: 'POST' })
   .validator(updateVideoInput)
