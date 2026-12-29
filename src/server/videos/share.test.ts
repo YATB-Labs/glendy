@@ -85,6 +85,18 @@ describe('who a link lets in', () => {
     expect(must(await open(priya, link)).video.role).toBe('comment')
   })
 
+  it('never comes back by surprise for someone added before the video was team only', async () => {
+    const link = await newLink()
+    must(await add(['priya@guest.co']))
+    must(await update({ access: 'team' }))
+    expect(await add(['bob@guest.co'])).toMatchObject({ ok: false, error: 'team_only', people: [{ email: 'priya@guest.co' }] })
+    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'team', people: [{ email: 'priya@guest.co' }] })
+    // Adding Priya herself is no surprise.
+    must(await add(['priya@guest.co']))
+    must(await open(priya, link))
+  })
+
   it('leaves a link open to anyone when a person is added', async () => {
     must(await update({ access: 'link' }))
     expect(must(await add(['priya@guest.co'])).sharing.access).toBe('link')
