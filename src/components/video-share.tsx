@@ -149,8 +149,10 @@ function Access({
     const sent = now.people.filter((person) => emails.includes(person.email) && person.emailedAt && person.emailedAt.getTime() !== before.get(person.email)).map((person) => person.email)
     const failed = notEmailed.flatMap((one) => (one.error === 'send_failed' ? [one.email] : []))
     const limited = notEmailed.flatMap((one) => (one.error === 'rate_limited' ? [one.email] : []))
-    const interrupted = notEmailed.flatMap((one) => (one.error === 'no_access' ? [one.email] : []))
-    const known = emails.filter((email) => ![...sent, ...failed, ...limited, ...interrupted, ...alreadyOnTeam].includes(email))
+    const rest = emails.filter((email) => ![...sent, ...failed, ...limited, ...alreadyOnTeam].includes(email))
+    // Someone else may have closed the video or removed them while the emails went out.
+    const known = rest.filter((email) => now.access !== 'team' && !linkOff(now) && now.people.some((person) => person.email === email) && !notEmailed.some((one) => one.email === email))
+    const interrupted = rest.filter((email) => !known.includes(email))
     onNotice(
       [
         sent.length > 0 && t('videos.shareSent', { names: names(sent) }),
@@ -171,13 +173,13 @@ function Access({
     )
   }
 
-  async function add(emails: string[], words?: string) {
+  async function add(emails: string[], words?: string, alsoLetIn?: string[]) {
     onNotice(null)
     let added: Added | undefined
-    await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, message: words } })))
+    await run(async () => (added = await addVideoPeopleFn({ data: { videoId, emails, message: words, alsoLetIn } })))
     if (added?.ok) tell(emails, added)
-    else if (added?.error === 'team_only') {
-      setError(null)
+    // Someone else may have closed it since this window opened, so show that too.
+    else if (added?.error === 'team_only' && (await run(() => videoSharingFn({ data: { videoId } })))) {
       setOthers(added.people.map((person) => person.email))
     }
     // Turned off since this window opened: show that instead. What was typed waits until it is on again.
@@ -189,8 +191,7 @@ function Access({
     e.preventDefault()
     const { emails, problem } = readEmails(t, text)
     if (problem) return setError(problem)
-    if (others && !(await save({ access: 'invited' }))) return
-    const added = await add(emails, message)
+    const added = await add(emails, message, others ?? undefined)
     if (!added) return
     // Who still needs the email stays in the form, with the message.
     const left = added.notEmailed.filter((one) => one.error !== 'rate_limited').map((one) => one.email)
@@ -221,6 +222,7 @@ function Access({
             autoComplete="off"
             placeholder={t('team.emailsHint')}
             value={text}
+            readOnly={saving}
             onChange={(e) => {
               setText(e.target.value)
               setOthers(null)
@@ -237,7 +239,7 @@ function Access({
             <>
               <label className="block text-sm">
                 <span className="mb-1.5 block font-medium text-zinc-700">{t('videos.shareMessage')}</span>
-                <textarea ref={note} dir="auto" rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} className={TEXTAREA} />
+                <textarea ref={note} dir="auto" rows={3} maxLength={500} value={message} readOnly={saving} onChange={(e) => setMessage(e.target.value)} className={TEXTAREA} />
               </label>
               <p className="text-xs text-zinc-500">
                 {rich('videos.shareOnlyThis', { team: (words) => <Link to="/team" className="font-medium text-brand-700 underline">{words}</Link> })}

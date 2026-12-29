@@ -52,7 +52,7 @@ function Watch({ video }: { video: SharedVideo }) {
           <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
           {team.videoId && (
             <div className="flex flex-wrap gap-2">
-              {team.linkOff && <TurnOn videoId={team.videoId} />}
+              {team.linkOff && <TurnOn videoId={team.videoId} link={link} />}
               <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>
             </div>
           )}
@@ -99,15 +99,16 @@ function Watch({ video }: { video: SharedVideo }) {
   )
 }
 
-function TurnOn({ videoId }: { videoId: string }) {
+function TurnOn({ videoId, link }: { videoId: string; link: string }) {
   const { t } = useI18n()
   const router = useRouter()
   const [state, setState] = useState<'saving' | 'failed' | null>(null)
 
   async function turnOn() {
     setState('saving')
-    const result = await updateVideoSharingFn({ data: { videoId, offAt: null } }).catch(() => null)
-    if (!result?.ok) return setState('failed')
+    const result = await updateVideoSharingFn({ data: { videoId, offAt: null, link } }).catch(() => null)
+    // Replaced in the meantime: the page then says that this link is gone.
+    if (!result?.ok && result?.error !== 'link_replaced') return setState('failed')
     await router.invalidate()
   }
 

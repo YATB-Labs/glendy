@@ -93,9 +93,9 @@ In `src/server/videos/share.ts`. All but the last take a member of the team, and
 | Operation | MCP tool |
 | --- | --- |
 | `getVideoSharing` | `get_video_sharing` |
-| `updateVideoSharing`: access, link role, off time, downloads, earlier versions | `update_video_sharing` |
+| `updateVideoSharing`: access, link role, off time, downloads, earlier versions. With `link` it changes nothing once the link was replaced | `update_video_sharing` |
 | `replaceVideoLink`: a new token, so the old link stops | `replace_video_link` |
-| `addVideoPeople`, which emails them the link, and also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before | `add_video_people` |
+| `addVideoPeople`, which emails them the link, and also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before, until `alsoLetIn` names them | `add_video_people` |
 | `removeVideoPerson` | `remove_video_person` |
 | `openSharedVideo`: what the link shows this viewer, and a member of the team who else can open it | none: the team's agent has `get_video` |
 

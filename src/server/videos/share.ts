@@ -1,7 +1,7 @@
 // A video's link for people outside the team: who it lets in, and what they get (docs/design/video-sharing.md). Everyone
 // in the team may change it, whatever their role. guestRole in #/lib/video-share holds the rule.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, isNotNull, notExists, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_INVITE_EMAILS } from '#/lib/team'
 import { guestRole, linkOff, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareAccess, type ShareRole } from '#/lib/video-share'
@@ -52,17 +52,20 @@ export const updateVideoSharingInput = videoIdInput.extend({
     .describe('When the link turns off for everyone outside the team: an ISO 8601 time, now, or null to keep it on.'),
   allowDownload: z.boolean().optional().describe('Whether guests get a download button.'),
   showEarlierVersions: z.boolean().optional().describe('Whether guests can also open the versions before the newest.'),
+  link: z.string().max(100).optional().describe('Change it only while this is still the link: the link value in url. Omit it to change it whatever the link is.'),
 })
 
 /** Changes the settings given. */
-export async function updateVideoSharing(actor: VideoActor, { videoId, offAt, ...changes }: z.infer<typeof updateVideoSharingInput>) {
+export async function updateVideoSharing(actor: VideoActor, { videoId, offAt, link, ...changes }: z.infer<typeof updateVideoSharingInput>) {
   const found = await getVideoSharing(actor, { videoId })
   if (!found.ok) return found
   const now = new Date()
-  await db
+  const changed = await db
     .update(videoShare)
     .set({ ...changes, ...(offAt !== undefined && { offAt: offAt === null ? null : offAt === 'now' ? now : new Date(offAt) }), updatedAt: now })
-    .where(eq(videoShare.videoId, videoId))
+    .where(and(eq(videoShare.videoId, videoId), link === undefined ? undefined : eq(videoShare.token, link)))
+    .returning({ videoId: videoShare.videoId })
+  if (changed.length === 0) return { ok: false, error: 'link_replaced' } as const
   return { ok: true, sharing: await sharingOf(videoId) } as const
 }
 
@@ -81,16 +84,17 @@ export const addVideoPeopleInput = videoIdInput.extend({
   emails: z.array(email).min(1).max(MAX_INVITE_EMAILS).describe('Email addresses of people outside the team.'),
   role: z.enum(SHARE_ROLES).optional().describe('What they may do. comment includes watching. Omit it for comment, or to keep the role of someone who has one.'),
   message: z.string().trim().max(500).optional().describe('A note from the user, shown in the email as their words. Web addresses in it are not links.'),
+  alsoLetIn: z.array(email).optional().describe('Only after team_only: the people it named, once the user agreed that they get back in too.'),
 })
 
 /**
  * Gives people outside the team access by email, or another role to those who have it, and emails the link to those who
  * haven't had it yet. So a repeat emails nobody twice, and sends what failed. A video that was team only opens for the
  * people added. Someone in the team has access already, and is left out. When that would also let back in others
- * who were added before it became team only, it changes nothing and names them: open the video with `updateVideoSharing`.
+ * who were added before it became team only, it changes nothing and names them, until `alsoLetIn` names them all.
  */
 export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof addVideoPeopleInput>) {
-  const { videoId, role, message } = input
+  const { videoId, role, message, alsoLetIn = [] } = input
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
   const emails = [...new Set(input.emails)]
@@ -100,10 +104,10 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     const { access, offAt, people } = await sharingOf(videoId)
     if (linkOff({ offAt })) return { ok: false, error: 'link_off' } as const
     const others = people.filter((person) => !added.includes(person.email))
-    if (access === 'team' && others.length > 0) return { ok: false, error: 'team_only', people: others } as const
+    if (access === 'team' && others.some((person) => !alsoLetIn.includes(person.email))) return { ok: false, error: 'team_only', people: others } as const
     // The write checks again, so that what someone else chooses or whom they add in the meantime doesn't let anyone in unasked.
     const nobodyElse = notExists(
-      db.select({ one: sql`1` }).from(videoSharePerson).where(and(eq(videoSharePerson.videoId, videoId), notInArray(videoSharePerson.email, added))),
+      db.select({ one: sql`1` }).from(videoSharePerson).where(and(eq(videoSharePerson.videoId, videoId), sql`${videoSharePerson.email} NOT IN (SELECT value FROM json_each(${JSON.stringify([...added, ...alsoLetIn])}))`)),
     )
     const stillClosed = and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team'), nobodyElse)
     const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited', updatedAt: new Date() }).where(stillClosed)] : []
