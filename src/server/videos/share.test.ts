@@ -585,10 +585,11 @@ describe('comments', () => {
     await reply(dana, commentId, 'Soon', { moment: { draftId: 'd3', timeMs: 800 }, ...everyone })
     await say(dana, 'd3', 'Not up yet', everyone)
     await say(dana, 'o1', 'Another video', everyone)
-    const moments = async () => (await seen(null, link)).map((c) => [c.body, c.versionNumber, c.replies.map((r) => r.moment)])
-    expect(await moments()).toEqual([['Too dark', 1, [null, { versionNumber: 2, timeMs: 700 }, null]]])
+    // By their words: replies saved in the same millisecond come in either order.
+    const moments = async () => (await seen(null, link)).map((c) => [c.body, c.versionNumber, Object.fromEntries(c.replies.map((r) => [r.body, r.moment]))])
+    expect(await moments()).toEqual([['Too dark', 1, { Compare: null, Brighter: { versionNumber: 2, timeMs: 700 }, Soon: null }]])
     must(await update({ showEarlierVersions: true }))
-    expect(await moments()).toEqual([['Too dark', 1, [{ versionNumber: 1, timeMs: 600 }, { versionNumber: 2, timeMs: 700 }, null]]])
+    expect(await moments()).toEqual([['Too dark', 1, { Compare: { versionNumber: 1, timeMs: 600 }, Brighter: { versionNumber: 2, timeMs: 700 }, Soon: null }]])
   })
 
   it('name their author by their profile, and never by an email address', async () => {
