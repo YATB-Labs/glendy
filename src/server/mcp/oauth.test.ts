@@ -71,7 +71,7 @@ describe('redirect URI & safeNextPath validation', () => {
     expect(redirectMatches('https://claude.ai/cb', 'https://claude.ai:8443/cb')).toBe(false)
   })
 
-  it('strictly allowlists only /oauth/authorize?... and /billing/upgrade in safeNextPath', () => {
+  it('strictly allowlists only /oauth/authorize?..., /billing/upgrade and /invite?... in safeNextPath', () => {
     expect(safeNextPath('/oauth/authorize?client_id=123')).toBe('/oauth/authorize?client_id=123')
     expect(safeNextPath('/billing/upgrade')).toBe('/billing/upgrade')
     expect(safeNextPath('/billing/upgrade?brand=b1')).toBe('/billing/upgrade?brand=b1')
@@ -82,6 +82,8 @@ describe('redirect URI & safeNextPath validation', () => {
     expect(safeNextPath('/billing')).toBeNull()
     expect(safeNextPath('/\\evil.com')).toBeNull()
     expect(safeNextPath('https://evil.com/oauth/authorize?x=1')).toBeNull()
+    expect(safeNextPath('/invite?token=t1')).toBe('/invite?token=t1')
+    expect(safeNextPath('/invite/x?token=t1')).toBeNull()
     expect(safeNextPath('/posts')).toBeNull()
     expect(safeNextPath('javascript:alert(1)')).toBeNull()
   })
@@ -200,7 +202,7 @@ describe('Remote MCP OAuth 2.1 flow', () => {
 
     // Access token authenticates and sets runId = grantId with fallback client name.
     const actor = await authenticateOAuthToken(at1)
-    expect(actor).toEqual({ userId: 'u1', via: 'mcp', runId: grantRow.id, grantId: grantRow.id, client: { name: 'Claude Connector' } })
+    expect(actor).toEqual({ userId: 'u1', via: 'mcp', runId: grantRow.id, grantId: grantRow.id, activeBrandId: null, client: { name: 'Claude Connector' } })
 
     // Connected agents lists the grant for u1 only.
     expect((await listConnectedAgents({ userId: 'u1' })).agents).toMatchObject([

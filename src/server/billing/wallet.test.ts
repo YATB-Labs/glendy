@@ -28,7 +28,7 @@ function webhook(type: string, session: Record<string, unknown> = {}) {
 }
 
 const wallet = async (topupId?: string) => {
-  const result = await getWallet(dana, { topupId })
+  const result = await getWallet(dana, { brandId: 'b1', topupId })
   if (!result.ok) throw new Error(result.error)
   return result.wallet
 }
@@ -37,7 +37,8 @@ let stripeCalls: { url: string; body: URLSearchParams }[]
 
 beforeEach(() => {
   harness.current = migratedDrizzle()
-  harness.current.sqlite.exec(`INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co')`)
+  harness.current.sqlite.exec(`INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
+    INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Dana'), ('b2', 'u2', 'Eve');`)
   Object.assign(testEnv, { BILLING_ENABLED: 'true', BETTER_AUTH_URL: 'https://glendy.test', STRIPE_SECRET_KEY: 'sk_test_unit', STRIPE_WEBHOOK_SECRET: SECRET })
   stripeCalls = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -52,24 +53,24 @@ afterEach(() => {
 
 describe('top-ups', () => {
   it.each([499, 0, -500, 500.5])('refuses %s cents before Stripe is asked', async (amountCents) => {
-    await expect(startTopup(dana, { amountCents })).rejects.toThrow()
+    await expect(startTopup(dana, { brandId: 'b1', amountCents })).rejects.toThrow()
     expect(stripeCalls).toEqual([])
   })
 
   it('opens a one-time Checkout for the amount and credits nothing until Stripe says it is paid', async () => {
-    expect(await startTopup(dana, { amountCents: 500 })).toEqual({ ok: true, topupId: 'cs_1', checkoutUrl: 'https://checkout.stripe.com/c/pay/cs_1' })
+    expect(await startTopup(dana, { brandId: 'b1', amountCents: 500 })).toEqual({ ok: true, topupId: 'cs_1', checkoutUrl: 'https://checkout.stripe.com/c/pay/cs_1' })
     const { body } = stripeCalls.at(-1)!
     expect(Object.fromEntries(body)).toMatchObject({
       mode: 'payment',
       'line_items[0][price_data][unit_amount]': '500',
       'line_items[0][price_data][currency]': 'usd',
-      success_url: 'https://glendy.test/billing?topup={CHECKOUT_SESSION_ID}',
+      success_url: 'https://glendy.test/billing?brand=b1&topup={CHECKOUT_SESSION_ID}',
     })
     expect(await wallet('cs_1')).toEqual({ balanceMicros: 0, activity: [], topupStatus: 'open' })
   })
 
   it('credits a paid Checkout once, however often Stripe sends it', async () => {
-    await startTopup(dana, { amountCents: 500 })
+    await startTopup(dana, { brandId: 'b1', amountCents: 500 })
     for (const type of ['checkout.session.completed', 'checkout.session.completed', 'checkout.session.async_payment_succeeded']) expect((await webhook(type)).status).toBe(200)
     const after = await wallet('cs_1')
     expect(after).toMatchObject({ balanceMicros: 5_000_000, topupStatus: 'paid' })
@@ -77,7 +78,7 @@ describe('top-ups', () => {
   })
 
   it('waits for a bank payment, then credits it', async () => {
-    await startTopup(dana, { amountCents: 500 })
+    await startTopup(dana, { brandId: 'b1', amountCents: 500 })
     await webhook('checkout.session.completed', { payment_status: 'unpaid' })
     expect(await wallet('cs_1')).toMatchObject({ balanceMicros: 0, topupStatus: 'processing' })
     await webhook('checkout.session.async_payment_succeeded')
@@ -88,7 +89,7 @@ describe('top-ups', () => {
     ['checkout.session.async_payment_failed', 'failed'],
     ['checkout.session.expired', 'expired'],
   ])('credits nothing on %s, and a late one never undoes a payment', async (type, status) => {
-    await startTopup(dana, { amountCents: 500 })
+    await startTopup(dana, { brandId: 'b1', amountCents: 500 })
     await webhook(type, { payment_status: 'unpaid' })
     expect(await wallet('cs_1')).toMatchObject({ balanceMicros: 0, topupStatus: status })
     await webhook('checkout.session.completed')
@@ -97,7 +98,7 @@ describe('top-ups', () => {
   })
 
   it.each([{ amount_total: 50_000 }, { currency: 'jpy' }, { mode: 'subscription' }])('credits nothing when the session does not match: %o', async (wrong) => {
-    await startTopup(dana, { amountCents: 500 })
+    await startTopup(dana, { brandId: 'b1', amountCents: 500 })
     expect((await webhook('checkout.session.completed', wrong)).status).toBe(500)
     expect((await wallet()).balanceMicros).toBe(0)
   })
@@ -108,9 +109,21 @@ describe('top-ups', () => {
     expect((await wallet()).balanceMicros).toBe(0)
   })
 
-  it('does not show another user’s top-up', async () => {
-    await startTopup(dana, { amountCents: 500 })
-    expect(await getWallet({ userId: 'u2' }, { topupId: 'cs_1' })).toMatchObject({ wallet: { topupStatus: null } })
+  it('is one wallet for the whole team, which only owners and admins see and fill', async () => {
+    harness.current.sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'member')`)
+    await startTopup(dana, { brandId: 'b1', amountCents: 500 })
+    await webhook('checkout.session.completed')
+    const eve = { userId: 'u2' }
+    expect(await getWallet(eve, { brandId: 'b1' })).toEqual({ ok: false, error: 'forbidden' })
+    expect(await startTopup(eve, { brandId: 'b1', amountCents: 500 })).toEqual({ ok: false, error: 'forbidden' })
+    harness.current.sqlite.exec(`UPDATE brand_member SET role = 'admin' WHERE user_id = 'u2' AND brand_id = 'b1'`)
+    expect(await getWallet(eve, { brandId: 'b1' })).toMatchObject({ wallet: { balanceMicros: 5_000_000 } })
+    expect(await getWallet(eve, { brandId: 'b2' })).toMatchObject({ wallet: { balanceMicros: 0 } })
+  })
+
+  it('does not show another brand’s top-up', async () => {
+    await startTopup(dana, { brandId: 'b1', amountCents: 500 })
+    expect(await getWallet({ userId: 'u2' }, { brandId: 'b2', topupId: 'cs_1' })).toMatchObject({ wallet: { topupStatus: null } })
   })
 })
 
@@ -122,6 +135,12 @@ describe('the ledger', () => {
     insert('topup', 5)
     expect(() => harness.current.sqlite.exec('UPDATE wallet_ledger SET amount_micros = 9')).toThrow('wallet_ledger_immutable')
     expect(() => harness.current.sqlite.exec('DELETE FROM wallet_ledger')).toThrow('wallet_ledger_immutable')
+  })
+
+  it('gives a row from the version before teams its user’s first brand', () => {
+    insert('topup', 5)
+    expect(harness.current.sqlite.prepare('SELECT brand_id FROM wallet_ledger').get()).toEqual({ brand_id: 'b1' })
+    expect(() => harness.current.sqlite.exec(`UPDATE wallet_ledger SET brand_id = 'b2'`)).toThrow('wallet_ledger_immutable')
   })
 
   it.each([5, -5])('takes a settlement of %i', (amount) => {
@@ -140,6 +159,6 @@ describe('the ledger', () => {
 
 it('does not exist while billing is off', async () => {
   testEnv.BILLING_ENABLED = 'false'
-  expect(await getWallet(dana)).toEqual({ ok: false, error: 'billing_off' })
-  expect(await startTopup(dana, { amountCents: 500 })).toEqual({ ok: false, error: 'billing_off' })
+  expect(await getWallet(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'billing_off' })
+  expect(await startTopup(dana, { brandId: 'b1', amountCents: 500 })).toEqual({ ok: false, error: 'billing_off' })
 })

@@ -41,7 +41,7 @@ const VIDEO_TYPES = MEDIA_TYPES.video.contentTypes
 const isVideo = (contentType: string): contentType is VideoContentType => (VIDEO_TYPES as readonly string[]).includes(contentType)
 
 export const requestMediaUploadInput = z.object({
-  brandId: z.string().min(1).optional().describe("Brand id. Omit to use the account's first brand."),
+  brandId: z.string().min(1).optional().describe("Brand id. Omit to use the active brand."),
   files: z
     .array(
       z
@@ -90,7 +90,7 @@ const stagingKey = (brandId: string, token: string) => `staging/${brandId}/${tok
 export async function requestMediaUpload(actor: Actor, raw: z.input<typeof requestMediaUploadInput>, now = new Date()): Promise<RequestMediaUploadResult> {
   const input = requestMediaUploadInput.parse(raw)
   if (!input.files.length && !input.videoUrls.length) return { ok: false, error: 'invalid_source' }
-  const brand = await ownedBrand(actor.userId, input.brandId)
+  const brand = await ownedBrand(actor, input.brandId)
   if (!brand) return { ok: false, error: 'not_found' }
   if (env.MEDIA_UPLOAD_LIMITER && !(await env.MEDIA_UPLOAD_LIMITER.limit({ key: actor.userId })).success) return { ok: false, error: 'rate_limited' }
 

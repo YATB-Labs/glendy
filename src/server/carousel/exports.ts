@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { ExportError, ExportStatus } from '#/lib/carousel'
 import { CarouselDoc, finalCarousel, type Aspect } from '#/lib/carousel-doc'
+import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carousel, carouselExport, carouselExportImage } from '#/server/db/schema'
 import { startOnce } from '#/server/workflows'
@@ -58,7 +59,7 @@ const ownedExport = (actor: Actor, exportId: string) =>
     .from(carouselExport)
     .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carouselExport.id, exportId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carouselExport.id, exportId), memberOf(actor.userId)))
     .get()
 
 /** The brand's earliest ready export. finished_at has whole seconds, so insertion order breaks a tie. */

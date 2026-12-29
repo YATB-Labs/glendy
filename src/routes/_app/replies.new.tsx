@@ -18,9 +18,9 @@ export const Route = createFileRoute('/_app/replies/new')({
     const named = accounts.find((a) => a.connectionId === deps.connection)
     // An account named that can't answer comments yet: /replies says why, with Allow replies.
     if (deps.connection && !named) throw redirect({ to: '/replies' })
-    const plan = page.canRemoveWatermark ? null : await fetchCallPlan({ data: { brandId: page.brand.id } })
+    const plan = page.canRemoveWatermark || !page.canManageBilling ? null : await fetchCallPlan({ data: { brandId: page.brand.id } })
     // A post belongs to the account it came with; without that account, start from all posts.
-    return { brand: page.brand, canRemoveWatermark: page.canRemoveWatermark, plan, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
+    return { brand: page.brand, canRemoveWatermark: page.canRemoveWatermark, canManageBilling: page.canManageBilling, plan, accounts, connectionId: (named ?? accounts[0]).connectionId, mediaId: (named && deps.media) || null }
   },
   gcTime: 0,
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('replies.newRule') }] }),
@@ -28,12 +28,13 @@ export const Route = createFileRoute('/_app/replies/new')({
 })
 
 function NewRulePage() {
-  const { brand, canRemoveWatermark, plan, accounts, connectionId, mediaId } = Route.useLoaderData()
+  const { brand, canRemoveWatermark, canManageBilling, plan, accounts, connectionId, mediaId } = Route.useLoaderData()
   const { t } = useI18n()
   return (
     <RuleEditor
       brand={brand}
       canRemoveWatermark={canRemoveWatermark}
+      canManageBilling={canManageBilling}
       plan={plan}
       accounts={accounts}
       initial={{

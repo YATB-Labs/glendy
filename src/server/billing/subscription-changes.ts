@@ -1,7 +1,7 @@
 // Stripe's Customer Portal cannot add a second product, and it refuses to change the units of a subscription that has one.
 import { z } from 'zod'
 import { ENTITLED_STATUSES, MAX_SELF_SERVE_UNITS } from '#/lib/billing'
-import { requireBrand } from '#/server/brands'
+import { requireManager } from '#/server/brands'
 import { captureServerException } from '#/server/posthog'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
 import type { AgentCallsActor } from './agent-calls'
@@ -50,7 +50,8 @@ export const setAutoReplyAddonInput = callPlanBrandInput.extend({ on: z.boolean(
 export async function setAutoReplyAddon(actor: AgentCallsActor, input: z.infer<typeof setAutoReplyAddonInput>) {
   if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
   const { brandId, on } = setAutoReplyAddonInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false as const, error: 'not_found' as const }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   if (on && !(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false as const, error: 'not_found' as const }
   const price = autoReplyAddonPriceId()
   if (!price) {
@@ -73,7 +74,8 @@ export const raiseCallPlanUnitsInput = callPlanBrandInput.extend({ quantity: z.n
 export async function raiseCallPlanUnits(actor: AgentCallsActor, input: z.infer<typeof raiseCallPlanUnitsInput>) {
   if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
   const { brandId, quantity } = raiseCallPlanUnitsInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false as const, error: 'not_found' as const }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   const row = await currentRow(brandId)
   if (!row || !isCallPlanEntitled(row)) return { ok: false as const, error: 'plan_required' as const }
   const changed = await changeItems(row, (sub) => {

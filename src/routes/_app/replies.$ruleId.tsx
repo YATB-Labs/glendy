@@ -10,8 +10,8 @@ export const Route = createFileRoute('/_app/replies/$ruleId')({
     const account = page.accounts.find((a) => a.connectionId === found.rule.connectionId)
     if (!account) throw notFound()
     const caption = account.rules.find((r) => r.id === found.rule.id)?.caption ?? null
-    const plan = page.canRemoveWatermark ? null : await fetchCallPlan({ data: { brandId: page.brand.id } })
-    return { brand: page.brand, canRemoveWatermark: page.canRemoveWatermark, plan, account, rule: found.rule, caption }
+    const plan = page.canRemoveWatermark || !page.canManageBilling ? null : await fetchCallPlan({ data: { brandId: page.brand.id } })
+    return { brand: page.brand, canRemoveWatermark: page.canRemoveWatermark, canManageBilling: page.canManageBilling, plan, account, rule: found.rule, caption }
   },
   gcTime: 0,
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('replies.editRule') }] }),
@@ -19,6 +19,6 @@ export const Route = createFileRoute('/_app/replies/$ruleId')({
 })
 
 function EditRulePage() {
-  const { brand, canRemoveWatermark, plan, account, rule, caption } = Route.useLoaderData()
-  return <RuleEditor key={rule.id} brand={brand} canRemoveWatermark={canRemoveWatermark} plan={plan} accounts={[account]} initial={{ ...rule, caption }} />
+  const { brand, canRemoveWatermark, canManageBilling, plan, account, rule, caption } = Route.useLoaderData()
+  return <RuleEditor key={rule.id} brand={brand} canRemoveWatermark={canRemoveWatermark} canManageBilling={canManageBilling} plan={plan} accounts={[account]} initial={{ ...rule, caption }} />
 }

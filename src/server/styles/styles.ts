@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSize, refusal, type StyleError } from '#/lib/styles'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { brand, carouselExportImage, carouselStyle, carouselStyleCarousel, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
@@ -24,7 +24,7 @@ export function ownedStyle(userId: string, styleId: string) {
     .select({ id: carouselStyle.id, brandId: carouselStyle.brandId, title: carouselStyle.title })
     .from(carouselStyle)
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
-    .where(and(eq(carouselStyle.id, styleId), eq(brand.ownerUserId, userId)))
+    .where(and(eq(carouselStyle.id, styleId), memberOf(userId)))
     .get()
 }
 
@@ -90,7 +90,7 @@ async function styleView(styleId: string): Promise<StyleView | null> {
 }
 
 export const listStylesInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
 })
 
@@ -123,7 +123,7 @@ export async function listStyles(
   input: z.input<typeof listStylesInput>,
 ): Promise<{ ok: true; brandId: string; styles: StyleListItem[]; starters: StarterOffer[] } | Fail<'not_found'>> {
   const { brandId } = listStylesInput.parse(input)
-  const owned = await ownedBrand(actor.userId, brandId)
+  const owned = await ownedBrand(actor, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const [styles, starters] = await Promise.all([brandStyles(owned.id), starterOffers(owned.id)])
   return { ok: true, brandId: owned.id, styles, starters }
@@ -176,7 +176,7 @@ async function brandStyles(brandId: string): Promise<StyleListItem[]> {
 }
 
 export const restoreStartersInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
   /** Which starters to add back. Omitted adds every one the brand is missing. */
   slugs: z.array(z.enum(STARTER_SLUGS as [string, ...string[]])).optional(),
@@ -187,7 +187,7 @@ export async function restoreStarters(
   actor: Actor,
   input: z.infer<typeof restoreStartersInput>,
 ): Promise<{ ok: true; styleIds: string[] } | Fail<'not_found' | 'too_many_styles'>> {
-  const owned = await ownedBrand(actor.userId, input.brandId)
+  const owned = await ownedBrand(actor, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const wanted = (await starterOffers(owned.id)).filter((s) => !input.slugs || input.slugs.includes(s.slug))
   const [{ n }] = await db.select({ n: count() }).from(carouselStyle).where(eq(carouselStyle.brandId, owned.id))
@@ -216,7 +216,7 @@ export async function createStyle(
   actor: Actor,
   input: z.infer<typeof createStyleInput>,
 ): Promise<{ ok: true; style: StyleView; created: boolean } | Fail<'not_found' | 'too_many_styles'> | TooLong> {
-  const owned = await ownedBrand(actor.userId, input.brandId)
+  const owned = await ownedBrand(actor, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const existing = await db.select({ brandId: carouselStyle.brandId }).from(carouselStyle).where(eq(carouselStyle.id, input.id)).get()
   if (existing) {
@@ -404,7 +404,7 @@ export async function styleImageKey(actor: Actor, input: z.infer<typeof styleIma
     .from(carouselStyleImage)
     .innerJoin(carouselStyle, eq(carouselStyle.id, carouselStyleImage.styleId))
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
-    .where(and(eq(carouselStyleImage.id, input.imageId), eq(carouselStyle.id, input.styleId), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(carouselStyleImage.id, input.imageId), eq(carouselStyle.id, input.styleId), memberOf(actor.userId)))
     .get()
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }

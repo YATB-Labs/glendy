@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { and, desc, eq, gte, inArray, lt, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { accountSync, brand, socialAccount, socialConnection, type SyncStatus, type SyncTrigger } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
@@ -127,7 +127,7 @@ const eligible = (brandId?: string) =>
     .orderBy(socialAccount.id)
 
 export const syncPostsInput = z.object({
-  /** Defaults to the actor's first brand. */
+  /** Defaults to the actor's active brand. */
   brandId: z.string().min(1).optional(),
   /** One account. Omit for every account of the brand that can sync. */
   accountId: z.string().min(1).optional(),
@@ -139,7 +139,7 @@ export async function syncPosts(
   input: z.input<typeof syncPostsInput>,
 ): Promise<{ ok: true; requestedAt: Date; accounts: SyncRequest[] } | { ok: false; error: 'not_found' }> {
   const { brandId, accountId } = syncPostsInput.parse(input)
-  const owned = await ownedBrand(actor.userId, brandId)
+  const owned = await ownedBrand(actor, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
   const all = await eligible(owned.id)
   const targets = accountId ? all.filter((a) => a.id === accountId) : all
@@ -181,7 +181,7 @@ export async function listPostSyncs(
     .select({ id: socialConnection.socialAccountId })
     .from(socialConnection)
     .innerJoin(brand, eq(brand.id, socialConnection.brandId))
-    .where(and(eq(brand.ownerUserId, actor.userId), ne(socialConnection.status, 'disconnected')))
+    .where(and(memberOf(actor.userId), ne(socialConnection.status, 'disconnected')))
   const found = await Promise.all(
     chunks(ids, ID_CHUNK).map((chunk) =>
       db

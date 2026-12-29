@@ -69,17 +69,13 @@ describe('admitFreeCall', () => {
 })
 
 describe('getBrandCallsOverview', () => {
-  it('lists the actor brands with their shared free weekly usage', async () => {
+  it('shows the picked brand with the actor’s own free weekly usage', async () => {
     for (let i = 0; i < 7; i++) await admitFreeCall('u1')
     const overview = await getBrandCallsOverview({ userId: 'u1' }, { brandId: 'b2' })
     expect(overview).toMatchObject({
       ok: true,
       selectedBrandId: 'b2',
       selectedBrandName: 'Studio Two',
-      brands: [
-        { brandId: 'b1', brandName: 'Studio One' },
-        { brandId: 'b2', brandName: 'Studio Two' },
-      ],
       free: { used: 7, limit: FREE_WEEKLY_MCP_LIMIT },
     })
     expect((await getFreeWeeklyUsage({ userId: 'u2' })).used).toBe(0)

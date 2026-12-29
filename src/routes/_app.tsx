@@ -2,6 +2,7 @@ import { Link, Outlet, createFileRoute, useRouter, type LinkProps } from '@tanst
 import { useState, type ReactNode } from 'react'
 import { AccountMenu } from '#/components/account-menu'
 import { WhatsNew } from '#/components/changelog'
+import { TeamSwitcher } from '#/components/team/switcher'
 import { GlendyLogo, RAIL_LABEL } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -21,6 +22,7 @@ const NAV: readonly NavItem[] = [
   { label: 'common.navStyles', icon: <><path d="m14.6 17.9-10.7-2.9" /><path d="M18.4 2.6a1 1 0 0 1 3 3l-4 4a.5.5 0 0 0 0 .7l.9.9a2.4 2.4 0 0 1 0 3.4l-.9.9a.5.5 0 0 1-.7 0L8.4 7.3a.5.5 0 0 1 0-.7l.9-.9a2.4 2.4 0 0 1 3.4 0l.9.9a.5.5 0 0 0 .7 0z" /><path d="M9 8c-1.8 2.7-4 3.5-6.6 3.9a.5.5 0 0 0-.3.8l7.3 8.9a1 1 0 0 0 1.2.2C12.6 20.4 16 16.8 16 15" /></>, to: '/styles' },
   { label: 'common.navUploads', icon: <><path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1-1 6.9" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></>, to: '/uploads' },
   { label: 'common.navBrand', icon: <><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H15a2 2 0 0 0-1.4 3.4c.9 1 .1 2.6-1.6 2.6Z" /><path d="M7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01M17 11.5h.01" /></>, to: '/brand' },
+  { label: 'team.title', icon: <><circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M19 21a7 7 0 0 0-3-5.7" /></>, to: '/team' },
   { label: 'common.navMcp', icon: <><path d="M12 22v-5M9 8V2M15 8V2" /><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></>, to: '/mcp' },
 ]
 // Only while COMMENT_AUTO_REPLY_ENABLED is on.
@@ -40,7 +42,7 @@ export const Route = createFileRoute('/_app')({
   component: AppShell,
 })
 
-const ITEM = 'group/item relative flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors md:h-10 md:px-3 rail:w-10 rail:justify-center rail:px-0'
+const ITEM = 'group/item relative flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors md:h-10 md:px-3 rail:min-h-0 rail:shrink rail:w-10 rail:justify-center rail:px-0'
 
 function Icon({ className = '', children }: { className?: string; children: ReactNode }) {
   return (
@@ -53,7 +55,7 @@ function Icon({ className = '', children }: { className?: string; children: Reac
 function AppShell() {
   const { t } = useI18n()
   const { viewer } = Route.useRouteContext()
-  const { autoReplies, videos, billingNav, releases, sidebarCollapsed, unread } = Route.useLoaderData()
+  const { autoReplies, videos, billingNav, releases, sidebarCollapsed, unread, teams, invites } = Route.useLoaderData()
   const nav: NavItem[] = [
     ...NAV,
     ...(videos ? [VIDEOS] : []),
@@ -102,10 +104,12 @@ function AppShell() {
             <span className={`hidden rail:block ${RAIL_LABEL}`}>{toggleLabel}</span>
           </button>
         </div>
-        <nav aria-label={t('common.navApp')} className="order-last w-full md:order-none md:min-h-0 md:overflow-y-auto rail:w-auto rail:overflow-visible">
-          <ul className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col rail:overflow-visible">
+        <TeamSwitcher teams={teams} invites={invites} />
+        <nav aria-label={t('common.navApp')} className="order-last w-full md:order-none md:min-h-0 md:overflow-y-auto rail:flex rail:w-auto rail:flex-col rail:overflow-visible">
+          {/* The rail can't scroll, since that would cut its tooltips off: its rows shrink to fit a short window. */}
+          <ul className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col rail:min-h-0 rail:gap-0.5 rail:overflow-visible">
             {nav.map((item) => (
-              <li key={item.label}>
+              <li key={item.label} className="rail:flex rail:min-h-0 rail:flex-col">
                 {'to' in item ? (
                   <Link
                     to={item.to}

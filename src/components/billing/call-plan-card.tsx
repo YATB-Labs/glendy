@@ -39,7 +39,7 @@ export function CallPlanCard({
     const result = await startPortal({ data: { brandId, flow } }).catch(() => null)
     if (result?.ok) return window.location.assign(result.portalUrl)
     setPending(false)
-    setError(t('billing.cardPortalFailed'))
+    setError(t(result?.error === 'payer_only' ? 'billing.cardPortalPayer' : 'billing.cardPortalFailed'))
   }
 
   async function addUnit(quantity: number) {

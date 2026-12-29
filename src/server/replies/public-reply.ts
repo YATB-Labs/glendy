@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_PUBLIC_REPLY_LENGTH, publicReplyText, REPLY_RETENTION_MS, unsignedReply, type ReplyFailure } from '#/lib/replies'
+import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, replyEvent, replyLane, replyRule, socialAccount, socialConnection } from '#/server/db/schema'
 import { log, platformError } from '#/server/log'
@@ -35,7 +36,7 @@ async function open(actor: Actor, eventId: string) {
     .innerJoin(socialConnection, eq(socialConnection.id, replyEvent.connectionId))
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .leftJoin(replyLane, eq(replyLane.key, sql`${laneKey('reply', '')} || ${socialAccount.platformAccountId}`))
-    .where(and(eq(replyEvent.id, eventId), eq(brand.ownerUserId, actor.userId), gte(replyEvent.receivedAt, new Date(Date.now() - REPLY_RETENTION_MS))))
+    .where(and(eq(replyEvent.id, eventId), memberOf(actor.userId), gte(replyEvent.receivedAt, new Date(Date.now() - REPLY_RETENTION_MS))))
     .get()
   if (!row) return no('not_found')
   const grant = row.granted ? await connectionGrant(row.event.connectionId as ConnectionId) : null

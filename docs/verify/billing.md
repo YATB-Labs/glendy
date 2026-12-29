@@ -35,7 +35,7 @@ Glendy bills for three things: MCP calls, taking the watermark off auto-replies,
   - A subscription with a scheduled change is refused (`change_scheduled`), because the scheduled phase replaces every item and would drop the add-on.
   - Stripe's portal cancels a subscription with two products but refuses to change its units. So with the add-on, `Add calls` becomes `Add 100,000 calls · $20/mo`, which calls `raiseCallPlanUnits` on the saved card. Lowering the units needs the add-on canceled first, then the portal.
   - A promotion code on the subscription discounts the add-on too, unless its coupon is limited to the call plan product.
-- Wallet (`drizzle/0085_wallet.sql`, `src/server/billing/wallet.ts`), per user, like the Stripe customer:
+- Wallet (`drizzle/0085_wallet.sql`, `src/server/billing/wallet.ts`), per brand, like the Stripe customer. Everyone in the brand spends it, and owners and admins fill it:
   - `wallet_ledger` holds every movement in microdollars, and its sum is the balance. Triggers refuse an update, a delete and a wrong sign. Its key (reference, entry type) lets each top-up credit, image hold and settlement happen once.
   - `startTopup` opens a Checkout in `mode: payment` for $5 or more. Only the verified webhook credits it, when the session is paid in USD for the stored amount. `wallet_topup.status` follows the session: `open`, `processing` (a bank payment that has not cleared), `paid`, `failed`, `expired`. The metadata kind is `image_wallet_topup`: the retired wallet's `wallet_topup` events stay ignored.
   - `/billing?topup=<session>` polls while the top-up is `open`.

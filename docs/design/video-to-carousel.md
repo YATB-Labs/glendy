@@ -173,7 +173,7 @@ Primary key `(asset_id, sheet)`. Frames get no rows: frame `i` of a sheet is at 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | text pk | |
-| `brand_id` | text fk `brand` cascade | Ownership: every read and write checks `brand.owner_user_id` |
+| `brand_id` | text fk `brand` cascade | Ownership: every read and write checks `brand_member` |
 | `post_id` | text fk `post` cascade | |
 | `created_by_user_id` | text fk `user` | |
 | `status` | text fk `conversion_status` | `queued`, `ready` or `failed`. See the state machine |
@@ -302,7 +302,7 @@ All video work runs in **ffmpeg on Cloudflare Containers**. Thomas chose this ov
 
 ## Operations (headless)
 
-Every operation takes `actor: { userId }`, parses a zod input, checks ownership through `requireBrand` or `brand.owner_user_id`, and returns `{ ok: true, … } | { ok: false, error }`.
+Every operation takes `actor: { userId }`, parses a zod input, checks ownership through `requireBrand` or `memberOf`, and returns `{ ok: true, … } | { ok: false, error }`.
 
 | Operation | Input | Result | Errors |
 | --- | --- | --- | --- |

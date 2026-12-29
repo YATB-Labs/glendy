@@ -9,7 +9,7 @@ import { captureUserEvent } from './posthog'
 export const saveProfileInput = z
   .object({
     displayName: z.string().trim().min(1).max(80),
-    useCase: z.enum(USE_CASES),
+    useCase: z.enum(USE_CASES).exclude(['invited']),
     referralSource: z.enum(REFERRAL_SOURCES),
     referralDetail: z.string().trim().max(200),
   })
@@ -33,7 +33,7 @@ export type FinishOnboardingError = 'no_brand' | 'no_agent' | 'no_profile'
 
 /** Finishes onboarding, which opens the app. It needs an agent with a verified connection. Connecting a social account is optional: the creator can do it later under Accounts. */
 export async function finishOnboarding(actor: { userId: string }) {
-  if (!(await ownedBrand(actor.userId))) return { ok: false as const, error: 'no_brand' as const }
+  if (!(await ownedBrand(actor))) return { ok: false as const, error: 'no_brand' as const }
   if (!(await hasVerifiedAgent(actor))) return { ok: false as const, error: 'no_agent' as const }
   const updated = await db
     .update(profile)

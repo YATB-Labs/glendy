@@ -1,4 +1,4 @@
-import { getRequestHeaders } from '@tanstack/react-start/server'
+import { getCookie, getRequestHeaders } from '@tanstack/react-start/server'
 import { ExpectedError } from '#/server/expected-error'
 import { auth } from './auth'
 
@@ -33,4 +33,12 @@ export async function requireVerifiedUser() {
   const user = await verifiedUser({ fresh: true })
   if (!user) throw new ExpectedError('Not signed in')
   return user
+}
+
+/** Holds the id of the brand the web app shows. Operations check the user is in it, so it can hold anything. */
+export const ACTIVE_BRAND_COOKIE = 'glendy_active_brand'
+
+/** The signed-in user as an operation's actor, working in the brand the app shows. */
+export async function webActor() {
+  return { userId: (await requireVerifiedUser()).id, activeBrandId: getCookie(ACTIVE_BRAND_COOKIE) }
 }

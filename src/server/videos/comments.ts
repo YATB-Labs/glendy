@@ -4,6 +4,7 @@ import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { actorPresentation, type McpClientInfo } from '#/lib/agent-actor'
+import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, video, videoComment, videoCommentAttachment, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
@@ -104,7 +105,7 @@ async function ownedComment(actor: VideoActor, id: string) {
     .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
     .innerJoin(video, eq(video.id, videoDraft.videoId))
     .innerJoin(brand, eq(brand.id, video.brandId))
-    .where(and(eq(videoComment.id, id), eq(brand.ownerUserId, actor.userId)))
+    .where(and(eq(videoComment.id, id), memberOf(actor.userId)))
     .get()
   return found && mayOpen(actor, found.videoId) ? found : undefined
 }
@@ -217,7 +218,7 @@ export async function serveCommentFile(actor: VideoActor | null, uploadId: strin
       .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
       .innerJoin(video, eq(video.id, videoDraft.videoId))
       .innerJoin(brand, eq(brand.id, video.brandId))
-      .where(and(eq(videoCommentAttachment.assetId, uploadId), eq(brand.ownerUserId, actor.userId), actor.onlyVideoId ? eq(video.id, actor.onlyVideoId) : undefined))
+      .where(and(eq(videoCommentAttachment.assetId, uploadId), memberOf(actor.userId), actor.onlyVideoId ? eq(video.id, actor.onlyVideoId) : undefined))
       .get())
   if (!on || !(await flagEnabledForUser('videoEditing', actor.userId))) return new Response('Not found', { status: 404 })
   return serveUpload(actor, { brandId: on.brandId, assetId: uploadId }, request)

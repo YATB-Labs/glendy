@@ -193,8 +193,8 @@ export async function pickRatio(scope: Page | Locator, ratio: string) {
   await panel.waitFor({ state: 'hidden' })
 }
 
-/** The button of the app sidebar's account menu, whatever the app's language. */
-export const ACCOUNT = 'aside:has(> nav) button[aria-haspopup=menu]:not([role])'
+/** The button of the app sidebar's account menu, whatever the app's language. The team menu is above the sections. */
+export const ACCOUNT = 'aside > nav ~ * button[aria-haspopup=menu]:not([role])'
 
 /** Picks a language, named in itself, from the app sidebar's account menu. */
 export async function pickLanguage(page: Page, language: string) {

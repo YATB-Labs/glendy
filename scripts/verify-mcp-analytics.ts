@@ -159,7 +159,7 @@ try {
   await settle(11)
   writeFileSync(join(OUT_DIR, 'events.json'), JSON.stringify(events, null, 2))
 
-  expect(requests.every((r) => r.startsWith('POST /i/v1/analytics/events')), `the Worker sent ${requests.length} capture requests to the local receiver only`, requests)
+  expect(requests.every((r) => /^POST \/(i\/v1\/analytics\/events|flags\/)/.test(r)), `the Worker sent ${requests.length} capture and flag requests to the local receiver only`, requests)
   expect(on.list.result.tools.every((t: { inputSchema: { properties: object; required?: string[] } }) => 'context' in t.inputSchema.properties && t.inputSchema.required?.includes('context')), 'tools/list adds a required context argument to every tool')
   expect(on.list.result.tools.every((t: { inputSchema: { properties: object; required?: string[] } }) => 'llm_model' in t.inputSchema.properties && !t.inputSchema.required?.includes('llm_model')), 'tools/list adds an optional llm_model argument to every tool')
 

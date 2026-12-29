@@ -111,7 +111,7 @@ describe('loose board elements', () => {
 
   it("refuses to clear another creator's", async () => {
     const carouselId = await create()
-    harness.current.sqlite.exec(`UPDATE brand SET owner_user_id = 'u2'`)
+    harness.current.sqlite.exec(`UPDATE brand_member SET user_id = 'u2' WHERE brand_id = 'b1'`)
     expect(await call('update_frame', { carouselId, frameId: BOARD_ID, layers: [] })).toMatchObject({ ok: false, error: 'not_found' })
   })
 
@@ -300,7 +300,7 @@ describe('a conversionId passed as carouselId', () => {
 
   it('still hides another account and an unknown id', async () => {
     const { conversionId } = await created()
-    harness.current.sqlite.exec(`UPDATE brand SET owner_user_id = 'u2' WHERE id = 'b1'`)
+    harness.current.sqlite.exec(`UPDATE brand_member SET user_id = 'u2' WHERE brand_id = 'b1'`)
     expect(await call('get_carousel', { carouselId: conversionId })).toMatchObject({ ok: false, error: 'not_found' })
     expect(await call('get_carousel', { carouselId: 'nope' })).toMatchObject({ ok: false, error: 'not_found', message: expect.stringMatching(/list_carousels/) })
   })

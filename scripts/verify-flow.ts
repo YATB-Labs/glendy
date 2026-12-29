@@ -774,7 +774,7 @@ async function main() {
       d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
       await page.goto(`${BASE}/posts`)
       await page.getByRole('heading', { name: 'Posts' }).waitFor()
-      await page.getByText(`${user.name} Studio`).waitFor()
+      await page.locator('main').getByText(`${user.name} Studio`).waitFor()
       await shots(page, 'analytics')
       ok('finishing onboarding lands on /mcp, and /posts shows the brand')
       expectEqual(
@@ -1719,7 +1719,7 @@ async function main() {
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
       expectEqual(
-        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles, Uploads, Brand kit, MCP and Auto replies (the flag is on)',
+        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles, Uploads, Brand kit, Team, MCP and Auto replies (the flag is on)',
         await nav.locator('li > *').evaluateAll((items) =>
           items
             .map((el) =>
@@ -1727,7 +1727,7 @@ async function main() {
             )
             .join(', '),
         ),
-        '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /brand idle, /mcp idle, /replies idle',
+        '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /brand idle, /team idle, /mcp idle, /replies idle',
       )
       expectEqual('with no support address set, /support is not found', (await page.request.get(`${BASE}/support`)).status(), 404)
       // A click on server-rendered markup before hydration can be lost.
@@ -1746,7 +1746,7 @@ async function main() {
         'on a phone the top bar spans the width, the nav sits on its own row below the account button, and nothing scrolls sideways',
         await page.evaluate(() => {
           const bar = document.querySelector('aside')!.getBoundingClientRect()
-          const account = document.querySelector('aside button[aria-haspopup=menu]')!.getBoundingClientRect()
+          const account = document.querySelector('aside > nav ~ * button[aria-haspopup=menu]')!.getBoundingClientRect()
           const nav = document.querySelector('nav[aria-label=App]')!.getBoundingClientRect()
           return `${bar.top === 0 && bar.width === innerWidth} ${account.bottom <= nav.top && nav.bottom <= bar.bottom} ${document.documentElement.scrollWidth <= innerWidth}`
         }),

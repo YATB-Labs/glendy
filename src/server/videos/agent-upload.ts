@@ -28,10 +28,11 @@ import {
   ownedFile,
   partsPrefix,
   saveDraftPoster,
+  featureOn,
   startAssetUpload,
   startAssetUploadInput,
   startDraftUploadInput,
-  uploadVideoPart,
+  storePart,
   videoFileInput,
   type uploadVideoPartInput,
 } from './files'
@@ -91,7 +92,8 @@ export async function receiveVideoFilePart(input: z.infer<typeof uploadVideoPart
   const query = new URL(url).searchParams
   const file = await findFile(input)
   if (!file || !(await verifyUntil(PART_PURPOSE, signedText(file), query.get('expires') ?? '', query.get('sig') ?? '', now))) return { ok: false, error: 'forbidden' } as const
-  const stored = await uploadVideoPart({ userId: file.ownerUserId }, input, body)
+  if (!(await featureOn(file))) return { ok: false, error: 'not_found' } as const
+  const stored = await storePart(file, input, body)
   if (stored.ok) await saveEtag(partsPrefix(file), stored.part)
   return stored
 }

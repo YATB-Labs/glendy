@@ -26,6 +26,11 @@ const restrictedSyntax = [
   ...physicalSides,
 ]
 
+const brandCreator = {
+  selector: "MemberExpression[property.name='ownerUserId']",
+  message: 'A brand has members: check with requireBrand, requireManager or memberOf in src/server/brands.ts. ownerUserId only says who made it (docs/design/team-membership.md).',
+}
+
 // Words a person reads or hears: two letters in a row, in JSX text or in one of these attributes, alone or picked by a condition. A key of a message ('common.save') isn't one.
 const WORDS = '/^(?![a-z][A-Za-z]*[.][A-Za-z0-9]+$)[^]*[A-Za-zÀ-ÿ]{2}/'
 const SENTENCE = '/^[A-ZÀ-Þ][^ ]* [a-zß-ÿ]/'
@@ -68,7 +73,7 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/server/social/tokens.ts', 'src/server/db/client.ts', 'src/**/*.test.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...restrictedSyntax],
+      'no-restricted-syntax': ['error', ...restrictedSyntax, brandCreator],
       'no-restricted-imports': [
         'error',
         {
@@ -88,6 +93,7 @@ export default tseslint.config(
       ],
     },
   },
+  { files: ['src/server/brands.ts', 'src/server/db/schema.ts'], rules: { 'no-restricted-syntax': ['error', ...restrictedSyntax] } },
   {
     files: ['src/routes/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.ts'],

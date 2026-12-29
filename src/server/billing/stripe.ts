@@ -154,8 +154,9 @@ export type StripeInvoice = {
   } | null
 }
 
-export const createCustomer = (userId: string, email: string, name: string) =>
-  stripeRequest<{ id: string }>('POST', '/v1/customers', { email, name, metadata: { glendy_user_id: userId } }, `customer-${userId}`)
+/** No idempotency key: two people of a brand send different emails, which Stripe refuses under one key. A spare customer is harmless. */
+export const createCustomer = (brandId: string, email: string, name: string) =>
+  stripeRequest<{ id: string }>('POST', '/v1/customers', { email, name, metadata: { glendy_brand_id: brandId } })
 
 export const createCheckoutSession = (idempotencyKey: string, params: Record<string, unknown>) =>
   stripeRequest<CheckoutSession>('POST', '/v1/checkout/sessions', params, idempotencyKey)

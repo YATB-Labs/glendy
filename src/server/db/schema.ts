@@ -8,6 +8,7 @@ import type { FontName } from '#/lib/brand-kit'
 import type { Category } from '#/lib/changelog'
 import type { Aspect, CarouselDoc, Op, Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
+import { INVITE_STATUSES, ROLES } from '#/lib/team'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import { SUBSCRIPTION_STATUSES, TOPUP_STATUSES } from '#/lib/billing'
 import type { ImageError, ImageSettings } from '#/lib/image-models'
@@ -105,7 +106,8 @@ export const verification = sqliteTable(
 const lookupTable = <const T extends readonly [string, ...string[]]>(name: string, values: T) =>
   sqliteTable(name, { code: text('code', { enum: values }).primaryKey() })
 
-export const USE_CASES = ['creator', 'manager', 'exploring'] as const
+// 'invited' is someone who joined a team and was never asked.
+export const USE_CASES = ['creator', 'manager', 'exploring', 'invited'] as const
 export type UseCase = (typeof USE_CASES)[number]
 export const useCase = lookupTable('use_case', USE_CASES)
 
@@ -122,6 +124,9 @@ export const REFERRAL_SOURCES = [
 ] as const
 export type ReferralSource = (typeof REFERRAL_SOURCES)[number]
 export const referralSource = lookupTable('referral_source', REFERRAL_SOURCES)
+
+export const brandRole = lookupTable('brand_role', ROLES)
+export const brandInviteStatus = lookupTable('brand_invite_status', INVITE_STATUSES)
 
 export const PLATFORMS = ['tiktok', 'instagram', 'facebook', 'youtube'] as const
 export const platform = lookupTable('platform', PLATFORMS)
@@ -249,6 +254,8 @@ export const PHOTO_EDITS = ['remove_captions'] as const
 export const LOOKUP_TABLES = [
   [useCase, USE_CASES],
   [referralSource, REFERRAL_SOURCES],
+  [brandRole, ROLES],
+  [brandInviteStatus, INVITE_STATUSES],
   [platform, PLATFORMS],
   [connectionStatus, CONNECTION_STATUSES],
   [oauthReturnTo, OAUTH_RETURN_TOS],
@@ -314,7 +321,8 @@ export const profile = sqliteTable('profile', {
   ...timestamps,
 })
 
-// What Glendy makes content for. Owns its social connections.
+// What Glendy makes content for. Owns its social connections. `owner_user_id` is who created it and grants nothing: who may
+// use a brand is brand_member. A trigger adds the creator there as an owner.
 export const brand = sqliteTable(
   'brand',
   {
@@ -334,6 +342,52 @@ export const brand = sqliteTable(
 )
 
 const ms = (name: string) => integer(name, { mode: 'timestamp_ms' })
+
+// Who may use a brand, and their role in it (src/lib/team.ts). Triggers in migration 0100 refuse, as `last_owner`, a change
+// that leaves a brand without an owner.
+export const brandMember = sqliteTable(
+  'brand_member',
+  {
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ROLES })
+      .notNull()
+      .references(() => brandRole.code),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.brandId, t.userId] }), index('brand_member_user_idx').on(t.userId, t.createdAt)],
+)
+
+// An invite to a brand, for one email. Only the hash of its token is kept; the token is in the email. An expired invite is a
+// `pending` one whose `expires_at` has passed.
+export const brandInvite = sqliteTable(
+  'brand_invite',
+  {
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role', { enum: ROLES })
+      .notNull()
+      .references(() => brandRole.code),
+    tokenHash: text('token_hash').notNull().unique(),
+    status: text('status', { enum: INVITE_STATUSES })
+      .notNull()
+      .references(() => brandInviteStatus.code),
+    invitedByUserId: text('invited_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    expiresAt: ms('expires_at').notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('brand_invite_pending_unique').on(t.brandId, t.email).where(sql`${t.status} = 'pending'`),
+    index('brand_invite_email_idx').on(t.email, t.status),
+  ],
+)
 
 // Hub: one row per real platform account, shared by every brand that connects it.
 export const socialAccount = sqliteTable(
@@ -1605,7 +1659,16 @@ export const replyLane = sqliteTable('reply_lane', {
   refusals: integer('refusals').notNull().default(0),
 })
 
-// The Stripe customer behind a user's subscriptions. The card columns are unused since the wallet was retired.
+// The Stripe customer of one brand: its card, invoices and Customer Portal. Shared by the brand's owners and admins.
+export const brandBillingCustomer = sqliteTable('brand_billing_customer', {
+  brandId: text('brand_id')
+    .primaryKey()
+    .references(() => brand.id, { onDelete: 'cascade' }),
+  stripeCustomerId: text('stripe_customer_id').notNull().unique(),
+  ...timestamps,
+})
+
+// The Stripe customer a user paid with before customers were per brand (migration 0100). Nothing new is written here.
 export const billingCustomer = sqliteTable('billing_customer', {
   userId: text('user_id')
     .primaryKey()
@@ -1670,6 +1733,8 @@ export const mcpOauthGrant = sqliteTable(
     clientInfo: text('client_info', { mode: 'json' }).$type<McpClientInfo>(),
     /** When the agent first proved it can call our tools, with `verify_connection`. Null after only a sign-in. */
     verifiedAt: ms('verified_at'),
+    /** The brand this agent works in when a call names none. Null means the user's first brand. */
+    activeBrandId: text('active_brand_id').references(() => brand.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   (t) => [
@@ -1812,7 +1877,7 @@ export const changelogEntry = sqliteTable('changelog_entry', {
   ...timestamps,
 })
 
-// Every movement of a user's prepaid wallet, in microdollars ($1 = 1,000,000). The balance is the sum. Triggers in the
+// Every movement of a brand's prepaid wallet, in microdollars ($1 = 1,000,000). The balance is the sum. `user_id` is who did it. Triggers in the
 // migration make it append-only and fix each type's sign. The primary key lets each top-up credit, hold and settlement happen
 // once. `reference_id` is the wallet_topup or image_generation. No foreign key to user: a cascade could not delete the rows.
 export const walletLedger = sqliteTable(
@@ -1823,10 +1888,16 @@ export const walletLedger = sqliteTable(
       .notNull()
       .references(() => walletEntryType.code),
     userId: text('user_id').notNull(),
+    // Set on every row: a trigger fills it in for a row written without one, by the version before wallets were per brand.
+    brandId: text('brand_id'),
     amountMicros: integer('amount_micros').notNull(),
     createdAt: ms('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.referenceId, t.entryType] }), index('wallet_ledger_user_idx').on(t.userId, t.createdAt)],
+  (t) => [
+    primaryKey({ columns: [t.referenceId, t.entryType] }),
+    index('wallet_ledger_user_idx').on(t.userId, t.createdAt),
+    index('wallet_ledger_brand_idx').on(t.brandId, t.createdAt),
+  ],
 )
 
 // One Stripe Checkout that adds money to a wallet. The id is Stripe's Checkout Session id.
@@ -1837,6 +1908,7 @@ export const walletTopup = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    brandId: text('brand_id'),
     amountCents: integer('amount_cents').notNull(),
     status: text('status', { enum: TOPUP_STATUSES })
       .notNull()

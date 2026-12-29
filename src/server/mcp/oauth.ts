@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { knownClient, type McpClientInfo } from '#/lib/agent-actor'
 import { isAllowedRedirectUri, redirectHostLabel, redirectMatches } from '#/lib/oauth-redirect'
 import { siteConfig } from '#/lib/site'
+import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { mcpOauthClient, mcpOauthCode, mcpOauthGrant, profile, user } from '#/server/db/schema'
 import { captureUserEvent } from '#/server/posthog'
@@ -18,6 +19,8 @@ export type McpActor = {
   via: 'mcp'
   runId: string
   grantId: string
+  /** The brand this agent works in when a call names none. */
+  activeBrandId?: string | null
   client?: McpClientInfo
 }
 
@@ -90,7 +93,7 @@ async function sha256Bytes(value: string): Promise<Uint8Array> {
   return new Uint8Array(digest)
 }
 
-async function sha256Hex(value: string): Promise<string> {
+export async function sha256Hex(value: string): Promise<string> {
   return Array.from(await sha256Bytes(value), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
@@ -98,7 +101,7 @@ async function pkceS256Challenge(verifier: string): Promise<string> {
   return Buffer.from(await sha256Bytes(verifier)).toString('base64url')
 }
 
-function randomSecret(prefix = ''): string {
+export function randomSecret(prefix = ''): string {
   const bytes = new Uint8Array(32)
   crypto.getRandomValues(bytes)
   return `${prefix}${Buffer.from(bytes).toString('base64url')}`
@@ -541,6 +544,7 @@ export async function authenticateOAuthToken(
       accessExpiresAt: mcpOauthGrant.accessExpiresAt,
       lastUsedAt: mcpOauthGrant.lastUsedAt,
       revokedAt: mcpOauthGrant.revokedAt,
+      activeBrandId: mcpOauthGrant.activeBrandId,
       clientInfo: mcpOauthGrant.clientInfo,
       clientName: mcpOauthClient.name,
       emailVerified: user.emailVerified,
@@ -568,7 +572,7 @@ export async function authenticateOAuthToken(
   }
 
   const client: McpClientInfo | undefined = row.clientInfo?.name ? row.clientInfo : row.clientName ? { name: row.clientName } : undefined
-  return { userId: row.userId, via: 'mcp', runId: row.id, grantId: row.id, ...(client && { client }) }
+  return { userId: row.userId, via: 'mcp', runId: row.id, grantId: row.id, activeBrandId: row.activeBrandId, ...(client && { client }) }
 }
 
 /** Records the MCP clientInfo from `initialize` onto the grant so clients that omit `Mcp-Session-Id` keep their identity. */
@@ -578,6 +582,16 @@ export async function recordMcpClientInfo(grantId: string, clientInfo: McpClient
     .set({ clientInfo })
     .where(eq(mcpOauthGrant.id, grantId))
     .catch(() => undefined)
+}
+
+export const setActiveBrandInput = z.object({ brandId: z.string().min(1) })
+
+/** Sets the brand this agent works in when a call names none. Other agents and the web app keep theirs. */
+export async function setActiveBrand(actor: McpActor, { brandId }: z.infer<typeof setActiveBrandInput>) {
+  const row = await requireBrand(actor.userId, brandId)
+  if (!row) return { ok: false as const, error: 'not_found' as const, brandId }
+  await db.update(mcpOauthGrant).set({ activeBrandId: brandId }).where(and(eq(mcpOauthGrant.id, actor.grantId), eq(mcpOauthGrant.userId, actor.userId)))
+  return { ok: true as const, brandId, name: row.name, role: row.role }
 }
 
 /** Records that the agent behind this grant can call our tools. The first call sets the time; later ones change nothing. */

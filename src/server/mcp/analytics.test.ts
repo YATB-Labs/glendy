@@ -107,6 +107,15 @@ afterEach(() => {
 })
 
 describe('MCP analytics', () => {
+  it("records a team tool's outcome, never the email it was given or answered with", async () => {
+    await mcp(initialize)
+    const listed = await mcp(call(2, 'list_members', { context: 'checking whether ada@example.com is in' }))
+    await mcp(call(3, 'invite_member', { email: 'bo@example.com', role: 'emperor', context: 'inviting bo@example.com' }))
+    expect(JSON.stringify(listed)).toContain('ada@example.com')
+    expect(named('$mcp_tool_call').map((e) => [e.properties.$mcp_tool_name, e.properties.$mcp_is_error])).toEqual([['list_members', false], ['invite_member', true]])
+    expect(JSON.stringify(events)).not.toMatch(/@example\.com/)
+  })
+
   it('captures initialize, tools/list and tool calls for the user, in one hashed session', async () => {
     await mcp(initialize)
     const [init] = named('$mcp_initialize')

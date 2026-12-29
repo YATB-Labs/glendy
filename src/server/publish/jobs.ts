@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { FINAL_STATUSES, type MediaKind, type PublishError, type PublishStatus } from '#/lib/publish'
 import { COVER_MAX_BYTES, type Cover } from '#/lib/meta-publish'
 import { whatAccountGets } from '#/lib/publish-rules'
-import { requireBrand } from '#/server/brands'
+import { requireBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
@@ -182,7 +182,7 @@ export async function getPublishJob(
 ): Promise<{ ok: true; job: JobView } | { ok: false; error: 'not_found' }> {
   const [row, repliesEnabled] = await Promise.all([
     jobViews()
-      .where(and(eq(publishJob.id, input.jobId), eq(brand.ownerUserId, actor.userId)))
+      .where(and(eq(publishJob.id, input.jobId), memberOf(actor.userId)))
       .get(),
     commentAutoReplyEnabledForUser(actor.userId),
   ])

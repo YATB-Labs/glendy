@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
+import type { Role } from '#/lib/team'
 
 type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email'
 
@@ -41,9 +42,9 @@ export async function sendCallLimitEmail(to: string, input: { brandName: string;
 
 export async function sendFreeWeeklyLimitEmail(
   to: string,
-  input: { brandName: string; limit: number; resetsAt: string; upgradeUrl: string; billingUrl: string },
+  input: { brandName: string; limit: number; resetsAt: string; canUpgrade: boolean; upgradeUrl: string; billingUrl: string },
 ) {
-  const { brandName, limit, resetsAt, upgradeUrl, billingUrl } = input
+  const { brandName, limit, resetsAt, canUpgrade, upgradeUrl, billingUrl } = input
   const safeName = escapeHtml(brandName)
   const safeUpgrade = escapeHtml(upgradeUrl)
   const safeBilling = escapeHtml(billingUrl)
@@ -56,15 +57,17 @@ export async function sendFreeWeeklyLimitEmail(
   const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
   const unit = formatCalls(CALLS_PER_PLAN_UNIT)
   const subject = 'You just hit your weekly limit on Glendy.'
+  const used = `Your agent just used all ${formatCalls(limit)} free ${siteConfig.name} MCP calls for the week. Busy week!`
   const text = [
-    `Your agent just used all ${formatCalls(limit)} free ${siteConfig.name} MCP calls for the week. Busy week!`,
+    used,
     '',
     `Free calls reset ${resetDate} at 00:00 UTC. If you'd like to keep rolling right away, you can upgrade ${brandName} (${price} for ${unit} MCP calls/mo): ${upgradeUrl}`,
     '',
     `Or view your billing page anytime: ${billingUrl}`,
   ].join('\n')
+  const member = `Free calls reset ${resetDate} at 00:00 UTC. To keep going before then, ask an owner or admin of ${brandName} to upgrade it (${price} for ${unit} MCP calls/mo).`
   const html = [
-    `<p>Your agent just used all ${formatCalls(limit)} free ${siteConfig.name} MCP calls for the week. Busy week!</p>`,
+    `<p>${used}</p>`,
     `<p>Free calls reset ${resetDate} at 00:00 UTC. If you'd like to keep rolling right away, you can upgrade ${safeName} (${price} for ${unit} MCP calls/mo).</p>`,
     `<p><a href="${safeUpgrade}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">Upgrade ${safeName}</a></p>`,
     `<p style="color:#71717a;font-size:13px">Or manage your plan anytime on <a href="${safeBilling}">your billing page</a>.</p>`,
@@ -73,7 +76,28 @@ export async function sendFreeWeeklyLimitEmail(
     from: { email: env.EMAIL_FROM, name: siteConfig.name },
     to,
     subject,
-    text,
-    html,
+    // Only owners and admins can open billing.
+    text: canUpgrade ? text : `${used}\n\n${member}`,
+    html: canUpgrade ? html : `<p>${used}</p><p>${escapeHtml(member)}</p>`,
+  })
+}
+
+const ROLE_LINE: Record<Role, string> = { owner: 'an owner', admin: 'an admin', member: 'a member' }
+
+export async function sendInviteEmail(to: string, input: { brandName: string; inviterName: string; role: Role; url: string; expiresAt: Date }) {
+  const { brandName, inviterName, role, url, expiresAt } = input
+  const date = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(expiresAt)
+  const line = `${inviterName} invited you to join the ${brandName} team on ${siteConfig.name} as ${ROLE_LINE[role]}.`
+  const end = `The invite works for ${to} until ${date}. If you don't know ${inviterName}, you can ignore this email.`
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    to,
+    subject: `Join ${brandName} on ${siteConfig.name}`,
+    text: `${line}\n\nJoin the team: ${url}\n\n${end}`,
+    html: [
+      `<p>${escapeHtml(line)}</p>`,
+      `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">Join the team</a></p>`,
+      `<p style="color:#71717a;font-size:13px">${escapeHtml(end)}</p>`,
+    ].join(''),
   })
 }

@@ -89,10 +89,10 @@ export const connectOptions = (repliesEnabled = commentAutoReplyEnabled(), youtu
     return { platform, combos: repliesEnabled ? availableCombos(platform, true) : initial ? [initial] : [], initial }
   })
 
-/** Onboarding's connect step: the actor's first brand, what it can connect and ask for, and what is connected so far.
+/** Onboarding's connect step: the actor's active brand, what it can connect and ask for, and what is connected so far.
  *  `replies` is in Instagram's options only while the actor has comment auto-replies. */
 export async function connectStep(actor: Actor) {
-  const brand = await ownedBrand(actor.userId)
+  const brand = await ownedBrand(actor)
   if (!brand) return { ok: false as const, error: 'no_brand' as const }
   const [repliesEnabled, youtubeEnabled, connections] = await Promise.all([
     commentAutoReplyEnabledForUser(actor.userId),

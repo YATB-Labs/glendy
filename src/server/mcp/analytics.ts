@@ -6,6 +6,7 @@ import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
 import type { AgentCallAdmission } from '#/server/billing/agent-calls'
 import { SERVER_VERSION } from './protocol'
+import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
 import { listMcpTools, type McpToolDescriptor } from './tools'
 
 type Json = Record<string, unknown>
@@ -51,6 +52,9 @@ async function sessionIdFor(key: string): Promise<string> {
 const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', internal_error: 'internal' }
 // Billing working as intended, so PostHog's error rate leaves these out.
 const LIMITS = new Set<string | undefined>(['weekly_free_limit_reached', 'monthly_limit_reached'] satisfies Extract<AgentCallAdmission, { ok: false }>['error'][])
+
+/** Their arguments and answers hold people's emails and links to billing, so only the outcome is recorded. */
+const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS].map(({ tool }) => tool.name))
 
 function swallow<T>(fn: () => T): T | undefined {
   try {
@@ -105,11 +109,11 @@ export function createMcpAnalytics(request: {
               ...common,
               toolName: name,
               requestMeta: meta,
-              intent: prepared?.intent,
-              intentSource: prepared?.intentSource,
+              ...(!PRIVATE_TOOLS.has(name) && { intent: prepared?.intent, intentSource: prepared?.intentSource }),
               ...model,
-              parameters: prepared?.args,
-              response,
+              ...(PRIVATE_TOOLS.has(name)
+                ? { response: { structuredContent: { ok: response.structuredContent.ok, ...(code && { error: code }) }, isError: response.isError } }
+                : { parameters: prepared?.args, response }),
               durationMs,
               timestamp,
               isError,

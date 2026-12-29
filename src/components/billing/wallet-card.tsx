@@ -15,8 +15,8 @@ const IMAGE_STATUS = { generating: 'billing.walletGenerating', failed: 'billing.
 const usd = (locale: string, micros: number, options: Intl.NumberFormatOptions = {}) =>
   new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 6, ...options }).format(micros / 1_000_000).replace('US$', 'US$\u200e')
 
-/** The prepaid money that pays for generated images. Adding some goes to Stripe Checkout. */
-export function WalletCard({ wallet }: { wallet: WalletView }) {
+/** The team's prepaid money, which pays for generated images. Adding some goes to Stripe Checkout. */
+export function WalletCard({ brandId, wallet }: { brandId: string; wallet: WalletView }) {
   const { t, locale } = useI18n()
   const startCheckout = useServerFn(topUpWallet)
   const [amount, setAmount] = useState(String(MIN_DOLLARS))
@@ -30,7 +30,7 @@ export function WalletCard({ wallet }: { wallet: WalletView }) {
     if (!(amountCents >= MIN_TOPUP_CENTS)) return setError(t('billing.walletMinimum', { amount: usd(locale, MIN_TOPUP_CENTS * MICROS_PER_CENT) }))
     setPending(true)
     setError(null)
-    const result = await startCheckout({ data: { amountCents } }).catch(() => null)
+    const result = await startCheckout({ data: { brandId, amountCents } }).catch(() => null)
     if (result?.ok) return window.location.assign(result.checkoutUrl)
     setPending(false)
     setError(t('billing.cardCheckoutFailed'))

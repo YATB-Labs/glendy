@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   ENTITLED_STATUSES,
@@ -13,14 +13,15 @@ import {
   type SubscriptionStatus,
 } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
-import { listBrands, requireBrand } from '#/server/brands'
+import { canManage } from '#/lib/team'
+import { listBrands, memberOf, requireManager } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallFreeWeeklyAlert, agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
+import { agentCallFreeWeeklyAlert, agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, brandMember, user } from '#/server/db/schema'
 import { sendCallLimitEmail, sendFreeWeeklyLimitEmail } from '#/server/email'
 import { captureServerException } from '#/server/posthog'
 import type { AgentCallsActor } from './agent-calls'
 import { captureBillingEvent, captureCheckoutCanceled, captureStripeEvent, checkoutIdOf, planProperties } from './analytics'
-import { stripeCustomer } from './customer'
+import { isBrandCustomer, stripeCustomer } from './customer'
 import { billingEnabled } from './flags'
 import { alertCallLimit, alertCheckoutExpired, alertFreeWeeklyLimit, alertStripeEvent } from './slack-alerts'
 import {
@@ -175,14 +176,14 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
     })
     .from(agentCallSubscription)
     .innerJoin(brand, eq(brand.id, agentCallSubscription.brandId))
-    .where(and(eq(brand.ownerUserId, userId), inArray(agentCallSubscription.status, [...ENTITLED_STATUSES])))
+    .where(and(memberOf(userId), inArray(agentCallSubscription.status, [...ENTITLED_STATUSES])))
     .orderBy(desc(agentCallSubscription.updatedAt))
   const brandIds = new Set(rows.map((row) => row.brandId))
   return new Set([...brandIds].filter((id) => pickPlanRow(rows.filter((row) => row.brandId === id), nowMs)))
 }
 
-const billingUrl = (brandId: string, extra = '') => new URL(`/billing?brand=${encodeURIComponent(brandId)}${extra}`, env.BETTER_AUTH_URL).toString()
-const upgradeUrl = (brandId: string) => new URL(`/billing/upgrade?brand=${encodeURIComponent(brandId)}`, env.BETTER_AUTH_URL).toString()
+export const billingUrl = (brandId: string, extra = '') => new URL(`/billing?brand=${encodeURIComponent(brandId)}${extra}`, env.BETTER_AUTH_URL).toString()
+export const upgradeUrl = (brandId: string) => new URL(`/billing/upgrade?brand=${encodeURIComponent(brandId)}`, env.BETTER_AUTH_URL).toString()
 
 export async function sendFreeWeeklyLimitAlert(input: {
   userId: string
@@ -202,16 +203,18 @@ export async function sendFreeWeeklyLimitAlert(input: {
       .returning({ weekStartMs: agentCallFreeWeeklyAlert.weekStartMs })
     if (claimed.length === 0) return
     const recipient = await db
-      .select({ email: user.email, brandName: brand.name })
-      .from(brand)
-      .innerJoin(user, eq(user.id, brand.ownerUserId))
-      .where(and(eq(brand.id, brandId), eq(user.id, userId)))
+      .select({ email: user.email, brandName: brand.name, role: brandMember.role })
+      .from(brandMember)
+      .innerJoin(brand, eq(brand.id, brandMember.brandId))
+      .innerJoin(user, eq(user.id, brandMember.userId))
+      .where(and(eq(brandMember.brandId, brandId), eq(brandMember.userId, userId)))
       .get()
     if (!recipient) return
     await sendFreeWeeklyLimitEmail(recipient.email, {
       brandName: recipient.brandName,
       limit,
       resetsAt,
+      canUpgrade: canManage(recipient.role),
       upgradeUrl: upgradeUrl(brandId),
       billingUrl: billingUrl(brandId),
     })
@@ -236,14 +239,17 @@ export async function sendCallLimitAlert(input: { brandId: string; periodStartMs
       .onConflictDoNothing()
       .returning({ limit: agentCallLimitAlert.limitCalls })
     if (claimed.length === 0) return
-    const owner = await db
+    const managers = await db
       .select({ email: user.email, brandName: brand.name })
-      .from(brand)
-      .innerJoin(user, eq(user.id, brand.ownerUserId))
-      .where(eq(brand.id, brandId))
-      .get()
-    if (!owner) return
-    await sendCallLimitEmail(owner.email, { brandName: owner.brandName, limit, billingUrl: billingUrl(brandId) })
+      .from(brandMember)
+      .innerJoin(brand, eq(brand.id, brandMember.brandId))
+      .innerJoin(user, eq(user.id, brandMember.userId))
+      .where(and(eq(brandMember.brandId, brandId), ne(brandMember.role, 'member')))
+    if (managers.length === 0) return
+    const sent = await Promise.allSettled(managers.map(({ email, brandName }) => sendCallLimitEmail(email, { brandName, limit, billingUrl: billingUrl(brandId) })))
+    const failed = sent.find((result) => result.status === 'rejected')
+    if (failed) console.error('Call limit email failed for some of the team', { brandId, error: String(failed.reason) })
+    if (sent.every((result) => result.status === 'rejected')) throw failed?.reason
     await db
       .update(agentCallLimitAlert)
       .set({ sentAt: new Date() })
@@ -267,10 +273,11 @@ export const callPlanBrandInput = z.object({ brandId: z.string().min(1) })
 export async function getCallPlan(
   actor: AgentCallsActor,
   input: z.infer<typeof callPlanBrandInput>,
-): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' }> {
+): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = callPlanBrandInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   const row = await currentRow(brandId)
   return { ok: true, plan: row ? await toView(row) : null }
 }
@@ -278,10 +285,11 @@ export async function getCallPlan(
 export async function refreshCallPlan(
   actor: AgentCallsActor,
   input: z.infer<typeof callPlanBrandInput>,
-): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'refresh_failed' }> {
+): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' | 'refresh_failed' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = callPlanBrandInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   try {
     const live = (await brandRows(brandId)).filter((r) => !(TERMINAL_STATUSES as readonly string[]).includes(r.status))
     await Promise.all(
@@ -303,11 +311,12 @@ export const startCallPlanCheckoutInput = callPlanBrandInput.extend({ quantity: 
 export async function startCallPlanCheckout(
   actor: AgentCallsActor,
   input: z.input<typeof startCallPlanCheckoutInput>,
-): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'already_subscribed' | 'plan_unavailable' | 'checkout_failed' }> {
+): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' | 'already_subscribed' | 'plan_unavailable' | 'checkout_failed' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, quantity } = startCallPlanCheckoutInput.parse(input)
-  const owned = await requireBrand(actor.userId, brandId)
-  if (!owned) return { ok: false, error: 'not_found' }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
+  const owned = access.brand
   if (await currentRow(owned.id)) return { ok: false, error: 'already_subscribed' }
   const priceId = callPlanPriceId()
   if (!priceId) {
@@ -320,7 +329,7 @@ export async function startCallPlanCheckout(
     const metadata = { kind: CALL_PLAN_KIND, brand_id: owned.id, user_id: actor.userId }
     const session = await createCheckoutSession(`agent-plan-${owned.id}-${checkoutId}`, {
       mode: 'subscription',
-      customer: await stripeCustomer(actor.userId),
+      customer: await stripeCustomer(owned.id, actor.userId),
       client_reference_id: owned.id,
       metadata: { ...metadata, checkout_id: checkoutId },
       subscription_data: { metadata, description: `${siteConfig.name} MCP calls for ${owned.name}` },
@@ -346,7 +355,7 @@ export const resolveUpgradeDestinationInput = z.object({ brandId: z.string().min
 export type UpgradeDestination =
   | { kind: 'billing_off' }
   | { kind: 'checkout'; url: string; brandId: string }
-  | { kind: 'billing_page'; brandId?: string; reason: 'no_brand' | 'pick_brand' | 'not_found' | 'already_subscribed' | 'unavailable' }
+  | { kind: 'billing_page'; brandId?: string; reason: 'no_brand' | 'pick_brand' | 'not_found' | 'forbidden' | 'already_subscribed' | 'unavailable' }
 
 /**
  * Resolves a stable `/billing/upgrade` link for a signed-in user: starts a fresh Stripe Checkout Session when a single
@@ -372,6 +381,8 @@ export async function resolveUpgradeDestination(
       return { kind: 'billing_off' }
     case 'not_found':
       return { kind: 'billing_page', reason: 'not_found' }
+    case 'forbidden':
+      return { kind: 'billing_page', brandId: targetBrandId, reason: 'forbidden' }
     case 'already_subscribed':
       return { kind: 'billing_page', brandId: targetBrandId, reason: 'already_subscribed' }
     case 'plan_unavailable':
@@ -390,10 +401,11 @@ export const recordCheckoutCanceledInput = callPlanBrandInput.extend({ checkoutI
 export async function recordCheckoutCanceled(
   actor: AgentCallsActor,
   input: z.infer<typeof recordCheckoutCanceledInput>,
-): Promise<{ ok: true } | { ok: false; error: 'billing_off' | 'not_found' }> {
+): Promise<{ ok: true } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, checkoutId } = recordCheckoutCanceledInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   captureCheckoutCanceled(actor.userId, brandId, checkoutId, 'returned')
   return { ok: true }
 }
@@ -404,12 +416,15 @@ export const openCallPlanPortalInput = callPlanBrandInput.extend({ flow: z.enum(
 export async function openCallPlanPortal(
   actor: AgentCallsActor,
   input: z.infer<typeof openCallPlanPortalInput>,
-): Promise<{ ok: true; portalUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'portal_failed' }> {
+): Promise<{ ok: true; portalUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' | 'payer_only' | 'portal_failed' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, flow } = openCallPlanPortalInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  const access = await requireManager(actor.userId, brandId)
+  if (!access.ok) return access
   const row = (await currentRow(brandId)) ?? (await brandRows(brandId))[0]
   if (!row) return { ok: false, error: 'not_found' }
+  // The portal shows all of a customer's cards, invoices and plans, so one that is not the brand's own opens only for who pays with it.
+  if (row.userId !== actor.userId && !(await isBrandCustomer(brandId, row.stripeCustomerId))) return { ok: false, error: 'payer_only' }
   try {
     const returnUrl = billingUrl(brandId, '&portal=returned')
     const updating = flow === 'update' && isCallPlanEntitled(row) && !row.autoReplyAddon
