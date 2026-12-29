@@ -63,7 +63,10 @@ const unsent = new Map<string, { text: string; requestId: string }>()
 /** What came of sending it. Without a `message` it says to check the connection, and with null it says nothing. */
 export type Sent = { ok: boolean; message?: string | null }
 
-/** Sends text once: a retry after a lost answer has the same `requestId`, also from a form opened again, and the text stays until it is saved. */
+/**
+ * Sends text once: a retry after a lost answer has the same `requestId`, also from a form opened again, and the text stays
+ * until it is saved. Other words get another id, because the server puts what comes with the same one in place of the first.
+ */
 function useSend(to: string, send: (body: string, requestId: string) => Promise<Sent>, onSaved: () => Promise<void>) {
   const { t } = useI18n()
   const [requestId, setRequestId] = useState(() => unsent.get(to)?.requestId ?? crypto.randomUUID())
@@ -71,6 +74,8 @@ function useSend(to: string, send: (body: string, requestId: string) => Promise<
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   function setText(value: string) {
+    const requestId = crypto.randomUUID()
+    setRequestId(requestId)
     showText(value)
     unsent.set(to, { text: value, requestId })
   }
