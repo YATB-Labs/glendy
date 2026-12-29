@@ -7,10 +7,11 @@ import { MAX_INVITE_EMAILS } from '#/lib/team'
 import { guestRole, linkOff, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareAccess, type ShareRole } from '#/lib/video-share'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, user, video, videoDraft, videoShare, videoSharePerson } from '#/server/db/schema'
+import { brand, brandMember, user, video, videoDraft, videoShare, videoSharePerson } from '#/server/db/schema'
 import { randomSecret } from '#/server/mcp/oauth'
 import { email, membersWith } from '#/server/team/invites'
 import { featureOn, fileResponse, isDownload, NO_COPY, notFound, posterResponse } from './files'
+import { emailInvites } from './invites'
 import { ownedVideo, videoIdInput, type VideoActor } from './videos'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
@@ -18,16 +19,21 @@ const NOT_FOUND = { ok: false, error: 'not_found' } as const
 /** The video's link and who it lets in. The first one to ask makes the link. */
 async function sharingOf(videoId: string) {
   await db.insert(videoShare).values({ videoId, token: randomSecret() }).onConflictDoNothing({ target: videoShare.videoId })
-  const [[share], people] = await db.batch([
+  const [[share], people, [team]] = await db.batch([
     db.select().from(videoShare).where(eq(videoShare.videoId, videoId)),
     db
-      .select({ email: videoSharePerson.email, role: videoSharePerson.role, addedAt: videoSharePerson.createdAt })
+      .select({ email: videoSharePerson.email, role: videoSharePerson.role, addedAt: videoSharePerson.createdAt, emailedAt: videoSharePerson.emailedAt })
       .from(videoSharePerson)
       .where(eq(videoSharePerson.videoId, videoId))
       .orderBy(asc(videoSharePerson.createdAt), asc(videoSharePerson.email)),
+    db
+      .select({ name: brand.name, memberCount: db.$count(brandMember, eq(brandMember.brandId, brand.id)) })
+      .from(video)
+      .innerJoin(brand, eq(brand.id, video.brandId))
+      .where(eq(video.id, videoId)),
   ])
   const { token, access, linkRole, offAt, allowDownload, showEarlierVersions } = share
-  return { videoId, url: new URL(watchPath(token), env.BETTER_AUTH_URL).toString(), access, linkRole, offAt, allowDownload, showEarlierVersions, people }
+  return { videoId, url: new URL(watchPath(token), env.BETTER_AUTH_URL).toString(), access, linkRole, offAt, allowDownload, showEarlierVersions, team, people }
 }
 export type VideoSharing = Awaited<ReturnType<typeof sharingOf>>
 
@@ -60,33 +66,39 @@ export async function updateVideoSharing(actor: VideoActor, { videoId, offAt, ..
   return { ok: true, sharing: await sharingOf(videoId) } as const
 }
 
-/** Gives the video a new link. The old one stops at once, for everyone. */
+/** Gives the video a new link. The old one stops at once, for everyone, so nobody counts as emailed anymore. */
 export async function replaceVideoLink(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
   const token = randomSecret()
-  await db.insert(videoShare).values({ videoId, token }).onConflictDoUpdate({ target: videoShare.videoId, set: { token, updatedAt: new Date() } })
+  await db.batch([
+    db.insert(videoShare).values({ videoId, token }).onConflictDoUpdate({ target: videoShare.videoId, set: { token, updatedAt: new Date() } }),
+    db.update(videoSharePerson).set({ emailedAt: null }).where(eq(videoSharePerson.videoId, videoId)),
+  ])
   return { ok: true, sharing: await sharingOf(videoId) } as const
 }
 
 export const addVideoPeopleInput = videoIdInput.extend({
   emails: z.array(email).min(1).max(MAX_INVITE_EMAILS).describe('Email addresses of people outside the team.'),
-  role: z.enum(SHARE_ROLES).default('comment').describe('What they may do. comment includes watching.'),
+  role: z.enum(SHARE_ROLES).optional().describe('What they may do. comment includes watching. Omit it for comment, or to keep the role of someone who has one.'),
+  message: z.string().trim().max(500).optional().describe('A note from the user, shown in the email as their words. Web addresses in it are not links.'),
 })
 
 /**
- * Gives people outside the team access by email, or another role to those who have it. A video that was team only opens
- * for the people added. Someone in the team has access already, and is left out. When that would also let back in others
+ * Gives people outside the team access by email, or another role to those who have it, and emails the link to those who
+ * haven't had it yet. So a repeat emails nobody twice, and sends what failed. A video that was team only opens for the
+ * people added. Someone in the team has access already, and is left out. When that would also let back in others
  * who were added before it became team only, it changes nothing and names them: open the video with `updateVideoSharing`.
  */
 export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof addVideoPeopleInput>) {
-  const { videoId, role } = input
+  const { videoId, role, message } = input
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
   const emails = [...new Set(input.emails)]
   const alreadyOnTeam = (await membersWith(owned.brandId, emails)).map((row) => row.email)
   const added = emails.filter((to) => !alreadyOnTeam.includes(to))
   if (added.length > 0) {
-    const { access, people } = await sharingOf(videoId)
+    const { access, offAt, people } = await sharingOf(videoId)
+    if (linkOff({ offAt })) return { ok: false, error: 'link_off' } as const
     const others = people.filter((person) => !added.includes(person.email))
     if (access === 'team' && others.length > 0) return { ok: false, error: 'team_only', people: others } as const
     // The write checks again, so that what someone else chooses or whom they add in the meantime doesn't let anyone in unasked.
@@ -98,12 +110,18 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     const [first, ...rest] = added.map((to) =>
       db
         .insert(videoSharePerson)
-        .values({ videoId, email: to, role, invitedByUserId: actor.userId })
-        .onConflictDoUpdate({ target: [videoSharePerson.videoId, videoSharePerson.email], set: { role, updatedAt: new Date() } }),
+        .values({ videoId, email: to, role: role ?? 'comment', invitedByUserId: actor.userId })
+        .onConflictDoUpdate({ target: [videoSharePerson.videoId, videoSharePerson.email], set: { ...(role && { role }), updatedAt: new Date() } }),
     )
     await db.batch([first, ...rest, ...opening])
   }
-  return { ok: true, sharing: await sharingOf(videoId), alreadyOnTeam } as const
+  const sharing = await sharingOf(videoId)
+  // Someone else may have closed it since, and then the link would not open for them.
+  const to = sharing.access === 'team' || linkOff(sharing) ? [] : sharing.people.filter((person) => added.includes(person.email) && !person.emailedAt).map((person) => person.email)
+  if (to.length === 0) return { ok: true, sharing, alreadyOnTeam, notEmailed: [] } as const
+  const token = new URL(sharing.url).searchParams.get('link')!
+  const notEmailed = await emailInvites(actor, { videoId, title: owned.title, url: sharing.url, token, onlyInvited: sharing.access === 'invited', to, message })
+  return { ok: true, sharing: await sharingOf(videoId), alreadyOnTeam, notEmailed } as const
 }
 
 export const removeVideoPersonInput = videoIdInput.extend({ email: email.describe('Their address, from get_video_sharing.') })

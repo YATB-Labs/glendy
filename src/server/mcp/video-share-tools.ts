@@ -15,6 +15,7 @@ import { makeTool, type McpTool } from './tool'
 
 const REFUSALS: Record<string, string> = {
   not_found: 'Nothing in this account has that id. list_videos lists the videos.',
+  link_off: 'Nobody was added, because the link is off and an email would lead nowhere. Ask the user, turn it on with update_video_sharing (offAt null), and add them again.',
   team_only: 'Nobody was added. The video is for the team only, and adding someone would also let people back in who were added before. Ask the user about them. Then remove_video_person for each one who should stay out, set access to invited with update_video_sharing, and add the new people again.',
 }
 
@@ -27,7 +28,7 @@ const explained = async <R extends { ok: boolean; error?: string }>(answer: Prom
 export const VIDEO_SHARE_TOOLS: readonly McpTool[] = [
   makeTool(
     'get_video_sharing',
-    "Reads who can open a video project's link: access (team: only the user's team, which is how every video starts. invited: also the people added by email. link: anyone who has the link), linkRole, offAt, the people added with their role, and url, the link to send. Everyone in the team can always open it. A guest sees the newest finished cut, the ones before it only while showEarlierVersions is on, and never the assets.",
+    "Reads who can open a video project's link: access (team: only the user's team, which is how every video starts. invited: also the people added by email. link: anyone who has the link), linkRole, offAt, the people added with their role and when the link was emailed to them (emailedAt, null when it wasn't), the size of the team, and url, the link to send. Everyone in the team can always open it. A guest sees the newest finished cut, the ones before it only while showEarlierVersions is on, and never the assets.",
     videoIdInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     (actor, input) => explained(getVideoSharing(actor, input)),
@@ -41,16 +42,16 @@ export const VIDEO_SHARE_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'replace_video_link',
-    'Gives a video project a new link, and the old one stops for everyone who has it. Who may open it stays the same. Use it when a link reached the wrong people. Confirm with the user first.',
+    'Gives a video project a new link, and the old one stops for everyone who has it. Who may open it stays the same, but the emails already sent hold the old link: offer to call add_video_people for the same people, which emails them the new one. Use it when a link reached the wrong people. Confirm with the user first.',
     videoIdInput,
     { annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     (actor, input) => explained(replaceVideoLink(actor, input)),
   ),
   makeTool(
     'add_video_people',
-    "Lets people outside the team open a video project's link by email, or changes the role of those who can already. They sign in with that address. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). Nobody is emailed: give the user the url to send. alreadyOnTeam lists the addresses left out because they are in the team. Confirm the addresses and the role with the user first.",
+    "Lets people outside the team open a video project's link by email, or changes the role of those who can already. This emails the link, in the user's name, to everyone given who hasn't been emailed it, so confirm the addresses, the role and the message with the user first. They sign in with that address. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). alreadyOnTeam lists the addresses left out because they are in the team. notEmailed lists who has access but got no email: for send_failed call it again, and for rate_limited (the day's limit) give the user the url to send.",
     addVideoPeopleInput,
-    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true }, brand: byVideoProjectId },
     (actor, input) => explained(addVideoPeople(actor, input)),
   ),
   makeTool(
