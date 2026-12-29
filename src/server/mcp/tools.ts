@@ -791,6 +791,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
     }
   }
   let admitted: AdmittedAgentCall | null = null
+  let caller = actor
   if (billingEnabled()) {
     if (entry.brand !== 'none') {
       const resolved = await entry.brand(actor, parsed.data as never)
@@ -820,10 +821,12 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
           return { kind: 'result', isError: true, result: { ...admission, brandId, remaining: 0, ...(canUpgrade && { upgradeUrl, billingUrl }), message } }
         }
         admitted = admission.call
+        // Without this, a user who leaves the brand right now would have the call done in another brand of theirs.
+        caller = { ...actor, onlyBrandId: resolved.brandId }
       }
     }
   }
-  const answer = await runTool(entry, actor, name, parsed.data)
+  const answer = await runTool(entry, caller, name, parsed.data)
   // Failed calls don't count: settling a failure gives back the slot the call was admitted with.
   if (admitted) await settleAgentCall(admitted, !answer.isError)
   return answer

@@ -84,7 +84,7 @@ BEGIN
 	SELECT RAISE(ABORT, 'last_owner');
 END;
 --> statement-breakpoint
--- Deleting a user deletes what names them, which takes a brand they made, its plan and its image holds from the people
+-- Deleting a user deletes what names them, which takes a brand they made, its plan, its image holds and its video comments from the people
 -- who still use it. So an account that a brand with other people depends on stays (docs/design/team-membership.md says
 -- what to do instead). A brand that nobody else is in goes with its last person.
 CREATE TRIGGER `user_delete_spares_shared_brands` BEFORE DELETE ON `user`
@@ -96,6 +96,7 @@ BEGIN
 			UNION SELECT `brand_id` FROM `agent_call_subscription` WHERE `user_id` = OLD.`id`
 			UNION SELECT `brand_id` FROM `wallet_topup` WHERE `user_id` = OLD.`id`
 			UNION SELECT `brand_id` FROM `image_generation` WHERE `user_id` = OLD.`id`
+			UNION SELECT `video`.`brand_id` FROM `video_comment` JOIN `video_draft` ON `video_draft`.`id` = `video_comment`.`draft_id` JOIN `video` ON `video`.`id` = `video_draft`.`video_id` WHERE `video_comment`.`author_user_id` = OLD.`id`
 		)
 	);
 	DELETE FROM `brand` WHERE `id` IN (SELECT `brand_id` FROM `brand_member` WHERE `user_id` = OLD.`id`);

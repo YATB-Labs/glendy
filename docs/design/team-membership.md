@@ -43,7 +43,7 @@ triggers, because two requests at once would both pass a check in code:
 - A new brand gets its creator as an owner. This also covers the version that is still live during the deploy.
 - No update or delete can leave a brand without an owner. The operations return it as `last_owner`.
 - A user row can't be deleted while a brand with other people depends on it (`shared_brand`): they are in the brand, made
-  it, or started its plan, a top-up or an image. The app has no way to delete an account. When someone asks for it by
+  it, or started its plan, a top-up or an image, or commented on a video. The app has no way to delete an account. When someone asks for it by
   email, take them out of their shared brands and delete their `user` row, which also deletes the brands that nobody else
   is in. If that is refused, their work is still in a shared brand. Then delete their other brands and their `session`,
   `account`, `profile` and `mcp_oauth_grant` rows, and replace the name and email on their `user` row.
@@ -68,7 +68,8 @@ Someone who signs up without the link goes through onboarding, makes their own t
 
 The web app keeps the active brand in the cookie `glendy_active_brand`. An agent keeps its own on its MCP grant, set with
 `set_active_brand`, so switching in the browser doesn't move an agent in the middle of a task. Both check membership on
-each request and fall back to the brand the person joined first. A `brandId` in a call always wins. A page sends the
+each request and fall back to the brand the person joined first. A `brandId` in a call always wins. A metered call keeps the brand it
+was admitted for (`onlyBrandId`), so it is refused, not moved, when the person leaves in the middle of it. A page sends the
 brand it was loaded with when it saves, so a switch in another tab can't move the write.
 
 `/billing?brand=…`, from an email or Stripe, switches the web app to that brand.

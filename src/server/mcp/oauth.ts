@@ -21,6 +21,8 @@ export type McpActor = {
   grantId: string
   /** The brand this agent works in when a call names none. */
   activeBrandId?: string | null
+  /** The brand a metered call was admitted for. */
+  onlyBrandId?: string
   client?: McpClientInfo
 }
 

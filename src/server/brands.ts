@@ -35,12 +35,13 @@ export async function requireManager(userId: string, brandId: string) {
   return canManage(row.role) ? { ok: true as const, brand: row } : { ok: false as const, error: 'forbidden' as const }
 }
 
-/** `activeBrandId` is the brand the actor's client works in when an input names none. */
-export type BrandActor = { userId: string; activeBrandId?: string | null }
+/** `activeBrandId` is the brand the actor's client works in when an input names none. `onlyBrandId` is the one a call already picked: no other takes its place. */
+export type BrandActor = { userId: string; activeBrandId?: string | null; onlyBrandId?: string }
 
 /** The brand `brandId` names if the actor is in it. With no id, the one they work in, or else their first. */
 export async function ownedBrand(actor: BrandActor, brandId?: string) {
-  if (brandId) return requireBrand(actor.userId, brandId)
+  const picked = brandId ?? actor.onlyBrandId
+  if (picked) return requireBrand(actor.userId, picked)
   const active = actor.activeBrandId ? await requireBrand(actor.userId, actor.activeBrandId) : undefined
   return active ?? brandsOf(actor.userId).limit(1).get()
 }

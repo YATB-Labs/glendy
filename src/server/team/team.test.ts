@@ -169,9 +169,26 @@ describe('a team always has an owner', () => {
       'zed',
       `INSERT INTO image_generation (id, user_id, brand_id, prompt, settings, reference_asset_ids, asset_id, status, hold_micros, created_at) VALUES ('g1', 'zed', 'b1', 'a cat', '{}', '[]', 'as_1', 'generating', 5, 1)`,
     ],
+    [
+      'commented on a video',
+      'zed',
+      `INSERT INTO video (id, brand_id, slug, title) VALUES ('v1', 'b1', 'launch', 'Launch');
+       INSERT INTO video_draft (id, video_id, file_name, content_type, size_bytes, object_key, status) VALUES ('vd1', 'v1', 'b.mp4', 'video/mp4', 1, 'k/b', 'ready');
+       INSERT INTO video_comment (id, draft_id, author_user_id, body) VALUES ('vc1', 'vd1', 'zed', 'Shorter')`,
+    ],
   ])('does not delete the account of someone who %s while others use the team', (_, userId, rows) => {
     sql(rows)
     expect(() => sql(`DELETE FROM user WHERE id = '${userId}'`)).toThrow('shared_brand')
+  })
+
+  it('knows every table whose rows are deleted with their user', () => {
+    // A new one that holds a brand's data belongs in the trigger user_delete_spares_shared_brands. The others are the person's own.
+    const own = ['account', 'agent_call_free_weekly_alert', 'agent_call_free_weekly_usage', 'billing_customer', 'mcp_oauth_code', 'mcp_oauth_grant', 'oauth_state', 'profile', 'session']
+    const inTrigger = ['agent_call_subscription', 'brand', 'brand_member', 'image_generation', 'video_comment', 'wallet_topup']
+    const tables = harness.current.sqlite
+      .prepare(`SELECT DISTINCT m.name FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = 'user' AND f.on_delete = 'CASCADE'`)
+      .all() as { name: string }[]
+    expect(tables.map((t) => t.name).sort()).toEqual([...own, ...inTrigger].sort())
   })
 
   it('deletes an account with the teams that nobody else is in', () => {
@@ -321,6 +338,20 @@ describe('over MCP', () => {
     await removeMember(as('eve'), { brandId: 'b1', userId: 'eve' })
     expect(await getBrandKit(agent('eve', 'b1'))).toMatchObject({ brandId: 'b2' })
     expect(await setActiveBrand(agent('eve'), { brandId: 'b1' })).toMatchObject({ ok: false, error: 'not_found' })
+  })
+
+  it('refuses a metered call of someone who leaves the brand in the middle of it, and changes no other brand', async () => {
+    sql(`INSERT INTO brand_member (brand_id, user_id, role, created_at) VALUES ('b1', 'eve', 'member', 9)`)
+    Object.assign(env, { BILLING_ENABLED: 'true' })
+    // The call is counted after its brand is picked and before the tool runs.
+    sql(`CREATE TRIGGER leaves AFTER INSERT ON agent_call_free_weekly_usage BEGIN DELETE FROM brand_member WHERE brand_id = 'b1' AND user_id = 'eve'; END`)
+    const colors = () => harness.current.sqlite.prepare('SELECT colors FROM brand ORDER BY id').all()
+    const before = colors()
+    const answer = await executeMcpTool(agent('eve', 'b1'), 'update_brand_kit', { colors: ['#111111'] })
+    Object.assign(env, { BILLING_ENABLED: 'false' })
+    expect(roleOf('eve')).toBeUndefined()
+    expect(answer).toMatchObject({ isError: true, result: { error: 'not_found' } })
+    expect(colors()).toEqual(before)
   })
 
   it('runs the team tools with the same rules, and says what to do', async () => {
