@@ -97,16 +97,25 @@ describe('who a link lets in', () => {
     must(await open(priya, link))
   })
 
-  it('stays closed when someone closes it while another adds a person', async () => {
-    const link = await newLink()
-    must(await add(['priya@guest.co']))
+  /** Adds Bob while someone else changes the access, after the add has read it and just before it writes. */
+  async function addDuring(access: 'team' | 'link') {
     const { db, sqlite } = harness.current
     const batch = db.batch.bind(db)
     const spy = vi.spyOn(db, 'batch')
-    // The first batch reads who has access. The second writes, and someone closes the video just before it.
-    spy.mockImplementationOnce(batch).mockImplementationOnce((queries) => (sqlite.exec("UPDATE video_share SET access = 'team'"), batch(queries)))
-    must(await add(['bob@guest.co']))
+    // The first batch reads who has access, and the second writes.
+    spy.mockImplementationOnce(batch).mockImplementationOnce((queries) => (sqlite.exec(`UPDATE video_share SET access = '${access}'`), batch(queries)))
+    const added = must(await add(['bob@guest.co']))
     spy.mockRestore()
+    return added.sharing
+  }
+
+  it('keeps what someone else chose while a person was being added', async () => {
+    const link = await newLink()
+    expect((await addDuring('link')).access).toBe('link')
+    must(await open(null, link))
+    must(await update({ access: 'invited' }))
+    must(await add(['priya@guest.co']))
+    expect((await addDuring('team')).access).toBe('team')
     expect(await open(priya, link)).toEqual(NO_ACCESS)
   })
 

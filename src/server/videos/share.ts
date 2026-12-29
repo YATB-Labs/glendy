@@ -89,8 +89,8 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     const { access, people } = await sharingOf(videoId)
     const others = people.filter((person) => !added.includes(person.email))
     if (access === 'team' && others.length > 0) return { ok: false, error: 'team_only', people: others } as const
-    // Only a video that was team only when read just now is opened. One that someone closes in the meantime stays closed.
-    const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited', updatedAt: new Date() }).where(eq(videoShare.videoId, videoId))] : []
+    // Team only both when read just now and when written, so that what someone else chooses in the meantime stays.
+    const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited', updatedAt: new Date() }).where(and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team')))] : []
     const [first, ...rest] = added.map((to) =>
       db
         .insert(videoSharePerson)
