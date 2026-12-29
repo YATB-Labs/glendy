@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'アカウント：{name}',
   add: '追加',
   all: 'すべて',
   back: '戻る',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'カルーセルスタイル',
   navSupport: 'サポート',
   navUploads: 'アップロード',
+  navVideos: '動画',
   sidebarCollapse: 'サイドバーを折りたたむ',
   sidebarExpand: 'サイドバーを広げる',
 } as const satisfies Translation<typeof en>

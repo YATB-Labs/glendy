@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'ఖాతా: {name}',
   add: 'జోడించండి',
   all: 'అన్నీ',
   back: 'వెనుకకు',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'కరౌసెల్ స్టైల్‌లు',
   navSupport: 'సహాయం',
   navUploads: 'అప్‌లోడ్‌లు',
+  navVideos: 'వీడియోలు',
   sidebarCollapse: 'సైడ్‌బార్‌ను కుదించండి',
   sidebarExpand: 'సైడ్‌బార్‌ను విస్తరించండి',
 } as const satisfies Translation<typeof en>

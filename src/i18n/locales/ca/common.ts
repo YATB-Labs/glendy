@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Compte: {name}',
   add: 'Afegeix',
   all: 'Tot',
   back: 'Enrere',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Estils de carrusel',
   navSupport: 'Assistència',
   navUploads: 'Fitxers pujats',
+  navVideos: 'Vídeos',
   sidebarCollapse: 'Replega la barra lateral',
   sidebarExpand: 'Desplega la barra lateral',
 } as const satisfies Translation<typeof en>

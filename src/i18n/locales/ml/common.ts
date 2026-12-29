@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'അക്കൗണ്ട്: {name}',
   add: 'ചേർക്കുക',
   all: 'എല്ലാം',
   back: 'മടങ്ങുക',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'കറൗസൽ സ്റ്റൈലുകൾ',
   navSupport: 'പിന്തുണ',
   navUploads: 'അപ്‌ലോഡുകൾ',
+  navVideos: 'വീഡിയോകൾ',
   sidebarCollapse: 'സൈഡ്‌ബാർ ചുരുക്കുക',
   sidebarExpand: 'സൈഡ്‌ബാർ വികസിപ്പിക്കുക',
 } as const satisfies Translation<typeof en>

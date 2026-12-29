@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: '계정: {name}',
   add: '추가',
   all: '전체',
   back: '뒤로',
@@ -43,6 +44,7 @@ export default {
   navStyles: '캐러셀 스타일',
   navSupport: '지원',
   navUploads: '업로드 항목',
+  navVideos: '영상',
   sidebarCollapse: '사이드바 접기',
   sidebarExpand: '사이드바 펼치기',
 } as const satisfies Translation<typeof en>

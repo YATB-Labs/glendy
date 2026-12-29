@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Λογαριασμός: {name}',
   add: 'Προσθήκη',
   all: 'Όλα',
   back: 'Πίσω',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Στυλ καρουζέλ',
   navSupport: 'Υποστήριξη',
   navUploads: 'Μεταφορτώσεις',
+  navVideos: 'Βίντεο',
   sidebarCollapse: 'Σύμπτυξη πλαϊνής στήλης',
   sidebarExpand: 'Ανάπτυξη πλαϊνής στήλης',
 } as const satisfies Translation<typeof en>

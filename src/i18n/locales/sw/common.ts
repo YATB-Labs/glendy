@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Akaunti: {name}',
   add: 'Ongeza',
   all: 'Zote',
   back: 'Rudi',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Mitindo ya karuseli',
   navSupport: 'Usaidizi',
   navUploads: 'Vipakiwa',
+  navVideos: 'Video',
   sidebarCollapse: 'Kunja utepe',
   sidebarExpand: 'Panua utepe',
 } as const satisfies Translation<typeof en>

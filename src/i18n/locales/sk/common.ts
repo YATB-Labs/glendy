@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Účet: {name}',
   add: 'Pridať',
   all: 'Všetky',
   back: 'Späť',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Štýly karuselov',
   navSupport: 'Podpora',
   navUploads: 'Nahrané súbory',
+  navVideos: 'Videá',
   sidebarCollapse: 'Zbaliť bočný panel',
   sidebarExpand: 'Rozbaliť bočný panel',
 } as const satisfies Translation<typeof en>

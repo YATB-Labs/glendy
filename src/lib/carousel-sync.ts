@@ -15,15 +15,16 @@ export type Transport = {
     baseRevision: number
     ownRevisions?: number[]
     ops: Op[]
-  }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft'> | (Failed<'invalid_op'> & { reason: InvalidOpReason })>
-  undo: (input?: { baseRevision?: number }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft' | 'nothing_to_undo' | 'conflict'>>
-  redo: (input?: { baseRevision?: number }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft' | 'nothing_to_redo' | 'conflict'>>
+  }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft' | 'conversion_id'> | (Failed<'invalid_op'> & { reason: InvalidOpReason })>
+  undo: (input?: { baseRevision?: number }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft' | 'conversion_id' | 'nothing_to_undo' | 'conflict'>>
+  redo: (input?: { baseRevision?: number }) => Promise<Edited | Stale | Failed<'not_found' | 'not_draft' | 'conversion_id' | 'nothing_to_redo' | 'conflict'>>
 }
 
 /** Why the last job didn't land, for the editor to map to copy. `unreachable`: an undo or redo that hit a network error. */
 export type SyncProblem =
   | InvalidOpReason
   | 'not_found'
+  | 'conversion_id'
   | 'not_draft'
   | 'nothing_to_undo'
   | 'nothing_to_redo'
