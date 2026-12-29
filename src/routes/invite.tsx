@@ -4,14 +4,13 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState, type FormEvent } from 'react'
 import { z } from 'zod'
-import { CodeForm, GoogleButton, SendCodeForm } from '#/components/auth-forms'
+import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
 import { GlendyMark } from '#/components/glendy-mark'
 import { ROLE, TeamMark } from '#/components/team/parts'
 import { AuthCard, Button, buttonClass, Field, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
-import { resetPostHogIdentity } from '#/lib/posthog'
 import { invitePath } from '#/lib/team'
 import { fetchInvitePage, joinTeam } from '#/server/team/functions'
 import type { InvitePreview, InviteState } from '#/server/team/invites'
@@ -132,19 +131,10 @@ function Join({ invite, viewer }: { invite: InvitePreview; viewer: { email: stri
 
 function WrongAccount({ invite, email }: { invite: InvitePreview; email: string }) {
   const { t } = useI18n()
-  const router = useRouter()
-  const [pending, setPending] = useState(false)
-
-  async function signOut() {
-    setPending(true)
-    await authClient.signOut({ fetchOptions: { onSuccess: resetPostHogIdentity } })
-    await router.invalidate()
-  }
-
   return (
     <AuthCard title={t('team.wrongTitle')} subtitle={t('team.wrongBody', { invited: invite.email, email })}>
       <GlendyMark size={96} mood="curious" className="mx-auto" />
-      <Button type="button" disabled={pending} onClick={() => void signOut()}>{t('team.switchAccount')}</Button>
+      <SwitchAccount />
     </AuthCard>
   )
 }

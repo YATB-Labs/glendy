@@ -1,8 +1,9 @@
-import { useMatch, useNavigate } from '@tanstack/react-router'
+import { useMatch, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { isServerRedirectPath, safeNextPath } from '#/lib/oauth-redirect'
+import { resetPostHogIdentity } from '#/lib/posthog'
 import { useTurnstile } from './turnstile'
 import { Button, Divider, Field, FormError } from './ui'
 
@@ -164,4 +165,19 @@ export function CodeForm({
       )}
     </form>
   )
+}
+
+/** Signs out and loads the page again, for a page that another account can open. */
+export function SwitchAccount() {
+  const { t } = useI18n()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+
+  async function signOut() {
+    setPending(true)
+    await authClient.signOut({ fetchOptions: { onSuccess: resetPostHogIdentity } })
+    await router.invalidate()
+  }
+
+  return <Button type="button" disabled={pending} onClick={() => void signOut()}>{t('team.switchAccount')}</Button>
 }
