@@ -116,8 +116,7 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     await db.batch([first, ...rest, ...opening])
   }
   const sharing = await sharingOf(videoId)
-  // Someone else may have closed it since, and then the link would not open for them.
-  const to = sharing.access === 'team' || linkOff(sharing) ? [] : sharing.people.filter((person) => added.includes(person.email) && !person.emailedAt).map((person) => person.email)
+  const to = sharing.people.filter((person) => added.includes(person.email) && !person.emailedAt).map((person) => person.email)
   if (to.length === 0) return { ok: true, sharing, alreadyOnTeam, notEmailed: [] } as const
   const token = new URL(sharing.url).searchParams.get('link')!
   const notEmailed = await emailInvites(actor, { videoId, title: owned.title, url: sharing.url, token, onlyInvited: sharing.access === 'invited', to, message })

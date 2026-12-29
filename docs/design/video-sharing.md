@@ -59,7 +59,8 @@ It shows only what the team typed, the address. A name next to it would tell who
 - `addVideoPeople` emails the link to everyone in the call who has access and whose `emailed_at` is empty. It is set after
   the email went out. So the same call again sends what failed, and nobody gets it twice. Two calls at the same moment can.
 - A new link empties `emailed_at` for everyone, because the emails they have hold the old one.
-- While the link is off it refuses with `link_off`, and it emails nobody when someone closed the video in the meantime.
+- While the link is off it refuses with `link_off`. Before each email it checks access again, and answers `no_access` for
+  those whose turn came after the video was closed or the link replaced.
 - The email goes to any address, from the deployment's own domain, with words the sender chose. So it names the sender with
   their verified address, answers go to them, and a web address in the title, the name or the message doesn't become a
   link. A sender can send 50 a day, and 3 to the same address, also when that person was removed in between. Someone over
