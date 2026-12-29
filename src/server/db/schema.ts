@@ -2006,6 +2006,8 @@ export const videoShare = sqliteTable('video_share', {
   offAt: ms('off_at'),
   allowDownload: integer('allow_download', { mode: 'boolean' }).notNull().default(false),
   showEarlierVersions: integer('show_earlier_versions', { mode: 'boolean' }).notNull().default(false),
+  // When a new link last took the place of the old one. Whoever wrote only before that may not know the new one.
+  replacedAt: ms('replaced_at'),
   ...timestamps,
 })
 
@@ -2140,7 +2142,37 @@ export const videoComment = sqliteTable(
     resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('video_comment_draft_idx').on(t.draftId, t.createdAt), index('video_comment_parent_idx').on(t.parentId)],
+  (t) => [index('video_comment_draft_idx').on(t.draftId, t.createdAt), index('video_comment_parent_idx').on(t.parentId), index('video_comment_created_idx').on(t.createdAt)],
+)
+
+// The replies each guest was emailed about, so that nobody gets one twice (src/server/videos/reply-emails.ts).
+export const videoReplyEmail = sqliteTable(
+  'video_reply_email',
+  {
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => videoComment.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.userId] }), index('video_reply_email_user_idx').on(t.userId)],
+)
+
+// Guests who want no more emails about the replies on a video.
+export const videoReplyEmailStop = sqliteTable(
+  'video_reply_email_stop',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => video.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.userId] }), index('video_reply_email_stop_user_idx').on(t.userId)],
 )
 
 // The uploads attached to a review comment or a reply, in order. A link may come before its file is here: the comment
