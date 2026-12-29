@@ -12,7 +12,7 @@ import { rowStep } from '#/lib/direction'
 import { tiktokSettings } from '#/lib/tiktok-publish'
 import { NOTICE, PostNotices } from '#/components/publish-notice'
 import { LockGlyph, TiktokConsent, TiktokReviewBubble, TiktokSettingsForm } from '#/components/publish-tiktok'
-import { buttonClass, Field, FormError, SWITCH, TEXTAREA } from '#/components/ui'
+import { buttonClass, Field, FormError, SwitchField, TEXTAREA } from '#/components/ui'
 import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
 import type { Cover } from '#/lib/meta-publish'
@@ -588,10 +588,10 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
           />
           {choice.target.platform === 'instagram' && (
             <div>
-              <Switch label={t('publishing.formTrialReel')} hint={t('publishing.formTrialHint')} checked={trial !== null} onChange={(on) => dispatch({ type: 'trial', accountId: id, trial: on ? { shareIfGood: true } : undefined })} />
+              <SwitchField label={t('publishing.formTrialReel')} hint={t('publishing.formTrialHint')} checked={trial !== null} onChange={(on) => dispatch({ type: 'trial', accountId: id, trial: on ? { shareIfGood: true } : undefined })} />
               {trial && (
                 <div className="mt-3 border-s-2 border-zinc-100 ps-3">
-                  <Switch label={t('publishing.formTrialShare')} checked={trial.shareIfGood} onChange={(shareIfGood) => dispatch({ type: 'trial', accountId: id, trial: { shareIfGood } })} />
+                  <SwitchField label={t('publishing.formTrialShare')} checked={trial.shareIfGood} onChange={(shareIfGood) => dispatch({ type: 'trial', accountId: id, trial: { shareIfGood } })} />
                 </div>
               )}
             </div>
@@ -599,18 +599,6 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
         </div>
       )}
     </>
-  )
-}
-
-function Switch({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-6 text-sm">
-      <span>
-        <span className="block font-medium text-zinc-700">{label}</span>
-        {hint && <span className="block text-xs text-zinc-500">{hint}</span>}
-      </span>
-      <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} className={SWITCH} />
-    </label>
   )
 }
 
