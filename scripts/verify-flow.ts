@@ -2562,16 +2562,16 @@ async function main() {
       await shots(page, 'onboarding-connect-skip')
       await page.getByRole('button', { name: 'Skip for now' }).click()
       d1Rows(`update user set created_at = created_at - ${3 * 86_400_000} where email = '${skipper}'`)
-      /** Runs the midnight job, and returns every event Loops has had. */
+      /** Runs the weekday follow-up job, and returns every event Loops has had. */
       const followUps = async () => {
-        await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('0 0 * * *')}`)
+        await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('0 15 * * mon-fri')}`)
         return JSON.stringify(fakeLoops.events)
       }
       const [{ id: skipperId }] = d1Rows(`select id from user where email = '${skipper}'`)
       const reported = JSON.stringify([{ userId: skipperId, eventName: 'agent_not_connected' }])
-      expectEqual('three days after sign-up without an agent, the nightly job tells Loops', await followUps(), reported)
+      expectEqual('three days after sign-up without an agent, the weekday job tells Loops', await followUps(), reported)
       await finishWithAgent(page, BASE, { recover: true })
-      expectEqual('with an agent connected, the nightly job tells Loops nothing more', await followUps(), reported)
+      expectEqual('with an agent connected, the weekday job tells Loops nothing more', await followUps(), reported)
       expectEqual('Continue after the agent is gone logs no_agent', serverLog.includes("reason: 'no_agent'"), true)
       await page.goto(`${BASE}/posts`)
       await page.getByText('No accounts connected yet.').waitFor()

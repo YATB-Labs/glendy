@@ -257,7 +257,7 @@ Set the secret `LOOPS_API_KEY` to an API key from [Loops](https://loops.so) (**S
 
 Loops sends the emails: write them there, in a workflow that starts on **Contact added**. Name Loops in your privacy policy. An unchecked box may be the only valid consent where your users live, such as in the EU.
 
-Once a day, the app also sends Loops the event `agent_not_connected` for each person who signed up 2 to 7 days ago, kept the box checked, and never connected an AI agent. To send them a reminder, start a workflow on that event and set its **Trigger frequency** to once, because a person can get the event on several days.
+At 15:00 UTC on weekdays, the app also sends Loops the event `agent_not_connected` for each person who signed up 2 to 7 days ago, kept the box checked, and never connected an AI agent. To send them a reminder, start a workflow on that event and set its **Trigger frequency** to once, because a person can get the event on several days. Send the email without a delay, and nobody gets it on a weekend.
 
 ### Video projects
 

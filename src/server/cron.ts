@@ -18,9 +18,10 @@ export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
   '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), refundAbandonedImages, () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads(), () => pruneVideoFiles()],
   // 13, 18 and 23 UTC: 8 AM, 1 PM and 6 PM EST (9 AM, 2 PM and 7 PM EDT). Refreshes every connected account's posts.
   '0 13,18,23 * * *': [syncConnectedAccounts],
-  // Midnight UTC: the public metrics, over the day that just ended, the YouTube data glendy may no longer keep,
-  // and the follow-up to people who haven't connected an agent.
-  '0 0 * * *': [refreshOpenMetrics, pruneYoutubeData, reportUnconnected],
+  // Midnight UTC: the public metrics, over the day that just ended, and the YouTube data glendy may no longer keep.
+  '0 0 * * *': [refreshOpenMetrics, pruneYoutubeData],
+  // 15 UTC on weekdays: 10 AM EST (11 AM EDT). Loops emails these people at once, so this is when the email arrives.
+  '0 15 * * mon-fri': [reportUnconnected],
 }
 
 export async function runScheduled(cron: string, now = new Date()) {

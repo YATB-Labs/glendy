@@ -58,8 +58,8 @@ const DAY_MS = 86_400_000
 
 /**
  * Tells Loops about each person who signed up 2 to 7 days ago, wants product updates and never connected an agent. The
- * event starts a workflow there, which must let each contact in once: a person gets the event on every daily run in
- * those days, so that a failed run or a paused workflow loses nobody.
+ * event starts a workflow there, which must let each contact in once: a person gets the event on every weekday run
+ * in those days, so that a failed run or a paused workflow loses nobody.
  */
 export async function reportUnconnected(now: Date) {
   if (!loopsReady()) return

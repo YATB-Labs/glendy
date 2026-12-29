@@ -52,13 +52,20 @@ describe('runScheduled', () => {
     expect(jobs.recoverReplies).not.toHaveBeenCalled()
   })
 
-  it('refreshes the public metrics and follows up on missing agents at midnight UTC', async () => {
+  it('refreshes the public metrics at midnight UTC and nothing else', async () => {
     const now = new Date('2026-12-20T00:00:00Z')
     await runScheduled('0 0 * * *', now)
     expect(jobs.refreshOpenMetrics).toHaveBeenCalledWith(now)
-    expect(jobs.reportUnconnected).toHaveBeenCalledWith(now)
+    expect(jobs.reportUnconnected).not.toHaveBeenCalled()
     expect(jobs.dispatchDuePosts).not.toHaveBeenCalled()
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()
+  })
+
+  it('follows up on missing agents on weekday mornings and does nothing else', async () => {
+    const now = new Date('2026-12-21T15:00:00Z')
+    await runScheduled('0 15 * * mon-fri', now)
+    expect(jobs.reportUnconnected).toHaveBeenCalledWith(now)
+    expect(jobs.refreshOpenMetrics).not.toHaveBeenCalled()
   })
 
   it('reports every job that fails, a synchronous throw too, runs the others, and fails the run', async () => {
