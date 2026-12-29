@@ -27,9 +27,13 @@ const stripeLine = (event: VerifiedStripeEvent, page: 'subscriptions' | 'invoice
 /** A brand's name is its owner's text. Unescaped, `<!channel>` would ping the channel, and a line break could fake a line. */
 const slackText = (text: string) => text.replace(/\s+/g, ' ').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-function postAlert(brandId: string, build: () => Alert | null | Promise<Alert | null>) {
+function postAlert(
+  brandId: string,
+  build: () => Alert | null | Promise<Alert | null>,
+  channelKey: 'SLACK_BILLING_ALERTS_CHANNEL_ID' | 'SLACK_ALERTS_CHANNEL_ID' = 'SLACK_BILLING_ALERTS_CHANNEL_ID',
+) {
   const send = async () => {
-    const channel = env.SLACK_BILLING_ALERTS_CHANNEL_ID
+    const channel = env[channelKey]
     if (!billingEnabled() || !slackReady(channel)) return
     const alert = await build()
     if (!alert) return
@@ -168,4 +172,22 @@ export function alertCallLimit({ brandId, periodStartMs, limit }: { brandId: str
     title: ':no_entry: Monthly call limit reached',
     lines: [`Limit: ${formatCalls(limit)} calls`, `Billing period started: ${isoDay(periodStartMs)}`, 'MCP calls are refused until the owner adds a unit or the plan renews'],
   }))
+}
+
+/** A user hit the free weekly MCP limit and the upgrade nudge workflow triggered: once per user and UTC week, to #glendy-alerts. */
+export function alertFreeWeeklyLimit({ userId, brandId, weekStartMs, limit, resetsAt }: { userId: string; brandId: string; weekStartMs: number; limit: number; resetsAt: string }) {
+  postAlert(
+    brandId,
+    () => ({
+      key: `free_weekly_limit:${userId}:${weekStartMs}`,
+      title: ':wave: Free weekly MCP limit reached',
+      lines: [
+        `User: ${userId}`,
+        `Limit: ${formatCalls(limit)} free calls/week`,
+        `Week started: ${isoDay(weekStartMs)} (resets ${isoDay(Date.parse(resetsAt))})`,
+        'Upgrade nudge workflow triggered (MCP refusal + weekly email)',
+      ],
+    }),
+    'SLACK_ALERTS_CHANNEL_ID',
+  )
 }

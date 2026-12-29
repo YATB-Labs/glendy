@@ -22,7 +22,7 @@ import type { AgentCallsActor } from './agent-calls'
 import { captureBillingEvent, captureCheckoutCanceled, captureStripeEvent, checkoutIdOf, planProperties } from './analytics'
 import { stripeCustomer } from './customer'
 import { billingEnabled } from './flags'
-import { alertCallLimit, alertCheckoutExpired, alertStripeEvent } from './slack-alerts'
+import { alertCallLimit, alertCheckoutExpired, alertFreeWeeklyLimit, alertStripeEvent } from './slack-alerts'
 import {
   autoReplyAddonItem,
   autoReplyAddonPriceId,
@@ -191,6 +191,7 @@ export async function sendFreeWeeklyLimitAlert(input: {
   limit: number
   resetsAt: string
 }): Promise<void> {
+  alertFreeWeeklyLimit(input)
   if (!billingEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
   const { userId, brandId, weekStartMs, limit, resetsAt } = input
   try {

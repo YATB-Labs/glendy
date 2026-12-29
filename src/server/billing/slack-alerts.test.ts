@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { sendCallLimitAlert } = await import('./call-plan')
+const { sendCallLimitAlert, sendFreeWeeklyLimitAlert } = await import('./call-plan')
 const { receiveStripeWebhook } = await import('./webhook-route')
 
 const TOKEN = 'xoxb-billing-secret-token'
@@ -417,6 +417,57 @@ describe('Monthly call limit alert', () => {
     await sendCallLimitAlert(input)
     await sendCallLimitAlert(input)
     expect(send).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Free weekly limit alert', () => {
+  const weekStartMs = Date.parse('2026-12-28T00:00:00.000Z')
+  const resetsAt = '2027-01-04T00:00:00.000Z'
+  const input = { userId: 'u1', brandId: 'b1', weekStartMs, limit: 100, resetsAt }
+
+  it('posts once per user and UTC week to SLACK_ALERTS_CHANNEL_ID (glendy-alerts), even without an email binding', async () => {
+    const posts = stubFetch()
+    for (let i = 0; i < 3; i++) await sendFreeWeeklyLimitAlert(input)
+    await settle()
+    expect(posts).toEqual([
+      {
+        channel: WEEKLY_CHANNEL,
+        text: [
+          '*:wave: Free weekly MCP limit reached*',
+          'Brand: Dana Studio (b1)',
+          'User: u1',
+          'Limit: 100 free calls/week',
+          'Week started: 2026-12-28 (resets 2027-01-04)',
+          'Upgrade nudge workflow triggered (MCP refusal + weekly email)',
+        ].join('\n'),
+      },
+    ])
+    if (process.env.PRINT_SLACK) process.stdout.write(`${posts[0].text}\n\n`)
+    // Next UTC week posts again.
+    await sendFreeWeeklyLimitAlert({
+      ...input,
+      weekStartMs: Date.parse('2027-01-04T00:00:00.000Z'),
+      resetsAt: '2027-01-11T00:00:00.000Z',
+    })
+    await settle()
+    expect(posts).toHaveLength(2)
+  })
+
+  it('leaves the nudge email in place when Slack is down, and posts nothing when SLACK_ALERTS_CHANNEL_ID or billing is off', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const send = vi.fn(async () => ({}))
+    Object.assign(testEnv, { EMAIL: { send }, EMAIL_FROM: 'hello@example.com' })
+    stubFetch(undefined, () => Promise.reject(new Error('Slack is down')))
+    await sendFreeWeeklyLimitAlert(input)
+    await sendFreeWeeklyLimitAlert(input)
+    expect(send).toHaveBeenCalledTimes(1)
+
+    // Unset alerts channel -> no Slack post, no claim.
+    testEnv.SLACK_ALERTS_CHANNEL_ID = undefined
+    const posts = stubFetch()
+    await sendFreeWeeklyLimitAlert({ ...input, userId: 'u2' })
+    await settle()
+    expect(posts).toEqual([])
   })
 })
 
