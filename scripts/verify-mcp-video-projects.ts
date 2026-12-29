@@ -515,6 +515,21 @@ try {
     await question.getByLabel('Your reply').waitFor({ state: 'detached' })
     await page.screenshot({ path: join(OUT, 'comments-2-team.png'), fullPage: true })
     expect((await question.getByText('Team only').count()) === 1, 'and so is a reply: the one for the team says that it is')
+    /** The server saves what is sent, and its answer never arrives. */
+    const loseAnswers = (of: Page) =>
+      of.route('**/_serverFn/**', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue()
+        await route.fetch()
+        await route.abort()
+      })
+    await loseAnswers(page)
+    await page.getByLabel('Add a comment').fill('Cut the intro.')
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
+    await page.getByRole('tabpanel').getByRole('alert').waitFor()
+    await page.unroute('**/_serverFn/**')
+    await write('The end is too long.', false)
+    expect(wrote('Cut the intro.') !== undefined && wrote('The end is too long.') !== undefined, 'other words after a lost answer are another comment, and do not take the place of the first')
+    d1Rows(`DELETE FROM video_comment WHERE body IN ('Cut the intro.', 'The end is too long.')`)
     // A guest who never signed in writes first, and confirms an email after.
     const gia = await visitor({ recordVideo: { dir: OUT, size: { width: 1280, height: 900 } } })
     const theirs = gia.getByRole('region', { name: 'Comments', exact: true })
@@ -583,12 +598,7 @@ try {
     const longer = theirs.getByRole('listitem').filter({ hasText: 'Can it stay a second longer?' })
     await longer.waitFor()
     const thread = theirs.getByRole('listitem').filter({ hasText: 'Is the logo on long enough?' }).first()
-    // The server saves it, and the answer is lost.
-    await gia.route('**/_serverFn/**', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue()
-      await route.fetch()
-      await route.abort()
-    })
+    await loseAnswers(gia)
     await thread.getByRole('button', { name: 'Send reply' }).click()
     await gia.getByRole('alert').waitFor()
     await gia.unroute('**/_serverFn/**')
