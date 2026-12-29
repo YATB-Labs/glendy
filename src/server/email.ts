@@ -55,7 +55,7 @@ export async function sendFreeWeeklyLimitEmail(
   }).format(new Date(resetsAt))
   const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
   const unit = formatCalls(CALLS_PER_PLAN_UNIT)
-  const subject = `Your ${siteConfig.name} agent hit its free weekly limit`
+  const subject = 'You just hit your weekly limit on Glendy.'
   const text = [
     `Your agent just used all ${formatCalls(limit)} free ${siteConfig.name} MCP calls for the week. Busy week!`,
     '',

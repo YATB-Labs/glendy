@@ -1049,7 +1049,7 @@ describe('free weekly limit email nudge and /billing/upgrade link', () => {
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0][0]).toMatchObject({
       to: 'dana@example.com',
-      subject: 'Your glendy agent hit its free weekly limit',
+      subject: 'You just hit your weekly limit on Glendy.',
       text: expect.stringMatching(/100 free glendy MCP calls.*00:00 UTC.*\$20\/mo for 100,000 MCP calls.*https:\/\/glendy\.ai\/billing\/upgrade\?brand=b1/s),
       html: expect.stringContaining('href="https://glendy.ai/billing/upgrade?brand=b1"'),
     })
