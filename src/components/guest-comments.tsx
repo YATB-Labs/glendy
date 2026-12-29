@@ -25,13 +25,14 @@ type Waiting = Unposted & { id: string; email: string | null; settle: (sent: Sen
 /** The form comes back with its text, and nothing went wrong. */
 const TAKEN_BACK: Sent = { ok: false, message: null }
 
-/** Posts as the person signed in. Anyone else confirms their email first, and it posts after that. One thing waits at a time. */
+/** Posts as the person signed in. Anyone else confirms their email first, and it posts after that. One thing waits, and one is sent, at a time. */
 export function useGuestPost(email: string | null, named: boolean) {
   const { t } = useI18n()
   const router = useRouter()
   const [waiting, setWaiting] = useState<Waiting | null>(null)
   const held = useRef<Waiting | null>(null)
-  const [posting, setPosting] = useState(false)
+  const busy = useRef(false)
+  const [sending, setSending] = useState<Unposted | null>(null)
 
   function hold(next: Waiting | null) {
     held.current = next
@@ -48,49 +49,58 @@ export function useGuestPost(email: string | null, named: boolean) {
     if (result) await router.invalidate()
     return { ok: false }
   }
+  async function alone<T>(unposted: Unposted, work: () => Promise<T>) {
+    busy.current = true
+    setSending(unposted)
+    try {
+      return await work()
+    } finally {
+      busy.current = false
+      setSending(null)
+    }
+  }
   async function post(unposted: Unposted): Promise<Sent> {
-    const sent = email && named ? await attempt(unposted, { email }) : { ask: email }
+    if (busy.current) return TAKEN_BACK
+    const sent = email && named ? await alone(unposted, () => attempt(unposted, { email })) : { ask: email }
     if (!('ask' in sent)) return sent
-    if (posting) return TAKEN_BACK
     held.current?.settle(TAKEN_BACK)
     return new Promise((settle) => hold({ ...unposted, id: crypto.randomUUID(), email: sent.ask, settle }))
   }
   /** With a code, that signs them in first. Returns what is wrong with the code. */
   async function confirm(who: Who, otp?: string) {
-    setPosting(true)
-    try {
+    const now = held.current
+    if (!now || busy.current) return null
+    return alone(now, async () => {
       if (otp) {
         const { data, error } = await authClient.signIn.emailOtp({ email: who.email, otp })
         if (error) return authErrorMessage(t, error)
         who = { ...who, email: data.user.email }
       }
-      const now = held.current
-      const sent = now && (await attempt(now, who))
+      const sent = await attempt(now, who)
       // Either way they are signed in now. What posts reads the page again itself.
-      if (otp && !(sent && 'ok' in sent && sent.ok)) await router.invalidate()
-      if (!sent || held.current !== now) return null
+      if (otp && !('ok' in sent && sent.ok)) await router.invalidate()
       if ('ask' in sent) hold({ ...now, id: crypto.randomUUID(), email: sent.ask })
       else {
         hold(null)
         now.settle(sent)
       }
       return null
-    } finally {
-      setPosting(false)
-    }
+    })
   }
   function cancel() {
     held.current?.settle(TAKEN_BACK)
     hold(null)
   }
-  return { waiting, posting, post, confirm, cancel }
+  // A new comment is on the version it was written on, and so is its form.
+  const versionLocked = waiting?.to === null || sending?.to === null
+  return { waiting, sending, versionLocked, post, confirm, cancel }
 }
 
 export function GuestComments({
   link,
   video: { comments, drafts, role, team },
   email,
-  guest: { waiting, posting, post, confirm, cancel },
+  guest: { waiting, sending, versionLocked, post, confirm, cancel },
   shown,
   player,
   now,
@@ -113,8 +123,7 @@ export function GuestComments({
   const [deleting, setDeleting] = useState<string | null>(null)
   // The team writes in the app, where it also chooses who sees it.
   const mayWrite = role === 'comment' && !team
-  // A new comment is on the version it was written on, and so is its form.
-  const locked = waiting?.to === null
+  const asking = waiting?.to === null
   const at: Shown = { versionNumber: shown.versionNumber, status: 'ready' }
 
   async function saved() {
@@ -127,7 +136,7 @@ export function GuestComments({
     if (!wrong) heading.current?.focus()
     return wrong
   }
-  const confirming = waiting && <Confirm key={waiting.id} waiting={waiting} posting={posting} shown={at} onConfirm={confirmed} onCancel={cancel} />
+  const confirming = waiting && <Confirm key={waiting.id} waiting={waiting} posting={sending !== null} shown={at} onConfirm={confirmed} onCancel={cancel} />
 
   return (
     <section aria-labelledby={headingId}>
@@ -137,7 +146,7 @@ export function GuestComments({
       <p role="status" className="sr-only">{posted && !waiting ? t('videos.commentPosted') : null}</p>
       {mayWrite && (
         <div className="mb-4">
-          <div hidden={locked}>
+          <div hidden={asking}>
             <CommentForm
               key={shown.id}
               draft={{ ...shown, status: 'ready' }}
@@ -150,7 +159,7 @@ export function GuestComments({
               onSaved={saved}
             />
           </div>
-          {locked && confirming}
+          {asking && confirming}
         </div>
       )}
       <ul aria-labelledby={headingId}>
@@ -160,10 +169,11 @@ export function GuestComments({
             thread={thread}
             shown={at}
             // A time in a version the link doesn't show goes nowhere.
-            onShow={(versionNumber) => (drafts.some((draft) => draft.versionNumber === versionNumber) && (!locked || versionNumber === shown.versionNumber) ? onShow : undefined)}
+            onShow={(versionNumber) => (drafts.some((draft) => draft.versionNumber === versionNumber) && (!versionLocked || versionNumber === shown.versionNumber) ? onShow : undefined)}
             now={now}
             mayWrite={mayWrite}
             confirming={waiting?.to === thread.id && confirming}
+            sending={sending?.to === thread.id}
             onReply={({ body, requestId }) => {
               setPosted(false)
               return post({ to: thread.id, words: body, at: null, post: (who) => replyToSharedCommentFn({ data: { ...who, link, commentId: thread.id, body, requestId } }) })
@@ -265,6 +275,7 @@ function Thread({
   now,
   mayWrite,
   confirming,
+  sending,
   onReply,
   onReplied,
   onEdit,
@@ -277,6 +288,7 @@ function Thread({
   now: number
   mayWrite: boolean
   confirming: ReactNode
+  sending: boolean
   onReply: (reply: { body: string; requestId: string }) => Promise<Sent>
   onReplied: () => Promise<void>
   onEdit: (commentId: string, body: string) => Promise<boolean>
@@ -323,7 +335,7 @@ function Thread({
       )}
       {mayWrite && !confirming && (
         <div className="flex gap-4">
-          <button type="button" aria-expanded={replying} onClick={() => setReplying(!replying)} className={LINK}>{t('videos.reply')}</button>
+          <button type="button" aria-expanded={replying} disabled={sending} onClick={() => setReplying(!replying)} className={LINK}>{t('videos.reply')}</button>
           {mine(thread) && editing !== thread.id && (
             <>
               <button type="button" onClick={() => setEditing(thread.id)} className={LINK}>{t('common.edit')}</button>
