@@ -1,7 +1,7 @@
 // A video's link for people outside the team: who it lets in, and what they get (docs/design/video-sharing.md). Everyone
 // in the team may change it, whatever their role. guestRole in #/lib/video-share holds the rule.
 import { env } from 'cloudflare:workers'
-import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_INVITE_EMAILS } from '#/lib/team'
 import { guestRole, linkOff, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareAccess, type ShareRole } from '#/lib/video-share'
@@ -122,7 +122,7 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     )
     const stillClosed = and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team'), nobodyElse)
     const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited' }).where(stillClosed)] : []
-    const open = exists(db.select({ one: sql`1` }).from(videoShare).where(and(eq(videoShare.videoId, videoId), ne(videoShare.access, 'team'), or(isNull(videoShare.offAt), gt(videoShare.offAt, new Date())))))
+    const open = exists(db.select({ one: sql`1` }).from(videoShare).where(and(eq(videoShare.videoId, videoId), ne(videoShare.access, 'team'), or(isNull(videoShare.offAt), sql`${videoShare.offAt} > unixepoch('subsec') * 1000`))))
     const [first, ...rest] = added.map((to) =>
       db
         .insert(videoSharePerson)
@@ -280,7 +280,9 @@ export async function askForVideoAccess(
   const called = nameOf(person) || name
   if (!called) return { ok: false, error: 'name_needed' }
   if (!nameOf(person)) await db.update(user).set({ name: called }).where(and(eq(user.id, viewer.userId), eq(user.name, '')))
-  // One statement counts and takes the place, so that requests at the same time can't pass the limit together.
+  // One statement counts and takes the place, so that requests at the same time can't pass the limit together. It also
+  // finds nobody who joined the team in the meantime.
+  const joined = db.select({ one: sql`1` }).from(brandMember).where(and(eq(brandMember.brandId, brandId), eq(brandMember.userId, viewer.userId)))
   const [asked] = await db
     .insert(videoAccessRequest)
     .select(
@@ -293,11 +295,11 @@ export async function askForVideoAccess(
           createdAt: sql<Date>`${Date.now()}`.as('created_at'),
         })
         .from(user)
-        .where(and(eq(user.id, viewer.userId), lt(db.$count(videoAccessRequest, waiting(videoId)), MAX_WAITING))),
+        .where(and(eq(user.id, viewer.userId), notExists(joined), lt(db.$count(videoAccessRequest, waiting(videoId)), MAX_WAITING))),
     )
     .onConflictDoNothing()
     .returning({ videoId: videoAccessRequest.videoId })
-  if (!asked) return (await requestBy(viewer.userId, videoId)) ? { ok: true } : { ok: false, error: 'too_many' }
+  if (!asked) return (await requestBy(viewer.userId, videoId)) || (await requireBrand(viewer.userId, brandId)) ? { ok: true } : { ok: false, error: 'too_many' }
   const url = new URL(`/login?${new URLSearchParams({ next: `/videos/${videoId}?share=1` })}`, env.BETTER_AUTH_URL).toString()
   const from = { name: called, email: person.email }
   // The Share button shows the request too, so one that can't be emailed isn't lost.
