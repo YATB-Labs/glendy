@@ -1722,6 +1722,21 @@ export const agentCallFreeWeeklyUsage = sqliteTable(
   ],
 )
 
+// Claim log for the one-time-per-week email sent when a user first hits their free weekly MCP limit.
+// sent_at stays null when the email send failed so the claim is never retried in the same week.
+export const agentCallFreeWeeklyAlert = sqliteTable(
+  'agent_call_free_weekly_alert',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    weekStartMs: integer('week_start_ms').notNull(),
+    createdAt: timestamps.createdAt,
+    sentAt: ms('sent_at'),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.weekStartMs] })],
+)
+
 export const agentCallPeriodUsage = sqliteTable(
   'agent_call_period_usage',
   {

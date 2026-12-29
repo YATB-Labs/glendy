@@ -35,6 +35,7 @@ import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSignupRouteImport } from './routes/_guest/signup'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiOpenRouteImport } from './routes/api/open'
+import { Route as BillingUpgradeRouteImport } from './routes/billing_.upgrade'
 import { Route as BlogMediaSplatRouteImport } from './routes/blog-media.$'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
@@ -234,6 +235,11 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
 const ApiOpenRoute = ApiOpenRouteImport.update({
   id: '/api/open',
   path: '/api/open',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingUpgradeRoute = BillingUpgradeRouteImport.update({
+  id: '/billing_/upgrade',
+  path: '/billing/upgrade',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogMediaSplatRoute = BlogMediaSplatRouteImport.update({
@@ -633,6 +639,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/open': typeof ApiOpenRoute
+  '/billing/upgrade': typeof BillingUpgradeRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
@@ -727,6 +734,7 @@ export interface FileRoutesByTo {
   '/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/open': typeof ApiOpenRoute
+  '/billing/upgrade': typeof BillingUpgradeRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
@@ -826,6 +834,7 @@ export interface FileRoutesById {
   '/_guest/signup': typeof GuestSignupRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/open': typeof ApiOpenRoute
+  '/billing_/upgrade': typeof BillingUpgradeRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/changelog_/rss.xml': typeof ChangelogRssDotxmlRoute
@@ -924,6 +933,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/api/mcp'
     | '/api/open'
+    | '/billing/upgrade'
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog/rss.xml'
@@ -1018,6 +1028,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/api/mcp'
     | '/api/open'
+    | '/billing/upgrade'
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog/rss.xml'
@@ -1116,6 +1127,7 @@ export interface FileRouteTypes {
     | '/_guest/signup'
     | '/api/mcp'
     | '/api/open'
+    | '/billing_/upgrade'
     | '/blog-media/$'
     | '/blog/$slug'
     | '/changelog_/rss.xml'
@@ -1205,6 +1217,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiOpenRoute: typeof ApiOpenRoute
+  BillingUpgradeRoute: typeof BillingUpgradeRoute
   BlogMediaSplatRoute: typeof BlogMediaSplatRoute
   ChangelogRssDotxmlRoute: typeof ChangelogRssDotxmlRoute
   DevMascotRoute: typeof DevMascotRoute
@@ -1430,6 +1443,13 @@ declare module '@tanstack/react-router' {
       path: '/api/open'
       fullPath: '/api/open'
       preLoaderRoute: typeof ApiOpenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing_/upgrade': {
+      id: '/billing_/upgrade'
+      path: '/billing/upgrade'
+      fullPath: '/billing/upgrade'
+      preLoaderRoute: typeof BillingUpgradeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog-media/$': {
@@ -2136,6 +2156,7 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownOauthProtectedResourceRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiOpenRoute: ApiOpenRoute,
+  BillingUpgradeRoute: BillingUpgradeRoute,
   BlogMediaSplatRoute: BlogMediaSplatRoute,
   ChangelogRssDotxmlRoute: ChangelogRssDotxmlRoute,
   DevMascotRoute: DevMascotRoute,

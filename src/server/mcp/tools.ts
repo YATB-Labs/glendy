@@ -826,11 +826,13 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
           const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(resolved.brandId)}`)
           const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
           const unit = formatCalls(CALLS_PER_PLAN_UNIT)
-          const message =
-            admission.error === 'monthly_limit_reached'
-              ? `This brand used all ${formatCalls(admission.limit)} monthly MCP calls (${formatCalls(admission.used)} / ${formatCalls(admission.limit)}). Add a unit (+${price} per ${unit} calls) at ${billingUrl}.`
-              : `${formatCalls(admission.used)} / ${formatCalls(admission.limit)} free MCP calls used this week. They reset Monday 00:00 UTC (${admission.resetsAt}). Subscribe at ${billingUrl} (${price} for ${unit} MCP calls/mo per brand).`
-          return { kind: 'result', isError: true, result: { ...admission, brandId: resolved.brandId, remaining: 0, billingUrl, message } }
+          if (admission.error === 'monthly_limit_reached') {
+            const message = `This brand used all ${formatCalls(admission.limit)} monthly MCP calls (${formatCalls(admission.used)} / ${formatCalls(admission.limit)}). Add a unit (+${price} per ${unit} calls) at ${billingUrl}.`
+            return { kind: 'result', isError: true, result: { ...admission, brandId: resolved.brandId, remaining: 0, billingUrl, message } }
+          }
+          const upgradeUrl = absoluteUrl(`/billing/upgrade?brand=${encodeURIComponent(resolved.brandId)}`)
+          const message = `You've used all ${formatCalls(admission.used)} / ${formatCalls(admission.limit)} free ${siteConfig.name} MCP calls this week. Free calls reset Monday 00:00 UTC (${admission.resetsAt}). Want to keep rolling? Upgrade this brand right away at ${upgradeUrl} (${price} for ${unit} MCP calls/mo).`
+          return { kind: 'result', isError: true, result: { ...admission, brandId: resolved.brandId, remaining: 0, upgradeUrl, billingUrl, message } }
         }
         admitted = admission.call
       }

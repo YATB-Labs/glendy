@@ -13,10 +13,10 @@ import {
   type SubscriptionStatus,
 } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
-import { requireBrand } from '#/server/brands'
+import { listBrands, requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
-import { sendCallLimitEmail } from '#/server/email'
+import { agentCallFreeWeeklyAlert, agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, user } from '#/server/db/schema'
+import { sendCallLimitEmail, sendFreeWeeklyLimitEmail } from '#/server/email'
 import { captureServerException } from '#/server/posthog'
 import type { AgentCallsActor } from './agent-calls'
 import { captureBillingEvent, captureCheckoutCanceled, captureStripeEvent, checkoutIdOf, planProperties } from './analytics'
@@ -182,6 +182,47 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
 }
 
 const billingUrl = (brandId: string, extra = '') => new URL(`/billing?brand=${encodeURIComponent(brandId)}${extra}`, env.BETTER_AUTH_URL).toString()
+const upgradeUrl = (brandId: string) => new URL(`/billing/upgrade?brand=${encodeURIComponent(brandId)}`, env.BETTER_AUTH_URL).toString()
+
+export async function sendFreeWeeklyLimitAlert(input: {
+  userId: string
+  brandId: string
+  weekStartMs: number
+  limit: number
+  resetsAt: string
+}): Promise<void> {
+  if (!billingEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
+  const { userId, brandId, weekStartMs, limit, resetsAt } = input
+  try {
+    const claimed = await db
+      .insert(agentCallFreeWeeklyAlert)
+      .values({ userId, weekStartMs })
+      .onConflictDoNothing()
+      .returning({ weekStartMs: agentCallFreeWeeklyAlert.weekStartMs })
+    if (claimed.length === 0) return
+    const recipient = await db
+      .select({ email: user.email, brandName: brand.name })
+      .from(brand)
+      .innerJoin(user, eq(user.id, brand.ownerUserId))
+      .where(and(eq(brand.id, brandId), eq(user.id, userId)))
+      .get()
+    if (!recipient) return
+    await sendFreeWeeklyLimitEmail(recipient.email, {
+      brandName: recipient.brandName,
+      limit,
+      resetsAt,
+      upgradeUrl: upgradeUrl(brandId),
+      billingUrl: billingUrl(brandId),
+    })
+    await db
+      .update(agentCallFreeWeeklyAlert)
+      .set({ sentAt: new Date() })
+      .where(and(eq(agentCallFreeWeeklyAlert.userId, userId), eq(agentCallFreeWeeklyAlert.weekStartMs, weekStartMs)))
+  } catch (error) {
+    console.error('Free weekly limit alert failed', { userId, brandId, weekStartMs, limit, error: String(error) })
+    captureServerException(error, 'worker')
+  }
+}
 
 export async function sendCallLimitAlert(input: { brandId: string; periodStartMs: number; limit: number }): Promise<void> {
   alertCallLimit(input)
@@ -296,6 +337,49 @@ export async function startCallPlanCheckout(
     console.error('Call plan checkout failed', { brandId: owned.id, error: String(error) })
     captureServerException(error, 'server_function')
     return { ok: false, error: 'checkout_failed' }
+  }
+}
+
+export const resolveUpgradeDestinationInput = z.object({ brandId: z.string().min(1).optional() })
+
+export type UpgradeDestination =
+  | { kind: 'billing_off' }
+  | { kind: 'checkout'; url: string; brandId: string }
+  | { kind: 'billing_page'; brandId?: string; reason: 'no_brand' | 'pick_brand' | 'not_found' | 'already_subscribed' | 'unavailable' }
+
+/**
+ * Resolves a stable `/billing/upgrade` link for a signed-in user: starts a fresh Stripe Checkout Session when a single
+ * owned, unsubscribed brand is known, or falls back to `/billing` otherwise.
+ */
+export async function resolveUpgradeDestination(
+  actor: AgentCallsActor,
+  raw: z.input<typeof resolveUpgradeDestinationInput> = {},
+): Promise<UpgradeDestination> {
+  if (!billingEnabled()) return { kind: 'billing_off' }
+  const { brandId } = resolveUpgradeDestinationInput.parse(raw)
+  let targetBrandId = brandId
+  if (!targetBrandId) {
+    const { brands } = await listBrands(actor)
+    if (brands.length === 0) return { kind: 'billing_page', reason: 'no_brand' }
+    if (brands.length > 1) return { kind: 'billing_page', reason: 'pick_brand' }
+    targetBrandId = brands[0].id
+  }
+  const checkout = await startCallPlanCheckout(actor, { brandId: targetBrandId })
+  if (checkout.ok) return { kind: 'checkout', url: checkout.checkoutUrl, brandId: targetBrandId }
+  switch (checkout.error) {
+    case 'billing_off':
+      return { kind: 'billing_off' }
+    case 'not_found':
+      return { kind: 'billing_page', reason: 'not_found' }
+    case 'already_subscribed':
+      return { kind: 'billing_page', brandId: targetBrandId, reason: 'already_subscribed' }
+    case 'plan_unavailable':
+    case 'checkout_failed':
+      return { kind: 'billing_page', brandId: targetBrandId, reason: 'unavailable' }
+    default: {
+      const _exhaustive: never = checkout.error
+      return _exhaustive
+    }
   }
 }
 
