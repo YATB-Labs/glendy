@@ -28,6 +28,16 @@ import {
   startDraftUpload,
   startDraftUploadInput,
 } from './files'
+import {
+  deleteSharedComment,
+  deleteSharedCommentInput,
+  editSharedComment,
+  editSharedCommentInput,
+  postSharedComment,
+  postSharedCommentInput,
+  replyToSharedComment,
+  replyToSharedCommentInput,
+} from './guest-comments'
 import { getVideoReview, reviewKeyActor } from './review'
 import {
   addVideoPeople,
@@ -136,13 +146,33 @@ export const declineVideoAccessFn = createServerFn({ method: 'POST' })
   .validator(declineVideoAccessInput)
   .handler(async ({ data }) => declineVideoAccess(await webActor(), data))
 
-/** For someone who opened a link that isn't shared with them. `email` is who the page says they are: they may have switched accounts in another tab. */
+/** Who the page behind a link says the viewer is: they may have switched accounts in another tab. */
+const shownAs = { email: z.string() }
+async function viewerAs(email: string) {
+  const user = await verifiedUser({ fresh: true })
+  return user && user.email === email ? { userId: user.id } : null
+}
+
+/** For someone who opened a link that isn't shared with them. */
 export const askForVideoAccessFn = createServerFn({ method: 'POST' })
-  .validator(askForVideoAccessInput.extend({ email: z.string() }))
-  .handler(async ({ data: { email, ...request } }) => {
-    const user = await verifiedUser({ fresh: true })
-    return askForVideoAccess(user && user.email === email ? { userId: user.id } : null, request)
-  })
+  .validator(askForVideoAccessInput.extend(shownAs))
+  .handler(async ({ data: { email, ...request } }) => askForVideoAccess(await viewerAs(email), request))
+
+export const postSharedCommentFn = createServerFn({ method: 'POST' })
+  .validator(postSharedCommentInput.extend(shownAs))
+  .handler(async ({ data: { email, ...input } }) => postSharedComment(await viewerAs(email), input))
+
+export const replyToSharedCommentFn = createServerFn({ method: 'POST' })
+  .validator(replyToSharedCommentInput.extend(shownAs))
+  .handler(async ({ data: { email, ...input } }) => replyToSharedComment(await viewerAs(email), input))
+
+export const editSharedCommentFn = createServerFn({ method: 'POST' })
+  .validator(editSharedCommentInput.extend(shownAs))
+  .handler(async ({ data: { email, ...input } }) => editSharedComment(await viewerAs(email), input))
+
+export const deleteSharedCommentFn = createServerFn({ method: 'POST' })
+  .validator(deleteSharedCommentInput.extend(shownAs))
+  .handler(async ({ data: { email, ...input } }) => deleteSharedComment(await viewerAs(email), input))
 
 /** The page behind a video's link, for anyone: what the link shows them, and who they are signed in as. */
 export const fetchSharedVideo = createServerFn({ method: 'GET' })

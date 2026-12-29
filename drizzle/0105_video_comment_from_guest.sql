@@ -1,0 +1,1 @@
+ALTER TABLE `video_comment` ADD `from_guest` integer DEFAULT false NOT NULL;
