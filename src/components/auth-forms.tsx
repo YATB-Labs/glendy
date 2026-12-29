@@ -165,7 +165,7 @@ export function CodeForm({
 }
 
 /** Signs out and loads the page again, for a page that another account can open. */
-export function SwitchAccount() {
+export function SwitchAccount({ variant }: { variant?: 'secondary' }) {
   const { t } = useI18n()
   const router = useRouter()
   const [pending, setPending] = useState(false)
@@ -176,5 +176,5 @@ export function SwitchAccount() {
     await router.invalidate()
   }
 
-  return <Button type="button" disabled={pending} onClick={() => void signOut()}>{t('team.switchAccount')}</Button>
+  return <Button type="button" variant={variant} disabled={pending} onClick={() => void signOut()}>{t('team.switchAccount')}</Button>
 }

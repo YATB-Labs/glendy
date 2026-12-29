@@ -1,16 +1,21 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { z } from 'zod'
 import { VideoDetail } from '#/components/video-detail'
-import { fetchVideo, fetchVideoComments } from '#/server/videos/functions'
+import { fetchVideo, fetchVideoComments, videoSharingFn } from '#/server/videos/functions'
 
 export const Route = createFileRoute('/_app/videos/$videoId')({
   // The version in the player; the latest when it's left out.
-  validateSearch: z.object({ v: z.number().int().positive().optional().catch(undefined) }),
-  loader: async ({ params }) => {
-    const [result, reviewed] = await Promise.all([fetchVideo({ data: { videoId: params.videoId } }), fetchVideoComments({ data: { videoId: params.videoId, status: 'all' } })])
+  // `share` opens the Share window, from the email about someone who asks for access.
+  validateSearch: z.object({ v: z.number().int().positive().optional().catch(undefined), share: z.literal(1).optional().catch(undefined) }),
+  loader: async ({ params: { videoId }, location }) => {
+    const [result, reviewed, shared] = await Promise.all([
+      fetchVideo({ data: { videoId } }),
+      fetchVideoComments({ data: { videoId, status: 'all' } }),
+      'share' in location.search ? videoSharingFn({ data: { videoId } }).catch(() => null) : undefined,
+    ])
     // No such video, or the video-editing flag is off: the page doesn't exist.
     if (!result.ok || !reviewed.ok) throw notFound()
-    return { ...result, comments: reviewed.comments, now: Date.now() }
+    return { ...result, comments: reviewed.comments, sharing: shared && (shared.ok ? shared.sharing : null), now: Date.now() }
   },
   gcTime: 0,
   head: ({ loaderData, match: { context: { i18n: { t } } } }) => ({ meta: [{ title: loaderData?.video.title ?? t('common.navVideos') }] }),
@@ -18,7 +23,7 @@ export const Route = createFileRoute('/_app/videos/$videoId')({
 })
 
 function VideoPage() {
-  const { video, assets, drafts, comments, now } = Route.useLoaderData()
+  const { video, assets, drafts, comments, accessRequestCount, sharing, now } = Route.useLoaderData()
   const { v } = Route.useSearch()
-  return <VideoDetail video={video} assets={assets} drafts={drafts} comments={comments} version={v} now={now} />
+  return <VideoDetail video={video} assets={assets} drafts={drafts} comments={comments} version={v} now={now} requestCount={accessRequestCount} sharing={sharing} />
 }

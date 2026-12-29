@@ -22,6 +22,7 @@ import { ago, clock, fileSize } from '#/lib/format'
 import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
+import type { VideoSharing } from '#/server/videos/share'
 import type { VideoAssetView, VideoDraftView } from '#/server/videos/videos'
 
 type Video = { id: string; title: string; description: string | null }
@@ -37,14 +38,14 @@ function useRefresh() {
   return () => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) })
 }
 
-type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean }
+type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean; requestCount?: number; sharing?: VideoSharing | null }
 type Tab = 'comments' | 'files' | 'versions'
 const TAB = { comments: 'videos.comments', files: 'videos.assets', versions: 'videos.versions' } as const satisfies Record<Tab, PlainKey>
 /** The page's column. In the wide view the player leaves it for the full width. */
 const COLUMN = 'mx-auto w-full max-w-7xl px-4'
 
 /** `review` leaves only what a review key may do: watch, download and comment. */
-export function VideoDetail({ video, assets, drafts, comments, version, now, review = false }: Props) {
+export function VideoDetail({ video, assets, drafts, comments, version, now, review = false, requestCount = 0, sharing }: Props) {
   const { t } = useI18n()
   const refresh = useRefresh()
   const navigate = useNavigate()
@@ -127,7 +128,14 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
               </button>
             )}
             {shown && add('secondary')}
-            {shown && !review && <ShareVideo video={video} />}
+            {!review && (shown || requestCount > 0 || sharing !== undefined) && (
+              <ShareVideo
+                video={video}
+                requestCount={requestCount}
+                opened={sharing}
+                onClose={() => sharing !== undefined && void navigate({ to: '.', search: { v: version }, replace: true, resetScroll: false })}
+              />
+            )}
           </div>
         </div>
         {upload && <Upload videoId={video.id} upload={upload} />}
