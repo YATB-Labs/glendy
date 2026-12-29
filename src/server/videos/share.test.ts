@@ -98,6 +98,19 @@ describe('who a link lets in', () => {
     must(await open(priya, link))
   })
 
+  it('stays closed when someone closes it while another adds a person', async () => {
+    const link = await newLink()
+    must(await add(['priya@guest.co']))
+    const { db, sqlite } = harness.current
+    const batch = db.batch.bind(db)
+    const spy = vi.spyOn(db, 'batch')
+    // The first batch reads who has access. The second writes, and someone closes the video just before it.
+    spy.mockImplementationOnce(batch).mockImplementationOnce((queries) => (sqlite.exec("UPDATE video_share SET access = 'team'"), batch(queries)))
+    must(await add(['bob@guest.co']))
+    spy.mockRestore()
+    expect(await open(priya, link)).toEqual(NO_ACCESS)
+  })
+
   it('leaves a link open to anyone when a person is added', async () => {
     must(await update({ access: 'link' }))
     expect(must(await add(['priya@guest.co'])).sharing.access).toBe('link')

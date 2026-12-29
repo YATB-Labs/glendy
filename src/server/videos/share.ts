@@ -89,18 +89,15 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
     const { access, people } = await sharingOf(videoId)
     const others = people.filter((person) => !added.includes(person.email))
     if (access === 'team' && others.length > 0) return { ok: false, error: 'team_only', people: others } as const
-    await db.batch([
+    // Only a video that was team only when read just now is opened. One that someone closes in the meantime stays closed.
+    const opening = access === 'team' ? [db.update(videoShare).set({ access: 'invited', updatedAt: new Date() }).where(eq(videoShare.videoId, videoId))] : []
+    const [first, ...rest] = added.map((to) =>
       db
-        .update(videoShare)
-        .set({ access: 'invited', updatedAt: new Date() })
-        .where(and(eq(videoShare.videoId, videoId), eq(videoShare.access, 'team'))),
-      ...added.map((to) =>
-        db
-          .insert(videoSharePerson)
-          .values({ videoId, email: to, role, invitedByUserId: actor.userId })
-          .onConflictDoUpdate({ target: [videoSharePerson.videoId, videoSharePerson.email], set: { role, updatedAt: new Date() } }),
-      ),
-    ])
+        .insert(videoSharePerson)
+        .values({ videoId, email: to, role, invitedByUserId: actor.userId })
+        .onConflictDoUpdate({ target: [videoSharePerson.videoId, videoSharePerson.email], set: { role, updatedAt: new Date() } }),
+    )
+    await db.batch([first, ...rest, ...opening])
   }
   return { ok: true, sharing: await sharingOf(videoId), alreadyOnTeam } as const
 }
