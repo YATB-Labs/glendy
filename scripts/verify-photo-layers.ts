@@ -85,7 +85,7 @@ export async function verifyPhotoLayers({ page, base, conversionId, carouselId }
   await tile('Add', 'magenta').waitFor()
   expectEqual(
     'the Uploads tab offers Pick a moment from the video above the brand’s photos, and the Elements tab has no photo',
-    `${await uploads.getByRole('heading', { name: 'From your video' }).count()} ${await uploads.getByRole('button', { name: /^Pick a moment/ }).count()} ${await uploads.getByRole('heading', { name: 'Your photos' }).count()}`,
+    `${await uploads.getByRole('heading', { name: 'From your video' }).count()} ${await uploads.getByRole('button', { name: /^Pick a moment/ }).count()} ${await uploads.getByRole('heading', { name: 'Your uploads' }).count()}`,
     '1 1 1',
   )
   let revision = Number(row().revision)

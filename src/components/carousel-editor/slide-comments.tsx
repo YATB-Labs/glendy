@@ -11,8 +11,9 @@ import type { I18n } from '#/i18n/translate'
 import { actorPresentation } from '#/lib/agent-actor'
 import { commentsPrompt } from '#/lib/agent-handoff'
 import { MAX_COMMENT, isWaiting, type SlideComment, type SlideCommentMessage } from '#/lib/slide-comments'
+import { Attachments, PendingFiles } from './comment-files'
 import { useSize } from './shared'
-import { draftKey, editKey, type SlideComments } from './use-slide-comments'
+import { canSend, draftKey, editKey, type SlideComments } from './use-slide-comments'
 
 const ICONS = {
   comment: 'M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.6-3A7.5 7.5 0 1 1 20 11.5Z',
@@ -23,6 +24,7 @@ const ICONS = {
   check: 'm5 12.5 4.5 4.5L19 7.5',
   close: 'm6 6 12 12M18 6 6 18',
   back: 'm15 6-6 6 6 6',
+  attach: 'm20 11.5-8.2 8.2a5 5 0 0 1-7-7l8.4-8.4a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.6 1.6 0 0 1-2.3-2.3l7.6-7.6',
 }
 const Icon = ({ name, className = 'size-4' }: { name: keyof typeof ICONS; className?: string }) => (
   <svg aria-hidden viewBox="0 0 24 24" className={`flex-none fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] ${className}`}>
@@ -242,63 +244,87 @@ export function CommentToast({ comments, className }: { comments: SlideComments;
   )
 }
 
-/** A box that grows with its words. Enter sends, Shift+Enter breaks the line. */
-function Composer({ label, value, onType, onSend, focus = false }: { label: string; value: string; onType: (text: string) => void; onSend: () => void; focus?: boolean }) {
+/** A box that grows with its words, and takes files that are picked, pasted or dropped. Enter sends, Shift+Enter breaks the line. */
+function Composer({ comments, box, label, onSend, focus = false }: { comments: SlideComments; box: string; label: string; onSend: () => void; focus?: boolean }) {
   const { t } = useI18n()
-  const box = useRef<HTMLTextAreaElement>(null)
+  const words = comments.words[box]
+  const value = words?.text ?? ''
+  const field = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
-    if (!box.current) return
-    box.current.style.height = 'auto'
-    box.current.style.height = `${box.current.scrollHeight + 2}px`
+    if (!field.current) return
+    field.current.style.height = 'auto'
+    field.current.style.height = `${field.current.scrollHeight + 2}px`
   }, [value])
   // In a layout effect, so that a phone still counts it as the tap that opens its keyboard.
   useLayoutEffect(() => {
-    if (!focus || !box.current) return
-    box.current.focus({ preventScroll: true })
-    box.current.setSelectionRange(box.current.value.length, box.current.value.length)
+    if (!focus || !field.current) return
+    field.current.focus({ preventScroll: true })
+    field.current.setSelectionRange(field.current.value.length, field.current.value.length)
   }, [focus])
   return (
     <form
-      className="relative"
       onSubmit={(e) => {
         e.preventDefault()
         onSend()
       }}
     >
-      <textarea
-        ref={box}
-        rows={1}
-        aria-label={label}
-        placeholder={label}
-        maxLength={MAX_COMMENT}
-        value={value}
-        onChange={(e) => onType(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-          e.preventDefault()
-          onSend()
+      <div className="relative">
+        <textarea
+          ref={field}
+          rows={1}
+          aria-label={label}
+          placeholder={label}
+          maxLength={MAX_COMMENT}
+          value={value}
+          onChange={(e) => comments.type(box, e.target.value)}
+          onPaste={(e) => {
+            const { files, types } = e.clipboardData
+            // Words copied from an office app come with a picture of them.
+            if (!files.length || (types.includes('text/plain') && types.includes('text/html'))) return
+            e.preventDefault()
+            comments.attach(box, [...files])
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            onSend()
+          }}
+          className={`${TEXTAREA} max-h-40 min-h-11 resize-none rounded-[22px] [unicode-bidi:plaintext] py-2.5 ps-11 pe-12 text-base leading-[1.45] placeholder:text-zinc-500 lg:text-sm`}
+        />
+        <button
+          type="button"
+          aria-label={t('comments.attach')}
+          title={t('comments.attach')}
+          onClick={() => picker.current?.click()}
+          className={`absolute start-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 ${RING}`}
+        >
+          <Icon name="attach" />
+        </button>
+        <button type="submit" aria-label={t('comments.send')} disabled={!canSend(words)} className={`absolute end-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700 disabled:bg-zinc-200 disabled:text-zinc-500 ${RING}`}>
+          <Icon name="send" />
+        </button>
+      </div>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          comments.attach(box, [...(e.target.files ?? [])])
+          // The same file can be picked again.
+          e.target.value = ''
+          field.current?.focus({ preventScroll: true })
         }}
-        className={`${TEXTAREA} max-h-40 min-h-11 resize-none rounded-[22px] [unicode-bidi:plaintext] py-2.5 pe-12 text-base leading-[1.45] placeholder:text-zinc-500 lg:text-sm`}
       />
-      <button type="submit" aria-label={t('comments.send')} disabled={!value.trim()} className={`absolute end-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700 disabled:bg-zinc-200 disabled:text-zinc-500 ${RING}`}>
-        <Icon name="send" />
-      </button>
+      <PendingFiles brandId={comments.brandId} files={words?.files ?? []} onRemove={(id) => comments.detach(box, id)} onRetry={(file) => comments.retryFile(box, file)} />
     </form>
   )
 }
 
 function ReplyBox({ comments, comment }: { comments: SlideComments; comment: SlideComment }) {
   const { t } = useI18n()
-  return (
-    <Composer
-      key={comment.id}
-      label={t('comments.reply')}
-      value={comments.words[comment.id]?.text ?? ''}
-      onType={(text) => comments.type(comment.id, text)}
-      onSend={() => comments.sendReply(comment.id)}
-      focus={comments.view.kind === 'thread' && comments.view.reply}
-    />
-  )
+  return <Composer key={comment.id} comments={comments} box={comment.id} label={t('comments.reply')} onSend={() => comments.sendReply(comment.id)} focus={comments.view.kind === 'thread' && comments.view.reply} />
 }
 
 function ResolveButton({ comments, comment }: { comments: SlideComments; comment: SlideComment }) {
@@ -368,8 +394,10 @@ function Message({ comments, comment, message }: { comments: SlideComments; comm
             className={`${TEXTAREA} field-sizing-content max-h-40 resize-none rounded-2xl px-3 py-2 text-base leading-[1.45] lg:text-sm`}
           />
         ) : (
-          <p dir="auto" className="break-words whitespace-pre-wrap text-zinc-800">{text}</p>
+          text && <p dir="auto" className="break-words whitespace-pre-wrap text-zinc-800">{text}</p>
         )}
+        {!text && !editing && !message.attachments.length && <p className="text-zinc-500">{t('comments.filesDeleted')}</p>}
+        <Attachments brandId={comments.brandId} files={message.attachments} />
       </div>
     </div>
   )
@@ -435,9 +463,9 @@ function Draft({ comments, alone = false }: { comments: SlideComments; alone?: b
         <Composer
           // A pin dropped somewhere else takes the focus back to the box.
           key={`${slideId}:${x}:${y}`}
+          comments={comments}
+          box={draftKey(view.commentId)}
           label={t('comments.add')}
-          value={comments.words[draftKey(view.commentId)]?.text ?? ''}
-          onType={(text) => comments.type(draftKey(view.commentId), text)}
           onSend={comments.sendDraft}
           focus
         />
@@ -465,16 +493,17 @@ export function CommentPanel({ comments, covering }: { comments: SlideComments; 
   // The end of the open thread, with its reply box and Resolve, stays in view.
   const scroller = useRef<HTMLDivElement>(null)
   const openKey = view.kind === 'thread' ? view.id : view.kind === 'draft' ? view.commentId : view.kind
-  const typed = comments.words[view.kind === 'draft' ? draftKey(openKey) : openKey]?.text
+  const box = view.kind === 'draft' ? draftKey(openKey) : openKey
+  const typed = comments.words[box]
   useLayoutEffect(() => {
-    const box = scroller.current
-    const open = box?.querySelector('[data-open]')?.getBoundingClientRect()
-    if (!box || !open) return
-    const bounds = box.getBoundingClientRect()
+    const area = scroller.current
+    const open = area?.querySelector('[data-open]')?.getBoundingClientRect()
+    if (!area || !open) return
+    const bounds = area.getBoundingClientRect()
     const below = open.bottom + 16 - bounds.bottom
-    if (below > 0) box.scrollTop += below
-    else if (open.top < bounds.top) box.scrollTop -= bounds.top - open.top + 8
-  }, [openKey, draftOn, typed, thread?.messages.length, size.height])
+    if (below > 0) area.scrollTop += below
+    else if (open.top < bounds.top) area.scrollTop -= bounds.top - open.top + 8
+  }, [openKey, draftOn, typed?.text, typed?.files?.length, thread?.messages.length, size.height])
 
   let footer: ReactNode = null
   if (alone) footer = thread && !thread.resolvedAt && <ReplyBox comments={comments} comment={thread} />
@@ -485,7 +514,19 @@ export function CommentPanel({ comments, covering }: { comments: SlideComments; 
   return (
     <>
       {!desktop && <div aria-hidden onClick={comments.close} className="absolute inset-0 z-30" />}
-      <aside ref={drawer} data-comments aria-label={t('comments.title')} className={`flex flex-col bg-white motion-safe:transition-[translate,opacity] motion-safe:ease-out ${place}`}>
+      <aside
+        ref={drawer}
+        data-comments
+        aria-label={t('comments.title')}
+        // Anywhere in the panel: a file dropped beside the box would open in place of the editor.
+        onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        onDrop={(e) => {
+          if (!e.dataTransfer.files.length) return
+          e.preventDefault()
+          if (view.kind === 'draft' || (thread && !thread.resolvedAt)) comments.attach(box, [...e.dataTransfer.files])
+        }}
+        className={`flex flex-col bg-white motion-safe:transition-[translate,opacity] motion-safe:ease-out ${place}`}
+      >
         {!desktop && <span aria-hidden className="mx-auto mt-2 h-1 w-10 flex-none rounded-full bg-zinc-200" />}
         <header className="flex flex-none items-center gap-1 pt-3 pe-3 pb-1 ps-4">
           {alone && view.kind === 'thread' && (

@@ -19,6 +19,7 @@ import {
   type ImageModel,
 } from '#/lib/image-models'
 import { imageSize } from '#/lib/styles'
+import { uploadPath } from '#/lib/uploads'
 import { billingEnabled } from '#/server/billing/flags'
 import { chargedMicros, holdForImage, settleImageHold, walletBalanceMicros, walletUrl } from '#/server/billing/wallet'
 import { ownedBrand } from '#/server/brands'
@@ -29,7 +30,7 @@ import { MAX_SOURCE_IMAGE_BYTES, readImageForModel } from '#/server/images'
 import { captureServerException } from '#/server/posthog'
 import { startOnce } from '#/server/workflows'
 import { startAnalysis } from './analysis'
-import { brandAssetRow, brandAssetUrl, libraryKey } from './assets'
+import { brandAssetRow, libraryKey } from './assets'
 
 type Actor = { userId: string }
 
@@ -100,7 +101,7 @@ async function view(row: typeof imageGeneration.$inferSelect): Promise<ImageGene
     status: row.status,
     model: row.settings.model,
     uploadId: ready ? row.assetId : null,
-    url: ready ? new URL(brandAssetUrl(row.brandId, row.assetId), env.BETTER_AUTH_URL).toString() : null,
+    url: ready ? new URL(uploadPath(row.brandId, row.assetId), env.BETTER_AUTH_URL).toString() : null,
     costUsd: row.costMicros === null ? null : usd(row.costMicros),
     heldUsd: row.status === 'generating' ? usd(row.holdMicros) : null,
     balanceUsd: usd(await walletBalanceMicros(row.userId)),
@@ -173,7 +174,7 @@ async function missingReferences(brandId: string, ids: string[]) {
   const rows = await db
     .select({ id: brandAsset.id })
     .from(brandAsset)
-    .where(and(eq(brandAsset.brandId, brandId), eq(brandAsset.status, 'ready'), inArray(brandAsset.id, ids)))
+    .where(and(eq(brandAsset.brandId, brandId), eq(brandAsset.kind, 'photo'), eq(brandAsset.status, 'ready'), inArray(brandAsset.id, ids)))
   return ids.filter((id) => !rows.some((row) => row.id === id))
 }
 

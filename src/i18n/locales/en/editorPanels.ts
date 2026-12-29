@@ -128,7 +128,6 @@ export default {
   uploadsFromVideo: 'From your video',
   uploadsPickMoment: 'Pick a moment',
   uploadsFrame: 'A frame from your video',
-  uploadsYourPhotos: 'Your photos',
   uploadsDrop: 'Drop images here to keep them for any carousel.',
   uploadsResults: 'Search results',
   uploadsList: 'Your uploads',

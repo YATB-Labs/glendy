@@ -178,7 +178,7 @@ async function coverFromUpload(actor: Actor, brandId: string, uploadId: string):
   const upload = await db
     .select({ r2Key: brandAsset.r2Key, fileName: brandAsset.fileName })
     .from(brandAsset)
-    .where(and(eq(brandAsset.id, uploadId), eq(brandAsset.brandId, brandId), eq(brandAsset.status, 'ready')))
+    .where(and(eq(brandAsset.id, uploadId), eq(brandAsset.brandId, brandId), eq(brandAsset.kind, 'photo'), eq(brandAsset.status, 'ready')))
     .get()
   const object = upload && (await env.MEDIA.get(upload.r2Key))
   if (!object) return null

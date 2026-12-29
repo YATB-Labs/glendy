@@ -7,7 +7,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { SizePicker } from '#/components/size-picker'
 import { Button, CARD, FormError, INPUT, Picker } from '#/components/ui'
-import { AssetMenu, AssetTile, PendingTile, useUploads, type UploadSort, type UploadUsed } from '#/components/uploads'
+import { AssetMenu, AssetTile, PendingTile, UploadThumb, useUploads, type UploadSort, type UploadUsed } from '#/components/uploads'
 import { UploadDetail } from '#/components/uploads-detail'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -42,6 +42,8 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
   const picker = useRef<HTMLInputElement>(null)
   const uploads = useUploads({ brandId, sort, used })
   const { shown, pending, searching, query, error } = uploads
+  // As the list has it now: a video's transcript comes in while its details are open.
+  const opened = open && (shown?.find((a) => a.id === open.id) ?? open)
 
   const numberOf = (id: string) => selected.findIndex((a) => a.id === id) + 1
   const toggle = (asset: BrandAssetView) => setSelected((s) => (s.some((a) => a.id === asset.id) ? s.filter((a) => a.id !== asset.id) : [...s, asset]))
@@ -226,14 +228,14 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
             </div>
           )}
         </div>
-        {open && (
+        {opened && (
           <UploadDetail
-            key={open.id}
-            asset={open}
-            selectedAs={numberOf(open.id)}
-            onToggle={() => toggle(open)}
-            onRenamed={(name) => rename(open.id, name)}
-            onDeleted={() => forget([open.id])}
+            key={opened.id}
+            asset={opened}
+            selectedAs={numberOf(opened.id)}
+            onToggle={() => toggle(opened)}
+            onRenamed={(name) => rename(opened.id, name)}
+            onDeleted={() => forget([opened.id])}
             onClose={() => setOpen(null)}
           />
         )}
@@ -260,11 +262,12 @@ export function UploadsLibrary({ brands }: { brands: { id: string; name: string 
   )
 }
 
-/** The photos picked, in the order they'll be slides, with what to do with them. */
+/** The uploads picked, in the order their photos will be slides, with what to do with them. */
 function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: string; selected: BrandAssetView[]; onRemove: (asset: BrandAssetView) => void; onClear: () => void; onDelete: () => void }) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const create = useServerFn(startScratchCarousel)
+  const photos = selected.filter((a) => a.kind === 'photo')
   const [aspect, setAspect] = useState<Aspect>('4:5')
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -274,7 +277,7 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
   async function make() {
     setMaking(true)
     setError(null)
-    const uploadIds = selected.map((a) => a.id)
+    const uploadIds = photos.map((a) => a.id)
     const key = [aspect, ...uploadIds].join()
     if (request.current.key !== key) request.current = { key, id: crypto.randomUUID() }
     const result = await create({ data: { brandId, title: t('carousels.untitledCarousel'), uploadIds, aspect, requestId: request.current.id } }).catch(() => null)
@@ -295,7 +298,13 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
                 onClick={() => onRemove(a)}
                 className="relative block size-12 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
               >
-                <img src={a.thumbnailUrl} alt="" className="size-12 rounded-xl object-cover outline-1 -outline-offset-1 outline-black/10" />
+                {a.thumbnailUrl ? (
+                  <img src={a.thumbnailUrl} alt="" className="size-12 rounded-xl object-cover outline-1 -outline-offset-1 outline-black/10" />
+                ) : (
+                  <span className="block size-12 overflow-hidden rounded-xl [&_svg]:size-5 [&_svg+span]:hidden">
+                    <UploadThumb asset={a} />
+                  </span>
+                )}
                 <span aria-hidden className="absolute -top-1.5 -start-1.5 flex size-5 items-center justify-center rounded-full bg-brand-600 text-[11px] font-semibold text-white">
                   {i + 1}
                 </span>
@@ -304,10 +313,14 @@ function Tray({ brandId, selected, onRemove, onClear, onDelete }: { brandId: str
           ))}
         </ol>
         <div className="flex flex-wrap items-center gap-2">
-          <SizePicker compact value={aspect} onChange={setAspect} disabled={making} />
-          <Button type="button" onClick={() => void make()} disabled={making} className="flex-1 sm:w-auto sm:flex-none">
-            {making ? t('uploads.trayOpening') : t('uploads.trayMake', { count: selected.length })}
-          </Button>
+          {photos.length > 0 && (
+            <>
+              <SizePicker compact value={aspect} onChange={setAspect} disabled={making} />
+              <Button type="button" onClick={() => void make()} disabled={making} className="flex-1 sm:w-auto sm:flex-none">
+                {making ? t('uploads.trayOpening') : t('uploads.trayMake', { count: photos.length })}
+              </Button>
+            </>
+          )}
           <Button type="button" variant="secondary" onClick={onDelete} disabled={making} className="w-auto!">
             {t('uploads.menuDelete')}
           </Button>
@@ -342,7 +355,7 @@ function ConfirmDelete({ brandId, selected, onDeleted, onClose }: { brandId: str
       <h2 id={titleId} className="pe-8 text-lg font-semibold tracking-tight">
         {t('uploads.confirmTitle', { count })}
       </h2>
-      <p className="mt-2 text-sm text-zinc-700">{t('uploads.confirmWarning')}</p>
+      <p className="mt-2 text-sm text-zinc-700">{t('uploads.deleteManyWarning')}</p>
       <div className="mt-4">
         <FormError message={error} />
       </div>

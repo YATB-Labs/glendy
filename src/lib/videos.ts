@@ -7,6 +7,8 @@ export const VIDEO_FILE_TYPES = ['asset', 'draft'] as const
 export type VideoFileRef = { type: (typeof VIDEO_FILE_TYPES)[number]; fileId: string }
 
 export const videoFilePath = ({ type, fileId }: VideoFileRef) => `/api/video-files/${type}/${fileId}`
+/** A file attached to a review comment. It is in the brand's Uploads, and served here to the review page too. */
+export const commentFilePath = (uploadId: string) => `/api/video-files/attachment/${uploadId}`
 export const videoPosterPath = (draftId: string) => `/api/video-files/draft/${draftId}/poster`
 
 /** What public/video-review.mjs adds to the requests it passes on: its key, and the ids of the files it has on disk, with commas between. */

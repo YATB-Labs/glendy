@@ -2,6 +2,8 @@
 paths:
   - 'src/server/library/**'
   - 'src/server/carousel/library-photos.ts'
+  - 'src/lib/uploads.ts'
+  - 'src/routes/api/uploads/**'
   - 'src/routes/api/brands/**'
   - '!src/routes/api/brands/$brandId.publish-posts.ts'
   - 'src/components/carousel-editor/uploads.tsx'
@@ -24,6 +26,6 @@ run:
 
 Uploads: upload, naming, rename, copy name and ID, download, the tray, and uploads on slides.
 
-Proof: Glendy names camera-named uploads through the fake AI, rename and Download work, Copy name and Copy ID reach the clipboard from the page and the editor panel, and the tray makes a carousel of full-bleed slides. Search and Delete need Vectorize, which runs only remotely.
+Proof: Glendy names camera-named uploads through the fake AI, rename and Download work, Copy name and Copy ID reach the clipboard from the page and the editor panel, and the tray makes a carousel of full-bleed slides. Search and Delete need Vectorize, which runs only remotely. Videos and other files come from slide comments, so `verify:slide-comments` proves those.
 
 Details: [docs/verify/media-library.md](../../../../docs/verify/media-library.md)

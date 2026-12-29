@@ -9,6 +9,8 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
+vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
+
 const { MAX_INLINE_UPLOAD_BYTES, sniffImageType, uploadMedia } = await import('./upload-media')
 const { validateRemoteUrl } = await import('#/server/remote-file')
 const { MAX_BRAND_ASSET_BYTES } = await import('./assets')

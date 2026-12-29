@@ -270,6 +270,10 @@ export async function byVideoFile(actor: McpActor, { type, fileId }: VideoFileRe
   return found(row?.brandId)
 }
 
+/** What an upload is for: a file on a comment is a `brand_asset`, and the others are a video's own. */
+export const byVideoUpload = (actor: McpActor, { type, fileId }: { type: VideoFileRef['type'] | 'attachment'; fileId: string }) =>
+  type === 'attachment' ? byUploadId(actor, { uploadId: fileId }) : byVideoFile(actor, { type, fileId })
+
 /** A review comment -> its draft -> its video -> owned `video.brand_id`. */
 export async function byVideoComment(actor: McpActor, { commentId }: { commentId: string }): Promise<ResolvedToolBrand> {
   const row = await db.select({ draftId: videoComment.draftId }).from(videoComment).where(eq(videoComment.id, commentId)).get()

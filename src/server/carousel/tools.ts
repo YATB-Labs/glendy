@@ -177,8 +177,13 @@ async function readFrames(actor: Actor, carouselId: string, refs: { frameId?: st
 }
 
 const carouselId = z.string().min(1).describe('The carousel, by id.')
-const photoUploads = (assets: BrandAssetView[]) =>
-  assets.filter((a) => a.kind === 'photo').map((a) => ({ uploadId: a.id, name: a.name, width: a.width, height: a.height, carouselCount: a.carouselCount, createdAt: a.createdAt.toISOString() }))
+const uploadViews = (assets: BrandAssetView[]) =>
+  assets.map((a) => ({
+    uploadId: a.id,
+    name: a.name,
+    ...(a.kind === 'photo' ? { width: a.width, height: a.height, carouselCount: a.carouselCount } : { kind: a.kind, fileName: a.fileName, sizeBytes: a.sizeBytes, durationMs: a.durationMs }),
+    createdAt: a.createdAt.toISOString(),
+  }))
 const BrandTarget = z.object({
   carouselId: carouselId.optional().describe('A carousel; its brand. Give this or brandId, not both; omit both for the first brand.'),
   brandId: z.string().min(1).optional().describe('A brand, by id. Give this or carouselId, not both; omit both for the first brand.'),
@@ -210,7 +215,7 @@ const PHOTO_ERRORS = {
   bad_format: 'is not a photo id. Photo ids start with "as_" (an upload, from list_uploads) or "ph_" (a carousel photo, from get_carousel or list_carousel_photos); frame ids ("sl_…"), layer ids ("ly_…") and the images of a style (get_style shows them) are not photos.',
   not_found: 'is not a photo in your brands: it may be mistyped, deleted, or another account\'s. Find current ids with list_uploads or list_carousel_photos.',
   not_ready: 'is an upload that is not finished yet: call finalize_media_upload with it, then try again. If it is still processing, wait a few seconds and try again.',
-  unsupported_type: 'is an upload that is not a photo, so it has no image to show.',
+  unsupported_type: 'is an upload that is not a photo, so it has no image to show. Open it with get_upload_file.',
   too_large: 'is too large to show.',
   image_processing_failed: 'could not be resized to show. Try again, or use another photo.',
 } as const satisfies Record<ImageReadError | 'not_ready' | 'bad_format', string>
@@ -527,24 +532,25 @@ export const TOOLS = [
   ),
   tool(
     'list_uploads',
-    `Lists photos in the creator's Uploads, or with a query the ones that show it, best match first (at most ${MAX_ASSET_MATCHES}). Each result has its size and carouselCount, the number of carousels that use it.`,
+    `Lists photos in the creator's Uploads, or with a query the ones that show it, best match first (at most ${MAX_ASSET_MATCHES}). Each result has its size and carouselCount, the number of carousels that use it. With kind, lists the videos or the other files there instead, such as those from comments: open one with get_upload_file.`,
     BrandTarget.extend({
-      query: z.string().nullable().optional().describe('Words for what the photo shows. Omit to list every upload.'),
+      kind: listBrandAssetsInput.shape.kind.unwrap().default('photo').describe('photo: pictures that can go on a slide. video, or file for anything else.'),
+      query: z.string().nullable().optional().describe('Words for what it shows, or what is said in a video. Omit to list every upload.'),
       sort: listBrandAssetsInput.shape.sort.describe('Order of a listing: newest or oldest first. A query is always best match first.'),
       used: listBrandAssetsInput.shape.used.describe('used: only uploads in a carousel. unused: only uploads in none.'),
       ...PageArgs.shape,
     }),
-    async (actor, { carouselId: id, brandId: named, query, sort, used, ...page }) => {
+    async (actor, { carouselId: id, brandId: named, query, kind, sort, used, ...page }) => {
       const brandId = await targetBrandId(actor, { carouselId: id, brandId: named })
       if (typeof brandId !== 'string') return brandId
       if (query?.trim()) {
         if (page.cursor) return { ok: false, error: 'bad_cursor' }
-        const found = await searchBrandAssets(actor, { brandId, query, used, limit: pageLimit(page, MAX_ASSET_MATCHES) })
-        return found.ok ? { ok: true, uploads: photoUploads(found.assets), nextCursor: null } : found
+        const found = await searchBrandAssets(actor, { brandId, query, kind, used, limit: pageLimit(page, MAX_ASSET_MATCHES) })
+        return found.ok ? { ok: true, uploads: uploadViews(found.assets), nextCursor: null } : found
       }
       if (page.cursor && !keysetCursor.safeParse(page.cursor).success) return { ok: false, error: 'bad_cursor' }
-      const found = await listBrandAssets(actor, { brandId, kind: 'photo', sort, used, cursor: page.cursor, limit: pageLimit(page, MAX_ASSET_PAGE) })
-      return found.ok ? { ok: true, uploads: photoUploads(found.assets), nextCursor: found.next } : found
+      const found = await listBrandAssets(actor, { brandId, kind, sort, used, cursor: page.cursor, limit: pageLimit(page, MAX_ASSET_PAGE) })
+      return found.ok ? { ok: true, uploads: uploadViews(found.assets), nextCursor: found.next } : found
     },
   ),
   tool(

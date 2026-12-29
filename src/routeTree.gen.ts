@@ -100,6 +100,7 @@ import { Route as ApiMediaMediaIdPartsPartNumberRouteImport } from './routes/api
 import { Route as ApiRenderCarouselIdPhotosPhotoIdRouteImport } from './routes/api/render/$carouselId.photos.$photoId'
 import { Route as ApiStylesStyleIdImagesImageIdRouteImport } from './routes/api/styles/$styleId.images.$imageId'
 import { Route as ApiStylesStyleIdSlidesAssetIdRouteImport } from './routes/api/styles/$styleId.slides.$assetId'
+import { Route as ApiUploadsUploadIdPartsPartNumberRouteImport } from './routes/api/uploads/$uploadId.parts.$partNumber'
 import { Route as ApiVideoFilesDraftDraftIdPosterRouteImport } from './routes/api/video-files/draft.$draftId.poster'
 import { Route as AppCarouselsConversionIdCarouselIdSlidesSlideIdRouteImport } from './routes/_app/carousels.$conversionId_.$carouselId_.slides.$slideId'
 import { Route as ApiBrandsBrandIdAssetsAssetIdFileRouteImport } from './routes/api/brands/$brandId.assets.$assetId.file'
@@ -576,6 +577,12 @@ const ApiStylesStyleIdSlidesAssetIdRoute =
     path: '/api/styles/$styleId/slides/$assetId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiUploadsUploadIdPartsPartNumberRoute =
+  ApiUploadsUploadIdPartsPartNumberRouteImport.update({
+    id: '/api/uploads/$uploadId/parts/$partNumber',
+    path: '/api/uploads/$uploadId/parts/$partNumber',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiVideoFilesDraftDraftIdPosterRoute =
   ApiVideoFilesDraftDraftIdPosterRouteImport.update({
     id: '/api/video-files/draft/$draftId/poster',
@@ -691,6 +698,7 @@ export interface FileRoutesByFullPath {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/uploads/$uploadId/parts/$partNumber': typeof ApiUploadsUploadIdPartsPartNumberRoute
   '/api/video-files/draft/$draftId/poster': typeof ApiVideoFilesDraftDraftIdPosterRoute
   '/carousels/$conversionId/$carouselId/slides/$slideId': typeof AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute
   '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
@@ -784,6 +792,7 @@ export interface FileRoutesByTo {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/uploads/$uploadId/parts/$partNumber': typeof ApiUploadsUploadIdPartsPartNumberRoute
   '/api/video-files/draft/$draftId/poster': typeof ApiVideoFilesDraftDraftIdPosterRoute
   '/carousels/$conversionId/$carouselId/slides/$slideId': typeof AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute
   '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
@@ -882,6 +891,7 @@ export interface FileRoutesById {
   '/api/render/$carouselId/photos/$photoId': typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   '/api/styles/$styleId/images/$imageId': typeof ApiStylesStyleIdImagesImageIdRoute
   '/api/styles/$styleId/slides/$assetId': typeof ApiStylesStyleIdSlidesAssetIdRoute
+  '/api/uploads/$uploadId/parts/$partNumber': typeof ApiUploadsUploadIdPartsPartNumberRoute
   '/api/video-files/draft/$draftId/poster': typeof ApiVideoFilesDraftDraftIdPosterRoute
   '/_app/carousels/$conversionId_/$carouselId_/slides/$slideId': typeof AppCarouselsConversionIdCarouselIdSlidesSlideIdRoute
   '/api/brands/$brandId/assets/$assetId/file': typeof ApiBrandsBrandIdAssetsAssetIdFileRoute
@@ -979,6 +989,7 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/uploads/$uploadId/parts/$partNumber'
     | '/api/video-files/draft/$draftId/poster'
     | '/carousels/$conversionId/$carouselId/slides/$slideId'
     | '/api/brands/$brandId/assets/$assetId/file'
@@ -1072,6 +1083,7 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/uploads/$uploadId/parts/$partNumber'
     | '/api/video-files/draft/$draftId/poster'
     | '/carousels/$conversionId/$carouselId/slides/$slideId'
     | '/api/brands/$brandId/assets/$assetId/file'
@@ -1169,6 +1181,7 @@ export interface FileRouteTypes {
     | '/api/render/$carouselId/photos/$photoId'
     | '/api/styles/$styleId/images/$imageId'
     | '/api/styles/$styleId/slides/$assetId'
+    | '/api/uploads/$uploadId/parts/$partNumber'
     | '/api/video-files/draft/$draftId/poster'
     | '/_app/carousels/$conversionId_/$carouselId_/slides/$slideId'
     | '/api/brands/$brandId/assets/$assetId/file'
@@ -1231,6 +1244,7 @@ export interface RootRouteChildren {
   ApiRenderCarouselIdPhotosPhotoIdRoute: typeof ApiRenderCarouselIdPhotosPhotoIdRoute
   ApiStylesStyleIdImagesImageIdRoute: typeof ApiStylesStyleIdImagesImageIdRoute
   ApiStylesStyleIdSlidesAssetIdRoute: typeof ApiStylesStyleIdSlidesAssetIdRoute
+  ApiUploadsUploadIdPartsPartNumberRoute: typeof ApiUploadsUploadIdPartsPartNumberRoute
   ApiVideoFilesDraftDraftIdPosterRoute: typeof ApiVideoFilesDraftDraftIdPosterRoute
 }
 
@@ -1873,6 +1887,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStylesStyleIdSlidesAssetIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/uploads/$uploadId/parts/$partNumber': {
+      id: '/api/uploads/$uploadId/parts/$partNumber'
+      path: '/api/uploads/$uploadId/parts/$partNumber'
+      fullPath: '/api/uploads/$uploadId/parts/$partNumber'
+      preLoaderRoute: typeof ApiUploadsUploadIdPartsPartNumberRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/video-files/draft/$draftId/poster': {
       id: '/api/video-files/draft/$draftId/poster'
       path: '/api/video-files/draft/$draftId/poster'
@@ -2158,6 +2179,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRenderCarouselIdPhotosPhotoIdRoute: ApiRenderCarouselIdPhotosPhotoIdRoute,
   ApiStylesStyleIdImagesImageIdRoute: ApiStylesStyleIdImagesImageIdRoute,
   ApiStylesStyleIdSlidesAssetIdRoute: ApiStylesStyleIdSlidesAssetIdRoute,
+  ApiUploadsUploadIdPartsPartNumberRoute:
+    ApiUploadsUploadIdPartsPartNumberRoute,
   ApiVideoFilesDraftDraftIdPosterRoute: ApiVideoFilesDraftDraftIdPosterRoute,
 }
 export const routeTree = rootRouteImport

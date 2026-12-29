@@ -14,6 +14,8 @@ vi.mock('#/server/carousel/ai', async (original) => ({ ...(await original<object
 
 vi.mock('#/server/images', () => ({ readImageForModel: async () => ({ ok: true, image: { bytes: new Uint8Array([1]), mimeType: 'image/jpeg' } }) }))
 
+vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
+
 const { brandAssetFile, deleteBrandAsset, deleteBrandAssets, getBrandAsset, getUploadImage, listBrandAssets, renameBrandAsset, renameUpload, searchBrandAssets, uploadBrandAsset } = await import('./assets')
 
 const dana = { userId: 'u1' }

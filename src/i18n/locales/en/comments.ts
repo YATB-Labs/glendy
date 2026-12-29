@@ -18,6 +18,12 @@ export default {
   add: 'Add a comment',
   reply: 'Reply',
   send: 'Send',
+  attach: 'Attach files',
+  uploading: 'Uploading, {percent}',
+  uploadFailed: 'Didn’t upload.',
+  removeFile: 'Remove {name}',
+  emptyFile: '{name} is empty, so it wasn’t attached.',
+  moreFiles: { one: 'Show {count} more file', other: 'Show {count} more files' },
   edit: 'Edit',
   remove: 'Delete',
   editLabel: 'Edit your comment',
@@ -33,6 +39,8 @@ export default {
   replyDeleted: 'Reply deleted',
   saveFailed: 'That didn’t save. Check your connection and try again.',
   gone: 'That comment was deleted.',
+  /** In place of a message that was files alone. */
+  filesDeleted: 'The attached files were deleted from Uploads.',
   address: { one: 'Address {count} comment with AI', other: 'Address {count} comments with AI' },
   addressTitle: 'Address comments with AI',
 } as const
