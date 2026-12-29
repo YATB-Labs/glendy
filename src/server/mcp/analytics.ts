@@ -8,6 +8,7 @@ import type { AgentCallAdmission } from '#/server/billing/agent-calls'
 import { SERVER_VERSION } from './protocol'
 import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
 import { listMcpTools, type McpToolDescriptor } from './tools'
+import { VIDEO_SHARE_TOOLS } from './video-share-tools'
 
 type Json = Record<string, unknown>
 type Common = { distinctId: string; sessionId: string; protocolVersion?: string; clientUserAgent?: string }
@@ -53,8 +54,8 @@ const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', inter
 // Billing working as intended, so PostHog's error rate leaves these out.
 const LIMITS = new Set<string | undefined>(['weekly_free_limit_reached', 'monthly_limit_reached'] satisfies Extract<AgentCallAdmission, { ok: false }>['error'][])
 
-/** Their arguments and answers hold people's emails and links to billing, so only the outcome is recorded. */
-const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS].map(({ tool }) => tool.name))
+/** Their arguments and answers hold people's emails, links to billing and links that open a video, so only the outcome is recorded. */
+const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS, ...VIDEO_SHARE_TOOLS].map(({ tool }) => tool.name))
 
 function swallow<T>(fn: () => T): T | undefined {
   try {

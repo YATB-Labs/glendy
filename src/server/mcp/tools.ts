@@ -133,6 +133,7 @@ import { verifyConnection, type McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { SLIDE_SIZES_URI } from './slide-sizes-guide'
 import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
+import { VIDEO_SHARE_TOOLS } from './video-share-tools'
 import { makeTool, type McpTool, type McpToolAnnotations } from './tool'
 
 type CarouselToolName = (typeof CAROUSEL_TOOLS)[number]['name']
@@ -531,7 +532,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
 /** Tools behind a PostHog flag. Without it a tool doesn't exist for the user. */
 const TOOL_FLAGS = new Map<string, PostHogFlag>([
   ...AUTO_REPLY_TOOLS.map((entry) => [entry.tool.name, 'commentAutoReply'] as const),
-  ...VIDEO_TOOLS.map((entry) => [entry.tool.name, 'videoEditing'] as const),
+  ...[...VIDEO_TOOLS, ...VIDEO_SHARE_TOOLS].map((entry) => [entry.tool.name, 'videoEditing'] as const),
 ])
 
 // MCP clients commonly give up on a call after 60 seconds.
@@ -747,6 +748,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ...BILLING_TOOLS,
   ...AUTO_REPLY_TOOLS,
   ...VIDEO_TOOLS,
+  ...VIDEO_SHARE_TOOLS,
   ...CAROUSEL_TOOLS.map((tool) => {
     const meta = CAROUSEL_TOOL_META[tool.name]
     if (!meta) throw new Error(`Missing CAROUSEL_TOOL_META entry for ${tool.name}`)
