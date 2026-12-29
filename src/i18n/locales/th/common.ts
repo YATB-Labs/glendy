@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'บัญชี: {name}',
   add: 'เพิ่ม',
   all: 'ทั้งหมด',
   back: 'กลับ',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'สไตล์แครูเซล',
   navSupport: 'ฝ่ายสนับสนุน',
   navUploads: 'ไฟล์ที่อัปโหลด',
+  navVideos: 'วิดีโอ',
   sidebarCollapse: 'ย่อแถบด้านข้าง',
   sidebarExpand: 'ขยายแถบด้านข้าง',
 } as const satisfies Translation<typeof en>

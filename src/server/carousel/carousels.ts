@@ -103,8 +103,7 @@ const VIEW = {
   updatedAt: carousel.updatedAt,
 }
 
-/** The actor's carousel with its document, or undefined when it is missing or someone else's. */
-export const owned = (actor: Actor, carouselId: string) =>
+const ownedById = (actor: Actor, carouselId: string) =>
   db
     .select({ ...VIEW, doc: carousel.doc })
     .from(carousel)
@@ -112,13 +111,65 @@ export const owned = (actor: Actor, carouselId: string) =>
     .where(and(eq(carousel.id, carouselId), eq(brand.ownerUserId, actor.userId)))
     .get()
 
+/** Carousel ids of one conversion that the actor owns, oldest first. */
+const ownedCarouselIdsOfConversion = async (actor: Actor, conversionId: string) =>
+  (
+    await db
+      .select({ id: carousel.id })
+      .from(carousel)
+      .innerJoin(brand, eq(brand.id, carousel.brandId))
+      .where(and(eq(carousel.conversionId, conversionId), eq(brand.ownerUserId, actor.userId)))
+      .orderBy(carousel.createdAt, carousel.id)
+  ).map((row) => row.id)
+
+const conversionOwned = async (actor: Actor, conversionId: string) =>
+  Boolean(
+    (
+      await db
+        .select({ id: videoConversion.id })
+        .from(videoConversion)
+        .innerJoin(brand, eq(brand.id, videoConversion.brandId))
+        .where(and(eq(videoConversion.id, conversionId), eq(brand.ownerUserId, actor.userId)))
+        .get()
+    ) ?? (await ownedCarouselIdsOfConversion(actor, conversionId)).length,
+  )
+
+export type CarouselMiss =
+  | { ok: false; error: 'not_found' }
+  | { ok: false; error: 'conversion_id'; conversionId: string; carouselIds: string[]; message: string }
+
+/** When `carouselId` is not a carousel, say so if it is instead a conversion the actor owns. */
+export async function missingCarousel(actor: Actor, carouselId: string): Promise<CarouselMiss> {
+  const carouselIds = await ownedCarouselIdsOfConversion(actor, carouselId)
+  if (carouselIds.length === 1) return { ok: false, error: 'not_found' }
+  if (carouselIds.length > 1 || (await conversionOwned(actor, carouselId))) {
+    const listed = carouselIds.length ? carouselIds.join(', ') : 'none yet'
+    return {
+      ok: false,
+      error: 'conversion_id',
+      conversionId: carouselId,
+      carouselIds,
+      message: `That id is a conversionId, not a carouselId. Its carouselIds: ${listed}. Call get_carousel with one of those, or list_carousels with conversionId.`,
+    }
+  }
+  return { ok: false, error: 'not_found' }
+}
+
+/** The actor's carousel with its document, or undefined when it is missing or someone else's. A conversionId that maps to exactly one owned carousel resolves to that carousel. */
+export async function owned(actor: Actor, carouselId: string) {
+  const row = await ownedById(actor, carouselId)
+  if (row) return row
+  const ids = await ownedCarouselIdsOfConversion(actor, carouselId)
+  return ids.length === 1 ? ownedById(actor, ids[0]) : undefined
+}
+
 type Row = NonNullable<Awaited<ReturnType<typeof owned>>>
 type Draft = Row & { doc: CarouselDoc }
 
 /** The actor's carousel while it is a draft, with its document. */
 export async function ownedDraft(actor: Actor, carouselId: string) {
   const row = await owned(actor, carouselId)
-  if (!row) return { ok: false, error: 'not_found' } as const
+  if (!row) return missingCarousel(actor, carouselId)
   const { doc } = row
   if (row.status !== 'draft' || !doc) return { ok: false, error: 'not_draft' } as const
   return { ok: true, row: { ...row, doc } satisfies Draft } as const
@@ -130,11 +181,11 @@ export const getCarouselInput = z.object({ carouselId: z.string().min(1) })
 export async function getCarousel(
   actor: Actor,
   input: z.infer<typeof getCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView; doc: CarouselDoc } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; carousel: CarouselView; doc: CarouselDoc } | CarouselMiss> {
   const found = await owned(actor, input.carouselId)
   if (found && !found.doc) await finishDraft(actor, found)
   const row = found?.doc ? found : await owned(actor, input.carouselId)
-  if (!row?.doc) return { ok: false, error: 'not_found' }
+  if (!row?.doc) return missingCarousel(actor, input.carouselId)
   const { doc, ...view } = row
   return { ok: true, carousel: view, doc }
 }
@@ -268,7 +319,7 @@ async function edit<Failure extends { ok: false }>(
   carouselId: string,
   plan: (row: Draft) => Promise<Write | { done: true } | Failure>,
   via: ActorVia = actor.via ?? 'web',
-): Promise<Edited | Failure | { ok: false; error: 'not_found' | 'not_draft' }> {
+): Promise<Edited | Failure | { ok: false; error: 'not_draft' } | CarouselMiss> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const draft = await ownedDraft(actor, carouselId)
     if (!draft.ok) return draft
@@ -279,7 +330,7 @@ async function edit<Failure extends { ok: false }>(
     if (await commit(row, actor, via, write)) {
       const revision = row.revision + 1
       const frameIds = touchedFrameIds(write.ops)
-      await notifyCarousel(carouselId, {
+      await notifyCarousel(row.id, {
         type: 'doc',
         revision,
         batchId: write.batchId,
@@ -358,7 +409,7 @@ export const applyCarouselOpsInput = z.object({
 export async function applyCarouselOps(
   actor: Actor,
   input: z.input<typeof applyCarouselOpsInput>,
-): Promise<Edited | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp | StaleRevision> {
+): Promise<Edited | { ok: false; error: 'not_draft' } | CarouselMiss | InvalidOp | StaleRevision> {
   const parsed = applyCarouselOpsInput.parse(input)
   const { carouselId, batchId, baseRevision, strict } = parsed
   const own = parsed.ownRevisions?.length ? new Set(parsed.ownRevisions) : null
@@ -398,7 +449,7 @@ export async function applyPlannedCarouselOps<T, Failure extends { ok: false }>(
   carouselId: string,
   batchId: string,
   planOps: (doc: CarouselDoc) => { ok: true; ops: Op[]; meta: T } | Failure,
-): Promise<(Edited & { meta: T | null }) | Failure | { ok: false; error: 'not_found' | 'not_draft' } | InvalidOp> {
+): Promise<(Edited & { meta: T | null }) | Failure | { ok: false; error: 'not_draft' } | CarouselMiss | InvalidOp> {
   let meta: T | null = null
   const result = await edit<InvalidOp | Failure>(actor, carouselId, async (row) => {
     if (await landed(row.id, batchId)) {
@@ -504,7 +555,7 @@ async function undoOrRedo<E extends string>(
   pick: (history: History) => number | undefined,
   nothing: E,
   baseRevision?: number,
-): Promise<Edited | { ok: false; error: E | 'not_found' | 'not_draft' | 'conflict' } | StaleRevision> {
+): Promise<Edited | { ok: false; error: E | 'not_found' | 'conversion_id' | 'not_draft' | 'conflict' } | StaleRevision> {
   let conflict = false
   const result = await edit<{ ok: false; error: E } | StaleRevision>(actor, carouselId, async (row) => {
     if (baseRevision !== undefined && row.revision !== baseRevision) {
@@ -572,9 +623,10 @@ export type RevisionView = {
 export async function listCarouselRevisions(
   actor: Actor,
   input: z.input<typeof listCarouselRevisionsInput>,
-): Promise<{ ok: true; revisions: RevisionView[]; next: number | null } | { ok: false; error: 'not_found' }> {
+): Promise<{ ok: true; revisions: RevisionView[]; next: number | null } | CarouselMiss> {
   const { carouselId, before, limit } = listCarouselRevisionsInput.parse(input)
-  if (!(await owned(actor, carouselId))) return { ok: false, error: 'not_found' }
+  const row = await owned(actor, carouselId)
+  if (!row) return missingCarousel(actor, carouselId)
   const rows = await db
     .select({
       revision: carouselRevision.revision,
@@ -586,7 +638,7 @@ export async function listCarouselRevisions(
       createdAt: carouselRevision.createdAt,
     })
     .from(carouselRevision)
-    .where(and(eq(carouselRevision.carouselId, carouselId), before ? lt(carouselRevision.revision, before) : undefined))
+    .where(and(eq(carouselRevision.carouselId, row.id), before ? lt(carouselRevision.revision, before) : undefined))
     .orderBy(desc(carouselRevision.revision))
     .limit(limit + 1)
   const page = rows.slice(0, limit).map(({ userId, via, runId, ...r }) => ({ ...r, actor: { userId, via, runId } }))
@@ -604,7 +656,7 @@ export const duplicateCarouselInput = z.object({
 export async function duplicateCarousel(
   actor: Actor,
   input: z.infer<typeof duplicateCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'not_draft' }> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_draft' } | CarouselMiss> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
@@ -650,9 +702,9 @@ export const planCarouselInput = z.object({
 export async function planCarousel(
   actor: Actor,
   input: z.infer<typeof planCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'not_found' | 'already_posted' }> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'already_posted' } | CarouselMiss> {
   const row = await owned(actor, input.carouselId)
-  if (!row) return { ok: false, error: 'not_found' }
+  if (!row) return missingCarousel(actor, input.carouselId)
   // A posted carousel is on the calendar as its post, so it can't be planned as well.
   const [saved] = await db
     .update(carousel)
@@ -828,7 +880,7 @@ async function placeUploads(actor: Actor, carouselId: string, aspect: Aspect, up
   return true
 }
 
-type FrameFailure = { ok: false; error: 'not_found' | 'not_draft' | 'out_of_range' | 'frame_failed' }
+type FrameFailure = { ok: false; error: 'not_found' | 'conversion_id' | 'not_draft' | 'out_of_range' | 'frame_failed' }
 type FrameCut = { ok: true; photoId: string; timeMs: number } | { ok: false; error: 'out_of_range' | 'frame_failed' }
 
 /** The frame at a moment of the carousel's video, cut or reused, as a photo id and the moment it snapped to. */

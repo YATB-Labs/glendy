@@ -6,7 +6,7 @@ import { MAX_CAROUSELS, type StyleError } from '#/lib/styles'
 import { db } from '#/server/db/client'
 import { carouselExport, carouselStyle, carouselStyleCarousel } from '#/server/db/schema'
 import { exportCarousel } from '#/server/carousel/exports'
-import { ownedDraft } from '#/server/carousel/carousels'
+import { owned, ownedDraft } from '#/server/carousel/carousels'
 import { madeCarousels, type MadeCarouselView } from './made-carousel-view'
 import { createStyle, ownedStyle, touch } from './styles'
 
@@ -50,7 +50,7 @@ export type StyleOutcome =
 export async function saveCarouselToStyles(
   actor: Actor,
   input: z.infer<typeof saveCarouselToStylesInput>,
-): Promise<{ ok: true; results: StyleOutcome[] } | { ok: false; error: Extract<StyleError, 'not_found' | 'not_draft' | 'bad_slides'> }> {
+): Promise<{ ok: true; results: StyleOutcome[] } | { ok: false; error: Extract<StyleError, 'not_found' | 'not_draft' | 'bad_slides'> | 'conversion_id' }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const { row } = draft
@@ -135,8 +135,9 @@ export const removeMadeCarouselInput = z.object({ styleId: z.string().min(1), ca
 
 /** Takes a carousel out of a style. The carousel and its export stay. Idempotent. */
 export async function removeMadeCarousel(actor: Actor, input: z.infer<typeof removeMadeCarouselInput>): Promise<{ ok: true }> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
-  if (owned) await removeLink(owned.id, input.carouselId)
+  const style = await ownedStyle(actor.userId, input.styleId)
+  const row = await owned(actor, input.carouselId)
+  if (style && row) await removeLink(style.id, row.id)
   return { ok: true }
 }
 
@@ -148,14 +149,14 @@ export type CarouselStyleLink = { styleId: string; addedAt: Date; /** The saved 
 export async function carouselStyleLinks(
   actor: Actor,
   input: z.infer<typeof carouselStyleLinksInput>,
-): Promise<{ ok: true; links: CarouselStyleLink[] } | { ok: false; error: 'not_found' | 'not_draft' }> {
+): Promise<{ ok: true; links: CarouselStyleLink[] } | { ok: false; error: 'not_found' | 'conversion_id' | 'not_draft' }> {
   const draft = await ownedDraft(actor, input.carouselId)
   if (!draft.ok) return draft
   const links = await db
     .select({ styleId: carouselStyleCarousel.styleId, addedAt: carouselStyleCarousel.createdAt, slideOrdinals: carouselStyleCarousel.slideOrdinals })
     .from(carouselStyleCarousel)
     .innerJoin(carouselStyle, eq(carouselStyle.id, carouselStyleCarousel.styleId))
-    .where(and(eq(carouselStyleCarousel.carouselId, input.carouselId), eq(carouselStyle.brandId, draft.row.brandId)))
+    .where(and(eq(carouselStyleCarousel.carouselId, draft.row.id), eq(carouselStyle.brandId, draft.row.brandId)))
     .orderBy(asc(carouselStyleCarousel.createdAt), asc(carouselStyleCarousel.styleId))
   return { ok: true, links }
 }

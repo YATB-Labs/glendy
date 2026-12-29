@@ -32,8 +32,10 @@ const check = (label: string, ok: unknown) => {
 
 const worker = await startMcpWorker(PORT, 'ref')
 try {
-  const setup = async (name: string, args: object) => (await worker.rpc(1, 'tools/call', { name, arguments: args })).result?.structuredContent as { carousel: { id: string }; frameIds: string[] }
-  const carouselId = (await setup('create_carousel', {})).carousel.id
+  const setup = async (name: string, args: object) => (await worker.rpc(1, 'tools/call', { name, arguments: args })).result?.structuredContent as { carousel: { id: string }; conversionId: string; frameIds: string[] }
+  const created = await setup('create_carousel', {})
+  const carouselId = created.carousel.id
+  const conversionId = created.conversionId
   const text = { type: 'text', text: 'Salt', x: 0.1, y: 0.1, w: 0.8, size: 0.08, opacity: 1, font: 'Inter', weight: 700, align: 'left', color: '#ffffff', outline: null, background: null }
   const { frameIds } = await setup('create_frame', { carouselId, frames: [{ layers: [text] }] })
   await setup('update_carousel', { carouselId, ops: [{ op: 'slide.link', slideId: frameIds[0], toIndex: 0, swap: false }] })
@@ -55,11 +57,14 @@ try {
     { shape: 'get_photo with an id it can not read', productionCalls: 3, name: 'get_photo', args: { photoId: crypto.randomUUID() }, want: /bad_format.*list_uploads.*get_style/ },
     { shape: 'get_transcript with a carouselId', productionCalls: 1, name: 'get_transcript', args: { videoId: carouselId }, want: /not_found.*not a carouselId/ },
     { shape: 'get_carousel with an unknown id', productionCalls: 2, name: 'get_carousel', args: { carouselId: crypto.randomUUID() }, want: /not_found.*list_carousels/ },
+    { shape: 'get_carousel with a conversionId that has one carousel', productionCalls: 3, name: 'get_carousel', args: { carouselId: conversionId }, want: 'ok' },
+    { shape: 'create_frame with an unfinished upload', productionCalls: 1, name: 'create_frame', args: { carouselId, frames: [{ layers: [{ type: 'photo', photoId: 'as_pending', x: 0, y: 0, w: 1, h: 1, opacity: 1, crop: { zoom: 1, cx: 0.5, cy: 0.5 } }] }] }, want: /not_ready.*finalize_media_upload/ },
     { shape: 'any tool past the weekly limit', productionCalls: 10, name: 'list_styles', args: {}, user: 2, want: /weekly_free_limit_reached/ },
   ]
   const day = new Date()
   const monday = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() - ((day.getUTCDay() + 6) % 7))
-  execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', worker.stateDir, '--command', `INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('ref_u2', ${monday}, 100000)`], { stdio: 'ignore' })
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', '--persist-to', worker.stateDir, '--command', `INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('ref_u2', ${monday}, 100000);
+INSERT INTO brand_asset (id, brand_id, uploaded_by_user_id, kind, origin, status, file_name, content_type, size_bytes, r2_key) VALUES ('as_pending', 'ref_b1', 'ref_u1', 'photo', 'upload', 'uploading', 'pending.jpg', 'image/jpeg', 1, 'pending');`], { stdio: 'ignore' })
 
   let answeredErrors = 0
   let countedErrors = 0

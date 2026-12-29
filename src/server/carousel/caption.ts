@@ -33,7 +33,7 @@ export const draftCaptionInput = z.object({
   maxLength: z.number().int().min(1).max(LONGEST_CAPTION).default(2200),
 })
 
-export type DraftCaptionError = 'not_found' | 'not_draft' | 'bad_slides' | 'caption_failed'
+export type DraftCaptionError = 'not_found' | 'conversion_id' | 'not_draft' | 'bad_slides' | 'caption_failed'
 
 export type DraftCaptionResult = { ok: true; caption: string } | { ok: false; error: DraftCaptionError }
 

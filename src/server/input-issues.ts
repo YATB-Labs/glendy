@@ -43,14 +43,28 @@ function expected(issue: z.core.$ZodIssue): string {
   }
 }
 
+/** The field, the length sent, the limit, and how to retry. */
+export const lengthLimitMessage = (path: string, received: number, limit: number | bigint) =>
+  `${path} is ${received} characters; the limit is ${limit}. Shorten ${path} to ${limit} characters or fewer and call again.`
+
+/** A string over its max: the field, the length sent, the limit, and how to retry. */
+function tooBigMessage(path: string, issue: z.core.$ZodIssue, value: unknown): string | null {
+  if (issue.code !== 'too_big' || issue.origin !== 'string' || typeof value !== 'string') return null
+  return lengthLimitMessage(path, value.length, issue.maximum)
+}
+
 /** A zod failure as issues, each with the value found at its path in the raw input. */
 export function zodIssues(error: z.ZodError, input: unknown): InputIssue[] {
-  return error.issues.slice(0, MAX_ISSUES).map((issue) => ({
-    path: issue.path.map(String).join('.') || '(root)',
-    message: issue.message,
-    received: received(valueAt(input, issue.path)),
-    expected: expected(issue),
-  }))
+  return error.issues.slice(0, MAX_ISSUES).map((issue) => {
+    const path = issue.path.map(String).join('.') || '(root)'
+    const value = valueAt(input, issue.path)
+    return {
+      path,
+      message: tooBigMessage(path, issue, value) ?? issue.message,
+      received: received(value),
+      expected: expected(issue),
+    }
+  })
 }
 
 /** Two fields a tool takes one of at most: the issue names the second. */

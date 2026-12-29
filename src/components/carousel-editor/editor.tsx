@@ -73,6 +73,7 @@ const PROBLEM_COPY = {
   photo_not_found: 'editor.problemPhotoNotFromVideo',
   invalid_value: 'editor.problemInvalidValue',
   not_found: 'editor.problemCarouselGone',
+  conversion_id: 'editor.problemCarouselGone',
   not_draft: 'editor.problemNotDraft',
   nothing_to_undo: 'editor.problemNothingToUndo',
   nothing_to_redo: 'editor.problemNothingToRedo',
@@ -88,6 +89,7 @@ const IMPORT_COPY = {
   invalid_input: 'editor.importFailed',
   invalid_op: 'editor.importFailed',
   not_found: PROBLEM_COPY.not_found,
+  conversion_id: PROBLEM_COPY.not_found,
   not_draft: PROBLEM_COPY.not_draft,
   source_not_found: 'editor.importSourceGone',
   source_not_draft: 'editor.importSourceNotDraft',
@@ -99,7 +101,7 @@ const IMPORT_COPY = {
 } as const satisfies Record<ImportFramesError | 'unreachable', PlainKey>
 
 /** Why a photo from Uploads didn't go on the slide. */
-const PICK_COPY = { not_found: 'editor.pickGone', not_ready: 'editor.pickNotReady' } as const satisfies Record<string, PlainKey>
+const PICK_COPY = { not_found: 'editor.pickGone', conversion_id: 'editor.pickGone', not_ready: 'editor.pickNotReady' } as const satisfies Record<string, PlainKey>
 
 export type CarouselEditorProps = {
   carousel: CarouselView

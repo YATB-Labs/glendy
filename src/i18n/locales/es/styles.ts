@@ -16,10 +16,10 @@ export default {
   errorBadSlides: 'Esas diapositivas ya no están en el carrusel. Vuelve a cargar y elige de nuevo.',
   fileTooLarge: '{name} pesa {size}. El límite es de 10 MB por diapositiva.',
   fileRefused: '{name}: {reason}',
+  libraryIntro: 'Estilos que tu agente sigue al diseñar tus carruseles.',
 
-  librarySubtitle: `Estilos que ${siteConfig.name} sigue al escribir tu primer borrador.`,
   libraryEmptyTitle: '¿Cuál es tu estilo?',
-  libraryEmptyBody: `Muéstrale a ${siteConfig.name} las diapositivas que te habría gustado crear y cuenta qué te encanta de ellas. Tus primeros borradores ya se verán como tú.`,
+  libraryEmptyPitch: `Muéstrale a ${siteConfig.name} las diapositivas que te habría gustado crear y cuenta qué te encanta de ellas. Tus carruseles se verán como tú desde el principio.`,
   libraryEmptyStarters: ' O empieza con uno de los estilos iniciales de abajo.',
   libraryJustAdded: 'Recién añadido · hazlo tuyo',
   newStyle: 'Nuevo estilo',
@@ -129,10 +129,4 @@ export default {
   pickerPlaceholder: 'Elige un estilo',
   pickerNew: 'Nuevo estilo…',
   pickerLoadFailed: `${siteConfig.name} no pudo cargar tus estilos. Elige {option} o inténtalo de nuevo en un momento.`,
-  pickerNone: 'Ninguno',
-  pickerNoneDetail: `${siteConfig.name} elige un diseño que vaya con el video`,
-  pickerWrites: `${siteConfig.name} escribe el borrador con tu estilo “{title}”.`,
-  pickerNoStyle: `Sin estilo. ${siteConfig.name} elige un diseño que vaya con el video.`,
-  pickerStarting: 'Iniciando…',
-  pickerConvert: 'Convertir en carrusel',
 } as const satisfies Translation<typeof en>
