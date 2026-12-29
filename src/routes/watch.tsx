@@ -48,34 +48,33 @@ function Watch({ video }: { video: SharedVideo }) {
   return (
     <>
       {team && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-brand-50 px-4 py-2 text-sm text-brand-800">
-          <p>{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
-          {team.videoId && <Link to="/videos/$videoId" params={{ videoId: team.videoId }} className={buttonClass('inverse', 'sm')}>{t('videos.openInApp')}</Link>}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-brand-50 px-4 py-2 text-sm text-brand-700">
+          <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
+          {team.videoId && <Link to="/videos/$videoId" params={{ videoId: team.videoId }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>}
         </div>
       )}
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-20">
         <GlendyLogo />
         <h1 dir="auto" className="mt-6 text-2xl font-semibold tracking-tight break-words">{title}</h1>
-        <div className="mt-1 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:min-h-9">
-          <p className="text-sm text-zinc-600">{t('videos.sharedBy', { name: brandName })}</p>
-          {shown && (
-            <div className="flex flex-wrap items-center gap-2">
-              {drafts.length > 1 ? (
-                <Picker
-                  label={t('videos.versions')}
-                  hideLabel
-                  compact
-                  value={String(shown.versionNumber)}
-                  options={drafts.map(({ versionNumber }) => ({ value: String(versionNumber), label: t('videos.versionLabel', { number: versionNumber }) }))}
-                  onChange={(value) => void navigate({ search: { link, v: value === String(drafts[0].versionNumber) ? undefined : Number(value) }, replace: true, resetScroll: false })}
-                />
-              ) : (
-                <p className="text-sm text-zinc-600">{t('videos.versionLabel', { number: shown.versionNumber })}</p>
-              )}
-              {allowDownload && <a href={`${file}&download=1`} download className={buttonClass('secondary', 'sm')}>{t('videos.download')}</a>}
-            </div>
-          )}
-        </div>
+        <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-zinc-600">
+          <span className="wrap-anywhere">{t('videos.sharedBy', { name: brandName })}</span>
+          {drafts.length === 1 && <span>{t('videos.versionLabel', { number: drafts[0].versionNumber })}</span>}
+        </p>
+        {shown && (drafts.length > 1 || allowDownload) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {drafts.length > 1 && (
+              <Picker
+                label={t('videos.versions')}
+                hideLabel
+                compact
+                value={String(shown.versionNumber)}
+                options={drafts.map(({ versionNumber }) => ({ value: String(versionNumber), label: t('videos.versionLabel', { number: versionNumber }) }))}
+                onChange={(value) => void navigate({ search: { link, v: value === String(drafts[0].versionNumber) ? undefined : Number(value) }, replace: true, resetScroll: false })}
+              />
+            )}
+            {allowDownload && <a href={`${file}&download=1`} download className={buttonClass('secondary', 'sm')}>{t('videos.download')}</a>}
+          </div>
+        )}
         <div className="mt-4">
           {shown && file ? (
             <VideoPlayer
@@ -139,7 +138,7 @@ function NoAccess({ email }: { email: string | null }) {
 function SignIn({ title, subtitle }: { title: PlainKey; subtitle?: string }) {
   const { t } = useI18n()
   const router = useRouter()
-  const { link } = Route.useSearch()
+  const { link, v } = Route.useSearch()
   const [sentTo, setSentTo] = useState<string | null>(null)
   if (sentTo) {
     return (
@@ -160,7 +159,7 @@ function SignIn({ title, subtitle }: { title: PlainKey; subtitle?: string }) {
   }
   return (
     <AuthCard title={t(title)} subtitle={subtitle}>
-      <GoogleButton next={watchPath(link)} />
+      <GoogleButton next={v ? `${watchPath(link)}&v=${v}` : watchPath(link)} />
       <SendCodeForm submitLabel={t('auth.emailCode')} onSent={setSentTo} />
       {!FEATURE_FLAGS.signUp && <p className="text-center text-sm text-zinc-500">{t('auth.signupsClosed')}</p>}
     </AuthCard>
