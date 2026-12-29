@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Hesap: {name}',
   add: 'Ekle',
   all: 'Tümü',
   back: 'Geri',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Carousel stilleri',
   navSupport: 'Destek',
   navUploads: 'Yüklemeler',
+  navVideos: 'Videolar',
   sidebarCollapse: 'Kenar çubuğunu daralt',
   sidebarExpand: 'Kenar çubuğunu genişlet',
 } as const satisfies Translation<typeof en>

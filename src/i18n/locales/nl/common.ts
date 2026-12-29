@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Account: {name}',
   add: 'Toevoegen',
   all: 'Alles',
   back: 'Terug',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Carrouselstijlen',
   navSupport: 'Support',
   navUploads: 'Uploads',
+  navVideos: 'Video’s',
   sidebarCollapse: 'Zijbalk inklappen',
   sidebarExpand: 'Zijbalk uitklappen',
 } as const satisfies Translation<typeof en>

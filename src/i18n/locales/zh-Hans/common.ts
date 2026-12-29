@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: '账号：{name}',
   add: '添加',
   all: '全部',
   back: '返回',
@@ -43,6 +44,7 @@ export default {
   navStyles: '轮播图风格',
   navSupport: '支持',
   navUploads: '素材库',
+  navVideos: '视频',
   sidebarCollapse: '收起侧边栏',
   sidebarExpand: '展开侧边栏',
 } as const satisfies Translation<typeof en>

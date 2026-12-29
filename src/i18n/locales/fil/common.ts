@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 import type en from '../en/common'
 
 export default {
+  accountOf: 'Account: {name}',
   add: 'Idagdag',
   all: 'Lahat',
   back: 'Bumalik',
@@ -43,6 +44,7 @@ export default {
   navStyles: 'Mga carousel style',
   navSupport: 'Suporta',
   navUploads: 'Mga upload',
+  navVideos: 'Mga video',
   sidebarCollapse: 'I-collapse ang sidebar',
   sidebarExpand: 'I-expand ang sidebar',
 } as const satisfies Translation<typeof en>
