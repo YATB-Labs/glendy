@@ -2045,6 +2045,24 @@ export const videoSharePerson = sqliteTable(
   (t) => [primaryKey({ columns: [t.videoId, t.email] }), index('video_share_person_email_idx').on(t.email)],
 )
 
+// Someone who opened a video's link without access and asked for it. The row goes when they get access. A declined one stays,
+// so that asking again emails nobody.
+export const videoAccessRequest = sqliteTable(
+  'video_access_request',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => video.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    message: text('message'),
+    declinedAt: ms('declined_at'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.userId] }), index('video_access_request_user_idx').on(t.userId)],
+)
+
 // The invite emails someone sent in the last day, for the daily limits (src/server/videos/invites.ts).
 export const videoInviteEmail = sqliteTable(
   'video_invite_email',

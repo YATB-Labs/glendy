@@ -71,7 +71,7 @@ describe('redirect URI & safeNextPath validation', () => {
     expect(redirectMatches('https://claude.ai/cb', 'https://claude.ai:8443/cb')).toBe(false)
   })
 
-  it('strictly allowlists only /oauth/authorize?..., /billing/upgrade, /invite?... and /watch?... in safeNextPath', () => {
+  it('strictly allowlists only /oauth/authorize?..., /billing/upgrade, /invite?..., /watch?... and /videos/<id> in safeNextPath', () => {
     expect(safeNextPath('/oauth/authorize?client_id=123')).toBe('/oauth/authorize?client_id=123')
     expect(safeNextPath('/billing/upgrade')).toBe('/billing/upgrade')
     expect(safeNextPath('/billing/upgrade?brand=b1')).toBe('/billing/upgrade?brand=b1')
@@ -79,6 +79,8 @@ describe('redirect URI & safeNextPath validation', () => {
     expect(safeNextPath('//evil.com/billing/upgrade?brand=b1')).toBeNull()
     expect(safeNextPath('/billing/upgrade/extra')).toBeNull()
     expect(safeNextPath('/billing/upgrade#frag')).toBeNull()
+    expect(safeNextPath('/videos/v-1?share=1')).toBe('/videos/v-1?share=1')
+    for (const path of ['/videos/', '/videos/a/b', '/videos/../settings', '/videos//evil.com', '/videos/a#frag']) expect(safeNextPath(path)).toBeNull()
     expect(safeNextPath('/billing')).toBeNull()
     expect(safeNextPath('/\\evil.com')).toBeNull()
     expect(safeNextPath('https://evil.com/oauth/authorize?x=1')).toBeNull()

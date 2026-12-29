@@ -5,9 +5,10 @@ import { z } from 'zod'
 import { ownedBrand, memberOf } from '#/server/brands'
 import { CoverSlide } from '#/server/carousel/carousels'
 import { db } from '#/server/db/client'
-import { brand, carousel, video, VIDEO_STATUSES, videoAsset, videoDraft } from '#/server/db/schema'
+import { brand, carousel, video, VIDEO_STATUSES, videoAccessRequest, videoAsset, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import type { Actor } from '#/server/social/connect'
+import { waiting } from './access-requests'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 
@@ -198,6 +199,8 @@ export async function listVideoDrafts(actor: VideoActor, { videoId }: z.infer<ty
 export async function getVideo(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
-  const [assets, drafts, thumbnails] = await Promise.all([assetsOf(videoId), draftsOf(videoId), actor.onlyVideoId ? [] : thumbnailsOf(videoId)])
-  return { ok: true, video: owned, assets, drafts, thumbnails } as const
+  // Who asks to see it is for the team, not for whoever holds a review key.
+  const waitingFor = actor.onlyVideoId ? 0 : db.$count(videoAccessRequest, waiting(videoId))
+  const [assets, drafts, thumbnails, accessRequestCount] = await Promise.all([assetsOf(videoId), draftsOf(videoId), actor.onlyVideoId ? [] : thumbnailsOf(videoId), waitingFor])
+  return { ok: true, video: owned, assets, drafts, thumbnails, accessRequestCount } as const
 }

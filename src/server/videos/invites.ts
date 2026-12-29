@@ -14,10 +14,11 @@ const MAX_TO_ONE_A_DAY = 3
 /** `no_access`: the video was closed to them, or its link replaced, before their turn. */
 export type NotEmailed = { email: string; error: 'rate_limited' | 'send_failed' | 'no_access' }
 
-type Invited = { videoId: string; title: string; url: string; token: string; to: string[]; message?: string }
+/** `asked` are those of `to` who asked for access. */
+type Invited = { videoId: string; title: string; url: string; token: string; to: string[]; asked: string[]; message?: string }
 
 /** Emails the link to each address, and gives back those it could not email. Someone counts as emailed only after the email went out. */
-export async function emailInvites(actor: { userId: string }, { videoId, title, url, token, to, message }: Invited): Promise<NotEmailed[]> {
+export async function emailInvites(actor: { userId: string }, { videoId, title, url, token, to, asked, message }: Invited): Promise<NotEmailed[]> {
   if (to.length === 0) return []
   const sender = await actorRow(actor.userId)
   if (!sender) throw new Error('No such user')
@@ -61,7 +62,7 @@ export async function emailInvites(actor: { userId: string }, { videoId, title, 
     // What the email says about who the link works for, as it is now.
     const share = await db.select({ access: videoShare.access }).from(videoShare).where(eq(videoShare.videoId, videoId)).get()
     try {
-      await sendVideoInviteEmail(email, { title, sender: { name: personName(sender), email: sender.email }, message: message || null, url, onlyInvited: share?.access !== 'link' })
+      await sendVideoInviteEmail(email, { title, sender: { name: personName(sender), email: sender.email }, message: message || null, url, onlyInvited: share?.access !== 'link', asked: asked.includes(email) })
     } catch (error) {
       console.error('Video invite email failed', { error: String(error) })
       notEmailed.push({ email, error: 'send_failed' })
