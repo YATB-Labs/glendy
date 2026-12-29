@@ -69,6 +69,7 @@ describe('commentsPrompt', () => {
 describe('videoPrompt', () => {
   it('has the agent ask about the video before it makes the project, show it, upload the footage, then add a cut to review', () => {
     const prompt = videoPrompt({ brandId: 'b1', requestId: 'c1b2' })
+    expect(prompt).toContain("Don't zip files unless I ask")
     const order = ['Ask me what the video is about', 'create_video {"brandId":"b1","requestId":"c1b2"}', 'open the url', 'request_video_asset_upload', 'request_video_draft_upload', 'request_video_review', 'finalize_video_upload']
     const at = order.map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
@@ -90,6 +91,7 @@ describe('editVideoPrompt', () => {
   it('has the agent read the project and the comments, ask what to do before it edits, and know how to add a version', () => {
     const prompt = editVideoPrompt({ id: 'v1', title: 'Launch day vlog' })
     expect(prompt).toContain('“Launch day vlog”')
+    expect(prompt).toContain("Don't zip files unless I ask")
     const at = ['get_video {"videoId":"v1"}', 'list_video_comments {"videoId":"v1"}', 'get_video_file_url', 'ask me what I want to do', 'make the first cut', 'request_video_draft_upload', 'request_video_asset_upload', 'request_video_review', 'create_video_comment_reply', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))

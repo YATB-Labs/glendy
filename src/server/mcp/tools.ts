@@ -367,7 +367,7 @@ const UPLOAD_STEPS =
 const VIDEO_TOOLS: readonly McpTool[] = [
   makeTool(
     'create_video',
-    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer. The creator never waits for an upload: the video, its assets and its drafts exist here before their files do. When you have something for them to review, request_video_draft_upload makes it a version at once, and request_video_review plays it from your disk, so they can comment while you run the uploadCommand in the background. Send the footage, audio and pictures worth keeping with request_video_asset_upload, in the background too. Call finalize_video_upload as each file finishes. Returns the video with its url, the page to show the creator. Omit brandId for the active brand.',
+    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer. The creator never waits for an upload: the video, its assets and its drafts exist here before their files do. When you have something for them to review, request_video_draft_upload makes it a version at once, and request_video_review plays it from your disk, so they can comment while you run the uploadCommand in the background. Send all the raw footage, audio and pictures with request_video_asset_upload, each file on its own and not zipped, in the background too. Call finalize_video_upload as each file finishes. Returns the video with its url, the page to show the creator. Omit brandId for the active brand.',
     createVideoInput,
     { annotations: { destructiveHint: false, openWorldHint: false }, brand: byOptionalBrand },
     async (actor, input) => {
@@ -421,7 +421,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_asset_upload',
-    `Opens the upload of one local file of any type to a video project's assets. The file is listed at once, and request_video_review shows it from your disk while it uploads. ${UPLOAD_STEPS} The page shows durationMs, width and height if you give them (ffprobe).`,
+    `Opens the upload of one local file of any type to a video project's assets. Send each file as it is, with one call per file, so the creator can play or open it on the page. Don't zip files unless the creator asks. The file is listed at once, and request_video_review shows it from your disk while it uploads. ${UPLOAD_STEPS} The page shows durationMs, width and height if you give them (ffprobe).`,
     requestAssetUploadInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await requestAssetUpload(actor, input)),
