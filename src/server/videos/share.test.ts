@@ -111,6 +111,29 @@ describe('who a link lets in', () => {
     expect(must(await open(priya, link)).video.role).toBe('comment')
   })
 
+  it('is by the role they have now, which changes without an email or opening a closed video', async () => {
+    const link = linkOf(must(await add(['priya@guest.co', 'bob@guest.co'])).sharing)
+    must(await update({ access: 'team' }))
+    emails.length = 0
+    const set = (email: string) => share.setVideoPersonRole(sam, share.setVideoPersonRoleInput.parse({ videoId: 'v1', email, role: 'view' }))
+    expect(must(await set('Priya@Guest.co')).sharing).toMatchObject({ access: 'team', people: [{ email: 'bob@guest.co', role: 'comment' }, { email: 'priya@guest.co', role: 'view' }] })
+    expect(emails).toEqual([])
+    must(await update({ access: 'invited' }))
+    expect(must(await open(priya, link)).video.role).toBe('view')
+    must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'priya@guest.co' }))
+    expect(await set('priya@guest.co')).toEqual({ ok: false, error: 'not_added' })
+    expect(await open(priya, link)).toMatchObject(NO_ACCESS)
+  })
+
+  it('tells the viewer who they are, also without a name', async () => {
+    const link = await newLink()
+    must(await update({ access: 'link' }))
+    expect(must(await open(null, link)).video.you).toBeNull()
+    expect(must(await open(priya, link)).video.you).toEqual({ name: 'Priya' })
+    harness.current.sqlite.exec(`UPDATE user SET name = '' WHERE id = 'priya'`)
+    expect(must(await open(priya, link)).video.you).toEqual({ name: null })
+  })
+
   it('never comes back by surprise for someone added before the video was team only', async () => {
     const link = await newLink()
     must(await add(['priya@guest.co']))
@@ -517,13 +540,14 @@ describe('who changes it', () => {
         share.updateVideoSharing(actor, { videoId: 'v1', access: 'link' }),
         share.replaceVideoLink(actor, { videoId: 'v1' }),
         share.addVideoPeople(actor, { videoId: 'v1', emails: ['bob@guest.co'], role: 'view' }),
+        share.setVideoPersonRole(actor, { videoId: 'v1', email: 'priya@guest.co', role: 'view' }),
         share.removeVideoPerson(actor, { videoId: 'v1', email: 'priya@guest.co' }),
       ])
     must(await add(['priya@guest.co']))
-    expect(await all(eve)).toEqual(Array(5).fill(NOT_FOUND))
+    expect(await all(eve)).toEqual(Array(6).fill(NOT_FOUND))
     // Being invited lets someone watch, not change who else may.
-    expect(await all(priya)).toEqual(Array(5).fill(NOT_FOUND))
-    expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'invited', people: [{ email: 'priya@guest.co' }] })
+    expect(await all(priya)).toEqual(Array(6).fill(NOT_FOUND))
+    expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'invited', people: [{ email: 'priya@guest.co', role: 'comment' }] })
     for (const result of await all(sam)) must(result)
   })
 })

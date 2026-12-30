@@ -148,6 +148,19 @@ export async function addVideoPeople(actor: VideoActor, input: z.infer<typeof ad
   return { ok: true, sharing: await sharingOf(videoId), alreadyOnTeam, notEmailed } as const
 }
 
+export const setVideoPersonRoleInput = videoIdInput.extend({
+  email: email.describe('Their address, from people in get_video_sharing.'),
+  role: z.enum(SHARE_ROLES).describe('What they may do. comment includes watching.'),
+})
+
+/** Another role for someone who has access by email. It emails nobody, and a video that is team only stays that way. */
+export async function setVideoPersonRole(actor: VideoActor, { videoId, email, role }: z.infer<typeof setVideoPersonRoleInput>) {
+  if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
+  const set = await db.update(videoSharePerson).set({ role, updatedAt: new Date() }).where(and(eq(videoSharePerson.videoId, videoId), eq(videoSharePerson.email, email))).returning({ email: videoSharePerson.email })
+  if (set.length === 0) return { ok: false, error: 'not_added' } as const
+  return { ok: true, sharing: await sharingOf(videoId) } as const
+}
+
 export const removeVideoPersonInput = videoIdInput.extend({ email: email.describe('Their address, from get_video_sharing.') })
 
 /** Takes someone's access by email away. While access is `link` they can still open the link, like anyone. */
@@ -223,6 +236,8 @@ export type SharedVideo = {
   /** Only for a member of the team, who sees what a guest sees: who else can open the link, and the video's id if they can open it in the app. */
   team: { access: ShareAccess; linkOff: boolean; changedAt: Date; videoId: string | null } | null
   role: ShareRole
+  /** The viewer, if they are signed in. Someone who only confirmed their email has no name yet. */
+  you: { name: string | null } | null
   allowDownload: boolean
   drafts: Awaited<ReturnType<typeof sharedDrafts>>
   /** Those for everyone who can open the link, also on versions it doesn't show. */
@@ -257,14 +272,15 @@ export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof s
     return { ok: false, error: 'no_access', you: { asked: request !== undefined, named: Boolean(nameOf(person)) } }
   }
   const { title, brandName, role, share } = found
-  const [drafts, inApp] = await Promise.all([
+  const [drafts, person, inApp] = await Promise.all([
     sharedDrafts(found.id, share.showEarlierVersions),
+    viewer ? actorRow(viewer.userId) : undefined,
     // The feature may be on for the team through someone else.
     found.as === 'team' && viewer ? ownedVideo(viewer, found.id) : undefined,
   ])
   const team = found.as === 'team' ? { access: share.access, linkOff: linkOff(share), changedAt: share.updatedAt, videoId: inApp?.id ?? null } : null
   const comments = await sharedComments(found.id, viewer?.userId ?? null, drafts)
-  return { ok: true, video: { title, brandName, role, team, allowDownload: share.allowDownload, drafts, comments } }
+  return { ok: true, video: { title, brandName, role, team, you: person ? { name: nameOf(person) || null } : null, allowDownload: share.allowDownload, drafts, comments } }
 }
 
 const requestBy = (userId: string, videoId: string) =>

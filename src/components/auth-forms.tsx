@@ -5,7 +5,7 @@ import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { isServerRedirectPath, safeNextPath } from '#/lib/oauth-redirect'
 import { resetPostHogIdentity } from '#/lib/posthog'
 import { useTurnstile } from './turnstile'
-import { Button, Divider, Field, FormError } from './ui'
+import { Button, buttonClass, Divider, Field, FormError } from './ui'
 
 /** For the pages with these forms: those under _guest, an invite's, a shared video's, the reset request and the account settings. */
 export function usePublicConfig() {
@@ -91,10 +91,9 @@ export function SendCodeForm({
     const email = String(form.get('email')).trim()
     setPending(true)
     setError(null)
-    const { error } = await authClient.emailOtp.sendVerificationOtp(
-      { email, type: 'sign-in' },
-      { headers: turnstile.headers },
-    )
+    const { error } = await authClient.emailOtp
+      .sendVerificationOtp({ email, type: 'sign-in' }, { headers: turnstile.headers })
+      .catch(() => ({ error: {} }))
     turnstile.reset()
     setPending(false)
     if (error) return setError(authErrorMessage(t, error))
@@ -134,7 +133,7 @@ export function CodeForm({
   async function handle(e: FormEvent) {
     e.preventDefault()
     setPending(true)
-    setError(await onSubmit(otp.trim()))
+    setError(await onSubmit(otp.trim()).catch(() => t('common.somethingWrong')))
     setPending(false)
   }
 
@@ -160,7 +159,7 @@ export function CodeForm({
         {submitLabel}
       </Button>
       {onBack && (
-        <button type="button" onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
+        <button type="button" disabled={pending} onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
           {t('auth.otherEmail')}
         </button>
       )}
@@ -169,7 +168,7 @@ export function CodeForm({
 }
 
 /** Signs out and loads the page again, for a page that another account can open. */
-export function SwitchAccount({ variant }: { variant?: 'secondary' }) {
+export function SwitchAccount({ variant, small }: { variant?: 'secondary'; small?: boolean }) {
   const { t } = useI18n()
   const router = useRouter()
   const [pending, setPending] = useState(false)
@@ -180,5 +179,6 @@ export function SwitchAccount({ variant }: { variant?: 'secondary' }) {
     await router.invalidate()
   }
 
-  return <Button type="button" variant={variant} disabled={pending} onClick={() => void signOut()}>{t('team.switchAccount')}</Button>
+  const props = { type: 'button', disabled: pending, onClick: () => void signOut(), children: t('team.switchAccount') } as const
+  return small ? <button {...props} className={buttonClass('secondary', 'sm')} /> : <Button {...props} variant={variant} />
 }

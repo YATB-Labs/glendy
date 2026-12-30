@@ -4,9 +4,10 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
+import { GuestComments, useGuestPost } from '#/components/guest-comments'
 import { GlendyMark } from '#/components/glendy-mark'
 import { AuthCard, Button, buttonClass, Field, FormError, GlendyLogo, Picker, TEXTAREA } from '#/components/ui'
-import { SharedComments, useShowMoment } from '#/components/video-comments'
+import { useShowMoment } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -32,7 +33,7 @@ export const Route = createFileRoute('/watch')({
 
 function WatchPage() {
   const { opened, email, now } = Route.useLoaderData()
-  if (opened.ok) return <Watch video={opened.video} now={now} />
+  if (opened.ok) return <Watch video={opened.video} email={email} now={now} />
   return <main className="wrap-anywhere">{opened.error === 'no_access' ? <NoAccess email={email} you={opened.you} /> : opened.error === 'link_off' ? <LinkOff email={email} /> : <Closed title="videos.linkGoneTitle" />}</main>
 }
 
@@ -40,18 +41,23 @@ const GUEST_PAGE = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPag
 // Who it would open for, because the bar turns it back on.
 const GUEST_PAGE_OFF = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPageOffInvited', link: 'videos.guestPageOffAnyone' } as const
 
-function Watch({ video, now }: { video: SharedVideo; now: number }) {
+function Watch({ video, email, now }: { video: SharedVideo; email: string | null; now: number }) {
   const { t } = useI18n()
   const { link, v } = Route.useSearch()
   const navigate = Route.useNavigate()
-  const { title, brandName, team, drafts, allowDownload, comments } = video
+  const { title, brandName, team, role, you, drafts, allowDownload, comments } = video
+  const [signingIn, setSigningIn] = useState(false)
+  const guest = useGuestPost(email, Boolean(you?.name))
   const player = useRef<HTMLVideoElement>(null)
   const shown = drafts.find((draft) => draft.versionNumber === v) ?? drafts.at(0)
   const file = shown && throughLink(videoFilePath({ type: 'draft', fileId: shown.id }), link)
   const goTo = (number: number) => void navigate({ search: { link, v: number === drafts[0]?.versionNumber ? undefined : number }, replace: true, resetScroll: false })
   const show = useShowMoment(player, shown?.versionNumber, goTo)
   const marks = comments.flatMap(({ id, versionNumber, timeMs, resolvedAt, body }) => (versionNumber === shown?.versionNumber && timeMs !== null && !resolvedAt ? [{ id, timeMs, label: body }] : []))
+  const beside = shown !== undefined && (comments.length > 0 || (role === 'comment' && !team))
 
+  if (email && signingIn) setSigningIn(false)
+  if (!email && signingIn) return <main className="wrap-anywhere"><SignIn title="auth.loginTitle" onBack={() => setSigningIn(false)} /></main>
   return (
     <>
       {team && (
@@ -65,12 +71,23 @@ function Watch({ video, now }: { video: SharedVideo; now: number }) {
           )}
         </div>
       )}
-      <main className={`mx-auto w-full px-4 pt-5 pb-20 ${comments.length > 0 ? 'max-w-7xl' : 'max-w-5xl'}`}>
-        <GlendyLogo />
+      <main className={`mx-auto w-full px-4 pt-5 pb-20 ${beside ? 'max-w-7xl' : 'max-w-5xl'}`}>
+        <div className="flex items-center justify-between gap-4">
+          <GlendyLogo />
+          {email ? (
+            <div className="flex min-w-0 items-center gap-3 text-sm text-zinc-700">
+              <bdi className="truncate">{you?.name ?? email}</bdi>
+              <span className="flex-none"><SwitchAccount small /></span>
+            </div>
+          ) : guest.waiting ? null : (
+            <button type="button" onClick={() => setSigningIn(true)} className={buttonClass('secondary', 'sm')}>{t('auth.loginTitle')}</button>
+          )}
+        </div>
         <h1 dir="auto" className="mt-6 text-2xl font-semibold tracking-tight break-words">{title}</h1>
         <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-zinc-600">
           <span className="wrap-anywhere">{t('videos.sharedBy', { name: brandName })}</span>
           {drafts.length === 1 && <span>{t('videos.versionLabel', { number: drafts[0].versionNumber })}</span>}
+          {role === 'view' && <span>{t('videos.youCanView')}</span>}
         </p>
         {shown && (drafts.length > 1 || allowDownload) && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -82,12 +99,13 @@ function Watch({ video, now }: { video: SharedVideo; now: number }) {
                 value={String(shown.versionNumber)}
                 options={drafts.map(({ versionNumber }) => ({ value: String(versionNumber), label: t('videos.versionLabel', { number: versionNumber }) }))}
                 onChange={(value) => goTo(Number(value))}
+                disabled={guest.versionLocked}
               />
             )}
             {allowDownload && <a href={`${file}&download=1`} download className={buttonClass('secondary', 'sm')}>{t('videos.download')}</a>}
           </div>
         )}
-        <div className={`mt-4 ${comments.length > 0 ? 'grid gap-x-6 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
+        <div className={`mt-4 ${beside ? 'grid gap-x-6 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
           {shown && file ? (
             <VideoPlayer
               key={shown.id}
@@ -103,7 +121,7 @@ function Watch({ video, now }: { video: SharedVideo; now: number }) {
           ) : (
             <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t('videos.noSharedVersion')}</p>
           )}
-          {shown && comments.length > 0 && <SharedComments threads={comments} versions={drafts.map((draft) => draft.versionNumber)} shown={{ ...shown, status: 'ready' }} now={now} onShow={show} />}
+          {beside && <GuestComments link={link} video={video} email={email} guest={guest} shown={shown} player={player} now={now} onShow={show} />}
         </div>
       </main>
     </>
@@ -216,7 +234,7 @@ function Ask({ email, named }: { email: string; named: boolean }) {
 }
 
 /** The code signs in, and makes the account if there is none. The page then asks again what the link shows. */
-function SignIn({ title, subtitle }: { title: PlainKey; subtitle?: string }) {
+function SignIn({ title, subtitle, onBack }: { title: PlainKey; subtitle?: string; onBack?: () => void }) {
   const { t } = useI18n()
   const router = useRouter()
   const { link, v } = Route.useSearch()
@@ -243,6 +261,7 @@ function SignIn({ title, subtitle }: { title: PlainKey; subtitle?: string }) {
       <GoogleButton next={v ? `${watchPath(link)}&v=${v}` : watchPath(link)} />
       <SendCodeForm submitLabel={t('auth.emailCode')} onSent={setSentTo} />
       {!FEATURE_FLAGS.signUp && <p className="text-center text-sm text-zinc-500">{t('auth.signupsClosed')}</p>}
+      {onBack && <Button type="button" variant="secondary" onClick={onBack}>{t('common.back')}</Button>}
     </AuthCard>
   )
 }

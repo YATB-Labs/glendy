@@ -8,6 +8,8 @@ import {
   removeVideoPerson,
   removeVideoPersonInput,
   replaceVideoLink,
+  setVideoPersonRole,
+  setVideoPersonRoleInput,
   updateVideoSharing,
   updateVideoSharingInput,
 } from '#/server/videos/share'
@@ -19,6 +21,7 @@ const REFUSALS: Record<string, string> = {
   not_found: 'Nothing in this account has that id. list_videos lists the videos.',
   link_off: 'Nobody was added, because the link is off and an email would lead nowhere. Ask the user, turn it on with update_video_sharing (offAt null), and add them again.',
   not_waiting: 'Nobody with that address waits for an answer: they did not ask, or someone let them in. Read get_video_sharing.',
+  not_added: 'Nobody was added with that address. Read get_video_sharing, and use add_video_people to let someone in.',
   changed: 'Nothing was saved, because someone changed the sharing since you read it. Read it again with get_video_sharing.',
   team_only: 'Nobody was added. The video is for the team only, and adding someone would also let people back in who were added before. Ask the user about them. Then remove_video_person for each one who should stay out, and add the new people again with alsoLetIn naming the rest.',
 }
@@ -56,10 +59,17 @@ export const VIDEO_SHARE_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'add_video_people',
-    "Lets people outside the team open a video project's link by email, or changes the role of those who can already. This emails the link, in the user's name, to everyone given who hasn't been emailed it, so confirm the addresses, the role and the message with the user first. They sign in with that address. This is also how to say yes to someone in requests, once the user has. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). alreadyOnTeam lists the addresses left out because they are in the team. notEmailed lists who has access but got no email: for send_failed call it again with onlyEmail, for rate_limited (the day's limit) give the user the url to send, and for no_access someone changed the sharing meanwhile, so read get_video_sharing and ask the user." + STRANGERS,
+    "Lets people outside the team open a video project's link by email. It also changes the role of those who can already, but set_video_person_role does that without an email. This emails the link, in the user's name, to everyone given who hasn't been emailed it, so confirm the addresses, the role and the message with the user first. They sign in with that address. This is also how to say yes to someone in requests, once the user has. A video that was for the team only becomes invited, unless that lets others back in who were added before (team_only, with people). alreadyOnTeam lists the addresses left out because they are in the team. notEmailed lists who has access but got no email: for send_failed call it again with onlyEmail, for rate_limited (the day's limit) give the user the url to send, and for no_access someone changed the sharing meanwhile, so read get_video_sharing and ask the user." + STRANGERS,
     addVideoPeopleInput,
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true }, brand: byVideoProjectId },
     (actor, input) => explained(addVideoPeople(actor, input)),
+  ),
+  makeTool(
+    'set_video_person_role',
+    "Changes what someone added by email may do on a video project's page: view, or comment too. It emails nobody and lets nobody in. While access is link, they can always do what linkRole allows." + STRANGERS,
+    setVideoPersonRoleInput,
+    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    (actor, input) => explained(setVideoPersonRole(actor, input)),
   ),
   makeTool(
     'remove_video_person',

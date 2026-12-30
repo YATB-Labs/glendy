@@ -1211,6 +1211,7 @@ describe('video project MCP tools', () => {
     'update_video_sharing',
     'replace_video_link',
     'add_video_people',
+    'set_video_person_role',
     'remove_video_person',
     'decline_video_access',
   ]
