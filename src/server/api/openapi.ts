@@ -6,7 +6,7 @@ import { billingEnabled } from '#/server/billing/flags'
 import { flagOverride } from '#/server/feature-flags'
 import { BILLING_TOOL_NAMES, TOOL_FLAGS } from '#/server/mcp/tools'
 import { DEFAULT_PAGE, routeInput, type JsonSchema } from './input'
-import { statusOf } from './problem'
+import { ERROR_STATUS, statusOf } from './problem'
 import { API_BASE, API_DOWNLOADS, API_ROUTES, takesIdempotencyKey, type ApiRoute } from './routes'
 
 /** The routes to tell people about: all but those of billing where it is off. */
@@ -160,3 +160,39 @@ export function openApiDocument() {
     },
   }
 }
+
+/** A schema's type in a word or two: "string[]", "integer | null". */
+function typeOf({ type, items, enum: values, anyOf }: JsonSchema): string {
+  if (Array.isArray(values)) return values.map((value) => JSON.stringify(value)).join(' | ')
+  if (Array.isArray(anyOf)) return [...new Set((anyOf as JsonSchema[]).map(typeOf))].join(' | ')
+  if (type === 'array') return items ? `${typeOf(items)}[]`.replace(/^(.* \| .*)\[\]$/, '($1)[]') : 'array'
+  return Array.isArray(type) ? type.join(' | ') : (type ?? 'any')
+}
+
+/** The same routes for the docs page: what each takes, by name, without the schemas inside. */
+export function apiReference() {
+  const field = (where: 'path' | 'query' | 'body', required: boolean, name: string, schema: JsonSchema) => ({ name, in: where, required, type: typeOf(schema), description: schema.description ?? null })
+  const endpoints = publicRoutes().map((route) => {
+    const { path, fields, required, inBody } = routeInput(route)
+    return {
+      id: route.tool,
+      tag: route.tag,
+      method: route.method,
+      path: route.path,
+      summary: route.summary,
+      description: route.description ?? null,
+      scope: route.scope,
+      fields: [
+        ...Object.entries(path).map(([name, schema]) => field('path', true, name, schema)),
+        ...Object.entries(fields).map(([name, schema]) => field(inBody ? 'body' : 'query', required.includes(name), name, schema)),
+      ],
+    }
+  })
+  return {
+    baseUrl: env.BETTER_AUTH_URL ? new URL(API_BASE, env.BETTER_AUTH_URL).href : API_BASE,
+    metered: billingEnabled(),
+    groups: [...new Set(endpoints.map(({ tag }) => tag))].map((tag) => ({ tag, endpoints: endpoints.filter((endpoint) => endpoint.tag === tag) })),
+    errors: [...new Set(Object.values(ERROR_STATUS))].sort((a, b) => a - b).map((status) => ({ status, codes: Object.keys(ERROR_STATUS).filter((code) => ERROR_STATUS[code] === status) })),
+  }
+}
+export type ApiReference = ReturnType<typeof apiReference>

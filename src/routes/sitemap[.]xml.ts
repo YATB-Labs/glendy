@@ -24,7 +24,7 @@ export const Route = createFileRoute('/sitemap.xml')({
     handlers: {
       GET: async () => {
         const posts = getAllBlogPosts()
-        const pages = [only('/'), { path: '/blog', langs: listLanguages(posts) }, ...posts.map((p) => ({ path: `/blog/${p.slug}`, langs: p.langs })), { path: '/changelog', langs: listLanguages(await listReleases()) }, only('/privacy'), only('/terms'), ...(siteConfig.openMetricsSince ? [{ path: '/open', langs: LOCALE_CODES }] : [])]
+        const pages = [only('/'), { path: '/blog', langs: listLanguages(posts) }, ...posts.map((p) => ({ path: `/blog/${p.slug}`, langs: p.langs })), { path: '/changelog', langs: listLanguages(await listReleases()) }, only('/docs/api'), only('/privacy'), only('/terms'), ...(siteConfig.openMetricsSince ? [{ path: '/open', langs: LOCALE_CODES }] : [])]
         const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages.map(entries).join('')}</urlset>\n`
         return new Response(body, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
       },

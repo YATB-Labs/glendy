@@ -1,6 +1,6 @@
 # Glendy
 
-Glendy helps creators plan, make and publish content. It turns a TikTok or Instagram video into a carousel, posts to TikTok, Instagram and Facebook on a schedule, and gives your AI agent all of it through an MCP server. It runs on one Cloudflare account.
+Glendy helps creators plan, make and publish content. It turns a TikTok or Instagram video into a carousel, posts to TikTok, Instagram and Facebook on a schedule, and gives your AI agent all of it through an MCP server, and your own code through a [REST API](#rest-api). It runs on one Cloudflare account.
 
 **Run your own:** [SELF_HOSTING.md](SELF_HOSTING.md) goes from a clone to a deployment, and has a section to hand to a coding agent.
 
@@ -23,6 +23,7 @@ Glendy helps creators plan, make and publish content. It turns a TikTok or Insta
 | Sign-in codes and email verification | Email Service, `send_email` binding `EMAIL` | `src/server/email.ts` |
 | Bot protection on auth forms | Turnstile | `src/components/turnstile.tsx`, captcha plugin in `src/server/auth.ts` |
 | Abuse limits on auth endpoints | Workers Rate Limiting, bindings `AUTH_LIMITER` and `OTP_LIMITER` | `src/routes/api/auth/$.ts` |
+| Public REST API at `/api/v1`: API keys (hashed), their rate limits, stored idempotent answers and the audit trail | D1 `api_key`, `api_idempotency` and `api_key_event`. The limit is a conditional update of the key's row, because the Rate Limiting binding can't say how many requests are left | `src/server/api/` |
 | Comment auto-replies: each send at most once, a queue per account behind Instagram's limits, and a five-minute recovery and retention sweep | Workflows (binding `REPLY`), Cron Triggers, D1 `reply_rate` and `reply_lane` for the limits | `src/server/replies/`, [docs/design/auto-replies.md](docs/design/auto-replies.md) |
 | Agents upload local files without passing them through MCP | Signed PUT URLs to `/api/media-uploads/$token` (`src/server/signing.ts`) that store into `staging/` of the `MEDIA` bucket, a lifecycle rule on `staging/`, the library's own `brand_asset` rows (`uploading` until finalized), `MEDIA_UPLOAD_LIMITER`. A video goes up in signed parts to `/api/media/{id}/parts/{n}`, an R2 multipart upload, and becomes a `media` row to publish | `src/server/library/media-upload.ts`, `src/server/publish/agent-upload.ts` |
 | The snapshot of the public metrics page at `/open` | KV, binding `KV` | `src/server/open-metrics.ts` |
@@ -147,6 +148,15 @@ Secrets are set on the Worker, and `vars` in `wrangler.jsonc` or, for one deploy
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | With `BILLING_ENABLED` | The Stripe secret or restricted key (`sk_`/`rk_` plus `test_` or `live_`) and the signing secret of the webhook endpoint `<origin>/api/webhooks/stripe`. The key's mode fixes the mode every Stripe object must carry: a missing or malformed key fails closed, and a session, subscription or event of the other mode is refused, so test and live never mix. The endpoint (one per mode, each with its own signing secret) subscribes to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. The Customer Portal manages a call plan after Checkout, except the auto-reply add-on, and the units of a plan that has it (`src/server/billing/subscription-changes.ts`), which Stripe's portal can't change. Save its default configuration once per mode: quantity 1 to 1,000 on the call plan price only (no price switching) with proration `always_invoice`, decreases scheduled at period end, cancel at period end with a reason, payment method, invoice history, and customer name, email, address and tax ID. Local dev uses a Stripe sandbox. |
 | `STRIPE_CALL_PLAN_PRICE_ID` | No | The `price_…` ID of the call plan: $20 USD, monthly recurring, per unit (quantity N is N × 100,000 calls a month), in the same Stripe mode as `STRIPE_SECRET_KEY`. Checkout uses it and the webhook accepts only subscriptions on it. Unset or malformed, Subscribe answers `plan_unavailable` and no Stripe call is made. |
 | `STRIPE_AUTO_REPLY_ADDON_PRICE_ID` | No | The `price_…` ID of the auto-reply add-on: $20 USD, monthly recurring, in the same Stripe mode as `STRIPE_SECRET_KEY`. A brand adds it to its call plan subscription from `/billing` to send auto-replies without the watermark. Unset or malformed, it can't be bought, and with billing on every auto-reply is signed. |
+
+### REST API
+
+`/api/v1` does over HTTP what the MCP server does, with an API key from `/mcp`. The docs are at `/docs/api`, and the OpenAPI 3.1 spec at `/api/v1/openapi.json`.
+
+- Each route in `src/server/api/routes.ts` runs one MCP tool, so its input, its checks, its brand and its metering are the tool's. A new tool needs a route there, or a reason in `NOT_IN_API`: `routes.test.ts` fails without one.
+- A key belongs to one user and one brand. Its scopes (`read`, `write`, `publish`, `manage`) limit it, and so does the user's role, read on each request. Leaving the brand deletes the key, and a password reset revokes it.
+- Cookies and MCP access tokens don't work, because a token is issued for `/api/mcp` alone.
+- YouTube data and actions stay out, as Google's verification requires. The operations leave them out for `via: 'api'` (`openToClient` in `src/server/social/youtube-data.ts`), and `http.ts` refuses to send an answer that still has some.
 
 ### Upload a local image over MCP
 

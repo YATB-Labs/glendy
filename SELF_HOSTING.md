@@ -229,6 +229,8 @@ Transcripts run on Workers AI and need no key. Upload search needs the gateway a
 
 Your own agent (Claude, ChatGPT, Cursor and others) designs carousels through the MCP server at `<origin>/api/mcp`, and its own subscription pays for it. Glendy no longer has a built-in agent: `GLENDY_AGENT_ENABLED` does nothing, so remove it from your deployment if you set it. A deployment from before the removal keeps the agent's four Workflows until you delete them, with `npx wrangler workflows delete <name>` for `glendy-carousel`, `glendy-carousel-ask`, `glendy-take-request` and `glendy-take`.
 
+Your own code can do the same over HTTP: create an API key on `/mcp`, and read the docs at `<origin>/docs/api`. It needs no setup.
+
 **These services bill you per use, and Glendy sets no budget.** Set a spend limit in Apify and in AI Gateway before you open sign-up to others.
 
 ### Billing with Stripe
@@ -292,6 +294,7 @@ Set `SITE=https://glendy.example.com`, then run each check.
 | `curl -s $SITE/robots.txt` | Your own domain on the `Sitemap:` line |
 | `curl -s $SITE/privacy \| grep -c 'Your Company'` | `1` or more, with your company's name |
 | `curl -s -o /dev/null -w '%{http_code}\n' $SITE/api/mcp -X POST` | `401`: the MCP server is up and asks for a sign-in |
+| `curl -s -o /dev/null -w '%{http_code}\n' $SITE/api/v1/brands` | `401`: the REST API is up and asks for a key |
 | `npx wrangler d1 migrations list DB --remote --config dist/server/wrangler.json` | No migrations to apply |
 | `npx wrangler secret list --config dist/server/wrangler.json` | The six required names, and those of your integrations |
 

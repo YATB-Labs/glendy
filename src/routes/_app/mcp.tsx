@@ -1,7 +1,8 @@
-// MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, how to connect one, the first-session prompt, the video tutorial, and connected agents.
+// MCP: server URL for connecting external agents via OAuth 2.1, free weekly MCP usage, how to connect one, the first-session prompt, the video tutorial, connected agents, and API keys.
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
+import { ApiKeys } from '#/components/api-keys'
 import { ConnectAgent, PromptToPaste, useConnections, verified } from '#/components/agent-handoff'
 import { VideoPlayer } from '#/components/changelog'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -9,18 +10,22 @@ import { Button, buttonClass, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { ONBOARDING_PROMPT } from '#/lib/agent-guide'
 import { siteConfig } from '#/lib/site'
+import { fetchApiKeys } from '#/server/api/functions'
 import { disconnectMcpAgent, fetchMcpPage } from '#/server/mcp/functions'
 import type { ConnectedAgentView } from '#/server/mcp/oauth'
 
 export const Route = createFileRoute('/_app/mcp')({
-  loader: () => fetchMcpPage(),
+  loader: async () => {
+    const [page, api] = await Promise.all([fetchMcpPage(), fetchApiKeys()])
+    return { ...page, api }
+  },
   gcTime: 0,
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navMcp') }] }),
   component: McpPage,
 })
 
 function McpPage() {
-  const { agents: loaded, endpoint, usage } = Route.useLoaderData()
+  const { agents: loaded, endpoint, usage, api } = Route.useLoaderData()
   const planBrands = usage?.planBrands
   const { t } = useI18n()
   const disconnect = useServerFn(disconnectMcpAgent)
@@ -113,6 +118,8 @@ function McpPage() {
           </ul>
         )}
       </section>
+
+      <ApiKeys {...api} />
     </main>
   )
 }

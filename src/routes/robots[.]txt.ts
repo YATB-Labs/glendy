@@ -3,7 +3,7 @@ import { siteConfig } from '#/lib/site'
 
 // One group, so every named crawler gets the same rules as `*` (a crawler with its own group ignores the `*` group).
 const crawlers = ['Googlebot', 'Bingbot', 'DuckDuckBot', 'Applebot', 'Applebot-Extended', 'Google-Extended', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', '*']
-const allow = ['/', '/api/showcase/']
+const allow = ['/', '/api/showcase/', '/api/v1/openapi.json']
 const disallow = ['/api/', '/login', '/signup', '/onboarding', '/oauth/', '/render/', '/dev/', '/billing', '/brand', '/calendar', '/carousels', '/mcp', '/posts', '/publish', '/replies', '/styles', '/support', '/uploads']
 
 const body = [

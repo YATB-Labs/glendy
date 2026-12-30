@@ -1,4 +1,5 @@
 import accounts from './accounts'
+import api from './api'
 import auth from './auth'
 import billing from './billing'
 import blogPage from './blogPage'
@@ -24,6 +25,7 @@ import welcome from './welcome'
 
 export default {
   accounts,
+  api,
   auth,
   billing,
   blogPage,
