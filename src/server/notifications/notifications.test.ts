@@ -78,6 +78,9 @@ describe('a guest comments', () => {
     expect(subject).toBe('Priya commented on “Launch day”')
     for (const body of [text, html]) for (const words of ['Priya, version 2 at 0:04', 'Longer price card?', 'Open the video']) expect(body).toContain(words)
     expect(new URL(/https:\S+/.exec(text)![0]).searchParams.get('next')).toBe('/videos/v1?v=2')
+    const settingsUrl = /Choose your emails: (\S+)/.exec(text)![1]
+    expect(new URL(settingsUrl).searchParams.get('next')).toBe('/notifications?brand=b1')
+    expect(html).toContain(`<a href="${settingsUrl}">`)
     // The page names guests without their address, and so does this.
     expect(text + html).not.toContain('priya@guest.co')
     expect(replyTo).toBeUndefined()
@@ -123,7 +126,8 @@ describe('a guest comments', () => {
     await sweep()
     expect(emails[0].subject).not.toMatch(/evil\.com|\n/)
     expect(emails[0].html).not.toMatch(/evil\.com|<b>/)
-    expect(emails[0].html.match(/href=/g)).toHaveLength(1)
+    // The button and the settings.
+    expect(emails[0].html.match(/href=/g)).toHaveLength(2)
   })
 })
 

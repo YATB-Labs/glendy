@@ -29,6 +29,7 @@ import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppBrandRouteImport } from './routes/_app/brand'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppMcpRouteImport } from './routes/_app/mcp'
+import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppPostsRouteImport } from './routes/_app/posts'
 import { Route as AppPublishRouteImport } from './routes/_app/publish'
 import { Route as AppSupportRouteImport } from './routes/_app/support'
@@ -209,6 +210,11 @@ const AppCalendarRoute = AppCalendarRouteImport.update({
 const AppMcpRoute = AppMcpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotificationsRoute = AppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPostsRoute = AppPostsRouteImport.update({
@@ -657,6 +663,7 @@ export interface FileRoutesByFullPath {
   '/brand': typeof AppBrandRoute
   '/calendar': typeof AppCalendarRoute
   '/mcp': typeof AppMcpRoute
+  '/notifications': typeof AppNotificationsRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/support': typeof AppSupportRoute
@@ -756,6 +763,7 @@ export interface FileRoutesByTo {
   '/brand': typeof AppBrandRoute
   '/calendar': typeof AppCalendarRoute
   '/mcp': typeof AppMcpRoute
+  '/notifications': typeof AppNotificationsRoute
   '/posts': typeof AppPostsRoute
   '/publish': typeof AppPublishRoute
   '/support': typeof AppSupportRoute
@@ -860,6 +868,7 @@ export interface FileRoutesById {
   '/_app/brand': typeof AppBrandRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/mcp': typeof AppMcpRoute
+  '/_app/notifications': typeof AppNotificationsRoute
   '/_app/posts': typeof AppPostsRoute
   '/_app/publish': typeof AppPublishRoute
   '/_app/support': typeof AppSupportRoute
@@ -963,6 +972,7 @@ export interface FileRouteTypes {
     | '/brand'
     | '/calendar'
     | '/mcp'
+    | '/notifications'
     | '/posts'
     | '/publish'
     | '/support'
@@ -1062,6 +1072,7 @@ export interface FileRouteTypes {
     | '/brand'
     | '/calendar'
     | '/mcp'
+    | '/notifications'
     | '/posts'
     | '/publish'
     | '/support'
@@ -1165,6 +1176,7 @@ export interface FileRouteTypes {
     | '/_app/brand'
     | '/_app/calendar'
     | '/_app/mcp'
+    | '/_app/notifications'
     | '/_app/posts'
     | '/_app/publish'
     | '/_app/support'
@@ -1452,6 +1464,13 @@ declare module '@tanstack/react-router' {
       path: '/mcp'
       fullPath: '/mcp'
       preLoaderRoute: typeof AppMcpRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notifications': {
+      id: '/_app/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof AppNotificationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/posts': {
@@ -2051,6 +2070,7 @@ interface AppRouteChildren {
   AppBrandRoute: typeof AppBrandRoute
   AppCalendarRoute: typeof AppCalendarRoute
   AppMcpRoute: typeof AppMcpRoute
+  AppNotificationsRoute: typeof AppNotificationsRoute
   AppPostsRoute: typeof AppPostsRoute
   AppPublishRoute: typeof AppPublishRoute
   AppSupportRoute: typeof AppSupportRoute
@@ -2077,6 +2097,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppBrandRoute: AppBrandRoute,
   AppCalendarRoute: AppCalendarRoute,
   AppMcpRoute: AppMcpRoute,
+  AppNotificationsRoute: AppNotificationsRoute,
   AppPostsRoute: AppPostsRoute,
   AppPublishRoute: AppPublishRoute,
   AppSupportRoute: AppSupportRoute,

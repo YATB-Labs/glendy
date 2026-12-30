@@ -176,9 +176,9 @@ export async function sendRepliesEmail(to: string, input: { title: string; repli
 }
 
 /** For someone in the team: what happened there. What people typed is shown as their words, and is never a link. */
-export async function sendNotificationEmail(to: string, { entries, action, url, ...told }: Omit<Told, 'path'> & { url: string }) {
+export async function sendNotificationEmail(to: string, { entries, action, url, team, settingsUrl, ...told }: Omit<Told, 'path'> & { url: string; team: string; settingsUrl: string }) {
   const headline = oneLine(told.headline)
-  const note = told.note && oneLine(told.note)
+  const small = [...(told.note ? [oneLine(told.note)] : []), `You get this because you're in ${oneLine(team)}.`]
   const shown = entries.slice(0, MAX_SHOWN).map(({ who, address, where, words }) => ({ who: `${oneLine(who)}${address ? ` (${address})` : ''}${where ? `, ${where}` : ''}`, words: words && excerpt(words) }))
   const more = entries.length > shown.length ? [`And ${entries.length - shown.length} more.`] : []
   // Answers go to the one person it is about, if we have their address.
@@ -188,13 +188,14 @@ export async function sendNotificationEmail(to: string, { entries, action, url, 
     replyTo: others.length === 0 ? address : undefined,
     to,
     subject: headline,
-    text: [`${headline}.`, ...shown.map(({ who, words }) => (words ? `${who}:\n${words}` : who)), ...more, `${action}: ${url}`, ...(note ? [note] : [])].join('\n\n'),
+    text: [`${headline}.`, ...shown.map(({ who, words }) => (words ? `${who}:\n${words}` : who)), ...more, `${action}: ${url}`, ...small, `Choose your emails: ${settingsUrl}`].join('\n\n'),
     html: [
       `<p>${escapeHtml(headline)}.</p>`,
       ...shown.map(({ who, words }) => `<p>${escapeHtml(who)}${words ? `:</p>${quote(words)}` : '</p>'}`),
       ...more.map((line) => `<p>${line}</p>`),
       button(url, action),
-      note ? `<p style="color:#71717a;font-size:13px">${escapeHtml(note)}</p>` : '',
+      ...small.map((line) => `<p style="color:#71717a;font-size:13px">${escapeHtml(line)}</p>`),
+      `<p style="color:#71717a;font-size:13px"><a href="${escapeHtml(settingsUrl)}">Choose your emails</a></p>`,
     ].join(''),
   })
 }

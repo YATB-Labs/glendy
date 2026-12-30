@@ -8,6 +8,7 @@ paths:
   - 'src/server/mcp/video-share-tools.ts'
   - 'src/server/notifications/**'
   - 'src/lib/notifications.ts'
+  - 'src/routes/_app/notifications.tsx'
   - 'src/server/mcp/notification-tools.ts'
   - 'src/routes/_app/videos*'
   - 'src/routes/review.videos*'

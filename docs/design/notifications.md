@@ -42,8 +42,9 @@ What people typed is shown as their words: no link is made of a web address in i
 ## A new type
 
 1. Its entry in `NOTIFICATIONS`, and its row in `notification_type` with a migration.
-2. `recordEvent` in the operation.
-3. Its `tell`, in the feature's own folder and listed in `src/server/notifications/tell.ts`.
+2. Its label in `src/i18n/locales/en/notifications.ts`, and in `LABEL` in `src/routes/_app/notifications.tsx`.
+3. `recordEvent` in the operation.
+4. Its `tell`, in the feature's own folder and listed in `src/server/notifications/tell.ts`.
 
 ## Operations
 
@@ -54,4 +55,7 @@ In `src/server/notifications/settings.ts`, for any member of the team, about the
 | `getNotificationSettings`: the types that the person hears about, and whether each is on | `get_notification_settings` |
 | `setNotificationEmail` | `set_notification_email` |
 
-They use no MCP calls, and MCP analytics record only their outcome.
+The web app has them at `/notifications`, from the account menu and from every email. `?brand=` picks the team and makes it the one
+the app shows. Someone with nothing to choose has no menu entry, and the page isn't found.
+
+The MCP tools use no MCP calls, and MCP analytics record only their outcome.

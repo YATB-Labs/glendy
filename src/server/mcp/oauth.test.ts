@@ -88,6 +88,8 @@ describe('redirect URI & safeNextPath validation', () => {
     expect(safeNextPath('/invite/x?token=t1')).toBeNull()
     expect(safeNextPath('/watch?link=t1')).toBe('/watch?link=t1')
     expect(safeNextPath('/watch/x?link=t1')).toBeNull()
+    expect(safeNextPath('/notifications?brand=b1')).toBe('/notifications?brand=b1')
+    expect(safeNextPath('/notifications/x?brand=b1')).toBeNull()
     expect(safeNextPath('/posts')).toBeNull()
     expect(safeNextPath('javascript:alert(1)')).toBeNull()
   })

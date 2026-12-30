@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { LOCALES, LOCALE_CODES } from '#/i18n/config'
 import { useI18n } from '#/i18n/react'
@@ -22,7 +22,7 @@ function Icon({ className, children }: { className: string; children: ReactNode 
 }
 
 /** The account at the end of the app sidebar: one button for its menu, which opens up from the sidebar and down from the phone's top bar. */
-export function AccountMenu({ name, email }: { name: string; email: string }) {
+export function AccountMenu({ name, email, notifications }: { name: string; email: string; notifications: boolean }) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
   const button = useRef<HTMLButtonElement>(null)
@@ -113,6 +113,15 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
                       <path d="m9 6 6 6-6 6" />
                     </Icon>
                   </button>
+                  {notifications && (
+                    <Link to="/notifications" role="menuitem" tabIndex={-1} className={ITEM} onClick={close}>
+                      <Icon className="size-[18px] text-zinc-500">
+                        <path d="M18 9a6 6 0 0 0-12 0c0 6-3 7-3 8h18c0-1-3-2-3-8Z" />
+                        <path d="M10 21h4" />
+                      </Icon>
+                      {t('notifications.title')}
+                    </Link>
+                  )}
                   <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={signOut} disabled={leaving}>
                     <Icon className="size-[18px] text-zinc-500 rtl:-scale-x-100">
                       <path d="M9 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h3" />

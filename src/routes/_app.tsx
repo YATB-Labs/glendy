@@ -55,6 +55,7 @@ function Icon({ className = '', children }: { className?: string; children: Reac
 function AppShell() {
   const { t } = useI18n()
   const { viewer } = Route.useRouteContext()
+  // The notifications there are today are all about videos.
   const { autoReplies, videos, billingNav, releases, sidebarCollapsed, unread, teams, invites } = Route.useLoaderData()
   const nav: NavItem[] = [
     ...NAV,
@@ -133,7 +134,7 @@ function AppShell() {
           {releases.length > 0 && <WhatsNew releases={releases} unread={unread} />}
         </div>
         <div className="md:border-t md:border-zinc-200 md:pt-3">
-          {viewer.status === 'ready' && <AccountMenu name={viewer.displayName} email={viewer.email} />}
+          {viewer.status === 'ready' && <AccountMenu name={viewer.displayName} email={viewer.email} notifications={videos} />}
         </div>
       </aside>
       <div className="min-w-0 flex-1">
