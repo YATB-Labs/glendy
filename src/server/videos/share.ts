@@ -12,7 +12,7 @@ import { randomSecret } from '#/server/mcp/oauth'
 import { recordEvent } from '#/server/notifications/record'
 import { sendNotifications } from '#/server/notifications/send'
 import { actorRow, email, membersWith } from '#/server/team/invites'
-import { askersAmong, requestsOf, waiting, waitingRequests } from './access-requests'
+import { askersAmong, requestKey, requestsOf, waiting, waitingRequests } from './access-requests'
 import { sharedComments, type SharedCommentThread } from './comments'
 import { featureOn, fileResponse, isDownload, NO_COPY, notFound, posterResponse } from './files'
 import { emailInvites } from './invites'
@@ -331,8 +331,7 @@ export async function askForVideoAccess(
     .onConflictDoNothing()
     .returning({ videoId: videoAccessRequest.videoId })
   const made = exists(db.select({ one: sql`1` }).from(videoAccessRequest).where(and(eq(videoAccessRequest.videoId, videoId), eq(videoAccessRequest.userId, userId), eq(videoAccessRequest.createdAt, new Date(now)))))
-  // Someone who is let in and taken out again can ask again, so the time is a part of the key.
-  const [[asked]] = await db.batch([request, recordEvent('video_access_request', { brandId, subjectId: videoId, itemId: userId, key: `${videoId}:${userId}:${now}` }, made)])
+  const [[asked]] = await db.batch([request, recordEvent('video_access_request', { brandId, subjectId: videoId, itemId: requestKey(userId, now), key: `${videoId}:${requestKey(userId, now)}` }, made)])
   if (!asked) return (await requestBy(userId, videoId)) || (await requireBrand(userId, brandId)) ? { ok: true } : { ok: false, error: 'too_many' }
   waitUntil(sendNotifications({ brandId }).catch((error) => console.error('Notifications failed', { error: String(error) })))
   return { ok: true }
