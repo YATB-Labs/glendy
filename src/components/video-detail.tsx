@@ -13,6 +13,7 @@ import { AddressWithAi, CommentForm, useShowMoment, VideoComments } from '#/comp
 import { VideoPlayer } from '#/components/video-player'
 import { ShareVideo } from '#/components/video-share'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
+import { RepliesReady, RepliesToast, ReviewReplies, useWaitingReplies, waitingIn } from '#/components/waiting-replies'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { editVideoPrompt } from '#/lib/agent-handoff'
@@ -57,12 +58,17 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const [wide, setWide] = useState(false)
   const [picked, setPicked] = useState<Tab>('comments')
   const { draft: upload } = useVideoUploads(video.id)
+  const replies = useWaitingReplies(video.id, refresh)
+  /** The replies in the window, by id: all that wait, or the one being edited. */
+  const [reviewing, setReviewing] = useState<string[]>([])
   // One still uploading, or left unfinished, has no version to show.
   const versions = drafts.filter((d): d is Version => d.versionNumber !== null)
   const shown = versions.find((d) => d.versionNumber === version) ?? versions[0]
   const threads = comments.filter((c) => c.draftId === shown?.id)
   const open = threads.filter((thread) => !thread.resolvedAt)
   const earlier = comments.filter((c) => shown && !c.resolvedAt && (c.versionNumber ?? 0) < shown.versionNumber)
+  const waiting = review || !shared ? [] : comments.flatMap(waitingIn).filter(({ reply }) => !replies.isLeaving(reply.id))
+  const reviewed = waiting.filter(({ reply }) => reviewing.includes(reply.id))
   const files = !(review && assets.length === 0)
   const tabs = [...(shown ? (['comments'] as const) : []), ...(files ? (['files'] as const) : []), ...(shown ? (['versions'] as const) : [])]
   const tab = tabs.includes(picked) ? picked : tabs[0]
@@ -168,9 +174,10 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
               {/* Kept while another tab shows: a comment being written or sent goes on. */}
               {shown && (
                 <div hidden={tab !== 'comments'} className="space-y-3">
+                  <RepliesReady count={waiting.length} onReview={() => setReviewing(waiting.map(({ reply }) => reply.id))} />
                   <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} shared={shared} onSaved={refresh} />
                   <AddressWithAi videoId={video.id} threads={comments} review={review} />
-                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} shared={shared} onShow={show} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
+                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} shared={shared} replies={review ? null : replies} onEdit={(id) => setReviewing([id])} onShow={show} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
                 </div>
               )}
               {tab === 'files' && (
@@ -212,6 +219,8 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
           }}
         />
       )}
+      {shown && reviewed.length > 0 && <ReviewReplies waiting={reviewed} replies={replies} shown={shown} onClose={() => setReviewing([])} />}
+      <RepliesToast replies={replies} />
       {prompting && <EditWithAiDialog video={video} onClose={() => setPrompting(false)} />}
     </main>
   )
