@@ -6,6 +6,9 @@ export type VideoAssetKind = (typeof VIDEO_ASSET_KINDS)[number]
 export const VIDEO_FILE_TYPES = ['asset', 'draft'] as const
 export type VideoFileRef = { type: (typeof VIDEO_FILE_TYPES)[number]; fileId: string }
 
+/** Replies to guests that go out in one send. */
+export const MAX_REPLIES_SENT = 50
+
 export const videoFilePath = ({ type, fileId }: VideoFileRef) => `/api/video-files/${type}/${fileId}`
 /** A file attached to a review comment. It is in the brand's Uploads, and served here to the review page too. */
 export const commentFilePath = (uploadId: string) => `/api/video-files/attachment/${uploadId}`

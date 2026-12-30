@@ -90,6 +90,7 @@ export default {
   repliesNotSent: 'Nothing was sent. Check your connection and try again.',
   repliesNotSaved: 'Your changes aren’t saved. Check your connection and try again.',
   replyGone: 'Nothing was sent, because a reply was discarded. Review the others and send them again.',
+  repliesAlreadySent: 'Nothing was sent, because a teammate already sent one of the replies. Review the others and send them again.',
   replyAlreadySent: 'A teammate already sent this reply.',
   replyThreadChanged: 'Nothing was sent, because a thread has changed. Read it again, then send.',
   replyVersionNotReady: 'Nothing was sent. A reply points to a version that is still uploading. Send it once the version is here.',
