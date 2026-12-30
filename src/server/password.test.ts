@@ -195,7 +195,8 @@ describe('changing a password', () => {
   })
 
   it('can’t be done around these rules through Better Auth’s own endpoints', async () => {
-    for (const path of ['change-password', 'reset-password', 'request-password-reset', 'set-password']) {
+    // unlink-account would delete the password, which makes room for a "first" one, and verify-password would say whether a guess is right.
+    for (const path of ['change-password', 'reset-password', 'request-password-reset', 'set-password', 'unlink-account', 'verify-password']) {
       const response = await auth.handler(new Request(`https://glendy.test/api/auth/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://glendy.test' }, body: '{}' }))
       expect([path, response.status]).toEqual([path, 404])
     }

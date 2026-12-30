@@ -105,9 +105,9 @@ try {
   expect(leaks.length === 0, 'the query and fragment are in no event', leaks)
   // A server function's bad input, sent from the page the way its client stub would: vite dev serves the module.
   const refused = await page.evaluate(async () => {
-    const viewer = '/src/server/viewer.ts'
-    const { setInitialPassword } = (await import(/* @vite-ignore */ viewer)) as { setInitialPassword: (a: { data: { password: string } }) => Promise<unknown> }
-    return setInitialPassword({ data: { password: 'pw-verify' } }).then(() => false, () => true)
+    const passwords = '/src/server/password-functions.ts'
+    const { saveFirstPassword } = (await import(/* @vite-ignore */ passwords)) as { saveFirstPassword: (a: { data: { newPassword: string } }) => Promise<unknown> }
+    return saveFirstPassword({ data: { newPassword: 'pw-verify' } }).then(() => false, () => true)
   })
   await new Promise((r) => setTimeout(r, 1500))
   expect(refused && serverExceptions().length === 0, 'bad input to a server function is refused without an $exception')

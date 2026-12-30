@@ -39,6 +39,7 @@ export const auth = betterAuth({
   // attached afterwards via setPassword. Creating an unverified password account first would let an
   // attacker pre-register someone else's email and keep their password after the owner verifies.
   // Resetting and changing a password go through src/server/password.ts, which has the limits and ends the sessions.
+  // Unlinking would delete a password without asking for it.
   disabledPaths: [
     '/sign-up/email',
     '/send-verification-email',
@@ -49,6 +50,8 @@ export const auth = betterAuth({
     '/request-password-reset',
     '/reset-password',
     '/change-password',
+    '/verify-password',
+    '/unlink-account',
   ],
   socialProviders: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ? {
