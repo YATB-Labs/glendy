@@ -17,15 +17,19 @@ async function heardAbout(actor: BrandActor, videoId: string) {
   if (!team) return null
   return { brandId: team.id, types: NOTIFICATION_TYPES.filter((type) => canManage(team.role) || !NOTIFICATIONS[type].managersOnly) }
 }
+type Heard = NonNullable<Awaited<ReturnType<typeof heardAbout>>>
 
-export async function getNotificationSettings(actor: BrandActor, { videoId }: z.infer<typeof videoIdInput>) {
-  const heard = await heardAbout(actor, videoId)
-  if (!heard) return NOT_FOUND
+async function settingsOf(actor: BrandActor, videoId: string, heard: Heard) {
   const rows = await db
     .select({ type: notificationEmail.type, enabled: notificationEmail.enabled })
     .from(notificationEmail)
     .where(and(eq(notificationEmail.brandId, heard.brandId), eq(notificationEmail.userId, actor.userId), eq(notificationEmail.subjectId, videoId)))
   return { ok: true, videoId, emails: heard.types.map((type) => ({ type, enabled: rows.find((row) => row.type === type)?.enabled ?? true })) } as const
+}
+
+export async function getNotificationSettings(actor: BrandActor, { videoId }: z.infer<typeof videoIdInput>) {
+  const heard = await heardAbout(actor, videoId)
+  return heard ? settingsOf(actor, videoId, heard) : NOT_FOUND
 }
 
 export const setNotificationEmailInput = videoIdInput.extend({ type: z.enum(NOTIFICATION_TYPES), enabled: z.boolean() })
@@ -39,5 +43,5 @@ export async function setNotificationEmail(actor: BrandActor, { videoId, type, e
     .insert(notificationEmail)
     .values({ brandId: heard.brandId, userId: actor.userId, type, subjectId: videoId, enabled })
     .onConflictDoUpdate({ target: [notificationEmail.brandId, notificationEmail.userId, notificationEmail.type, notificationEmail.subjectId], set: { enabled, updatedAt: new Date() } })
-  return getNotificationSettings(actor, { videoId })
+  return settingsOf(actor, videoId, heard)
 }
