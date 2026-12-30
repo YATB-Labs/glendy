@@ -1215,6 +1215,8 @@ describe('video project MCP tools', () => {
     'set_video_person_role',
     'remove_video_person',
     'decline_video_access',
+    'get_notification_settings',
+    'set_notification_email',
   ]
 
   it('exist only for a user with the video-editing flag, which opens no other flagged tool', async () => {
