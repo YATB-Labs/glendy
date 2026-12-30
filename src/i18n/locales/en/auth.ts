@@ -27,7 +27,7 @@ export default {
   choosePassword: 'Choose a new password',
   savePassword: 'Save password',
   passwordSaved: 'Your password is saved',
-  passwordSavedBody: 'You were logged out everywhere. Log in with your new password.',
+  passwordSavedBody: 'You were logged out everywhere, and any connected AI agents were disconnected. Log in with your new password.',
   linkEndedTitle: 'This link no longer works',
   linkEndedBody: 'It expired, was already used, or was replaced by a newer one.',
   newResetLink: 'Get a new link',

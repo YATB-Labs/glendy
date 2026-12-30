@@ -1,12 +1,13 @@
 // Drives passwords in installed Chrome: a reset by emailed link (unknown address, used, replaced and expired links), changing
-// one with a second browser signed in, and the first password of an account that has none.
+// one with a second browser signed in, the first password of an account that has none, what happens to a connected AI agent,
+// and the email that says a password changed.
 // Usage: `npm run verify:password [-- <out-dir>]` starts its own `vite dev` on port 3195 (VERIFY_PORT) on a fresh state and
 // the fake .dev.vars. With an output dir it saves screenshots at 1280 and 390 px, and a video of each browser.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { chromium, type Browser, type Page } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { ACCOUNT, codeSentTo, d1Rows, expectEqual, failureShot, hydrated, logOutFromMenu, ok, section, shots, signUpAndOnboard, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { ACCOUNT, codeSentTo, d1Rows, expectEqual, failureShot, hydrated, logOutFromMenu, ok, section, shots, signInAgent, signUpAndOnboard, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3195'}`
@@ -42,6 +43,12 @@ const go = async (page: Page, path: string, ready = 'main form button, form butt
   await hydrated(page, ready)
 }
 const resetMails = (email: string, since: number) => [...log.slice(since).matchAll(new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Reset your [^\\n]*\\s+Text: (\\S+)`, 'g'))]
+/** The emails to `email` that say its password changed, once there are `count`. Answers the newest one's text. */
+const changedMail = (email: string, count: number) =>
+  until(`${count} emails about a changed password`, () => {
+    const files = [...log.matchAll(new RegExp(`To: ${email.replace(/[.+]/g, '\\$&')}\\s+Subject: Your [^\\n]*password was changed\\s+Text: (\\S+)`, 'g'))]
+    return files.length === count ? readFileSync(files[count - 1][1], 'utf8') : null
+  })
 /** The link in the newest reset email to `email` after `since`. The log names the file that holds the text. */
 const resetLink = (email: string, since: number) =>
   until(`reset link to ${email}`, () => {
@@ -69,9 +76,14 @@ async function refused(page: Page, email: string, password: string) {
   await logIn(page, email, password)
   await page.getByRole('alert').getByText('Invalid email or password').waitFor()
 }
-async function accepted(page: Page, email: string, password: string) {
+async function accepted(page: Page, email: string, password: string, lands = '/posts') {
   await logIn(page, email, password)
-  await page.waitForURL(`${BASE}/posts`)
+  await page.waitForURL(BASE + lands)
+}
+async function connectAgent(page: Page) {
+  const agent = await signInAgent(page, BASE)
+  await agent('verify_connection')
+  return () => agent('list_brands').then(() => 'works', (e: Error) => /HTTP \d+/.exec(e.message)?.[0] ?? e.message)
 }
 
 async function fillNew(page: Page, password: string, again = password) {
@@ -91,6 +103,9 @@ try {
   const laptop = (current = await open(chrome, 'laptop'))
   await signUpAndOnboard(laptop, BASE, () => log, 'Paula Password')
   const email = String(d1Rows(`select email from user`)[0].email)
+
+  const agent = await connectAgent(laptop)
+  expectEqual('an AI agent is connected', await agent(), 'works')
 
   section('Forgot password')
   const phone = (current = await open(chrome, 'phone'))
@@ -129,8 +144,14 @@ try {
   await refused(phone, email, ORIGINAL)
   await shots(phone, 'old-password-refused')
   ok('the old password no longer works')
-  await accepted(phone, email, AFTER_RESET)
-  ok('the new one does')
+  await accepted(phone, email, AFTER_RESET, '/mcp')
+  await hydrated(phone, ACCOUNT)
+  await shots(phone, 'agents-after-reset')
+  ok('the new one does, and opens the page that connects an agent')
+  expectEqual('the agent is disconnected', await agent(), 'HTTP 401')
+  const told = await changedMail(email, 1)
+  expectEqual('an email says so, with a way to take the account back', told.includes('any connected AI agents were disconnected') && told.includes(`${BASE}/forgot-password`), true)
+  const reconnected = await connectAgent(phone)
 
   section('Links that no longer work')
   await go(phone, link, 'a')
@@ -170,6 +191,8 @@ try {
   await phone.goto(`${BASE}/posts`)
   await phone.waitForURL(`${BASE}/login`)
   ok('the other browser is logged out')
+  expectEqual('the agent stays connected', await reconnected(), 'works')
+  expectEqual('an email says the password changed', (await changedMail(email, 2)).includes('Your other devices were logged out.'), true)
   await laptop.goto(`${BASE}/posts`)
   await hydrated(laptop, ACCOUNT)
   expectEqual('this one stays signed in', laptop.url(), `${BASE}/posts`)
@@ -184,7 +207,7 @@ try {
   await laptop.getByRole('heading', { name: 'Set password' }).waitFor()
   expectEqual('a recent sign-in needs no code and no current password', await laptop.locator('main input').count(), 2)
   await shots(laptop, 'set-password')
-  d1Rows(`update session set created_at = created_at - ${16 * 60_000}`)
+  for (const table of ['session', 'user']) d1Rows(`update ${table} set created_at = created_at - ${16 * 60_000}`)
   await fillNew(laptop, ORIGINAL)
   await laptop.getByRole('button', { name: 'Set password' }).click()
   await laptop.getByText('Confirm it’s you with a code to set a password.').waitFor()
@@ -198,6 +221,8 @@ try {
   await laptop.getByRole('button', { name: 'Set password' }).click()
   await laptop.getByText('Password saved. Your other devices were logged out.').waitFor()
   await laptop.getByRole('heading', { name: 'Change password' }).waitFor()
+  await changedMail(email, 3)
+  ok('an email says a password was saved')
   await logOutFromMenu(laptop, BASE)
   await accepted(laptop, email, ORIGINAL)
   ok('the code confirms them, and the new password logs in')

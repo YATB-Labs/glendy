@@ -40,6 +40,18 @@ export async function sendPasswordResetEmail(to: string, { url, minutes }: { url
   })
 }
 
+export async function sendPasswordChangedEmail(to: string, { effect, resetUrl }: { effect: string; resetUrl: string }) {
+  const line = `A new password was saved for your ${siteConfig.name} account. ${effect}`
+  const end = `If this wasn't you, reset your password now. That logs out every device and disconnects every AI agent.`
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    to,
+    subject: `Your ${siteConfig.name} password was changed`,
+    text: `${line}\n\n${end}\n\nReset your password: ${resetUrl}`,
+    html: `<p>${line}</p><p>${end}</p><p><a href="${escapeHtml(resetUrl)}">Reset your password</a></p>`,
+  })
+}
+
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {

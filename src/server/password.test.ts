@@ -13,7 +13,7 @@ vi.mock('#/server/posthog', () => ({ captureServerException: captured, captureUs
 const OLD = 'the-old-password'
 const NEW = 'a-brand-new-password'
 const HOUR = 3_600_000
-let mail: { to: string; text: string; html: string }[]
+let mail: { to: string; subject: string; text: string; html: string }[]
 let mailWorks: boolean
 let limited: (key: string) => boolean
 let turnstile: boolean
@@ -32,6 +32,7 @@ Object.assign(env, {
   },
 })
 const { auth } = await import('./auth')
+const { authenticateOAuthToken, exchangeOAuthToken, mcpResource, sha256Hex } = await import('./mcp/oauth')
 const { changePassword, passwordStatus, requestPasswordReset, requestPasswordResetInput, resetLinkWorks, resetPassword, resetPasswordInput, setPassword } = await import('./password')
 
 const rows = (query: string) => harness.current.sqlite.prepare(query).all() as Record<string, unknown>[]
@@ -48,6 +49,30 @@ async function askForLink(email = 'dana@x.co') {
   return /\/reset-password#([\w-]+)/.exec(mail.at(-1)!.text)![1]
 }
 
+/** The one email about a saved password, once it is sent. */
+async function changedMail() {
+  await vi.waitFor(() => expect(mail.filter((m) => m.subject === 'Your glendy password was changed')).toHaveLength(1))
+  return mail.at(-1)!
+}
+
+const agentToken = (userId: string) => `glendy_at_${userId.padEnd(16, '0')}`
+const VERIFIER = 'v'.repeat(43)
+async function addAgent(userId: string) {
+  const later = Date.now() + 24 * HOUR
+  harness.current.sqlite.exec(`
+    INSERT OR IGNORE INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('client', 'Agent', '["http://127.0.0.1/cb"]');
+    INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at)
+      VALUES ('grant-${userId}', '${userId}', 'client', '127.0.0.1', 'mcp', '${mcpResource()}', '${await sha256Hex(agentToken(userId))}', ${later}, 'refresh-${userId}', ${later});
+    INSERT INTO mcp_oauth_code (code_hash, client_id, user_id, redirect_uri, code_challenge, scope, resource, expires_at)
+      VALUES ('${await sha256Hex(`code-${userId}`)}', 'client', '${userId}', 'http://127.0.0.1/cb', '${await challengeOf(VERIFIER)}', 'mcp', '${mcpResource()}', ${later});
+  `)
+}
+const challengeOf = async (verifier: string) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString('base64url')
+const agentWorks = async (userId: string) => Boolean(await authenticateOAuthToken(agentToken(userId)))
+/** Trades an approval the user gave for a token, as an agent does just after the user clicks Allow. */
+const tradeCode = async (userId: string) =>
+  (await exchangeOAuthToken({ grant_type: 'authorization_code', code: `code-${userId}`, client_id: 'client', redirect_uri: 'http://127.0.0.1/cb', code_verifier: VERIFIER, resource: mcpResource() })).ok
+
 const oldHash = await (await auth.$context).password.hash(OLD)
 beforeEach(() => {
   mail = []
@@ -60,7 +85,7 @@ beforeEach(() => {
   const later = Date.now() + 24 * HOUR
   // Dana has a password, Gus signed up with Google, and Una never verified her email.
   harness.current.sqlite.exec(`
-    INSERT INTO user (id, name, email, email_verified) VALUES ('dana', 'Dana', 'dana@x.co', 1), ('gus', 'Gus', 'gus@x.co', 1), ('una', 'Una', 'una@x.co', 0);
+    INSERT INTO user (id, name, email, email_verified, created_at) VALUES ('dana', 'Dana', 'dana@x.co', 1, 1), ('gus', 'Gus', 'gus@x.co', 1, 1), ('una', 'Una', 'una@x.co', 0, 1);
     INSERT INTO account (id, account_id, provider_id, user_id, password) VALUES ('a1', 'dana', 'credential', 'dana', '${oldHash}'), ('a2', 'g-123', 'google', 'gus', NULL);
     INSERT INTO session (id, token, user_id, expires_at) VALUES
       ('dana-laptop', 't1', 'dana', ${later}), ('dana-phone', 't2', 'dana', ${later}), ('gus-laptop', 't3', 'gus', ${later}), ('gus-phone', 't4', 'gus', ${later});
@@ -127,6 +152,34 @@ describe('resetting', () => {
     expect(await signIn('dana@x.co', NEW)).toBe(200)
   })
 
+  it('disconnects that user’s AI agents, and ends an approval an agent has not used yet', async () => {
+    await addAgent('dana')
+    await addAgent('gus')
+    expect(await agentWorks('dana')).toBe(true)
+    await resetPassword({ token: await askForLink(), newPassword: NEW })
+    expect([await agentWorks('dana'), await tradeCode('dana')]).toEqual([false, false])
+    expect([await agentWorks('gus'), await tradeCode('gus')]).toEqual([true, true])
+  })
+
+  it('emails the owner that the password changed, with a way to take the account back', async () => {
+    const token = await askForLink()
+    await resetPassword({ token, newPassword: NEW })
+    const { to, text, html } = await changedMail()
+    expect(to).toBe('dana@x.co')
+    expect(text).toContain('any connected AI agents were disconnected')
+    expect(text).toContain('https://glendy.test/forgot-password')
+    for (const secret of [token, NEW]) expect(text + html).not.toContain(secret)
+  })
+
+  it('saves the password even when that email can’t be sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const token = await askForLink()
+    mailWorks = false
+    expect(await resetPassword({ token, newPassword: NEW })).toEqual({ ok: true })
+    await vi.waitFor(() => expect(captured).toHaveBeenCalledOnce())
+    expect(await signIn('dana@x.co', NEW)).toBe(200)
+  })
+
   it('takes a link once, also when two requests race', async () => {
     const token = await askForLink()
     const results = await Promise.all([resetPassword({ token, newPassword: NEW }), resetPassword({ token, newPassword: 'another-password' })])
@@ -157,8 +210,10 @@ describe('resetting', () => {
   })
 
   it('gives an account made with Google a password, and keeps Google', async () => {
+    harness.current.sqlite.exec(`UPDATE user SET created_at = ${Date.now()} WHERE id = 'gus'`)
     const token = await askForLink('gus@x.co')
     expect(await resetPassword({ token, newPassword: NEW })).toEqual({ ok: true })
+    expect((await changedMail()).to).toBe('gus@x.co')
     expect(await signIn('gus@x.co', NEW)).toBe(200)
     expect(rows(`SELECT provider_id AS p FROM account WHERE user_id = 'gus' ORDER BY p`).map((r) => r.p)).toEqual(['credential', 'google'])
   })
@@ -188,6 +243,17 @@ describe('changing a password', () => {
     expect(await signIn('dana@x.co', NEW)).toBe(200)
   })
 
+  it('keeps AI agents connected, and emails the owner', async () => {
+    await addAgent('dana')
+    expect(await change('not-the-password')).toEqual({ ok: false, error: 'wrong_password' })
+    expect(await change(OLD)).toEqual({ ok: true })
+    expect(await agentWorks('dana')).toBe(true)
+    const { to, text } = await changedMail()
+    expect(to).toBe('dana@x.co')
+    expect(text).toContain('Your other devices were logged out.')
+    expect(text).not.toContain('disconnected')
+  })
+
   it('is limited per user, even with the right password', async () => {
     limited = (key) => key.startsWith('dana:')
     expect(await change(OLD)).toEqual({ ok: false, error: 'rate_limited' })
@@ -213,6 +279,13 @@ describe('setting a first password', () => {
     expect(await passwordStatus(stale)).toEqual({ hasPassword: true, mustSignInAgain: false })
     expect(sessionsOf('gus')).toEqual(['gus-laptop'])
     expect(await signIn('gus@x.co', NEW)).toBe(200)
+  })
+
+  it('emails the owner of an existing account, but not someone signing up', async () => {
+    harness.current.sqlite.exec(`UPDATE user SET created_at = ${Date.now()} WHERE id = 'gus'; DELETE FROM account WHERE user_id = 'dana'`)
+    expect(await setPassword(actor('gus', 'gus-laptop'), { newPassword: NEW })).toEqual({ ok: true })
+    expect(await setPassword(actor('dana', 'dana-laptop'), { newPassword: NEW })).toEqual({ ok: true })
+    expect((await changedMail()).to).toBe('dana@x.co')
   })
 
   it('never replaces a password, and changing one needs one', async () => {

@@ -20,6 +20,6 @@ run:
 
 Forgot password at `/forgot-password`, the emailed link's page at `/reset-password`, and the password card at `/account`.
 
-Proof: an unknown address gets the same answer and no email. A link works once, for an hour, until a newer one replaces it, and its secret is saved only as a hash. A reset ends every session. A change needs the current password and ends every other session. An account without a password sets one after a recent sign-in, or an emailed code.
+Proof: an unknown address gets the same answer and no email. A link works once, for an hour, until a newer one replaces it, and its secret is saved only as a hash. A reset ends every session and disconnects every AI agent. A change needs the current password, ends every other session and keeps the agents. Each one emails the owner. An account without a password sets one after a recent sign-in, or an emailed code.
 
 Details: [docs/verify/password.md](../../../../docs/verify/password.md)

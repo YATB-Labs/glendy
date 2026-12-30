@@ -664,6 +664,13 @@ export async function disconnectAgent(actor: Actor, input: z.infer<typeof discon
   return { ok: true }
 }
 
+/** The statements that disconnect every agent of a user, an approval that no agent has used yet included. For a caller's own transaction. */
+export const endAgentAccess = (userId: string, now = new Date()) =>
+  [
+    db.update(mcpOauthGrant).set({ revokedAt: now, updatedAt: now }).where(and(eq(mcpOauthGrant.userId, userId), isNull(mcpOauthGrant.revokedAt))),
+    db.delete(mcpOauthCode).where(eq(mcpOauthCode.userId, userId)),
+  ] as const
+
 /** Periodic cleanup called by the Worker cron: removes expired codes and stale unused DCR clients (>24h). */
 export async function pruneExpiredOAuthRows(now = new Date()) {
   await db.delete(mcpOauthCode).where(lt(mcpOauthCode.expiresAt, now))

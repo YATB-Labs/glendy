@@ -1,22 +1,24 @@
 // Passwords: the emailed reset link, changing a password, and setting the first one. Better Auth's own endpoints for these
 // are off (disabledPaths in auth.ts). A reset link's secret is saved here only as a hash. Every saved password signs out the
-// user's other sessions and ends their reset links, in one transaction.
+// user's other sessions and ends their reset links, in one transaction. A reset disconnects their AI agents too. The owner
+// gets an email about it.
 import { env, waitUntil } from 'cloudflare:workers'
-import { and, eq, gt, like, ne, type SQL } from 'drizzle-orm'
+import { and, eq, gt, like, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '#/lib/password'
 import { auth } from './auth'
 import { db } from './db/client'
 import { account, session, user, verification } from './db/schema'
-import { sendPasswordResetEmail } from './email'
+import { sendPasswordChangedEmail, sendPasswordResetEmail } from './email'
 import { errorCode, log } from './log'
-import { randomSecret, sha256Hex } from './mcp/oauth'
+import { endAgentAccess, randomSecret, sha256Hex } from './mcp/oauth'
 import { captureServerException } from './posthog'
 import { turnstilePassed } from './turnstile'
 
 export const RESET_LINK_MINUTES = 60
-/** How long after signing in someone may set a first password without proving who they are again. */
-const RECENT_SIGN_IN_MS = 15 * 60_000
+/** How long after signing in someone may set a first password without proving who they are again, and how long an account counts as new. */
+const RECENT_MS = 15 * 60_000
+const isRecent = (at: Date) => Date.now() - at.getTime() < RECENT_MS
 
 /** A signed-in user and the session they are using. */
 export type SessionActor = { userId: string; sessionId: string; signedInAt: Date }
@@ -31,7 +33,24 @@ const credentialOf = (userId: string) =>
 
 const newPassword = z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH)
 
-async function savePassword(userId: string, password: string, ended: SQL | undefined) {
+/** Sends an email after the answer. A failure is reported, never thrown. */
+const mailLater = (sending: Promise<void>) =>
+  waitUntil(
+    sending.catch((error: unknown) => {
+      captureServerException(error, 'worker', { route: 'password_email' })
+      log('error', 'Password email failed', errorCode(error))
+    }),
+  )
+
+async function tellOwner(userId: string, { first, effect }: { first: boolean; effect: string }) {
+  const owner = await db.select({ email: user.email, createdAt: user.createdAt }).from(user).where(eq(user.id, userId)).get()
+  // Someone signing up is choosing their password right now.
+  if (!owner || (first && isRecent(owner.createdAt))) return
+  await sendPasswordChangedEmail(owner.email, { effect, resetUrl: new URL('/forgot-password', env.BETTER_AUTH_URL).toString() })
+}
+
+/** `keptSession` stays signed in, and so do the user's AI agents. Without one, everything that can act for the user ends. */
+async function savePassword(userId: string, password: string, keptSession?: string) {
   const hash = await (await auth.$context).password.hash(password)
   const credential = await credentialOf(userId)
   await db.batch([
@@ -42,9 +61,16 @@ async function savePassword(userId: string, password: string, ended: SQL | undef
           .insert(account)
           .values({ id: `credential:${userId}`, accountId: userId, providerId: 'credential', userId, password: hash })
           .onConflictDoUpdate({ target: account.id, set: { password: hash } }),
-    db.delete(session).where(and(eq(session.userId, userId), ended)),
+    db.delete(session).where(and(eq(session.userId, userId), keptSession ? ne(session.id, keptSession) : undefined)),
     dropLinks(userId),
+    ...(keptSession ? [] : endAgentAccess(userId)),
   ])
+  mailLater(
+    tellOwner(userId, {
+      first: Boolean(keptSession) && !credential,
+      effect: keptSession ? 'Your other devices were logged out.' : 'You were logged out everywhere, and any connected AI agents were disconnected.',
+    }),
+  )
 }
 
 async function sendResetLink(email: string) {
@@ -76,12 +102,7 @@ export async function requestPasswordReset(
   if (!(await within(visitor.ip ?? 'unknown'))) return { ok: false, error: 'rate_limited' }
   if (!(await turnstilePassed(turnstileToken, visitor.ip))) return { ok: false, error: 'captcha_failed' }
   if (!(await within(email))) return { ok: false, error: 'rate_limited' }
-  waitUntil(
-    sendResetLink(email).catch((error: unknown) => {
-      captureServerException(error, 'worker', { route: 'password_reset' })
-      log('error', 'Password reset email failed', errorCode(error))
-    }),
-  )
+  mailLater(sendResetLink(email))
   return { ok: true }
 }
 
@@ -93,24 +114,22 @@ export async function resetLinkWorks({ token }: z.output<typeof resetLinkInput>)
 
 export const resetPasswordInput = resetLinkInput.extend({ newPassword })
 
-/** Spends the link, saves the password and signs the user out everywhere. */
+/** Spends the link, saves the password, signs the user out everywhere and disconnects their AI agents. */
 export async function resetPassword({ token, newPassword }: z.output<typeof resetPasswordInput>): Promise<{ ok: true } | { ok: false; error: 'invalid_link' }> {
   const [link] = await db.delete(verification).where(await isLive(token)).returning({ userId: verification.value })
   if (!link) return { ok: false, error: 'invalid_link' }
-  await savePassword(link.userId, newPassword, undefined)
+  await savePassword(link.userId, newPassword)
   return { ok: true }
 }
 
-const signedInRecently = (actor: SessionActor) => Date.now() - actor.signedInAt.getTime() < RECENT_SIGN_IN_MS
-
 export async function passwordStatus(actor: SessionActor) {
   const hasPassword = Boolean(await credentialOf(actor.userId))
-  return { hasPassword, mustSignInAgain: !hasPassword && !signedInRecently(actor) }
+  return { hasPassword, mustSignInAgain: !hasPassword && !isRecent(actor.signedInAt) }
 }
 
 export const changePasswordInput = z.object({ currentPassword: z.string().max(MAX_PASSWORD_LENGTH), newPassword })
 
-/** Keeps the actor's session and ends the others. */
+/** Keeps the actor's session and AI agents, and ends the other sessions. */
 export async function changePassword(
   actor: SessionActor,
   { currentPassword, newPassword }: z.output<typeof changePasswordInput>,
@@ -119,7 +138,7 @@ export async function changePassword(
   const hash = (await credentialOf(actor.userId))?.password
   if (!hash) return { ok: false, error: 'no_password' }
   if (!(await (await auth.$context).password.verify({ hash, password: currentPassword }))) return { ok: false, error: 'wrong_password' }
-  await savePassword(actor.userId, newPassword, ne(session.id, actor.sessionId))
+  await savePassword(actor.userId, newPassword, actor.sessionId)
   return { ok: true }
 }
 
@@ -128,7 +147,7 @@ export const setPasswordInput = z.object({ newPassword })
 /** The first password of an account made with an email code or Google. Takes a recent sign-in, so that a session left open or stolen can't add a lasting way in. */
 export async function setPassword(actor: SessionActor, { newPassword }: z.output<typeof setPasswordInput>): Promise<{ ok: true } | { ok: false; error: 'has_password' | 'sign_in_again' }> {
   if (await credentialOf(actor.userId)) return { ok: false, error: 'has_password' }
-  if (!signedInRecently(actor)) return { ok: false, error: 'sign_in_again' }
-  await savePassword(actor.userId, newPassword, ne(session.id, actor.sessionId))
+  if (!isRecent(actor.signedInAt)) return { ok: false, error: 'sign_in_again' }
+  await savePassword(actor.userId, newPassword, actor.sessionId)
   return { ok: true }
 }
