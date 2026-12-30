@@ -862,6 +862,10 @@ try {
     await reviewing.getByRole('button', { name: 'Send 1 reply' }).click()
     expect((await until(() => replyRow('vc_many4')!.unsent === 0)) && replyRow('vc_many4')!.body === 'Many 4', "an open window sends what the creator read there, also after a teammate's change and their own reply in the thread")
     await team.waitForLoadState('networkidle')
+    await team.getByRole('listitem').filter({ hasText: 'Many 4' }).last().getByRole('button', { name: 'Delete reply' }).click()
+    await team.getByRole('dialog', { name: 'Delete this comment?' }).getByRole('button', { name: 'Delete comment' }).click()
+    await team.getByText('Many 4').waitFor({ state: 'detached' })
+    // Deleting the last one they sent there must not get in the way of these.
     await card('Many 1').getByRole('button', { name: 'Send' }).click()
     await card('The click is gone').getByRole('button', { name: 'Edit' }).click()
     await reviewing.getByRole('textbox').fill('The click and the hiss are gone.')
