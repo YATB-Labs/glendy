@@ -3,7 +3,7 @@ CREATE TABLE `notification_webhook` (
 	`brand_id` text NOT NULL,
 	`name` text NOT NULL,
 	`sealed_url` text NOT NULL,
-	`hint` text NOT NULL,
+	`site` text NOT NULL,
 	`failed_at` integer,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	FOREIGN KEY (`brand_id`) REFERENCES `brand`(`id`) ON UPDATE no action ON DELETE cascade

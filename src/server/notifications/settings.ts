@@ -19,11 +19,11 @@ export async function typesFor(userId: string, role: Role): Promise<Notification
   return theirs.filter((_, i) => on[i])
 }
 
-/** The webhooks of a team, and which of these types each gets. Of the address, only its hint. */
+/** The webhooks of a team, and which of these types each gets. Of the address, only its site. */
 export async function readWebhooks(brandId: string, types: NotificationType[]) {
   const [webhooks, on] = await db.batch([
     db
-      .select({ id: notificationWebhook.id, name: notificationWebhook.name, hint: notificationWebhook.hint, failedAt: notificationWebhook.failedAt })
+      .select({ id: notificationWebhook.id, name: notificationWebhook.name, site: notificationWebhook.site, failedAt: notificationWebhook.failedAt })
       .from(notificationWebhook)
       .where(eq(notificationWebhook.brandId, brandId))
       .orderBy(asc(notificationWebhook.createdAt), asc(notificationWebhook.id)),

@@ -741,7 +741,7 @@ try {
     if (!channel.listening) await new Promise((resolve) => channel.once('listening', resolve))
     const secretPath = `/hooks/${crypto.randomUUID()}`
     const toChannel = { name: '#video-reviews', url: `http://localhost:${(channel.address() as { port: number }).port}${secretPath}` }
-    type Webhook = { id: string; name: string; hint: string; failedAt: string | null; types: { type: string; enabled: boolean }[] }
+    type Webhook = { id: string; name: string; site: string; failedAt: string | null; types: { type: string; enabled: boolean }[] }
     const webhooksNow = async () => (await w.call('get_notification_settings', {})).webhooks as Webhook[]
     const refused = await w.call('create_notification_webhook', toChannel)
     expect(refused.error === 'not_delivered' && received.length === 1 && (await webhooksNow()).length === 0, 'an address that refuses the first message is not saved', refused)

@@ -2259,8 +2259,8 @@ export const notificationWebhook = sqliteTable(
     name: text('name').notNull(),
     // Whoever has the address can post there, so it is sealed (src/server/social/seal.ts).
     sealedUrl: text('sealed_url').notNull(),
-    // Its host and last characters, to tell it from others.
-    hint: text('hint').notNull(),
+    // What of the address may be shown, such as slack.com.
+    site: text('site').notNull(),
     // When the last message didn't arrive. Null: it did.
     failedAt: ms('failed_at'),
     createdAt: timestamps.createdAt,

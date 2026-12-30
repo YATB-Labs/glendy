@@ -24,22 +24,24 @@ export type WebhookMessage = Pick<Told, 'headline' | 'entries' | 'action'> & {
 
 /** The address if messages may go there: public HTTPS, and not this deployment. A live check runs its receiver on this machine. */
 export function webhookUrl(address: string) {
-  if (import.meta.env.DEV && /^http:\/\/localhost:\d+\//.test(address)) return new URL(address)
-  return validateRemoteUrl(address)
+  const url = import.meta.env.DEV && /^http:\/\/localhost:\d+\//.test(address) ? new URL(address) : validateRemoteUrl(address)
+  // It is never sent, so with another one it is the same address.
+  if (url) url.hash = ''
+  return url
 }
 
 export const sealAddress = async (webhookId: string, url: URL) => seal(await keyring(), url.href, `${webhookId}:url`)
 
-/** More people read a channel than may see addresses in the app. */
-const withoutAddresses = (text: string) => text.replace(/\S+@\S+\.\S+/g, 'Someone')
+/** A title or a name, which someone may have made as long as they like: Slack and Discord refuse a message that is too long. More people read a channel than may see addresses in the app, so none is in it. */
+const short = (text: string) => /^.{0,200}/su.exec(text)![0].replace(/\S+/g, (word) => (/\S@\S/.test(word) ? 'Someone' : word))
 
 const slackEscaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const discordEscaped = (text: string) => text.replace(/[\\`*_~|<>[\]()#:@-]/g, '\\$&')
 
 function requestFor(url: URL, message: WebhookMessage): { to: URL; body: object } {
   const { id, type, createdAt, team, headline, entries, action } = message
-  const title = withoutAddresses(headline)
-  const all = entries.map(({ who, where, words }) => ({ who: `${withoutAddresses(who)}${where ? `, ${where}` : ''}`, words }))
+  const title = short(headline)
+  const all = entries.map(({ who, where, words }) => ({ who: `${short(who)}${where ? `, ${where}` : ''}`, words }))
   const isSlack = url.hostname === 'hooks.slack.com'
   const isDiscord = /^((ptb|canary)\.)?discord(app)?\.com$/.test(url.hostname)
   if (!isSlack && !isDiscord) {
@@ -98,9 +100,11 @@ export async function sendToWebhook(webhook: { id: string; sealedUrl: string }, 
   try {
     arrived = await postMessage(await open(await keyring(), webhook.sealedUrl, `${webhook.id}:url`), message)
   } finally {
+    // Not being able to note it doesn't make an arrived message one to send again.
     await db
       .update(notificationWebhook)
       .set({ failedAt: arrived ? null : new Date() })
       .where(eq(notificationWebhook.id, webhook.id))
+      .catch((error: unknown) => console.error('Noting a webhook failed', { error: String(error) }))
   }
 }

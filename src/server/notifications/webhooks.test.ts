@@ -78,7 +78,7 @@ describe('connecting a webhook', () => {
     expect(webhook).toEqual({
       id: webhook.id,
       name: '#reviews',
-      hint: 'hooks.slack.com/…cret',
+      site: 'slack.com',
       failedAt: null,
       types: [{ type: 'video_guest_comment', enabled: true }, { type: 'video_access_request', enabled: false }],
     })
@@ -88,8 +88,14 @@ describe('connecting a webhook', () => {
 
   it('finds the first one when the same address comes again', async () => {
     const first = await connect(SLACK)
+    expect(await connect(`${SLACK}#reviews`)).toEqual(first)
     expect(await connect(SLACK, { types: ['video_access_request'] })).toEqual(first)
     expect(fetched).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the choice of one when two add the same address at once', async () => {
+    await Promise.all([connect(SLACK), connect(SLACK, { types: ['video_access_request'] })])
+    expect((await webhooks())!.map((webhook) => webhook.types.filter((one) => one.enabled).length)).toEqual([1])
   })
 
   it('saves nothing when the first message does not arrive', async () => {
@@ -216,6 +222,56 @@ describe('posting to a webhook', () => {
     await sweep(30)
     expect(posts(OTHER)).toHaveLength(1)
     expect((await webhooks())![0].failedAt).toBeInstanceOf(Date)
+  })
+
+  it('posts once when it can’t note that a message arrived', async () => {
+    await connect(OTHER)
+    await says('Hello')
+    sql(`CREATE TRIGGER broken BEFORE UPDATE ON notification_webhook BEGIN SELECT RAISE(ABORT, 'down'); END`)
+    await sweep()
+    await sweep(30)
+    expect(posts(OTHER)).toHaveLength(1)
+  })
+
+  it('posts what someone with an endless name says', async () => {
+    await connect(SLACK)
+    await connect(DISCORD)
+    for (const name of ['x'.repeat(5000), '@'.repeat(50_000)]) {
+      sql(`UPDATE user SET name = '${name}' WHERE id = 'priya'`)
+      await says('Hello')
+      await sweep()
+    }
+    for (const { blocks } of posts(SLACK)) for (const { text } of blocks) expect(text.text.length).toBeLessThan(3000)
+    for (const { content } of posts(DISCORD)) {
+      expect(content.length).toBeLessThan(2000)
+      expect(content).toContain('Hello')
+    }
+    expect(posts(DISCORD)).toHaveLength(2)
+  })
+
+  it('posts to no more than four at once, so that ones that hang don’t use up the time of others', async () => {
+    for (let i = 0; i < 10; i++) await connect(`https://hooks.example.com/${i}`)
+    await says('Hello')
+    let [open, most] = [0, 0]
+    fetched.mockClear().mockImplementation(async () => {
+      most = Math.max(most, ++open)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      open--
+      return new Response('ok')
+    })
+    await sweep()
+    expect([fetched.mock.calls.length, most]).toEqual([10, 4])
+  })
+
+  it('says nothing old to one that is added again', async () => {
+    const { id: webhookId } = await connect(OTHER)
+    await says('Hello')
+    fetched.mockResolvedValueOnce(new Response('', { status: 503 }))
+    await sweep()
+    must(await deleteNotificationWebhook(dana, { webhookId }))
+    await connect(OTHER)
+    await sweep(30)
+    expect(posts(OTHER).map((post) => post.type)).toEqual(['video_guest_comment', 'webhook_connected'])
   })
 
   it('says nothing more to one that was removed, or whose team is gone', async () => {

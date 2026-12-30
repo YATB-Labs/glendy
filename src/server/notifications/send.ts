@@ -19,7 +19,23 @@ const MAX_SENDS = 50
 const MAX_ATTEMPTS = 8
 /** A receiver is one of these and an id: a user's or a webhook's. */
 const EMAIL = 'email:'
-const WEBHOOK = 'webhook:'
+export const WEBHOOK = 'webhook:'
+
+/** A Worker has six connections waiting for an answer at most. Webhooks that never answer must not take them all. */
+const MAX_POSTS_AT_ONCE = 4
+
+/** Starts a job once an earlier one is done, so that no more than `count` run at once. */
+function lanes(count: number) {
+  const last = Array.from({ length: count }, (): Promise<unknown> => Promise.resolve())
+  let next = 0
+  return (job: () => Promise<void>) => {
+    const lane = next++ % count
+    const done = last[lane].then(job)
+    last[lane] = done.catch(() => {})
+    return done
+  }
+}
+type InTurn = ReturnType<typeof lanes>
 
 type Receiver = { address: string } | { webhook: { id: string; sealedUrl: string } }
 
@@ -64,8 +80,9 @@ export async function sendNotifications({ brandId, now = Date.now() }: { brandId
     .where(and(lte(notificationDelivery.nextAt, new Date(now)), brandId ? exists(ofTeam) : undefined))
     .orderBy(asc(notificationDelivery.nextAt))
     .limit(MAX_SENDS)
+  const inTurn = lanes(MAX_POSTS_AT_ONCE)
   const receiversIn = (batchId: string) => waiting.filter((row) => row.batchId === batchId).map((row) => row.receiver)
-  await Promise.all([...new Set(waiting.map((row) => row.batchId))].map((batchId) => deliver(batchId, receiversIn(batchId), now).catch((error) => failed(batchId, error))))
+  await Promise.all([...new Set(waiting.map((row) => row.batchId))].map((batchId) => deliver(batchId, receiversIn(batchId), now, inTurn).catch((error) => failed(batchId, error))))
 
   if (brandId) return
   await db.batch([
@@ -100,7 +117,7 @@ async function batch({ brandId, type, subjectId }: { brandId: string; type: Noti
 const afterLogin = (path: string) => new URL(`/login?${new URLSearchParams({ next: path })}`, env.BETTER_AUTH_URL).toString()
 export const settingsUrl = (brandId: string) => afterLogin(`/notifications?${new URLSearchParams({ brand: brandId })}`)
 
-async function deliver(batchId: string, to: string[], now: number) {
+async function deliver(batchId: string, to: string[], now: number, inTurn: InTurn) {
   const events = await db
     .select({ type: notificationEvent.type, brandId: notificationEvent.brandId, subjectId: notificationEvent.subjectId, itemId: notificationEvent.itemId, createdAt: notificationEvent.createdAt, team: brand.name })
     .from(notificationEvent)
@@ -130,7 +147,7 @@ async function deliver(batchId: string, to: string[], now: number) {
         if (told && found) {
           if (able[i] === undefined) throw new Error(`No answer about the flag ${flag}`)
           const url = afterLogin(told.path)
-          if ('webhook' in found) await sendToWebhook(found.webhook, { ...told, id: batchId, type, createdAt, team, url })
+          if ('webhook' in found) await inTurn(() => sendToWebhook(found.webhook, { ...told, id: batchId, type, createdAt, team, url }))
           else if (able[i]) await sendNotificationEmail(found.address, { ...told, team, url, settingsUrl: settingsUrl(brandId) })
         }
       } catch (error) {

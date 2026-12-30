@@ -1,16 +1,16 @@
 // The webhooks a team's notifications are posted to, such as a Slack channel. Its owners and admins manage them, and read
 // them with their own settings (./settings.ts).
 import { env } from 'cloudflare:workers'
-import { and, count, eq } from 'drizzle-orm'
+import { and, count, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { NOTIFICATION_TYPES, NOTIFICATIONS, type NotificationType } from '#/lib/notifications'
 import { siteConfig } from '#/lib/site'
 import { canManage } from '#/lib/team'
 import { ownedBrand, requireManager, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { notificationWebhook, notificationWebhookType } from '#/server/db/schema'
+import { notificationDelivery, notificationWebhook, notificationWebhookType } from '#/server/db/schema'
 import { sha256Hex } from '#/server/mcp/oauth'
-import { settingsUrl } from './send'
+import { settingsUrl, WEBHOOK } from './send'
 import { notificationSettingsInput, readWebhooks, typesFor } from './settings'
 import { postMessage, sealAddress, webhookUrl } from './webhook'
 
@@ -55,12 +55,19 @@ export async function createNotificationWebhook(actor: BrandActor, { brandId, ur
   }).catch(() => false)
   if (!arrived) return refuse('not_delivered')
 
+  // No two are sealed alike. So of two calls at once, only the one that saved the address chooses the types.
+  const sealedUrl = await sealAddress(id, url)
+  // Only the end of the host: the rest of it is the secret at some services.
+  const site = url.hostname.split('.').slice(-2).join('.')
   await db.batch([
-    db
-      .insert(notificationWebhook)
-      .values({ id, brandId: team.id, name, sealedUrl: await sealAddress(id, url), hint: `${url.host}/…${url.href.slice(-4)}` })
-      .onConflictDoNothing(),
-    ...chosen.map((type) => db.insert(notificationWebhookType).values({ webhookId: id, type }).onConflictDoNothing()),
+    db.insert(notificationWebhook).values({ id, brandId: team.id, name, sealedUrl, site }).onConflictDoNothing(),
+    db.insert(notificationWebhookType).select(
+      db
+        .select({ webhookId: notificationWebhook.id, type: sql<NotificationType>`value`.as('type') })
+        .from(notificationWebhook)
+        .innerJoin(sql`json_each(${JSON.stringify(chosen)})`, sql`true`)
+        .where(and(eq(notificationWebhook.id, id), eq(notificationWebhook.sealedUrl, sealedUrl))),
+    ),
   ])
   return { ok: true, webhook: (await one(team.id, id, available))! } as const
 }
@@ -91,6 +98,10 @@ export async function setNotificationWebhook(actor: BrandActor, { webhookId, typ
 export async function deleteNotificationWebhook(actor: BrandActor, { webhookId }: z.infer<typeof deleteNotificationWebhookInput>) {
   const found = await managed(actor, webhookId)
   if (!found.ok) return found
-  await db.delete(notificationWebhook).where(eq(notificationWebhook.id, webhookId))
+  await db.batch([
+    db.delete(notificationWebhook).where(eq(notificationWebhook.id, webhookId)),
+    // The same address has the same id when it is added again.
+    db.delete(notificationDelivery).where(eq(notificationDelivery.receiver, WEBHOOK + webhookId)),
+  ])
   return { ok: true } as const
 }

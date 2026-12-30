@@ -49,11 +49,13 @@ What people typed is shown as their words: no link is made of a web address in i
   other address this JSON: `id`, `type`, `createdAt`, `team`, `title`, `text` and `url`. `id` stays the same when a message is
   tried again, so a receiver can drop a second one. The first message has the type `webhook_connected`.
 - Whoever has the address can post there, so it is a secret. It is sealed with `TOKEN_ENCRYPTION_KEY`, bound to its row, and
-  never returned or logged. `hint` has its host and last four characters.
+  never returned or logged. `site` is all that is shown: the last two parts of its host, because at some services the rest of
+  the host is the secret.
 - Only public https addresses that aren't this deployment are allowed, checked when it is saved and before each message. No
   redirect is followed, and an answer must come within 5 seconds.
 - A webhook is saved only once a first message arrived. Its id is made from the team and the address, so the same address
   again finds the first one.
+- No more than 4 are posted to at once. A Worker has 6 connections, and webhooks that never answer would keep all of them.
 - No answer, 408, 425, 429 and 5xx are tried again like an email. Any other refusal isn't. `failed_at` says that the last
   message didn't arrive.
 - What strangers typed can't make a link, a mention or formatting in Slack or Discord. No message has an email address in its
