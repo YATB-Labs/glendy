@@ -166,7 +166,7 @@ Creators connect a YouTube channel to see its videos and their views, likes, com
 
 1. Under **APIs & Services**, enable **YouTube Data API v3** and **YouTube Analytics API**.
 2. Add the redirect URI `<origin>/api/auth/youtube/callback` to the client.
-3. Under **Data Access**, add the scopes `https://www.googleapis.com/auth/youtube.readonly`, `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/yt-analytics.readonly`. All three are sensitive scopes.
+3. Under **Data Access**, add the scopes `https://www.googleapis.com/auth/youtube.readonly`, `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/yt-analytics.readonly`. The first two are sensitive scopes, which Google has to verify.
 4. Under **Branding**, link your `<origin>/privacy` and `<origin>/terms`. Then submit the app for verification. Until Google verifies it, people see an "unverified app" warning, and only 100 of them can connect. In Testing mode, a connection also stops working after 7 days.
 5. Set `YOUTUBE_CONNECT_ENABLED=true` in `.env.production.local` and deploy. This offers YouTube to every user. To choose users instead, leave it out and create the PostHog flag `youtube-connect`, released by the person property `email` or `glendy_user_id`. Any earlier, and Google refuses the connection.
 
