@@ -6,6 +6,7 @@ import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
 import type { AgentCallAdmission } from '#/server/billing/agent-calls'
 import { SERVER_VERSION } from './protocol'
+import { NOTIFICATION_TOOLS } from './notification-tools'
 import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
 import { listMcpTools, VIDEO_REVIEW_TOOLS, type McpToolDescriptor } from './tools'
 import { VIDEO_SHARE_TOOLS } from './video-share-tools'
@@ -55,7 +56,7 @@ const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', inter
 const LIMITS = new Set<string | undefined>(['weekly_free_limit_reached', 'monthly_limit_reached'] satisfies Extract<AgentCallAdmission, { ok: false }>['error'][])
 
 /** Their arguments and answers hold people's emails, names and comments, links to billing and links that open a video, so only the outcome is recorded. */
-const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS].map(({ tool }) => tool.name))
+const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS, ...NOTIFICATION_TOOLS].map(({ tool }) => tool.name))
 
 function swallow<T>(fn: () => T): T | undefined {
   try {

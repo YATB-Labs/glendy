@@ -1,12 +1,13 @@
 // What people outside the team write on a video, through its link: comments and replies that everyone who can open the
 // link sees. Each operation asks again whether the link lets this viewer comment, and needs their verified email.
 import { env } from 'cloudflare:workers'
-import { and, eq, isNotNull, notExists, sql } from 'drizzle-orm'
+import { and, eq, exists, gt, isNotNull, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
 import { videoComment, videoDraft } from '#/server/db/schema'
 import { sha256Hex } from '#/server/mcp/oauth'
+import { recordEvent } from '#/server/notifications/record'
 import { body, commentId, pastEnd, requestId, saveComment, sharedComments } from './comments'
 import { touch } from './files'
 import { namedViewer, sharedVideo, shareLinkInput, viewerName, type Viewer } from './share'
@@ -19,7 +20,7 @@ async function commenter(viewer: Viewer, { link, name }: { link: string; name?: 
   if (!found.ok) return { ok: false, error: found.error } as const
   if (found.role !== 'comment') return { ok: false, error: 'view_only' } as const
   const person = await namedViewer(viewer, name)
-  return person.ok ? ({ ok: true, videoId: found.id, userId: person.userId, fromGuest: found.as === 'guest' } as const) : person
+  return person.ok ? ({ ok: true, videoId: found.id, brandId: found.brandId, userId: person.userId, fromGuest: found.as === 'guest' } as const) : person
 }
 type Commenter = Extract<Awaited<ReturnType<typeof commenter>>, { ok: true }>
 
@@ -34,6 +35,13 @@ const idOf = ({ videoId, userId }: Commenter, requestId: string = crypto.randomU
 
 /** The viewer's own comment. A guest who was in the team can't change what they wrote as a part of it. */
 const own = ({ userId, fromGuest }: Commenter, id: string) => and(eq(videoComment.id, id), eq(videoComment.authorUserId, userId), fromGuest ? eq(videoComment.fromGuest, true) : undefined)
+
+/**
+ * Tells the team that a guest wrote this. Not of what someone in the team writes on this page, or of one from before today
+ * that is sent again: its event may be cleaned up already.
+ */
+const tellTeam = ({ videoId, brandId }: Commenter, id: string) =>
+  recordEvent('video_guest_comment', { brandId, subjectId: videoId, itemId: id, key: id }, exists(db.select({ one: sql`1` }).from(videoComment).where(and(eq(videoComment.id, id), eq(videoComment.fromGuest, true), gt(videoComment.createdAt, new Date(Date.now() - 24 * 60 * 60_000))))))
 
 /** Whether this many new comments at once are too many. Sending one again never is. */
 async function tooFast(userId: string, id: string) {
@@ -65,7 +73,7 @@ export async function postSharedComment(viewer: Viewer, { draftId, timeMs, ...in
   if (refused) return refused
   const id = await idOf(who, input.requestId)
   if (await tooFast(userId, id)) return { ok: false, error: 'too_fast' } as const
-  const [saved] = await db.batch([saveComment({ id, draftId, parentId: null, authorUserId: userId, fromGuest, teamOnly: false, body: input.body, timeMs }), touch(videoId)])
+  const [saved] = await db.batch([saveComment({ id, draftId, parentId: null, authorUserId: userId, fromGuest, teamOnly: false, body: input.body, timeMs }), touch(videoId), tellTeam(who, id)])
   return saved.length > 0 ? ({ ok: true, commentId: id } as const) : NOT_FOUND
 }
 
@@ -88,6 +96,7 @@ export async function replyToSharedComment(viewer: Viewer, input: z.infer<typeof
     saveComment({ id, draftId: root.draftId, parentId: rootId, authorUserId: userId, fromGuest, teamOnly: false, body: input.body }),
     db.update(videoComment).set({ resolvedAt: null }).where(and(eq(videoComment.id, rootId), sql`${videoComment.resolvedAt} <= (${saidAt})`)),
     touch(videoId),
+    tellTeam(who, id),
   ])
   return saved.length > 0 ? ({ ok: true, commentId: id } as const) : NOT_FOUND
 }

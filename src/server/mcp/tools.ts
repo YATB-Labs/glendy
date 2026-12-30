@@ -133,6 +133,7 @@ import {
 import { verifyConnection, type McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { SLIDE_SIZES_URI } from './slide-sizes-guide'
+import { NOTIFICATION_TOOLS } from './notification-tools'
 import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
 import { VIDEO_SHARE_TOOLS } from './video-share-tools'
 import { makeTool, type McpTool, type McpToolAnnotations } from './tool'
@@ -551,7 +552,8 @@ export const VIDEO_REVIEW_TOOLS: readonly McpTool[] = [
 /** Tools behind a PostHog flag. Without it a tool doesn't exist for the user. */
 const TOOL_FLAGS = new Map<string, PostHogFlag>([
   ...AUTO_REPLY_TOOLS.map((entry) => [entry.tool.name, 'commentAutoReply'] as const),
-  ...[...VIDEO_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS].map((entry) => [entry.tool.name, 'videoEditing'] as const),
+  // The notifications there are today are all about videos.
+  ...[...VIDEO_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS, ...NOTIFICATION_TOOLS].map((entry) => [entry.tool.name, 'videoEditing'] as const),
 ])
 
 // MCP clients commonly give up on a call after 60 seconds.
@@ -602,6 +604,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     (actor) => listBrands(actor),
   ),
   ...TEAM_TOOLS,
+  ...NOTIFICATION_TOOLS,
   makeTool(
     'create_carousel',
     'Creates a draft carousel on a freeform board with one empty linked slide, ready for frames, layers, and slides; with uploadIds, one slide per upload instead.',
