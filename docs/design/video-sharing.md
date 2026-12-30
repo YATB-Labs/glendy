@@ -55,13 +55,13 @@ With the `view` role it says "You can view", and nothing on it writes.
 
 ## Comments
 
-- A comment is for the team only unless its author chooses **Everyone** as they write it, and so is each reply. A reply in
-  a team-only thread is always team only, so the comment that starts a thread decides who can be in it at most.
+- A comment is for the team only unless its author chooses **Everyone** as they write it. As in Google Drive, a reply is for
+  whoever sees its thread. In a thread for everyone, its author can still choose **Team only**. A reply in a team-only
+  thread is always team only.
 - What an agent writes over MCP, or the holder of a review key on the review page, is team only. An agent's answer to a guest
   can go to them once someone in the team approves it (see [Replies an agent writes](#replies-an-agent-writes-for-guests)).
 - The choice and the "Team only" label show only while the link is for more people than the team (`shared` in `getVideo`).
-  It starts as team only. In a thread that a guest wrote in nothing is chosen, because either mistake costs something: the
-  guest misses the answer, or reads what was for the team.
+  It starts as team only for a new comment, and as everyone for a reply.
 - The page behind the link shows the comments for everyone on each version whose file is here, also one that the link
   doesn't open, whose time is then plain text. Resolved ones stay in the list. Attached files are left out.
 - Each names its author by their profile, or as "Team member" or "Guest" when the only name we have is an email address.

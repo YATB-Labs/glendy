@@ -40,16 +40,15 @@ export function useShowMoment(playerRef: RefObject<HTMLVideoElement | null>, sho
   }
 }
 
-/** Who can see what is being written. Null: its author hasn't chosen yet. */
-function Audience({ teamOnly, emailsGuests = false, onChange }: { teamOnly: boolean | null; emailsGuests?: boolean; onChange: (teamOnly: boolean) => void }) {
+/** Who can see what is being written. */
+function Audience({ teamOnly, emailsGuests = false, onChange }: { teamOnly: boolean; emailsGuests?: boolean; onChange: (teamOnly: boolean) => void }) {
   const { t } = useI18n()
   return (
     <Picker
       label={t('videos.whoSees')}
       hideLabel
       compact
-      placeholder={t('videos.whoSees')}
-      value={teamOnly === null ? '' : teamOnly ? 'team' : 'everyone'}
+      value={teamOnly ? 'team' : 'everyone'}
       options={[
         { value: 'team', label: t('videos.teamOnly') },
         { value: 'everyone', label: t('videos.everyone'), detail: t(emailsGuests ? 'videos.everyoneEmailsGuests' : 'videos.everyoneDetail') },
@@ -59,8 +58,8 @@ function Audience({ teamOnly, emailsGuests = false, onChange }: { teamOnly: bool
   )
 }
 
-/** Text not posted yet, by the draft or thread it's for: a finished upload shows the new version in place of its form. */
-const unsent = new Map<string, { text: string; requestId: string }>()
+/** What isn't posted yet, by the draft or thread it's for: a finished upload shows the new version in place of its form. */
+const unsent = new Map<string, { text?: string; requestId?: string; teamOnly?: boolean }>()
 
 /** What came of sending it. Without a `message` it says to check the connection, and with null it says nothing. */
 export type Sent = { ok: boolean; message?: string | null }
@@ -79,7 +78,7 @@ function useSend(to: string, send: (body: string, requestId: string) => Promise<
     const requestId = crypto.randomUUID()
     setRequestId(requestId)
     showText(value)
-    unsent.set(to, { text: value, requestId })
+    unsent.set(to, { ...unsent.get(to), text: value, requestId })
   }
   async function submit() {
     setSending(true)
@@ -503,7 +502,7 @@ export function Words({ comment, now, resolved, teamOnly, children }: { comment:
   )
 }
 
-/** `shared`: people outside the team see the thread, so the author chooses whether they see the reply. */
+/** `shared`: people outside the team see the thread, so they see the reply too, unless its author keeps it for the team. */
 export function ReplyForm({
   commentId,
   shared,
@@ -514,16 +513,20 @@ export function ReplyForm({
 }: {
   commentId: string
   shared: boolean
-  /** A guest wrote in the thread, so nothing is chosen for the author: one way they miss the answer, the other they read what was for the team. */
+  /** A guest wrote in the thread, and gets an email about a reply they can see. */
   toGuest?: boolean
   busy?: boolean
   send?: (reply: Omit<NewComment, 'draftId' | 'timeMs'> & { commentId: string }) => Promise<Sent>
   onSaved: () => Promise<void>
 }) {
   const { t } = useI18n()
-  const [chosen, choose] = useState<boolean | null>(null)
-  const teamOnly = chosen ?? (toGuest ? null : true)
-  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => send({ commentId, body, teamOnly: !shared || (teamOnly ?? true), requestId }), onSaved)
+  // Kept with the words, which would otherwise come back as words for everyone.
+  const [teamOnly, setTeamOnly] = useState(() => unsent.get(commentId)?.teamOnly ?? false)
+  const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => send({ commentId, body, teamOnly: !shared || teamOnly, requestId }), onSaved)
+  function choose(teamOnly: boolean) {
+    setTeamOnly(teamOnly)
+    unsent.set(commentId, { ...unsent.get(commentId), teamOnly })
+  }
   return (
     <form
       className="mt-1 space-y-2"
@@ -536,7 +539,7 @@ export function ReplyForm({
       <FormError message={error} />
       <div className="flex items-center gap-2">
         {shared && <Audience teamOnly={teamOnly} emailsGuests={toGuest} onChange={choose} />}
-        <button type="submit" disabled={!ready || busy || (shared && teamOnly === null)} className={buttonClass('primary', 'sm')}>
+        <button type="submit" disabled={!ready || busy} className={buttonClass('primary', 'sm')}>
           {t(sending ? 'videos.replying' : 'videos.sendReply')}
         </button>
       </div>
