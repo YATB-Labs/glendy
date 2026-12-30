@@ -1,8 +1,10 @@
 // YouTube's rules for data read through its API (https://developers.google.com/youtube/terms/developer-policies): delete
 // a channel's data within 7 days of the disconnect, and never keep what hasn't been refreshed for 30 days, which covers
-// a video its owner deleted and access taken away at Google.
+// a video its owner deleted and access taken away at Google. Google's app verification adds one: no access through an AI
+// agent or MCP server.
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray, lt, ne, notExists, or, sql } from 'drizzle-orm'
+import type { ActorVia } from '#/server/carousel/carousels'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { post, socialAccount, socialConnection } from '#/server/db/schema'
@@ -20,6 +22,9 @@ const disconnected = () =>
       .from(socialConnection)
       .where(and(eq(socialConnection.socialAccountId, socialAccount.id), ne(socialConnection.status, 'disconnected'))),
   )
+
+/** SQL: the account is one this actor's client may read or sync. An agent never gets a YouTube one. */
+export const openToClient = (actor: { via?: ActorVia }) => (actor.via === 'mcp' ? ne(socialAccount.platform, 'youtube') : undefined)
 
 /** Deletes the channels that match, with their videos, counts, connections, covers and pictures. The files go first: if
  *  that fails the row is still there for the next try. */

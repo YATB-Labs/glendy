@@ -10,6 +10,7 @@ A user connects a YouTube channel from the Connect step or the Accounts sheet on
 - Views, likes and comments come from the Data API. Shares come from the Analytics API, which runs 2 to 3 days behind. A count YouTube withholds shows as a dash.
 - Disconnect revokes the grant at Google when the user has no other YouTube connection, and deletes the channel's data when no brand is connected to it (`forgetChannel` in `src/server/social/youtube-data.ts`). The `0 0 * * *` cron runs `pruneYoutubeData`, which deletes what no sync has refreshed for 29 days, a day short of YouTube's limit because it runs once a day. A sync that ends after its channel was deleted removes the files it stored (`sweepDeletedChannel`).
 - A YouTube video has no Convert to carousel, because YouTube forbids downloading it.
+- An agent gets nothing from YouTube over MCP: no video, account or sync, and it can't start a sync of a channel. Google's app verification forbids it. `openToClient` in `src/server/social/youtube-data.ts` holds the rule, so any new operation that agents call and that reads accounts or posts needs it. Live: `npm run verify:mcp-schedule`.
 
 ## Driving it with verify:flow (fake YouTube)
 
